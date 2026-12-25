@@ -7,6 +7,7 @@ import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
 import java.lang.reflect.Type
 import java.util.Calendar
+import java.util.Locale
 class FlexibleStringDeserializer : JsonDeserializer<String> { override fun deserialize(json: JsonElement?, typeOfT: Type?, context: JsonDeserializationContext?): String? = when { json == null || json.isJsonNull -> null; json.isJsonArray -> json.asJsonArray.mapNotNull { if (it.isJsonNull) null else it.asString }.joinToString(", ").ifBlank { null }; json.isJsonPrimitive -> json.asString; else -> null } }
 
 
@@ -118,6 +119,42 @@ internal fun isFutureRelease(
 
 /** The current calendar year, the bound [displayYearLabel] measures against. */
 internal fun currentCalendarYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
+
+/**
+ * APK4776 rating truth: a rating paints only when votes prove it was
+ * measured. The catalog carried a filled 5.9 placeholder (votes null)
+ * that painted as a real star. Rules: any votes > 0 = measured, paint
+ * (even a real 5.9); votes sent but none > 0 = placeholder, hide;
+ * votes absent entirely (old server, pre-votes wire) = legacy guard,
+ * paint anything except the known 5.9 placeholder (59 on the old
+ * 0-100 scale counts as 5.9). Pure.
+ */
+internal fun displayRatingOrNull(
+    raw: String?,
+    ratingImdbVotes: Long?,
+    ratingTmdbVotes: Long?,
+): String? {
+    val value = raw?.trim()?.toDoubleOrNull() ?: return null
+    val onTen = when {
+        value <= 0 -> return null
+        value <= 10.0 -> value
+        value <= 100.0 -> value / 10.0
+        else -> return null
+    }
+    val votesSent = ratingImdbVotes != null || ratingTmdbVotes != null
+    val measured = (ratingImdbVotes ?: 0L) > 0L || (ratingTmdbVotes ?: 0L) > 0L
+    if (votesSent && !measured) return null
+    if (!votesSent && kotlin.math.abs(onTen - 5.9) < 0.001) return null
+    return String.format(Locale.US, "%.1f", onTen)
+}
+
+/** [displayRatingOrNull] for a catalog row. */
+val Post.displayRatingOrNull: String?
+    get() = displayRatingOrNull(imdbRating, ratingImdbVotes, ratingTmdbVotes)
+
+/** [displayRatingOrNull] for a detail row. */
+val PostDetail.displayRatingOrNull: String?
+    get() = displayRatingOrNull(imdbRating, ratingImdbVotes, ratingTmdbVotes)
 
 /*
  * ─────────────────────────────────────────────────────────────────────────────
@@ -277,6 +314,12 @@ data class Post(
      */
     @SerializedName(value = "imdb_rating", alternate = ["rating"])
     val imdbRating: String? = null,
+    /** Votes behind [imdbRating]; null = server sent none. Read via [displayRatingOrNull]. */
+    @SerializedName("rating_imdb_votes")
+    val ratingImdbVotes: Long? = null,
+    /** TMDb votes behind the coalesced rating; null = server sent none. */
+    @SerializedName("rating_tmdb_votes")
+    val ratingTmdbVotes: Long? = null,
     @SerializedName("imdb_id")
     val imdbId: String? = null,
     @SerializedName("tmdb_id")
@@ -741,6 +784,12 @@ data class PostDetail(
     // the IMDb-or-TMDb coalesce on the sample server.
     @SerializedName(value = "imdb_rating", alternate = ["rating"])
     val imdbRating: String? = null,
+    /** Votes behind [imdbRating]; null = server sent none. Read via [displayRatingOrNull]. */
+    @SerializedName("rating_imdb_votes")
+    val ratingImdbVotes: Long? = null,
+    /** TMDb votes behind the coalesced rating; null = server sent none. */
+    @SerializedName("rating_tmdb_votes")
+    val ratingTmdbVotes: Long? = null,
     @SerializedName("imdb_id")
     val imdbId: String? = null,
     @SerializedName("tmdb_id")

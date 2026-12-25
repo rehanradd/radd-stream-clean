@@ -194,8 +194,8 @@ class SeasonSearchCardsTest {
         assertEquals("2008 · Series · 5 Seasons", homePosterMetaLine(breakingBad()))
         assertEquals("2008 · 5 Seasons", posterMetaLine(breakingBad()))
         val seasonTwo = expandSearchSeasonCards(listOf(breakingBad()))[1]
-        assertEquals("2009 · 13 Episodes", posterMetaLine(seasonTwo))
-        assertEquals("2009 · 13 Episodes", homePosterMetaLine(seasonTwo))
+        assertEquals("Season 2 · 2009 · 13 Episodes", posterMetaLine(seasonTwo))
+        assertEquals("Season 2 · 2009 · 13 Episodes", homePosterMetaLine(seasonTwo))
     }
 
     @Test

@@ -85,8 +85,8 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.WireText
-import com.raddstream.app.network.models.isSeasonResult
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddGlassHairline
@@ -614,10 +614,10 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card
             ) {
-                val langLabel = TileAudioBadges.labelForPost(
+                val langLabel = TileAudioBadges.labelOrNull(
                     heroPost, LocalCardAudioPreference.current,
                 )
-                if (langLabel.isNotBlank()) {
+                if (langLabel != null) {
                     Text(
                         text = langLabel,
                         color = Color.White,
@@ -689,15 +689,12 @@ private fun HeroInfoCard(
     modifier: Modifier = Modifier,
 ) {
     val preference = LocalCardAudioPreference.current
-    val genre = heroGenres(post).firstOrNull()
-    val typeWord = if (post.isSeasonResult ||
-        post.typeLabel?.contains("Series", ignoreCase = true) == true
-    ) "Series" else "Movie"
-    val meta1 = listOfNotNull(post.yearLabel, genre).joinToString(" | ")
-    val meta2 = listOfNotNull(
-        UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
-        TileAudioBadges.labelForPost(post, preference),
-        typeWord,
+    // APK4776 approved info card: year \u2022 language only. No star
+    // (the 5.9 placeholder painted here), no genre, no type word;
+    // an empty-language row shows the year alone, never "Original".
+    val meta1 = listOfNotNull(
+        post.yearLabel,
+        TileAudioBadges.labelOrNull(post, preference),
     ).joinToString(" \u00b7 ")
     Box(modifier = modifier.height(72.dp)) { // token-exempt: card 64 + poster overlap 8
         Row(
@@ -732,16 +729,6 @@ private fun HeroInfoCard(
                         color = RaddMockupMuted,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(14),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (meta2.isNotBlank()) {
-                    Text(
-                        text = meta2,
-                        color = RaddMockupMuted,
-                        fontSize = brandSp(11),
-                        lineHeight = brandSp(12),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1100,14 +1087,14 @@ internal fun heroMetaLine(
     // Owner badge truth (25 Dec): hero meta speaks the same
     // words as the card pill — dub, else original by name, else
     // Original; audio never None, Eng Sub beside audio only.
-    val language = TileAudioBadges.labelForPost(post, preference)
+    val language = TileAudioBadges.labelOrNull(post, preference)
     val genre = heroGenres(post).firstOrNull()
     val duration = runtimeMinutes?.takeIf { it > 0 }?.let { mins ->
         if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
     }
     // 3791: EN Sub only on server proof (english_subtitled), never guessed.
-    val enSub = if (post.englishSubtitled == true && !language.contains("Eng Sub")) "EN Sub" else null
-    return listOfNotNull(UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" }, post.yearLabel, language, enSub, genre, duration)
+    val enSub = if (post.englishSubtitled == true && language?.contains("Eng Sub") != true) "EN Sub" else null
+    return listOfNotNull(post.displayRatingOrNull?.let { "\u2605 $it" }, post.yearLabel, language, enSub, genre, duration)
         .joinToString(" \u00b7 ")
 }
 
@@ -1120,7 +1107,7 @@ internal fun heroStripMetaLine(
     preference: CardAudioPreference = CardAudioPreference.DEFAULT,
 ): String = listOfNotNull(
     post.yearLabel,
-    TileAudioBadges.labelForPost(post, preference),
+    TileAudioBadges.labelOrNull(post, preference),
 ).joinToString(" \u00b7 ")
 
 /** The row itself says Hindi (language field or a dubbed title) — the
@@ -1184,7 +1171,7 @@ internal fun heroRankedSlides(posts: List<Post>): List<Post> {
         if (heroIsDesi(post)) s += 500_000
         val copies = maxOf(post.releaseCount ?: 0, post.sourceCount ?: 0)
         if (copies > 0) s += 100_000 + copies.coerceAtMost(999) * 10
-        UserWords.displayRating(post.imdbRating)?.toDoubleOrNull()?.let {
+        post.displayRatingOrNull?.toDoubleOrNull()?.let {
             s += (it * 100).toInt()
         }
         if (post.yearLabel != null) s += 10
@@ -1356,7 +1343,9 @@ private fun HeroSlide(
         WireText.listOf(post.language).map { it.trim() }.filter { isKnownLanguage(it) }
     }
     val genres = remember(post.genres) { heroGenres(post).take(2) }
-    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
+    val rating = remember(post.imdbRating, post.ratingImdbVotes, post.ratingTmdbVotes) {
+        post.displayRatingOrNull
+    }
     // The slide's only words are this spoken sentence: there is no
     // visible title, meta line or button left to announce, so the
     // sentence names the work and the tap target in one line.
@@ -1809,7 +1798,10 @@ internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
         // the block is chrome (~76dp) plus tall full-bleed art with the
         // title/meta/play at its foot: 372dp on a 360dp phone. Categories
         // and the first poster rail still peek below it.
-        else -> (widthDp * 336f / 360f).coerceIn(300f, 400f) // best target hero block 336dp at 360
+        // APK4776 overlay: hero block sat ~55dp too high (title
+        // y195 vs approved y252, info card y222 vs y278 at 360dp).
+        // +45dp height anchors title/info down toward approved.
+        else -> (widthDp * 381f / 360f).coerceIn(345f, 430f) // approved hero block 381dp at 360
     }
     // Height cap wins in landscape: the 300dp floor must never
     // override it (800x360 gave a 300dp hero in a 360dp screen).

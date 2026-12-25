@@ -26,6 +26,9 @@ import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.isFutureRelease
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.cardLanguageEffective
+import com.raddstream.app.network.models.openSeasonEffective
+import com.raddstream.app.network.models.stripScrapeTitleJunk
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.player.recipe.MintWarmSource
@@ -1112,7 +1115,60 @@ internal fun mergePanelFeed(
     // Home fix (Nov 2026): the panel's rail order, applied to the built-in
     // rails — the panel sections above already ride in the panel's own
     // order. An empty order keeps the app's order.
-    return (panelSections + applyPanelRailOrder(builtIn, config.homeSectionOrder)) to broadcasts
+    return dedupeFirstScreenRails(
+        panelSections + applyPanelRailOrder(builtIn, config.homeSectionOrder),
+    ) to broadcasts
+}
+
+/**
+ * APK4776 first-screen dedupe: the hero source (first rail) wins —
+ * a title already shown on the first screen never repeats in the
+ * next rails (Dune/Chosen painted in New Releases and again below).
+ * Identity is id/work first, then title+year+season; season and
+ * card language stay part of identity, so Season 1/2 and Hindi/
+ * Tamil posters are distinct cards, never collapsed. Top 10 is
+ * exempt by design (it repeats trending on purpose): it is neither
+ * filtered nor seeds the seen set. Only the first
+ * [FIRST_SCREEN_RAILS] rails take part; deeper rails may legitimately
+ * repeat a title (Movies vs a genre rail). Pure.
+ */
+internal const val FIRST_SCREEN_RAILS = 4
+
+internal fun dedupeFirstScreenRails(sections: List<HomeSection>): List<HomeSection> {
+    fun isTop10(section: HomeSection): Boolean {
+        val key = section.key.lowercase().removePrefix("panel:")
+        return key.contains("top10") || key.contains("top_10") ||
+            section.title.trim().lowercase().contains("top 10")
+    }
+    fun identityKeys(post: Post): List<String> {
+        val season = post.openSeasonEffective?.toString() ?: "title"
+        val lang = post.cardLanguageEffective ?: ""
+        val keys = mutableListOf<String>()
+        if (post.id != 0) keys += "id:${post.id}:$season:$lang"
+        post.workId?.takeIf { it > 0 }?.let { keys += "work:$it:$season:$lang" }
+        val title = stripScrapeTitleJunk(post.displayTitle).trim().lowercase()
+        if (title.isNotBlank()) {
+            keys += "title:$title:${post.seasonYear ?: post.year ?: 0}:$season:$lang"
+        }
+        return keys
+    }
+    val seen = mutableSetOf<String>()
+    return sections.mapIndexed { index, section ->
+        if (index >= FIRST_SCREEN_RAILS || isTop10(section)) {
+            section
+        } else {
+            val kept = section.items.filter { post ->
+                val keys = identityKeys(post)
+                if (keys.any { it in seen }) {
+                    false
+                } else {
+                    seen += keys
+                    true
+                }
+            }
+            if (kept.size == section.items.size) section else section.copy(items = kept)
+        }
+    }
 }
 
 /**

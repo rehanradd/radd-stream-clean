@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.components
 
+import com.raddstream.app.network.models.displayRatingOrNull
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -124,7 +125,7 @@ internal fun ContinueWatchingRow(
                 // only the halves that exist, and nothing when neither
                 // does — the E2 rule that an unrated row paints no 0.0.
                 val metaLine = listOfNotNull(
-                    UserWords.displayRating(tile.post.imdbRating)?.let { rating -> "★ $rating" },
+                    tile.post.displayRatingOrNull?.let { rating -> "★ $rating" },
                     tile.resumeLabel,
                 ).joinToString(" · ")
                 if (metaLine.isNotEmpty()) {

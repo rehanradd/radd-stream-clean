@@ -182,8 +182,8 @@ class HomeV4ExactTest {
 
     @Test
     fun mockupScale() {
-        assertEquals(104, homeV4PosterWidthDp(360)) // approved layout card
-        assertEquals(336f, heroHeightDp(360, 800), 0.01f) // best target merged header/hero block
+        assertEquals(98, homeV4PosterWidthDp(360)) // APK4776 approved card 98x147
+        assertEquals(381f, heroHeightDp(360, 800), 0.01f) // APK4776 hero anchor down
     }
 
     @Test

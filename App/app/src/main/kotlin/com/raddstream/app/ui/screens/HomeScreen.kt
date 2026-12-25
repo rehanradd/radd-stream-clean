@@ -416,7 +416,10 @@ internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
     // 360dp, 2 full + peek; tablet grows a little, more posters.
     screenWidthDp >= 840 -> 140
     screenWidthDp >= 600 -> 124
-    else -> (screenWidthDp * 104 / 360).coerceIn(92, 118) // approved layout card 104dp at 360
+    // APK4776 overlay: approved card ~98x147dp at 360 (2 full +
+    // ~28dp peek); the 104dp card painted tall/narrow and clipped
+    // the meta line against the next heading.
+    else -> (screenWidthDp * 98 / 360).coerceIn(88, 112) // approved card 98dp at 360
 }
 
 /**
@@ -2004,7 +2007,9 @@ internal fun HomeContent(
             // strip sat below all the rails, where almost no one scrolled,
             // and its original reason (the paste-a-link door) is gone.
             item(key = "bottomSpacer") {
-                Spacer(Modifier.height(RaddTokens.Space.Lg)) // flat bar in Scaffold, no float clearance
+                // APK4776 overlay: 56dp bottom nav + breathing room,
+                // so the last posters never clip behind the nav.
+                Spacer(Modifier.height(72.dp)) // token-exempt: nav 56 + 16 clearance
             }
         }
         }
@@ -2017,15 +2022,26 @@ internal fun HomeContent(
                 .fillMaxWidth()
                 .background(
                     if (chromeScrolled) {
+                        // Opaque charcoal once scrolled: rail text
+                        // must never ghost through behind R/search.
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.background,
                             ),
                         )
                     } else {
+                        // APK4776 overlay: dark scrim gradient over
+                        // bright hero art so R, search and tabs stay
+                        // readable (R was missing/covered, tabs
+                        // washed out). Header column paints after
+                        // the feed, so the R plate is z-above hero.
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Transparent),
+                            listOf(
+                                Color.Black.copy(alpha = 0.55f),
+                                Color.Black.copy(alpha = 0.28f),
+                                Color.Transparent,
+                            ),
                         )
                     },
                 )
@@ -2127,7 +2143,13 @@ internal fun HomeHeader(
             modifier = Modifier
                 .size(36.dp) // token-exempt: approved layout R plate
                 .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout R plate
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                // Dark plate + jade hairline: R reads over any hero art.
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    RoundedCornerShape(10.dp), // token-exempt: approved layout R plate
+                )
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -2678,19 +2700,13 @@ internal fun HomeCategoriesRow(
                 val art = if (category.label == "All") null else {
                     categoryArt[category.label]?.posterUrl?.takeIf { it.isNotBlank() }
                 }
+                // APK4776 overlay: approved chip ~74x25dp visual
+                // (104x44 clipped the Urdu chip); the touch box
+                // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(104.dp) // token-exempt: approved layout category chip
-                        .height(44.dp) // token-exempt: approved layout category chip
-                        .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout chip radius
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .then(
-                            if (isSelected) Modifier.border(
-                                RaddTokens.Border.Hairline,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                RoundedCornerShape(10.dp), // token-exempt: selected chip only
-                            ) else Modifier,
-                        )
+                        .width(74.dp) // token-exempt: approved category chip
+                        .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)
@@ -2703,29 +2719,45 @@ internal fun HomeCategoriesRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (art != null && !artLoading) {
-                        CatalogImage(
-                            url = art,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            fallbackLabel = null,
-                        )
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Color.Black.copy(alpha = 0.45f),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(25.dp) // token-exempt: approved chip visual
+                            .clip(RoundedCornerShape(8.dp)) // token-exempt: approved chip radius
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .then(
+                                if (isSelected) Modifier.border(
+                                    RaddTokens.Border.Hairline,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                    RoundedCornerShape(8.dp), // token-exempt: selected chip only
+                                ) else Modifier,
                             ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (art != null && !artLoading) {
+                            CatalogImage(
+                                url = art,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                fallbackLabel = null,
+                            )
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    Color.Black.copy(alpha = 0.45f),
+                                ),
+                            )
+                        }
+                        Text(
+                            text = category.label,
+                            fontSize = brandSp(12),
+                            lineHeight = brandSp(14),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
-                    Text(
-                        text = category.label,
-                        fontSize = brandSp(14),
-                        lineHeight = brandSp(17),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
                 }
             }
         }
@@ -3210,7 +3242,8 @@ internal fun BrowseSection(
  *  language=null, so the old key was "[null, null, null]" for every
  *  network card — a duplicate-key crash when the row composed. Pure. */
 internal fun facetChipKey(chip: FacetChip): String =
-    listOf(chip.genre, chip.industry, chip.language, chip.network).toString()
+    listOf(chip.genre, chip.industry, chip.language, chip.network)
+        .map { it?.trim()?.lowercase() }.toString()
 
 /** One facet chip. Internal (not private) so BrowseFacetChipsTest can read the labels. */
 internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?, val network: String? = null)
@@ -3291,8 +3324,19 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
     // do the genre/industry/language chips fill the row.
     val networkWires = com.raddstream.app.viewmodel.NetworkFilter.entries
         .mapNotNull { it.wireValue }.toSet()
-    val networkChips = facets?.networks.orEmpty()
+    // APK4776 guard behind the server facet merge: network keys
+    // differing only by case ("Tokyo MX" / "tokyo mx") merge into
+    // one chip with summed counts, first display name kept.
+    val mergedNetworks = facets?.networks.orEmpty()
         .filter { it.count > 0 && WireText.isKnownValue(it.name) }
+        .groupBy { norm(it.name.orEmpty()) }
+        .values.map { group ->
+            com.raddstream.app.network.models.NetworkFacetEntry(
+                name = group.first().name,
+                count = group.sumOf { it.count },
+            )
+        }
+    val networkChips = mergedNetworks
         .mapNotNull { entry ->
             val wire = networkWires.firstOrNull { w ->
                 norm(entry.name.orEmpty()).contains(norm(w)) ||

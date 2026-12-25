@@ -242,6 +242,23 @@ object TileAudioBadges {
         cardLanguage = post.cardLanguageEffective,
     )
 
+    /**
+     * APK4776 empty-language truth: a badge paints only when the row
+     * itself proves a language — carried audio, a proven original, a
+     * known Hindi dub, or its own card language. Industry/country
+     * inference alone and the "Original" fallback never paint a pill
+     * on an empty-language row; no pill, no blank space, never fake.
+     * Pure.
+     */
+    fun hasLanguageTruth(post: Post): Boolean =
+        audioLanguages(post).isNotEmpty() || post.cardLanguageEffective != null
+
+    /** [labelForPost] when [hasLanguageTruth], else null (paint nothing). */
+    fun labelOrNull(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): String? = if (hasLanguageTruth(post)) labelForPost(post, preference) else null
+
     fun a11yForPost(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,

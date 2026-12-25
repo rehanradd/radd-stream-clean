@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.isSeasonResult
@@ -355,9 +356,12 @@ fun PosterCard(
     val cardAudioPreference = LocalCardAudioPreference.current
     // Panel feature_show_language_badge OFF: no language pill (and
     // no badge words in the spoken sentence). Missing = show.
+    // APK4776: empty language = no pill, no blank space, never the
+    // fake "Original" — the row itself must prove a language.
     val languageBadgeShown = showLanguageBadge &&
         com.raddstream.app.ui.theme.LocalAppDesign.current
-            .featureShown("language_badge")
+            .featureShown("language_badge") &&
+        TileAudioBadges.hasLanguageTruth(post)
     val tileBadges = TileAudioBadges.forPost(post, cardAudioPreference)
     // Premium lock badge (24 Dec): master OFF = never locked, no
     // badge; ON + locked title + free viewer = small lock pill.
@@ -374,7 +378,7 @@ fun PosterCard(
         if (rank != null && rank in 1..10) append("Rank ").append(rank).append(", ")
         append(title)
         if (spokenDetails.isNotBlank()) append(", ").append(spokenDetails)
-        post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
+        post.displayRatingOrNull?.let { rating ->
             append(", rating ").append(rating).append(" out of 10")
         }
         if (languageBadgeShown) {
@@ -962,7 +966,7 @@ fun PosterCard(
                 )
             }
             if (gridStyle) {
-                post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
+                post.displayRatingOrNull?.let { rating ->
                     Text(
                         text = "\u2605 $rating",
                         color = RaddSignalGold,
@@ -1232,8 +1236,13 @@ internal fun progressLabelForFontScale(label: String, fontScale: Float): String 
  */
 /** Mockup subtitle: year · language, genre fallback, type last resort. */
 internal fun homePosterMetaLine(post: Post): String {
-    // A season card's meta is its own facts (episodes, its year).
-    if (post.isSeasonResult) return post.seasonCardMeta
+    // A season card's meta names its season first ("Season 2 \u00b7
+    // 2009 \u00b7 13 Episodes") so season cards never read as
+    // duplicates of one another (APK4776, Naruto search family).
+    if (post.isSeasonResult) return listOfNotNull(
+        post.seasonCardLabel,
+        post.seasonCardMeta.takeIf { it.isNotBlank() },
+    ).joinToString(" \u00b7 ")
     // Dub/Sub truth rides the poster pill; the meta line never
     // repeats a raw language name (Japanese/Telugu/English told
     // this audience nothing). Genre, then type, is the support line.
@@ -1296,7 +1305,10 @@ internal fun posterMetaLine(
     // line is year - Movie/Series ("2025 - Series"), NOT genre.
     // Match percent still leads on the For-you rail. Genre/language
     // live on Detail; the rating rides the poster pill on home rails.
-    if (post.isSeasonResult) return post.seasonCardMeta
+    if (post.isSeasonResult) return listOfNotNull(
+        post.seasonCardLabel,
+        post.seasonCardMeta.takeIf { it.isNotBlank() },
+    ).joinToString(" \u00b7 ")
     val match = matchPercent?.let { "$it% Match" }
     return listOfNotNull(
         match,

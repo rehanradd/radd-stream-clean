@@ -157,6 +157,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.isUsableArtUrl
@@ -1334,7 +1335,7 @@ internal fun detailErrorMetadataLine(post: Post): String? {
 private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
     val title = detailDisplayTitle(post)
     val metaLine = remember(post) { detailErrorMetadataLine(post) }
-    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
+    val rating = remember(post.imdbRating) { post.displayRatingOrNull }
     val genres = remember(post.genreList) { detailGenreChips(post.genreList).take(3) }
     // Poster parity (b3718 regression): candidate chain like
     // PosterCard/Search — a dead/logo poster falls through to the
@@ -2535,7 +2536,7 @@ private fun DetailMoreSheet(
                             yearLabel = detailSeasonYearOrDateLabel(post, selectedSeason),
                             genre = detailGenreChips(post.genreList).firstOrNull()
                                 ?: post.genreList.firstOrNull(),
-                            rating = UserWords.displayRating(post.imdbRating),
+                            rating = post.displayRatingOrNull,
                         )
                         if (meta.isNotBlank()) {
                             Text(
@@ -4228,7 +4229,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         // "★7.4 · 2026 · 1h 42m" — so the title block keeps one row
         // instead of two and the pill stands alone below it. No rating
         // recorded means no star, never "★ 0.0".
-        UserWords.displayRating(post.imdbRating)?.let { "★$it" },
+        post.displayRatingOrNull?.let { "★$it" },
         // M3 (home review, Nov 2026): the year comes from [Post.yearLabel],
         // the guarded choke point — the old inline `takeIf { it > 0 }`
         // let an impossible year straight onto the header.
@@ -4413,7 +4414,7 @@ private fun DetailTitleBlock(
             yearLabel = detailSeasonYearOrDateLabel(post, seasonIdentity),
             genre = detailGenreChips(post.genreList).firstOrNull()
                 ?: post.genreList.firstOrNull(),
-            rating = UserWords.displayRating(post.imdbRating),
+            rating = post.displayRatingOrNull,
         )
         if (metaLine.isNotEmpty()) {
             Text(

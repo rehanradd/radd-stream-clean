@@ -32,10 +32,10 @@ class LaneDScreensTest {
             id = 1, title = "T", year = 2026, imdbRating = "7.4",
             genres = "Hindi Dub, NETFLIX",
         )
-        assertEquals("\u2605 7.4 \u00b7 2026 \u00b7 Original", heroMetaLine(junk))
+        assertEquals("\u2605 7.4 \u00b7 2026", heroMetaLine(junk)) // APK4776: no fake Original
         val real = junk.copy(genres = "Hindi Dub, science-fiction")
-        assertEquals("\u2605 7.4 \u00b7 2026 \u00b7 Original \u00b7 Sci-Fi", heroMetaLine(real))
-        assertEquals("Original", heroMetaLine(Post(id = 2, title = "T", genres = "Unknown")))
+        assertEquals("\u2605 7.4 \u00b7 2026 \u00b7 Sci-Fi", heroMetaLine(real))
+        assertEquals("", heroMetaLine(Post(id = 2, title = "T", genres = "Unknown")))
     }
 
     @Test

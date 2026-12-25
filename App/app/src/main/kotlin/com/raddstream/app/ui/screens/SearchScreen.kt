@@ -150,6 +150,8 @@ import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.displayRatingOrNull
+import com.raddstream.app.ui.components.TileAudioBadges
 import com.raddstream.app.network.models.WorkTypeLabel
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.currentCalendarYear
@@ -1998,7 +2000,7 @@ internal fun searchResultMetaLine(post: Post): String = listOfNotNull(
     post.seasonCardLabel,
     post.yearLabel,
     post.typeLabel?.takeIf { post.seasonCardLabel == null },
-    UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
+    post.displayRatingOrNull?.let { "\u2605 $it" },
 ).distinct().joinToString(" \u00b7 ")
 
 /**
@@ -2025,8 +2027,10 @@ internal fun SearchResultListRow(
         contentType = post.contentType,
         languages = com.raddstream.app.network.models.WireText.listOf(post.language),
     )
+    // APK4776: empty language = no badge, never fake "Original".
     val badgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
-        .featureShown("language_badge")
+        .featureShown("language_badge") &&
+        TileAudioBadges.hasLanguageTruth(post)
     val badge = posterLanguageBadge(post, LocalCardAudioPreference.current)
     val meta = searchResultMetaLine(post)
     val cast = posterCastLine(post)
@@ -2292,7 +2296,8 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
             // the poster badge's own truth (same preference, same
             // panel switch), never a second guess here.
             val languageBadgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
-                .featureShown("language_badge")
+                .featureShown("language_badge") &&
+                TileAudioBadges.hasLanguageTruth(post)
             val meta = listOfNotNull(
                 post.seasonCardLabel,
                 if (languageBadgeShown) {
@@ -2300,7 +2305,7 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
                 } else {
                     null
                 },
-                UserWords.displayRating(post.imdbRating)?.let { "★ $it" },
+                post.displayRatingOrNull?.let { "★ $it" },
                 displayYearLabel(post.year, currentCalendarYear()),
                 post.genreList.firstOrNull(),
             ).joinToString(" · ")
@@ -2630,7 +2635,7 @@ internal fun SearchContinueWatchingRow(
             )
             // E2 Ratings (Nov 2026): the rating rides one small line under
             // the title — and only when the row actually carries one.
-            UserWords.displayRating(tile.post.imdbRating)?.let { rating ->
+            tile.post.displayRatingOrNull?.let { rating ->
                 Text(
                     text = "★ $rating",
                     style = MaterialTheme.typography.bodySmall,

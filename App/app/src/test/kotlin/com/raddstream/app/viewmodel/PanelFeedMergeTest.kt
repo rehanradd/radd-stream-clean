@@ -144,10 +144,14 @@ class PanelFeedMergeTest {
     }
 
     @Test
-    fun `no panel feed leaves the built-in rails exactly as they were`() {
+    fun `no panel feed keeps built-in rails except first-screen duplicates`() {
         val (sections, broadcasts) = mergePanelFeed(builtIn, VipRemoteConfig(), dismissedBroadcastIds = emptySet())
 
-        assertEquals(builtIn, sections)
+        // APK4776 dedupe: post 2 already rides Recent (hero source),
+        // so Movies keeps only post 3 on the first screen.
+        assertEquals(listOf("recent", "movie", "series"), sections.map { it.key })
+        assertEquals(listOf(1, 2), sections[0].items.map { it.id })
+        assertEquals(listOf(3), sections[1].items.map { it.id })
         assertTrue(broadcasts.isEmpty())
     }
 
