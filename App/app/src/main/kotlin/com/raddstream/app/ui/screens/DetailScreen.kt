@@ -2335,6 +2335,7 @@ internal fun DetailContent(
             }
         }
         item(key = "detail-footer-actions", contentType = "detail-footer-actions") {
+            val shareContext = androidx.compose.ui.platform.LocalContext.current
             DetailFooterActions(
                 // Extra bottom clearance: Report/Follow must
                 // scroll fully clear of the bottom nav, never
@@ -2346,7 +2347,7 @@ internal fun DetailContent(
                 isFollowed = isFollowed,
                 onToggleFollow = onToggleFollow,
                 onReport = onReport,
-                onShare = { shareTitle(androidx.compose.ui.platform.LocalContext.current, post.displayTitle, post.id.toLong()) },
+                onShare = { shareTitle(shareContext, post.displayTitle, post.id.toLong()) },
                 showRestart = showRestart,
                 onRestart = onRestart,
                 onOpenSeason = if (isSeries) {
