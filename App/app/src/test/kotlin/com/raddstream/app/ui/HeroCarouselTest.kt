@@ -15,6 +15,8 @@ import com.raddstream.app.ui.components.heroPostAtPress
 import com.raddstream.app.ui.components.heroPressIsSwipe
 import com.raddstream.app.ui.components.heroSlidesWithUsableArt
 import com.raddstream.app.ui.components.heroTitle
+import com.raddstream.app.ui.components.HeroMockupContentBottomPadding
+import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
 import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.HERO_SLIDE_MS
@@ -269,6 +271,19 @@ class HeroCarouselTest {
         assertTrue("exact mockup no dots", "no dots" in source)
         assertEquals("hero never renders dots", 1, source.split("HeroIndicator(").size - 1)
         assertTrue("slide still opens the title on tap", "clickable(onClickLabel" in source)
+    }
+
+    @Test
+    fun heroTitleBlockRaisedToMockupLine() {
+        // Golden flaw 25 Dec 2026: bottom 16dp sat lower than
+        // the approved mockup. The whole title/meta/play block
+        // (and its skeleton mirror) rides 36dp from the foot.
+        assertEquals(36.dp, HeroMockupContentBottomPadding)
+        val source = File("src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt").readText()
+        assertEquals(
+            "real hero + skeleton share the raised line",
+            2, source.split("bottom = HeroMockupContentBottomPadding").size - 1,
+        )
     }
 
     // Hero fix (2026-11-28): the hero used to gate its own size on a

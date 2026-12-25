@@ -41,6 +41,80 @@ class Apk4740SearchDetailTest {
         assertEquals("hindi", grouped.single().cardLanguageEffective)
     }
 
+    @Test fun saiyaaraSameIdDifferentHandlesCollapseToHindi() {
+        // Live flaw 25 Dec 2026: Saiyaara id 2623 showed x3
+        // (Hindi/Arabic/French) because each language card
+        // carried its own family/work handle and type word, so
+        // the family-key collapse never saw its twins. Same
+        // title id is the same title; Hindi (region) is kept.
+        fun card(lang: String, type: String) = Post(
+            id = 2623, title = "Saiyaara", cleanTitle = "Saiyaara",
+            year = 2025, contentType = type,
+            familyId = "saiyaara-" + lang.lowercase(),
+            workRef = "saiyaara-" + lang.lowercase(),
+            languages = listOf("Hindi", "Arabic", "French"),
+            language = "Hindi, Arabic, French",
+            originalLanguage = "Hindi",
+            cardLanguage = lang, openAudio = lang,
+        )
+        val grouped = groupSearchResults(
+            listOf(
+                card("Arabic", "movie"), card("French", "series"),
+                card("Hindi", "movie"),
+            ),
+            SearchSort.TITLE, query = "Saiyaara",
+            preferredCardLanguages = listOf("hindi", "urdu", "punjabi"),
+        ).flatMap { it.items }
+        assertEquals(1, grouped.size)
+        assertEquals("hindi", grouped.single().cardLanguageEffective)
+    }
+
+    @Test fun originalCardBeatsOtherLanguageCards() {
+        // No region card: Original leads Arabic/French.
+        fun card(lang: String) = Post(
+            id = 2623, title = "Saiyaara", cleanTitle = "Saiyaara",
+            year = 2025, contentType = "movie",
+            familyId = "fam-" + lang.lowercase(),
+            languages = listOf("English", "Arabic", "French"),
+            originalLanguage = "English",
+            cardLanguage = lang, openAudio = lang,
+        )
+        val kept = collapseLanguagePosters(
+            listOf(card("Arabic"), card("French"), card("English")),
+            listOf("hindi", "urdu", "punjabi"),
+        )
+        assertEquals(listOf("english"), kept.map { it.cardLanguageEffective })
+    }
+
+    @Test fun sameIdSeasonsStaySeparateAndSentinelIdsNeverMerge() {
+        fun season(n: Int, lang: String) = Post(
+            id = 99, title = "Show", cleanTitle = "Show", year = 2016,
+            contentType = "series",
+            familyId = "show-" + lang.lowercase(),
+            resultKind = "season", seasonNumber = n, openSeason = n,
+            languages = listOf("Hindi", "Arabic"),
+            cardLanguage = lang, openAudio = lang,
+        )
+        val kept = collapseLanguagePosters(
+            listOf(
+                season(1, "Arabic"), season(1, "Hindi"),
+                season(2, "Arabic"), season(2, "Hindi"),
+            ),
+            listOf("hindi", "urdu", "punjabi"),
+        )
+        assertEquals(listOf(1, 2), kept.mapNotNull { it.openSeason }.sorted())
+        assertTrue(kept.all { it.cardLanguageEffective == "hindi" })
+        // Sentinel id 0 is shared by unrelated v2 rows: no merge.
+        val unrelated = collapseLanguagePosters(
+            listOf(
+                Post(id = 0, title = "Alpha", familyId = "a", cardLanguage = "Hindi"),
+                Post(id = 0, title = "Beta", familyId = "b", cardLanguage = "Arabic"),
+            ),
+            listOf("hindi"),
+        )
+        assertEquals(2, unrelated.size)
+    }
+
     @Test fun lyingCardLanguageLosesToTruthfulAudio() {
         val lying = saiyaara("Tamil", listOf("Hindi"))
         val truthful = saiyaara("Hindi", listOf("Hindi"))
