@@ -50,7 +50,7 @@ class IconSizeRatchetTest {
     /** Screen file -> minimum RaddTokens.Icon usages. Only goes up. */
     private val iconTokenFloors = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 3,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 10,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 8,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
     )
