@@ -1988,6 +1988,7 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOf(ch.category, ch.language).filter{it.isNotBlank()}.joinToString(" • "), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
+                    Text(channelMonogram(ch.name), color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
                     Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(22), modifier = Modifier.align(Alignment.Center))
                 }
             }

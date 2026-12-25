@@ -403,7 +403,7 @@ class Lane9PosterStyleTest {
         // vertical/horizontal. All five read the token, none raw.
         assertEquals(
             "liveTv title, cached-notice, grid and inline-meta gaps read Space.Sm",
-            3,
+            4,
             Regex(
                 Regex.escape("spacedBy(RaddTokens.Space.Sm)"),
             ).findAll(liveTv).count(),
