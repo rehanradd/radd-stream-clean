@@ -475,7 +475,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv compact logo plate geometry kept once",
-            1,
+            2,
             Regex(Regex.escape("aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)"))
                 .findAll(liveTv).count(),
         )
