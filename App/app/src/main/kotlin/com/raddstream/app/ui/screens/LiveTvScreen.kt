@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -480,6 +481,9 @@ internal fun LiveTvContent(
                 // filter it was meant to reveal; a swipe could change
                 // category with no visible selected chip. The filter
                 // row is always visible now (compact, text minimum).
+                if (inlineChannel == null && visibleChannels.isNotEmpty()) {
+                    LivePopularSlider(visibleChannels, onChannelClick)
+                }
                 SearchField(
                     query = state.query,
                     queryEpoch = liveQueryEpoch,
@@ -1954,6 +1958,43 @@ internal fun LiveTvInlinePlayer(
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** Rehan 18:46: Live exact Home family — viral/popular slider, wide cards,
+ * empty preview is first popular channel, tap plays Detail-style inline. */
+@Composable
+internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvChannel) -> Unit) {
+    val popular = channels.sortedByDescending {
+        val c = it.category + it.name
+        when { c.contains("Sport", true) || c.contains("Cricket", true) -> 3
+               c.contains("News", true) -> 2; else -> 1 }
+    }.take(8)
+    Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm)) {
+        Row(Modifier.padding(horizontal = RaddTokens.Space.Lg), verticalAlignment = Alignment.CenterVertically) {
+            Text("Trending Live", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+            items(popular, key = { it.id }) { ch ->
+                Box(Modifier.width(220.dp).aspectRatio(16f/9f).clip(RaddTokens.Shape.Card)
+                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.35f), Color.Black.copy(alpha=.65f))))
+                    .border(RaddTokens.Border.Hairline, Color.White.copy(alpha=.14f), RaddTokens.Shape.Card)
+                    .clickable { onClick(ch) }.padding(RaddTokens.Space.Md)) {
+                    Column(Modifier.align(Alignment.BottomStart)) {
+                        Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(ch.category, ch.language).filter{it.isNotBlank()}.joinToString(" • "), color = Color.White.copy(alpha=.75f), fontSize = 12.sp, maxLines = 1)
+                    }
+                    Text("▶", color = Color.White, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
+                }
+            }
+        }
+        popular.firstOrNull()?.let { ch ->
+            Text("Tap a channel to watch live • ${ch.name}", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp, modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg))
         }
     }
 }
