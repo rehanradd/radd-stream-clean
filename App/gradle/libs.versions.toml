@@ -77,7 +77,7 @@ play-app-update     = "2.1.0"
 # that fits this app — 22.x/23.x need minSdk 24 per Google's Cast
 # integrate doc. 21.4.0 stays pinned; the app's minSdk is 23 since the
 # 2026-11-23 library bump, so 21.4.0 is comfortably inside it.
-cast-framework      = "21.4.0"
+cast-framework      = "23.0.0"
 # MX #9 Cast: the route-picker button (MediaRouteButton) lives in the
 # MediaRouter library, not in the Cast framework — 1.7.0 is the latest
 # stable and needs no minSdk bump.
