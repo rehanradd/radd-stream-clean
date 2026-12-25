@@ -663,7 +663,7 @@ fun HeroCarousel(
                         onOpen = { onPostClick(nextPost) },
                         onPlay = null,
                         modifier = Modifier
-                            .offset(x = 12.dp + cardWidth + 10.dp) // token-exempt: peek gap
+                            .offset(x = 12.dp + cardWidth + 34.dp) // token-exempt: peek gap
                             .width(cardWidth),
                     )
                 }

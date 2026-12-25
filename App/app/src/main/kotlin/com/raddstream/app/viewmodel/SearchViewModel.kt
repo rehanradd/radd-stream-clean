@@ -1210,7 +1210,7 @@ class SearchViewModel @Inject constructor(
             _uiState.value.filters.type
         }
         if (query != _uiState.value.query) cancelSearchPrewarm("query-change")
-        _uiState.update { it.copy(query = query, filters = it.filters.copy(type = type)) }
+        _uiState.update { it.copy(query = query, filters = it.filters.copy(type = type), hasSearched = false, firstPageTotal = 0, serverTotal = 0, isFuzzy = false, didYouMean = null, suggestions = emptyList(), peopleResults = emptyList(), peopleQuery = "") }
         // Single debounce: the field already waited out its pause before
         // notifying (SEARCH_FIELD_DEBOUNCE_MS), so search + suggest fire
         // now — a second VM delay only stacked 150 ms of dead time on
@@ -1832,7 +1832,7 @@ class SearchViewModel @Inject constructor(
             // inside the feature. The old `suggestionsUnavailable` flag
             // claimed the screen said so; nothing ever read it, so it is
             // gone and this comment says what the screen actually does.
-            val result = catalogRepository.suggestWithPeople(query)
+            val result = withTimeoutOrNull(2_500) { catalogRepository.suggestWithPeople(query) }
             val items = result?.items
             // Same stale-write class as the search job (Issue 6): a
             // cancelled suggest whose call already returned must not paint

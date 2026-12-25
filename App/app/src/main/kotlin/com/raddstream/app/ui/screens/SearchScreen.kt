@@ -2416,7 +2416,7 @@ internal fun SearchDiscoveryContent(
     val continueTiles = state.visibleContinueWatching.take(3)
     val trending = state.visibleTrending.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
     val recommended = state.visibleRecommended.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
-    if (state.discoveryLoading && state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
+    if (state.discoveryLoading) {
         SearchDiscoverySkeleton(modifier)
         return
     }
@@ -3066,15 +3066,6 @@ internal fun SearchContent(
     // it swaps to a plain slow state with Retry; the load keeps
     // running and real results replace it on arrival. Keyed on
     // the query so a new search gets its own full window.
-    var skeletonTimedOut by remember(state.query) { mutableStateOf(false) }
-    LaunchedEffect(state.query, isRefreshing) {
-        if (!isRefreshing) {
-            skeletonTimedOut = false
-            return@LaunchedEffect
-        }
-        delay(SEARCH_SKELETON_TIMEOUT_MS)
-        skeletonTimedOut = searchSkeletonTimedOut(SEARCH_SKELETON_TIMEOUT_MS)
-    }
     // B-42 (P2-11): the append spinner is the same delay-then-minimum state
     // machine as every other spinner ([rememberDelayedVisible]): it mounts
     // only once the next page has been out ~200 ms, and once shown stays up
@@ -3118,13 +3109,6 @@ internal fun SearchContent(
                 onSurpriseMe = surpriseMe,
             )
         }
-        isRefreshing && groups.isEmpty() && !state.hasLocalResults && skeletonTimedOut -> ErrorState(
-            title = "Still searching",
-            message = "This is taking longer than usual. Check connection, or try again.",
-            onRetry = { pagingItems.refresh() },
-            secondaryLabel = "Open Settings",
-            onSecondary = openSettings,
-        )
         isRefreshing && groups.isEmpty() && !state.hasLocalResults -> SearchResultsSkeleton(
             // The results arrive as a summary line, a group header and a
             // 2-wide grid — the bare grid skeleton let the summary and the

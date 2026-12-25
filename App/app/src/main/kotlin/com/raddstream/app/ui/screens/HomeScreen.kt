@@ -2773,7 +2773,7 @@ internal fun HomeCategoriesRow(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp), // token-exempt: best-target margin
-            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: best-target chip gap
+            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: chips fit one row
         ) {
             val categoryArt = remember(pool) {
                 homeCategoryArtPosts(pool, HomeV4Categories)
@@ -2788,7 +2788,7 @@ internal fun HomeCategoriesRow(
                 // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(if (category.label.length > 6) 96.dp else 78.dp) // token-exempt: category chip, long label never clipped
+                        .width(if (category.label.length > 6) 80.dp else 56.dp) // token-exempt: category chip, long label never clipped
                         .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter

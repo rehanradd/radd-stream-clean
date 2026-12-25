@@ -3550,7 +3550,7 @@ private fun DetailHeroSection(
                     Text(
                         text = post.runtimeMinutes?.takeIf { it > 0 }?.let {
                             "00:00 / %d:%02d:00".format(it / 60, it % 60)
-                        } ?: "00:00",
+                        } ?: "00:00 / 00:00",
                         color = Color.White,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(12),
@@ -3569,7 +3569,7 @@ private fun DetailHeroSection(
                 ) {
                     Box(
                         Modifier.align(Alignment.CenterStart).size(11.dp) // token-exempt: seek knob
-                            .background(Color.White, CircleShape),
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
                 }
                 if (!playEnabled && deadEndReason != null) {
@@ -4184,7 +4184,7 @@ private fun DetailInlineTitlePlayer(
                 text = if (durationMs > 0L) {
                     "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}"
                 } else {
-                    detailInlineTimeLabel(positionMs)
+                    "${detailInlineTimeLabel(positionMs)} / 00:00"
                 },
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
@@ -4197,7 +4197,7 @@ private fun DetailInlineTitlePlayer(
         Box(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 92.dp, end = 104.dp, bottom = 6.dp) // token-exempt: exact layout seek between time/fullscreen
+                .padding(start = 92.dp, end = 56.dp, bottom = 6.dp) // token-exempt: exact layout seek between time/fullscreen
                 .height(24.dp) // token-exempt: mockup seek touch strip
                 .pointerInput(durationMs) {
                     detectTapGestures { offset ->
@@ -4227,24 +4227,8 @@ private fun DetailInlineTitlePlayer(
             ) {
                 Box(
                     Modifier.size(11.dp) // token-exempt: seek knob
-                        .background(Color.White, CircleShape)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
                         .testTag("detail-inline-seek-knob"),
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 56.dp, bottom = RaddTokens.Space.Md), // token-exempt: controls left of fullscreen corner
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = { muted = !muted },
-                modifier = Modifier.testTag("detail-inline-volume")
-                    .semantics { contentDescription = if (muted) "Unmute" else "Mute" },
-            ) {
-                Icon(
-                    painterResource(if (muted) R.drawable.ic_player_volume_muted else R.drawable.ic_player_volume_up),
-                    contentDescription = null, tint = Color.White,
                 )
             }
         }
@@ -5354,7 +5338,7 @@ private fun DetailLanguageDropdown(
     var showSheet by remember { mutableStateOf(false) }
     val label = detailLanguageDropdownLabel(chips, selectedAudio)
     DetailDropdownPill(
-        iconRes = R.drawable.ic_action_globe,
+        iconRes = R.drawable.ic_player_audiotrack,
         label = label,
         contentDescription = "Language, $label",
         onClick = { showSheet = true },

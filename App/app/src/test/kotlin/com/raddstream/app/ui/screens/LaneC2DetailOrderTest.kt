@@ -105,7 +105,7 @@ class LaneC2DetailOrderTest {
         assertTrue(d.contains("private fun DetailMoreSheet("))
         assertTrue(d.contains("private fun DetailCastCard("))
         assertTrue(d.contains("detailStarringLine(people)"))
-        assertTrue(d.contains("R.drawable.ic_action_globe"))
+        assertTrue(d.contains("R.drawable.ic_player_audiotrack"))
         assertTrue(d.contains("R.drawable.ic_action_sliders"))
         assertTrue(d.contains("R.drawable.ic_player_quality"))
         assertTrue(d.contains("mockup gutter 12dp"))

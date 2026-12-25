@@ -139,7 +139,7 @@ class SearchLane5Test {
         ).readText()
         assertTrue(screen.contains("SearchPeopleRowTag"))
         assertTrue(screen.contains("state.visiblePeople"))
-        assertTrue(screen.contains("Still searching"))
+        assertTrue(!screen.contains("Still searching"))
         assertTrue(screen.contains("onPersonClick"))
         val repo = File(
             "src/main/kotlin/com/raddstream/app/repository/CatalogRepository.kt",
