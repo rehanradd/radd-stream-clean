@@ -76,6 +76,46 @@ internal fun isNewReleaseYear(year: Int?, currentYear: Int): Boolean {
     return y >= currentYear - 1
 }
 
+/**
+ * APK4761 future metadata: has this title actually released yet?
+ * The year label already hides a future year/date, but the title
+ * still headlined the hero and sat in "New releases" as if out.
+ * One truth for every surface that claims "new / featured":
+ * a full OWN release date decides (future date = not released,
+ * past date = released even when the bare year field disagrees);
+ * with no own date the own year decides (next year = not yet).
+ * A season card's family date is season 1's, never this season's:
+ * when [seasonYear] is known and the date's year differs, the date
+ * is not this season's proof and [seasonYear] decides alone.
+ * Unknown year and date = not proven future, so the title keeps
+ * its ordinary rails (never hidden on missing metadata).
+ * Pure: today is a parameter.
+ */
+internal fun isFutureRelease(
+    year: Int?,
+    seasonYear: Int?,
+    releaseDate: String?,
+    currentYear: Int,
+    todayMonth: Int,
+    todayDay: Int,
+): Boolean {
+    val ownYear = seasonYear ?: year
+    val date = releaseDate?.trim().orEmpty()
+    val parts = date.split("-")
+    val dateYear = parts.getOrNull(0)?.toIntOrNull()
+        ?.takeIf { date.length >= 10 && date.getOrNull(4) == '-' }
+    val month = parts.getOrNull(1)?.toIntOrNull()
+    val day = parts.getOrNull(2)?.take(2)?.toIntOrNull()
+    val ownDate = dateYear != null && month != null && day != null &&
+        (seasonYear == null || dateYear == seasonYear)
+    if (ownDate) {
+        return dateYear!! > currentYear ||
+            (dateYear == currentYear &&
+                (month!! > todayMonth || (month == todayMonth && day!! > todayDay)))
+    }
+    return ownYear != null && ownYear > currentYear
+}
+
 /** The current calendar year, the bound [displayYearLabel] measures against. */
 internal fun currentCalendarYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
 
@@ -406,6 +446,24 @@ data class Post(
                 (ownYear == null && season == 1)
         }
         return displayYearLabel(ownYear, currentCalendarYear(), ownDate)
+    }
+    /**
+     * True when this card's own release is still in the future
+     * ([isFutureRelease]): never hero, never "New releases", and
+     * [yearLabel] already hides the year. Ordinary rails keep it —
+     * a proven playable copy is still playable; only the
+     * "released / featured" claim is refused.
+     */
+    val isFutureDated: Boolean get() {
+        val now = Calendar.getInstance()
+        return isFutureRelease(
+            year = year,
+            seasonYear = seasonYear,
+            releaseDate = releaseDate,
+            currentYear = now.get(Calendar.YEAR),
+            todayMonth = now.get(Calendar.MONTH) + 1,
+            todayDay = now.get(Calendar.DAY_OF_MONTH),
+        )
     }
     /** The one type word a tile or banner paints — "Anime" for an animated series. */
     val typeLabel: String? get() = WorkTypeLabel.of(contentType, isAnimated)

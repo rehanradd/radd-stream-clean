@@ -121,6 +121,8 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.currentCalendarYear
+import com.raddstream.app.network.models.isFutureRelease
+import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.CenteredMockupDialog
 import com.raddstream.app.ui.components.ContinueWatchingCard
 import com.raddstream.app.ui.components.continueCardWidthDp
@@ -207,6 +209,9 @@ internal fun heroItemsExcludingContinueWatching(
     heroSection: HomeSection?,
     continueWatching: List<ResumeTile>,
     heroMax: Int,
+    currentYear: Int = currentCalendarYear(),
+    todayMonth: Int = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 1,
+    todayDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH),
 ): List<Post> {
     if (heroSection == null || heroMax <= 0) return emptyList()
     // Revyl 3407 (11 Dec 2026): the same twin-blindness as the rail
@@ -230,7 +235,14 @@ internal fun heroItemsExcludingContinueWatching(
     return heroRankedSlides(
         heroSlidesWithUsableArt(
             heroSection.items.filterNot {
-                UserWords.workKey(it.workRef, it.displayTitle, it.year) in cwKeys ||
+                // APK4761: future-dated titles never headline —
+                // announced is not released. They keep their
+                // ordinary rails; the hero backfills behind them.
+                isFutureRelease(
+                    it.year, it.seasonYear, it.releaseDate,
+                    currentYear, todayMonth, todayDay,
+                ) ||
+                    UserWords.workKey(it.workRef, it.displayTitle, it.year) in cwKeys ||
                     UserWords.titleYearKey(it.displayTitle, it.year) in cwKeys
             },
         ),
@@ -2708,11 +2720,22 @@ internal fun HomeCategoriesRow(
                         artPost?.posterUrl?.takeIf { it.isNotBlank() }
                     }
                     if (art != null) {
-                        coil3.compose.AsyncImage(
-                            model = art,
+                        // APK4761 blank tiles + slow start: the raw
+                        // AsyncImage pulled the FULL poster file
+                        // (no sizing, no proxy, no retry, blank on
+                        // failure) for a ~50dp card, six at once,
+                        // competing with rails and the mint race.
+                        // CatalogImage is the one poster path: rail
+                        // size + proxy, the SAME cache key the rail
+                        // tile paints (already prefetched = instant),
+                        // auto-retry, and the branded fallback tile
+                        // with shimmer instead of a blank gradient.
+                        CatalogImage(
+                            url = art,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
+                            fallbackLabel = null, // foot label below names the card; mark-only fallback, no duplicate word
                         )
                     }
                     // Shine sweep + foot melt: premium glass, label reads.

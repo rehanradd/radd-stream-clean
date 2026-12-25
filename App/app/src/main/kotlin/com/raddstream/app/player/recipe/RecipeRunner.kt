@@ -1205,7 +1205,17 @@ class RecipeRunner(
             val resp = try {
                 transport.fetch(RecipeHttpRequest(
                     url = current, headers = headers,
-                    maxBodyBytes = minOf(probeCap, PROBE_MAX_BODY_BYTES)))
+                    maxBodyBytes = minOf(probeCap, PROBE_MAX_BODY_BYTES),
+                    // APK4761 slow playback: segment/init legs ask
+                    // Range 0-8191, but a CDN that ignores Range
+                    // answers 200 and this leg read the whole
+                    // 128 KiB cap before the crown — per leg, on
+                    // the play path, then the player re-fetched
+                    // the same bytes. Early exit stops a media
+                    // leg at head bytes; a playlist leg still
+                    // reads full (its legs live in the body),
+                    // exactly like the first probe fetch.
+                    earlyExitBytes = PROBE_EARLY_EXIT_BYTES))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return null to RecipeFailure(

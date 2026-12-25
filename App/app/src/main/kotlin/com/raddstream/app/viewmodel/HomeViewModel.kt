@@ -24,6 +24,7 @@ import com.raddstream.app.network.models.PanelBroadcast
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
+import com.raddstream.app.network.models.isFutureRelease
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
@@ -45,6 +46,7 @@ import com.raddstream.app.sync.DeviceTrial
 import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.ui.navigation.BroadcastTargeting
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -1040,6 +1042,9 @@ internal fun mergePanelFeed(
     regionId: String = UserRegion.DEFAULT,
     isVip: Boolean? = null,
     appVersion: String = "",
+    currentYear: Int = currentCalendarYear(),
+    todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
+    todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
 ): Pair<List<HomeSection>, List<PanelBroadcast>> {
     val hidden = config.hiddenWorkIds.toSet()
     val panelSections = config.sections.map { panel ->
@@ -1047,7 +1052,13 @@ internal fun mergePanelFeed(
             key = "panel:${panel.key}",
             title = viewerTitleForPanelSection(panel.title),
             type = null,
-            items = panel.items.filter { it.id !in hidden },
+            // APK4761: a panel "New releases" rail is still a
+            // released claim — future-dated rows never ride it.
+            items = panel.items.filter { it.id !in hidden }.let { rows ->
+                if (isNewReleasesSectionKey("panel:${panel.key}", panel.title)) {
+                    newReleasesOnlyReleased(rows, currentYear, todayMonth, todayDay)
+                } else rows
+            },
             panelManaged = true,
         )
     }.filter { it.items.isNotEmpty() }
@@ -1059,7 +1070,11 @@ internal fun mergePanelFeed(
         .map {
             it.copy(
                 title = viewerTitleForPanelSection(it.title),
-                items = it.items.filter { post -> post.id !in hidden },
+                items = it.items.filter { post -> post.id !in hidden }.let { rows ->
+                    if (isNewReleasesSectionKey(it.key, it.title)) {
+                        newReleasesOnlyReleased(rows, currentYear, todayMonth, todayDay)
+                    } else rows
+                },
             )
         }
     val broadcasts = config.broadcasts.filter {
@@ -1106,6 +1121,27 @@ internal const val KIDS_FAMILY_SECTION_KEY = "kids_family"
 /** The first rail: the latest RELEASED films (`sort=released` on v1). */
 internal const val NEW_RELEASES_SECTION_KEY = "new_releases"
 
+/** APK4761: is this section claiming "new releases" (built-in or panel)? */
+internal fun isNewReleasesSectionKey(key: String, title: String): Boolean =
+    key == NEW_RELEASES_SECTION_KEY || key == "panel:$NEW_RELEASES_SECTION_KEY" ||
+        title.trim().equals("New releases", ignoreCase = true)
+
+/**
+ * APK4761 future metadata: "New releases" means released. A title
+ * whose own year/date is still future (2027 in 2026, or a date
+ * later this month) drops out of that rail; it keeps every
+ * ordinary rail and its year label stays hidden. Order kept.
+ * Pure: today is a parameter.
+ */
+internal fun newReleasesOnlyReleased(
+    items: List<Post>,
+    currentYear: Int,
+    todayMonth: Int,
+    todayDay: Int,
+): List<Post> = items.filterNot {
+    isFutureRelease(it.year, it.seasonYear, it.releaseDate, currentYear, todayMonth, todayDay)
+}
+
 /**
  * Hero (Nov 2026): which rail the banner rides. The panel's sections come
  * first by [mergePanelFeed], so the banner's default is the operator's hero
@@ -1126,10 +1162,15 @@ internal const val NEW_RELEASES_SECTION_KEY = "new_releases"
  * back empty is different — then the stale hero is still better than no
  * hero at all, and it shows.
  */
-internal fun selectHeroSection(sections: List<HomeSection>, currentYear: Int): HomeSection? {
+internal fun selectHeroSection(
+    sections: List<HomeSection>,
+    currentYear: Int,
+    todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
+    todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
+): HomeSection? {
     val first = sections.firstOrNull { it.visible } ?: return null
     if (!first.panelManaged) return first
-    if (!isStaleHero(first.items, currentYear)) return first
+    if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) return first
     // A stale panel hero loses to the freshest built-in rail — "New
     // releases" before "Recently added": the hero rides the latest
     // released films, not the latest scraped ones.
@@ -1147,17 +1188,26 @@ internal fun selectHeroSection(sections: List<HomeSection>, currentYear: Int): H
 }
 
 /**
- * True when a hero list carries no recent title. Plausibility reuses
- * [displayYearLabel]: a year outside 1900..currentYear+1 is not a release
- * year at all (a site mis-parse, never a film), so it cannot make the list
- * fresh — an all-null-year list is stale by the same rule. Fresh means at
- * least one title from this year or last: a 2027 title in 2026 is fresh
- * (an announced release belongs in the hero), a 2025 title in 2026 is
- * fresh, a 1963 list is not.
+ * True when a hero list carries no recent RELEASED title. A year
+ * outside 1900..currentYear is not a released year at all (a site
+ * mis-parse, never a film), so it cannot make the list fresh — an
+ * all-null-year list is stale by the same rule. Fresh means at
+ * least one released title from this year or last: a 2025 title
+ * in 2026 is fresh, a 1963 list is not. APK4761: a future title
+ * (2027 in 2026, or dated later this year) never makes the hero
+ * fresh and never headlines it — announced is not released.
  */
-internal fun isStaleHero(items: List<Post>, currentYear: Int): Boolean {
+internal fun isStaleHero(
+    items: List<Post>,
+    currentYear: Int,
+    todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
+    todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
+): Boolean {
     val newest = items
-        .mapNotNull { it.year?.takeIf { y -> y in 1900..currentYear + 1 } }
+        .filterNot {
+            isFutureRelease(it.year, it.seasonYear, it.releaseDate, currentYear, todayMonth, todayDay)
+        }
+        .mapNotNull { (it.seasonYear ?: it.year)?.takeIf { y -> y in 1900..currentYear } }
         .maxOrNull() ?: return true
     return newest < currentYear - 1
 }
@@ -2392,13 +2442,24 @@ class HomeViewModel @Inject constructor(
                     // first (v2 answers 400 on an unknown sort, and the
                     // null would fall back here anyway). The way "Most
                     // copies" skips v2 for trending below.
-                    catalogRepository.getPosts(
-                        type = section.type,
-                        industry = section.industry,
-                        sort = section.sort,
-                        page = 1,
-                        limit = 18,
-                    ).results
+                    // APK4761: fetch wider, then drop future-dated
+                    // rows — sort=released can head with next
+                    // month/year titles, and filtering an 18-row
+                    // page could empty a rail that has released
+                    // titles right behind them.
+                    val now = Calendar.getInstance()
+                    newReleasesOnlyReleased(
+                        catalogRepository.getPosts(
+                            type = section.type,
+                            industry = section.industry,
+                            sort = section.sort,
+                            page = 1,
+                            limit = 30,
+                        ).results,
+                        now.get(Calendar.YEAR),
+                        now.get(Calendar.MONTH) + 1,
+                        now.get(Calendar.DAY_OF_MONTH),
+                    ).take(18)
                 }
                 else -> {
                     // Phase 7 (M1): the v2 list first — one row per work, keyset-safe —

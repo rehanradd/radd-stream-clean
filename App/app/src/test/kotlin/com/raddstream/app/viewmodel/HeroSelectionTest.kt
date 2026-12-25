@@ -96,13 +96,16 @@ class HeroSelectionTest {
     }
 
     @Test
-    fun `a 2027 title makes the panel hero fresh`() {
+    fun `a 2027 title does not make the panel hero fresh`() {
+        // APK4761: announced is not released — a future-only panel
+        // hero is stale and loses the slot (hero slides also drop
+        // future rows, so it can never headline).
         val hero = selectHeroSection(
-            listOf(panelHero(2027), recent(2027)),
+            listOf(panelHero(2027), recent(2026)),
             currentYear,
         )
 
-        assertEquals("panel:hero", hero?.key)
+        assertEquals("recent", hero?.key)
     }
 
     @Test
