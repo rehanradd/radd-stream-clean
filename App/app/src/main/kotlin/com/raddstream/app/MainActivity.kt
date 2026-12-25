@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity() {
                             // logo/name/spinner, never a bare black page
                             // behind the disclaimer.
                             modifier = Modifier.fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF123C32), androidx.compose.ui.graphics.Color(0xFF0A0E0D), androidx.compose.ui.graphics.Color(0xFF1A2E28)))),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
