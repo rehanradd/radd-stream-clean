@@ -30,6 +30,8 @@ object CardGeometry {
      * is the spec, and a future change is a one-line edit, not three.
      */
     const val POSTER_ASPECT: Float = 2f / 3f
+    const val LIVE_WIDE_ASPECT: Float = 16f / 9f
+    const val LIVE_WIDE_CARD_WIDTH_DP: Int = 220
 
     /**
      * Home Recently posters: 136dp wide, settled poster aspect 2:3.
