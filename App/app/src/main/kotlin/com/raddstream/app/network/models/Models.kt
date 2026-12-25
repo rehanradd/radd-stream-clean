@@ -144,7 +144,7 @@ internal fun displayRatingOrNull(
     val votesSent = ratingImdbVotes != null || ratingTmdbVotes != null
     val measured = (ratingImdbVotes ?: 0L) > 0L || (ratingTmdbVotes ?: 0L) > 0L
     if (votesSent && !measured) return null
-    if (!votesSent && kotlin.math.abs(onTen - 5.9) < 0.001) return null
+    if (!votesSent && (kotlin.math.abs(onTen - 5.9) < 0.001 || onTen >= 9.0)) return null // APK4809: unmeasured 9.4 placeholder
     return String.format(Locale.US, "%.1f", onTen)
 }
 
@@ -155,6 +155,20 @@ val Post.displayRatingOrNull: String?
 /** [displayRatingOrNull] for a detail row. */
 val PostDetail.displayRatingOrNull: String?
     get() = displayRatingOrNull(imdbRating, ratingImdbVotes, ratingTmdbVotes)
+
+/** APK4809 2026 gate: future release = Coming soon, no Play/Download. */
+val PostDetail.isFutureDated: Boolean
+    get() {
+        val now = java.util.Calendar.getInstance()
+        return isFutureRelease(
+            year = year,
+            seasonYear = seasonYear,
+            releaseDate = releaseDate,
+            currentYear = now.get(java.util.Calendar.YEAR),
+            todayMonth = now.get(java.util.Calendar.MONTH) + 1,
+            todayDay = now.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+    }
 
 /*
  * ─────────────────────────────────────────────────────────────────────────────

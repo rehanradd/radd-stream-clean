@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -2964,6 +2965,9 @@ internal fun AccountLabelField(
     onValueChange: (String) -> Unit,
     onSave: (() -> Unit)?,
 ) {
+    // APK4809 Settings keyboard: focused field scrolls above keyboard.
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -2972,14 +2976,16 @@ internal fun AccountLabelField(
         // paint-only here (the SwitchRow pattern) and the field itself
         // carries the spoken name, so it is heard exactly once.
         // Internal so the a11y test can pin the spoken name directly.
-        label = { Text("Label (optional)", modifier = Modifier.clearAndSetSemantics { }) },
+        label = { Text("Your name (optional)", modifier = Modifier.clearAndSetSemantics { }) },
         // Limrun 3472: no placeholder beside a label — the two overlap
         // inside the empty field. Hint rides as supporting text.
-        supportingText = { Text("Name or number (this phone only)") },
+        supportingText = { Text("Only on this phone") },
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "Label (optional)" },
+            .bringIntoViewRequester(bringIntoView)
+            .onFocusChanged { if (it.isFocused) scope.launch { bringIntoView.bringIntoView() } }
+            .semantics { contentDescription = "Your name (optional)" },
     )
     Text(
         "Only to tell accounts apart. Never sent.",
@@ -2990,7 +2996,7 @@ internal fun AccountLabelField(
             onClick = onSave,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Save label") 
+            Text("Save name")
         }
     }
 }

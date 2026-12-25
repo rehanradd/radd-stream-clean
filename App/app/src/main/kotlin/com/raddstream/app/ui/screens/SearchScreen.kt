@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -760,7 +761,7 @@ fun SearchScreen(
                     // matched text, capped so keyboard never covers
                     // every result. Tap searches, never opens a page.
                     Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs)) {
-                        state.visibleSuggestions.take(6).forEach { suggestion ->
+                        state.visibleSuggestions.take(if (WindowInsets.isImeVisible) 3 else 6).forEach { suggestion -> // APK4809 keyboard covers results
                             val label = suggestion.yearLabel?.let {
                                 "${suggestion.displayLabel} ($it)"
                             } ?: suggestion.displayLabel

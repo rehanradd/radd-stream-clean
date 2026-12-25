@@ -159,6 +159,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.PostDetail
+import com.raddstream.app.network.models.isFutureDated
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.parseCastNames
@@ -801,8 +802,8 @@ fun DetailScreen(
                 // hints all come from the ViewModel, computed from the same
                 // state the tap decision reads. The quality cards and the
                 // print cards are gone from this page.
-                playLabel = state.playLabel,
-                playEnabled = state.playEnabled && design.featureShown("play"),
+                playLabel = if (post.isFutureDated) "Coming soon" else state.playLabel,
+                playEnabled = state.playEnabled && !post.isFutureDated && design.featureShown("play"),
                 playStarting = state.playStarting,
                 // DT-1: the determinate arc + stage label while a Play
                 // tap resolves — published by the ViewModel, cleared on
@@ -811,7 +812,7 @@ fun DetailScreen(
                 playStage = state.playStage,
                 onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                 downloadLabel = state.downloadLabel,
-                downloadEnabled = state.downloadEnabled && design.featureShown("download"),
+                downloadEnabled = state.downloadEnabled && !post.isFutureDated && design.featureShown("download"),
                 onDownloadPrimary = { guardPremiumDownload { viewModel.onDownloadPrimary() } },
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's
@@ -2310,7 +2311,7 @@ internal fun DetailContent(
                                         post = similar,
                                         onClick = { onPostClick(similar) },
                                         modifier = Modifier.weight(1f),
-                                        titleMaxLines = 1,
+                                        titleMaxLines = 2,
                                         showLanguageBadge = true,
                                         gridStyle = true,
                                     )

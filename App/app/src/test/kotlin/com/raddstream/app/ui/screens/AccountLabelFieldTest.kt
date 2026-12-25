@@ -40,7 +40,7 @@ class AccountLabelFieldTest {
             }
         }
         // Exactly one node speaks the label — the field, not a duplicate.
-        val nodes = compose.onAllNodes(hasContentDescription("Label (optional)"))
+        val nodes = compose.onAllNodes(hasContentDescription("Your name (optional)"))
         nodes.assertCountEquals(1)
         val node = nodes.fetchSemanticsNodes().single()
         // It is the editable text field itself.
@@ -50,6 +50,6 @@ class AccountLabelFieldTest {
         )
         // And the description is a single entry, not the label twice.
         val descriptions = node.config[SemanticsProperties.ContentDescription]
-        assertEquals(listOf("Label (optional)"), descriptions)
+        assertEquals(listOf("Your name (optional)"), descriptions)
     }
 }

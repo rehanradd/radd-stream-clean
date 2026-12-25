@@ -1015,7 +1015,7 @@ fun PosterCard(
                         // 51511601396).
                         .padding(
                             start = RaddTokens.Space.Micro,
-                            top = if (languageBadgeShown || premiumLocked) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
+                            top = when { languageBadgeShown && premiumLocked -> 56.dp; languageBadgeShown || premiumLocked -> RaddTokens.Space.Xxl; else -> RaddTokens.Space.Micro }, // token-exempt: badge stack clears both pills
                         ),
                 )
             }
