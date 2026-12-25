@@ -591,7 +591,7 @@ fun HeroCarousel(
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            // Approved mockup: title ONCE (large, bottom-start), year +
+            // Approved mockup: no dots, title ONCE (large, bottom-start), year +
             // language ONCE under it, small jade play circle bottom-end.
             // No badge, no info strip, no next-title peek, no duplicate.
             Row(
@@ -676,7 +676,7 @@ fun HeroCarousel(
                                     ),
                                 ),
                             )
-                            .border(1.dp, RaddGlassHairline, CircleShape), // token-exempt: glass hairline
+                            .border(RaddTokens.Border.Hairline, RaddGlassHairline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

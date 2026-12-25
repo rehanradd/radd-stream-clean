@@ -2870,7 +2870,7 @@ private fun DetailCastCard(
             Box(
                 modifier = Modifier
                     .width(56.dp) // token-exempt: More sheet cast photo
-                    .aspectRatio(2f / 3f)
+                    .aspectRatio(CardGeometry.POSTER_ASPECT)
                     .clip(RaddTokens.Shape.Poster)
                     .background(MaterialTheme.colorScheme.surfaceContainer),
                 contentAlignment = Alignment.Center,
@@ -4976,7 +4976,7 @@ private fun DetailDropdownPill(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = brandSp(13), lineHeight = brandSp(17),
+                fontSize = brandSp(12), lineHeight = brandSp(16),
             ),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,

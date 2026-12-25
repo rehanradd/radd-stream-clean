@@ -192,6 +192,7 @@ class RaddTokensTest {
         // hairline default, selected step, emphasis for focus /
         // selected plan, fine for the hero canvas stroke. Same
         // pixels as the literals they replaced; no snap.
+        assertEquals(0.5.dp, RaddTokens.Border.Glass)
         assertEquals(0.75.dp, RaddTokens.Border.Fine)
         assertEquals(1.dp, RaddTokens.Border.Hairline)
         assertEquals(1.5.dp, RaddTokens.Border.Selected)

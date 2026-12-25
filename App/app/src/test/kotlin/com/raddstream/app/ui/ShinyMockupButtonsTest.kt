@@ -16,10 +16,11 @@ class ShinyMockupButtonsTest {
         assertTrue(common.contains("fun Modifier.shinyJadeBackground"))
         assertTrue(common.contains("Brush.linearGradient"))
         val hero = src("app/src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt")
-        // Home v4 exact mockup: hero play is a flat jade circle in the
-        // info strip, not the shiny gradient pill — visual unchanged.
+        // Approved mockup: hero play is the shiny jade gradient circle
+        // at the hero foot, same jade surface family as Detail/Downloads.
         assertTrue(hero.contains("\"heroPlayButton\""))
-        assertTrue(hero.contains(".background(MaterialTheme.colorScheme.primary)"))
+        assertTrue(hero.contains("Brush.linearGradient"))
+        assertTrue(hero.contains("MaterialTheme.colorScheme.primary"))
         val detail = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
         assertTrue(detail.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)")) // owner reject 23:47: labelled Play is the jade primary, Download quiet
         val downloads = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt")

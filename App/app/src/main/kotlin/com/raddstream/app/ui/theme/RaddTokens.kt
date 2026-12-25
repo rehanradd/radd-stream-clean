@@ -504,6 +504,8 @@ object RaddTokens {
      * is [Divider.Hairline] (same 1dp, different job).
      */
     object Border {
+        /** Glass hairline: poster/category glass edge on dark art. */
+        val Glass: Dp = 0.5.dp
         /** Fine canvas stroke: hero indicator outline. */
         val Fine: Dp = 0.75.dp
         /** Default outline: cards, chips, dialogs, rings, pills. */

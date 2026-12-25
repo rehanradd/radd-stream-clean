@@ -53,12 +53,11 @@ class HeroDirectPlayTest {
                 )
             }
         }
-        // Home v4 exact mockup: 38dp info strip, play touch area fills
-        // it (24dp painted circle). Exact scale wins over the old 44dp
-        // pill floor; the whole strip beside it opens Detail.
+        // Approved mockup: 48dp play touch area at the hero foot
+        // (38dp painted jade disc inside it); title tap opens Detail.
         compose.onNodeWithContentDescription("Watch Dune now")
-            .assertHeightIsEqualTo(38.dp)
-            .assertWidthIsAtLeast(38.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .assertWidthIsAtLeast(48.dp)
             .performClick()
         assertEquals(1, played)
         assertEquals(0, opened)

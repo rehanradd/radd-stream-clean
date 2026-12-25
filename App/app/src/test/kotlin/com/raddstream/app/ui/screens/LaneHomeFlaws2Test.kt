@@ -51,7 +51,7 @@ class LaneHomeFlaws2Test {
         compose.onNodeWithContentDescription("Home").assertHeightIsEqualTo(58.dp) // approved mockup flat bar +3dp.assertWidthIsEqualTo(180.dp)
     }
 
-    @Test fun liveCardExact82x52AndCrown18() {
+    @Test fun liveCardExact82x52AndCrown23() {
         compose.setContent { RaddStreamTheme {
             LiveTvChannelCard(
                 channel = LiveTvChannel(1, "Geo", "News", "PK", "Urdu", "", "s1"),
@@ -62,6 +62,6 @@ class LaneHomeFlaws2Test {
         compose.onNodeWithContentDescription("Geo, live", substring = true)
             .assertWidthIsEqualTo(82.dp).assertHeightIsEqualTo(52.dp)
         compose.onNodeWithTag("homePremiumCrownGlyph", useUnmergedTree = true)
-            .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp)
+            .assertWidthIsEqualTo(23.dp).assertHeightIsEqualTo(23.dp) // approved mockup gold crown
     }
 }

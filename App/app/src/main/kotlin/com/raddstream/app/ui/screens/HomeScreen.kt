@@ -1981,7 +1981,7 @@ internal fun HomeHeader(
                 .height(40.dp) // token-exempt: approved mockup glass search height
                 .clip(RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
                 .background(RaddGlassSearchPlate)
-                .border(1.dp, RaddGlassSearchBorder, RoundedCornerShape(18.dp)) // token-exempt: glass hairline
+                .border(RaddTokens.Border.Hairline, RaddGlassSearchBorder, RoundedCornerShape(18.dp))
                 .clickable(onClick = onSearchClick)
                 .padding(start = 13.dp, end = 13.dp) // token-exempt: approved mockup search geometry
                 .testTag("homeSearchPill")
@@ -2409,7 +2409,7 @@ internal fun HomeV4SectionHeader(
             Text(
                 text = "See All ›",
                 fontSize = brandSp(12),
-                lineHeight = brandSp(15),
+                lineHeight = brandSp(16),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
@@ -2480,7 +2480,7 @@ internal fun HomeCategoriesRow(
                             ),
                         )
                         .border(
-                            width = if (isSelected) 1.5.dp else 0.5.dp, // token-exempt: glass hairline / selected ring
+                            width = if (isSelected) RaddTokens.Border.Selected else RaddTokens.Border.Glass,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {

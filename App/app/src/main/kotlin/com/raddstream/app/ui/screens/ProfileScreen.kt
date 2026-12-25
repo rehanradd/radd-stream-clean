@@ -592,7 +592,7 @@ private fun ProfileQuickTile(
             // APK4740 large font: horizontal padding + min height so
             // "Downloads" never clips the tile edge and the three
             // tiles stay one height with/without a count.
-            .heightIn(min = 84.dp)
+            .heightIn(min = 84.dp) // token-exempt: APK4740 large-font quick-tile min height
             .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),

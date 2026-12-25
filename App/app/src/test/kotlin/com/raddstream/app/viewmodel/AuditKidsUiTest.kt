@@ -65,8 +65,8 @@ class AuditKidsUiTest {
     fun heroGeometryIsSixteenNineAndHeightCapped() {
         // 360dp phone: 16:9 = 202.5, floored to 220 for the overlay.
         assertEquals(372f, heroHeightDp(360, 800), 0.01f) // approved mockup merged glass chrome + tall hero
-        // 600dp wide: true 16:9.
-        assertEquals(340f, heroHeightDp(600, 1000), 0.01f)
+        // 600dp wide: approved mockup tall-hero cap.
+        assertEquals(430f, heroHeightDp(600, 1000), 0.01f)
         // Landscape: never more than 55% of height.
         assertEquals(198f, heroHeightDp(800, 360), 0.01f) // 55% of 360
     }

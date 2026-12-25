@@ -162,7 +162,7 @@ class BottomNavTouchTargetTest {
     @Test
     fun bottomNavItemsAreTheFullBarHeight() {
         showBar()
-        // The bar is 52dp by the mobile scale, and the tab fills
+        // The bar is 58dp by the approved mockup, and the tab fills
         // it — so the clickable is the whole bar, not the 28dp indicator
         // pill inside it. This is the number Robo runs 4 and 5 measured
         // (32dp); if it ever drops back to 32dp here, the indicator is
@@ -172,29 +172,29 @@ class BottomNavTouchTargetTest {
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall, expected the full 52dp bar height",
-                height in 54.dp..56.dp,
+                "bottom-nav item is $height tall, expected the full 58dp bar height",
+                height in 57.dp..59.dp,
             )
         }
     }
 
     @Test
-    fun bottomNavItemsStay52dpTallWithSystemNavBarInset() {
+    fun bottomNavItemsStay58dpTallWithSystemNavBarInset() {
         // Robo run 6: the tabs measured 32dp on the device even though the
         // pill is 48dp and the no-inset tests above measure 80dp. M3's
         // NavigationBar applies the system navigation-bars inset inside its
         // 80dp row; a 48dp inset (3-button navigation, the Robo device) left
         // 32dp for the tabs when the bar was forced to exactly 80dp total.
         // The bar now sizes to its content plus the inset, so the tabs stay
-        // the full 52dp even with the inset applied.
+        // the full 58dp even with the inset applied.
         showBar(bottomInset = 48.dp)
         val clickable = compose.onAllNodes(hasClickAction())
         clickable.assertCountEquals(items.size)
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 52dp bar height",
-                height in 54.dp..56.dp,
+                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 58dp bar height",
+                height in 57.dp..59.dp,
             )
         }
     }

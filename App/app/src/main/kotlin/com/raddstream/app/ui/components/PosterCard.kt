@@ -595,7 +595,7 @@ fun PosterCard(
                         )
                     } else if (homeRailStyle) {
                         Modifier.border(
-                            width = 0.5.dp, // token-exempt: glass hairline
+                            width = RaddTokens.Border.Glass,
                             color = RaddGlassHairline,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), // token-exempt: approved mockup poster radius
                         )
