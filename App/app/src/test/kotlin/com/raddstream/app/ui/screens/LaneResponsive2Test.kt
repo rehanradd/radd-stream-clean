@@ -105,10 +105,15 @@ class LaneResponsive2Test {
             DetailDropdownLayout.TWO_THEN_ONE,
             detailDropdownLayout(393f - 24f, pillCount = 3, fontScale = 1.3f),
         )
-        // Normal phone, normal font: mockup one row.
+        // APK4740: normal phone three pills ellipsized in one
+        // row, so they wrap two-then-one; wide screens keep one row.
+        assertEquals(
+            DetailDropdownLayout.TWO_THEN_ONE,
+            detailDropdownLayout(360f - 24f, pillCount = 3, fontScale = 1f),
+        )
         assertEquals(
             DetailDropdownLayout.ONE_ROW,
-            detailDropdownLayout(360f - 24f, pillCount = 3, fontScale = 1f),
+            detailDropdownLayout(430f, pillCount = 3, fontScale = 1f),
         )
         // Movie (two pills) shares one row even at 320dp.
         assertEquals(
