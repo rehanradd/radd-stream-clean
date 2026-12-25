@@ -108,13 +108,14 @@ class SearchFilterStateTest {
     }
 
     @Test
-    fun `clear resets query filters and sort and All is pinned`() {
+    fun `clear resets query filters and sort and no duplicate type chips`() {
         val body = functionBody("fun clearSearchAndFilters()", "SE-2 (round 2): keep")
         assertTrue(body.contains("query = \"\""))
         assertTrue(body.contains("filters = SearchFilters()"))
         assertTrue(body.contains("sort = SearchSort.DEFAULT"))
-        assertTrue(screenSource.contains("searchChipAllPinned"))
-        assertTrue(screenSource.contains("railTypeChips.drop(1)"))
+        // 26 Dec 2026: duplicate type chips removed; header tabs once.
+        assertTrue(!screenSource.contains("searchChipAllPinned"))
+        assertTrue(!screenSource.contains("railTypeChips"))
         // APK4510: field X = clearQuery (filters stay); back/All reset all.
         assertTrue(screenSource.contains("onClear = viewModel::clearQuery"))
     }

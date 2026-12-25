@@ -11,12 +11,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,11 +30,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -62,7 +56,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -132,9 +125,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -214,7 +204,6 @@ import com.raddstream.app.viewmodel.LiveTvViewModel
 import com.raddstream.app.viewmodel.SearchViewModel
 import com.raddstream.app.viewmodel.activeFilterSummary
 import com.raddstream.app.viewmodel.displayLanguageName
-import com.raddstream.app.viewmodel.effectiveTypeChip
 import com.raddstream.app.viewmodel.filterByYearRange
 import com.raddstream.app.viewmodel.filterSearchFilters
 import com.raddstream.app.viewmodel.groupSearchResults
@@ -250,22 +239,6 @@ internal fun Modifier.bleedEndByGutter(): Modifier = layout { measurable, constr
     }
 }
 
-// Owner 24 Dec swipe tabs: Movies/Series/Anime, then Asian/Chinese/
-// Japanese (industry metadata), Netflix/Amazon (network metadata).
-// Swipe on the rail moves one tab; presets map in selectType.
-private val railTypeChips = listOf(
-    "All" to null,
-    "Movies" to "movie",
-    "Series" to "series",
-    "Anime" to "anime",
-    "Asian" to "asian",
-    "Chinese" to "chinese",
-    "Japanese" to "japanese",
-    "Netflix" to "netflix",
-    "Amazon" to "amazon",
-    "K-Pop" to "kpop",
-)
-
 /** Test tags on the discovery "See all" actions, so a test taps the button itself. */
 internal const val SeeAllTrendingTag = "see-all-trending"
 internal const val SeeAllRecommendedTag = "see-all-recommended"
@@ -273,7 +246,6 @@ internal const val SeeAllRecommendedTag = "see-all-recommended"
 /** Test tag on the filter rail's right-edge fade mask. */
 internal const val FilterRailFadeTag = "filter-rail-fade"
 internal const val FilterRailRowTag = "filter-rail-row"
-internal const val FilterRailTypeRowTag = "filter-rail-type-row"
 
 /**
  * Lane3 simplify (24 Dec 2026): a facet chip opens the one filter
@@ -496,14 +468,6 @@ fun SearchScreen(
     val groups = rememberSearchGroups(pagingItems, state)
     var showSheet by remember { mutableStateOf(false) }
     var sheetFacet by remember { mutableStateOf<SearchFilterFacet?>(null) }
-    // P2-12 (audit B-43): the suggestion chips' entered set — the My List
-    // pattern (MyListScreen, round 6 §4). The chips are one focus's
-    // transient list and their stagger key is null (entry-only), so the
-    // set is session-scoped, not reset per query: a reset would strand a
-    // chip retained across keystrokes invisible (its effect never re-runs
-    // on a null key). A chip seen once never re-staggers, in this list or
-    // the next — entrances run once per item per session.
-    var enteredSuggestionIds by remember { mutableStateOf(setOf<String>()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Session 121 (P-12): submitting a search, or scrolling the results, dismisses
     // the keyboard — an open keyboard over the results was the whole complaint.
@@ -681,6 +645,9 @@ fun SearchScreen(
                 onPremiumClick = onPremiumClick,
                 kidsMode = kidsMode,
                 onHeaderTab = onHeaderTab,
+                onLogoSurprise = {
+                    viewModel.surprisePick()?.let { post -> dismissKeyboard(); onPostClick(post) }
+                },
             )
         },
     ) { contentPadding ->
@@ -741,8 +708,8 @@ fun SearchScreen(
             }
             // The rail stays up whatever is pasted: a link replaces the
             // results, never the whole search UI.
-            // Lane3 simplify (24 Dec 2026): ONE filter system, two
-            // rows max before results — type chips, then Language/
+            // 26 Dec 2026: ONE filter system, one facet row before
+            // results — Language/
             // Genre/Industry/Network/Year value chips and the Filters
             // door. A facet chip opens the one sheet at that facet;
             // the door opens it at the top. Saved combinations live
@@ -757,57 +724,9 @@ fun SearchScreen(
             )
 
             if (pasted is PastedText.NotAUrl) {
-                // Type-ahead titles for what is being typed. A tap searches for
-                // that title — it never opens a page, because a suggestion names
-                // a work, not a post.
-                if (state.visibleSuggestions.isNotEmpty()) {
-                    // Plan Batch 4.1: suggestion ROWS (44dp), jade
-                    // matched text, capped so keyboard never covers
-                    // every result. Tap searches, never opens a page.
-                    Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs)) {
-                        state.visibleSuggestions.take(if (WindowInsets.isImeVisible) 3 else 6).forEach { suggestion -> // APK4809 keyboard covers results
-                            val label = suggestion.yearLabel?.let {
-                                "${suggestion.displayLabel} ($it)"
-                            } ?: suggestion.displayLabel
-                            val q = state.query.trim()
-                            val matchAt = if (q.isBlank()) -1 else label.indexOf(q, ignoreCase = true)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp) // token-exempt: plan suggestion row 44dp
-                                    .clip(RaddTokens.Shape.Input)
-                                    .clickable { viewModel.runSuggestion(suggestion.searchQuery) }
-                                    .padding(horizontal = RaddTokens.Space.Sm)
-                                    .testTag("searchSuggestionRow"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_action_search),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(RaddTokens.Icon.Sm),
-                                )
-                                Text(
-                                    text = buildAnnotatedString {
-                                        if (matchAt < 0) {
-                                            append(label)
-                                        } else {
-                                            append(label.substring(0, matchAt))
-                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
-                                                append(label.substring(matchAt, matchAt + q.length))
-                                            }
-                                            append(label.substring(matchAt + q.length))
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
+                // 26 Dec 2026 duplicate removal: no suggestion rows.
+                // Suggestions repeated the same titles as the results
+                // list below (one list only, simple on old phones).
                 // Audit #34: when the suggest call fails, the chips simply
                 // stay empty until results arrive — the screen never
                 // apologises for a missing feature inside the feature.
@@ -870,9 +789,6 @@ fun SearchScreen(
                     onSeeAllTrending = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSeeAllRecommended = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSelectGenre = viewModel::selectGenre,
-                    // MM top-10 #7: Surprise me — a random pick from the
-                    // discovery pool, opened straight on Detail.
-                    onSurpriseMe = { viewModel.surprisePick()?.let { post -> dismissKeyboard(); onPostClick(post) } },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
@@ -948,6 +864,8 @@ private fun SearchTopBar(
     onPremiumClick: () -> Unit = {},
     kidsMode: Boolean = false,
     onHeaderTab: (HomeFilter) -> Unit = {},
+    // 26 Dec 2026: hidden surprise — R logo tap (no big button).
+    onLogoSurprise: () -> Unit = {},
 ) {
     // Exact Home header family: same R plate, smoke search geometry
     // and crown as HomeHeader — the field inside is editable here.
@@ -962,7 +880,8 @@ private fun SearchTopBar(
         HomeHeader(
             onPremiumClick = onPremiumClick,
             kidsMode = kidsMode,
-            onLogoClick = if (showBack) onBack else null,
+            // Logo: back while searching, hidden surprise on discovery.
+            onLogoClick = if (showBack) onBack else onLogoSurprise,
             searchContent = {
                 key("search-field") {
                     SearchField(
@@ -1305,65 +1224,6 @@ internal const val CategoryTabYearTag = "searchCategoryTabYear"
  * live filter value — tapping the selected chip again clears it back to All.
  */
 /**
- * 2027 Search fix: Surprise me with press feedback — the button scales
- * to 0.96 and gains a jade ring plus a jade wash while pressed, on the
- * expressive effects spring, and springs back on release. A tap with no
- * answer reads as a dead button; this one answers in the same frame.
- * Reduce-motion holds the scale at 1 (the ring and wash still confirm
- * the press). Shared by the discovery page and the no-results state,
- * so the same action feels the same in both places.
- */
-@Composable
-private fun SurpriseMeButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val reduceMotion = rememberReduceMotion()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
-        animationSpec = RaddMotion.defaultEffects(),
-        label = "surpriseMePressScale",
-    )
-    OutlinedButton(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RaddTokens.Shape.Pill,
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (pressed) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            } else {
-                Color.Transparent
-            },
-        ),
-        contentPadding = PaddingValues(horizontal = RaddTokens.Component.SurprisePaddingHorizontal, vertical = RaddTokens.Space.Sm),
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(
-                if (pressed) {
-                    Modifier.border(
-                        width = RaddTokens.Border.Selected,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RaddTokens.Shape.Pill,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_action_shuffle),
-            contentDescription = "Shuffle",
-            modifier = Modifier.size(RaddTokens.Icon.Sm),
-        )
-        Spacer(Modifier.width(RaddTokens.Space.Xxs))
-        Text("Surprise me", style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-/**
  * SE-2 (round 2): the saved-filter row above the rail — one chip per kept
  * combination, newest last. A tap re-applies the combination (the ViewModel
  * re-runs the search); the X removes it. The row only exists while at
@@ -1484,11 +1344,10 @@ private fun DirectVideoRow(url: String, title: String, onPlay: () -> Unit) {
 }
 
 /**
- * MovieBox filter lane (24 Dec 2026): ONE filter system, two clean
- * rows. Row one is the type — All / Movies / Series / Anime / K-Pop,
- * All pinned, the rest scrolling with the shared edge fade and the
- * reveal-scroll that brings a selected chip fully into view. Row two
- * is the facets a viewer scopes by — Genre, Industry, Year, Language —
+ * 26 Dec 2026 duplicate removal: ONE filter system, one clean row.
+ * Type lives on the shared Home header tabs (and in the sheet), so
+ * no All/Movies/Series chip row repeats it here. The row is the
+ * facets a viewer scopes by — Genre, Industry, Year, Language —
  * each chip wearing its live value in jade tint when set ("Action",
  * "Hindi", "2024") and its facet name when not, plus the Filters door
  * for quality/plan/sort/saved combinations. Every facet chip opens
@@ -1569,49 +1428,10 @@ internal fun FilterRail(
     // Batch6: rail "All" means reset everything, not type-only.
     onResetFilters: () -> Unit = {},
 ) {
-    val effectiveType = effectiveTypeChip(state.filters.type, groups)
-    val listState = rememberLazyListState()
-    val reduceMotion = rememberReduceMotion()
-    LaunchedEffect(effectiveType, reduceMotion) {
-        // All is pinned outside the scrolling row; indices shift by one.
-        val selectedIndex = railTypeChips.indexOfFirst { it.second == effectiveType } - 1
-        if (selectedIndex < 0) return@LaunchedEffect
-        // The effect launches before the row's first layout pass, so wait a frame:
-        // layoutInfo is empty until the row is measured.
-        withFrameNanos { }
-        val info = listState.layoutInfo
-        val visible = info.visibleItemsInfo
-        if (visible.isEmpty()) return@LaunchedEffect
-        val item = visible.firstOrNull { it.index == selectedIndex }
-        if (item == null) {
-            // Not composed yet (far off-screen) — bring it to the start.
-            if (reduceMotion) listState.scrollToItem(selectedIndex) else listState.animateScrollToItem(selectedIndex)
-            return@LaunchedEffect
-        }
-        val start = info.viewportStartOffset
-        val end = info.viewportEndOffset
-        val itemStart = item.offset
-        val itemEnd = item.offset + item.size
-        when {
-            itemStart < start -> if (reduceMotion) listState.scrollBy((itemStart - start).toFloat()) else listState.animateScrollBy((itemStart - start).toFloat())
-            itemEnd > end -> if (reduceMotion) listState.scrollBy((itemEnd - end).toFloat()) else listState.animateScrollBy((itemEnd - end).toFloat())
-        }
-        // Video audit #33 (Nov 2026): the reveal scroll is programmatic,
-        // so the snap fling behaviour never runs for it — it can leave
-        // the row resting with the leading chip as a one-letter sliver
-        // ("s" of Series). Settle the leading edge on a chip start: if
-        // the first visible chip is cut at the start, scroll just past
-        // it so the next chip sits flush. The selected chip stays fully
-        // visible — it sits at or after the second chip's start, which
-        // is at least the scrolled distance from the edge.
-        withFrameNanos { }
-        val settled = listState.layoutInfo
-        val first = settled.visibleItemsInfo.firstOrNull()
-        if (first != null && first.offset < settled.viewportStartOffset) {
-            val cut = settled.viewportStartOffset - first.offset
-            if (reduceMotion) listState.scrollBy((first.size - cut).toFloat()) else listState.animateScrollBy((first.size - cut).toFloat())
-        }
-    }
+    // 26 Dec 2026 duplicate removal: no type-chip row here.
+    // The shared Home header tabs above already carry
+    // Trending/Movies/Series/Asian/Anime; type stays in the
+    // filter sheet. One tab row, one facet row.
     // The Filters door counts only what its own sheet sections own
     // beyond the four facet chips (quality, plan, sort) — a live
     // genre/language/year/industry already reads on its chip, so
@@ -1631,71 +1451,10 @@ internal fun FilterRail(
     // (inverted/inconsistent, APK4684) — the same flaw Home fixed
     // in f913. Chips scroll and tap; type changes only by tap.
     Column(modifier = Modifier.fillMaxWidth()) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Pinned All: always visible (never scrolls away); tap resets
-        // query + filters + sort.
-        RaddChip(
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                labelColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            selected = effectiveType == null,
-            onClick = { chipTick(); onResetFilters() },
-            label = {
-                Text(
-                    "All",
-                    fontWeight = if (effectiveType == null) FontWeight.Bold else FontWeight.Normal,
-                    style = raddChipTextStyle(),
-                )
-            },
-            shape = RaddTokens.Shape.Chip,
-            modifier = Modifier.testTag("searchChipAllPinned")
-                .semantics { contentDescription = "All types" },
-        )
-        ScrollingChipRow(
-            modifier = Modifier.weight(1f).bleedEndByGutter(),
-            state = listState,
-            rowTestTag = FilterRailTypeRowTag,
-            contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Batch 0.1 crash guard: dedupe + stable key.
-            items(
-                railTypeChips.drop(1).distinctBy { it.second },
-                key = { "search-type-" + it.second },
-            ) { (label, value) ->
-                val selected = effectiveType == value
-                RaddChip(
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.primary,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    selected = selected,
-                    onClick = { chipTick(); onSelectType(value) },
-                    label = {
-                        Text(
-                            label,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            style = raddChipTextStyle(),
-                        )
-                    },
-                    modifier = Modifier,
-                )
-            }
-        }
-    }
-    // Row 2 of 2: Language first (the facet a desi viewer reaches
+    // Facet row: Language first (the facet a desi viewer reaches
     // for most), then Genre / Industry / Network / Year value chips
     // and the Filters door. One scrolling row, shared fade, same
-    // chip family as the type row above it. Language choices live
+    // chip family as Home category chips. Language choices live
     // in the sheet's Language section — no third direct-chip row.
     ScrollingChipRow(
         modifier = Modifier.bleedEndByGutter(),
@@ -2402,7 +2161,6 @@ internal fun SearchDiscoveryContent(
     onSeeAllTrending: (() -> Unit)? = null,
     onSeeAllRecommended: (() -> Unit)? = null,
     onSelectGenre: (GenreFilter) -> Unit = {},
-    onSurpriseMe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // MovieBox lane (24 Dec 2026): discovery is one lazy 3-column
@@ -2427,14 +2185,8 @@ internal fun SearchDiscoveryContent(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {
-        if (onSurpriseMe != null && (trending.isNotEmpty() || recommended.isNotEmpty())) {
-            item(key = "surprise", span = { GridItemSpan(maxLineSpan) }) {
-                SurpriseMeButton(
-                    onClick = onSurpriseMe,
-                    modifier = Modifier.padding(top = RaddTokens.Space.Xs),
-                )
-            }
-        }
+        // 26 Dec 2026: big Surprise button removed; R logo tap is
+        // the hidden surprise. Discovery starts with recents/hot list.
         // Recent searches lead discovery — the viewer's own submitted
         // searches are the fastest way back, clean rows, one tap each.
         if (state.visibleRecents.isNotEmpty()) {
@@ -2814,10 +2566,6 @@ internal fun SearchNoResultsContent(
     onRunSuggestion: (String) -> Unit,
     onPostClick: (Post) -> Unit,
     onSeeAllTrending: () -> Unit = {},
-    // 2027 Search fix: a miss is not a dead end — Surprise me offers a
-    // random pick from the discovery pool, so a viewer who mistyped still
-    // lands on a title in one tap. Null hides it (callers without a pool).
-    onSurpriseMe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Design direction (Nov 2026): one poster-card size on this screen —
@@ -2932,13 +2680,6 @@ internal fun SearchNoResultsContent(
                 }
             }
         }
-        // 2027 Search fix: a miss is not a dead end — Surprise me offers
-        // a random pick from the discovery pool, so a viewer who mistyped
-        // still lands on a title in one tap.
-        if (onSurpriseMe != null) {
-            Spacer(Modifier.height(RaddTokens.Space.Lg))
-            SurpriseMeButton(onClick = onSurpriseMe)
-        }
         if (state.visibleTrending.isNotEmpty()) {
             SectionHeader(
                 title = "Trending now",
@@ -2995,8 +2736,6 @@ internal fun SearchContent(
     // Empty-discovery genre chips apply a genre at once (discovery only;
     // results scoping lives in the one filter bar + sheet).
     onSelectGenre: (GenreFilter) -> Unit = {},
-    // MM top-10 #7: Surprise me — passed through to the discovery page.
-    onSurpriseMe: (() -> Unit)? = null,
     // Round 6 motion infra: the shared-transition scopes the NavHost
     // passes in (via SearchScreen). Null outside navigation (Paparazzi
     // previews, tests) — the poster shared element no-ops then.
@@ -3041,12 +2780,6 @@ internal fun SearchContent(
     val seeAllRecommended: () -> Unit = {
         dismissKeyboard()
         onSeeAllRecommended()
-    }
-    val surpriseMe: (() -> Unit)? = onSurpriseMe?.let { surprise ->
-        {
-            dismissKeyboard()
-            surprise()
-        }
     }
     LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
         if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
@@ -3106,7 +2839,6 @@ internal fun SearchContent(
                 onSeeAllTrending = seeAllTrending.takeIf { state.filters.type != "kpop" },
                 onSeeAllRecommended = seeAllRecommended.takeIf { state.filters.type != "kpop" },
                 onSelectGenre = onSelectGenre,
-                onSurpriseMe = surpriseMe,
             )
         }
         isRefreshing && groups.isEmpty() && !state.hasLocalResults -> SearchResultsSkeleton(
@@ -3180,7 +2912,6 @@ internal fun SearchContent(
             onRunSuggestion = onRunSuggestion,
             onPostClick = openPost,
             onSeeAllTrending = seeAllTrending,
-            onSurpriseMe = surpriseMe,
             )
         }
         // APK4757: typed intent in the debounce/pending window

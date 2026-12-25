@@ -28,10 +28,14 @@ class LiveSearchHomeFamilyTest {
         assertFalse(live.contains("channel.language"))
     }
 
-    @Test fun searchSuggestionRowsKeyboardSafe() {
+    @Test fun searchNoDuplicateTabsChipsSuggestions() {
+        // 26 Dec 2026: header tabs once, no type-chip row repeating
+        // them, no suggestion rows repeating the results list.
         val search = src("SearchScreen.kt")
-        assertTrue(search.contains("searchSuggestionRow"))
-        assertTrue(search.contains("heightIn(min = 44.dp)"))
+        assertFalse(search.contains("searchSuggestionRow"))
+        assertFalse(search.contains("railTypeChips"))
+        assertFalse(search.contains("searchChipAllPinned"))
+        assertTrue(search.contains("HomeFilterRow("))
         assertTrue(search.contains(".imePadding()"))
         assertTrue(search.contains("No matches"))
     }

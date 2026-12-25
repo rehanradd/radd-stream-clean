@@ -220,7 +220,7 @@ class SearchAuditFixesTest {
     // ── Audit #7: the Filters action never wears the selected fill ──
 
     @Test
-    fun filtersActionIsNeverSelectedWhileTypeChipsAre() {
+    fun filtersActionIsNeverSelectedAndNoDuplicateTypeChips() {
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.size(width = 360.dp, height = 200.dp)) {
@@ -243,8 +243,8 @@ class SearchAuditFixesTest {
         // only its own sections (sort here) — and still reads as an action.
         compose.onNodeWithText("Action").assertIsDisplayed()
         compose.onNodeWithContentDescription("Filters, 1 active").performScrollTo().assertIsNotSelected()
-        // The selected type chip keeps its fill; the contrast is the point.
-        compose.onNodeWithText("Movies").assertIsSelected()
+        // 26 Dec 2026: no duplicate type chips in the rail.
+        compose.onNodeWithText("Movies").assertDoesNotExist()
     }
 
     // ── Audit #8: the rail's right-edge fade is wide enough to read ──
