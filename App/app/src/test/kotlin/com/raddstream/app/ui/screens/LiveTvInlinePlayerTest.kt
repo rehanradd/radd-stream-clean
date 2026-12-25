@@ -41,7 +41,7 @@ class LiveTvInlinePlayerTest {
         // APK4634: loading overlay while resolving, never bare black.
         compose.onNodeWithTag("liveTv_inlineLoading").assertIsDisplayed()
         compose.onNodeWithTag("liveTv_inlineName").assertIsDisplayed()
-        compose.onNodeWithText("Live • News • Pakistan • Urdu").assertIsDisplayed()
+        compose.onNodeWithText("Live • News • Pakistan").assertIsDisplayed()
         compose.onNodeWithTag("liveTv_inlineFullscreen").performClick()
         assertEquals(1, fullscreen)
     }

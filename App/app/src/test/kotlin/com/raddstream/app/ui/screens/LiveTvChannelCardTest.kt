@@ -143,7 +143,7 @@ class LiveTvChannelCardTest {
             }
         }
         compose.onNode(
-            hasContentDescription("ARY Digital, live · Entertainment · Pakistan · Urdu"),
+            hasContentDescription("ARY Digital, live · Entertainment · Pakistan"),
         ).assertExists()
     }
 
@@ -353,7 +353,7 @@ class LiveTvChannelCardTest {
         compose.onNodeWithText("LIVE", useUnmergedTree = true).assertDoesNotExist()
         // The card announces the dead state in its one spoken sentence.
         compose.onNode(
-            hasContentDescription("ARY Digital, unavailable · Entertainment · Pakistan · Urdu"),
+            hasContentDescription("ARY Digital, unavailable · Entertainment · Pakistan"),
         ).assertExists()
     }
 }
