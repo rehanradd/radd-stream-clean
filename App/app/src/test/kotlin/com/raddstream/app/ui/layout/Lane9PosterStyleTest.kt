@@ -441,9 +441,9 @@ class Lane9PosterStyleTest {
             "size(16.dp)" in liveTv,
         )
         assertEquals(
-            "liveTv back-to-top inset reads Space.Lg once",
+            "liveTv back-to-top FAB seat reads Space.Lg end inset once",
             1,
-            Regex(Regex.escape("padding(RaddTokens.Space.Lg)"))
+            Regex(Regex.escape("padding(end = RaddTokens.Space.Lg, bottom = 24.dp)"))
                 .findAll(liveTv).count(),
         )
         assertEquals(

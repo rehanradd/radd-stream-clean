@@ -107,7 +107,7 @@ class LaneASplashHeroCrownTest {
         compose.setContent { RaddStreamTheme { HomeHeader() } }
         val zone = compose.onNodeWithTag("homePremiumCrown")
             .fetchSemanticsNode().boundsInRoot
-        val glyph = compose.onNodeWithTag("homePremiumCrownGlyph")
+        val glyph = compose.onNodeWithTag("homePremiumCrownGlyph", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         assertTrue(glyph.left >= zone.left && glyph.right <= zone.right)
         assertTrue(glyph.top >= zone.top && glyph.bottom <= zone.bottom)
