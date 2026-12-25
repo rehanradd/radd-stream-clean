@@ -1,4 +1,5 @@
 package com.raddstream.app.ui.screens
+import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -187,6 +188,10 @@ fun DownloadsScreen(
     // Phase 4 (Downloads #14): the empty state's action goes to browsable
     // content (Search), not back to wherever the viewer came from.
     onBrowseClick: () -> Unit = onBackClick,
+    onHeaderSearch: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
+    onHeaderLive: () -> Unit = {},
+    onPremiumClick: () -> Unit = onOpenVipUpgrade,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -266,6 +271,8 @@ fun DownloadsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            Column {
+            MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onPremiumClick)
             TopAppBar(
                 // D18: the screen title is a display-bold headline, not a
                 // default-weight title.
@@ -296,6 +303,7 @@ fun DownloadsScreen(
                     }
                 },
             )
+            }
         },
     ) { contentPadding ->
         // D19: pull-to-refresh — the same refresh the top-bar button runs.

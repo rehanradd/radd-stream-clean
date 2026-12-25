@@ -1,4 +1,5 @@
 package com.raddstream.app.ui.screens
+import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -176,6 +177,7 @@ fun LiveTvScreen(
     // do not move.
     onBackClick: (() -> Unit)? = null,
     onPremiumClick: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
@@ -276,6 +278,7 @@ fun LiveTvScreen(
         inlineMuted = inlineMuted,
         onToggleMute = { inlineMuted = !inlineMuted },
         onDeadNoticeShown = { viewModel.clearDeadNotice() },
+        onHeaderTab = onHeaderTab,
     )
 }
 
@@ -311,6 +314,7 @@ internal fun LiveTvContent(
     onPremiumClick: () -> Unit = {},
     inlineMuted: Boolean = false,
     onToggleMute: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
 ) {
     var liveQueryEpoch by remember { mutableStateOf(0L) }
 
@@ -381,6 +385,11 @@ internal fun LiveTvContent(
                             ) { PremiumCrownGlyph() }
                         }
                     },
+                )
+                HomeFilterRow(
+                    selected = HomeFilter.All,
+                    onSelect = { onHeaderTab(it) },
+                    onLiveTvClick = {},
                 )
             }
         },

@@ -1,4 +1,5 @@
 package com.raddstream.app.ui.screens
+import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -131,6 +132,9 @@ fun ProfileScreen(
      * downloads are unfiltered, and Premium is commerce.
      */
     kidsMode: Boolean = false,
+    onHeaderSearch: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
+    onHeaderLive: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -150,6 +154,9 @@ fun ProfileScreen(
         kidsMode = kidsMode,
         onSignOut = { viewModel.signOut() },
         onRetryLoad = { viewModel.refresh() },
+        onHeaderSearch = onHeaderSearch,
+        onHeaderTab = onHeaderTab,
+        onHeaderLive = onHeaderLive,
     )
 }
 
@@ -181,6 +188,9 @@ fun ProfileContent(
      * Wired by [ProfileScreen]; tests pass their own flag.
      */
     onRetryLoad: () -> Unit = {},
+    onHeaderSearch: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
+    onHeaderLive: () -> Unit = {},
 ) {
     // ST-2 (Dec 2026): sign-out asks first here too — the code was
     // shown once and is unrecoverable, so an accidental tap must not
@@ -279,6 +289,8 @@ fun ProfileContent(
             }
         },
         topBar = {
+            Column {
+            MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onOpenVipUpgrade)
             TopAppBar(
                 // b3718: opaque bar + one-line title + height floor —
                 // at large font scales the fixed-height bar's title
@@ -305,6 +317,7 @@ fun ProfileContent(
                     }
                 },
             )
+            }
         },
     ) { contentPadding ->
         Column(

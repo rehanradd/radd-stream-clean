@@ -1,4 +1,5 @@
 package com.raddstream.app.ui.screens
+import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -109,6 +110,10 @@ fun MyListScreen(
     // now, before anything can open it. Null outside navigation: no
     // icon, so the goldens do not move.
     onBackClick: (() -> Unit)? = null,
+    onHeaderSearch: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
+    onHeaderLive: () -> Unit = {},
+    onPremiumClick: () -> Unit = {},
     viewModel: MyListViewModel = hiltViewModel(),
     /**
      * Round 6 motion infra: the shared-transition scopes the NavHost
@@ -177,10 +182,13 @@ fun MyListScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
-            MyListTopBar(
-                onBackClick = onBackClick,
-                onOpenWatchHistory = onOpenWatchHistory,
-            )
+            Column {
+                MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onPremiumClick)
+                MyListTopBar(
+                    onBackClick = onBackClick,
+                    onOpenWatchHistory = onOpenWatchHistory,
+                )
+            }
         },
     ) { contentPadding ->
         // L3 (round 2): pull-to-refresh — the Box drives the indicator

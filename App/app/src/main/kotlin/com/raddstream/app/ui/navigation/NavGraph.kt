@@ -807,6 +807,16 @@ private fun NavHostController.navigateToTabRoot(
     }
 }
 
+private fun headerTab(
+    navController: NavHostController,
+    context: android.content.Context,
+    filter: com.raddstream.app.viewmodel.HomeFilter,
+) {
+    context.getSharedPreferences("home_filter", android.content.Context.MODE_PRIVATE)
+        .edit().putString("language_filter", filter.name).apply()
+    navController.navigateToTabRoot(Screen.Home.route)
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RaddStreamNavGraph(
@@ -844,6 +854,7 @@ fun RaddStreamNavGraph(
     // only on a second press inside the window. Every other route
     // keeps the system back (pop) untouched.
     val homeBackContext = LocalContext.current
+    val context = homeBackContext
     var homeBackWarnedAtMs by remember { mutableStateOf(0L) }
     // Leaving Home clears the warning: warn, visit another tab,
     // return inside the window and press Back must warn again,
@@ -1584,6 +1595,7 @@ fun RaddStreamNavGraph(
                     onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
+                    onHeaderTab = { f -> headerTab(navController, context, f) },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
                             if (design.featureShown("live_inline")) {
@@ -1647,6 +1659,10 @@ fun RaddStreamNavGraph(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderTab = { f -> headerTab(navController, context, f) },
+                    onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
+                    onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // L4 (round 2): the brief's "Browse" goes to Home, not
                     // Search — Home is the catalog's front door, and the
                     // empty state's way out should land on it. Same
@@ -1683,6 +1699,7 @@ fun RaddStreamNavGraph(
                     // back arrow still returns when entered from Home.
                     onBackClick = if (backStackEntry.arguments?.getString(Screen.LiveTv.ARG_CHANNEL) != null) ({ navController.navigateToTabRoot(Screen.Home.route) }) else null,
                     onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
+                    onHeaderTab = { f -> headerTab(navController, context, f) },
                     onPlayChannel = { streamId, title ->
                         // The same player route a movie uses, addressed by
                         // the server's opaque stream handle — the player
@@ -1872,6 +1889,9 @@ fun RaddStreamNavGraph(
                 // no back arrow as a tab root.
                 val isTab = navController.previousBackStackEntry?.destination?.route == Screen.Home.route
                 ProfileScreen(
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderTab = { f -> headerTab(navController, context, f) },
+                    onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     // APK4761: Profile back (arrow + system) = Home.
                     onBackClick = { navController.navigateToTabRoot(Screen.Home.route) },
                     onOpenDashboard = { navController.navigate(Screen.Dashboard.route) { launchSingleTop = true } },
@@ -1915,6 +1935,9 @@ fun RaddStreamNavGraph(
 
             composable(Screen.Downloads.route) {
                 DownloadsScreen(
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderTab = { f -> headerTab(navController, context, f) },
+                    onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onBackClick = { navController.popBackStack() },
                     // 3834: tab root (Home underneath) shows no back
                     // arrow; a pushed Downloads still does.

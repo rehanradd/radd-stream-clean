@@ -1,4 +1,5 @@
 package com.raddstream.app.ui.screens
+import com.raddstream.app.viewmodel.HomeFilter
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -440,6 +441,7 @@ fun SearchScreen(
     /** b3718: "live" search door to Live TV (channels are not catalog rows). */
     onOpenLiveTv: () -> Unit = {},
     onPremiumClick: () -> Unit = {},
+    onHeaderTab: (HomeFilter) -> Unit = {},
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
     /** A cast/person card tap opens that person's page (Actor). */
     onPersonClick: (String) -> Unit = {},
@@ -677,6 +679,7 @@ fun SearchScreen(
                 focusRequester = searchFocusRequester,
                 onPremiumClick = onPremiumClick,
                 kidsMode = kidsMode,
+                onHeaderTab = onHeaderTab,
             )
         },
     ) { contentPadding ->
@@ -943,6 +946,7 @@ private fun SearchTopBar(
     focusRequester: FocusRequester? = null,
     onPremiumClick: () -> Unit = {},
     kidsMode: Boolean = false,
+    onHeaderTab: (HomeFilter) -> Unit = {},
 ) {
     // Exact Home header family: same R plate, smoke search geometry
     // and crown as HomeHeader — the field inside is editable here.
@@ -974,6 +978,7 @@ private fun SearchTopBar(
                 }
             },
         )
+        HomeFilterRow(selected = HomeFilter.All, onSelect = onHeaderTab)
     }
 }
 
