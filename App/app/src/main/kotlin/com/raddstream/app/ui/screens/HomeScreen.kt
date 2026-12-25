@@ -372,7 +372,7 @@ internal fun homeV4TabLabel(filter: HomeFilter): String =
 
 /** All six mockup tabs, Live TV door last. Pure. */
 internal val HomeV4TabLabels: List<String> =
-    HomeV4Tabs.map { homeV4TabLabel(it) } + "Live TV"
+    HomeV4Tabs.map { homeV4TabLabel(it) } // approved tabs end Anime; Live TV bottom nav
 
 /**
  * Tab slot share by label length. The old fixed 18dp gap + 14sp

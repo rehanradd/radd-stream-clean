@@ -103,7 +103,7 @@ class HomeV4ExactTest {
         // Longest words get the widest slots, wider than the
         // 14sp word itself (~62dp Trending, ~48dp Live TV).
         assertTrue(homeV4TabSlotWidthDp(360, "Trending") > 70f)
-        assertTrue(homeV4TabSlotWidthDp(360, "Live TV") > 60f)
+        assertTrue(homeV4TabSlotWidthDp(360, "Anime") > 50f)
         assertTrue(slots.all { it > 40f })
     }
 
@@ -231,8 +231,6 @@ class HomeV4ExactTest {
         listOf("Trending", "Movies", "Series", "Asian", "Anime").forEach {
             compose.onNodeWithText(it).assertExists()
         }
-        compose.onNodeWithTag("filterChip_LiveTv").performClick()
-        assertTrue(live)
         compose.onNodeWithText("Categories").assertExists()
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
