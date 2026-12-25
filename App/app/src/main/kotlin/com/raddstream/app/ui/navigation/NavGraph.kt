@@ -1582,6 +1582,7 @@ fun RaddStreamNavGraph(
                     // Audit Search #3: the error state offers "Open Settings".
                     onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
+                    onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
                             if (design.featureShown("live_inline")) {
@@ -1680,6 +1681,7 @@ fun RaddStreamNavGraph(
                     // Live TV is a bottom-bar tab again (23 Dec 2026);
                     // back arrow still returns when entered from Home.
                     onBackClick = if (backStackEntry.arguments?.getString(Screen.LiveTv.ARG_CHANNEL) != null) ({ navController.navigateToTabRoot(Screen.Home.route) }) else null,
+                    onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onPlayChannel = { streamId, title ->
                         // The same player route a movie uses, addressed by
                         // the server's opaque stream handle — the player

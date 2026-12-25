@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -2135,6 +2136,11 @@ internal fun HomeHeader(
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
+    /** Exact Home-family reuse (Live/Search): editable field in the
+     * same R + smoke-search + crown geometry, never a copied header. */
+    searchContent: (@Composable RowScope.() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onLogoClick: (() -> Unit)? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Approved mockup glass header merged over hero art: glowing jade R
@@ -2159,6 +2165,7 @@ internal fun HomeHeader(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     RoundedCornerShape(10.dp), // token-exempt: approved layout R plate
                 )
+                .then(if (onLogoClick != null) Modifier.clickable(onClick = onLogoClick) else Modifier)
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -2192,7 +2199,9 @@ internal fun HomeHeader(
                 )
             }
         }
-        Row(
+        if (searchContent != null) {
+            searchContent()
+        } else Row(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp) // token-exempt: approved mockup glass search height
@@ -2249,7 +2258,9 @@ internal fun HomeHeader(
                 maxLines = 1,
             )
         }
-        if (kidsMode) {
+        if (trailingContent != null) {
+            trailingContent()
+        } else if (kidsMode) {
             IconButton(
                 onClick = onDownloadsClick,
                 modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeDownloadsButton"),
@@ -2292,7 +2303,7 @@ internal fun HomeHeader(
 
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
-private fun PremiumCrownGlyph() {
+internal fun PremiumCrownGlyph() {
     Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
         val w = size.width
         val h = size.height

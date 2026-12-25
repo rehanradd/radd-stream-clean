@@ -129,6 +129,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -435,6 +438,7 @@ fun SearchScreen(
     onOpenSettings: () -> Unit = {},
     /** b3718: "live" search door to Live TV (channels are not catalog rows). */
     onOpenLiveTv: () -> Unit = {},
+    onPremiumClick: () -> Unit = {},
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
     /** A cast/person card tap opens that person's page (Actor). */
     onPersonClick: (String) -> Unit = {},
@@ -670,6 +674,8 @@ fun SearchScreen(
                     viewModel.clearSearchAndFilters()
                 },
                 focusRequester = searchFocusRequester,
+                onPremiumClick = onPremiumClick,
+                kidsMode = kidsMode,
             )
         },
     ) { contentPadding ->
@@ -750,52 +756,48 @@ fun SearchScreen(
                 // that title — it never opens a page, because a suggestion names
                 // a work, not a post.
                 if (state.visibleSuggestions.isNotEmpty()) {
-                    // A4-F3: rides ScrollingChipRow now — the fade and the
-                    // row are the shared component, not a hand-rolled copy.
-                    ScrollingChipRow(
-                        modifier = Modifier.padding(top = RaddTokens.Space.Xs).bleedEndByGutter(),
-                        // Session 121 (P-14): the last suggestion chip was clipped at the
-                        // right edge — the row needs the same end padding the rail gets.
-                        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
-                    ) {
-                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id.toString() + ":" + it.searchQuery }) { index, suggestion ->
-                            // Round 6 (motion): the suggestion chips stagger
-                            // in on focus, on the expressive spatial spec —
-                            // they animate in when the field gains focus and
-                            // the suggestions populate. Under inspection mode
-                            // (Paparazzi) they render settled, so goldens
-                            // are unchanged; reduce-motion renders directly.
-                            SearchStaggeredFade(
-                                delayMillis = searchEntranceDelayMs(index),
-                                // P2-12 (audit B-43): the entered-ids set —
-                                // the My List pattern. A chip that scrolls
-                                // out of the row and back finds its work id
-                                // already in the set and renders settled
-                                // instead of replaying its stagger.
-                                enterId = "suggestion-${suggestion.id}-${suggestion.searchQuery}",
-                                enteredIds = enteredSuggestionIds,
-                                onEntered = { enteredSuggestionIds = enteredSuggestionIds + it },
+                    // Plan Batch 4.1: suggestion ROWS (44dp), jade
+                    // matched text, capped so keyboard never covers
+                    // every result. Tap searches, never opens a page.
+                    Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs)) {
+                        state.visibleSuggestions.take(6).forEach { suggestion ->
+                            val label = suggestion.yearLabel?.let {
+                                "${suggestion.displayLabel} ($it)"
+                            } ?: suggestion.displayLabel
+                            val q = state.query.trim()
+                            val matchAt = if (q.isBlank()) -1 else label.indexOf(q, ignoreCase = true)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                    .clip(RaddTokens.Shape.Input)
+                                    .clickable { viewModel.runSuggestion(suggestion.searchQuery) }
+                                    .padding(horizontal = RaddTokens.Space.Sm)
+                                    .testTag("searchSuggestionRow"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                             ) {
-                                RaddChip(
-                                    colors = raddFilterChipColors(),
-                                    selected = false,
-                                    onClick = { viewModel.runSuggestion(suggestion.searchQuery) },
-                                    label = {
-                                        Text(
-                                            // M3 (home review, Nov 2026): the year
-                                            // comes from the guarded yearLabel, so
-                                            // an impossible year never prints here.
-                                            suggestion.yearLabel?.let {
-                                                "${suggestion.displayLabel} ($it)"
-                                            } ?: suggestion.displayLabel,
-                                            // Design direction (Nov 2026): chip
-                                            // labels read one step smaller.
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 240.dp), // token-exempt: chip label clip guard
-                                        )
+                                Icon(
+                                    painterResource(R.drawable.ic_action_search),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(RaddTokens.Icon.Sm),
+                                )
+                                Text(
+                                    text = buildAnnotatedString {
+                                        if (matchAt < 0) {
+                                            append(label)
+                                        } else {
+                                            append(label.substring(0, matchAt))
+                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                                                append(label.substring(matchAt, matchAt + q.length))
+                                            }
+                                            append(label.substring(matchAt + q.length))
+                                        }
                                     },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
@@ -937,51 +939,40 @@ private fun SearchTopBar(
     voiceSearchAvailable: Boolean,
     showBack: Boolean,
     onBack: () -> Unit,
-    /**
-     * P1-2: the focused entry's handle — [SearchScreen] requests focus on
-     * it once, on entry. Null (the default) leaves the field unfocused.
-     */
     focusRequester: FocusRequester? = null,
+    onPremiumClick: () -> Unit = {},
+    kidsMode: Boolean = false,
 ) {
-    Row(
-        // Video audit #19 (Nov 2026): the field is the top bar, so it
-        // must clear the status bar itself — a custom Row gets no inset
-        // from the Scaffold (only TopAppBar does). Without this the field
-        // sat half under the clock on edge-to-edge devices.
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = RaddTokens.Space.Gutter, vertical = RaddTokens.Space.Md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    // Exact Home header family: same R plate, smoke search geometry
+    // and crown as HomeHeader — the field inside is editable here.
+    // Logo tap is the clear/back door while a search is active;
+    // geometry never shifts on the first keystroke (3856).
+    Column(
+        Modifier.fillMaxWidth().statusBarsPadding()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
+            )),
     ) {
-        // 3856: the back slot is ALWAYS reserved (48dp), icon or not.
-        // Inserting it on the first keystroke shifted/remounted the
-        // focused field mid-burst and fast typing collapsed to a prefix
-        // (Signal→Si). Constant geometry = focus and text survive.
-        Box(Modifier.size(RaddTokens.Touch.MinTarget), contentAlignment = Alignment.Center) {
-            if (showBack) {
-                IconButton(onClick = onBack, modifier = Modifier.size(RaddTokens.Touch.MinTarget).focusProperties { canFocus = false }) {
-                    Icon(
-                        // S8 (round 2): the house back glyph, not the Material default ArrowBack icon.
-                        painterResource(R.drawable.ic_action_arrow_left),
-                        contentDescription = "Back",
+        HomeHeader(
+            onPremiumClick = onPremiumClick,
+            kidsMode = kidsMode,
+            onLogoClick = if (showBack) onBack else null,
+            searchContent = {
+                key("search-field") {
+                    SearchField(
+                        query = query,
+                        queryEpoch = queryEpoch,
+                        onQueryChanged = onQueryChanged,
+                        onClear = onClear,
+                        onSubmit = onSubmit,
+                        focusRequester = focusRequester,
+                        onVoiceSearch = onVoiceSearch,
+                        voiceSearchAvailable = voiceSearchAvailable,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
-        }
-        // 3849: key() keeps field identity/focus when back inserts before it
-        // on first keystroke; unkeyed, it remounted and fast typing collapsed.
-        key("search-field") {
-        SearchField(
-            query = query,
-            queryEpoch = queryEpoch,
-            onQueryChanged = onQueryChanged,
-            onClear = onClear,
-            onSubmit = onSubmit,
-            focusRequester = focusRequester,
-            onVoiceSearch = onVoiceSearch,
-            voiceSearchAvailable = voiceSearchAvailable,
-            modifier = Modifier.weight(1f),
+            },
         )
-        }
     }
 }
 

@@ -30,6 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -170,6 +175,7 @@ fun LiveTvScreen(
     // previews, tests that do not wire back): no icon, so the goldens
     // do not move.
     onBackClick: (() -> Unit)? = null,
+    onPremiumClick: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
@@ -179,11 +185,18 @@ fun LiveTvScreen(
     // landscape player unchanged.
     var inlineChannel by remember { mutableStateOf<LiveTvChannel?>(null) }
     var inlineUrl by remember { mutableStateOf<String?>(null) }
+    var inlineMuted by remember { mutableStateOf(false) }
+    val liveContext = androidx.compose.ui.platform.LocalContext.current
+    val livePrefs = remember {
+        liveContext.getSharedPreferences("live_tv", android.content.Context.MODE_PRIVATE)
+    }
     // APK4673: a null resolve used to look exactly like "still
     // resolving", so the inline spinner ran forever with no error
     // and a dead Retry. Failure is its own state now.
     var inlineResolveFailed by remember { mutableStateOf(false) }
-    fun selectInline(channel: LiveTvChannel) {
+    fun selectInline(channel: LiveTvChannel, muted: Boolean = false) {
+        inlineMuted = muted
+        livePrefs.edit().putString("last_stream_id", channel.streamId).apply()
         inlineChannel = channel
         inlineUrl = null
         inlineResolveFailed = false
@@ -230,10 +243,20 @@ fun LiveTvScreen(
     LaunchedEffect(state.channels) {
         if (firstWarmConsumed || inlineChannel != null) return@LaunchedEffect
         if (!initialStreamId.isNullOrBlank()) return@LaunchedEffect
-        val first = state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
-            ?: return@LaunchedEffect
+        if (state.channels.isEmpty()) return@LaunchedEffect
         firstWarmConsumed = true
-        viewModel.warmChannel(first)
+        // Last channel remembered, restored MUTED only (no surprise
+        // sound/data blast); first visit keeps popular preview.
+        val savedId = livePrefs.getString("last_stream_id", null)
+        val saved = state.channels.firstOrNull {
+            it.streamId == savedId && it.id !in state.deadChannelIds
+        }
+        if (saved != null && design.featureShown("live_inline")) {
+            selectInline(saved, muted = true)
+        } else {
+            state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
+                ?.let { viewModel.warmChannel(it) }
+        }
     }
     LaunchedEffect(initialStreamId, state.channels) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -262,6 +285,9 @@ fun LiveTvScreen(
             }
         },
         onBackClick = onBackClick,
+        onPremiumClick = onPremiumClick,
+        inlineMuted = inlineMuted,
+        onToggleMute = { inlineMuted = !inlineMuted },
         onDeadNoticeShown = { viewModel.clearDeadNotice() },
     )
 }
@@ -295,7 +321,11 @@ internal fun LiveTvContent(
     inlineResolveFailed: Boolean = false,
     onInlineRetry: () -> Unit = {},
     onFullscreenChannel: () -> Unit = {},
+    onPremiumClick: () -> Unit = {},
+    inlineMuted: Boolean = false,
+    onToggleMute: () -> Unit = {},
 ) {
+    var liveQueryEpoch by remember { mutableStateOf(0L) }
 
     // NV-3 (Dec 2026): the dead re-check's one-shot notice — shown once,
     // then cleared so it never replays on recomposition.
@@ -310,66 +340,57 @@ internal fun LiveTvContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
-            if (inlineChannel == null) TopAppBar(
-                // CL-7, same as Settings: the title says "Live TV" and so does
-                // its nav tab — the title is paint, not a second announcement.
-                // Live TV review (Nov 2026): a bolder display weight — the
-                // modest title read as a list heading, not a screen title.
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        modifier = Modifier.clearAndSetSemantics { },
-                    ) {
-                        Text(
-                            "Live TV",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            if (inlineChannel == null) Column(
+                Modifier.fillMaxWidth().statusBarsPadding()
+                    .background(Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                    )),
+            ) {
+                // Exact Home header family: R + smoke filter field +
+                // refresh/crown. No plain Live TV TopAppBar, no
+                // language/subtitle options anywhere on Live.
+                HomeHeader(
+                    onPremiumClick = onPremiumClick,
+                    onLogoClick = onBackClick,
+                    searchContent = {
+                        SearchField(
+                            query = state.query,
+                            queryEpoch = liveQueryEpoch,
+                            onQueryChanged = onQueryChanged,
+                            onSubmit = {},
+                            label = "Filter channels",
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                },
-                navigationIcon = {
-                    // Back arrow for Home/Search entry (Live TV is a
-                    // bottom-bar tab again); hidden while inline plays,
-                    // when the top bar itself is gone (mockup).
-                    onBackClick?.let { back ->
-                        IconButton(onClick = back) {
-                            Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
+                    },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onRefresh() },
+                                enabled = !state.isLoading,
+                                modifier = Modifier.size(48.dp)
+                                    .semantics { contentDescription = "Refresh channels" },
+                            ) {
+                                val showSpinner = rememberDelayedVisible(state.isLoading)
+                                if (showSpinner) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
+                                        strokeWidth = RaddTokens.Spinner.StrokeInline,
+                                    )
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.size(width = 44.dp, height = 44.dp)
+                                    .clickable(onClick = onPremiumClick)
+                                    .testTag("homePremiumCrown")
+                                    .semantics { contentDescription = "Premium" },
+                                contentAlignment = Alignment.Center,
+                            ) { PremiumCrownGlyph() }
                         }
-                    }
-                },
-                actions = {
-                    // Live TV review D3: a channel that dies mid-session
-                    // needs a re-fetch without killing the app — the same
-                    // pattern as Downloads. While a fetch runs the action
-                    // is a spinner, not a dead tap: that is also the
-                    // "refreshing…" affordance for the cache-first paint
-                    // (D1), which puts yesterday's list on screen while
-                    // the fresh one loads behind it.
-                    IconButton(
-                        onClick = { onRefresh() },
-                        enabled = !state.isLoading,
-                        modifier = Modifier.semantics { contentDescription = "Refresh channels" },
-                    ) {
-                        // S5: a refresh that lands in under 250ms never
-                        // flashes a spinner in the button — the static icon
-                        // stays until the wait proves long, and a spinner
-                        // that does appear stays up 500ms so it never
-                        // flickers off in the same beat.
-                        val showSpinner = rememberDelayedVisible(state.isLoading)
-                        if (showSpinner) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Primary),
-                                strokeWidth = RaddTokens.Spinner.StrokeInline,
-                            )
-                        } else {
-                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")
-                        }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
     ) { contentPadding ->
         when {
@@ -426,6 +447,8 @@ internal fun LiveTvContent(
                         isFavorite = channel.id in state.favoriteChannelIds,
                         onFavoriteClick = { onToggleFavorite(channel) },
                         onFullscreen = onFullscreenChannel,
+                        muted = inlineMuted,
+                        onToggleMute = onToggleMute,
                     )
                 }
                 // Audit #13/#14: the cached list says so, in plain words,
@@ -475,7 +498,6 @@ internal fun LiveTvContent(
                 // only dismisses the keyboard.
                 // Design lane 25 Dec: duplicate rows removed once, count truthful.
                 val visibleChannels = state.visibleChannels.distinctBy { "${it.id}|${it.streamId}" }
-                var liveQueryEpoch by remember { mutableStateOf(0L) }
                 // APK4740 Live filter flaw: search + categories were
                 // hidden behind "See All", and tapping it cleared the
                 // filter it was meant to reveal; a swipe could change
@@ -484,14 +506,6 @@ internal fun LiveTvContent(
                 if (inlineChannel == null && visibleChannels.isNotEmpty()) {
                     LivePopularSlider(visibleChannels, onChannelClick)
                 }
-                SearchField(
-                    query = state.query,
-                    queryEpoch = liveQueryEpoch,
-                    onQueryChanged = onQueryChanged,
-                    onSubmit = {},
-                    label = "Filter channels",
-                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
-                )
                 LiveTvCategoryRow(
                     categories = state.categories,
                     selectedCategory = state.selectedCategory,
@@ -745,7 +759,7 @@ internal fun LiveTvChannelGrid(
      *  the jade-tinted selected row with equalizer + LIVE pill. */
     selectedChannelId: Int? = null,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     // Video audit issue 10 (Nov 2026): warm the logos the moment the
     // channel list is known. The prefetch bypasses the proxy, like the
@@ -767,21 +781,23 @@ internal fun LiveTvChannelGrid(
         // equalizer and LIVE pill. One tap switches the inline player.
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // token-exempt: back-to-top clearance (48 FAB + 24 seat + 24 air, last row never under FAB/nav)
-            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
-                item(key = "liveTvAd", contentType = "panel-ad") {
+                item(key = "liveTvAd", span = { GridItemSpan(maxLineSpan) }, contentType = "panel-ad") {
                     PanelAdCard(AdPlacements.LIVE_TV, adViewer)
                 }
             }
-            items(channels, key = { "${it.id}|${it.streamId}|${it.name}|${it.language}" }, contentType = { "channel" }) { channel ->
-                LiveTvChannelRow(
+            gridItems(channels, key = { "${it.id}|${it.streamId}|${it.name}" }, contentType = { "channel" }) { channel ->
+                LiveTvChannelCard(
                     channel = channel,
-                    selected = channel.id == selectedChannelId,
+                    isSelected = channel.id == selectedChannelId,
                     isFavorite = channel.id in favoriteChannelIds,
                     isDead = channel.id in deadChannelIds,
                     onFavoriteClick = { onFavoriteClick(channel) },
@@ -1511,7 +1527,7 @@ internal fun LiveTvChannelCard(
             LiveTvLogoPlate(
                 channel = channel,
                 modifier = Modifier
-                    .fillMaxWidth().height(64.dp), // token-exempt: compact logo plate geometry
+                    .fillMaxWidth().aspectRatio(CardGeometry.LIVE_WIDE_ASPECT),
             )
             Text(
                 text = channel.name,
@@ -1637,6 +1653,8 @@ internal fun LiveTvInlinePlayer(
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     onFullscreen: () -> Unit = {},
+    muted: Boolean = false,
+    onToggleMute: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Headers follow the current channel; the player itself is built
@@ -1676,6 +1694,9 @@ internal fun LiveTvInlinePlayer(
                     setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
                 }
         }
+    }
+    LaunchedEffect(player, muted) {
+        player?.volume = if (muted) 0f else 1f
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -1852,18 +1873,6 @@ internal fun LiveTvInlinePlayer(
                     }
                 }
             }
-            // Approved mockup (owner, 24 Dec 2026): "Live TV" white title
-            // over the video top-left; bottom bar is LIVE + dot + line +
-            // fullscreen icon. No close/fullscreen pill clutter.
-            Text(
-                "Live TV",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                modifier = Modifier.align(Alignment.TopStart)
-                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
-                    .clearAndSetSemantics { },
-            )
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -1895,6 +1904,17 @@ internal fun LiveTvInlinePlayer(
                         .background(Color.White.copy(alpha = 0.45f))
                         .clearAndSetSemantics { },
                 )
+                IconButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier.size(48.dp)
+                        .testTag("liveTv_inlineMute")
+                        .semantics { contentDescription = if (muted) "Unmute ${channel.name}" else "Mute ${channel.name}" },
+                ) {
+                    Icon(
+                        painterResource(if (muted) R.drawable.ic_player_volume_muted else R.drawable.ic_player_volume_up),
+                        contentDescription = null, tint = Color.White,
+                    )
+                }
                 IconButton(
                     onClick = onFullscreen,
                     modifier = Modifier.size(48.dp)

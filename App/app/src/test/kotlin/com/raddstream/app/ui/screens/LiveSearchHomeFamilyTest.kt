@@ -1,0 +1,38 @@
+package com.raddstream.app.ui.screens
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 25 Dec 20:03: Live+Search complete first, exact Home header family. */
+class LiveSearchHomeFamilyTest {
+    private fun src(name: String): String {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "brand.properties").isFile) dir = dir.parentFile
+        return File(dir, "App/app/src/main/kotlin/com/raddstream/app/ui/screens/$name").readText()
+    }
+
+    @Test fun liveAndSearchReuseHomeHeader() {
+        assertTrue(src("LiveTvScreen.kt").contains("HomeHeader("))
+        assertTrue(src("SearchScreen.kt").contains("HomeHeader("))
+        assertFalse(src("LiveTvScreen.kt").contains("TopAppBar("))
+    }
+
+    @Test fun liveWideCardsMutedRestoreNoLanguageOptions() {
+        val live = src("LiveTvScreen.kt")
+        assertTrue(live.contains("GridCells.Fixed(2)"))
+        assertTrue(live.contains("LivePopularSlider"))
+        assertTrue(live.contains("selectInline(saved, muted = true)"))
+        assertTrue(live.contains("Tap a channel to watch live"))
+        assertFalse(live.contains("channel.language"))
+    }
+
+    @Test fun searchSuggestionRowsKeyboardSafe() {
+        val search = src("SearchScreen.kt")
+        assertTrue(search.contains("searchSuggestionRow"))
+        assertTrue(search.contains("heightIn(min = 44.dp)"))
+        assertTrue(search.contains(".imePadding()"))
+        assertTrue(search.contains("No matches"))
+    }
+}
