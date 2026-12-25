@@ -717,27 +717,9 @@ private fun HeroInfoCard(
                 .padding(start = 62.dp, end = 8.dp), // token-exempt: poster 44 + inset 10 + gap 8
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = brandSp(14),
-                    lineHeight = brandSp(17),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (meta1.isNotBlank()) {
-                    Text(
-                        text = meta1,
-                        color = RaddMockupMuted,
-                        fontSize = brandSp(11),
-                        lineHeight = brandSp(14),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            // Decorative card only: big title above already names it,
+            // no duplicate title/meta text inside (Rehan approved).
+            Spacer(Modifier.weight(1f))
             if (onPlay != null) {
                 Box(
                     modifier = Modifier
