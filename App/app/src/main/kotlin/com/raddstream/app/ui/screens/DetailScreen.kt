@@ -3380,7 +3380,7 @@ private fun DetailHeroSection(
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier.fillMaxWidth()
-                .aspectRatio(16f / 9.9f) // token-exempt: Detail player height +10%
+                .aspectRatio(CardGeometry.DETAIL_PLAYER_ASPECT)
                 .background(MaterialTheme.colorScheme.surfaceContainer) // Lane6: never black blank
                 .testTag("detail-inline-player"),
             contentAlignment = Alignment.Center,
