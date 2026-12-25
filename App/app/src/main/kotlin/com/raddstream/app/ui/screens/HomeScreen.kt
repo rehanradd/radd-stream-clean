@@ -2211,7 +2211,7 @@ internal fun HomeHeader(
                 .background(Color.Black.copy(alpha = 0.16f))
                 .border(
                     RaddTokens.Border.Hairline,
-                    Color.White.copy(alpha = 0.10f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
                 .clickable(onClick = onSearchClick)
@@ -2647,7 +2647,18 @@ internal fun HomeFilterRow(
                     softWrap = false,
                     textAlign = TextAlign.Center,
                 )
-                // Best target: no tab underline.
+                // Rehan: very slight thin lighting underline, selected only.
+                Box(
+                    Modifier
+                        .padding(top = 2.dp) // token-exempt: underline gap
+                        .width(18.dp) // token-exempt: slight underline
+                        .height(2.dp) // token-exempt: thin underline
+                        .clip(RoundedCornerShape(50)) // token-exempt: underline radius
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            else Color.Transparent,
+                        ),
+                )
             }
         }
         // Approved layout tabs end at Anime; Live TV is bottom nav.
@@ -2775,7 +2786,7 @@ internal fun HomeCategoriesRow(
                 // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(if (category.label.length > 6) 88.dp else 74.dp) // token-exempt: approved category chip, long label fits
+                        .width(if (category.label.length > 6) 96.dp else 78.dp) // token-exempt: category chip, long label never clipped
                         .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter

@@ -3494,6 +3494,20 @@ private fun DetailHeroSection(
                         )
                     }
                 }
+                Text(
+                    text = "Watch",
+                    color = Color.White,
+                    fontSize = brandSp(12),
+                    lineHeight = brandSp(14),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = 72.dp) // token-exempt: Watch label under disc
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp) // token-exempt: Watch pill
+                        .testTag("detail-watch-label"),
+                )
                 if (!playEnabled && deadEndReason != null) {
                     TextButton(
                         onClick = onTryAgain,
@@ -4683,8 +4697,8 @@ private fun DetailTopBarTarget(
             modifier = Modifier
                 .size(RaddTokens.Component.DetailTopBarGlassDiscSize)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
-                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f), CircleShape),
+                .background(Color.Black.copy(alpha = 0.65f))
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.40f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {

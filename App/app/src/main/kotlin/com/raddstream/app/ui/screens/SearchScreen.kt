@@ -2091,15 +2091,15 @@ internal fun SearchResultListRow(
             // jump between rows, and none when instant rows are
             // replaced by server rows. Unknown stays unpainted,
             // never invented.
-            Text(
-                meta.ifBlank { " " },
+            if (meta.isNotBlank()) Text(
+                meta,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                cast ?: " ",
+            if (cast != null) Text(
+                cast,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 maxLines = 1,

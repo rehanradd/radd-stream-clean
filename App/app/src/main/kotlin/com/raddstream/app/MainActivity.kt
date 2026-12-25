@@ -412,7 +412,7 @@ class MainActivity : ComponentActivity() {
                 // this to Setup as its escape door (below).
                 var startDestination by remember { mutableStateOf<String?>(Screen.Home.route) }
                 var splashMinimumDone by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { kotlinx.coroutines.delay(650); splashMinimumDone = true }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); splashMinimumDone = true }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),

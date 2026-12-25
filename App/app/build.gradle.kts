@@ -167,6 +167,14 @@ android {
     }
 
     signingConfigs {
+        // Stable debug identity: same key every CI run, so a new
+        // candidate installs over the old one (no package conflict).
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val keystoreBase64 = System.getenv("KEYSTORE_BASE64") ?: ""
             val storePassword  = System.getenv("KEY_STORE_PASSWORD") ?: ""

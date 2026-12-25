@@ -80,6 +80,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import android.app.Activity
 import android.content.ContextWrapper
 import androidx.compose.runtime.setValue
@@ -2992,11 +2993,23 @@ internal fun AccountLabelField(
         style = settingsHelperStyle(),
     )
     if (onSave != null) {
-        TextButton(
-            onClick = onSave,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Text("Save name")
+        var saved by remember(value) { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { onSave(); saved = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Save name")
+            }
+            if (saved) {
+                Text(
+                    "Name saved",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("account-name-saved"),
+                )
+            }
         }
     }
 }

@@ -625,8 +625,8 @@ fun HeroCarousel(
                     Text(
                         text = langLabel,
                         color = Color.White,
-                        fontSize = brandSp(11),
-                        lineHeight = brandSp(14),
+                        fontSize = brandSp(10),
+                        lineHeight = brandSp(12),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier
@@ -655,7 +655,7 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(bottom = HeroMockupContentBottomPadding),
             ) {
-                val cardWidth = maxWidth * 0.82f
+                val cardWidth = maxWidth * 0.65f // Rehan: 65% width, next card peeks more
                 if (nextPost != null && nextPost !== heroPost) {
                     HeroInfoCard(
                         post = nextPost,
@@ -700,18 +700,18 @@ private fun HeroInfoCard(
         post.yearLabel,
         TileAudioBadges.labelOrNull(post, preference),
     ).joinToString(" \u00b7 ")
-    Box(modifier = modifier.height(72.dp)) { // token-exempt: card 64 + poster overlap 8
+    Box(modifier = modifier.height(66.dp)) { // token-exempt: card 58 + poster overlap 8
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(64.dp) // token-exempt: best-target info card
+                .height(58.dp) // token-exempt: info card, 6dp smaller
                 .clip(RoundedCornerShape(12.dp)) // token-exempt: best-target info radius
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(
                     RaddTokens.Border.Hairline,
-                    Color.White.copy(alpha = 0.18f),
-                    RoundedCornerShape(12.dp), // token-exempt: best-target info radius
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    RoundedCornerShape(12.dp), // token-exempt: thin lighting border
                 )
                 .clickable(onClick = onOpen)
                 .padding(start = 62.dp, end = 8.dp), // token-exempt: poster 44 + inset 10 + gap 8
@@ -721,8 +721,8 @@ private fun HeroInfoCard(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = brandSp(16),
-                    lineHeight = brandSp(20),
+                    fontSize = brandSp(14),
+                    lineHeight = brandSp(17),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -780,7 +780,7 @@ private fun HeroInfoCard(
         Box(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, end = 12.dp, bottom = 63.dp) // token-exempt: shine inset
+                .padding(start = 12.dp, end = 12.dp, bottom = 57.dp) // token-exempt: shine inset
                 .fillMaxWidth()
                 .height(1.dp) // token-exempt: shine hairline
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
@@ -793,7 +793,7 @@ private fun HeroInfoCard(
                 .align(Alignment.TopStart)
                 .padding(start = 10.dp) // token-exempt: poster inset
                 .width(44.dp) // token-exempt: info poster
-                .height(60.dp) // token-exempt: info poster
+                .height(54.dp) // token-exempt: info poster
                 .clip(RoundedCornerShape(6.dp)) // token-exempt: info poster radius
                 .clickable(onClick = onOpen),
             fallbackLabel = null,
@@ -1261,7 +1261,7 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
             ) {
                 // Skeleton mirrors the 82% info card footprint.
                 ShimmerBox(
-                    Modifier.fillMaxWidth(0.82f).height(64.dp) // token-exempt: skeleton info card
+                    Modifier.fillMaxWidth(0.65f).height(58.dp) // token-exempt: skeleton info card
                         .padding(bottom = HeroMockupContentBottomPadding),
                     shape = RoundedCornerShape(12.dp), // token-exempt: skeleton info radius
                     highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
