@@ -2548,7 +2548,7 @@ internal fun HomeFilterRow(
                 Text(
                     label,
                     fontSize = brandSp(if (isSelected) 16 else 14),
-                    lineHeight = brandSp(18),
+                    lineHeight = brandSp(20),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else RaddMockupMuted,
                     maxLines = 1,

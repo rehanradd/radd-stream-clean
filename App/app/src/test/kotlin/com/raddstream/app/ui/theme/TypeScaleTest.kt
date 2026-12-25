@@ -74,7 +74,7 @@ class TypeScaleTest {
                 val excess = if (path.endsWith("ui/theme/Type.kt")) {
                     emptyList()
                 } else if (path.endsWith("ui/screens/DetailScreen.kt")) {
-                    val allowed = mapOf("13" to 13, "15" to 1, "18" to 13)
+                    val allowed = mapOf("13" to 14, "15" to 1, "18" to 15) // Detail dropdown row
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }

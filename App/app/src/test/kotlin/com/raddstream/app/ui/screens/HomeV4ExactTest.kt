@@ -95,7 +95,7 @@ class HomeV4ExactTest {
         // Live TV at the right edge. Slots now share 336dp
         // (360 - 12 - 12) by label length and sum to the whole.
         assertEquals(
-            listOf("Trending", "Movies", "Series", "Asian", "Anime", "Live TV"),
+            listOf("Trending", "Movies", "Series", "Asian", "Anime"),
             HomeV4TabLabels,
         )
         val slots = HomeV4TabLabels.map { homeV4TabSlotWidthDp(360, it) }
@@ -228,7 +228,7 @@ class HomeV4ExactTest {
         compose.onNodeWithText("Search").assertIsDisplayed()
         compose.onNodeWithTag("homePremiumCrown").assertIsDisplayed().performClick()
         assertTrue(premium)
-        listOf("Trending", "Movies", "Series", "Asian", "Anime", "Live TV").forEach {
+        listOf("Trending", "Movies", "Series", "Asian", "Anime").forEach {
             compose.onNodeWithText(it).assertExists()
         }
         compose.onNodeWithTag("filterChip_LiveTv").performClick()

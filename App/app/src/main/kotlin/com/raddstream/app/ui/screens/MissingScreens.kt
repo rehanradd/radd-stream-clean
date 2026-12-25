@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.ui.theme.RaddTokens
 
 /**
  * Missing-screen shells (25 Dec 2026, design-first lane): Ranking,
@@ -99,7 +100,7 @@ private fun MissingShell(
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                     .border(
-                        1.dp,
+                        RaddTokens.Border.Hairline,
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                         RoundedCornerShape(14.dp),
                     ),

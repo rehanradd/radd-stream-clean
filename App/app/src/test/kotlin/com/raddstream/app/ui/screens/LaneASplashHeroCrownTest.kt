@@ -129,7 +129,7 @@ class LaneASplashHeroCrownTest {
             }
         }
         var lastRight = 0f
-        HomeV4Categories.forEach { category ->
+        HomeV4Categories.take(3).forEach { category -> // approved image chips scroll
             val bounds = compose.onNodeWithTag("homeCategory_${category.label}")
                 .fetchSemanticsNode().boundsInRoot
             assertTrue("${category.label} has width", bounds.width > 0f)

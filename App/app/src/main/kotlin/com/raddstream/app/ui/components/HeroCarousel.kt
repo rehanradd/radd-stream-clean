@@ -731,7 +731,7 @@ private fun HeroInfoCard(
                         text = meta1,
                         color = RaddMockupMuted,
                         fontSize = brandSp(11),
-                        lineHeight = brandSp(13),
+                        lineHeight = brandSp(14),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

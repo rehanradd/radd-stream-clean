@@ -204,7 +204,7 @@ class HomeHeaderTest {
         }
         compose.onNodeWithTag(HomeFilterRowTag).assertIsDisplayed()
         // Home v4 exact mockup tabs + Categories cards.
-        listOf("Trending", "Movies", "Series", "Asian", "Anime", "Live TV").forEach {
+        listOf("Trending", "Movies", "Series", "Asian", "Anime").forEach {
             compose.onNodeWithText(it).assertExists()
         }
         compose.onNodeWithText("Categories").assertExists()

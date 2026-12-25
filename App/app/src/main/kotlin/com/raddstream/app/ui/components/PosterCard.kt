@@ -1116,7 +1116,7 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                         text = tileMeta.ifBlank { " " },
                         color = if (homeRailStyle) RaddMockupMuted
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13)) // best-target card meta
+                        style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(14)) // approved card meta
                             else MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
