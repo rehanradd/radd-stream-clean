@@ -269,12 +269,8 @@ fun LiveTvScreen(
         inlineUrl = inlineUrl,
         inlineResolveFailed = inlineResolveFailed,
         onInlineRetry = { inlineChannel?.let { selectInline(it) } },
-        onFullscreenChannel = {
-            inlineChannel?.let { channel ->
-                viewModel.stageLiveChannel(channel.streamId, channel.httpHeaders.orEmpty())
-                onPlayChannel(channel.streamId, channel.name)
-            }
-        },
+        // Same inline player expands fullscreen; no second player.
+        onFullscreenChannel = {},
         onBackClick = onBackClick,
         onPremiumClick = onPremiumClick,
         inlineMuted = inlineMuted,
@@ -1936,7 +1932,7 @@ internal fun LiveTvInlinePlayer(
                     )
                 }
                 IconButton(
-                    onClick = { fullscreen = !fullscreen },
+                    onClick = { fullscreen = !fullscreen; onFullscreen() },
                     modifier = Modifier.size(48.dp)
                         .testTag("liveTv_inlineFullscreen")
                         .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
