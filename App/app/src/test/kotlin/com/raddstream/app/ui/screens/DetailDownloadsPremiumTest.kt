@@ -41,6 +41,13 @@ class DetailDownloadsPremiumTest {
         assertEquals("https://x/p.jpg", detailHeroPlaceholderUrl(post(poster = " https://x/p.jpg ")))
         assertNull(detailHeroPlaceholderUrl(post(poster = "  ")))
         assertNull(detailHeroPlaceholderUrl(post()))
+        // APK4809 blank hero: no poster, real backdrop -> backdrop paints.
+        assertEquals(
+            "https://x/b.jpg",
+            detailHeroPlaceholderUrl(
+                post().copy(backdropUrls = "https://x/b.jpg"),
+            ),
+        )
     }
 
     @Test fun moreLikeGridThreeColumnsCapped() {

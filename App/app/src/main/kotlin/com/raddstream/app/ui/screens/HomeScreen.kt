@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -2599,8 +2600,17 @@ internal fun HomeFilterRow(
                     label,
                     fontSize = brandSp(if (isSelected) 16 else 14),
                     lineHeight = brandSp(20),
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else RaddMockupMuted,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    // APK4809 hero tab contrast: muted grey vanished
+                    // over bright hero art. Near-white + shadow both states.
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                    style = TextStyle(
+                        shadow = Shadow(
+                            Color.Black.copy(alpha = 0.65f),
+                            Offset(0f, 1f),
+                            4f,
+                        ),
+                    ),
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
@@ -2901,7 +2911,7 @@ internal fun MyListStrip(
                     // stays in the tile's spoken sentence and on Detail.
                     // Two title lines, like the rails, so
                     // long titles do not truncate mid-word.
-                    titleMaxLines = 1,
+                    titleMaxLines = 2,
                     homeRailStyle = true,
                     isInMyList = true,
                     progressFraction = match?.progressFraction,
@@ -3679,7 +3689,7 @@ private fun HomeRailSection(
                         // for the same reason: one line truncates long
                         // titles mid-word, and the slot stays uniform
                         // because every tile in the rail gets two.
-                        titleMaxLines = 1,
+                        titleMaxLines = 2,
                         homeRailStyle = true,
                         isInMyList = isInMyList(post),
                             // REA #2: the "For you" row's Match % rides its
@@ -3703,7 +3713,7 @@ private fun HomeRailSection(
                         onPlayClick = { onPlayClick(post) },
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
-                        titleMaxLines = 1,
+                        titleMaxLines = 2,
                         homeRailStyle = true,
                         isInMyList = isInMyList(post),
                         matchPercent = section.matchScores[post.id],

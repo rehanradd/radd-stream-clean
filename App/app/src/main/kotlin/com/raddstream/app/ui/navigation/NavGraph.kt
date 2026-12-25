@@ -737,8 +737,9 @@ internal const val HomeBackExitWindowMs = 2_000L
  * purpose: pushed from Detail its Back returns to that title.
  * Player/Season/Settings keep their own pop. Pure.
  */
+// APK4809: Detail is NOT here — Detail Back pops the stack, so
+// Search -> Detail -> Back returns to Search with query/scroll kept.
 internal fun backReturnsHome(route: String?): Boolean = route in setOf(
-    Screen.Detail.route,
     Screen.Search.route,
     Screen.LiveTv.route,
     Screen.Profile.route,

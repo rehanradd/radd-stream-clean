@@ -4252,7 +4252,10 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
 
 /** Poster art for the hero loading slot; null when the title has none. Pure. */
 internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
-    post.posterUrl?.trim()?.takeIf { it.isNotEmpty() }
+    // APK4809 blank hero: raw posterUrl could be blank/placeholder
+    // while a real backdrop sat unused. Same filtered candidates
+    // the hero art cycles, so placeholder and hero agree.
+    detailPosterCandidates(post).firstOrNull()
 
 /**
  * Hero placeholder: the tapped poster, crop-filled and dimmed, so the
@@ -4286,8 +4289,8 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 alignment = Alignment.TopCenter,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                loadingContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
             CircularProgressIndicator(
@@ -4299,7 +4302,7 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 strokeWidth = RaddTokens.Spinner.StrokeInline,
             )
         } else {
-            ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
+            ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
         }
     }
 }

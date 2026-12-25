@@ -60,7 +60,7 @@ class GamblingProfileBackLaneTest {
 
     @Test
     fun backFromNamedRoutesReturnsHome() {
-        assertTrue(backReturnsHome(Screen.Detail.route))
+        assertFalse(backReturnsHome(Screen.Detail.route)) // APK4809: pop to Search
         assertTrue(backReturnsHome(Screen.Search.route))
         assertTrue(backReturnsHome(Screen.LiveTv.route))
         assertTrue(backReturnsHome(Screen.Profile.route))

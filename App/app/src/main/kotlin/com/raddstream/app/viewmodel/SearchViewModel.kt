@@ -1004,7 +1004,7 @@ class SearchViewModel @Inject constructor(
                                 genre = params.filters.genre.wireValue,
                                 language = params.filters.language.wireValue,
                                 quality = params.filters.quality.wireValue,
-                                sort = params.sort.wireValue,
+                                sort = effectiveSearchWireSort(params.query, params.sort),
                                 freeOnly = params.filters.includedOnly.takeIf { it },
                                 page = page,
                                 limit = limit,
@@ -2392,24 +2392,24 @@ internal fun groupSearchResults(
                 items = when (sort) {
                     SearchSort.TITLE -> grouped.sortedWith(
                         compareBy<Post> { searchExactRank(it, query) }
-                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { searchExactCoverage(it, query) }
+                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenBy { (it.cleanTitle ?: it.title).lowercase() }
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )
                     SearchSort.HIGHEST_IMDB -> grouped.sortedWith(
                         compareBy<Post> { searchExactRank(it, query) }
-                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { searchExactCoverage(it, query) }
+                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { it.imdbRating?.toDoubleOrNull() ?: -1.0 }
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )
                     SearchSort.NEWEST -> grouped.sortedWith(
                         compareBy<Post> { searchExactRank(it, query) }
-                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { searchExactCoverage(it, query) }
+                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { it.year ?: 0 }
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
@@ -2417,8 +2417,8 @@ internal fun groupSearchResults(
                     // Mirrors the server's coverage ranking: no play counts exist.
                     SearchSort.MOST_SOURCES -> grouped.sortedWith(
                         compareBy<Post> { searchExactRank(it, query) }
-                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { searchExactCoverage(it, query) }
+                            .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )
