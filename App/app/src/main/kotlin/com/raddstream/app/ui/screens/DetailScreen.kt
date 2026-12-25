@@ -29,6 +29,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -3477,16 +3478,15 @@ private fun DetailHeroSection(
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
                 )
-                Row(
-                    modifier = Modifier.align(Alignment.Center)
+                Box(
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                         .testTag("detail-player-centre-row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp), // token-exempt: exact layout centre gap
+                    contentAlignment = Alignment.Center,
                 ) {
                 IconButton(
                     onClick = {},
                     enabled = false,
-                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                    modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
                         .semantics { contentDescription = "Back 10 seconds" },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3518,7 +3518,7 @@ private fun DetailHeroSection(
                 IconButton(
                     onClick = {},
                     enabled = false,
-                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                    modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
                         .semantics { contentDescription = "Forward 10 seconds" },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3529,7 +3529,7 @@ private fun DetailHeroSection(
                 if (onNextEpisode != null) {
                     IconButton(
                         onClick = onNextEpisode,
-                        modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                        modifier = Modifier.align(Alignment.Center).offset(x = 144.dp).size(48.dp) // token-exempt: approved centre offset
                             .testTag("detail-player-next")
                             .semantics { contentDescription = "Next episode" },
                     ) {
@@ -3594,7 +3594,6 @@ private fun DetailHeroSection(
                     enabled = playEnabled,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                         .testTag("detail-inline-fullscreen")
                         .semantics { contentDescription = "Fullscreen" },
                 ) {
@@ -3776,15 +3775,27 @@ private fun DetailPlayerTopRightChrome(
                             if (subtitlesOn) "Subtitles on" else "Subtitles off"
                     },
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_player_subtitles),
-                    contentDescription = null,
-                    tint = if (subtitlesOn) {
+                Text(
+                    "CC",
+                    color = if (subtitlesOn) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         Color.White
                     },
-                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
+                    fontSize = brandSp(11),
+                    lineHeight = brandSp(13),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .border(
+                            1.5.dp, // token-exempt: approved CC box
+                            if (subtitlesOn) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White
+                            },
+                            RoundedCornerShape(4.dp), // token-exempt: approved CC box
+                        )
+                        .padding(horizontal = 4.dp, vertical = 2.dp), // token-exempt: approved CC box
                 )
             }
             IconButton(
@@ -4089,18 +4100,17 @@ private fun DetailInlineTitlePlayer(
             modifier = Modifier.align(Alignment.TopEnd)
                 .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
         )
-        Row(
-            modifier = Modifier.align(Alignment.Center)
+        Box(
+            modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                 .testTag("detail-player-centre-row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(28.dp), // token-exempt: exact layout centre gap
+            contentAlignment = Alignment.Center,
         ) {
             IconButton(
                 onClick = {
                     val target = (positionMs - 10_000L).coerceAtLeast(0L)
                     player?.seekTo(target); positionMs = target
                 },
-                modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
                     .testTag("detail-player-back10")
                     .semantics { contentDescription = "Back 10 seconds" },
             ) {
@@ -4143,7 +4153,7 @@ private fun DetailInlineTitlePlayer(
                     val target = (positionMs + 10_000L).coerceAtMost(cap)
                     player?.seekTo(target); positionMs = target
                 },
-                modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
                     .testTag("detail-player-forward10")
                     .semantics { contentDescription = "Forward 10 seconds" },
             ) {
@@ -4155,7 +4165,7 @@ private fun DetailInlineTitlePlayer(
             if (onNextEpisode != null) {
                 IconButton(
                     onClick = onNextEpisode,
-                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                    modifier = Modifier.align(Alignment.Center).offset(x = 144.dp).size(48.dp) // token-exempt: approved centre offset
                         .testTag("detail-player-next")
                         .semantics { contentDescription = "Next episode" },
                 ) {
@@ -4894,8 +4904,7 @@ private fun DetailTopBarTarget(
             modifier = Modifier
                 .size(RaddTokens.Component.DetailTopBarGlassDiscSize)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.65f))
-                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.40f), CircleShape),
+                .background(Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
