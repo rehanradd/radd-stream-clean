@@ -40,7 +40,7 @@ class MovieBoxDownloadsProfileNavTest {
         assertFalse(s.contains("downloadedRowCount"))
         assertFalse(s.contains("available space")) // honest "not available" storage text stays
         assertTrue(s.contains("downloadsSummaryLabel(state.allDownloads)"))
-        assertTrue(s.contains("Text(\"Local files\")"))
+        assertTrue(s.contains("Text(\"Local files\",")) // large-font wrap bounds
         // Progress truth stays: percent speed eta one line, and
         // the row tag names language · quality · size.
         assertTrue(s.contains("simplePercentText"))
