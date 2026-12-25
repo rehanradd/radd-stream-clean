@@ -308,9 +308,9 @@ class DetailRedesignTest {
         }
         compose.onNodeWithContentDescription("Choose season, Season 2")
             .performScrollTo().assertIsDisplayed()
-        // Dropdown row carries Episode beside Season (25 Dec).
+        // No episode dropdown: episode chips own selection.
         compose.onNodeWithContentDescription("Choose episode, E 1")
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription("Episode 1 \u00b7 Second, selected") // chip speaks proven title
             .performScrollTo().assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)

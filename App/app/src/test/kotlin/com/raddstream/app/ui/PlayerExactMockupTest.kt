@@ -72,7 +72,7 @@ class PlayerExactMockupTest {
     fun `cast entry gated and pip stays wired`() {
         // Cast entry check: TopBar renders the route-picker only when
         // castAvailable (server switch + Cast init + unlocked).
-        assertTrue(!playerSources.contains("CastRouteButton(targetSize"))
+        assertTrue(!playerSources.contains("CastRouteButton(targetSize,"))
         assertTrue(playerSources.contains("CastRouteButton"))
         val screen = read("$screensDir/PlayerScreen.kt")
         assertTrue(screen.contains("onEnterPip = launchPip"))

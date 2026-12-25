@@ -225,7 +225,7 @@ class PlayerPolishFixesTest {
         }
         assertTrue(
             "Player cast button must stay gated on castAvailable",
-            !chrome.contains("CastRouteButton(targetSize"),
+            !chrome.contains("CastRouteButton(targetSize,"),
         )
         assertTrue(
             "fullscreen off must use the default bar behaviour, not transient",

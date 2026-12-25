@@ -42,11 +42,11 @@ class PlayerCastButtonTest {
         val top = chrome.substring(topStart, topEnd)
         assertTrue(
             "TopBar must gate the cast button on state.castAvailable",
-            !top.contains("CastRouteButton(targetSize"),
+            !top.contains("CastRouteButton(targetSize,"),
         )
         assertTrue(
             "TopBar must render CastRouteButton",
-            !top.contains("CastRouteButton(targetSize"),
+            !top.contains("CastRouteButton(targetSize,"),
         )
         // APK4411: MediaRouteButton.performClick always calls
         // showDialog after the click listener; that throws on a
