@@ -3387,7 +3387,7 @@ private fun DetailHeroSection(
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier.fillMaxWidth()
-                .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
+                .aspectRatio(16f / 9.9f) // token-exempt: Detail player height +10%
                 .background(MaterialTheme.colorScheme.surfaceContainer) // Lane6: never black blank
                 .testTag("detail-inline-player"),
             contentAlignment = Alignment.Center,
@@ -3717,6 +3717,7 @@ private fun DetailInlineTitlePlayer(
     // unmuted, and never preview-capped (userStarted).
     var started by remember(preview.url) { mutableStateOf(true) }
     var muted by remember(preview.url) { mutableStateOf(false) }
+    var subtitlesOn by remember(preview.url) { mutableStateOf(true) }
     var playing by remember(preview.url) { mutableStateOf(true) }
     var capped by remember(preview.url) { mutableStateOf(false) }
     var userStarted by remember(preview.url) { mutableStateOf(true) }
@@ -4039,6 +4040,50 @@ private fun DetailInlineTitlePlayer(
                 Modifier.fillMaxWidth(fraction).height(3.dp) // token-exempt: mockup seek line
                     .background(MaterialTheme.colorScheme.primary),
             )
+        }
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .padding(end = 56.dp, bottom = RaddTokens.Space.Md), // token-exempt: controls left of fullscreen corner
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { muted = !muted },
+                modifier = Modifier.testTag("detail-inline-volume")
+                    .semantics { contentDescription = if (muted) "Unmute" else "Mute" },
+            ) {
+                Icon(
+                    painterResource(if (muted) R.drawable.ic_player_volume_muted else R.drawable.ic_player_volume_up),
+                    contentDescription = null, tint = Color.White,
+                )
+            }
+            IconButton(
+                onClick = {
+                    subtitlesOn = !subtitlesOn
+                    player?.let {
+                        it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn).build()
+                    }
+                },
+                modifier = Modifier.testTag("detail-inline-cc")
+                    .semantics { contentDescription = if (subtitlesOn) "Subtitles on" else "Subtitles off" },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_player_subtitles),
+                    contentDescription = null,
+                    tint = if (subtitlesOn) MaterialTheme.colorScheme.primary else Color.White,
+                )
+            }
+            if (!preview.band.isNullOrBlank()) {
+                Text(
+                    text = preview.band,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("detail-inline-quality")
+                        .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
+                        .padding(horizontal = 8.dp, vertical = 3.dp), // token-exempt: quality pill
+                )
+            }
         }
         IconButton(
             onClick = { transferToFullscreen() },
