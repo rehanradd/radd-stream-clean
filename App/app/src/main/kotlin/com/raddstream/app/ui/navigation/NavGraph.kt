@@ -293,7 +293,7 @@ private const val PushSettleScale = 0.96f
  * emergency shrink limit it always was.
  */
 internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
-    brandSp(10) / fontScale.coerceIn(1f, 1.6f)
+    brandSp(12) / fontScale.coerceIn(1f, 1.6f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
@@ -522,7 +522,7 @@ internal fun RowScope.BottomNavTab(
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,
                 // and "Downloads" truncated at 1.3x). Normal scale unchanged.
-                mutableStateOf(brandSp(10) / fontScale.coerceIn(1f, 1.6f))
+                mutableStateOf(brandSp(12) / fontScale.coerceIn(1f, 1.6f))
             }
             if (showLabel) Text(
                 label,

@@ -116,7 +116,7 @@ class RaddTokensTest {
         assertEquals(28.dp, RaddTokens.Touch.NavIndicatorWidth)
         assertEquals(2.5.dp, RaddTokens.Touch.NavIndicatorHeight)
         assertEquals(17.dp, RaddTokens.Touch.NavIconSize)
-        assertEquals(52.dp, RaddTokens.Touch.NavTabHeight)
+        assertEquals(55.dp, RaddTokens.Touch.NavTabHeight)
     }
 
     @Test

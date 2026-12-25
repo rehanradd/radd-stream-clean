@@ -483,7 +483,7 @@ class ScreenSnapshotTest {
         assertTrue(compose.onAllNodesWithText("Jawan").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag("heroPlayButton").assertExists()
-        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // Exact mockup has no dots; the next-title peek is the cue.
         compose.onNodeWithContentDescription("Slide 1 of 2, Jawan").assertDoesNotExist()

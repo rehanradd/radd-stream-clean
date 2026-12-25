@@ -335,6 +335,6 @@ class HomeHeaderTest {
         assertTrue("hero art leaves a left gap", slideBounds.left <= 0f)
         assertTrue("hero art leaves a right gap", slideBounds.right >= rootWidth)
         // Mockup next-title strip peeks at the right edge.
-        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertDoesNotExist()
     }
 }

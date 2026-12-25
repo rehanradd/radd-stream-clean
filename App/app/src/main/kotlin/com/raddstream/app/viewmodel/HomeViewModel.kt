@@ -1682,7 +1682,7 @@ class HomeViewModel @Inject constructor(
         _uiState.update { it.copy(languagePoolLoading = it.languagePoolLoading + wire) }
         viewModelScope.launch {
             val posts = runCatching {
-                catalogRepository.getPosts(language = wire, page = 1, limit = 24).results
+                catalogRepository.getPosts(language = wire, page = 1, limit = 24).results.distinctBy { it.listKey }
             }.getOrNull()
             _uiState.update { current ->
                 current.copy(

@@ -260,7 +260,7 @@ class HeroCarouselTest {
     @Test
     fun heroPaintsTitleMetaActionsAndDotsBelowArt() {
         val source = File("src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt").readText()
-        assertTrue("gradient melt + mockup strip + play circle", "Brush.verticalGradient" in source && "heroStripMetaLine" in source && "heroNextPeek" in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
+        assertTrue("gradient melt + mockup strip + play circle", "Brush.verticalGradient" in source && "heroStripMetaLine" in source && "heroNextPeek" !in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
         assertTrue("Play pill", "\"heroPlayButton\"" in source)
         assertTrue("no Info button (owner 15 Dec)", "\"heroInfoButton\"" !in source)
         // Home v4 exact mockup: no dots — next-title strip peek is

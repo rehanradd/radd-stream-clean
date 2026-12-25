@@ -3332,7 +3332,7 @@ private fun DetailHeroSection(
                     IconButton(
                         onClick = onPlayPrimary,
                         enabled = playEnabled,
-                        modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
+                        modifier = Modifier.size(52.dp) // token-exempt: mockup big centre Play disc
                             .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
@@ -4326,7 +4326,7 @@ private fun PosterHeader(
                     verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     Box(
-                        modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
+                        modifier = Modifier.size(52.dp) // token-exempt: mockup big centre Play disc
                             .clip(CircleShape)
                             .background(
                                 if (playEnabled) MaterialTheme.colorScheme.primary

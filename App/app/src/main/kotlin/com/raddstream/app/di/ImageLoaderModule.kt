@@ -151,10 +151,9 @@ object ImageLoaderModule {
             val legacy = context.cacheDir.resolve(IMAGE_DISK_CACHE_DIR_NAME)
             val target = context.filesDir.resolve(IMAGE_DISK_CACHE_DIR_NAME)
             if (!target.exists() && legacy.isDirectory) {
-                if (!legacy.renameTo(target)) {
-                    legacy.copyRecursively(target, overwrite = false)
-                    legacy.deleteRecursively()
-                }
+                // Startup: never copy a 512MB cache on main thread.
+                // Rename is instant; if it fails, start cold.
+                legacy.renameTo(target)
             }
         }
     }

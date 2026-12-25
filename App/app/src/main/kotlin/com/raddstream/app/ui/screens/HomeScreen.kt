@@ -1781,7 +1781,7 @@ MaterialTheme.colorScheme.background,
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp) // token-exempt: Home v4 mockup logo box
+                .size(32.dp) // token-exempt: Home v4 mockup logo box
                 .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup logo radius
                 .background(RaddMockupLogoPlate)
                 .testTag(HomeLogoTag)
@@ -1812,7 +1812,7 @@ MaterialTheme.colorScheme.background,
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(27.dp) // token-exempt: Home v4 mockup search bar height
+                .height(36.dp) // token-exempt: Home v4 mockup search bar height
                 .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup search radius
                 .background(RaddMockupSearchPlate)
                 .clickable(onClick = onSearchClick)

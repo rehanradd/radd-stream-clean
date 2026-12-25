@@ -604,7 +604,7 @@ fun HeroCarousel(
                 if (badgeLabel.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .padding(start = 12.dp) // token-exempt: Home v4 mockup hero geometry
+                            .padding(horizontal = 12.dp) // token-exempt: Home v4 mockup hero geometry
                             .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup badge radius
                             .background(RaddMockupHeroBadge)
                             .padding(horizontal = 8.dp, vertical = 2.dp), // token-exempt: Home v4 mockup badge geometry
@@ -661,7 +661,7 @@ fun HeroCarousel(
                 ) {
                     Row(
                         modifier = Modifier
-                            .weight(280f)
+                            .weight(1f)
                             .height(38.dp) // token-exempt: Home v4 mockup strip height
                             .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
                             .background(RaddMockupHeroStrip)
@@ -733,29 +733,6 @@ fun HeroCarousel(
                                 )
                             }
                         }
-                    }
-                    if (nextPost != null) {
-                        Column(
-                            modifier = Modifier
-                                .weight(68f)
-                                .height(38.dp) // token-exempt: Home v4 mockup strip height
-                                .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
-                                .background(RaddMockupHeroStrip)
-                                .testTag("heroNextPeek")
-                                .clickable {
-                                    lastChangeMs = SystemClock.uptimeMillis()
-                                    scrollScope.launch {
-                                        pagerState.animateScrollToPage(
-                                            heroNextPagerPage(pagerState.currentPage, slides.size),
-                                            animationSpec = heroSlideSpec(),
-                                        )
-                                    }
-                                }
-                                .padding(start = 8.dp, top = 6.dp), // token-exempt: Home v4 mockup peek geometry
-                        ) {
-                        }
-                    } else {
-                        Spacer(Modifier.weight(68f))
                     }
                 }
             }
@@ -1221,7 +1198,7 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
                 ShimmerBox(Modifier.width(44.dp).height(14.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton badge geometry
                 ShimmerBox(Modifier.fillMaxWidth(0.45f).height(27.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton title geometry
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { // token-exempt: skeleton strip geometry
-                    ShimmerBox(Modifier.weight(280f).height(38.dp), shape = RoundedCornerShape(7.dp), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton strip geometry
+                    ShimmerBox(Modifier.weight(1f).height(38.dp), shape = RoundedCornerShape(7.dp), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton strip geometry
                     ShimmerBox(Modifier.weight(68f).height(38.dp), shape = RoundedCornerShape(7.dp), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton peek geometry
                 }
             }

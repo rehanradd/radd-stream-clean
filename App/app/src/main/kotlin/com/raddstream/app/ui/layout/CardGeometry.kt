@@ -49,7 +49,7 @@ object CardGeometry {
      * change, so more content fits per screen. Continue Watching stays its
      * own width — it is full-width rows now, not rail tiles.
      */
-    const val RAIL_CARD_WIDTH_DP: Int = 100
+    const val RAIL_CARD_WIDTH_DP: Int = 94
 
     /**
      * Cast tile width (owner, 23 Dec 2026): compact 64dp. The face is
@@ -57,14 +57,14 @@ object CardGeometry {
      * name/bio live on the person page a tap opens. 64dp still keeps a
      * comfortable tap target and shows about five people on a phone.
      */
-    const val CAST_CARD_WIDTH_DP: Int = 64
+    const val CAST_CARD_WIDTH_DP: Int = 60
 
     /**
      * Cast face diameter: 56dp inside the 64dp tile — photo-first, so
      * the face fills the tile instead of floating in dead margin.
      * Photo and initials circle read this one number, never two copies.
      */
-    const val CAST_PHOTO_DIAMETER_DP: Int = 56
+    const val CAST_PHOTO_DIAMETER_DP: Int = 52
 
     /** Lead cast face bonus: first face 60dp, still inside 64dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
@@ -139,7 +139,7 @@ object CardGeometry {
     const val POST_PLAY_PREVIEW_MAX_WIDTH_DP: Int = 104
 
     /** The detail header's poster column: the same ratio, a fixed column instead of a rail cell. */
-    const val DETAIL_POSTER_WIDTH_DP: Int = 112
+    const val DETAIL_POSTER_WIDTH_DP: Int = 100
 
     /** The wide art band above a season's episode list: the work's art cropped wide. */
     const val SEASON_ART_ASPECT: Float = 3.2f

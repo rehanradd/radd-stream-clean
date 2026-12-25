@@ -29,7 +29,7 @@ package com.raddstream.app.player
  */
 object PlayerBuffering {
     const val MIN_BUFFER_MS = 30_000
-    const val MAX_BUFFER_MS = 120_000
+    const val MAX_BUFFER_MS = 60_000
     const val BUFFER_FOR_PLAYBACK_MS = 250
     const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
     const val PRIORITIZE_TIME_OVER_SIZE = true
@@ -58,7 +58,7 @@ object PlayerBuffering {
      * 1080p: ~60 MB mobile, ~30 MB metered — at 480p/720p start
      * quality that is still minutes of cushion.
      */
-    const val TARGET_BUFFER_BYTES_WIFI = 200 * 1024 * 1024
+    const val TARGET_BUFFER_BYTES_WIFI = 60 * 1024 * 1024
     const val TARGET_BUFFER_BYTES_MOBILE = 60 * 1024 * 1024
     const val TARGET_BUFFER_BYTES_METERED = 30 * 1024 * 1024
 
