@@ -1158,7 +1158,7 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShimmerBox(Modifier.width(92.dp).height(13.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton meta geometry
-                    ShimmerBox(Modifier.size(42.dp), shape = CircleShape, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton play geometry
+                    ShimmerBox(Modifier.size(38.dp), shape = CircleShape, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton play geometry
                 }
             }
         }
