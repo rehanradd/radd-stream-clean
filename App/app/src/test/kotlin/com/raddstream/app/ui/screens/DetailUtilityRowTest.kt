@@ -106,10 +106,12 @@ class DetailUtilityRowTest {
     @Test
     fun utilityRowIsGoneFromDetailContent() {
         content()
-        // Detail v8 exact copy: Play / Download / Save pills in the
-        // actions row — Save is content now, once. No Share/More
-        // utility row, no duplicate Save in the footer.
-        compose.onAllNodesWithText("Save").assertCountEquals(1)
+        // Design lock 25 Dec: hero disc is Play; actions row is
+        // Download + Save icon-only (spoken "Save", no painted
+        // label, no duplicate). No Share/More utility row.
+        compose.onAllNodesWithText("Save").assertCountEquals(0)
+        compose.onNodeWithTag("detail-save-action").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save").assertIsDisplayed()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
         compose.onNodeWithText("Share").assertDoesNotExist()
@@ -150,7 +152,9 @@ class DetailUtilityRowTest {
         compose.onNodeWithTag(PrimaryDownloadPillTag)
             .performScrollTo()
             .assertIsDisplayed()
-        compose.onAllNodesWithText("Save").assertCountEquals(1)
+        compose.onAllNodesWithText("Save").assertCountEquals(0)
+        compose.onNodeWithTag("detail-save-action")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
     }
@@ -161,7 +165,8 @@ class DetailUtilityRowTest {
         // any more — the content carries no utility row on a movie
         // exactly as on a series, with no Rate group anywhere.
         content(postDetail = moviePost, isSeries = false, similarTitles = emptyList())
-        compose.onAllNodesWithText("Save").assertCountEquals(1)
+        compose.onAllNodesWithText("Save").assertCountEquals(0)
+        compose.onNodeWithTag("detail-save-action").assertIsDisplayed()
         compose.onNodeWithText("Rate").assertDoesNotExist()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()

@@ -3195,7 +3195,7 @@ internal fun EpisodeQuickChips(
                                 },
                             )
                             .border(
-                                width = 1.dp,
+                                width = RaddTokens.Border.Hairline,
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -3477,7 +3477,7 @@ private fun DetailHeroSection(
                                 CircleShape,
                             )
                             .border(
-                                width = 1.dp,
+                                width = RaddTokens.Border.Hairline,
                                 color = Color.White.copy(alpha = 0.35f),
                                 shape = CircleShape,
                             ),
@@ -3502,6 +3502,31 @@ private fun DetailHeroSection(
                             .testTag("detail-poster-retry")
                             .semantics { contentDescription = "Retry" },
                     ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
+                }
+                // Poster state keeps the fullscreen door the
+                // playing inline surface has: centre Play starts
+                // inline (or landscape while minting), this icon
+                // goes straight to the landscape player. Without
+                // it fullscreen was hidden until playback started
+                // (CI773 DetailInlinePlayerTest).
+                IconButton(
+                    onClick = { onPlayPrimary() },
+                    enabled = playEnabled,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        .testTag("detail-inline-fullscreen")
+                        .semantics { contentDescription = "Fullscreen" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_fullscreen),
+                        contentDescription = null,
+                        tint = if (playEnabled) {
+                            Color.White
+                        } else {
+                            Color.White.copy(alpha = 0.35f)
+                        },
+                    )
                 }
             }
         }
@@ -5036,7 +5061,7 @@ private fun DetailDropdownPill(
             .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surface)
             .border(
-                width = 1.dp,
+                width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                 shape = RaddTokens.Shape.Input,
             )
@@ -5696,7 +5721,11 @@ private fun PrimaryActions(
         // enabled Play carries no helper: "Plays instantly…" and the
         // provider-page line are gone (the button label already says the
         // latter).
-        if (showPlayAction && !playEnabled) {
+        // Design lock 25 Dec: Play is the hero disc, so this row
+        // has no Play pill — the greyed-Play reason must still
+        // paint here, under Download/Save, or a dead end shows
+        // a grey disc and Retry with no words why (CI773).
+        if (!playEnabled) {
             (deadEndReason ?: playHint)?.let { reason ->
                 Text(
                     text = reason,

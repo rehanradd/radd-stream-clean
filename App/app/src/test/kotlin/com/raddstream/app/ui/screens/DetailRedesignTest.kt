@@ -10,6 +10,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -308,12 +309,25 @@ class DetailRedesignTest {
         }
         compose.onNodeWithContentDescription("Choose season, Season 2")
             .performScrollTo().assertIsDisplayed()
+        // Dropdown row carries Episode beside Season (25 Dec).
+        compose.onNodeWithContentDescription("Choose episode, E 1")
+            .assertIsDisplayed()
         compose.onNodeWithContentDescription("Episode 1 \u00b7 Second, selected") // chip speaks proven title
             .performScrollTo().assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(null, played)
-        compose.onNodeWithText("Play Now")
-            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        // Design lock 25 Dec: no Play Now pill — the hero centre
+        // disc is the one Play and plays the selected episode.
+        compose.onNodeWithText("Play Now").assertDoesNotExist()
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(0)
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Play")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Play")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(2 to 1, played)
     }
 
@@ -521,7 +535,8 @@ class DetailRedesignTest {
         // (the hero item leaves composition once scrolled past).
         compose.onNodeWithText("Try again").assertIsDisplayed()
         compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
-        compose.onNodeWithTag(PrimaryPlayPillTag).assertIsNotEnabled()
+        // No Play pill duplicates the greyed hero disc.
+        compose.onNodeWithTag(PrimaryPlayPillTag).assertDoesNotExist()
         compose.onNodeWithText("No sources for this title yet.").performScrollTo().assertIsDisplayed()
         // Detail review (Nov 2026, P1): the standalone "Browse similar
         // titles" link is gone — the way out moved into the utility row

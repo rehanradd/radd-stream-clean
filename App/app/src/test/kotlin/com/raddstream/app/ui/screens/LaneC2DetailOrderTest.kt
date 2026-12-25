@@ -62,10 +62,13 @@ class LaneC2DetailOrderTest {
         )
         assertFalse(actions.contains(".weight(1.45f)"))
         assertFalse(actions.contains(".weight(1.05f)"))
-        // One-row dropdowns on every Detail: language/quality/season.
-        assertTrue(d.contains("modifier = Modifier.weight(1.25f)"))
-        assertTrue(d.contains("modifier = Modifier.weight(0.95f)"))
-        assertTrue(d.contains("modifier = Modifier.weight(1.05f)"))
+        // One dropdown row on every Detail (25 Dec design lock):
+        // Language|Quality|Season|Episode share the row equally.
+        assertTrue(d.contains("DetailLanguageDropdown("))
+        assertTrue(d.contains("DetailQualitySelector("))
+        assertTrue(d.contains("SeasonDropdown("))
+        assertTrue(d.contains("DetailEpisodeDropdown("))
+        assertTrue(d.contains("modifier = Modifier.weight(1f)"))
         assertTrue(d.contains("detailPrimaryActionsLayout("))
         assertTrue(d.contains("detailActionMinWidthDp("))
         assertTrue(d.contains("BoxWithConstraints"))
@@ -73,7 +76,11 @@ class LaneC2DetailOrderTest {
         assertTrue(d.contains(".heightIn(min = 44.dp)"))
         assertFalse(d.contains(".height(44.dp)"))
         assertTrue(d.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)"))
-        assertTrue(d.contains("detail-hero-play-label"))
+        // One Play: hero centre disc (+ poster fullscreen door);
+        // no painted Play label pill under it any more.
+        assertFalse(d.contains("detail-hero-play-label"))
+        assertTrue(d.contains("detail-inline-playpause"))
+        assertTrue(d.contains("detail-inline-fullscreen"))
         assertTrue(d.contains("detail-poster-header-play-label"))
     }
 
@@ -102,7 +109,7 @@ class LaneC2DetailOrderTest {
         assertTrue(d.contains("R.drawable.ic_action_sliders"))
         assertTrue(d.contains("R.drawable.ic_player_quality"))
         assertTrue(d.contains("mockup gutter 12dp"))
-        assertTrue(d.contains(".widthIn(min = 44.dp).heightIn(min = 36.dp)"))
+        assertTrue(d.contains(".widthIn(min = 52.dp).heightIn(min = 44.dp)")) // episode box 52x44
         assertTrue(d.contains("brandSp(14)"))
         assertTrue(d.contains("val detailSelectedSeason = if (isSeries)"))
     }

@@ -2,6 +2,7 @@ package com.raddstream.app.ui.screens
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +37,10 @@ class Loop100NonPlayerUiTest {
         assertEquals("Play Now", detailPlayDisplayLabel("Play")) // Detail v8 exact mockup label
         val detail = source(main + "ui/screens/DetailScreen.kt")
         assertTrue(detail.contains("clickable(enabled = playable"))
-        assertTrue(detail.contains("enabled = downloadEnabled && playable"))
+        // Design lock 25 Dec: no per-episode download icon — the
+        // one Download action + sheet own episode download.
+        assertTrue(detail.contains("no per-episode download icon"))
+        assertFalse(detail.contains("enabled = downloadEnabled && playable"))
         assertTrue(detail.contains("DetailInlineTitlePlayer(")) // 16:9 inline top, fullscreen button only
         assertTrue(detail.contains("DetailInlineTapAction.START_INLINE"))
     }

@@ -161,7 +161,11 @@ class DialogTabletCapRatchetTest {
             }
         }
         assertTrue("positive control: expected 10 AlertDialog sites, found $alerts", alerts >= 10)
-        assertTrue("positive control: expected 1 DropdownMenu site, found $menus", menus >= 1) // mockup Detail More + season menus removed; MyList menu remains
+        // DropdownMenu count is 0 since 25 Dec: Detail language/
+        // quality/season/episode pickers are ModalBottomSheets,
+        // not menus. No positive floor — the loop above still
+        // guards any DropdownMenu that returns (modifier/
+        // properties would fail for cap review).
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 

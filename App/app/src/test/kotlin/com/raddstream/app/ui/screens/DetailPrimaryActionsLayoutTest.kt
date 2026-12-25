@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -154,26 +155,21 @@ class DetailPrimaryActionsLayoutTest {
         }
         // Title once: below the hero, never inside it under Play.
         assertEquals(1, compose.onAllNodesWithText("Jawan").fetchSemanticsNodes().size)
-        val play = compose.onNodeWithTag(PrimaryPlayPillTag)
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        // Design lock 25 Dec: ONE Play — the hero centre disc.
+        // No Play Now pill duplicates it in the actions row;
+        // the row is Download flexible + Save icon-only 44dp.
+        compose.onNodeWithTag(PrimaryPlayPillTag).assertDoesNotExist()
+        compose.onNodeWithTag("detail-inline-playpause").assertIsDisplayed()
         val download = compose.onNodeWithTag(PrimaryDownloadPillTag)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val save = compose.onNodeWithTag("detail-save-action")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        // All 44dp, Play full-width on its own row above the pair,
-        // Download wide enough for its full label at 1.3x font.
-        assertEquals(44f, play.height, 1f)
         assertEquals(44f, download.height, 1f)
         assertEquals(44f, save.height, 1f)
-        assertTrue("play full width", play.width >= 280f)
-        assertTrue("play above download", play.bottom <= download.top + 1f)
+        assertEquals(44f, save.width, 1f)
         assertTrue(
             "download fits full label",
             download.width >= detailActionMinWidthDp("Download", 13f, 1.3f, 0.66f) - 1f,
-        )
-        assertTrue(
-            "save fits full label",
-            save.width >= detailActionMinWidthDp("Save", 13f, 1.3f, 0.66f) - 1f,
         )
     }
 }
