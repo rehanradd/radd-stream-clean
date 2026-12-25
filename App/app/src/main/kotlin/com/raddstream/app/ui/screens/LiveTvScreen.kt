@@ -789,7 +789,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp /* token-exempt: nav clearance */, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp /* token-exempt: nav clearance */, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {

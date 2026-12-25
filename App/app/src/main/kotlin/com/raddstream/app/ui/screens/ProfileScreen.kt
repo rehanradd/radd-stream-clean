@@ -262,7 +262,7 @@ fun ProfileContent(
                             start = RaddTokens.Space.Gutter,
                             end = RaddTokens.Space.Gutter,
                             top = RaddTokens.Space.Sm,
-                            bottom = RaddTokens.Space.Md,
+                            bottom = RaddTokens.Space.Lg,
                         ),
                 ) {
                     // ST-2: the tap only opens the confirm dialog.

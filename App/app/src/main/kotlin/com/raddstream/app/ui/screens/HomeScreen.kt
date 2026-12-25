@@ -1554,7 +1554,7 @@ internal fun HomeContent(
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: last row clears bottom nav
+            contentPadding = PaddingValues(bottom = 72.dp), // token-exempt: nav 56 + 16, no double gap
             modifier = Modifier.fillMaxSize().testTag(HomeFeedTag)
                 .nestedScroll(tabSwipeConnection)
                 .pointerInput(Unit) {
@@ -2019,7 +2019,7 @@ internal fun HomeContent(
             item(key = "bottomSpacer") {
                 // APK4776 overlay: 56dp bottom nav + breathing room,
                 // so the last posters never clip behind the nav.
-                Spacer(Modifier.height(72.dp)) // token-exempt: nav 56 + 16 clearance
+                Spacer(Modifier.height(16.dp)) // token-exempt: contentPadding already clears nav, no black gap
             }
         }
         }
