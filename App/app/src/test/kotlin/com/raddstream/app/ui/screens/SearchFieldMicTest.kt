@@ -112,7 +112,7 @@ class SearchFieldMicTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("Search titles or people").performTextInput("a")
+        compose.onNodeWithContentDescription("Search movies and shows").performTextInput("a")
         // 3872: text is instant, the QUERY is debounced (250ms).
         compose.mainClock.advanceTimeBy(300)
         compose.runOnIdle { }

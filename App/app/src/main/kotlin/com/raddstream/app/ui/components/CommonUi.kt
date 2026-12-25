@@ -840,6 +840,17 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().aspectRatio(CardGeometry.WIDE_ART_ASPECT),
                 shape = RectangleShape,
             )
+            // Decided Detail loading: poster-look hero, small centre
+            // Play disc (52dp, same as loaded hero), never black void.
+            Box(
+                Modifier.align(Alignment.Center).size(52.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    .testTag("detailSkeletonPlayDisc"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("▶", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
+            }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)

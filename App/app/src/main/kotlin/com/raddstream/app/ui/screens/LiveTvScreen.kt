@@ -1984,11 +1984,11 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                c.contains("News", true) -> 2; else -> 1 }
     }.take(8)
     Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm)) {
-        Row(Modifier.padding(horizontal = RaddTokens.Space.Lg), verticalAlignment = Alignment.CenterVertically) {
-            Text("Trending Live", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { // token-exempt: exact Home section margin
+            Text("Trending Live", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), lineHeight = com.raddstream.app.ui.theme.brandSp(20), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = com.raddstream.app.ui.theme.brandSp(12))
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = RaddTokens.Space.Sm), // token-exempt: exact Home rail margin
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
             items(popular, key = { it.id }) { ch ->
                 Box(Modifier.width(CardGeometry.LIVE_WIDE_CARD_WIDTH_DP.dp).aspectRatio(CardGeometry.LIVE_WIDE_ASPECT).clip(RaddTokens.Shape.Card)
@@ -1997,17 +1997,22 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     .clickable { onClick(ch) }.padding(RaddTokens.Space.Md)) {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
-                        Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
                     Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
-                    Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(22), modifier = Modifier.align(Alignment.Center))
+                    if (ch.logoUrl.isNotBlank()) {
+                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = com.raddstream.app.ui.components.ImageSurface.Thumb, fallbackLabel = null)
+                    }
+                    Box(Modifier.align(Alignment.Center).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
+                        Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
         popular.firstOrNull()?.let { ch ->
             Text("Tap a channel to watch live • ${ch.name}", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = com.raddstream.app.ui.theme.brandSp(12), modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg))
+                fontSize = com.raddstream.app.ui.theme.brandSp(12), modifier = Modifier.padding(horizontal = 12.dp)) // token-exempt: exact Home margin
         }
     }
 }

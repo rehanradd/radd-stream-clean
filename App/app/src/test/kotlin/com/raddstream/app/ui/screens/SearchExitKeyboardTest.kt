@@ -120,7 +120,7 @@ class SearchExitKeyboardTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Search titles or people").performClick().assertIsFocused()
+        compose.onNodeWithContentDescription("Search movies and shows").performClick().assertIsFocused()
         // "Peaky Blinders" now appears twice by design: the Everyone
         // chip (runs the query) and the ranked hot row (opens the
         // title). Tap the hot row's own tag, scrolled into

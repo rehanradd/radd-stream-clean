@@ -1018,7 +1018,7 @@ internal fun SearchField(
     // Audit #17: the Home search bar names what it takes — titles and
     // shows — while Search keeps the shorter hint. The review's prompt
     // names all three: titles, genres, or cast.
-    label: String = "Search titles or people",
+    label: String = "Search movies and shows", // exact Home hint
     /** SE-3: voice entry — null means no mic (no recognizer on this device). */
     onVoiceSearch: (() -> Unit)? = null,
     voiceSearchAvailable: Boolean = false,
@@ -1092,11 +1092,18 @@ internal fun SearchField(
         singleLine = true,
         // Rehan 17:56: exactly Home search look — white 14sp,
         // white hint, light smoke plate (48dp touch floor kept).
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = Color.White,
+            fontSize = com.raddstream.app.ui.theme.brandSp(14),
+            lineHeight = com.raddstream.app.ui.theme.brandSp(17),
+        ),
         placeholder = {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = com.raddstream.app.ui.theme.brandSp(14),
+                    lineHeight = com.raddstream.app.ui.theme.brandSp(17),
+                ),
                 color = Color.White.copy(alpha = 0.90f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1107,7 +1114,7 @@ internal fun SearchField(
                 painterResource(R.drawable.ic_action_search),
                 contentDescription = "Search",
                 tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(RaddTokens.Icon.Md),
+                modifier = Modifier.size(18.dp), // token-exempt: exact Home search glyph
             )
         },
         trailingIcon = {

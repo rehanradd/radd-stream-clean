@@ -31,7 +31,7 @@ class SearchTypingCollapse3834Test {
                 SearchField(query = query, queryEpoch = epoch, onQueryChanged = { query = it }, onSubmit = {})
             }
         }
-        compose.onNodeWithContentDescription("Search titles or people").performTextInput("bandaa")
+        compose.onNodeWithContentDescription("Search movies and shows").performTextInput("bandaa")
         compose.onNodeWithText("bandaa").assertIsDisplayed()
         // Lagging/normalized echo, same epoch: field must not collapse.
         compose.runOnIdle { query = "ban" }
