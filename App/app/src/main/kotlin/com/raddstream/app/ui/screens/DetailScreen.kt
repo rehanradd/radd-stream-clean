@@ -4175,76 +4175,36 @@ private fun DetailInlineTitlePlayer(
             }
         }
         Row(
-            modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .height(48.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: one-line bottom baseline
+                .testTag("detail-player-bottom-row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Text(
-                text = if (durationMs > 0L) {
-                    "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}"
-                } else {
-                    "${detailInlineTimeLabel(positionMs)} / 00:00"
-                },
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                text = if (durationMs > 0L) "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}" else "${detailInlineTimeLabel(positionMs)} / 00:00",
+                color = Color.White, style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
                 modifier = Modifier.testTag("detail-inline-time"),
             )
-        }
-        // Seek line: tap seeks; jade fill + knob, never red.
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 92.dp, end = 56.dp, bottom = 6.dp) // token-exempt: exact layout seek between time/fullscreen
-                .height(24.dp) // token-exempt: mockup seek touch strip
-                .pointerInput(durationMs) {
-                    detectTapGestures { offset ->
+            Box(
+                modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 10.dp) // token-exempt: seek same baseline
+                    .pointerInput(durationMs) { detectTapGestures { offset ->
                         if (durationMs > 0L && size.width > 0) {
-                            val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                            val target = (durationMs * fraction).toLong()
-                            player?.seekTo(target)
-                            positionMs = target
-                            userStarted = true
-                        }
-                    }
-                }
-                .testTag("detail-inline-seek"),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            val fraction = if (durationMs > 0L) {
-                (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            } else 0f
-            Box(
-                Modifier.fillMaxWidth().height(3.dp) // token-exempt: mockup seek line
-                    .background(Color.White.copy(alpha = 0.35f)),
-            )
-            Box(
-                Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(3.dp) // token-exempt: mockup seek line
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.CenterEnd,
+                            val target = (durationMs * (offset.x / size.width).coerceIn(0f, 1f)).toLong()
+                            player?.seekTo(target); positionMs = target; userStarted = true
+                        } } }
+                    .testTag("detail-inline-seek"),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Box(
-                    Modifier.size(11.dp) // token-exempt: seek knob
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        .testTag("detail-inline-seek-knob"),
-                )
+                val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
+                Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(3.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.CenterEnd) { // token-exempt: jade seek
+                    Box(Modifier.size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
+                }
             }
-        }
-        IconButton(
-            onClick = { transferToFullscreen() },
-            enabled = fullscreenEnabled,
-            modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
-                .testTag("detail-inline-fullscreen")
-                .semantics { contentDescription = "Fullscreen" },
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_player_fullscreen),
-                contentDescription = null,
-                tint = Color.White,
-            )
+            IconButton(onClick = { transferToFullscreen() }, enabled = fullscreenEnabled, modifier = Modifier.size(48.dp).testTag("detail-inline-fullscreen").semantics { contentDescription = "Fullscreen" }) {
+                Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+            }
         }
     }
 }
