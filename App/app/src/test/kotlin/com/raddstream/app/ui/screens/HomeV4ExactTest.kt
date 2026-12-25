@@ -130,6 +130,11 @@ class HomeV4ExactTest {
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("home_filter", Context.MODE_PRIVATE)
             .edit().clear().commit()
+        // Frozen clock: waitForIdle auto-advance jumps past the hero
+        // art 4s loading deadline while Coil decode is still in
+        // flight, dropping slides and the peek (flaky CI). The
+        // deadline has its own test; here paint is judged.
+        compose.mainClock.autoAdvance = false
         var premium = false
         var live = false
         compose.setContent {
@@ -140,10 +145,10 @@ class HomeV4ExactTest {
                             HomeSection(
                                 key = "hero", title = "Hero",
                                 type = null, sort = "trending",
-                                // Three hero titles like a real dealt hero:
-                            // one slide dropping on art failure in
-                            // Robolectric must not leave a single
-                            // slide with no next-title peek to pin.
+                                // Three hero titles like a real dealt
+                                // hero: one slide dropping on art
+                                // failure must not leave a single
+                                // slide with no peek to pin.
                             items = listOf(
                                 post(1, "Dhurandhar"), post(2, "Sikandar"),
                                 post(5, "War 2"),

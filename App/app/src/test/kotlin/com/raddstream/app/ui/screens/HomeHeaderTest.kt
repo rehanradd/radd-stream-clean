@@ -268,6 +268,10 @@ class HomeHeaderTest {
 
     @Test
     fun heroIsFullBleedCleanArtwork() {
+        // Frozen clock: idle auto-advance jumps past the hero art
+        // 4s loading deadline while decode is in flight, dropping
+        // the slide under test (flaky CI, same as HomeV4Exact).
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             RaddStreamTheme {
                 HomeContent(
