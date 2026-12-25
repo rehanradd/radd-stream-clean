@@ -2558,30 +2558,7 @@ internal fun HomeFilterRow(
                 // Best target: no tab underline.
             }
         }
-        Column(
-            modifier = Modifier
-                .then(
-                    if (tabsScroll) Modifier.padding(horizontal = 4.dp) // token-exempt: large-font tab inset
-                    else Modifier.weight(homeV4TabWeight("Live TV")),
-                )
-                .heightIn(min = 34.dp) // token-exempt: approved mockup tab row height
-                .clickable { onLiveTvClick() }
-                .testTag("filterChip_LiveTv")
-                .semantics { contentDescription = "Live TV" },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                "Live TV",
-                fontSize = brandSp(14),
-                lineHeight = brandSp(17),
-                fontWeight = FontWeight.Medium,
-                color = RaddMockupMuted,
-                maxLines = 1,
-                softWrap = false,
-                textAlign = TextAlign.Center,
-            )
-        }
+        // Approved layout tabs end at Anime; Live TV is bottom nav.
     }
 }
 
