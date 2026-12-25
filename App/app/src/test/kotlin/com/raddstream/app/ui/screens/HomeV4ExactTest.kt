@@ -140,7 +140,14 @@ class HomeV4ExactTest {
                             HomeSection(
                                 key = "hero", title = "Hero",
                                 type = null, sort = "trending",
-                                items = listOf(post(1, "Dhurandhar"), post(2, "Sikandar")),
+                                // Three hero titles like a real dealt hero:
+                            // one slide dropping on art failure in
+                            // Robolectric must not leave a single
+                            // slide with no next-title peek to pin.
+                            items = listOf(
+                                post(1, "Dhurandhar"), post(2, "Sikandar"),
+                                post(5, "War 2"),
+                            ),
                             ),
                             HomeSection(
                                 key = "new_releases", title = "New releases",
