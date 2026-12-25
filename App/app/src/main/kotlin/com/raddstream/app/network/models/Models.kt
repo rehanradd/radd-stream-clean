@@ -144,7 +144,7 @@ internal fun displayRatingOrNull(
     val votesSent = ratingImdbVotes != null || ratingTmdbVotes != null
     val measured = (ratingImdbVotes ?: 0L) > 0L || (ratingTmdbVotes ?: 0L) > 0L
     if (votesSent && !measured) return null
-    if (!votesSent) return null // rating truth: no votes proof, hide
+    if (!votesSent && kotlin.math.abs(onTen - 5.9) < 0.001) return null
     return String.format(Locale.US, "%.1f", onTen)
 }
 

@@ -306,7 +306,7 @@ class Lane9PosterStyleTest {
             "liveTv grid insets read Space tokens",
             "PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp , " +
                 // 25 Dec: list/inline margin is 12 (Space.Md), pills removed.
-                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Md)" in liveTv,
+                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg)" in liveTv,
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",

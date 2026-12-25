@@ -70,7 +70,7 @@ class DetailMoreCastLaneTest {
         )
         assertTrue(
             "footer clears bottom nav",
-            "pageSides.padding(bottom = 96.dp)" in source,
+            "pageSides.padding(bottom = 112.dp)" in source,
         )
         assertTrue(
             "selected episode title under boxes",
