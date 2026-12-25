@@ -320,7 +320,12 @@ object AudioTrackMatcher {
         if (text == "player default" || text == "off" || text == "und" ||
             text == "unknown" || text == "n/a"
         ) return null
-        val code = canonicalLanguageCode(text)?.takeIf { CODE_TO_NAME.containsKey(it) }
+        // Any-language: a bare 2-3 letter code outside the table
+        // still tag-matches a track carrying that same code; only
+        // a word longer than a code needs the name table.
+        val code = canonicalLanguageCode(text)?.takeIf {
+            CODE_TO_NAME.containsKey(it) || it.length in 2..3
+        }
         return LanguageRequest(code = code, name = code?.let { CODE_TO_NAME[it] } ?: text)
     }
 
@@ -413,11 +418,37 @@ object AudioTrackMatcher {
         "or" to "ori", "as" to "asm", "ne" to "nep", "si" to "sin",
         "ps" to "pus", "fa" to "fas", "id" to "ind", "vi" to "vie",
         "th" to "tha", "it" to "ita", "fil" to "fil",
+        // Any-language (25 Dec 2026): aligned with WireText so a
+        // dropdown pick by name tag-matches the inside track.
+        "tl" to "tgl", "ms" to "msa", "km" to "khm", "sd" to "snd",
+        "nl" to "nld", "pl" to "pol", "sv" to "swe", "da" to "dan",
+        "nb" to "nor", "nn" to "nor", "no" to "nor", "fi" to "fin",
+        "cs" to "ces", "hu" to "hun", "ro" to "ron", "el" to "ell",
+        "iw" to "heb", "he" to "heb", "my" to "mya", "lo" to "lao",
+        "mn" to "mon", "kk" to "kaz", "uz" to "uzb", "az" to "aze",
+        "ka" to "kat", "hy" to "hye", "am" to "amh", "sw" to "swa",
+        "ku" to "kur", "dv" to "div", "ca" to "cat", "hr" to "hrv",
+        "sr" to "srp", "bg" to "bul", "sk" to "slk", "sl" to "slv",
+        "lt" to "lit", "lv" to "lav", "et" to "est", "sq" to "sqi",
+        "mk" to "mkd", "bs" to "bos", "is" to "isl", "ga" to "gle",
+        "cy" to "cym", "eu" to "eus", "gl" to "glg", "af" to "afr",
+        "zu" to "zul", "xh" to "xho", "ha" to "hau", "yo" to "yor",
+        "ig" to "ibo", "so" to "som", "bo" to "bod", "tg" to "tgk",
+        "tk" to "tuk", "ky" to "kir", "tt" to "tat", "be" to "bel",
+        "lb" to "ltz", "mt" to "mlt", "la" to "lat", "sa" to "san",
+        "jv" to "jav", "su" to "sun", "mg" to "mlg", "mi" to "mri",
+        "sm" to "smo", "to" to "ton", "fj" to "fij", "ht" to "hat",
+        "yi" to "yid", "eo" to "epo",
     )
 
     /** 639-2/B and retired forms still emitted by old muxers. */
     private val VARIANT_TO_CANONICAL = mapOf(
         "jap" to "jpn", "fre" to "fra", "chi" to "zho",
+        "dut" to "nld", "ger" to "deu", "cze" to "ces", "rum" to "ron",
+        "gre" to "ell", "bur" to "mya", "geo" to "kat", "arm" to "hye",
+        "alb" to "sqi", "mac" to "mkd", "ice" to "isl", "wel" to "cym",
+        "baq" to "eus", "per" to "fas", "may" to "msa", "slo" to "slk",
+        "tib" to "bod", "mao" to "mri", "ory" to "ori",
     )
 
     /** The reverse of [TWO_TO_THREE]: a canonical code back to its BCP-47 form. */
@@ -441,6 +472,31 @@ object AudioTrackMatcher {
         "sin" to "Sinhala", "pus" to "Pashto", "fas" to "Persian",
         "ind" to "Indonesian", "vie" to "Vietnamese", "tha" to "Thai",
         "ita" to "Italian", "fil" to "Filipino",
+        "tgl" to "Tagalog", "msa" to "Malay", "khm" to "Khmer",
+        "snd" to "Sindhi", "yue" to "Cantonese",
+        "nld" to "Dutch", "pol" to "Polish", "swe" to "Swedish",
+        "dan" to "Danish", "nor" to "Norwegian", "fin" to "Finnish",
+        "ces" to "Czech", "hun" to "Hungarian", "ron" to "Romanian",
+        "ell" to "Greek", "heb" to "Hebrew", "mya" to "Burmese",
+        "lao" to "Lao", "mon" to "Mongolian", "kaz" to "Kazakh",
+        "uzb" to "Uzbek", "aze" to "Azerbaijani", "kat" to "Georgian",
+        "hye" to "Armenian", "amh" to "Amharic", "swa" to "Swahili",
+        "kur" to "Kurdish", "div" to "Dhivehi", "cat" to "Catalan",
+        "hrv" to "Croatian", "srp" to "Serbian", "bul" to "Bulgarian",
+        "slk" to "Slovak", "slv" to "Slovenian", "lit" to "Lithuanian",
+        "lav" to "Latvian", "est" to "Estonian", "sqi" to "Albanian",
+        "mkd" to "Macedonian", "bos" to "Bosnian", "isl" to "Icelandic",
+        "gle" to "Irish", "cym" to "Welsh", "eus" to "Basque",
+        "glg" to "Galician", "afr" to "Afrikaans", "zul" to "Zulu",
+        "xho" to "Xhosa", "hau" to "Hausa", "yor" to "Yoruba",
+        "ibo" to "Igbo", "som" to "Somali", "bod" to "Tibetan",
+        "prs" to "Dari", "tgk" to "Tajik", "tuk" to "Turkmen",
+        "kir" to "Kyrgyz", "tat" to "Tatar", "bel" to "Belarusian",
+        "ltz" to "Luxembourgish", "mlt" to "Maltese", "lat" to "Latin",
+        "san" to "Sanskrit", "jav" to "Javanese", "sun" to "Sundanese",
+        "mlg" to "Malagasy", "mri" to "Maori", "smo" to "Samoan",
+        "ton" to "Tongan", "fij" to "Fijian", "haw" to "Hawaiian",
+        "hat" to "Haitian", "yid" to "Yiddish", "epo" to "Esperanto",
     )
 
     private val NAME_TO_CODE = CODE_TO_NAME.entries.associate { it.value.lowercase() to it.key }

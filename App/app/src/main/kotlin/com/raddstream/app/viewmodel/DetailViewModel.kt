@@ -2558,6 +2558,17 @@ class DetailViewModel @Inject constructor(
      * card starts on it — one pick, same track everywhere.
      */
     fun selectAudioLanguage(language: String) {
+        // The unknown-audio "Original" option carries blank audio:
+        // tapping it clears the locked pick back to the copy's own
+        // track. Returning here left the old language locked while
+        // the dropdown painted Original selected.
+        if (language.isBlank()) {
+            if (requestedOpenAudio == null) return
+            requestedOpenAudio = null
+            _uiState.update { it.copy(openAudioLanguage = null, inlinePreview = null) }
+            loadDetail()
+            return
+        }
         val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
         if (normalized == requestedOpenAudio) return
         requestedOpenAudio = normalized
@@ -6263,12 +6274,18 @@ class DetailViewModel @Inject constructor(
         // and can play now. Otherwise the best print the caller may
         // actually play, as before.
         val scope = primaryScope(_uiState.value.layout, _uiState.value)
-        val scopedIds = scopedDetailPrints(_uiState.value.layout, scope, requestedOpenAudio)
+        // Scope by the audio the dropdown actually names, not only
+        // an explicit/card pick: with no pick the label still names
+        // the effective audio (region/card/proven-first), and an
+        // unscoped warm could inline a known different-language
+        // copy under that label.
+        val warmAudio = requestedOpenAudio ?: effectiveDetailAudioPick()
+        val scopedIds = scopedDetailPrints(_uiState.value.layout, scope, warmAudio)
             .map { it.releaseId }.toSet()
         val best = preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
             ?.takeIf { it.releaseId in scopedIds }
             ?: bestScopedPlayablePrintOf(
-                _uiState.value.layout, scope, requestedOpenAudio, premiumAccess, freeQualityCap,
+                _uiState.value.layout, scope, warmAudio, premiumAccess, freeQualityCap,
             ) ?: return
         // Salaar (2026-11-13): the warm is chosen VIP-aware — the best print
         // the caller may actually play (Salaar: 720p for a free viewer, never

@@ -65,8 +65,8 @@ class LanguageFlaws2Test {
         val screen = src(
             "app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
         )
-        assertTrue(screen.contains("setPreferredAudioLanguages(audioTag)"))
-        assertTrue(screen.contains("detailInlineAudioTag(preview.audioLanguage)"))
+        assertTrue(screen.contains("setPreferredAudioLanguages(*audioTags.toTypedArray())"))
+        assertTrue(screen.contains("detailInlineAudioTags(preview.audioLanguage)"))
     }
 
     @Test

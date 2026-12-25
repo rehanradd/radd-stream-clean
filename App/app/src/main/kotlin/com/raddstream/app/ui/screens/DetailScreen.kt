@@ -3602,6 +3602,21 @@ private fun DetailInlinePosterArt(
 internal fun detailInlineAudioTag(audioLanguage: String?): String? =
     AudioTrackMatcher.preferredAudioLanguageTag(audioLanguage)
 
+/**
+ * Inline preview audio tags, ordered: the Detail pick, then its
+ * Hindi/Urdu pair — the same ordered list fullscreen hands
+ * Media3. Pick-only left inline on the copy default (often a
+ * third language) when only the pair track existed. Empty =
+ * clear any stale preference, copy default. Pure.
+ */
+internal fun detailInlineAudioTags(audioLanguage: String?): List<String> =
+    listOfNotNull(
+        detailInlineAudioTag(audioLanguage),
+        detailInlineAudioTag(
+            com.raddstream.app.player.LanguageDefaults.fallbackFor(audioLanguage),
+        ),
+    ).distinct()
+
 /** Inline surface decision, pure: preview copy + Play allowed + not failed. */
 internal fun detailInlineShowsPlayer(
     hasPreview: Boolean,
@@ -3747,13 +3762,15 @@ private fun DetailInlineTitlePlayer(
             // Preferred audio, same pick Play carries: without
             // this the preview unmuted on the copy's default
             // track while the dropdown named another language.
-            val audioTag = detailInlineAudioTag(preview.audioLanguage)
+            val audioTags = detailInlineAudioTags(preview.audioLanguage)
             player.trackSelectionParameters = player.trackSelectionParameters
                 .buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleOff)
                 .apply {
                     if (textTag != null) setPreferredTextLanguage(textTag)
-                    if (audioTag != null) setPreferredAudioLanguages(audioTag)
+                    // Always write, empty included: a pick cleared
+                    // to Original must not keep the old language.
+                    setPreferredAudioLanguages(*audioTags.toTypedArray())
                 }
                 .build()
             player.setMediaItem(
@@ -4890,14 +4907,21 @@ internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<Stri
  */
 internal fun episodeProvenAudioLanguages(episode: EpisodeGroup?): List<String> {
     episode ?: return emptyList()
+    // Union of THIS episode's proof: guide primary copy first,
+    // then every print of the episode (best first). Reading only
+    // the guide (or only the best print) hid a language another
+    // copy of the same episode truly carries, so it could never
+    // be picked. Still episode proof only — never title level.
     val guide = WireText.normalizedLanguages(episode.guideAudioLanguages)
+    val fromPrints = episode.prints
+        .sortedByDescending { it.rankKey }
+        .flatMap { print ->
+            WireText.normalizedLanguages(
+                print.languages.filter { isKnownLanguage(it.trim()) },
+            )
+        }
+    return (guide + fromPrints).distinct()
         .filter { it !in setOf("dual", "multi", "dual audio") }
-    if (guide.isNotEmpty()) return guide
-    val print = episode.prints.filter { it.playableHere }
-        .maxByOrNull { it.rankKey } ?: episode.bestPrint ?: return emptyList()
-    return WireText.normalizedLanguages(
-        print.languages.filter { isKnownLanguage(it.trim()) },
-    ).filter { it !in setOf("dual", "multi", "dual audio") }
 }
 
 /** One Detail language option. [audio] is the track language a tap locks; blank = unknown Original. */
@@ -7478,7 +7502,12 @@ internal fun movieDownloadChipMatches(
     val audio = WireText.normalizedLanguages(
         option.audioTracks.map { it.language } + option.audioLanguages,
     )
-    return audio.isEmpty() || chip.audio in audio
+    // Hindi/Urdu pair copy matches the pick, same rule as the
+    // player; the footer names the actual pair language, so the
+    // download is never a silent substitution.
+    val pair = WireText.audioFallbackLanguage(chip.audio)
+    return audio.isEmpty() || chip.audio in audio ||
+        (pair != null && pair in audio)
 }
 
 /**
@@ -7663,6 +7692,10 @@ internal fun movieDownloadFooterLanguageLabel(
     val proven = detailProvenAudioLanguages(listOf(option))
     if (chip != null && chip.audio.isNotBlank() && chip.audio in proven) {
         return chip.label
+    }
+    val pair = chip?.let { WireText.audioFallbackLanguage(it.audio) }
+    if (pair != null && pair in proven) {
+        return WireText.languageDisplayName(pair) ?: "Original"
     }
     val first = proven.firstOrNull() ?: return "Original"
     return WireText.languageDisplayName(first) ?: "Original"

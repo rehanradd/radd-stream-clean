@@ -126,7 +126,8 @@ object WireText {
     fun normalizeLanguage(raw: String?): String? {
         var text = raw?.trim()?.lowercase()?.replace('_', '-') ?: return null
         text = text.substringBefore("-(").substringBefore(" (").trim()
-        text = text.removeSuffix(" dubbed").removeSuffix(" dub").trim()
+        text = text.removeSuffix(" dubbed").removeSuffix(" dub")
+            .removeSuffix(" audio").removeSuffix(" language").trim()
         if (text.isEmpty() || text in NON_LANGUAGES) return null
         LANGUAGE_ALIASES[text]?.let { return it }
         val head = text.substringBefore('-').trim()
@@ -139,6 +140,22 @@ object WireText {
 
     fun normalizedLanguages(values: Iterable<String?>): List<String> =
         values.mapNotNull(::normalizeLanguage).distinct()
+
+    /**
+     * Hindi/Urdu pair fallback, canonical: the one spoken language
+     * tagged two ways (see LanguageDefaults.fallbackFor). Copy
+     * matching (warm scope, download card) uses the same pair the
+     * player uses, so an Urdu pick on a Hindi-only copy behaves
+     * the same everywhere instead of playing in the player but
+     * reading no-match on Detail/Download. Null for every other
+     * language: no other silent substitution is honest.
+     */
+    fun audioFallbackLanguage(canonical: String?): String? =
+        when (normalizeLanguage(canonical)) {
+            "hindi" -> "urdu"
+            "urdu" -> "hindi"
+            else -> null
+        }
 
     /** Display name for a canonical language ("hindi" -> "Hindi"). */
     fun languageDisplayName(canonical: String?): String? =
@@ -262,6 +279,12 @@ object WireText {
         originalLanguages: Iterable<String?> = emptyList(),
     ): String = cardBadgeLabel(audioLanguages, subtitled, originalLanguages)
 
+    // Any-language truth (25 Dec 2026): the dropdown/card/download
+    // must name the audio actually inside the copy, whatever it is.
+    // The old 33-name table normalised Arabic ("ar"/"ara"), Ukrainian,
+    // Vietnamese, Dutch, Polish and most other real tracks to null,
+    // so those copies read unknown/Original and could never be
+    // picked. Codes are ISO 639-1 + 639-2/T (+ common 639-2/B).
     private val LANGUAGE_ALIASES = mapOf(
         "hi" to "hindi", "hin" to "hindi", "ur" to "urdu", "urd" to "urdu",
         "pa" to "punjabi", "pan" to "punjabi", "en" to "english", "eng" to "english",
@@ -271,10 +294,99 @@ object WireText {
         "gu" to "gujarati", "guj" to "gujarati", "ko" to "korean", "kor" to "korean",
         "ja" to "japanese", "jpn" to "japanese", "zh" to "chinese", "chi" to "chinese",
         "zho" to "chinese", "mandarin" to "chinese", "putonghua" to "chinese",
-        "es" to "spanish", "spa" to "spanish", "tr" to "turkish", "th" to "thai",
-        "fr" to "french", "de" to "german", "it" to "italian", "pt" to "portuguese",
-        "ru" to "russian", "fa" to "persian", "id" to "indonesian", "ms" to "malay",
-        "fil" to "filipino", "tl" to "tagalog",
+        "yue" to "cantonese",
+        "es" to "spanish", "spa" to "spanish", "castilian" to "spanish",
+        "tr" to "turkish", "tur" to "turkish", "th" to "thai", "tha" to "thai",
+        "fr" to "french", "fra" to "french", "fre" to "french",
+        "de" to "german", "deu" to "german", "ger" to "german",
+        "it" to "italian", "ita" to "italian",
+        "pt" to "portuguese", "por" to "portuguese",
+        "brazilian portuguese" to "portuguese",
+        "ru" to "russian", "rus" to "russian",
+        "fa" to "persian", "fas" to "persian", "per" to "persian", "farsi" to "persian",
+        "id" to "indonesian", "ind" to "indonesian", "in" to "indonesian",
+        "ms" to "malay", "msa" to "malay", "may" to "malay",
+        "fil" to "filipino", "tl" to "tagalog", "tgl" to "tagalog",
+        "ar" to "arabic", "ara" to "arabic",
+        "uk" to "ukrainian", "ukr" to "ukrainian",
+        "vi" to "vietnamese", "vie" to "vietnamese",
+        "ps" to "pashto", "pus" to "pashto",
+        "ne" to "nepali", "nep" to "nepali",
+        "si" to "sinhala", "sin" to "sinhala",
+        "as" to "assamese", "asm" to "assamese",
+        "or" to "odia", "ori" to "odia", "ory" to "odia", "oriya" to "odia",
+        "sd" to "sindhi", "snd" to "sindhi",
+        "km" to "khmer", "khm" to "khmer", "cambodian" to "khmer",
+        "nl" to "dutch", "nld" to "dutch", "dut" to "dutch", "flemish" to "dutch",
+        "pl" to "polish", "pol" to "polish",
+        "sv" to "swedish", "swe" to "swedish",
+        "da" to "danish", "dan" to "danish",
+        "no" to "norwegian", "nor" to "norwegian",
+        "nb" to "norwegian", "nn" to "norwegian",
+        "fi" to "finnish", "fin" to "finnish",
+        "cs" to "czech", "ces" to "czech", "cze" to "czech",
+        "hu" to "hungarian", "hun" to "hungarian",
+        "ro" to "romanian", "ron" to "romanian", "rum" to "romanian",
+        "el" to "greek", "ell" to "greek", "gre" to "greek",
+        "he" to "hebrew", "heb" to "hebrew", "iw" to "hebrew",
+        "my" to "burmese", "mya" to "burmese", "bur" to "burmese",
+        "lo" to "lao", "lao" to "lao",
+        "mn" to "mongolian", "mon" to "mongolian",
+        "kk" to "kazakh", "kaz" to "kazakh",
+        "uz" to "uzbek", "uzb" to "uzbek",
+        "az" to "azerbaijani", "aze" to "azerbaijani",
+        "ka" to "georgian", "kat" to "georgian", "geo" to "georgian",
+        "hy" to "armenian", "hye" to "armenian", "arm" to "armenian",
+        "am" to "amharic", "amh" to "amharic",
+        "sw" to "swahili", "swa" to "swahili",
+        "ku" to "kurdish", "kur" to "kurdish",
+        "dv" to "dhivehi", "div" to "dhivehi",
+        "ca" to "catalan", "cat" to "catalan",
+        "hr" to "croatian", "hrv" to "croatian",
+        "sr" to "serbian", "srp" to "serbian",
+        "bg" to "bulgarian", "bul" to "bulgarian",
+        "sk" to "slovak", "slk" to "slovak", "slo" to "slovak",
+        "sl" to "slovenian", "slv" to "slovenian",
+        "lt" to "lithuanian", "lit" to "lithuanian",
+        "lv" to "latvian", "lav" to "latvian",
+        "et" to "estonian", "est" to "estonian",
+        "sq" to "albanian", "sqi" to "albanian", "alb" to "albanian",
+        "mk" to "macedonian", "mkd" to "macedonian", "mac" to "macedonian",
+        "bs" to "bosnian", "bos" to "bosnian",
+        "is" to "icelandic", "isl" to "icelandic", "ice" to "icelandic",
+        "ga" to "irish", "gle" to "irish",
+        "cy" to "welsh", "cym" to "welsh", "wel" to "welsh",
+        "eu" to "basque", "eus" to "basque", "baq" to "basque",
+        "gl" to "galician", "glg" to "galician",
+        "af" to "afrikaans", "afr" to "afrikaans",
+        "zu" to "zulu", "zul" to "zulu",
+        "xh" to "xhosa", "xho" to "xhosa",
+        "ha" to "hausa", "hau" to "hausa",
+        "yo" to "yoruba", "yor" to "yoruba",
+        "ig" to "igbo", "ibo" to "igbo",
+        "so" to "somali", "som" to "somali",
+        "bo" to "tibetan", "bod" to "tibetan", "tib" to "tibetan",
+        "prs" to "dari",
+        "tg" to "tajik", "tgk" to "tajik",
+        "tk" to "turkmen", "tuk" to "turkmen",
+        "ky" to "kyrgyz", "kir" to "kyrgyz",
+        "tt" to "tatar", "tat" to "tatar",
+        "be" to "belarusian", "bel" to "belarusian",
+        "lb" to "luxembourgish", "ltz" to "luxembourgish",
+        "mt" to "maltese", "mlt" to "maltese",
+        "la" to "latin", "lat" to "latin",
+        "sa" to "sanskrit", "san" to "sanskrit",
+        "jv" to "javanese", "jav" to "javanese",
+        "su" to "sundanese", "sun" to "sundanese",
+        "mg" to "malagasy", "mlg" to "malagasy",
+        "mi" to "maori", "mri" to "maori", "mao" to "maori",
+        "sm" to "samoan", "smo" to "samoan",
+        "to" to "tongan", "ton" to "tongan",
+        "fj" to "fijian", "fij" to "fijian",
+        "haw" to "hawaiian",
+        "ht" to "haitian", "hat" to "haitian",
+        "yi" to "yiddish", "yid" to "yiddish",
+        "eo" to "esperanto", "epo" to "esperanto",
     )
 
     private val KNOWN_LANGUAGES = setOf(
@@ -283,6 +395,19 @@ object WireText {
         "chinese", "cantonese", "spanish", "turkish", "thai", "french",
         "german", "italian", "portuguese", "russian", "persian", "indonesian",
         "malay", "filipino", "tagalog", "arabic", "khmer",
+        "ukrainian", "vietnamese", "pashto", "nepali", "sinhala", "assamese",
+        "odia", "sindhi", "dutch", "polish", "swedish", "danish", "norwegian",
+        "finnish", "czech", "hungarian", "romanian", "greek", "hebrew",
+        "burmese", "lao", "mongolian", "kazakh", "uzbek", "azerbaijani",
+        "georgian", "armenian", "amharic", "swahili", "kurdish", "dhivehi",
+        "catalan", "croatian", "serbian", "bulgarian", "slovak", "slovenian",
+        "lithuanian", "latvian", "estonian", "albanian", "macedonian",
+        "bosnian", "icelandic", "irish", "welsh", "basque", "galician",
+        "afrikaans", "zulu", "xhosa", "hausa", "yoruba", "igbo", "somali",
+        "tibetan", "dari", "tajik", "turkmen", "kyrgyz", "tatar",
+        "belarusian", "luxembourgish", "maltese", "latin", "sanskrit",
+        "javanese", "sundanese", "malagasy", "maori", "samoan", "tongan",
+        "fijian", "hawaiian", "haitian", "yiddish", "esperanto",
     )
 
     private val NON_LANGUAGES = setOf(

@@ -198,9 +198,14 @@ internal fun scopedDetailPrints(
     }
     val audio = com.raddstream.app.network.models.WireText.normalizeLanguage(audioLanguage)
         ?: return scoped
+    // Hindi/Urdu pair: the player hears the pair language when
+    // the pick itself is absent, so a pair-only print is a true
+    // match for warm/inline too — excluding it left no warm (or
+    // an unknown copy) while fullscreen played the pair track.
+    val wire = com.raddstream.app.network.models.WireText
+    val wanted = setOfNotNull(audio, wire.audioFallbackLanguage(audio))
     val matching = scoped.filter { print ->
-        com.raddstream.app.network.models.WireText.normalizedLanguages(print.languages)
-            .contains(audio)
+        wire.normalizedLanguages(print.languages).any { it in wanted }
     }
     if (matching.isNotEmpty()) return matching
     // No print names the picked audio: only unknown-language prints
