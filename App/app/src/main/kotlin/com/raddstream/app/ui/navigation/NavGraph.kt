@@ -256,13 +256,26 @@ private val playerRoutes: Set<String> = setOf(
 )
 
 /** P0-3: tab-switch fade-through, incoming leg, ms (M3 fade-through is ~90 out / ~210 in). */
-private const val TabFadeInMs = 180
+internal const val TabFadeInMs = 160
 
 /** P0-3: tab-switch fade-through, outgoing leg, ms. */
-private const val TabFadeOutMs = 90
+internal const val TabFadeOutMs = 90
 
 /** P0-3: player fade-through, ms, both legs. */
-private const val PlayerFadeMs = 200
+internal const val PlayerFadeMs = 160
+
+/**
+ * Lane A ghost fix (25 Dec 2026): transitions are SEQUENTIAL, never
+ * overlapping crossfades. The old legs stopped at 25% alpha and ran
+ * together, so the old screen ghosted through the new one. Now the
+ * leaving screen fades fully out first; the entering screen starts
+ * only after that (delay = exit), over the opaque window surface.
+ * Detail is instant both ways — its shared poster carries the
+ * motion, and a fading Detail ghosted its text over Home.
+ */
+internal const val NavExitMs = 90
+internal const val NavEnterDelayMs = NavExitMs
+internal fun navEnterDelayMs(exitMs: Int): Int = exitMs.coerceAtLeast(0)
 
 /**
  * P0-3: push container-transform settle scale — the entering screen grows
@@ -1125,32 +1138,47 @@ fun RaddStreamNavGraph(
             startDestination = startDestination,
             modifier = Modifier.padding(bottom = if (showBottomBar) innerPadding.calculateBottomPadding() else 0.dp),
             enterTransition = {
-                if (reduceMotion) {
-                    fadeIn(animationSpec = tween(RaddMotion.FadeWhenReduced))
+                if (targetState.destination.route == Screen.Detail.route) {
+                    // Instant opaque Detail; shared poster morphs.
+                    EnterTransition.None
+                } else if (reduceMotion) {
+                    fadeIn(
+                        animationSpec = tween(
+                            RaddMotion.FadeWhenReduced,
+                            delayMillis = navEnterDelayMs(RaddMotion.FadeWhenReduced),
+                        ),
+                    )
                 } else if (targetState.destination.route in tabRoutes) {
-                    // P0-3: landing on a tab — the incoming leg of the
-                    // fade-through, no direction.
-                    fadeIn(initialAlpha = 0.25f, animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(
+                        animationSpec = tween(
+                            TabFadeInMs,
+                            delayMillis = navEnterDelayMs(TabFadeOutMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 } else if (targetState.destination.route in playerRoutes) {
-                    // P0-3: the player fades through, never slides.
-                    fadeIn(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedDecelerate))
-                } else if (targetState.destination.route == Screen.Detail.route) {
-                    // 3669 flash: fade+scale over a fading-out Home left
-                    // both translucent (window showed through). Detail
-                    // fades in alone; Home stays opaque beneath (exit
-                    // None below), shared poster carries the motion.
-                    fadeIn(animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(
+                        animationSpec = tween(
+                            PlayerFadeMs,
+                            delayMillis = navEnterDelayMs(NavExitMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 } else {
-                    // P0-3: push — container transform. The poster morphs
-                    // into the Detail hero through the shared-element keys
-                    // (Motion.kt posterSharedElement); the screen itself
-                    // fades in with a slight settle-scale instead of
-                    // sliding — a slide would fight the morph.
-                    fadeIn(animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedDecelerate)) +
-                        scaleIn(
-                            initialScale = PushSettleScale,
-                            animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedDecelerate),
-                        )
+                    fadeIn(
+                        animationSpec = tween(
+                            RaddMotion.DurationDefault,
+                            delayMillis = navEnterDelayMs(NavExitMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    ) + scaleIn(
+                        initialScale = PushSettleScale,
+                        animationSpec = tween(
+                            RaddMotion.DurationDefault,
+                            delayMillis = navEnterDelayMs(NavExitMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 }
             },
             exitTransition = {
@@ -1159,69 +1187,91 @@ fun RaddStreamNavGraph(
                 } else if (reduceMotion) {
                     fadeOut(animationSpec = tween(RaddMotion.FadeWhenReduced))
                 } else if (initialState.destination.route in tabRoutes) {
-                    // P0-3: leaving a tab — the outgoing leg of the
-                    // fade-through, a quick fade out.
-                    fadeOut(targetAlpha = 0.25f, animationSpec = tween(TabFadeOutMs))
+                    // Fully out (to 0), never a 25% ghost.
+                    fadeOut(animationSpec = tween(TabFadeOutMs))
                 } else if (initialState.destination.route in playerRoutes) {
-                    // P0-3: leaving the player — fade-through out.
-                    fadeOut(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedAccelerate))
+                    fadeOut(
+                        animationSpec = tween(
+                            NavExitMs,
+                            easing = RaddMotion.EmphasizedAccelerate,
+                        ),
+                    )
                 } else {
-                    // P0-3: leaving a pushed screen — it fades out under
-                    // the entering screen; the scale lives on the enter
-                    // side, not here, so the two never fight.
-                    fadeOut(animationSpec = tween(RaddMotion.DurationDefault))
+                    fadeOut(
+                        animationSpec = tween(
+                            NavExitMs,
+                            easing = RaddMotion.EmphasizedAccelerate,
+                        ),
+                    )
                 }
             },
             popEnterTransition = {
                 if (initialState.destination.route == Screen.Detail.route) {
                     EnterTransition.None
                 } else if (reduceMotion) {
-                    fadeIn(animationSpec = tween(RaddMotion.FadeWhenReduced))
+                    fadeIn(
+                        animationSpec = tween(
+                            RaddMotion.FadeWhenReduced,
+                            delayMillis = navEnterDelayMs(RaddMotion.FadeWhenReduced),
+                        ),
+                    )
                 } else if (targetState.destination.route in tabRoutes) {
-                    // P0-3: back onto a tab — fade-through in.
-                    fadeIn(initialAlpha = 0.25f, animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(
+                        animationSpec = tween(
+                            TabFadeInMs,
+                            delayMillis = navEnterDelayMs(TabFadeOutMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 } else if (targetState.destination.route in playerRoutes) {
-                    // P0-3: back to the player — fade-through in.
-                    fadeIn(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(
+                        animationSpec = tween(
+                            PlayerFadeMs,
+                            delayMillis = navEnterDelayMs(NavExitMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 } else {
-                    // P0-3: back to a pushed screen (e.g. Detail from the
-                    // player) — fade in; the container scale lives on the
-                    // pop-exit side.
-                    fadeIn(animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(
+                        animationSpec = tween(
+                            RaddMotion.DurationDefault,
+                            delayMillis = navEnterDelayMs(NavExitMs),
+                            easing = RaddMotion.EmphasizedDecelerate,
+                        ),
+                    )
                 }
             },
             popExitTransition = {
-                if (reduceMotion) {
+                if (initialState.destination.route == Screen.Detail.route ||
+                    initialState.destination.route in playerRoutes
+                ) {
+                    // Instant cut: fading Detail/player ghosted text
+                    // and pillarbox bars over the screen beneath.
+                    ExitTransition.None
+                } else if (reduceMotion) {
                     fadeOut(animationSpec = tween(RaddMotion.FadeWhenReduced))
                 } else if (initialState.destination.route in tabRoutes) {
-                    // P0-3: popping a tab root — the outgoing leg of the
-                    // fade-through.
-                    fadeOut(targetAlpha = 0.25f, animationSpec = tween(TabFadeOutMs))
-                } else if (initialState.destination.route in playerRoutes) {
-                    // Revyl 3424: instant cut — fading made pillarbox bars
-                    // translucent and Detail text peeked through them.
-                    ExitTransition.None
-                } else if (initialState.destination.route == Screen.Detail.route) {
-                    fadeOut(animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedAccelerate))
+                    fadeOut(animationSpec = tween(TabFadeOutMs))
                 } else if (initialState.destination.route == Screen.LiveTv.route) {
-                    // Revyl 3424: LiveTV back lag — fade only, no scale,
-                    // both heavy screens composed for less time.
-                    fadeOut(animationSpec = tween(120, easing = RaddMotion.EmphasizedAccelerate))
+                    fadeOut(
+                        animationSpec = tween(
+                            NavExitMs,
+                            easing = RaddMotion.EmphasizedAccelerate,
+                        ),
+                    )
                 } else {
-                    // P0-3: popping a pushed screen — the container
-                    // transform in reverse: fade out while settling down
-                    // to 96%. Predictive back plays this leg against the
-                    // gesture (navigation-compose 2.8 drives the pop
-                    // transitions from the back preview when the system
-                    // offers it — the app-level opt-in is the manifest's
-                    // android:enableOnBackInvokedCallback, still needed
-                    // while targetSdk stays 35; Android 16 enables it by
-                    // default for targetSdk 36).
-                    fadeOut(animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedAccelerate)) +
-                        scaleOut(
-                            targetScale = PushSettleScale,
-                            animationSpec = tween(RaddMotion.DurationDefault, easing = RaddMotion.EmphasizedAccelerate),
-                        )
+                    fadeOut(
+                        animationSpec = tween(
+                            NavExitMs,
+                            easing = RaddMotion.EmphasizedAccelerate,
+                        ),
+                    ) + scaleOut(
+                        targetScale = PushSettleScale,
+                        animationSpec = tween(
+                            NavExitMs,
+                            easing = RaddMotion.EmphasizedAccelerate,
+                        ),
+                    )
                 }
             },
         ) {

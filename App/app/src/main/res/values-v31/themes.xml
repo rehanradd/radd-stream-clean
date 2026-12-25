@@ -7,6 +7,8 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:windowSplashScreenBackground">#0B0F10</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_logo_mark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#00000000</item>
         <item name="colorPrimary">@color/radd_current</item>
         <item name="colorPrimaryDark">@color/radd_current_700</item>
         <item name="colorAccent">@color/radd_current</item>
