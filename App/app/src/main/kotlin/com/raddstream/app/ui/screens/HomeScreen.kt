@@ -358,14 +358,14 @@ internal fun nextHomeV4Tab(selected: HomeFilter, dragX: Float): HomeFilter {
 }
 
 /**
- * Home v4 exact mockup poster width: 98dp on a 360dp phone
- * (196px at the mockup's 2x), scaled by width on phones, the
+ * Approved mockup poster width: 92dp on a 360dp phone
+ * (visible overlay measure, 25 Dec 2026), scaled by width on phones, the
  * existing medium/tablet steps above. Pure.
  */
 internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
     screenWidthDp >= 840 -> 140
     screenWidthDp >= 600 -> 124
-    else -> (screenWidthDp * 98 / 360).coerceIn(84, 112)
+    else -> (screenWidthDp * 92 / 360).coerceIn(80, 108)
 }
 
 /**
@@ -1941,7 +1941,7 @@ internal fun HomeHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp) // token-exempt: approved mockup R logo zone
+                .size(42.dp) // token-exempt: approved mockup R logo zone
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -1966,8 +1966,8 @@ internal fun HomeHeader(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             ),
                         ),
-                        fontSize = brandSp(30),
-                        lineHeight = brandSp(32),
+                        fontSize = brandSp(34),
+                        lineHeight = brandSp(36),
                         fontWeight = FontWeight.ExtraBold,
                         fontStyle = FontStyle.Italic,
                     ),
@@ -1979,9 +1979,9 @@ internal fun HomeHeader(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp) // token-exempt: approved mockup glass search height
-                .clip(RoundedCornerShape(14.dp)) // token-exempt: approved mockup glass search radius
+                .clip(RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
                 .background(RaddGlassSearchPlate)
-                .border(1.dp, RaddGlassSearchBorder, RoundedCornerShape(14.dp)) // token-exempt: glass hairline
+                .border(1.dp, RaddGlassSearchBorder, RoundedCornerShape(18.dp)) // token-exempt: glass hairline
                 .clickable(onClick = onSearchClick)
                 .padding(start = 13.dp, end = 13.dp) // token-exempt: approved mockup search geometry
                 .testTag("homeSearchPill")
@@ -1993,7 +1993,7 @@ internal fun HomeHeader(
                 painter = painterResource(R.drawable.ic_action_search),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp), // token-exempt: approved mockup search glyph
+                modifier = Modifier.size(18.dp), // token-exempt: approved mockup search glyph
             )
             Text(
                 text = searchHint?.takeIf { it.isNotBlank() } ?: "Search",
@@ -2002,8 +2002,8 @@ internal fun HomeHeader(
                 } else {
                     Color.White.copy(alpha = 0.85f)
                 },
-                fontSize = brandSp(13),
-                lineHeight = brandSp(16),
+                fontSize = brandSp(14),
+                lineHeight = brandSp(17),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2318,15 +2318,15 @@ internal fun HomeFilterRow(
     ScrollingChipRow(
         modifier = modifier,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp), // token-exempt: approved mockup tab geometry
-        horizontalSpacing = 16.dp, // token-exempt: approved mockup tab gap
-        fadeHeight = 32.dp, // token-exempt: approved mockup tab row height
+        horizontalSpacing = 18.dp, // token-exempt: approved mockup tab gap
+        fadeHeight = 34.dp, // token-exempt: approved mockup tab row height
         rowTestTag = HomeFilterRowTag,
     ) {
         items(HomeV4Tabs) { filter ->
             val isSelected = filter == selected
             Column(
                 modifier = Modifier
-                    .height(32.dp) // token-exempt: approved mockup tab row height
+                    .height(34.dp) // token-exempt: approved mockup tab row height
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2334,8 +2334,8 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     homeV4TabLabel(filter),
-                    fontSize = brandSp(13),
-                    lineHeight = brandSp(16),
+                    fontSize = brandSp(14),
+                    lineHeight = brandSp(17),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.68f),
                     maxLines = 1,
@@ -2343,7 +2343,7 @@ internal fun HomeFilterRow(
                 Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
                 Box(
                     Modifier
-                        .width(18.dp) // token-exempt: approved mockup tab underline
+                        .width(22.dp) // token-exempt: approved mockup tab underline
                         .height(2.5.dp) // token-exempt: approved mockup tab underline
                         .clip(RoundedCornerShape(2.dp)) // token-exempt: approved mockup tab underline
                         .background(
@@ -2356,7 +2356,7 @@ internal fun HomeFilterRow(
         item {
             Column(
                 modifier = Modifier
-                    .height(32.dp) // token-exempt: approved mockup tab row height
+                    .height(34.dp) // token-exempt: approved mockup tab row height
                     .clickable { onLiveTvClick() }
                     .testTag("filterChip_LiveTv")
                     .semantics { contentDescription = "Live TV" },
@@ -2365,14 +2365,14 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     "Live TV",
-                    fontSize = brandSp(13),
-                    lineHeight = brandSp(16),
+                    fontSize = brandSp(14),
+                    lineHeight = brandSp(17),
                     fontWeight = FontWeight.Medium,
                     color = Color.White.copy(alpha = 0.68f),
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
-                Box(Modifier.width(18.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
+                Box(Modifier.width(22.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
             }
         }
     }
@@ -2396,8 +2396,8 @@ internal fun HomeV4SectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = brandSp(15.5),
-            lineHeight = brandSp(19),
+            fontSize = brandSp(16),
+            lineHeight = brandSp(20),
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
@@ -2408,8 +2408,8 @@ internal fun HomeV4SectionHeader(
         if (onSeeAll != null) {
             Text(
                 text = "See All ›",
-                fontSize = brandSp(11),
-                lineHeight = brandSp(14),
+                fontSize = brandSp(12),
+                lineHeight = brandSp(15),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
@@ -2450,8 +2450,8 @@ internal fun HomeCategoriesRow(
     Column(modifier = modifier.testTag(HomeCategoriesTag)) {
         Text(
             text = "Categories",
-            fontSize = brandSp(15.5),
-            lineHeight = brandSp(19),
+            fontSize = brandSp(16),
+            lineHeight = brandSp(20),
             fontWeight = FontWeight.Bold,
             color = Color.White,
             modifier = Modifier.padding(start = 12.dp), // token-exempt: approved mockup margin
@@ -2471,9 +2471,9 @@ internal fun HomeCategoriesRow(
                 ]
                 Box(
                     modifier = Modifier
-                        .width(56.dp) // token-exempt: approved mockup category card
-                        .height(82.dp) // token-exempt: approved mockup category card
-                        .clip(RoundedCornerShape(10.dp)) // token-exempt: approved mockup category radius
+                        .width(50.dp) // token-exempt: approved mockup category card
+                        .height(92.dp) // token-exempt: approved mockup category card
+                        .clip(RoundedCornerShape(12.dp)) // token-exempt: approved mockup category radius
                         .background(
                             Brush.verticalGradient(
                                 listOf(palette.first, palette.second),
@@ -2486,7 +2486,7 @@ internal fun HomeCategoriesRow(
                             } else {
                                 RaddGlassHairline
                             },
-                            shape = RoundedCornerShape(10.dp), // token-exempt: approved mockup category radius
+                            shape = RoundedCornerShape(12.dp), // token-exempt: approved mockup category radius
                         )
                         .clickable {
                             val filter = category.filter
@@ -2529,14 +2529,16 @@ internal fun HomeCategoriesRow(
                     )
                     Text(
                         text = category.label,
-                        fontSize = brandSp(10.5),
+                        fontSize = brandSp(10),
                         lineHeight = brandSp(12),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 6.dp, bottom = 6.dp), // token-exempt: approved mockup category label
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, bottom = 7.dp), // token-exempt: approved mockup category label
                     )
                 }
             }
