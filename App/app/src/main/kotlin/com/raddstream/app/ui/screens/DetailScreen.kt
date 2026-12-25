@@ -1760,6 +1760,9 @@ internal fun DetailContent(
             it.first == detailSelectedSeason?.number
         }?.second,
     )
+    val nextEpisodeNumber = selectedEpisode?.let { cur ->
+        seasonEpisodeNumbers.filter { it > cur }.minOrNull()
+    }
     val playSelected: () -> Unit = {
         val season = detailSelectedSeason
         val episode = selectedEpisode
@@ -1792,6 +1795,7 @@ internal fun DetailContent(
             // Hindi truth: catalog badge language is not proven audio; proven tracks or Original only.
         )
     }
+    val shareContext = androidx.compose.ui.platform.LocalContext.current
     LazyColumn(
         state = detailListState,
         modifier = Modifier.fillMaxSize().testTag(DetailContentListTag),
@@ -1849,6 +1853,14 @@ internal fun DetailContent(
                     inlineMatchesSelection = selectedEpisodeState == null,
                     deadEndReason = deadEndReason,
                     onTryAgain = onTryAgain,
+                    onShare = {
+                        shareTitle(shareContext, post.displayTitle, post.id.toLong())
+                    },
+                    onMore = { showMoreSheet = true },
+                    onOpenPlayerSettings = onOpenQualitySheet,
+                    onNextEpisode = nextEpisodeNumber?.let { nxt ->
+                        { selectedEpisodeState = nxt }
+                    },
                 )
             }
         }
@@ -3317,6 +3329,12 @@ private fun DetailHeroSection(
     inlineMatchesSelection: Boolean = true,
     deadEndReason: String? = null,
     onTryAgain: () -> Unit = {},
+    // Exact player layout (screenshot 26 Dec): top-right CC/settings/
+    // share/dots, centre -10/play/+10/next, bottom time/seek/fullscreen.
+    onShare: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
+    onNextEpisode: (() -> Unit)? = null,
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
@@ -3395,6 +3413,10 @@ private fun DetailHeroSection(
                     fullscreenEnabled = onPlayPrimary != null && playEnabled,
                     paused = inlinePaused,
                     rotateToFullscreen = heroLandscape,
+                    onShare = onShare,
+                    onMore = onMore,
+                    onOpenPlayerSettings = onOpenPlayerSettings,
+                    onNextEpisode = onNextEpisode,
                 )
                 trailerHero -> TrailerHeroSurface(
                     trailerUrl = post.trailerUrl,
@@ -3447,6 +3469,30 @@ private fun DetailHeroSection(
             // inline copy when warmed, else landscape player
             // (silent fallback). Centre clears once playing.
             if (!showInline && onPlayPrimary != null) {
+                var posterSubtitlesOn by remember(post.id) { mutableStateOf(true) }
+                DetailPlayerTopRightChrome(
+                    subtitlesOn = posterSubtitlesOn,
+                    onCc = { posterSubtitlesOn = !posterSubtitlesOn },
+                    onSettings = onOpenPlayerSettings,
+                    onShare = onShare,
+                    onMore = onMore,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.Center)
+                        .testTag("detail-player-centre-row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp), // token-exempt: exact layout centre gap
+                ) {
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                        .semantics { contentDescription = "Back 10 seconds" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                }
                 IconButton(
                     onClick = {
                         if (inline != null && !inlineFailed && inlineMatchesSelection) {
@@ -3456,7 +3502,7 @@ private fun DetailHeroSection(
                         }
                     },
                     enabled = playEnabled,
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = Modifier
                         .size(RaddTokens.Component.DetailInlinePlayDiscSize)
                         .testTag("detail-inline-playpause")
                         .semantics { contentDescription = "Play" },
@@ -3487,20 +3533,25 @@ private fun DetailHeroSection(
                         )
                     }
                 }
-                Text(
-                    text = "Watch",
-                    color = Color.White,
-                    fontSize = brandSp(12),
-                    lineHeight = brandSp(14),
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 72.dp) // token-exempt: Watch label under disc
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp) // token-exempt: Watch pill
-                        .testTag("detail-watch-label"),
-                )
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                        .semantics { contentDescription = "Forward 10 seconds" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                }
+                if (onNextEpisode != null) {
+                    IconButton(
+                        onClick = onNextEpisode,
+                        modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                            .testTag("detail-player-next")
+                            .semantics { contentDescription = "Next episode" },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
+                    }
+                }
+                }
                 // Before play: familiar player bar, 00:00/total,
                 // seek at start, small volume/subtitles/settings.
                 Row(
@@ -3522,15 +3573,19 @@ private fun DetailHeroSection(
                         modifier = Modifier.testTag("detail-before-play-time"),
                     )
                     Spacer(Modifier.weight(1f))
-                    Icon(painterResource(R.drawable.ic_player_volume_up), contentDescription = "Volume", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
-                    Icon(painterResource(R.drawable.ic_player_subtitles), contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
-                    Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
                 }
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp) // token-exempt: seek at start
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(start = 92.dp, end = 56.dp, bottom = 18.dp) // token-exempt: exact layout seek between time/fullscreen
+                        .height(3.dp) // token-exempt: seek at start
                         .background(Color.White.copy(alpha = 0.35f))
                         .testTag("detail-before-play-seek"),
-                )
+                ) {
+                    Box(
+                        Modifier.align(Alignment.CenterStart).size(11.dp) // token-exempt: seek knob
+                            .background(Color.White, CircleShape),
+                    )
+                }
                 if (!playEnabled && deadEndReason != null) {
                     TextButton(
                         onClick = onTryAgain,
@@ -3711,6 +3766,90 @@ internal fun detailInlineTimeLabel(ms: Long): String {
 }
 
 /**
+ * Exact layout top-right chrome (screenshot 26 Dec): CC + settings
+ * on the first row, share + vertical dots under them at the right
+ * edge. One fullscreen only (bottom-right), no cast/autoplay/cross.
+ */
+@Composable
+private fun DetailPlayerTopRightChrome(
+    subtitlesOn: Boolean,
+    onCc: () -> Unit,
+    onSettings: () -> Unit,
+    onShare: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.testTag("detail-player-top-right"),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onCc,
+                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
+                    .testTag("detail-inline-cc")
+                    .semantics {
+                        contentDescription =
+                            if (subtitlesOn) "Subtitles on" else "Subtitles off"
+                    },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_player_subtitles),
+                    contentDescription = null,
+                    tint = if (subtitlesOn) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.White
+                    },
+                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
+                )
+            }
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
+                    .testTag("detail-player-settings")
+                    .semantics { contentDescription = "Player settings" },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_tab_settings),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
+                    .testTag("detail-player-share")
+                    .semantics { contentDescription = "Share" },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_action_share),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
+                )
+            }
+            IconButton(
+                onClick = onMore,
+                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
+                    .testTag("detail-player-more")
+                    .semantics { contentDescription = "More" },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_player_more),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
+                )
+            }
+        }
+    }
+}
+
+/**
  * The true title, inline: the prewarm winner copy in a muted
  * ExoPlayer (Live TV inline pattern — same header-aware transport,
  * FIT aspect, loading overlay, error falls back to poster/trailer
@@ -3734,6 +3873,10 @@ private fun DetailInlineTitlePlayer(
     fullscreenEnabled: Boolean,
     paused: Boolean = false,
     rotateToFullscreen: Boolean = false,
+    onShare: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
+    onNextEpisode: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
@@ -3975,14 +4118,41 @@ private fun DetailInlineTitlePlayer(
                 )
             }
         }
-        // Mockup Detail chrome: play/pause + time bottom-left,
-        // thin jade seek line on the bottom edge, fullscreen right.
+        // Exact player layout (screenshot 26 Dec): top-right
+        // CC/settings/share/dots, centre -10/play/+10/next,
+        // bottom time/seek/fullscreen. Back stays top-left.
+        DetailPlayerTopRightChrome(
+            subtitlesOn = subtitlesOn,
+            onCc = {
+                subtitlesOn = !subtitlesOn
+                player?.let {
+                    it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn).build()
+                }
+            },
+            onSettings = onOpenPlayerSettings,
+            onShare = onShare,
+            onMore = onMore,
+            modifier = Modifier.align(Alignment.TopEnd)
+                .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
+        )
         Row(
-            modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+            modifier = Modifier.align(Alignment.Center)
+                .testTag("detail-player-centre-row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            horizontalArrangement = Arrangement.spacedBy(28.dp), // token-exempt: exact layout centre gap
         ) {
+            IconButton(
+                onClick = {
+                    val target = (positionMs - 10_000L).coerceAtLeast(0L)
+                    player?.seekTo(target); positionMs = target
+                },
+                modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                    .testTag("detail-player-back10")
+                    .semantics { contentDescription = "Back 10 seconds" },
+            ) {
+                Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+            }
             IconButton(
                 onClick = {
                     if (!started) {
@@ -3995,31 +4165,51 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                // 48dp touch wrapper; the smaller player-look disc
-                // is paint inside it, not the target.
-                modifier = Modifier.size(RaddTokens.Touch.MinTarget)
+                modifier = Modifier.size(56.dp) // token-exempt: centre play touch
                     .testTag("detail-inline-playpause")
                     .semantics {
                         contentDescription = if (started && playing) "Pause" else "Play"
                     },
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(RaddTokens.Component.DetailInlinePlayDiscSize)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-                    contentAlignment = Alignment.Center,
+                Icon(
+                    painterResource(
+                        if (started && playing) R.drawable.ic_player_pause
+                        else R.drawable.ic_player_play_filled,
+                    ),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(40.dp), // token-exempt: centre play glyph
+                )
+            }
+            IconButton(
+                onClick = {
+                    val cap = if (durationMs > 0L) durationMs else positionMs + 10_000L
+                    val target = (positionMs + 10_000L).coerceAtMost(cap)
+                    player?.seekTo(target); positionMs = target
+                },
+                modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                    .testTag("detail-player-forward10")
+                    .semantics { contentDescription = "Forward 10 seconds" },
+            ) {
+                Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+            }
+            if (onNextEpisode != null) {
+                IconButton(
+                    onClick = onNextEpisode,
+                    modifier = Modifier.size(48.dp) // token-exempt: centre touch
+                        .testTag("detail-player-next")
+                        .semantics { contentDescription = "Next episode" },
                 ) {
-                    Icon(
-                        painterResource(
-                            if (started && playing) R.drawable.ic_player_pause
-                            else R.drawable.ic_player_play_filled,
-                        ),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(RaddTokens.Icon.Standard),
-                    )
+                    Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
                 }
             }
+        }
+        Row(
+            modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
             Text(
                 text = if (durationMs > 0L) {
                     "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}"
@@ -4037,6 +4227,7 @@ private fun DetailInlineTitlePlayer(
         Box(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .padding(start = 92.dp, end = 104.dp, bottom = 6.dp) // token-exempt: exact layout seek between time/fullscreen
                 .height(24.dp) // token-exempt: mockup seek touch strip
                 .pointerInput(durationMs) {
                     detectTapGestures { offset ->
@@ -4060,9 +4251,16 @@ private fun DetailInlineTitlePlayer(
                     .background(Color.White.copy(alpha = 0.35f)),
             )
             Box(
-                Modifier.fillMaxWidth(fraction).height(3.dp) // token-exempt: mockup seek line
+                Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(3.dp) // token-exempt: mockup seek line
                     .background(MaterialTheme.colorScheme.primary),
-            )
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    Modifier.size(11.dp) // token-exempt: seek knob
+                        .background(Color.White, CircleShape)
+                        .testTag("detail-inline-seek-knob"),
+                )
+            }
         }
         Row(
             modifier = Modifier.align(Alignment.BottomEnd)
@@ -4077,34 +4275,6 @@ private fun DetailInlineTitlePlayer(
                 Icon(
                     painterResource(if (muted) R.drawable.ic_player_volume_muted else R.drawable.ic_player_volume_up),
                     contentDescription = null, tint = Color.White,
-                )
-            }
-            IconButton(
-                onClick = {
-                    subtitlesOn = !subtitlesOn
-                    player?.let {
-                        it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn).build()
-                    }
-                },
-                modifier = Modifier.testTag("detail-inline-cc")
-                    .semantics { contentDescription = if (subtitlesOn) "Subtitles on" else "Subtitles off" },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_player_subtitles),
-                    contentDescription = null,
-                    tint = if (subtitlesOn) MaterialTheme.colorScheme.primary else Color.White,
-                )
-            }
-            if (!preview.band.isNullOrBlank()) {
-                Text(
-                    text = preview.band,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("detail-inline-quality")
-                        .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
-                        .padding(horizontal = 8.dp, vertical = 3.dp), // token-exempt: quality pill
                 )
             }
         }

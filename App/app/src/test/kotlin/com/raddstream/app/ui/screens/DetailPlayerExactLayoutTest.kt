@@ -1,0 +1,42 @@
+package com.raddstream.app.ui.screens
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Exact player layout screenshot 26 Dec: back, CC/settings/share/dots,
+ * centre -10/play/+10/next, bottom time/seek/fullscreen. */
+class DetailPlayerExactLayoutTest {
+    private fun src(): String {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "brand.properties").isFile) dir = dir.parentFile
+        return File(dir, "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt").readText()
+    }
+
+    @Test fun topRightChromeCcSettingsShareDots() {
+        val s = src()
+        assertTrue(s.contains("detail-player-top-right"))
+        assertTrue(s.contains("detail-player-settings"))
+        assertTrue(s.contains("detail-player-share"))
+        assertTrue(s.contains("detail-player-more"))
+        assertTrue(s.contains("ic_player_more"))
+    }
+
+    @Test fun centreRowMinus10PlayPlus10Next() {
+        val s = src()
+        assertTrue(s.contains("detail-player-centre-row"))
+        assertTrue(s.contains("detail-player-back10"))
+        assertTrue(s.contains("detail-player-forward10"))
+        assertTrue(s.contains("detail-player-next"))
+        assertTrue(s.contains("ic_player_replay_10"))
+        assertTrue(s.contains("ic_player_skip_next"))
+    }
+
+    @Test fun bottomTimeSeekKnobFullscreenNoWatch() {
+        val s = src()
+        assertTrue(s.contains("detail-inline-seek-knob"))
+        assertTrue(s.contains("detail-inline-fullscreen"))
+        assertFalse(s.contains("detail-watch-label"))
+    }
+}
