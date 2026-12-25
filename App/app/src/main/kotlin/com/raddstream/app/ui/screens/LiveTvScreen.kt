@@ -1128,7 +1128,14 @@ internal fun LiveTvCategoryRow(
                 colors = raddFilterChipColors(),
                 selected = selectedCategory == category,
                 onClick = { onCategorySelected(category) },
-                label = { Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp) // token-exempt: Live category chip cap) },
+                label = {
+                    Text(
+                        categoryLabel(category),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 180.dp), // token-exempt: Live category chip cap
+                    )
+                },
                 // Live TV review (Nov 2026): same 48dp visible height
                 // as the "All" chip above.
                 modifier = Modifier.testTag("liveTv_chip_$category"),
