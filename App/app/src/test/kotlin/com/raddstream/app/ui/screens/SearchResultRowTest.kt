@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * MovieBox Search rows (25 Dec 2026, item 14): typed results are
  * 76dp list rows — poster left, title/meta/top-2 cast, language
- * badge top-right, play circle right; seasons separate rows with
+ * badge top-right, no per-row play button; seasons separate rows with
  * their own year. Discovery keeps the poster grid. Instant answers
  * use the same row shape. These tests pin that guard.
  */

@@ -167,6 +167,22 @@ class SearchDedupTest {
     }
 
     @Test
+    fun `same episodic work never shows in Series and Anime rails`() {
+        // APK4766 duplicate Naruto: one work filed as series and
+        // anime under different refs showed twice.
+        val rows = listOf(
+            post(1, "Naruto", year = 2002, workRef = "ref-series", contentType = "series", releaseCount = 3, sourceCount = 5),
+            post(2, "Naruto", year = 2002, workRef = "ref-anime", contentType = "anime"),
+            post(3, "Naruto", year = 2002, workRef = "ref-film", contentType = "movie"),
+        )
+        val groups = groupSearchResults(rows, SearchSort.MOST_SOURCES)
+        val ids = groups.flatMap { it.items }.map { it.id }
+        // Episodic twin collapsed; the same-name film stays.
+        assertEquals(2, ids.size)
+        assertEquals(true, 3 in ids)
+    }
+
+    @Test
     fun `unicode titles do not collapse into one dedupe key`() {
         // Launch fix (13 Dec 2026): [^a-z0-9] erased non-Latin titles.
         val rows = listOf(

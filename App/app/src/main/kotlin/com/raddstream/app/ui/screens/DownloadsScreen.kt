@@ -105,7 +105,6 @@ import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.DownloadsSkeleton
-import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.ImageFallbackCard
 import com.raddstream.app.ui.components.shinyJadeBackground
@@ -762,44 +761,42 @@ fun DownloadsScreen(
             }
             if (!state.hasAnything && !state.isLoading && state.loadError == null) {
                 item {
-                    // A4-F7: the empty state wraps its own content instead of
-                    // sitting in a fixed 240dp box. Robo v7 (v7-11.png) caught
-                    // the old shape half-cutting the "Find something to
-                    // download" pill: EmptyState's fillScreen padding (32dp)
-                    // left the 240dp box 176dp of room for ~206dp of content
-                    // (40dp icon + title + 3-line message + 48dp button), so
-                    // the button text clipped at the box edge. Wrapping the
-                    // content (fillScreen = false, the F5 My List pattern)
-                    // makes the item ~246dp tall and the whole stack —
-                    // top bar + storage + local-files + empty state — fits
-                    // above the fold on a 360×640dp viewport with room to
-                    // spare, whatever the message wraps to.
-                    // Spacious pass (7 Dec 2026): the icon shrinks 40→32dp.
-                    EmptyState(
-                        title = "Nothing downloaded yet",
-                        message = "Download a title to watch without internet.",
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_action_download),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(RaddTokens.Icon.Empty),
-                            )
-                        },
-                        fillScreen = false,
-                        modifier = Modifier.fillMaxWidth(),
-                        action = {
-                            // Phase 4 (Downloads #14): the way to fill this
-                            // screen is one tap away, on browsable content —
-                            // not back to wherever the viewer came from.
-                            OutlinedButton(
-                                onClick = onBrowseClick,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text("Find titles") }
-                        },
-                    )
+                    // Empty state, compact (APK4766 gap flaw): icon,
+                    // one line, one button — no tall padded card and
+                    // no big dead gap above storage/local rows.
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("downloadsEmpty")
+                            .padding(vertical = RaddTokens.Space.Md),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_download),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(72.dp), // token-exempt: empty-state centre icon
+                        )
+                        Text(
+                            "Nothing downloaded yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "Download a title to watch without internet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        OutlinedButton(
+                            onClick = onBrowseClick,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Find titles") }
+                    }
                 }
-            }
             // Lane C: empty extras only on a truly empty, loaded
             // screen. Before, Storage/Local/Smart painted under the
             // loading skeleton and under the load error too (extra

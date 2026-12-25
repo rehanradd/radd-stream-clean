@@ -2460,13 +2460,43 @@ internal fun groupSearchResults(
         // a series of one name/year can be genuinely different works.
         .let { groups ->
             val seenWorkRefs = mutableSetOf<String>()
+            // Duplicate grouping (APK4766 Naruto): the same episodic
+            // work filed as both Series and Anime (different refs)
+            // showed in two rails. Episodic rails share one
+            // normalized title+season identity across rails; a
+            // movie and a series of one name stay separate works,
+            // and seasons stay separate cards.
+            val seenEpisodicTitles = mutableSetOf<String>()
             groups.map { group ->
                 group.copy(items = group.items.filter { post ->
                     // Season cards share the family workRef by design;
                     // the season is part of the identity, so Season 2
                     // is never dropped as a twin of Season 1.
                     val ref = post.workRef?.trim()?.lowercase()
-                    ref.isNullOrBlank() || seenWorkRefs.add(
+                    val episodic = post.contentType?.lowercase()?.trim() in
+                        setOf("series", "anime", "miniseries", "complete_season", "ongoing_season") ||
+                        typeGroupKey(post) == WorkType.ANIME.wire
+                    val episodicKey = if (episodic) {
+                        normalizeDedupTitle(
+                            UserWords.detailTitle(
+                                displayTitle = post.displayTitleWire,
+                                cleanTitle = post.cleanTitle,
+                                title = post.title,
+                                year = post.year,
+                                contentType = post.contentType,
+                                languages = WireText.listOf(post.language),
+                            ),
+                        ) + if (post.isSeasonResult) {
+                            ":" + post.seasonCardKey.substringBefore(":lang:")
+                        } else {
+                            ""
+                        }
+                    } else {
+                        null
+                    }
+                    val episodicFresh = episodicKey == null ||
+                        seenEpisodicTitles.add(episodicKey)
+                    episodicFresh && (ref.isNullOrBlank() || seenWorkRefs.add(
                         // One work/season across rails too: card
                         // language is not identity (APK4740).
                         if (post.isSeasonResult) {
@@ -2474,7 +2504,7 @@ internal fun groupSearchResults(
                         } else {
                             ref
                         },
-                    )
+                    ))
                 })
             }.filter { it.items.isNotEmpty() }
         }

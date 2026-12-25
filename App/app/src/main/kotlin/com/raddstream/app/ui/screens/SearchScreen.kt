@@ -39,6 +39,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -788,6 +789,9 @@ fun SearchScreen(
                                             // Design direction (Nov 2026): chip
                                             // labels read one step smaller.
                                             style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 240.dp), // token-exempt: chip label clip guard
                                         )
                                     },
                                 )
@@ -1367,7 +1371,8 @@ internal fun SavedFilterRow(
         horizontalSpacing = RaddTokens.Space.Sm,
         fadeHeight = 48.dp,
     ) {
-        savedFilters.forEach { saved -> item {
+        savedFilters.distinctBy { it.label.trim().lowercase() }
+            .forEach { saved -> item(key = "saved-filter:" + saved.label.trim().lowercase()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -1406,6 +1411,7 @@ internal fun SavedFilterRow(
                 ) {
                     Text(
                         text = saved.label,
+                        modifier = Modifier.widthIn(max = 240.dp), // token-exempt: chip label clip guard
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -1515,6 +1521,9 @@ private fun FilterFacetChip(
                 value ?: facet,
                 fontWeight = if (value != null) FontWeight.Bold else FontWeight.Normal,
                 style = raddChipTextStyle(), // chip 12sp mobile scale
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 160.dp), // token-exempt: facet chip clip guard
             )
         },
         trailingIcon = {
@@ -1827,7 +1836,7 @@ internal fun RecentsList(
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
         ) {
-            recents.forEach { recent ->
+            recents.distinctBy { it.trim().lowercase() }.forEach { recent ->
                 // Two sibling targets, never nested clickables: the
                 // label runs the search, the x removes it. Nested
                 // clickables merged into one semantics node and the
@@ -1848,6 +1857,7 @@ internal fun RecentsList(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .widthIn(max = 240.dp) // token-exempt: long recent ellipsises, never pushes chip off-screen
                             .testTag("$RecentRowTagPrefix$recent")
                             .clickable { onRunRecent(recent) }
                             .padding(
@@ -1898,9 +1908,9 @@ internal fun LocalSearchResults(
     onResultClick: (LocalSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // MovieBox list rows (25 Dec 2026, item 14): instant answers
-    // use the same row shape as server results — poster left,
-    // title + year/type, play circle right — never a poster grid
+    // Instant answers use the same row shape as server results —
+    // poster left, title + year/type, no per-row play button
+    // (row tap opens Detail; Play lives there) — never a poster grid
     // that reflows into rows when the server answer lands.
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -1972,7 +1982,6 @@ internal fun LocalSearchResults(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                SearchPlayCircle()
             }
         }
     }
@@ -1992,31 +2001,11 @@ internal fun searchResultMetaLine(post: Post): String = listOfNotNull(
     UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
 ).distinct().joinToString(" \u00b7 ")
 
-/** Small jade play disc shared by the search list rows (paint only;
- *  the whole row is the one tap target and spoken node). */
-@Composable
-private fun SearchPlayCircle() {
-    Box(
-        Modifier.size(36.dp) // token-exempt: MovieBox play disc geometry
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_player_play_filled),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(18.dp), // token-exempt: play glyph in 36dp disc
-        )
-    }
-}
-
 /**
  * MovieBox list row (25 Dec 2026, item 14): typed results are rows,
  * not the poster grid — 76dp, poster left (48x72, radius 8, branded
  * title fallback, never blank), title/meta/top-2 cast, language
- * badge top-right, play circle right. One tap opens Detail (same
+ * badge top-right, no per-row play button. One tap opens Detail (same
  * copy/season/language the row names). Large font grows the row
  * (heightIn min, title 2 lines, meta/cast 1 line ellipsis) — no
  * overlap. Discovery/browse keep the poster grid; only typed
@@ -2103,7 +2092,7 @@ internal fun SearchResultListRow(
             )
         }
         Column(
-            Modifier.height(72.dp).clearAndSetSemantics { }, // token-exempt: badge top, play bottom, poster height
+            Modifier.height(72.dp).clearAndSetSemantics { }, // token-exempt: badge top, poster height
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -2132,7 +2121,6 @@ internal fun SearchResultListRow(
             } else {
                 Spacer(Modifier.height(RaddTokens.Space.Md))
             }
-            SearchPlayCircle()
         }
     }
 }
@@ -2283,7 +2271,9 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
                 .clip(RaddTokens.Shape.Poster),
             surface = ImageSurface.Thumb,
-            fallbackLabel = null,
+            // Never a black blank: missing/failed art paints the
+            // branded title fallback, same as result rows.
+            fallbackLabel = post.displayTitle,
             slotAspect = CardGeometry.POSTER_ASPECT,
             fitWideArt = true,
         )
@@ -2529,12 +2519,12 @@ internal fun SearchDiscoveryContent(
                         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                     ) {
-                        quickGenreFilters(state.kidsMode).forEach { genre ->
+                        quickGenreFilters(state.kidsMode).distinctBy { it.label.trim().lowercase() }.forEach { genre ->
                             RaddChip(
                                 colors = raddFilterChipColors(),
                                 selected = false,
                                 onClick = { onSelectGenre(genre) },
-                                label = { Text(genre.label, style = MaterialTheme.typography.labelMedium) },
+                                label = { Text(genre.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
                         }
                     }
@@ -2611,7 +2601,7 @@ internal fun SearchContinueWatchingRow(
             CatalogImage(
                 url = thumbUrl,
                 contentDescription = "Search", // the title beside it says which title this is
-                fallbackLabel = null,
+                fallbackLabel = tile.post.displayTitle,
                 slotAspect = CardGeometry.POSTER_ASPECT,
                 fitWideArt = true,
                 modifier = thumbModifier,
@@ -2624,7 +2614,7 @@ internal fun SearchContinueWatchingRow(
             )
         } else {
             // No art: the shared placeholder, never a lone initial.
-            ImageFallbackCard(label = null, modifier = thumbModifier)
+            ImageFallbackCard(label = tile.post.displayTitle, modifier = thumbModifier)
         }
         Column(
             modifier = Modifier.weight(1f).padding(start = RaddTokens.Space.Md),

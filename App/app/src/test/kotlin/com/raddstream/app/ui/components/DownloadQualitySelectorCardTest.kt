@@ -122,13 +122,13 @@ class DownloadQualitySelectorCardTest {
     }
 
     @Test
-    fun `header shows poster title and one tap promise`() {
+    fun `header shows poster title and select then start promise`() {
         compose.setContent {
             RaddStreamTheme {
                 DownloadQualitySelectorHeader(posterUrl = null, title = "Jawan")
             }
         }
         compose.onNodeWithText("Jawan").assertIsDisplayed()
-        compose.onNodeWithText("Choose quality · one tap starts download").assertIsDisplayed()
+        compose.onNodeWithText("Choose quality · then tap Start Download").assertIsDisplayed()
     }
 }

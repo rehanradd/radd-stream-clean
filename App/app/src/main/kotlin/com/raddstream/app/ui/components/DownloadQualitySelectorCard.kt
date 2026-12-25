@@ -45,8 +45,9 @@ import com.raddstream.app.viewmodel.copyAudioSubtitleLine
  * THIS copy's language tracks (audio + subtitles, from
  * [copyAudioSubtitleLine], never another copy's). The recommended
  * copy wears the jade "★ Best" badge, jade border and jade download
- * pad; every other card stays quiet. The whole card is the button:
- * one tap starts the download, no second confirm step. Type is the
+ * pad; every other card stays quiet. A tap SELECTS the copy only —
+ * the sheet footer Start Download begins it, so a stray tap never
+ * starts a download by mistake. Type is the
  * app Inter scale via MaterialTheme typography; jade is
  * colorScheme.primary (#2BC79A), never a literal.
  *
@@ -127,8 +128,8 @@ fun downloadQualityCardModel(
 }
 
 /**
- * Sheet header for DOWNLOAD mode: poster + title + the one-tap
- * promise, in place of a bare "Quality" heading. Poster falls back
+ * Sheet header for DOWNLOAD mode: poster + title + the select-then-
+ * Start promise, in place of a bare "Quality" heading. Poster falls back
  * to the branded tile with the title when art is missing.
  */
 @Composable
@@ -194,7 +195,7 @@ fun DownloadQualitySelectorHeader(
                 qualitySizeLine.isNullOrBlank()
             ) {
                 Text(
-                    text = "Choose quality \u00b7 one tap starts download",
+                    text = "Choose quality \u00b7 then tap Start Download",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -215,6 +216,8 @@ fun DownloadQualitySelectorHeader(
 fun DownloadQualitySelectorCard(
     row: QualitySheetRow,
     onClick: () -> Unit,
+    /** Select-only truth: the picked copy wears jade border + fill. */
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier,
     progress: (@Composable () -> Unit)? = null,
     /** Real measured download speed; 0 = unknown, so no time is shown. */
@@ -227,12 +230,12 @@ fun DownloadQualitySelectorCard(
         enabled = !model.isDead,
         interactionSource = pressSource,
         shape = RaddTokens.Shape.Group,
-        color = if (model.isRecommended) {
+        color = if (isSelected || model.isRecommended) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        border = if (model.isRecommended) {
+        border = if (isSelected || model.isRecommended) {
             BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
             null
@@ -264,7 +267,7 @@ fun DownloadQualitySelectorCard(
                         Spacer(Modifier.width(RaddTokens.Space.Sm))
                         Surface(
                             shape = RaddTokens.Shape.Pill,
-                            color = if (model.isRecommended) {
+                            color = if (isSelected || model.isRecommended) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.surface
@@ -276,7 +279,7 @@ fun DownloadQualitySelectorCard(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 softWrap = false,
-                                color = if (model.isRecommended) {
+                                color = if (isSelected || model.isRecommended) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
