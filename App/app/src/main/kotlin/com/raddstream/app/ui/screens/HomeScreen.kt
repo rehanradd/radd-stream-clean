@@ -2207,12 +2207,12 @@ internal fun HomeHeader(
                 .height(38.dp) // token-exempt: exact search 38dp glass
                 // Rehan 17:56: very light smoke only around header
                 // search — translucent dark, hairline, no heavy blur.
-                .clip(RoundedCornerShape(7.dp)) // token-exempt: exact search 7dp radius
+                .clip(RaddTokens.Shape.SearchGlass)
                 .background(Color.Black.copy(alpha = 0.16f))
                 .border(
                     RaddTokens.Border.Hairline,
                     Color.White.copy(alpha = 0.10f),
-                    RoundedCornerShape(7.dp), // token-exempt: exact search 7dp radius
+                    RaddTokens.Shape.SearchGlass,
                 )
                 .clickable(onClick = onSearchClick)
                 .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry

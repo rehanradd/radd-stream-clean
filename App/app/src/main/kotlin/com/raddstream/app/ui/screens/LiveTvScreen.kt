@@ -1995,9 +1995,9 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     }
                     Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
                     if (ch.logoUrl.isNotBlank()) {
-                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = null)
+                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp) /* token-exempt: live slider logo/play geometry */, contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = null)
                     }
-                    Box(Modifier.align(Alignment.Center).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.Center).size(40.dp) /* token-exempt: live slider logo/play geometry */.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
                         Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), fontWeight = FontWeight.Bold)
                     }
                 }

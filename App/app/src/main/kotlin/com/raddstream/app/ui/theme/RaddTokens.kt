@@ -77,6 +77,8 @@ object RaddTokens {
         val Chip: Dp = 8.dp
         /** Inputs and buttons: 8-12. */
         val Input: Dp = 12.dp
+        /** Exact glass search bar: 7dp, 38dp tall, 12dp margin. */
+        val SearchGlass: Dp = 7.dp
         /** Cards: 12-16. */
         val Card: Dp = 12.dp
         /** Sheet tops: 20 (M3 large increased). */
@@ -100,6 +102,7 @@ object RaddTokens {
         val Thumb: RoundedCornerShape = RoundedCornerShape(Radius.Thumb)
         val Chip: RoundedCornerShape = RoundedCornerShape(Radius.Chip)
         val Input: RoundedCornerShape = RoundedCornerShape(Radius.Input)
+        val SearchGlass: RoundedCornerShape = RoundedCornerShape(Radius.SearchGlass)
         val Card: RoundedCornerShape = RoundedCornerShape(Radius.Card)
         val Sheet: RoundedCornerShape = RoundedCornerShape(Radius.Sheet)
         val Group: RoundedCornerShape = RoundedCornerShape(Radius.Group)
