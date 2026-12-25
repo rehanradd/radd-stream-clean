@@ -99,9 +99,10 @@ import kotlinx.coroutines.launch
 
 /** Approved mockup hero title/meta/play block distance from the
  *  hero foot. 16dp sat lower than the mockup (golden flaw,
- *  25 Dec 2026); 36dp raises the whole block to the mockup line,
+ *  25 Dec 2026); 66dp raises the whole block to the mockup line
+ * (APK4757 Limrun: 36dp still sat ~30dp low),
  *  clear of the bottom melt. Skeleton mirrors the same value. */
-internal val HeroMockupContentBottomPadding: Dp = 36.dp // token-exempt: approved mockup hero geometry
+internal val HeroMockupContentBottomPadding: Dp = 66.dp // token-exempt: approved mockup hero geometry
 
 /**
  * The banner rail on Home: [heroHeight] tall, a full-bleed banner

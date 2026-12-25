@@ -48,7 +48,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -284,6 +286,18 @@ internal fun startWatchingPlaceholderVisible(
 ): Boolean = filter == HomeFilter.All && !isFatal && continueWatchingEmpty &&
     anyVisible && hasWatchHistory && !kidsMode
 
+/** APK4757: first load with no sections yet must paint rail
+ * skeletons (New Releases above the fold), never a blank page
+ * under the hero. Settled empty keeps its empty state. Pure. */
+internal fun homeRailSkeletonVisible(
+    rowsEmpty: Boolean,
+    isFatal: Boolean,
+    anySectionLoading: Boolean,
+    hasLoadedHome: Boolean,
+    isRefreshing: Boolean,
+): Boolean = rowsEmpty && !isFatal &&
+    (anySectionLoading || isRefreshing || !hasLoadedHome)
+
 /** APK4634: Browse header with zero chips is an empty black row. Pure. */
 internal fun browseSectionVisible(chipCount: Int): Boolean = chipCount > 0
 
@@ -359,6 +373,11 @@ internal val HomeV4TabLabels: List<String> =
  */
 internal fun homeV4TabWeight(label: String): Float =
     label.length.coerceAtLeast(5).toFloat()
+
+/** APK4757: at large font the six weighted slots collide (14sp at
+ * 1.3x+ in a fixed 34dp row, softWrap off). Past this scale the
+ * tab row scrolls with intrinsic tab widths instead. Pure. */
+internal fun homeTabsScroll(fontScale: Float): Boolean = fontScale > 1.15f
 
 /** One tab's slot width inside the 12dp side margins. Pure. */
 internal fun homeV4TabSlotWidthDp(screenWidthDp: Int, label: String): Float {
@@ -600,8 +619,14 @@ internal val HomeV4Categories: List<HomeCategory> = listOf(
  * the same wrong poster on every category; a backdrop cropped
  * into the tall card was wrong art too — poster only. Pure.
  */
-internal fun homeCategoryArtPost(pool: List<Post>, category: HomeCategory): Post? {
-    val withPoster = pool.filter { it.posterUrl?.isNotBlank() == true }
+internal fun homeCategoryArtPost(
+    pool: List<Post>,
+    category: HomeCategory,
+    excludeKeys: Set<String> = emptySet(),
+): Post? {
+    val withPoster = pool.filter {
+        it.posterUrl?.isNotBlank() == true && it.listKey !in excludeKeys
+    }
     return when {
         category.filter != null && category.filter != HomeFilter.All ->
             withPoster.firstOrNull { homeFilterMatchesPost(it, category.filter) }
@@ -612,6 +637,21 @@ internal fun homeCategoryArtPost(pool: List<Post>, category: HomeCategory): Post
             it.genres?.lowercase()?.contains(category.genre) == true
         }
         else -> null
+    }
+}
+
+/** APK4757: one poster must not wear every category card. Assign
+ * distinct matching posters in card order; a category with no
+ * distinct match keeps its gradient fallback. Pure. */
+internal fun homeCategoryArtPosts(
+    pool: List<Post>,
+    categories: List<HomeCategory>,
+): Map<String, Post?> {
+    val used = mutableSetOf<String>()
+    return categories.associate { category ->
+        val post = homeCategoryArtPost(pool, category, used)
+        post?.let { used += it.listKey }
+        category.label to post
     }
 }
 
@@ -1597,6 +1637,32 @@ internal fun HomeContent(
             headRows.forEachIndexed { index, section ->
                 item(key = "rail:${section.key}") { homeRailItem(section, index) }
             }
+            if (homeRailSkeletonVisible(
+                    rowsEmpty = displayRows.isEmpty(),
+                    isFatal = isFatal,
+                    anySectionLoading = state.visibleSections.any { it.loading },
+                    hasLoadedHome = state.hasLoadedHome,
+                    isRefreshing = state.isRefreshing,
+                )
+            ) {
+                item(key = "railSkeletonNew") {
+                    HomeV4SectionHeader(title = "New Releases", onSeeAll = null)
+                    PosterRailSkeleton(
+                        showRatingPill = true,
+                        itemWidthDp = railCardWidthDp,
+                        showMetaLine = false,
+                    )
+                    Spacer(Modifier.height(16.dp)) // token-exempt: mockup section gap
+                }
+                item(key = "railSkeletonTrending") {
+                    HomeV4SectionHeader(title = "Trending Now", onSeeAll = null)
+                    PosterRailSkeleton(
+                        showRatingPill = true,
+                        itemWidthDp = railCardWidthDp,
+                        showMetaLine = false,
+                    )
+                }
+            }
         }
         // H3 (2027 Home fix, round 2): the filter chips are sticky now —
         // they sit directly under the hero and stay pinned under the
@@ -2343,20 +2409,35 @@ internal fun HomeFilterRow(
     modifier: Modifier = Modifier,
     onLiveTvClick: () -> Unit = {},
 ) {
+    val tabsScroll = homeTabsScroll(
+        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (tabsScroll) Modifier.horizontalScroll(rememberScrollState())
+                else Modifier,
+            )
             .padding(start = 12.dp, end = 12.dp) // token-exempt: approved mockup tab geometry
             .testTag(HomeFilterRowTag),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (tabsScroll) {
+            Arrangement.spacedBy(18.dp) // token-exempt: large-font tab gap
+        } else {
+            Arrangement.Start
+        },
     ) {
         HomeV4Tabs.forEach { filter ->
             val isSelected = filter == selected
             val label = homeV4TabLabel(filter)
             Column(
                 modifier = Modifier
-                    .weight(homeV4TabWeight(label))
-                    .height(34.dp) // token-exempt: approved mockup tab row height
+                    .then(
+                        if (tabsScroll) Modifier.padding(horizontal = 4.dp) // token-exempt: large-font tab inset
+                        else Modifier.weight(homeV4TabWeight(label)),
+                    )
+                    .heightIn(min = 34.dp) // token-exempt: approved mockup tab row height
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2387,8 +2468,11 @@ internal fun HomeFilterRow(
         }
         Column(
             modifier = Modifier
-                .weight(homeV4TabWeight("Live TV"))
-                .height(34.dp) // token-exempt: approved mockup tab row height
+                .then(
+                    if (tabsScroll) Modifier.padding(horizontal = 4.dp) // token-exempt: large-font tab inset
+                    else Modifier.weight(homeV4TabWeight("Live TV")),
+                )
+                .heightIn(min = 34.dp) // token-exempt: approved mockup tab row height
                 .clickable { onLiveTvClick() }
                 .testTag("filterChip_LiveTv")
                 .semantics { contentDescription = "Live TV" },
@@ -2499,9 +2583,12 @@ internal fun HomeCategoriesRow(
                 .padding(horizontal = 12.dp), // token-exempt: approved mockup margin
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup category gap
         ) {
+            val categoryArt = remember(pool) {
+                homeCategoryArtPosts(pool, HomeV4Categories)
+            }
             HomeV4Categories.forEach { category ->
                 val isSelected = category.filter != null && category.filter == selected
-                val artPost = remember(pool, category) { homeCategoryArtPost(pool, category) }
+                val artPost = categoryArt[category.label]
                 val palette = RaddHomeCategoryPalettes[
                     HomeV4Categories.indexOf(category) % RaddHomeCategoryPalettes.size
                 ]

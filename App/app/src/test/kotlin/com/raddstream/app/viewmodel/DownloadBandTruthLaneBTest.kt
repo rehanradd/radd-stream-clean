@@ -127,7 +127,8 @@ class DownloadBandTruthLaneBTest {
     fun `stored print label relabels to minted band only`() {
         assertEquals("480p", relabelPrintLabel("1080p", "480p"))
         assertEquals("480p · High quality", relabelPrintLabel("1080p · High quality", "480p"))
-        assertEquals("540p", relabelPrintLabel("480p", "540p"))
+        assertEquals("480p", relabelPrintLabel("480p", "540p"))
+        assertEquals("480p", relabelPrintLabel("1080p", "540p"))
         assertEquals("480p", relabelPrintLabel("", "480p"))
         assertEquals("480p", relabelPrintLabel("Standard quality", "480p"))
         // Non-quality labels and same band stay untouched.

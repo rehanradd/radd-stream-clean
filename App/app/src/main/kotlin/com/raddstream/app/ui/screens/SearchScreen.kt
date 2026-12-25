@@ -3002,6 +3002,11 @@ internal fun SearchContent(
             onSurpriseMe = surpriseMe,
             )
         }
+        // APK4757: typed intent in the debounce/pending window
+        // (not yet refreshing, not yet searched) is loading, not
+        // an empty verdict — skeleton, never a blank/empty page.
+        groups.isEmpty() && !state.hasSearched && !isRefreshing &&
+            state.query.isNotBlank() -> SearchResultsSkeleton()
         groups.isEmpty() && !state.hasSearched && !isRefreshing -> EmptyState(
             title = "No titles to show",
             message = "Pick a filter or search a title.",

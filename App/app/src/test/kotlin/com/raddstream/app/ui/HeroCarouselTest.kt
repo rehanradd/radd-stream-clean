@@ -278,7 +278,7 @@ class HeroCarouselTest {
         // Golden flaw 25 Dec 2026: bottom 16dp sat lower than
         // the approved mockup. The whole title/meta/play block
         // (and its skeleton mirror) rides 36dp from the foot.
-        assertEquals(36.dp, HeroMockupContentBottomPadding)
+        assertEquals(66.dp, HeroMockupContentBottomPadding)
         val source = File("src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt").readText()
         assertEquals(
             "real hero + skeleton share the raised line",

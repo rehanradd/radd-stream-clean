@@ -2574,12 +2574,40 @@ private fun SettingsNavRow(
         ) {
             SettingsIconTile(iconRes)
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = settingsRowTitleStyle, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    title,
+                    style = settingsRowTitleStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (subtitle != null) {
-                    Text(subtitle, style = settingsHelperStyle())
+                    Text(
+                        subtitle,
+                        style = settingsHelperStyle(),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // APK4757 large font: value rides under the title
+                // instead of squeezing it into overlap/truncation.
+                if (value != null &&
+                    androidx.compose.ui.platform.LocalDensity.current
+                        .fontScale > 1.15f
+                ) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            if (value != null) {
+            if (value != null &&
+                androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
+            ) {
                 // Large font: the value wraps inside its own share
                 // instead of squeezing the title to a stub.
                 Text(
@@ -3110,10 +3138,17 @@ internal fun SwitchRow(
                 label,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clearAndSetSemantics { },
             )
             if (subtitle != null) {
-                Text(subtitle, style = settingsHelperStyle())
+                Text(
+                    subtitle,
+                    style = settingsHelperStyle(),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         Switch(

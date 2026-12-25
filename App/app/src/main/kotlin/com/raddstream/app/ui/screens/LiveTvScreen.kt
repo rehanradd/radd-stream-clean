@@ -577,7 +577,11 @@ internal fun LiveTvContent(
                 val swipeTabs = com.raddstream.app.ui.theme
                     .LocalAppDesign.current.featureShown("swipe_tabs")
                 Box(
-                    Modifier.fillMaxSize().pointerInput(
+                    // APK4757: weight, not fillMaxSize — inside the
+                    // Column the grid must take only the space left
+                    // under inline player/search/chips, never paint
+                    // over them or under the bottom nav.
+                    Modifier.weight(1f).fillMaxWidth().pointerInput(
                         state.categories, state.selectedCategory,
                         state.showFavoritesOnly, swipeTabs,
                     ) {
@@ -2016,7 +2020,7 @@ internal fun LiveTvInlinePlayer(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("liveTv_inlineName"),
                 )

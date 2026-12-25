@@ -2215,7 +2215,11 @@ internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     val isQuality = firstToken.matches(Regex("""(?i)^\d{3,4}p$|^4k$|^8k$"""))
     if (!isQuality) return null to label
     val rest = label.removePrefix(firstToken).trim().trimStart('·').trim()
-    return firstToken to rest.ifBlank { null }
+    // Category paint: a stored exact tier (540p) reads as its
+    // user category (480p), same word Detail/Play showed.
+    val badge = com.raddstream.app.data.QualityCategory.labelOf(firstToken)
+        ?: firstToken
+    return badge to rest.ifBlank { null }
 }
 
 /**

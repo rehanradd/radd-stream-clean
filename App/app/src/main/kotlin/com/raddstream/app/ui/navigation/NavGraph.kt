@@ -202,12 +202,22 @@ internal fun bottomBarVisibleForRoute(route: String?): Boolean =
  * Search's imePadding alone lifts content clear of the keyboard.
  * Pure, so the rule is pinned without a keyboard.
  */
-internal fun bottomBarVisible(route: String?, imeVisible: Boolean, onboardingOverlayVisible: Boolean = false): Boolean =
+internal fun bottomBarVisible(
+    route: String?,
+    imeVisible: Boolean,
+    onboardingOverlayVisible: Boolean = false,
+    landscape: Boolean = false,
+): Boolean =
     // Owner: labels/nav always visible; Search results keep the bar
-    // even with the keyboard up.
+    // even with the keyboard up. APK4757: landscape Detail/Live is
+    // the fullscreen player surface — bottom nav hides there (the
+    // player routes already hide it in every orientation), centre
+    // stays clear. Portrait Detail keeps the mockup bar.
     bottomBarVisibleForRoute(route) &&
         (!imeVisible || route == Screen.Search.route) &&
-        !onboardingOverlayVisible
+        !onboardingOverlayVisible &&
+        !(landscape && (route == Screen.Detail.route ||
+            route == Screen.LiveTv.route))
 
 /**
  * Kids Lock route gate: the destinations a kid may stand on. Home /
@@ -1057,7 +1067,12 @@ fun RaddStreamNavGraph(
     val imeVisible = WindowInsets.isImeVisible
     // Invisible-tab guard: panel bottomBarShow cannot strand the
     // viewer on a tab route with no bar to leave by.
-    val showBottomBar = bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current
+        .orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val showBottomBar = bottomBarVisible(
+        currentRoute, imeVisible, onboardingOverlayVisible,
+        landscape = isLandscape,
+    )
 
     // Revyl 3413: a tab switch dismisses the keyboard and clears
     // focus first. A field left focused on the tab being left (the

@@ -1277,6 +1277,18 @@ internal fun detailContentPadding(
 internal fun detailStickyActionsTopPadding(isStuck: Boolean): Dp =
     if (isStuck) RaddTokens.Component.DetailStickyActionsStuckTopPadding else 0.dp
 
+/** APK4757: download-sheet sticky footer reserve must cover the
+ * real footer — 44dp pill + vertical padding + system nav inset,
+ * growing with large font — or the last row hides under it.
+ * Pure. */
+internal fun detailDownloadFooterReserveDp(
+    navBottomDp: Float,
+    fontScale: Float,
+): Float {
+    val grown = 76f * fontScale.coerceIn(1f, 1.6f)
+    return maxOf(grown, 60f + navBottomDp.coerceAtLeast(0f) + 16f)
+}
+
 /**
  * F9 (Batch B): the failed title, named. The poster + title + year from the
  * list row the viewer tapped, so the error screen is about *this* title
@@ -6715,7 +6727,13 @@ internal fun DetailQualitySheetContent(
                     }
                     Spacer(
                         Modifier.height(
-                            RaddTokens.Component.DownloadSheetFooterReserve,
+                            detailDownloadFooterReserveDp(
+                                navBottomDp = with(LocalDensity.current) {
+                                    WindowInsets.navigationBars
+                                        .getBottom(this).toDp().value
+                                },
+                                fontScale = LocalDensity.current.fontScale,
+                            ).dp,
                         ),
                     )
                 }
@@ -6839,7 +6857,13 @@ internal fun DetailQualitySheetContent(
                     // hides under the Start pill.
                     Spacer(
                         Modifier.height(
-                            RaddTokens.Component.DownloadSheetFooterReserve,
+                            detailDownloadFooterReserveDp(
+                                navBottomDp = with(LocalDensity.current) {
+                                    WindowInsets.navigationBars
+                                        .getBottom(this).toDp().value
+                                },
+                                fontScale = LocalDensity.current.fontScale,
+                            ).dp,
                         ),
                     )
                 }

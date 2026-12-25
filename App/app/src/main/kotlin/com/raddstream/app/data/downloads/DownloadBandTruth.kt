@@ -46,7 +46,9 @@ internal fun provenRecipeCeilingBand(recipes: List<WireRecipe>): String? {
         val tiers = recipe.provenTierHeights()
         val candidate = if (tiers.isNotEmpty()) {
             val top = tiers.max()
-            top to "${top}p"
+            // Display ceiling is the user category (540 -> 480p),
+            // never the exact tier word (APK4757 480 became 540).
+            top to (QualityCategory.labelForHeight(top) ?: "${top}p")
         } else if (recipe.bandIsProven()) {
             val word = recipe.band?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val height = QualityCategory.heightOf(word) ?: continue
@@ -99,16 +101,19 @@ internal fun actualMintedDownloadBand(recipe: WireRecipe, wantedBand: String?): 
  * the band then rides in the row's own band field.
  */
 internal fun relabelPrintLabel(printLabel: String, actualBand: String?): String {
-    val band = actualBand?.trim()?.takeIf { it.isNotEmpty() } ?: return printLabel
+    // Paint the category, mint the exact tier: a 540p tier saving
+    // under a 480p pick reads 480p on every surface (APK4757).
+    val band = actualBand?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { QualityCategory.labelOf(it) ?: it } ?: return printLabel
     val label = printLabel.trim()
     if (label.isEmpty() || isUnknownQualityLabel(label)) return band
     val firstToken = label.split('·', ' ').firstOrNull()?.trim().orEmpty()
     if (!firstToken.matches(Regex("""(?i)^\d{3,4}p$|^4k$|^8k$|^sd$|^hd$|^fhd$"""))) {
         return printLabel
     }
-    if (QualityCategory.sameCategory(firstToken, band) &&
-        QualityCategory.heightOf(firstToken) == QualityCategory.heightOf(band)
-    ) {
+    if (QualityCategory.sameCategory(firstToken, band)) {
+        // Same category: keep the picked word (480p stays 480p
+        // even when the exact tier is 540p).
         return printLabel
     }
     val rest = label.removePrefix(firstToken).trim().trimStart('·').trim()
