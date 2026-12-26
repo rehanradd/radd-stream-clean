@@ -99,10 +99,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 @OptIn(UnstableApi::class)
 /** Loader load-control for staged switch/seek (built here: one builder owner). */
 fun preloadLoadControl(onWifi: Boolean): DefaultLoadControl =
+    // Instant seek/switch staging: strong both networks (26 Dec owner),
+    // onWifi kept for call-site truth, no longer shrinks mobile.
     DefaultLoadControl.Builder()
-        .setBufferDurationsMs(15_000, 30_000, 500, 1_000)
-        .setTargetBufferBytes(if (onWifi) 24 * 1024 * 1024 else 12 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(false)
+        .setBufferDurationsMs(30_000, 60_000, 250, 1_000)
+        .setTargetBufferBytes(48 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
 @OptIn(UnstableApi::class)
@@ -974,15 +976,15 @@ class PlaybackService : MediaSessionService() {
         // Adaptive prebuffer: network class + metered verdict at
         // player build (detail prewarm builds it on the detail page,
         // so this read is current for the title about to play).
-        val onWifi = ConnectivityProbe.current(applicationContext) ==
-            com.raddstream.app.data.cache.NetworkClass.WIFI
-        val metered = ConnectivityProbe.isMetered(applicationContext)
+        // Strong buffer Wi-Fi and mobile both (26 Dec owner); only the
+        // user's Data Saver setting shrinks it.
+        val dataSaver = store.dataSaverUserSetting
         return DefaultLoadControl.Builder()
             .setPrioritizeTimeOverSizeThresholds(
-                PlayerBuffering.prioritizeTime(onWifi, metered),
+                PlayerBuffering.prioritizeTime(dataSaver),
             )
             .setTargetBufferBytes(
-                PlayerBuffering.targetBufferBytes(onWifi, metered),
+                PlayerBuffering.targetBufferBytes(dataSaver),
             )
             .setBackBuffer(30_000, true)
             .setBufferDurationsMs(

@@ -58,6 +58,23 @@ class PlayerBufferingTest {
         assertTrue(PlayerBuffering.PRIORITIZE_TIME_OVER_SIZE)
     }
 
+    @Test
+    fun `strong buffer both networks, data saver only user setting`() {
+        // 26 Dec owner: PK Wi-Fi slow, mobile fast big packages.
+        assertEquals(60_000, PlayerBuffering.MIN_BUFFER_MS)
+        assertEquals(180_000, PlayerBuffering.MAX_BUFFER_MS)
+        assertTrue(PlayerBuffering.prioritizeTime(dataSaver = false))
+        assertFalse(PlayerBuffering.prioritizeTime(dataSaver = true))
+        assertEquals(
+            PlayerBuffering.TARGET_BUFFER_BYTES_STRONG,
+            PlayerBuffering.targetBufferBytes(dataSaver = false),
+        )
+        assertTrue(
+            PlayerBuffering.targetBufferBytes(dataSaver = true) <
+                PlayerBuffering.targetBufferBytes(dataSaver = false),
+        )
+    }
+
     /**
      * Video-audit #3 (27 Nov 2026): the old 1 s resume threshold restarted
      * the picture on one second of media, and a live HLS segment is 2–6 s —

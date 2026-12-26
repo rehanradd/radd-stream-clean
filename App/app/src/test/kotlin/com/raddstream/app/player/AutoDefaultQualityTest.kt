@@ -17,12 +17,12 @@ class AutoDefaultQualityTest {
 
     @Test
     fun `a phone starts at 720p`() {
-        assertEquals("480p", AutoDefaultQuality.autoDefaultBand(isTablet = false, isSlowNetwork = false))
+        assertEquals("720p", AutoDefaultQuality.autoDefaultBand(isTablet = false, isSlowNetwork = false))
     }
 
     @Test
-    fun `a tablet starts at 1080p`() {
-        assertEquals("480p", AutoDefaultQuality.autoDefaultBand(isTablet = true, isSlowNetwork = false))
+    fun `a tablet starts at 720p`() {
+        assertEquals("720p", AutoDefaultQuality.autoDefaultBand(isTablet = true, isSlowNetwork = false))
     }
 
     @Test

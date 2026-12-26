@@ -11,7 +11,7 @@ package com.raddstream.app.player
  *     that; this object only names the default Auto starts from);
  *  2. a slow link starts at 480p, whatever the device — a rung the network
  *     cannot feed is a stall the viewer sees before the first frame;
- *  3. a tablet starts at 1080p, a phone at 720p.
+ *  3. phone and tablet start at 720p (26 Dec owner order).
  *
  * The default is a START, not a decision: Auto stays on, so the switcher
  * may still climb once the network proves it can feed a higher rung, and
@@ -31,10 +31,10 @@ package com.raddstream.app.player
 object AutoDefaultQuality {
 
     /** The rung a phone starts on with a healthy link. */
-    const val PHONE_DEFAULT_BAND = "480p" // owner default start (3745)
+    const val PHONE_DEFAULT_BAND = "720p" // owner 26 Dec: Auto 720p mobile perfect
 
     /** The rung a tablet starts on with a healthy link. */
-    const val TABLET_DEFAULT_BAND = "480p" // owner default start (3745)
+    const val TABLET_DEFAULT_BAND = "720p" // owner 26 Dec: Auto 720p default
 
     /** The rung any device starts on when the link is slow. */
     const val SLOW_NETWORK_DEFAULT_BAND = "480p"

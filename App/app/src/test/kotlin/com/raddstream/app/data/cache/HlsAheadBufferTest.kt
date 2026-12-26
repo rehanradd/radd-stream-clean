@@ -46,6 +46,8 @@ class HlsAheadBufferTest {
         private val refusedUrls: Set<String> = emptySet(),
         /** Manifest URLs refused with 402 after a redirect to the given upstream URL. */
         private val redirectedRefusedUrls: Map<String, String> = emptyMap(),
+        /** URL -> remaining forced 500s before it serves normally. */
+        private val failTimes: MutableMap<String, Int> = mutableMapOf(),
     ) {
         val requestedUrls = ArrayList<String>()
 
@@ -55,6 +57,15 @@ class HlsAheadBufferTest {
                 val url = request.url.toString()
                 requestedUrls.add(url)
                 val playlist = playlists[url]
+                val failsLeft = failTimes[url] ?: 0
+                if (failsLeft > 0) {
+                    failTimes[url] = failsLeft - 1
+                    return@addInterceptor Response.Builder()
+                        .request(request).protocol(Protocol.HTTP_1_1)
+                        .code(500).message("Server Error")
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                }
                 if (refusedUrls.contains(url)) {
                     Response.Builder()
                         .request(request).protocol(Protocol.HTTP_1_1)
@@ -235,5 +246,35 @@ class HlsAheadBufferTest {
         val second = buf.run(manifestUrl, workDir, startSegmentIndex = 0, aheadSegments = Int.MAX_VALUE)
         assertTrue(second.isComplete)
         assertEquals(0, scripted.requestedUrls.count { it.endsWith(".ts") })
+    }
+
+    @Test
+    fun `segment cycle retries then continues past a dead segment`() = runBlocking {
+        val manifestUrl = "https://radd.test/api/v1/stream?id=CYCLE"
+        val playlist = mediaPlaylist(4) { i -> "https://cdn.example/cyc$i.ts" }
+        // seg1 fails twice then serves (forced retry wins);
+        // seg2 always 500s via failTimes > attempts (stays remote);
+        // seg3 must still be fetched (cycle continues, no break).
+        val scripted = ScriptedClient(
+            mapOf(manifestUrl to playlist),
+            failTimes = mutableMapOf(
+                "https://cdn.example/cyc1.ts" to 2,
+                "https://cdn.example/cyc2.ts" to 99,
+            ),
+        )
+        val workDir = newWorkDir()
+        val result = buffer(scripted).run(
+            manifestUrl, workDir, startSegmentIndex = 0, aheadSegments = 3,
+        )
+        assertTrue(0 in result.coveredIndices)
+        assertTrue(1 in result.coveredIndices)
+        assertFalse(2 in result.coveredIndices)
+        assertTrue(3 in result.coveredIndices)
+        assertFalse(result.sourceDead)
+        assertEquals(3, scripted.requestedUrls.count { it.endsWith("cyc1.ts") })
+        assertEquals(
+            HlsAheadBuffer.SEGMENT_ATTEMPTS,
+            scripted.requestedUrls.count { it.endsWith("cyc2.ts") },
+        )
     }
 }

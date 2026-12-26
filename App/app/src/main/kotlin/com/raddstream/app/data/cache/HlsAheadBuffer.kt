@@ -6,6 +6,7 @@ import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.player.GATE_REFUSED_HTTP_STATUS
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -94,6 +95,12 @@ class HlsAheadBuffer(
             (startSegmentIndex.toLong() + aheadSegments)
                 .coerceAtMost((segments.size - 1).toLong()).toInt(),
         )
+        // 26 Dec instant play: 3-segment cycle — current + next2 are
+        // fetched first in order, each with forced retry; a segment
+        // that still fails stays remote in the local playlist (player
+        // fallback) and the cycle moves on instead of breaking the
+        // whole window. Sequential order = never steals current.
+        var startDead = false
         for (i in startSegmentIndex..upper) {
             coroutineContext.ensureActive()
             val seg = segments[i]
@@ -102,20 +109,22 @@ class HlsAheadBuffer(
                 covered.add(seg.index) // already have it — never re-fetch
                 continue
             }
-            // Segments resolve against the playlist they came from, not the address we
-            // asked for: our redirector 302s, and a relative segment ref belongs to the
-            // final playlist URL, never to /api/v1/stream.
             val url = resolveUrl(media.finalUrl, seg.uri)
-            when (val outcome = downloadSegment(url, localFile, manifestHeaders)) {
+            var outcome = SegmentOutcome.Failed
+            for (attempt in 1..SEGMENT_ATTEMPTS) {
+                outcome = downloadSegment(url, localFile, manifestHeaders)
+                if (outcome == SegmentOutcome.Saved ||
+                    outcome == SegmentOutcome.Cancelled
+                ) break
+                if (attempt < SEGMENT_ATTEMPTS) delay(250L * attempt)
+            }
+            when (outcome) {
                 SegmentOutcome.Saved -> covered.add(seg.index)
                 SegmentOutcome.Dead -> {
                     lastError = "segment_404"
-                    break
+                    if (i == startSegmentIndex) startDead = true
                 }
-                SegmentOutcome.Failed -> {
-                    lastError = "segment_io"
-                    break
-                }
+                SegmentOutcome.Failed -> lastError = "segment_io"
                 SegmentOutcome.Cancelled -> throw kotlinx.coroutines.CancellationException("cancelled")
             }
         }
@@ -132,12 +141,17 @@ class HlsAheadBuffer(
             segments = segments,
             coveredIndices = covered,
             localPlaylist = playlistFile,
-            sourceDead = lastError == "segment_404",
+            sourceDead = startDead,
             error = lastError,
         )
     }
 
     private enum class SegmentOutcome { Saved, Dead, Failed, Cancelled }
+
+    companion object {
+        /** Forced retries per segment in the current+next2 cycle. */
+        const val SEGMENT_ATTEMPTS = 3
+    }
 
     private suspend fun downloadSegment(
         url: String,

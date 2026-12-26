@@ -194,6 +194,16 @@ class PlayerSessionStore(
     var nextPreloadTitle: String = ""
         private set
 
+    /** User's Data Saver setting, staged by VMs so the service load
+     *  control can shrink the buffer only when the user asked. */
+    @Volatile
+    var dataSaverUserSetting: Boolean = false
+        private set
+
+    fun stageDataSaver(enabled: Boolean) {
+        dataSaverUserSetting = enabled
+    }
+
     fun stageNextPreload(handle: String?, title: String = "") {
         nextPreloadHandle = handle?.trim()?.takeIf { it.isNotEmpty() }
         nextPreloadTitle = title

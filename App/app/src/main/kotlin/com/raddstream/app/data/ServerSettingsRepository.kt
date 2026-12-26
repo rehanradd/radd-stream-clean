@@ -1310,12 +1310,12 @@ class ServerSettingsRepository @Inject constructor(
 
     /**
      * Data Saver: on mobile data, titles start at 480p and the server is
-     * asked for its data-saving copy. On by default — mobile data is the
-     * expensive network for most viewers here, and the switch is one tap
-     * away in Settings for anyone who wants full quality on the go.
+     * asked for its data-saving copy. Off by default (26 Dec owner:
+     * Pakistan Wi-Fi is slow, mobile is fast with big packages — data
+     * saver only when the user turns it on in Settings).
      */
     val dataSaver: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[DATA_SAVER_KEY] ?: true
+        preferences[DATA_SAVER_KEY] ?: false
     }
 
     suspend fun saveDataSaver(enabled: Boolean) {

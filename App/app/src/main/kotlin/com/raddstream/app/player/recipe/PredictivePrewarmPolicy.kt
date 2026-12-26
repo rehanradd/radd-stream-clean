@@ -192,11 +192,10 @@ internal fun prewarmPreviewSeedBytes(
     onWifi: Boolean,
     metered: Boolean,
     dataSaver: Boolean,
-): Long? = when {
-    onWifi && !metered -> null
-    dataSaver -> 256L * 1024
-    else -> 512L * 1024
-}
+): Long? =
+    // 26 Dec owner: detail seed 10-20s at Auto 720p (~8MiB first-seed
+    // window) on Wi-Fi AND mobile; only user Data Saver shrinks it.
+    if (dataSaver) 256L * 1024 else null
 
 enum class WarmFreshness { FRESH, REFRESH_SOON, EXPIRED, UNKNOWN }
 

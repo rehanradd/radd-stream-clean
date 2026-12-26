@@ -107,8 +107,11 @@ class PredictivePrewarmPolicyTest {
             onWifi = false, metered = true, dataSaver = true))
         assertEquals(256L * 1024, prewarmPreviewSeedBytes(
             onWifi = false, metered = true, dataSaver = true))
-        assertEquals(null, prewarmPreviewSeedBytes(
+        assertEquals(256L * 1024, prewarmPreviewSeedBytes(
             onWifi = true, metered = false, dataSaver = true))
+        // Mobile without user Data Saver: full 10-20s seed, same as Wi-Fi.
+        assertEquals(null, prewarmPreviewSeedBytes(
+            onWifi = false, metered = true, dataSaver = false))
     }
 
     @Test

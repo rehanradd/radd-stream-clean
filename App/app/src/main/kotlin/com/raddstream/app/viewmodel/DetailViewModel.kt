@@ -1796,6 +1796,7 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.dataSaver.collect { enabled ->
                 dataSaver = enabled
+                com.raddstream.app.player.PlayerSessionStore.Instance.stageDataSaver(enabled)
                 publishViewerContent()
             }
         }

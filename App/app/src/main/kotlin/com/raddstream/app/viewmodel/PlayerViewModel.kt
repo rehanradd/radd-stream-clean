@@ -662,6 +662,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.dataSaver.collect { enabled ->
                 dataSaver = enabled
+                com.raddstream.app.player.PlayerSessionStore.Instance.stageDataSaver(enabled)
                 _ui.update { it.copy(dataSaver = enabled) }
                 armQualityChoices()
             }
