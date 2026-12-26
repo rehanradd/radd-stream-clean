@@ -36,4 +36,33 @@ class FirstFrameStatsTest {
         assertEquals(1000L, window.first())
         assertNull(firstFrameStats(emptyList()))
     }
+
+    @Test
+    fun `rendered timestamp wins over ticker now`() {
+        // Frame rendered at 4200, ticker noticed at 4390: the exact
+        // render instant is the measurement, not the visit.
+        assertEquals(4200L, firstFrameNowMs(true, 4200L, 4390L))
+        assertEquals(3200L, tapToFirstFrameMs(1000L, firstFrameNowMs(true, 4200L, 4390L), 900L))
+        // Audio-only/cast READY renders no frame: ticker instant.
+        assertEquals(4390L, firstFrameNowMs(false, null, 4390L))
+        assertEquals(4390L, firstFrameNowMs(false, 4200L, 4390L))
+        // Rendered flag without a stamp falls back, never invents.
+        assertEquals(4390L, firstFrameNowMs(true, null, 4390L))
+    }
+
+    @Test
+    fun `first frame line kind and buffer ahead`() {
+        assertEquals(
+            "first_frame_ms=3171 kind=cold buffer_ahead_ms=42000",
+            firstFrameLine(3171L, cold = true, bufferAheadMs = 42_000L),
+        )
+        assertEquals(
+            "first_frame_ms=900 kind=reload buffer_ahead_ms=-1",
+            firstFrameLine(900L, cold = false, bufferAheadMs = -1L),
+        )
+        assertEquals(
+            "first_frame_ms=0 kind=cold buffer_ahead_ms=-1",
+            firstFrameLine(-5L, cold = true, bufferAheadMs = -9L),
+        )
+    }
 }

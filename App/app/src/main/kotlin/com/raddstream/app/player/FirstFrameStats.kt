@@ -52,3 +52,33 @@ internal fun tapToFirstFrameMs(
     val fromTap = loadRequestedAtMs?.let { nowMs - it }
     return if (fromTap != null && fromTap >= 0) fromTap else routeElapsedMs
 }
+
+/**
+ * Render-exact first frame (27 Dec 2026): the frame callback's own
+ * instant wins over the 200 ms ticker visit that used to stamp the
+ * measurement, which added up to 200 ms of quantization. The
+ * audio-only/cast READY exception renders no local frame, so it
+ * keeps the ticker instant.
+ */
+internal fun firstFrameNowMs(
+    renderedFirstFrame: Boolean,
+    renderedAtMs: Long?,
+    tickerNowMs: Long,
+): Long =
+    if (renderedFirstFrame && renderedAtMs != null) renderedAtMs else tickerNowMs
+
+/**
+ * One first-frame line. Kind separates a genuine cold start from a
+ * reload (start-at-a-time, retry, print hop) so a log grep median
+ * is never polluted by reloads; buffer-ahead is -1 when the player
+ * reported no buffered edge, never a fake zero. The prefix stays
+ * stable for existing report tooling.
+ */
+internal fun firstFrameLine(
+    tapFrameMs: Long,
+    cold: Boolean,
+    bufferAheadMs: Long,
+): String =
+    "first_frame_ms=${tapFrameMs.coerceAtLeast(0L)}" +
+        " kind=${if (cold) "cold" else "reload"}" +
+        " buffer_ahead_ms=${if (bufferAheadMs < 0L) -1L else bufferAheadMs}"

@@ -31,6 +31,20 @@ import androidx.media3.session.SessionToken
 import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AbRepeat
+import com.raddstream.app.player.SeekArm
+import com.raddstream.app.player.SeekPath
+import com.raddstream.app.player.bufferAheadMs
+import com.raddstream.app.player.firstFrameLine
+import com.raddstream.app.player.firstFrameNowMs
+import com.raddstream.app.player.isSeekTimeout
+import com.raddstream.app.player.newSeekArm
+import com.raddstream.app.player.seekBufferedEdgeMs
+import com.raddstream.app.player.seekLanded
+import com.raddstream.app.player.seekLandedLine
+import com.raddstream.app.player.seekRequestLine
+import com.raddstream.app.player.seekSupersededLine
+import com.raddstream.app.player.seekTimeoutLine
+import com.raddstream.app.player.startAtRequestLine
 import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.audio.AudioEnhancementSettings
@@ -355,6 +369,9 @@ class PlayerViewModel @Inject constructor(
      * no longer disarms the deadline / reports "played".
      */
     private var renderedFirstFrameThisAttempt: Boolean = false
+
+    /** Monotonic instant that frame rendered; reset with the flag. */
+    private var renderedFirstFrameAtMs: Long? = null
 
     /**
      * Link-report bookkeeping (Session 123): the handle a `played` report was
@@ -1007,6 +1024,7 @@ class PlayerViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             renderedFirstFrameThisAttempt = true
+            renderedFirstFrameAtMs = SystemClock.elapsedRealtime()
             // The frame is the proof: only now may the staged recipe
             // `played` report leave the phone (mint alone never does).
             reportRecipePlayedAfterFrame()
@@ -1082,6 +1100,10 @@ class PlayerViewModel @Inject constructor(
             // the ticker's provenStart audio-only/cast exception.
             if (playbackState == Player.STATE_READY) {
                 sawReadyThisLoad = true
+                controller?.let { checkSeekLanding(it, "ready") }
+            }
+            if (playbackState == Player.STATE_ENDED) {
+                seekTimingArm = null
             }
             if (playbackState == Player.STATE_ENDED && sawReadyThisLoad) {
                 rememberResume()
@@ -1090,6 +1112,27 @@ class PlayerViewModel @Inject constructor(
                 onEpisodeEndedSmartDownloads()
                 loadPostPlayPreviews()
             }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            // A seek discontinuity alone is not landing (it reports
+            // the target before buffering completes); the landing
+            // check still requires READY inside the target window.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+            ) {
+                controller?.let { checkSeekLanding(it, "discontinuity") }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            // Observation only: a failed load ends any seek timing;
+            // failover and recovery own what happens next.
+            seekTimingArm = null
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -1516,6 +1559,13 @@ class PlayerViewModel @Inject constructor(
     private var guardPendingSinceMs: Long = 0L
     private var pendingSeekTargetMs: Long = 0L
     private var pendingSeekSinceMs: Long = 0L
+
+    // Seek timing (27 Dec 2026, observation only): one armed user
+    // seek at a time on the monotonic clock, superseded by the next
+    // tap, landed by READY/discontinuity/ticker, timed out at 30 s.
+    // pendingSeek* above keeps its recovery job untouched.
+    private var seekTimingArm: SeekArm? = null
+    private var seekTimingSeq: Int = 0
     private var seekHopCount: Int = 0
     private var guardSatisfiedSinceMs: Long = 0L
 
@@ -1716,6 +1766,11 @@ class PlayerViewModel @Inject constructor(
                             guardPendingSinceMs = 0L
                         }
                     }
+                    // Seek timing fallback: the READY and
+                    // discontinuity callbacks land first; this visit
+                    // catches what they missed and expires a stale arm.
+                    checkSeekLanding(c, "ticker")
+                    checkSeekTimeout()
                     _ui.update {
                         // 3669: some prints report duration unset while
                         // contentDuration knows it — take either before
@@ -1808,7 +1863,7 @@ class PlayerViewModel @Inject constructor(
                     )
                     if (loopTo != null) {
                         lastAbLoopAtMs = SystemClock.elapsedRealtime()
-                        seekTo(loopTo, bankDurable = false)
+                        seekTo(loopTo, bankDurable = false, timingUser = false)
                     }
                     // The start deadline (§5 P5): the ticker already visits every 200 ms, so
                     // it is the clock — no second thread. A first frame disarms the attempt
@@ -1890,12 +1945,33 @@ class PlayerViewModel @Inject constructor(
                                     it.copy(connectionError = null)
                                 }
                             }
+                            // Render-exact: the frame callback's own
+                            // instant wins over this 200 ms visit; the
+                            // audio-only/cast READY exception keeps
+                            // the ticker instant (no frame renders).
+                            val frameNowMs = firstFrameNowMs(
+                                renderedFirstFrame = renderedFirstFrameThisAttempt,
+                                renderedAtMs = renderedFirstFrameAtMs,
+                                tickerNowMs = SystemClock.elapsedRealtime(),
+                            )
                             val tapFrameMs = com.raddstream.app.player.tapToFirstFrameMs(
                                 loadRequestedAtMs,
-                                SystemClock.elapsedRealtime(),
-                                elapsed,
+                                frameNowMs,
+                                (frameNowMs - attemptAt).coerceAtLeast(0L),
                             )
-                            runCatching { Log.i("RaddTiming", "first_frame_ms=" + tapFrameMs) }
+                            runCatching {
+                                Log.i(
+                                    "RaddTiming",
+                                    firstFrameLine(
+                                        tapFrameMs = tapFrameMs,
+                                        cold = wasStarting,
+                                        bufferAheadMs = bufferAheadMs(
+                                            seekBufferedEdgeMs(c.bufferedPosition),
+                                            c.currentPosition,
+                                        ),
+                                    ),
+                                )
+                            }
                             startAttemptAtMs = null
                             // P-3: the request instant is spent — a stale one
                             // would keep the notice's elapsed line growing
@@ -2034,6 +2110,80 @@ class PlayerViewModel @Inject constructor(
 
     private fun bufferedOf(c: MediaController): Long =
         if (c.bufferedPosition > 0) c.bufferedPosition else c.currentPosition
+
+    // Seek timing helpers (observation only): arm, stamp, land,
+    // time out, clear. None of them seeks, reloads, or touches
+    // playback state; a logging failure can never break a seek.
+    private fun armSeekTiming(c: MediaController, targetMs: Long): SeekArm {
+        val seq = ++seekTimingSeq
+        seekTimingArm?.let { old ->
+            runCatching { Log.i("RaddTiming", seekSupersededLine(old.seq, seq)) }
+        }
+        val arm = newSeekArm(
+            seq = seq,
+            requestElapsedMs = SystemClock.elapsedRealtime(),
+            fromMs = c.currentPosition,
+            targetMs = targetMs,
+            rawBufferedPositionMs = c.bufferedPosition,
+            playWhenReady = c.playWhenReady,
+        )
+        seekTimingArm = arm
+        runCatching { Log.i("RaddTiming", seekRequestLine(arm)) }
+        return arm
+    }
+
+    /** Stamp the serving path; only the arm for that target moves. */
+    private fun stampSeekTimingPath(path: SeekPath, targetMs: Long) {
+        val arm = seekTimingArm ?: return
+        if (arm.targetMs == targetMs) seekTimingArm = arm.copy(path = path)
+    }
+
+    private fun checkSeekLanding(c: MediaController, via: String): Boolean {
+        val arm = seekTimingArm ?: return false
+        val positionMs = c.currentPosition
+        if (!seekLanded(arm, positionMs, c.playbackState == Player.STATE_READY)) {
+            return false
+        }
+        seekTimingArm = null
+        runCatching {
+            Log.i(
+                "RaddTiming",
+                seekLandedLine(
+                    arm = arm,
+                    landedElapsedMs = SystemClock.elapsedRealtime(),
+                    positionMs = positionMs,
+                    bufferedEdgeMs = seekBufferedEdgeMs(c.bufferedPosition),
+                    via = via,
+                ),
+            )
+        }
+        return true
+    }
+
+    private fun checkSeekTimeout() {
+        val arm = seekTimingArm ?: return
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!isSeekTimeout(arm, nowMs)) return
+        seekTimingArm = null
+        runCatching {
+            Log.i("RaddTiming", seekTimeoutLine(arm, nowMs - arm.requestElapsedMs))
+        }
+    }
+
+    /**
+     * A new load supersedes a pending seek timing, silently — except
+     * the print hop's own load, which is that seek's landing path:
+     * clearing it there would leave the hop with no outcome at all.
+     */
+    private fun clearSeekTimingForLoad(overrideMs: Long?) {
+        val arm = seekTimingArm ?: return
+        if (arm.path == SeekPath.PRINT_HOP && overrideMs != null &&
+            overrideMs == arm.targetMs
+        ) {
+            return
+        }
+        seekTimingArm = null
+    }
 
     // ── Link reports (Session 123) ────────────────────────────────────────────
 
@@ -2431,6 +2581,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        renderedFirstFrameAtMs = null
         armManualQualityStepDown(manualVideoBand)
         failedReportAttemptAtMs = null
         _ui.update {
@@ -3613,6 +3764,7 @@ class PlayerViewModel @Inject constructor(
         // clock is already spent (startAttemptAtMs == null), so
         // this only re-arms frame truth for the new band.
         renderedFirstFrameThisAttempt = false
+        renderedFirstFrameAtMs = null
         val active = _ui.value.activeRendition
         // Screenshot pass 4 (1 Dec 2026): the switch position comes from
         // switchPositionMs, not the controller alone — a stalled resume
@@ -4112,6 +4264,7 @@ class PlayerViewModel @Inject constructor(
         // the start phase or the deadline clock (see [loadNow]).
         isQualitySwitch: Boolean = false,
     ) {
+        clearSeekTimingForLoad(overrideMs)
         // A new bundle is a newer intent than any staging in flight
         // (the staged commit clears its own staging before it gets
         // here, so this only ever abandons a superseded stage).
@@ -4237,6 +4390,7 @@ class PlayerViewModel @Inject constructor(
         // below.
         isQualitySwitch: Boolean = false,
     ) {
+        clearSeekTimingForLoad(override)
         // P-1 (emulator audit): speed is per-title, not per-session. The
         // controller outlives the title, so a 2x choice on one title rode
         // into the next with no indication. A new title resets to 1.0; a
@@ -4281,6 +4435,7 @@ class PlayerViewModel @Inject constructor(
             startAttemptAtMs = null
             startClockPending = true
             renderedFirstFrameThisAttempt = false
+            renderedFirstFrameAtMs = null
         }
         playedReportHandle = null // a new attempt may play a handle that already failed
         // Session 155: a new attempt starts with no start error — a stale
@@ -4433,6 +4588,12 @@ class PlayerViewModel @Inject constructor(
         cancelStagedSwitch()
         val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         val key = activeResumeKey ?: store.bundle.value?.target?.workKey ?: title
+        // A reload, not a seek: name it so its first frame reads as
+        // a reload, and end any pending seek timing silently.
+        seekTimingArm = null
+        runCatching {
+            Log.i("RaddTiming", startAtRequestLine(positionMs.coerceAtLeast(0)))
+        }
         loadNow(title, key, resumePosition = 0, override = positionMs.coerceAtLeast(0))
     }
 
@@ -4796,6 +4957,7 @@ class PlayerViewModel @Inject constructor(
         if (manifest || direct) seekHopCount++
         if (direct) directSeekReloadUsed = true
         if (bankDurable) bankSeekDurable(targetMs)
+        stampSeekTimingPath(SeekPath.SEEK_RELOAD, targetMs)
         store.requestSeekReload(targetMs, playWhenReady = c.playWhenReady)
         return true
     }
@@ -4817,6 +4979,7 @@ class PlayerViewModel @Inject constructor(
         immediate: Boolean = false,
         bankDurable: Boolean = true,
         internalPackSeek: Boolean = false,
+        timingUser: Boolean = true,
     ): Boolean {
         val c = controller ?: return false
         val s = _ui.value
@@ -4825,6 +4988,15 @@ class PlayerViewModel @Inject constructor(
         if (s.locked) return false
         if (!internalPackSeek && (s.isLive || stagedLiveChannel)) return false
         val targetMs = positionMs.coerceAtLeast(0)
+        // Observation only, after every guard and before the paths
+        // diverge: one arm per user seek, raw buffered edge (the
+        // masked bufferedOf fallback would fake a zero buffer).
+        // Pack navigation and the A-B loop never arm.
+        val timingArm = if (timingUser && !internalPackSeek) {
+            armSeekTiming(c, targetMs)
+        } else {
+            null
+        }
         // Batch8: an explicit seek is the new bank, either direction —
         // a deliberate seek back must not be "recovered" by the
         // ticker collapse guard, and a scrub target survives a
@@ -4833,18 +5005,25 @@ class PlayerViewModel @Inject constructor(
         // b3765 seek reset: optimistic position, thumb never falls back stale.
         _ui.update { it.copy(positionMs = targetMs) }
         if (!c.isCurrentMediaItemSeekable && !seekableLatch) {
-            if (s.isLive) return false // live unseekable: no print hop
+            if (s.isLive) { // live unseekable: no print hop
+                if (seekTimingArm?.seq == timingArm?.seq) seekTimingArm = null
+                return false
+            }
             // Batch6: same print via seek proxy first (it becomes
             // seekable there); print hop only if that is impossible.
             if (targetMs <= bufferedOf(c)) {
                 pendingSeekTargetMs = targetMs
                 pendingSeekSinceMs = System.currentTimeMillis()
                 if (bankDurable) bankSeekDurable(targetMs)
+                stampSeekTimingPath(SeekPath.UNSEEKABLE_INBUFFER, targetMs)
                 c.seekTo(targetMs)
                 return true
             }
             if (seekReload(targetMs, bankDurable)) return true
             if (s.nextPrintHandle == null || seekHopCount >= ResumeGuard.MAX_SEEK_HOPS) {
+                // The seek never applied: its timing ends silently
+                // rather than timing out against a later position.
+                if (seekTimingArm?.seq == timingArm?.seq) seekTimingArm = null
                 return false
             }
             resumeGuardMs = targetMs
@@ -4854,6 +5033,7 @@ class PlayerViewModel @Inject constructor(
             pendingSeekTargetMs = 0L
             pendingSeekSinceMs = 0L
             seekableLatch = false
+            stampSeekTimingPath(SeekPath.PRINT_HOP, targetMs)
             tryNextPrint()
             return true
         }
@@ -4931,12 +5111,14 @@ class PlayerViewModel @Inject constructor(
             pendingSeekTargetMs = targetMs
             pendingSeekSinceMs = System.currentTimeMillis()
             if (bankDurable) bankSeekDurable(targetMs)
+            stampSeekTimingPath(SeekPath.DIRECT, targetMs)
             c.seekTo(targetMs)
             return true
         }
         // Staged seek: the intent banks now, not at commit — an
         // exit during staging resumes at the scrub target.
         if (bankDurable) bankSeekDurable(targetMs)
+        stampSeekTimingPath(SeekPath.STAGED, targetMs)
         stageSeek(active!!, targetMs)
         return true
     }
@@ -4992,6 +5174,8 @@ class PlayerViewModel @Inject constructor(
         pendingSeekTargetMs = targetMs
         pendingSeekSinceMs = System.currentTimeMillis()
         bankSeekDurable(targetMs)
+        // Path only, never a re-arm: latency runs from the tap.
+        stampSeekTimingPath(SeekPath.STAGED, targetMs)
         c.seekTo(targetMs)
     }
 
@@ -5386,6 +5570,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        renderedFirstFrameAtMs = null
         playedReportHandle = null // a new attempt may play a handle that already failed
         // Session 155: a retry is a new attempt — the old start error must
         // not ride into this attempt's give-up report.
@@ -5633,6 +5818,7 @@ class PlayerViewModel @Inject constructor(
             backups.forEach { store.stageTitleMeta(it, meta) }
         }
         bankSwitchPosition(handle, positionMs)
+        stampSeekTimingPath(SeekPath.PRINT_HOP, positionMs)
         startStreamHandle(handle, title, startOverrideMs = positionMs.takeIf { it > 0 })
     }
 
@@ -5687,6 +5873,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        renderedFirstFrameAtMs = null
         playedReportHandle = null // a new attempt may play a handle that already failed
         // P-3: same reset as the stage clock — the notice's elapsed line
         // counts from the new request, not the attempt being dismissed.
@@ -8714,6 +8901,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        renderedFirstFrameAtMs = null
         _ui.update {
             it.copy(giveUp = null, deadlineGiveUp = false, connectionError = null,
                 startElapsedMs = 0, startRequestElapsedMs = 0)
