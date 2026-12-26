@@ -444,4 +444,6 @@
     <string name="actor_role_director">Director</string>
     <string name="detail_director_title">Director</string>
     <string name="home_play_something">Play something</string>
+    <string name="player_saved_on_phone">Saved on phone</string>
+    <string name="player_double_tap_fullscreen">Double-tap video for fullscreen</string>
 </resources>

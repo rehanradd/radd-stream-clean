@@ -70,9 +70,9 @@ class PlayerBackExitTest {
         assertTrue("PlayerScreen.kt no longer declares PlayerSurface after the content", contentEnd > contentStart)
         val body = source.substring(contentStart, contentEnd)
         assertTrue(
-            "PlayerScreenContent must register BackHandler { onBackClick() } — " +
+            "PlayerScreenContent must register BackHandler { collapseBack() } (landscape collapses to horizontal, horizontal exits) — " +
                 "without it, system Back during playback has no handler of its own",
-            body.contains("BackHandler { onBackClick() }"),
+            body.contains("BackHandler { collapseBack() }"),
         )
     }
 

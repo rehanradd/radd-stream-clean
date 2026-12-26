@@ -1514,9 +1514,9 @@ internal fun PlayerScreenContent(
                )
                Text(
                    text = listOfNotNull(
-                       "Saved on phone",
+                       stringResource(R.string.player_saved_on_phone),
                        state.displayDurationMs.takeIf { it > 0L }?.formatTime(),
-                       "Double-tap video for fullscreen",
+                       stringResource(R.string.player_double_tap_fullscreen),
                    ).joinToString(" · "),
                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                    style = MaterialTheme.typography.bodySmall,
