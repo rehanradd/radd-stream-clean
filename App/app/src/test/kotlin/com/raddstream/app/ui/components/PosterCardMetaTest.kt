@@ -61,6 +61,15 @@ class PosterCardMetaTest {
     }
 
     @Test
+    fun `saved meta shows quality genre seasons real data`() {
+        val saved = post(genres = "[\"Action\", \"Drama\"]").copy(
+            qualityMax = "1080p", qualityMaxTruth = "proven",
+            ratingImdbVotes = 5000, seasonsCount = 2,
+        )
+        assertEquals("★ 8.6 · 1080p · Hindi · 2024 · Action · 2 Seasons", savedPosterMetaLine(saved))
+    }
+
+    @Test
     fun `progress label keeps left at default font scale`() {
         assertEquals("S2:E5 \u00b7 23 min left", progressLabelForFontScale("S2:E5 \u00b7 23 min left", 1.0f))
     }

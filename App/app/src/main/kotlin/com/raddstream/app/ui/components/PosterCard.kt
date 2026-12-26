@@ -76,6 +76,7 @@ import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.network.models.seasonCardLabel
 import com.raddstream.app.network.models.seasonCardMeta
+import com.raddstream.app.network.models.seasonsCountEffective
 import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.PressHaptics
@@ -1126,6 +1127,7 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                             else MaterialTheme.typography.labelSmall,
                         maxLines = if (savedMeta) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (savedMeta) Modifier.heightIn(min = RaddTokens.Skeleton.LineSmall * 2) else Modifier,
                     )
                 }
                 if (gridStyle) {
@@ -1415,9 +1417,9 @@ internal fun posterLanguageBadge(
 
 internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     post.displayRatingOrNull?.let { "★ $it" },
+    post.qualityMax?.let { cleanQualityBadge(it) },
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
-    (post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() })?.let { cleanQualityBadge(it) },
-    post.genres?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
-    post.seasons?.trim()?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("S", true)) it else "S" + it },
+    post.genreList.firstOrNull(),
+    post.seasonsCountLabel ?: post.seasonsCountEffective?.let { "$it Season" + if (it > 1) "s" else "" },
 ).joinToString(" · ")

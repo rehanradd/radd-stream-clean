@@ -29,7 +29,7 @@ class DetailPlayerExactLayoutTest {
         assertFalse(s.contains("detail-player-back10"))
         assertFalse(s.contains("detail-player-forward10"))
         assertFalse(s.contains("detail-player-next"))
-        assertTrue(s.contains("border(2.dp, Color.White, CircleShape)"))
+        assertTrue(s.contains("border(RaddTokens.Border.Emphasis, Color.White, CircleShape)"))
         assertTrue(s.contains("onDoubleTap"))
     }
 

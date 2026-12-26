@@ -6729,17 +6729,40 @@ class DetailViewModel @Inject constructor(
         // Rehan race: season open warms E1..E7 in order; if E6 is
         // current, neighbours E7 then E5 jump first. Sequential,
         // fresh prints skipped, current top already resolved first.
-        primaryScope(layout, _uiState.value)?.let { (season, episode) ->
+        val raceScope = primaryScope(layout, _uiState.value)
+        val raceOrder = raceScope?.let { (season, episode) ->
             val total = layout.seasons.firstOrNull { it.number == season }?.episodes?.size ?: 0
-            for (ep in episodeRaceOrder(episode, total)) {
-                episodePlayPrint(layout, season, ep)?.let { preresolveRungPrint(it) }
+            episodeRaceOrder(episode, total)
+        } ?: emptyList()
+        val raceStartMs = SystemClock.elapsedRealtime()
+        if (raceScope != null) {
+            Log.i("EpisodeRace", "start season=${raceScope.first} current=${raceScope.second} order=$raceOrder")
+        }
+        suspend fun raceEpisodes(eps: List<Int>) {
+            val (season, _) = raceScope ?: return
+            for (ep in eps) {
+                val print = episodePlayPrint(layout, season, ep) ?: continue
+                val t0 = SystemClock.elapsedRealtime()
+                val ok = preresolveRungPrint(print)
+                Log.i(
+                    "EpisodeRace",
+                    "ep=$ep release=${print.releaseId} offsetMs=${t0 - raceStartMs} " +
+                        "durationMs=${SystemClock.elapsedRealtime() - t0} ok=$ok",
+                )
             }
         }
+        // Neighbours first, then rung/next warms, then far E1..E7:
+        // extras never starve the useful warms, current never slows.
+        raceEpisodes(raceOrder.take(2))
         for (print in rungPrintsToPreresolve(layout, premiumAccess, freeQualityCap, excludeReleaseId = topId)) {
             preresolveRungPrint(print)
         }
         nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
             preresolveRungPrint(it)
+        }
+        raceEpisodes(raceOrder.drop(2))
+        if (raceScope != null) {
+            Log.i("EpisodeRace", "done totalMs=${SystemClock.elapsedRealtime() - raceStartMs}")
         }
         for (handle in rungWarmHandles(videoScopeLadder(), premiumAccess, freeQualityCap)) {
             warmRungHandle(handle)

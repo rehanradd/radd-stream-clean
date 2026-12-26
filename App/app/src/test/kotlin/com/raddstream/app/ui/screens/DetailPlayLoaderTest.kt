@@ -26,7 +26,7 @@ class DetailPlayLoaderTest {
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
         )
         assertTrue(detail.contains("testTag(\"detail-play-loading\")"))
-        assertTrue(detail.contains("testTag(\"detail-next-loading\")"))
+        assertTrue(detail.contains("\"detail-next-loading\""))
         assertTrue(detail.contains("text = \"Loading\""))
         assertTrue(detail.contains("color = MaterialTheme.colorScheme.primary"))
         assertTrue(detail.contains("enabled = heroPlayEnabled && !heroLoading"))

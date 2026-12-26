@@ -1886,6 +1886,10 @@ internal fun DetailContent(
                         (it.season == 0 && it.episode == 0) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.positionMs ?: 0L,
+                    inlineBankedDurationMs = resume?.takeIf {
+                        (it.season == 0 && it.episode == 0) ||
+                            (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
+                    }?.durationMs ?: 0L,
                     inlineMatchesSelection = selectedEpisodeState == null ||
                         (inlinePreview?.season == detailSelectedSeason?.number &&
                             inlinePreview?.episode == selectedEpisodeState),
@@ -3502,6 +3506,7 @@ private fun DetailHeroSection(
     onOpenPlayerSettings: () -> Unit = {},
     onNextEpisode: (() -> Unit)? = null,
     inlineStartPositionMs: Long = 0L,
+    inlineBankedDurationMs: Long = 0L,
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
@@ -3824,10 +3829,11 @@ private fun DetailHeroSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = post.runtimeMinutes?.takeIf { it > 0 }?.let {
-                            detailInlineTimeLabel(inlineStartPositionMs) + " / " +
-                                detailInlineTimeLabel(it * 60_000L)
-                        } ?: (detailInlineTimeLabel(inlineStartPositionMs) + " / 00:00"),
+                        text = detailInlineTimeLabel(inlineStartPositionMs) + " / " +
+                            detailInlineTimeLabel(
+                                inlineBankedDurationMs.takeIf { it > 0 }
+                                    ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
+                            ),
                         color = Color.White,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(12),
@@ -3845,9 +3851,11 @@ private fun DetailHeroSection(
                             Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
-                        val posterFraction = post.runtimeMinutes?.takeIf { it > 0 }?.let {
-                            (inlineStartPositionMs.toFloat() / (it * 60_000f)).coerceIn(0f, 1f)
-                        } ?: 0f
+                        val posterDurationMs = inlineBankedDurationMs.takeIf { it > 0 }
+                            ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L)
+                        val posterFraction = if (posterDurationMs > 0) {
+                            (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
                         if (posterFraction > 0f) {
                             Box(
                                 Modifier.fillMaxWidth(posterFraction).height(RaddTokens.ProgressBar.Poster)

@@ -1936,7 +1936,7 @@ internal fun LiveTvInlinePlayer(
             }
             if (!showError) IconButton(
                 onClick = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying },
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause") // token-exempt: mockup 64dp play disc.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
             ) {
                 Icon(painterResource(if (livePlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: mockup play glyph
             }

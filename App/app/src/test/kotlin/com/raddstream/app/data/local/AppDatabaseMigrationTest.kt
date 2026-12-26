@@ -89,7 +89,7 @@ class AppDatabaseMigrationTest {
             }
             runtime.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(18, cursor.getInt(0))
+                assertEquals(19, cursor.getInt(0))
             }
 
             // Version 8's two answers arrive UNSET. A row this old was saved by a build that

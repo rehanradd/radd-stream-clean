@@ -157,7 +157,7 @@ class Lane6HomeDetailSwipeTest {
         // that fails to load still names the title, never a bare
         // mark / black void.
         assertTrue(detail.contains("detailPosterCandidates(post) +"))
-        assertTrue(detail.contains("fallbackLabel = null, fallbackTone = FallbackTone.Hero")) // mark only, Play clear
+        assertTrue(Regex("fallbackLabel = null,\\s+fallbackTone = FallbackTone\\.Hero").containsMatchIn(detail)) // mark only, Play clear
         assertFalse(detail.contains(".background(RaddTokens.Color.Ink950)"))
         // Quality row carries no music/audiotrack icon.
         val quality = detail.substring(
