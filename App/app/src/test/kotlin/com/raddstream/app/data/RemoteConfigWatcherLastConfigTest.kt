@@ -754,14 +754,14 @@ class RemoteConfigWatcherLastConfigTest {
                 settings.hostIsolationGenerationState().first)
             assertEquals("gen-a", CacheGeneration.current)
             assertTrue(CacheGeneration.purging.get())
-            assertEquals("https://b.example.invalid",
+            assertEquals("https://b.example.invalid/",
                 settings.serverUrl.first())
             // Next observe on the new server sees the mismatch,
             // purges (failure budget spent) and commits.
             withTimeout(10_000) {
                 while (settings.hostIsolationGenerationState().first !=
                     CacheGeneration.stamp(
-                        "https://b.example.invalid", "gen-b")) {
+                        "https://b.example.invalid/", "gen-b")) {
                     watcher.refreshNow(); delay(100)
                 }
             }
