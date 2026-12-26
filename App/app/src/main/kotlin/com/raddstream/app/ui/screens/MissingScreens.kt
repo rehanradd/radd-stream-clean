@@ -6,10 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,12 +46,38 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.ui.theme.RaddTokens
 
 /**
- * Missing-screen shells (25 Dec 2026, design-first lane): Ranking,
- * Collection and Network are real places now, not dead taps. Each shell
- * only opens existing real lists (Browse/Search/My List) — no fake
- * counts, ratings or titles are invented here. Full measured design
- * (ranked rows, backdrop header) lands in its own overlay batch.
+ * Ranking, Collections and Network (26 Dec 2026): proper pages in the
+ * old structure, not one-line shells. Every row opens an existing real
+ * list (Browse/Search/My List) — no fake counts, ratings or titles are
+ * invented here. One alignment grid on all three: 16dp screen margin,
+ * 64dp rows, 40dp icon tile, 24dp icons, one centre line per row.
  */
+
+/** One door row: label, honest detail, icon, and where it goes. */
+internal data class MissingRow(
+    val label: String,
+    val detail: String,
+    val iconRes: Int,
+    val onClick: () -> Unit,
+)
+
+/** Ranking doors: (label, browse type, browse sort). Pure, pinned by test. */
+internal val rankingDoors: List<Triple<String, String?, String?>> = listOf(
+    Triple("Trending", null, "trending"),
+    Triple("Top Movies", "movie", "trending"),
+    Triple("Top Series", "series", "trending"),
+    Triple("Top Anime", "anime", "trending"),
+    Triple("Highest Rated", null, "rating"),
+)
+
+/** Collection doors: (label, browse type). Pure, pinned by test. */
+internal val collectionDoors: List<Pair<String, String?>> = listOf(
+    "Complete Seasons" to "complete_season",
+    "Ongoing Seasons" to "ongoing_season",
+    "Movies" to "movie",
+    "Series" to "series",
+    "Anime" to "anime",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +86,7 @@ private fun MissingShell(
     subtitle: String,
     testTag: String,
     onBackClick: () -> Unit,
-    rows: List<Pair<String, () -> Unit>>,
+    rows: List<MissingRow>,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -72,7 +106,11 @@ private fun MissingShell(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
+                        Icon(
+                            painterResource(R.drawable.ic_action_arrow_left),
+                            contentDescription = "Back",
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 },
             )
@@ -83,7 +121,7 @@ private fun MissingShell(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag(testTag),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -97,39 +135,77 @@ private fun MissingShell(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                     .border(
                         RaddTokens.Border.Hairline,
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        RoundedCornerShape(14.dp),
+                        RoundedCornerShape(16.dp),
                     ),
             ) {
-                rows.forEach { (label, onClick) ->
+                rows.forEachIndexed { index, row ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clickable { onClick() }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .heightIn(min = 64.dp)
+                            .clickable { row.onClick() }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "${row.label}. ${row.detail}"
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(row.iconRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp, end = 8.dp),
+                        ) {
+                            Text(
+                                row.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                row.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Icon(
                             painterResource(R.drawable.ic_action_chevron_right),
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(24.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -138,51 +214,114 @@ private fun MissingShell(
 fun RankingScreen(
     onBackClick: () -> Unit,
     onBrowseType: (type: String?, sort: String?) -> Unit,
-) = MissingShell(
-    title = "Ranking",
-    subtitle = "Top titles, real order only.",
-    testTag = "rankingScreen",
-    onBackClick = onBackClick,
-    rows = listOf(
-        "Trending" to { onBrowseType(null, "trending") },
-        "Top Movies" to { onBrowseType("movie", "trending") },
-        "Top Series" to { onBrowseType("series", "trending") },
-        "Top Anime" to { onBrowseType("anime", "trending") },
-        "Highest Rated" to { onBrowseType(null, "rating") },
-    ),
-)
+) {
+    val details = mapOf(
+        "Trending" to "What everyone is watching now",
+        "Top Movies" to "Movies in trending order",
+        "Top Series" to "Series in trending order",
+        "Top Anime" to "Anime in trending order",
+        "Highest Rated" to "Best rated titles first",
+    )
+    val icons = mapOf(
+        "Trending" to R.drawable.ic_action_bar_chart,
+        "Top Movies" to R.drawable.ic_action_film,
+        "Top Series" to R.drawable.ic_action_tv,
+        "Top Anime" to R.drawable.ic_action_star,
+        "Highest Rated" to R.drawable.ic_action_award,
+    )
+    MissingShell(
+        title = "Ranking",
+        subtitle = "Top titles, real order only.",
+        testTag = "rankingScreen",
+        onBackClick = onBackClick,
+        rows = rankingDoors.map { (label, type, sort) ->
+            MissingRow(
+                label = label,
+                detail = details[label].orEmpty(),
+                iconRes = icons[label] ?: R.drawable.ic_action_bar_chart,
+                onClick = { onBrowseType(type, sort) },
+            )
+        },
+    )
+}
 
 @Composable
 fun CollectionScreen(
     onBackClick: () -> Unit,
     onBrowseType: (type: String?, sort: String?) -> Unit,
     onMyListClick: () -> Unit,
-) = MissingShell(
-    title = "Collections",
-    subtitle = "Complete seasons and your saved titles.",
-    testTag = "collectionScreen",
-    onBackClick = onBackClick,
-    rows = listOf(
-        "Complete Seasons" to { onBrowseType("complete_season", null) },
-        "Ongoing Seasons" to { onBrowseType("ongoing_season", null) },
-        "My List" to onMyListClick,
-    ),
-)
+) {
+    val details = mapOf(
+        "Complete Seasons" to "Full seasons, ready to binge",
+        "Ongoing Seasons" to "Seasons still releasing",
+        "Movies" to "Every movie collection",
+        "Series" to "Every series collection",
+        "Anime" to "Every anime collection",
+    )
+    val icons = mapOf(
+        "Complete Seasons" to R.drawable.ic_action_folder,
+        "Ongoing Seasons" to R.drawable.ic_action_timer,
+        "Movies" to R.drawable.ic_action_film,
+        "Series" to R.drawable.ic_action_tv,
+        "Anime" to R.drawable.ic_action_star,
+    )
+    MissingShell(
+        title = "Collections",
+        subtitle = "Complete seasons and your saved titles.",
+        testTag = "collectionScreen",
+        onBackClick = onBackClick,
+        rows = collectionDoors.map { (label, type) ->
+            MissingRow(
+                label = label,
+                detail = details[label].orEmpty(),
+                iconRes = icons[label] ?: R.drawable.ic_action_folder,
+                onClick = { onBrowseType(type, null) },
+            )
+        } + MissingRow(
+            label = "My List",
+            detail = "Titles you saved",
+            iconRes = R.drawable.ic_action_favorite_border,
+            onClick = onMyListClick,
+        ),
+    )
+}
 
 @Composable
 fun NetworkScreen(
     networkName: String,
     onBackClick: () -> Unit,
     onOpenNetworkTitles: (network: String) -> Unit,
-) = MissingShell(
-    title = networkName.ifBlank { "Network" },
-    subtitle = "Titles from this network.",
-    testTag = "networkScreen",
-    onBackClick = onBackClick,
-    rows = listOf(
-        "All Titles" to { onOpenNetworkTitles(networkName) },
-    ),
-)
+    onRankingClick: () -> Unit = {},
+    onCollectionsClick: () -> Unit = {},
+) {
+    val name = networkName.ifBlank { "Network" }
+    MissingShell(
+        title = name,
+        subtitle = "Titles from this network.",
+        testTag = "networkScreen",
+        onBackClick = onBackClick,
+        rows = listOf(
+            MissingRow(
+                label = "All Titles",
+                detail = "Every $name title in the catalog",
+                iconRes = R.drawable.ic_action_grid,
+                onClick = { onOpenNetworkTitles(networkName) },
+            ),
+            MissingRow(
+                label = "Ranking",
+                detail = "Top titles, real order only",
+                iconRes = R.drawable.ic_action_bar_chart,
+                onClick = onRankingClick,
+            ),
+            MissingRow(
+                label = "Collections",
+                detail = "Seasons and saved titles",
+                iconRes = R.drawable.ic_action_folder,
+                onClick = onCollectionsClick,
+            ),
+        ),
+    )
+}
 
 /**
  * Share one title through the system sheet. Text comes from the brand

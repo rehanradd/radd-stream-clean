@@ -1430,7 +1430,13 @@ fun RaddStreamNavGraph(
                     // A facet chip on Home lands on Search with the filter
                     // already applied — the same tab, not a pushed copy.
                     onFacetSelected = { genre, industry, language, network ->
-                        navController.navigate(Screen.Search.createRoute(genre = genre, industry = industry, language = language, network = network)) { launchSingleTop = true }
+                        // A pure network tap opens the Network page first;
+                        // a mixed facet still lands on Search filtered.
+                        if (!network.isNullOrBlank() && genre.isNullOrBlank() && industry.isNullOrBlank() && language.isNullOrBlank()) {
+                            navController.navigate(Screen.Network.createRoute(network)) { launchSingleTop = true }
+                        } else {
+                            navController.navigate(Screen.Search.createRoute(genre = genre, industry = industry, language = language, network = network)) { launchSingleTop = true }
+                        }
                     },
                     onSetupServerClick = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
                     // P0-2/P0-4: the Live TV rail opens Live TV and the header
@@ -1535,6 +1541,8 @@ fun RaddStreamNavGraph(
                     onOpenNetworkTitles = { network ->
                         navController.navigate(Screen.Search.createRoute(network = network)) { launchSingleTop = true }
                     },
+                    onRankingClick = { navController.navigate(Screen.Ranking.route) { launchSingleTop = true } },
+                    onCollectionsClick = { navController.navigate(Screen.Collection.route) { launchSingleTop = true } },
                 )
             }
 
