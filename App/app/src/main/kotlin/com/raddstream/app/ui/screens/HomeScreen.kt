@@ -346,6 +346,8 @@ internal fun homeTabSwipeTarget(
     edgeOverscrollX: Float,
 ): HomeFilter {
     if (kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) return selected
+    // Swiping a movie row must never swipe tabs, even at row edge.
+    if (kotlin.math.abs(childConsumedX) >= 24f) return selected
     if (kotlin.math.abs(edgeOverscrollX) > 64f) {
         return nextHomeV4Tab(selected, edgeOverscrollX)
     }
@@ -479,7 +481,7 @@ internal fun homeV4DisplayTitle(section: HomeSection): String {
         40 -> "Popular Series"
         50 -> "Asian Dramas"
         60 -> "Anime"
-        70 -> "Top 10"
+        70 -> "Top 10 Today"
         80 -> if (title.contains("because")) {
             // Mockup suffix kept: "Because You Watched Action" — suffix
             // from the real title after watched/watch, else real genre.
@@ -572,26 +574,19 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
  * complete_season, so passing section.type raw opened All/movies
  * from Popular Series. Pure: (browseType, sort, industry).
  */
-internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> {
-    // Browse speaks movie/series: season-family rail types map to series,
-    // while the rail's own sort is kept.
-    val type = when (section.type) {
-        "complete_season", "ongoing", "miniseries", "tv" -> "series"
-        else -> section.type
-    }
-    return when {
+internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> =
+    when {
         section.industry != null -> Triple(null, null, section.industry)
         else -> when (homeV4SectionSlot(section)) {
-            10 -> Triple(type, section.sort ?: "released", null)
-            20, 70 -> Triple(type, section.sort ?: "trending", null)
-            30 -> Triple(type ?: "movie", section.sort, null)
-            40 -> Triple(type ?: "series", section.sort, null)
-            50 -> Triple(type, section.sort, "asian")
-            60 -> Triple(type ?: "anime", section.sort, null)
-            else -> Triple(type, section.sort, null)
+            10 -> Triple(null, "released", null)
+            20, 70 -> Triple(null, "trending", null)
+            30 -> Triple("movie", section.sort, null)
+            40 -> Triple("series", section.sort, null)
+            50 -> Triple(null, section.sort, "asian")
+            60 -> Triple("anime", section.sort, null)
+            else -> Triple(section.type, section.sort, null)
         }
     }
-}
 
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
@@ -2212,7 +2207,6 @@ internal fun HomeHeader(
         } else Box(
             modifier = Modifier.weight(1f).height(48.dp) // token-exempt: 48dp touch, 38dp visual inside
                 .clickable(onClick = onSearchClick)
-                .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             contentAlignment = Alignment.Center,
         ) { Row(
@@ -2228,7 +2222,8 @@ internal fun HomeHeader(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
-                .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
+                .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
+                .testTag("homeSearchPill"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup search geometry
         ) {
@@ -2238,7 +2233,28 @@ internal fun HomeHeader(
                 tint = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp), // token-exempt: best-target search glyph
             )
-            // Short hint only: one jade Search word, never a title.
+            // Best target: rotating title hint white left (truncates
+            // before the Search word), jade Search bold right.
+            val hints = rotatingTitles.ifEmpty { listOf("Search movies and shows") }
+            var hintIndex by remember(hints) { mutableStateOf(0) }
+            val reduceMotion = rememberReduceMotion()
+            LaunchedEffect(hints, reduceMotion) {
+                if (reduceMotion || hints.size < 2) return@LaunchedEffect
+                while (true) {
+                    delay(4_000)
+                    hintIndex = (hintIndex + 1) % hints.size
+                }
+            }
+            Text(
+                text = hints[hintIndex % hints.size],
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = brandSp(14),
+                lineHeight = brandSp(17),
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 text = "Search",
                 color = MaterialTheme.colorScheme.primary,
@@ -2246,8 +2262,6 @@ internal fun HomeHeader(
                 lineHeight = brandSp(17),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
         } }
         if (trailingContent != null) {
@@ -2568,7 +2582,7 @@ internal fun LiveTvRail(
                 isDead = channel.id in deadChannelIds,
                 onFavoriteClick = { onToggleFavorite(channel.id) },
                 homeRail = true,
-                isSelected = false, // Home rail: nothing playing here, nothing selected
+                isSelected = channel.id == railChannels.firstOrNull()?.id,
             )
         }
         Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup Live-to-next gap
@@ -2628,8 +2642,8 @@ internal fun HomeFilterRow(
                 Text(
                     label,
                     // Same size both states: selected size jump moved baseline.
-                    fontSize = brandSp(13),
-                    lineHeight = brandSp(17),
+                    fontSize = brandSp(14),
+                    lineHeight = brandSp(20),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     // APK4809 hero tab contrast: muted grey vanished
                     // over bright hero art. Near-white + shadow both states.
@@ -2675,8 +2689,8 @@ internal fun HomeV4SectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = brandSp(15),
-            lineHeight = brandSp(19),
+            fontSize = brandSp(16),
+            lineHeight = brandSp(20),
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
@@ -2687,14 +2701,14 @@ internal fun HomeV4SectionHeader(
         if (onSeeAll != null) {
             Text(
                 text = "See All ›",
-                fontSize = brandSp(11),
-                lineHeight = brandSp(14),
+                fontSize = brandSp(12),
+                lineHeight = brandSp(16),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .heightIn(min = 48.dp) // See-all 48 touch
+                    .heightIn(min = 44.dp) // token-exempt: best-target See-all touch, never clipped
                     .clickable { onSeeAll() }
                     .padding(start = 8.dp, top = 12.dp, bottom = 12.dp) // token-exempt: best-target see-all geometry
                     .semantics {
@@ -2733,8 +2747,8 @@ internal fun HomeCategoriesRow(
         ) {
             Text(
                 text = "Categories",
-                fontSize = brandSp(15),
-                lineHeight = brandSp(19),
+                fontSize = brandSp(16),
+                lineHeight = brandSp(20),
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
@@ -2781,16 +2795,13 @@ internal fun HomeCategoriesRow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp) // token-exempt: category chip36 visual in 48 touch
+                            .height(25.dp) // token-exempt: approved chip visual
                             .clip(RoundedCornerShape(8.dp)) // token-exempt: approved chip radius
-                            .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                                else MaterialTheme.colorScheme.surfaceContainer,
-                            )
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
                             .then(
                                 if (isSelected) Modifier.border(
                                     RaddTokens.Border.Hairline,
-                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                                     RoundedCornerShape(8.dp), // token-exempt: selected chip only
                                 ) else Modifier,
                             ),
@@ -3631,7 +3642,7 @@ private fun HomeRailSection(
                 section.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
                     Text(
                         text = subtitle,
-                        fontSize = brandSp(11),
+                        fontSize = brandSp(10),
                         lineHeight = brandSp(12),
                         color = RaddMockupMuted,
                         maxLines = 1,

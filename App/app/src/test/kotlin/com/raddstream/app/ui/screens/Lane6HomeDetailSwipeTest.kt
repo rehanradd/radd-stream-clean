@@ -79,9 +79,9 @@ class Lane6HomeDetailSwipeTest {
             HomeFilter.All,
             homeTabSwipeTarget(HomeFilter.All, -300f, 10f, -280f, 0f),
         )
-        // Row at edge, overscroll left: next tab.
+        // Swiping movies to row edge never swipes tabs.
         assertEquals(
-            HomeFilter.Series,
+            HomeFilter.Movies,
             homeTabSwipeTarget(HomeFilter.Movies, -300f, 10f, -120f, -120f),
         )
         // Vertical drag never changes tab.

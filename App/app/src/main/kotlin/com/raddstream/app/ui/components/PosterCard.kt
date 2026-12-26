@@ -424,7 +424,7 @@ fun PosterCard(
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
         // Home v4 exact mockup: 11sp bold title under the poster.
-        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(16), fontWeight = FontWeight.SemiBold) // approved layout card title
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(14), lineHeight = brandSp(17), fontWeight = FontWeight.SemiBold) // approved layout card title
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight

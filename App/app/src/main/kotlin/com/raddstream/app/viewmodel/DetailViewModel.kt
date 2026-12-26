@@ -501,6 +501,8 @@ data class DetailInlinePreview(
     /** APK4673: exact copy playing inline; fullscreen joins it. */
     val recipeId: String? = null,
     val band: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
 )
 
 /**
@@ -6298,7 +6300,22 @@ class DetailViewModel @Inject constructor(
      * affordable, and a preview that fails is silent — Play still works, it
      * just waits on the first bytes again. Mobile data never pre-buffers.
      */
-    private fun preresolveTopLink() {
+    /**
+     * Play tap (movie or season): resolve the selected copy for
+     * INLINE horizontal play. Never navigates landscape; only the
+     * fullscreen button does that.
+     */
+    fun resolveInlineSelection(season: Int?, episode: Int?) {
+        if (futurePlayBlocked()) return
+        val print = if (season != null && episode != null) {
+            episodePlayPrint(_uiState.value.layout, season, episode)
+        } else {
+            null
+        }
+        preresolveTopLink(print)
+    }
+
+    private fun preresolveTopLink(printOverride: RankedPrint? = null) {
         // Shared store race: adopt-or-start in startDetailMintRace,
         // never cancel a Home warm this title is about to join.
         prewarmMint = null
@@ -6325,7 +6342,7 @@ class DetailViewModel @Inject constructor(
         val warmAudio = requestedOpenAudio ?: effectiveDetailAudioPick()
         val scopedIds = scopedDetailPrints(_uiState.value.layout, scope, warmAudio)
             .map { it.releaseId }.toSet()
-        val best = preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
+        val best = printOverride ?: preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
             ?.takeIf { it.releaseId in scopedIds }
             ?: bestScopedPlayablePrintOf(
                 _uiState.value.layout, scope, warmAudio, premiumAccess, freeQualityCap,
@@ -6464,6 +6481,8 @@ class DetailViewModel @Inject constructor(
                         audioLanguage = effectiveDetailAudioPick(),
                         recipeId = minted.recipe.recipeId,
                         band = minted.band,
+                        season = print.season,
+                        episode = print.episodeFrom,
                     ),
                 )
             }
@@ -6513,6 +6532,8 @@ class DetailViewModel @Inject constructor(
                         storedSubtitleLanguage, userRegion,
                     ),
                     audioLanguage = effectiveDetailAudioPick(),
+                    season = print.season,
+                    episode = print.episodeFrom,
                 ),
             )
         }

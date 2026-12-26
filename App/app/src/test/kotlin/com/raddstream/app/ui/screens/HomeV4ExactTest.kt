@@ -154,7 +154,7 @@ class HomeV4ExactTest {
             HomeSection(key = "most_sources", title = "Most copies", type = null, sort = "trending"),
             HomeSection(key = "anime", title = "Anime", type = "anime"),
             HomeSection(key = "new_releases", title = "New releases", type = null, sort = "released"),
-            HomeSection(key = "top10", title = "Top 10", type = null),
+            HomeSection(key = "top10", title = "Top 10 Today", type = null),
             HomeSection(key = "korean", title = "Korean", type = null),
             HomeSection(key = "recent", title = "Recently added", type = null),
         )
@@ -162,7 +162,7 @@ class HomeV4ExactTest {
             listOf(
                 // APK4740: Recently-added duplicates New Releases; one shelf only.
                 "New Releases", "Trending Now", "Movies",
-                "Popular Series", "Asian Dramas", "Anime", "Top 10",
+                "Popular Series", "Asian Dramas", "Anime", "Top 10 Today",
                 "Because You Watched",
             ),
             homeV4OrderedSections(rows).map { it.title },

@@ -932,6 +932,17 @@ fun DetailScreen(
                 onRestart = viewModel::removeProgress,
                 showRestart = state.resume != null && state.resumePlayable,
                 onFullscreenInline = viewModel::playPrimaryFromInline,
+                onResolveInline = { season, episode ->
+                    if (season != null && episode != null) {
+                        guardPremiumEpisode(season, episode) {
+                            viewModel.resolveInlineSelection(season, episode)
+                        }
+                    } else {
+                        guardPremiumPrimary {
+                            viewModel.resolveInlineSelection(null, null)
+                        }
+                    }
+                },
                 )
             }
             // 3941 flaw 8: never blank. post==null && !loading &&
@@ -1638,6 +1649,7 @@ internal fun DetailContent(
     showRestart: Boolean = false,
     /** Fullscreen from inline, carrying position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
+    onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
@@ -1869,7 +1881,18 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || downloadProgress != null,
                     onFullscreenInline = onFullscreenInline,
-                    inlineMatchesSelection = selectedEpisodeState == null,
+                    inlineMatchesSelection = selectedEpisodeState == null ||
+                        (inlinePreview?.season == detailSelectedSeason?.number &&
+                            inlinePreview?.episode == selectedEpisodeState),
+                    onResolveInlineSelection = {
+                        if (isSeries && detailSelectedSeason != null &&
+                            selectedEpisodeState != null
+                        ) {
+                            onResolveInline(detailSelectedSeason.number, selectedEpisodeState)
+                        } else {
+                            onResolveInline(null, null)
+                        }
+                    },
                     deadEndReason = deadEndReason,
                     onTryAgain = onTryAgain,
                     onShare = {
@@ -3464,6 +3487,7 @@ private fun DetailHeroSection(
     /** False when viewer picked a non-primary episode: hero Play
      *  must play that pick, never the primary inline copy. */
     inlineMatchesSelection: Boolean = true,
+    onResolveInlineSelection: () -> Unit = {},
     deadEndReason: String? = null,
     onTryAgain: () -> Unit = {},
     // Exact player layout (screenshot 26 Dec): top-right CC/settings/
@@ -3528,6 +3552,7 @@ private fun DetailHeroSection(
     // same frame, before ViewModel resolve state lands. Double
     // tap off while loading; future titles never load/play.
     var tapLoading by remember(post.id, post.workRef) { mutableStateOf(false) }
+    var pendingInlineStart by remember(post.id, post.workRef) { mutableStateOf(false) }
     var nextTapLoading by remember(post.id, post.workRef) { mutableStateOf(false) }
     val futureLocked = post.isFutureDated
     val heroPlayEnabled = playEnabled && !futureLocked
@@ -3543,12 +3568,31 @@ private fun DetailHeroSection(
             nextTapLoading = false
         }
     }
+    LaunchedEffect(inline, pendingInlineStart, inlineMatchesSelection) {
+        if (pendingInlineStart && inline != null && inlineMatchesSelection) {
+            pendingInlineStart = false
+            inlineFailed = false
+            inlineStarted = true
+        }
+    }
+    LaunchedEffect(pendingInlineStart) {
+        if (pendingInlineStart) {
+            delay(30_000L)
+            if (pendingInlineStart && !inlineStarted) {
+                pendingInlineStart = false
+                tapLoading = false
+                inlineFailed = true
+            }
+        }
+    }
     LaunchedEffect(tapLoading, nextTapLoading, playLoading, inlineStarted) {
         // Premium sheet / guard can stop a tap before resolve
         // starts: never leave a stuck spinner behind it.
-        if ((tapLoading || nextTapLoading) && !playLoading && !inlineStarted) {
+        if ((tapLoading || nextTapLoading) && !playLoading && !inlineStarted &&
+            !pendingInlineStart
+        ) {
             delay(1_500L)
-            if (!playLoading && !inlineStarted) {
+            if (!playLoading && !inlineStarted && !pendingInlineStart) {
                 tapLoading = false
                 nextTapLoading = false
             }
@@ -3729,7 +3773,8 @@ private fun DetailHeroSection(
                             if (inline != null && !inlineFailed && inlineMatchesSelection) {
                                 inlineStarted = true
                             } else {
-                                onPlayPrimary()
+                                pendingInlineStart = true
+                                onResolveInlineSelection()
                             }
                         }
                     },
@@ -3803,7 +3848,12 @@ private fun DetailHeroSection(
                         onClick = {
                             tapLoading = true
                             inlineFailed = false
-                            inlineStarted = true
+                            if (inline != null && inlineMatchesSelection) {
+                                inlineStarted = true
+                            } else {
+                                pendingInlineStart = true
+                                onResolveInlineSelection()
+                            }
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                             .padding(bottom = 62.dp) // token-exempt: retry above bottom row

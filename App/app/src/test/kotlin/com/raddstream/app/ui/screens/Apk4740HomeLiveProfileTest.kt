@@ -20,7 +20,7 @@ class Apk4740HomeLiveProfileTest {
     fun duplicateSectionsCollapseToApprovedOrder() {
         val rows = listOf(
             HomeSection(key = "season", title = "Complete series", type = "complete_season"),
-            HomeSection(key = "top10", title = "Top 10", type = null, sort = "trending"),
+            HomeSection(key = "top10", title = "Top 10 Today", type = null, sort = "trending"),
             HomeSection(key = "recent", title = "Recently added", type = null),
             HomeSection(key = "most_sources", title = "Most copies", type = null, sort = "trending"),
             HomeSection(key = "panel:series", title = "Series", type = null),
@@ -37,7 +37,7 @@ class Apk4740HomeLiveProfileTest {
         assertEquals(
             listOf(
                 "New Releases", "Trending Now", "Movies", "Popular Series",
-                "Asian Dramas", "Anime", "Top 10", "Because You Watched",
+                "Asian Dramas", "Anime", "Top 10 Today", "Because You Watched",
                 "Networks",
             ),
             ordered.map { it.title },
