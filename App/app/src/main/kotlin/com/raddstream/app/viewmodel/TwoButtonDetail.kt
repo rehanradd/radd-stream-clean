@@ -327,19 +327,45 @@ fun sheetRowsFor(
         recommendedBandFor(ladder, mode, premiumAccess, freeQualityCap, selectedBand)
     }
     val rows = mutableListOf<QualitySheetRow>()
-    if ((mode == QualitySheetMode.PLAY || mode == QualitySheetMode.BROWSE) && ladder.autoOption != null) {
+    // Selected audio wins over Auto band: Hindi only at 1080 must not
+    // paint/play Auto 720 Original. Auto row uses best playable copy
+    // carrying selected audio when server auto copy does not.
+    val wantedAutoAudio = WireText.normalizeLanguage(selectedAudio)
+    fun carriesAutoWanted(option: QualityOption): Boolean {
+        if (wantedAutoAudio == null) return false
+        val carried = knownTrackLanguages(
+            option.audioTracks.map { it.language ?: it.label ?: it.name }
+                .ifEmpty { option.audioLanguages },
+        ).map { it.lowercase() }.toSet()
+        return wantedAutoAudio in carried ||
+            WireText.audioFallbackLanguage(wantedAutoAudio) in carried
+    }
+    val effectiveAutoOption = ladder.autoOption?.let { auto ->
+        if (carriesAutoWanted(auto) || wantedAutoAudio == null) auto
+        else ladder.options
+            .filter { it.playsHere && it.streamId.isNotBlank() && carriesAutoWanted(it) }
+            .sortedBy { kotlin.math.abs(bandHeight(it.band) - 720) }
+            .firstOrNull() ?: auto
+    }
+    if ((mode == QualitySheetMode.PLAY || mode == QualitySheetMode.BROWSE) && effectiveAutoOption != null) {
         rows += QualitySheetRow(
             band = LadderForScope.AUTO,
             // 3872: Auto names the proven band it starts at — a bare
             // "Auto" beside a lone 720p row read as a second mystery copy.
             // Team B: Auto paint caps at 720 — "Auto · up to 2160p"
             // promised a band Auto never starts at (APK4430).
-            title = ladder.autoOption?.band
+            title = effectiveAutoOption.band
                 ?.takeIf { bandHeight(it) > 0 }
                 ?.let {
-                    "Auto · up to ${shortBandLabel(AutoLabelTruth.capBandLabel(it) ?: it)}"
+                    if (effectiveAutoOption !== ladder.autoOption) {
+                        // Selected-audio copy above Auto ceiling: name
+                        // its real band, never capped paint.
+                        "Auto · ${shortBandLabel(it)}"
+                    } else {
+                        "Auto · up to ${shortBandLabel(AutoLabelTruth.capBandLabel(it) ?: it)}"
+                    }
                 } ?: "Auto",
-            sizeLine = ladder.autoOption?.sizeLine,
+            sizeLine = effectiveAutoOption.sizeLine,
             dataPerHour = null,
             bestFor = null,
             copiesNote = null,
@@ -353,7 +379,7 @@ fun sheetRowsFor(
             // APK4643: Auto plays the auto copy — its row carries
             // that copy's audio/subtitle line, same claim as the
             // band row and Detail, never a silent different copy.
-            option = ladder.autoOption,
+            option = effectiveAutoOption,
             hostName = null,
         )
     }
@@ -395,7 +421,11 @@ fun sheetRowsFor(
     for ((_, group) in byCategory) {
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
-            compareByDescending<QualityOption> { it.playsHere && it.streamId.isNotBlank() }
+            compareByDescending<QualityOption> {
+                mode != QualitySheetMode.DOWNLOAD && it.playsHere &&
+                    it.streamId.isNotBlank() && carriesWanted(it)
+            }
+                .thenByDescending { it.playsHere && it.streamId.isNotBlank() }
                 .thenByDescending { mode != QualitySheetMode.DOWNLOAD && carriesWanted(it) }
                 .thenByDescending { it.playsHere }
                 .thenByDescending { it.streamId.isNotBlank() }

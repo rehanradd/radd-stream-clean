@@ -269,6 +269,27 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun autoRowUsesSelectedAudioCopyAboveCeiling() {
+        val ladder = LadderForScope(
+            options = listOf(
+                option("720p", streamId = "orig720").copy(audioLanguages = listOf("English")),
+                option("1080p", streamId = "hindi1080").copy(
+                    audioLanguages = listOf("Hindi", "English"),
+                ),
+            ),
+            autoBand = "720p",
+            downloadOnlyBands = emptyList(),
+        )
+        val auto = sheetRowsFor(
+            ladder, QualitySheetMode.BROWSE, premiumAccess = true,
+            freeQualityCap = "720p", selectedAudio = "Hindi",
+        ).first { it.isAuto }
+        assertEquals("hindi1080", auto.option?.streamId)
+        assertEquals("Auto \u00b7 1080p", auto.title)
+        assertTrue(auto.detailLine.contains("Audio: Hindi"))
+    }
+
+    @Test
     fun downloadSheetAutoRecommendedFirstThenCategories() {
         // 3892 simple: Auto · Recommended (720p copy) + categories.
         val rows = sheetRowsFor(ladder(), QualitySheetMode.DOWNLOAD, premiumAccess = false, freeQualityCap = "720p")
