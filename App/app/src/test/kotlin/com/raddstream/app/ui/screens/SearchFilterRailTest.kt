@@ -5,12 +5,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.GenreFilter
@@ -77,18 +78,18 @@ class SearchFilterRailTest {
         var opened = false
         compose.setContent {
             RaddStreamTheme {
-                Box(Modifier.size(width = 360.dp, height = 160.dp)) {
+                Box(Modifier.size(width = 320.dp, height = 160.dp)) {
                     FilterRail(state = SearchUiState(), onSelectType = {}, onOpenFilters = { opened = true })
                 }
             }
         }
         compose.onNodeWithText("Genre").assertIsDisplayed()
         val filters = compose.onNodeWithTag(SearchFiltersDoorTag)
-        // Visible at rest — no performScrollTo: it is not in the
+        // Visible at rest — no scrolling: it is not in the
         // scrolling row any more.
         filters.assertIsDisplayed()
         compose.onNodeWithContentDescription("Filters").assertIsDisplayed()
-        // Flush right on the 360dp box, and the scrolling chip row
+        // Flush right on the 320dp root, and the scrolling chip row
         // ends before it (chips scroll left of the pinned door,
         // never under it).
         val doorBounds = filters.fetchSemanticsNode().boundsInRoot
@@ -97,7 +98,7 @@ class SearchFilterRailTest {
         with(compose.density) {
             assertTrue(
                 "Filters door must sit flush at the right edge, right was ${doorBounds.right.toDp()}",
-                kotlin.math.abs((doorBounds.right.toDp() - 360.dp).value) < 1f,
+                kotlin.math.abs((doorBounds.right.toDp() - 320.dp).value) < 1f,
             )
             assertTrue(
                 "Chip row must end left of the pinned door",
@@ -180,8 +181,11 @@ class SearchFilterRailTest {
         compose.onNodeWithText("Genre").assertIsDisplayed()
         compose.onNodeWithText("Industry").assertIsDisplayed()
         compose.onNodeWithTag(SearchFiltersDoorTag).assertIsDisplayed()
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}year")
-            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(FilterRailRowTag)
+            .performScrollToNode(hasTestTag("${ActiveFilterChipTagPrefix}year"))
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}year").assertIsDisplayed()
+        // Pinned door still visible after the chips scrolled.
+        compose.onNodeWithTag(SearchFiltersDoorTag).assertIsDisplayed()
         compose.onNodeWithTag("searchLanguageChip_HINDI").assertDoesNotExist()
     }
 
