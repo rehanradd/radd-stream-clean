@@ -703,6 +703,8 @@ class DeviceDownloadsRepository @Inject constructor(
      * the live-rate maps (textual-order trap).
      */
     private val preparingInFlight = mutableSetOf<String>()
+    /** Set by load() when poisoned/legacy rows were cleaned; init must persist then. */
+    private var lastLoadCleanedRows = false
 
     init {
         // 1-23 hardening: this runs during Hilt injection, before any frame —
@@ -719,7 +721,7 @@ class DeviceDownloadsRepository @Inject constructor(
             // Deep-audit 26 Dec: a clean ledger needs no synchronous
             // re-serialize + prefs write on the cold-start path; only
             // recovered rows must be written back before first frame.
-            if (changed) persist(entries) else memory = entries
+            if (changed || lastLoadCleanedRows) persist(entries) else memory = entries
             emit(entries)
             loadedCount = entries.size
         }.onFailure {
@@ -2626,6 +2628,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // Movies/RaddStream and can be re-downloaded. The next persist writes
         // the clean list back, so the poison does not survive a restart.
         val clean = dropNullStateRows(entries)
+        lastLoadCleanedRows = clean != entries
         memory = clean
         return clean
     }
