@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1841,6 +1842,11 @@ internal fun LiveTvInlinePlayer(
                     ).aspectRatio(CardGeometry.WIDE_ART_ASPECT),
                 )
                 .background(Color.Black)
+                .pointerInput(fullscreen) {
+                    detectTapGestures(onDoubleTap = {
+                        if (!fullscreen) { fullscreen = true; onFullscreen() }
+                    })
+                }
                 .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,
         ) {
