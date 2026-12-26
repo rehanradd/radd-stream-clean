@@ -618,24 +618,9 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card
             ) {
-                val langLabel = TileAudioBadges.labelOrNull(
-                    heroPost, LocalCardAudioPreference.current,
-                )
-                if (langLabel != null) {
-                    Text(
-                        text = langLabel,
-                        color = Color.White,
-                        fontSize = brandSp(10),
-                        lineHeight = brandSp(12),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50)) // token-exempt: hero language pill
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp), // token-exempt: hero pill
-                    )
-                    Spacer(Modifier.height(6.dp)) // token-exempt: approved hero gap
-                }
+                // No language pill above the title: the info card
+                // meta already names year + language once. Duplicate
+                // pill labels are banned (26 Dec).
                 if (heroName.isNotBlank()) {
                     Text(
                         text = heroName,

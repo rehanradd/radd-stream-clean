@@ -636,12 +636,14 @@ fun DetailScreen(
                     // below (Team A) instead of dying until the layout
                     // lands. Kids-blocked / panel-off stay dead.
                     onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
+                    // P0 future gate also on optimistic header:
+                    // Coming soon never queues Play while loading.
                     playEnabled = detailHeroTapEnabled(
                         playEnabled = state.playEnabled,
                         optimisticLoading = true,
                         kidsBlocked = state.kidsBlocked,
                         playFeatureShown = design.featureShown("play"),
-                    ),
+                    ) && !optimistic.isFutureDated,
                     sharedElementKey = viewModel.sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -659,8 +661,8 @@ fun DetailScreen(
                     PrimaryActions(
                         showPlayAction = false,
                         modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
-                        playLabel = "Play",
-                        playEnabled = true,
+                        playLabel = if (optimistic.isFutureDated) "Coming soon" else "Play",
+                        playEnabled = !optimistic.isFutureDated,
                         playStarting = state.playPending,
                         onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                         downloadLabel = "Download",
@@ -1762,8 +1764,12 @@ internal fun DetailContent(
             it.first == detailSelectedSeason?.number
         }?.second,
     )
-    val nextEpisodeNumber = selectedEpisode?.let { cur ->
-        seasonEpisodeNumbers.filter { it > cur }.minOrNull()
+    // Next episode crosses season boundary: last episode of S1
+    // goes to first playable episode of S2, never dead-ends.
+    val nextEpisodeTarget = if (isSeries && detailSelectedSeason != null && selectedEpisode != null) {
+        nextDetailEpisodeTarget(seasons, detailSelectedSeason.number, selectedEpisode)
+    } else {
+        null
     }
     val playSelected: () -> Unit = {
         val season = detailSelectedSeason
@@ -1860,8 +1866,16 @@ internal fun DetailContent(
                     },
                     onMore = { showMoreSheet = true },
                     onOpenPlayerSettings = onOpenQualitySheet,
-                    onNextEpisode = nextEpisodeNumber?.let { nxt ->
-                        { selectedEpisodeState = nxt }
+                    onNextEpisode = if (playEnabled) {
+                        nextEpisodeTarget?.let { target ->
+                            {
+                                onSelectEpisodeRowSeason(target.first)
+                                selectedEpisodeState = target.second
+                                onPlayEpisode(target.first, target.second)
+                            }
+                        }
+                    } else {
+                        null
                     },
                 )
             }
@@ -1985,8 +1999,10 @@ internal fun DetailContent(
                             Box(pageSides) {
                                 SeasonPackRow(
                                     season = selectedSeason,
-                                    onPlay = { onPlayPack(packPrint) },
-                                    onKeep = { onDownloadPack(packPrint) },
+                                    // Future gate: pack doors obey
+                                    // the same Coming-soon lock.
+                                    onPlay = { if (playEnabled) onPlayPack(packPrint) },
+                                    onKeep = { if (downloadEnabled) onDownloadPack(packPrint) },
                                 )
                             }
                         }
@@ -3065,6 +3081,33 @@ internal fun detailSelectedEpisode(
         ?: numbers.firstOrNull()
 }
 
+/**
+ * Next playable episode after (season, episode): same season
+ * first, then later seasons in order. Episodes with no copy
+ * (empty prints + no guide bands) are skipped, so Next never
+ * lands on a dead episode. Null at the true end. Pure.
+ */
+internal fun nextDetailEpisodeTarget(
+    seasons: List<SeasonGroup>,
+    season: Int,
+    episode: Int,
+): Pair<Int, Int>? {
+    fun playable(ep: EpisodeGroup) = ep.prints.isNotEmpty() || ep.guideBands.isNotEmpty()
+    seasons.firstOrNull { it.number == season }
+        ?.episodes
+        ?.filter { it.numberWithinSeason > episode && playable(it) }
+        ?.minByOrNull { it.numberWithinSeason }
+        ?.let { return season to it.numberWithinSeason }
+    seasons.filter { it.number > season }
+        .sortedBy { it.number }
+        .forEach { later ->
+            later.episodes.filter { playable(it) }
+                .minByOrNull { it.numberWithinSeason }
+                ?.let { return later.number to it.numberWithinSeason }
+        }
+    return null
+}
+
 /** Main-page Starring line: first two billed names, one line. Pure. */
 /** Starring face circles: the top-billed three, in billing order. Pure. */
 internal fun detailStarringFaceNames(people: List<String>): List<String> =
@@ -3538,12 +3581,13 @@ private fun DetailHeroSection(
                     }
                 }
                 }
-                // Before play: familiar player bar, 00:00/total,
-                // seek at start, small volume/subtitles/settings.
+                // Before play: ONE bottom row, one centre line —
+                // time / seek / fullscreen same baseline (26 Dec).
                 Row(
-                    modifier = Modifier.align(Alignment.BottomStart)
+                    modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 56.dp, bottom = 14.dp) // token-exempt: before-play bar
+                        .height(54.dp) // token-exempt: 48dp row + 6dp bottom
+                        .padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: one-line bottom baseline
                         .testTag("detail-before-play-bar"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3558,55 +3602,48 @@ private fun DetailHeroSection(
                         maxLines = 1,
                         modifier = Modifier.testTag("detail-before-play-time"),
                     )
-                    Spacer(Modifier.weight(1f))
-                }
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(start = 92.dp, end = 56.dp, bottom = 18.dp) // token-exempt: exact layout seek between time/fullscreen
-                        .height(3.dp) // token-exempt: seek at start
-                        .background(Color.White.copy(alpha = 0.35f))
-                        .testTag("detail-before-play-seek"),
-                ) {
                     Box(
-                        Modifier.align(Alignment.CenterStart).size(11.dp) // token-exempt: seek knob
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                }
-                if (!playEnabled && deadEndReason != null) {
-                    TextButton(
-                        onClick = onTryAgain,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
-                            .heightIn(min = 48.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                            .testTag("detail-poster-retry")
-                            .semantics { contentDescription = "Retry" },
-                    ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
-                }
-                // Poster state keeps the fullscreen door the
-                // playing inline surface has: centre Play starts
-                // inline (or landscape while minting), this icon
-                // goes straight to the landscape player. Without
-                // it fullscreen was hidden until playback started
-                // (CI773 DetailInlinePlayerTest).
-                IconButton(
-                    onClick = { onPlayPrimary() },
-                    enabled = playEnabled,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
-                        .testTag("detail-inline-fullscreen")
-                        .semantics { contentDescription = "Fullscreen" },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_fullscreen),
-                        contentDescription = null,
-                        tint = if (playEnabled) {
-                            Color.White
-                        } else {
-                            Color.White.copy(alpha = 0.35f)
-                        },
-                    )
+                        Modifier.weight(1f).height(48.dp)
+                            .padding(horizontal = 10.dp) // token-exempt: seek same baseline
+                            .testTag("detail-before-play-seek"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().height(3.dp) // token-exempt: seek at start
+                                .background(Color.White.copy(alpha = 0.35f)),
+                        )
+                        Box(
+                            Modifier.size(11.dp) // token-exempt: seek knob
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        )
+                    }
+                    if (!playEnabled && deadEndReason != null) {
+                        TextButton(
+                            onClick = onTryAgain,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                .testTag("detail-poster-retry")
+                                .semantics { contentDescription = "Retry" },
+                        ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
+                    }
+                    IconButton(
+                        onClick = { onPlayPrimary() },
+                        enabled = playEnabled,
+                        modifier = Modifier.size(48.dp)
+                            .testTag("detail-inline-fullscreen")
+                            .semantics { contentDescription = "Fullscreen" },
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_player_fullscreen),
+                            contentDescription = null,
+                            tint = if (playEnabled) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.35f)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -4179,7 +4216,7 @@ private fun DetailInlineTitlePlayer(
         }
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .height(48.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: one-line bottom baseline
+                .height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: 48dp row + 6dp bottom, one baseline
                 .testTag("detail-player-bottom-row"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -4190,7 +4227,7 @@ private fun DetailInlineTitlePlayer(
                 modifier = Modifier.testTag("detail-inline-time"),
             )
             Box(
-                modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 10.dp) // token-exempt: seek same baseline
+                modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 10.dp) // token-exempt: seek 48dp touch, same baseline
                     .pointerInput(durationMs) { detectTapGestures { offset ->
                         if (durationMs > 0L && size.width > 0) {
                             val target = (durationMs * (offset.x / size.width).coerceIn(0f, 1f)).toLong()

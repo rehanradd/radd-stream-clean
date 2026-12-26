@@ -1247,21 +1247,26 @@ internal fun selectHeroSection(
     todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
 ): HomeSection? {
     val first = sections.firstOrNull { it.visible } ?: return null
-    if (!first.panelManaged) return first
-    if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) return first
+    // P0 future gate: whichever rail wins, future / null-date
+    // current-year rows never headline the hero.
+    fun HomeSection.releasedOnly() = copy(
+        items = newReleasesOnlyReleased(items, currentYear, todayMonth, todayDay),
+    )
+    if (!first.panelManaged) return first.releasedOnly()
+    if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) return first.releasedOnly()
     // A stale panel hero loses to the freshest built-in rail — "New
     // releases" before "Recently added": the hero rides the latest
     // released films, not the latest scraped ones.
     val newReleases = sections.firstOrNull { it.key == NEW_RELEASES_SECTION_KEY }
-    if (newReleases?.visible == true) return newReleases
+    if (newReleases?.visible == true) return newReleases.releasedOnly()
     if (newReleases?.loading == true) return null
     val recent = sections.firstOrNull {
         it.key == RECENT_SECTION_KEY || it.key == "panel:$RECENT_SECTION_KEY"
     }
     return when {
-        recent?.visible == true -> recent
+        recent?.visible == true -> recent.releasedOnly()
         recent?.loading == true -> null
-        else -> first
+        else -> first.releasedOnly()
     }
 }
 

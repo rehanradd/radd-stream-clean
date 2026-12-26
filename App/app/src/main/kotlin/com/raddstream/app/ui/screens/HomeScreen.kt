@@ -2041,17 +2041,13 @@ internal fun HomeContent(
                             ),
                         )
                     } else {
-                        // APK4776 overlay: dark scrim gradient over
-                        // bright hero art so R, search and tabs stay
-                        // readable (R was missing/covered, tabs
-                        // washed out). Header column paints after
-                        // the feed, so the R plate is z-above hero.
+                        // Exact hero gradient already paints in
+                        // HeroCarousel (rgba(14,17,16) .85/.60/0 top,
+                        // 0/.65/#0E1110 bottom). No second black
+                        // scrim here: double gradient darkened art
+                        // and broke the exact values (26 Dec).
                         Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.28f),
-                                Color.Transparent,
-                            ),
+                            listOf(Color.Transparent, Color.Transparent),
                         )
                     },
                 )
@@ -2156,15 +2152,7 @@ internal fun HomeHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp) // token-exempt: approved layout R plate
-                .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout R plate
-                // Dark plate + jade hairline: R reads over any hero art.
-                .background(Color.Black.copy(alpha = 0.45f))
-                .border(
-                    RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    RoundedCornerShape(10.dp), // token-exempt: approved layout R plate
-                )
+                .size(48.dp) // token-exempt: 48dp touch, 36dp visual plate inside
                 .then(if (onLogoClick != null) Modifier.clickable(onClick = onLogoClick) else Modifier)
                 .testTag(HomeLogoTag)
                 .semantics {
@@ -2173,6 +2161,18 @@ internal fun HomeHeader(
                 },
             contentAlignment = Alignment.Center,
         ) {
+          Box(
+            modifier = Modifier
+                .size(36.dp) // token-exempt: approved layout R plate
+                .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout R plate
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    RoundedCornerShape(10.dp), // token-exempt: approved layout R plate
+                ),
+            contentAlignment = Alignment.Center,
+          ) {
             if (design.headerLogoUrl.isNotBlank()) {
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
@@ -2198,12 +2198,18 @@ internal fun HomeHeader(
                     maxLines = 1,
                 )
             }
+          }
         }
         if (searchContent != null) {
             searchContent()
-        } else Row(
+        } else Box(
+            modifier = Modifier.weight(1f).height(48.dp) // token-exempt: 48dp touch, 38dp visual inside
+                .clickable(onClick = onSearchClick)
+                .semantics { contentDescription = "Search movies and shows" },
+            contentAlignment = Alignment.Center,
+        ) { Row(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(38.dp) // token-exempt: exact search 38dp glass
                 // Rehan 17:56: very light smoke only around header
                 // search — translucent dark, hairline, no heavy blur.
@@ -2214,10 +2220,8 @@ internal fun HomeHeader(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
-                .clickable(onClick = onSearchClick)
                 .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
-                .testTag("homeSearchPill")
-                .semantics { contentDescription = "Search movies and shows" },
+                .testTag("homeSearchPill"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup search geometry
         ) {
@@ -2257,7 +2261,7 @@ internal fun HomeHeader(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
-        }
+        } }
         if (trailingContent != null) {
             trailingContent()
         } else if (kidsMode) {
@@ -2286,7 +2290,7 @@ internal fun HomeHeader(
         } else {
             Box(
                 modifier = Modifier
-                    .size(width = 44.dp, height = 44.dp) // token-exempt: best-target crown touch
+                    .size(width = 48.dp, height = 48.dp) // token-exempt: crown 48dp touch
                     .clickable(onClick = onPremiumClick)
                     .testTag("homePremiumCrown")
                     .semantics {
@@ -2627,7 +2631,7 @@ internal fun HomeFilterRow(
                         if (tabsScroll) Modifier.padding(horizontal = 4.dp) // token-exempt: large-font tab inset
                         else Modifier.weight(homeV4TabWeight(label)),
                     )
-                    .heightIn(min = 44.dp) // token-exempt: tab touch floor, one baseline
+                    .heightIn(min = 48.dp) // token-exempt: tab 48dp touch, one baseline
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2769,11 +2773,11 @@ internal fun HomeCategoriesRow(
                 // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(when (category.label) { // token-exempt: all six fit 360dp, Pakistan never cut
-                            "All" -> 42.dp; "Punjabi" -> 62.dp; "Hindi" -> 48.dp // token-exempt: category fit 360
-                            "Urdu" -> 44.dp; "Pakistan" -> 62.dp; else -> 48.dp // token-exempt: category fit 360
+                        .width(when (category.label) { // token-exempt: six fit 360dp with slack, Pakistan never cut
+                            "All" -> 40.dp; "Punjabi" -> 60.dp; "Hindi" -> 46.dp // token-exempt: category fit 360
+                            "Urdu" -> 42.dp; "Pakistan" -> 60.dp; else -> 46.dp // token-exempt: category fit 360
                         })
-                        .height(44.dp) // token-exempt: chip touch height
+                        .height(48.dp) // token-exempt: chip 48dp touch height
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)

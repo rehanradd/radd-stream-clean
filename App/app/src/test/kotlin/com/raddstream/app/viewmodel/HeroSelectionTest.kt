@@ -17,7 +17,12 @@ class HeroSelectionTest {
 
     private val currentYear = 2026
 
-    private fun post(id: Int, year: Int?) = Post(id = id, title = "Title $id", cleanTitle = "Title $id", year = year)
+    private fun post(id: Int, year: Int?) = Post(
+        id = id, title = "Title $id", cleanTitle = "Title $id", year = year,
+        // Released titles carry a past date; future years stay
+        // dateless so the future gate reads them as unreleased.
+        releaseDate = year?.takeIf { it <= currentYear }?.let { "$it-01-10" },
+    )
 
     private fun panelHero(vararg years: Int?) = HomeSection(
         key = "panel:hero",
@@ -93,6 +98,8 @@ class HeroSelectionTest {
         )
 
         assertEquals("panel:hero", hero?.key)
+        // Future rows never ride the returned hero section.
+        assertEquals(listOf(2026, 1963), hero?.items?.map { it.year })
     }
 
     @Test

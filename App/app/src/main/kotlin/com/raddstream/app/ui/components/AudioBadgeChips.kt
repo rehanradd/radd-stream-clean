@@ -302,9 +302,14 @@ fun AudioBadgeChipRow(
             maxLines = 1,
             modifier = Modifier
                 .clip(RaddTokens.Shape.Pill)
-                // 26 Dec: no black pill badges — jade glass, same family.
-                .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f))
-                // Approved layout: language badge no heavy border.
+                // 26 Dec: no black/dark pill badges — light jade
+                // glass + hairline, white words still read on art.
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    RaddTokens.Shape.Pill,
+                )
                 .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                 .clearAndSetSemantics { },
         )

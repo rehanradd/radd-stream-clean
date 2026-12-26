@@ -3,6 +3,8 @@ package com.raddstream.app.ui.screens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.raddstream.app.viewmodel.EpisodeGroup
+import com.raddstream.app.viewmodel.SeasonGroup
 import org.junit.Test
 
 /** Mockup Detail: episode boxes read 1, 2, ... 12 under Season. */
@@ -43,6 +45,22 @@ class EpisodeQuickChipsTest {
         assertEquals("2025 \u00b7 Drama \u00b7 \u2605 8.7", detailV6MetaLine("2025", "Drama", "8.7"))
         assertEquals("Starring A, B", detailStarringLine(listOf("A", "B", "C")))
         assertEquals("Play Now", detailPlayDisplayLabel("Play"))
+    }
+
+    @Test fun nextEpisodeCrossesSeasonAndSkipsNoCopy() {
+        fun ep(season: Int, n: Int, playable: Boolean = true) = EpisodeGroup(
+            season = season, numberWithinSeason = n, absoluteNumber = n,
+            title = null, prints = emptyList(),
+            guideBands = if (playable) listOf("720p") else emptyList(),
+        )
+        val seasons = listOf(
+            SeasonGroup(1, listOf(ep(1, 1), ep(1, 2)), emptyList()),
+            SeasonGroup(2, listOf(ep(2, 1, playable = false), ep(2, 2)), emptyList()),
+        )
+        assertEquals(1 to 2, nextDetailEpisodeTarget(seasons, 1, 1))
+        // Last of S1 crosses to first playable of S2 (skips no-copy E1).
+        assertEquals(2 to 2, nextDetailEpisodeTarget(seasons, 1, 2))
+        assertEquals(null, nextDetailEpisodeTarget(seasons, 2, 2))
     }
 
     @Test fun storylineSlotIsPerTitle() {
