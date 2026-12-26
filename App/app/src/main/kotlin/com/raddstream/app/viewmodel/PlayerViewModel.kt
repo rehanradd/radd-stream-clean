@@ -2687,6 +2687,9 @@ class PlayerViewModel @Inject constructor(
             // Mint is not play: stage the vote, frame sends it.
             store.stagePendingPlayedReport(
                 handle, updatedPlan, minted.recipe, mintedBand = minted.band,
+                // Generation P1: the vote names the playing copy's
+                // generation — a flip before the frame drops it.
+                generation = playingGeneration,
             )
         }
         // New copy = new subtitle truth: re-arm the English-default
@@ -5664,6 +5667,8 @@ class PlayerViewModel @Inject constructor(
         title: String,
         waveExcludeIds: List<String> = emptyList(),
     ): Boolean {
+        // Generation P1: refresh staging stamps fetch start.
+        val generationAtStart = CacheGeneration.current
         val scope = currentScopeForCarry()
         val activeHandle = _ui.value.activeRendition?.playback?.streamId
         val currentPlan = _ui.value.bundle?.recipePlan
@@ -5742,6 +5747,7 @@ class PlayerViewModel @Inject constructor(
                 store.stageRecipePlan(
                     key,
                     finalPlan.copy(mintedRecipeId = minted.recipe.recipeId),
+                    generation = generationAtStart,
                 )
                 carryScopeTo(listOf(key), scope)
                 store.peekTitleMeta(activeHandle)?.let { store.stageTitleMeta(key, it) }
@@ -5759,10 +5765,12 @@ class PlayerViewModel @Inject constructor(
                         resolvedStart = true,
                         autoBand = if (ladder.auto) minted.band ?: ladder.autoBand else null,
                         lockedWinner = ladder.auto && manualBand == null && minted.band != null,
+                        generation = generationAtStart,
                     )
                 }
                 store.stagePendingPlayedReport(
                     key, finalPlan, minted.recipe, mintedBand = minted.band,
+                    generation = generationAtStart,
                 )
                 startStreamHandle(
                     key,
@@ -5774,7 +5782,7 @@ class PlayerViewModel @Inject constructor(
             // Every wave all-failed / truly no more: final plan
             // (tried ids + has_more) stages so give-up knows the
             // truth and does not re-ask for a dead batch.
-            activeHandle?.let { store.stageRecipePlan(it, finalPlan) }
+            activeHandle?.let { store.stageRecipePlan(it, finalPlan, generation = generationAtStart) }
             return false
         }
         // No plan: fresh candidate winner is the refresh.
@@ -5782,7 +5790,7 @@ class PlayerViewModel @Inject constructor(
         val winnerHandle = winner.streamId?.takeIf { it.isNotBlank() } ?: return false
         if (winnerHandle == activeHandle) return false
         val backups = result.bundle.renditions.drop(1).mapNotNull { it.streamId }
-        store.stageFailover(winnerHandle, backups)
+        store.stageFailover(winnerHandle, backups, generation = generationAtStart)
         carryScopeTo(listOf(winnerHandle) + backups, scope)
         store.peekTitleMeta(activeHandle)?.let { meta ->
             store.stageTitleMeta(winnerHandle, meta)
@@ -5819,7 +5827,7 @@ class PlayerViewModel @Inject constructor(
         val backups = (next?.playback?.backupStreamIds
             ?: active?.playback?.backupStreamIds.orEmpty())
             .filter { it != handle }
-        store.stageFailover(handle, backups)
+        store.stageFailover(handle, backups, generation = playingGeneration)
         store.peekWorkRef(active?.playback?.streamId)?.let { scope ->
             store.stageWorkRef(handle, scope)
             backups.forEach { store.stageWorkRef(it, scope) }
@@ -5858,7 +5866,7 @@ class PlayerViewModel @Inject constructor(
         // controller alone reports 0 on a stalled load.
         val positionMs = switchPositionMs()
         val backups = rendition.playback.backupStreamIds.filter { it != handle }
-        store.stageFailover(handle, backups)
+        store.stageFailover(handle, backups, generation = playingGeneration)
         store.peekWorkRef(active?.playback?.streamId)?.let { scope ->
             store.stageWorkRef(handle, scope)
             backups.forEach { store.stageWorkRef(it, scope) }
@@ -6272,7 +6280,9 @@ class PlayerViewModel @Inject constructor(
                 return@launch
             }
             nextEpisodeHandle = prepared.handle
-            store.stageNextPreload(prepared.handle, prepared.title)
+            store.stageNextPreload(
+                prepared.handle, prepared.title, generation = prepared.generation,
+            )
             preparedNextEpisode = prepared
             episodeCachePostId = postId
             episodeLinkCache.put(
@@ -6764,7 +6774,9 @@ class PlayerViewModel @Inject constructor(
             prepared.rungs.flatMap { listOf(it.streamId) + it.backupHandles })
             .distinct()
             .forEach { store.stageTitleMeta(it, nextMeta) }
-        store.stageFailover(openHandle, openBackups)
+        store.stageFailover(
+            openHandle, openBackups, generation = prepared.generation,
+        )
         var nextInitialBand: String? = carriedBand ?: manualBand ?: prepared.startBand
         if (prepared.rungs.isNotEmpty()) {
             // b3745 single resolver for the successor too: manual carry is
@@ -6783,6 +6795,7 @@ class PlayerViewModel @Inject constructor(
             store.stageAutoLadder(
                 openHandle,
                 prepared.rungs,
+                generation = prepared.generation,
                 startBand = carriedBand ?: manualBand ?: resolved?.band ?: prepared.startBand,
                 auto = if (manualBand != null) false else (resolved?.auto ?: prepared.auto),
                 explicitStart = manualBand != null,
@@ -6910,6 +6923,7 @@ class PlayerViewModel @Inject constructor(
                     store.stageRecipePlan(
                         key,
                         finalPlan.copy(mintedRecipeId = minted.recipe.recipeId),
+                        generation = prepared.generation,
                     )
                     // 3902: scope carries to the direct key through
                     // any handle, re-pointed at the successor episode.
@@ -6926,6 +6940,7 @@ class PlayerViewModel @Inject constructor(
                         store.stageAutoLadder(
                             key,
                             remapRungsToDirectKey(prepared.rungs, openHandle, key),
+                            generation = prepared.generation,
                             // APK4414: minted/resolved band, never the
                             // prepared server pointer (1080) re-staged
                             // over a 720 race winner on Next.
@@ -6945,6 +6960,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     store.stagePendingPlayedReport(
                         key, finalPlan, minted.recipe, mintedBand = minted.band,
+                        generation = prepared.generation,
                     )
                     startStreamHandle(key, prepared.title, startOverrideMs = startOverrideMs)
                     return
@@ -6952,7 +6968,9 @@ class PlayerViewModel @Inject constructor(
                 // Every wave all-failed / truly no more: candidate
                 // fallback carries the final plan (tried + has_more)
                 // so first-frame give-up continues/stops correctly.
-                store.stageRecipePlan(openHandle, finalPlan)
+                store.stageRecipePlan(
+                    openHandle, finalPlan, generation = prepared.generation,
+                )
                 if (episodeCachePostId > 0) {
                     episodeLinkCache.put(
                         EpisodeLinkCache.key(

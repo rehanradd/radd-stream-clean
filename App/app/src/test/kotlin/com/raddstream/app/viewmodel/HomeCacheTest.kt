@@ -209,4 +209,55 @@ class HomeCacheTest {
         assertEquals(listOf("recent"), state.visibleSections.map { it.key })
         assertEquals(listOf(2), state.sections.single { it.hidden }.items.map { it.id })
     }
+
+    @Test
+    fun `v3 payload round-trips generation and server stamps`() {
+        val decoded = decodeHomeCache(
+            encodeHomeCache(
+                sections(), updatedAtMs = 1_000L,
+                generation = "gen-a", server = "https://srv.example/",
+            ),
+        )
+        assertEquals(3, decoded?.version)
+        assertEquals("gen-a", decoded?.generation)
+        assertEquals("https://srv.example/", decoded?.server)
+    }
+
+    @Test
+    fun `pre-stamp v2 payload decodes to null`() {
+        // Generation P1: a v2 cache carries no generation/server
+        // stamp, so it can never prove it is post-flip — rejected
+        // on version alone, exactly like the pre-proven payloads.
+        val v2 = """{"updatedAtMs":1000,"version":2,"sections":[{"key":"recent","title":"Recently added","items":[{"id":1,"title":"Old"}]}]}"""
+        assertNull(decodeHomeCache(v2))
+    }
+
+    @Test
+    fun `paintable only on matching generation server and no purge`() {
+        val payload = decodeHomeCache(
+            encodeHomeCache(
+                sections(), updatedAtMs = 1_000L,
+                generation = "gen-a", server = "https://srv.example/",
+            ),
+        )!!
+        // Exact match paints; trailing slash on the live server is
+        // the same server.
+        assertTrue(
+            homeCachePaintable(payload, "gen-a", "https://srv.example", purging = false),
+        )
+        // Flip, other server, or a running/failed purge: skip.
+        assertTrue(
+            !homeCachePaintable(payload, "gen-b", "https://srv.example", purging = false),
+        )
+        assertTrue(
+            !homeCachePaintable(payload, "gen-a", "https://other.example", purging = false),
+        )
+        assertTrue(
+            !homeCachePaintable(payload, "gen-a", "https://srv.example", purging = true),
+        )
+        // Unknown live generation never matches a stamped payload.
+        assertTrue(
+            !homeCachePaintable(payload, null, "https://srv.example", purging = false),
+        )
+    }
 }

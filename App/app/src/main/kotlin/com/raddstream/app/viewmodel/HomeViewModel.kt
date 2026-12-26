@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
@@ -1955,11 +1956,23 @@ class HomeViewModel @Inject constructor(
     private suspend fun restoreCachedHome() {
         val json = runCatching { settingsRepository.homeCacheJson.first() }.getOrNull()
         val payload = json?.let { decodeHomeCache(it) }
-        if (payload != null) {
-            val restored = restoreHomeSections(payload)
+        // Generation P1: pre-flip (or other-server) rails never
+        // paint — during a failed purge, or before cold reconcile
+        // finishes, the stamp is the only thing between the purge
+        // log and a stale Home. Skip = network load, as no cache.
+        val paintable = payload?.takeIf {
+            homeCachePaintable(
+                payload = it,
+                generation = CacheGeneration.current,
+                server = runCatching { settingsRepository.serverUrl.first() }.getOrNull(),
+                purging = CacheGeneration.purging.get(),
+            )
+        }
+        if (paintable != null) {
+            val restored = restoreHomeSections(paintable)
             val merged = withMockupSections(withRegionalSections(restored))
             _uiState.update {
-                it.copy(sections = merged, lastHomeSyncMs = payload.updatedAtMs)
+                it.copy(sections = merged, lastHomeSyncMs = paintable.updatedAtMs)
             }
             return
         }
@@ -1969,8 +1982,17 @@ class HomeViewModel @Inject constructor(
         _uiState.update { it.copy(sections = merged) }
     }
 
-    /** Gap A5: keep the cache behind the screen — only a load that actually returned rows. */
-    private suspend fun saveHomeCacheIfWorthwhile() {
+    /**
+     * Gap A5: keep the cache behind the screen — only a load that
+     * actually returned rows. Generation P1: [generationAtStart] is
+     * captured at load entry; a load that started pre-flip and
+     * lands post-purge drops its save instead of re-saving pre-flip
+     * rails as fresh cache under the new generation.
+     */
+    private suspend fun saveHomeCacheIfWorthwhile(generationAtStart: String?) {
+        if (generationAtStart != CacheGeneration.current ||
+            CacheGeneration.purging.get()
+        ) return
         // Only cacheable rows count: a state that is all seed has nothing
         // the server answered, and saving it would stamp the seed as the
         // last good Home. cachedSectionsOf drops seeded (and panel/for-you)
@@ -1979,7 +2001,12 @@ class HomeViewModel @Inject constructor(
         if (cacheable.none { it.items.isNotEmpty() }) return
         val sections = _uiState.value.sections
         val nowMs = System.currentTimeMillis()
-        runCatching { settingsRepository.saveHomeCacheJson(encodeHomeCache(sections, nowMs)) }
+        val server = runCatching { settingsRepository.serverUrl.first() }.getOrNull()
+        runCatching {
+            settingsRepository.saveHomeCacheJson(
+                encodeHomeCache(sections, nowMs, generationAtStart, server),
+            )
+        }
         _uiState.update { it.copy(lastHomeSyncMs = nowMs) }
     }
 
@@ -2257,6 +2284,8 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun loadAll(force: Boolean) {
+        // Generation P1: fetch-start stamp for the cache save below.
+        val generationAtStart = CacheGeneration.current
         viewModelScope.launch {
             // Read once per load, not per rail: the banner that reads this
             // says "offline" about the load that just happened, and four
@@ -2444,7 +2473,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
                 val changed = _uiState.value.sections.any { it.items != beforeItems[it.key] }
-                if (changed) saveHomeCacheIfWorthwhile()
+                if (changed) saveHomeCacheIfWorthwhile(generationAtStart)
                 // Batch 0.1: rails painted — idle-prefetch language
                 // pools behind them (never gates first paint).
                 if (!offline) prefetchLanguagePools()

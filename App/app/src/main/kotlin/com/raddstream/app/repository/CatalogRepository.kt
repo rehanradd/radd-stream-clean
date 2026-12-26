@@ -514,6 +514,11 @@ open class CatalogRepository @Inject constructor(
      * [cachedPost] missed and Detail first frame was skeleton-only.
      */
     fun rememberPost(post: Post) {
+        // Generation P1: the write side mirrors the cachedPost
+        // read gate — while a purge runs (or failed), restored
+        // pre-flip rows must not re-seed the header cache the
+        // purge is clearing.
+        if (CacheGeneration.purging.get()) return
         if (postCache.size > POST_CACHE_MAX) postCache.clear()
         if (workCache.size > POST_CACHE_MAX) workCache.clear()
         if (post.id > 0) postCache[post.id] = post

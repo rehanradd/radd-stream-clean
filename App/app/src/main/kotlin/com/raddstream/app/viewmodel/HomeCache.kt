@@ -47,14 +47,46 @@ internal data class CachedHomeSection(
  * through Gson and are rejected: their rows were curated before Home
  * was proven-only, so showing them would put unproven titles back on
  * Home until the live load replaced them — and forever, offline.
+ *
+ * 3 = generation-stamped Home (27 Dec 2026, Generation P1): the
+ * payload carries the host-isolation generation + server it was
+ * loaded under. Every pre-stamp payload rejects on version alone,
+ * so rails saved before a flip (or on another server) can never
+ * paint after the purge log — restore additionally checks the
+ * stamp ([homeCachePaintable]), and a load that started pre-flip
+ * drops its save instead of resurrecting what the purge deleted.
+ * The bundled seed shares this shape and stays gated until it is
+ * regenerated stamped with the current version.
  */
-internal const val HOME_CACHE_VERSION = 2
+internal const val HOME_CACHE_VERSION = 3
 
 internal data class CachedHomePayload(
     val updatedAtMs: Long,
     val sections: List<CachedHomeSection> = emptyList(),
     val version: Int = HOME_CACHE_VERSION,
+    /** Host-isolation generation at load start; null = unknown. */
+    val generation: String? = null,
+    /** Server the rails were loaded from; null = unknown. */
+    val server: String? = null,
 )
+
+/**
+ * Generation P1 restore gate: paint only when no purge is running
+ * and the payload's generation + server still match the live ones.
+ * A mismatch is a paint cost, never a correctness loss — the
+ * network load proceeds exactly as with no cache. Server compare
+ * trims a trailing slash, the same normalisation the generation
+ * stamp itself uses.
+ */
+internal fun homeCachePaintable(
+    payload: CachedHomePayload,
+    generation: String?,
+    server: String?,
+    purging: Boolean,
+): Boolean =
+    !purging &&
+        payload.generation == generation &&
+        payload.server?.trim()?.trimEnd('/') == server?.trim()?.trimEnd('/')
 
 private val homeCacheGson = Gson()
 
@@ -72,8 +104,20 @@ internal fun cachedSectionsOf(sections: List<HomeSection>): List<CachedHomeSecti
             )
         }
 
-internal fun encodeHomeCache(sections: List<HomeSection>, updatedAtMs: Long): String =
-    homeCacheGson.toJson(CachedHomePayload(updatedAtMs = updatedAtMs, sections = cachedSectionsOf(sections)))
+internal fun encodeHomeCache(
+    sections: List<HomeSection>,
+    updatedAtMs: Long,
+    generation: String? = null,
+    server: String? = null,
+): String =
+    homeCacheGson.toJson(
+        CachedHomePayload(
+            updatedAtMs = updatedAtMs,
+            sections = cachedSectionsOf(sections),
+            generation = generation,
+            server = server,
+        ),
+    )
 
 internal fun decodeHomeCache(json: String): CachedHomePayload? =
     runCatching {

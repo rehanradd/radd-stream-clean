@@ -4671,6 +4671,7 @@ class DetailViewModel @Inject constructor(
                         catalogRepository.warmConnectionIfNeeded()
                     }
                 }
+                val generationAtStart = CacheGeneration.current
                 val detail = fetchDetailWithRetry()
                 if (detail != null) {
                     // MX #7 — Kids Lock: the fetch is the backstop — a title
@@ -4699,6 +4700,7 @@ class DetailViewModel @Inject constructor(
                         episodeGuide = detail.episodeGuide,
                     )
                     rawDetail = detail
+                    detailGeneration = generationAtStart
                     _uiState.update {
                         it.copy(
                             post = detail,
@@ -5934,6 +5936,14 @@ class DetailViewModel @Inject constructor(
     private var preresolvedAtMs: Long? = null
     /** Host-isolation generation the top bundle was fetched under. */
     private var preresolvedGeneration: String? = null
+    /**
+     * Generation P1: generation the loaded layout/ladder was
+     * fetched under (capture at loadDetail fetch start). Ladder
+     * staging passes it explicitly — a tap on an already-open
+     * pre-flip Detail stages nothing the player can crown after
+     * the flip, instead of stamping pre-flip plans as new.
+     */
+    private var detailGeneration: String? = null
     private var preresolveJob: Job? = null
     /**
      * S-11 (8 Dec 2026) — the pre-resolved bundles for the OTHER rungs: one
@@ -7688,14 +7698,22 @@ class DetailViewModel @Inject constructor(
         // or cancel) the warm for the exact handle about to play.
         cancelDetailBackgroundWork()
         joinWarmRungHandle(effective.streamId)
-        PlayerSessionStore.Instance.stageFailover(effective.streamId, effective.backupHandles)
+        PlayerSessionStore.Instance.stageFailover(
+            effective.streamId, effective.backupHandles, generation = detailGeneration,
+        )
         // 3864: the rung's recipe plan + headers ride the handle, so a
         // refused candidate can fall through to the other hosts in the
         // player instead of dying on the first host.
         effective.recipePlan?.let { plan ->
-            PlayerSessionStore.Instance.stageRecipePlan(effective.streamId, plan.withSubtitlePreference() ?: plan)
+            PlayerSessionStore.Instance.stageRecipePlan(
+                effective.streamId, plan.withSubtitlePreference() ?: plan,
+                generation = detailGeneration,
+            )
             effective.backupHandles.forEach {
-                PlayerSessionStore.Instance.stageRecipePlan(it, plan.withSubtitlePreference() ?: plan)
+                PlayerSessionStore.Instance.stageRecipePlan(
+                    it, plan.withSubtitlePreference() ?: plan,
+                    generation = detailGeneration,
+                )
             }
         }
         // Every rung keeps its own hosts: a quality switch / Auto hop
@@ -7704,9 +7722,13 @@ class DetailViewModel @Inject constructor(
             // Never overwrite the effective (manual-host) plan staged above.
             if (option.streamId == effective.streamId) return@forEach
             option.recipePlan?.let { plan ->
-                PlayerSessionStore.Instance.stageRecipePlan(option.streamId, plan)
+                PlayerSessionStore.Instance.stageRecipePlan(
+                    option.streamId, plan, generation = detailGeneration,
+                )
                 option.backupHandles.forEach {
-                    PlayerSessionStore.Instance.stageRecipePlan(it, plan)
+                    PlayerSessionStore.Instance.stageRecipePlan(
+                        it, plan, generation = detailGeneration,
+                    )
                 }
             }
         }
@@ -7882,6 +7904,9 @@ class DetailViewModel @Inject constructor(
             explicitStart = explicitStart ?: !auto,
             // Race winner band is actual, never relabelled by cap.
             lockedWinner = lockedAutoBand != null,
+            // Generation P1: rungs are layout handles — stamp the
+            // layout's fetch generation, not the tap's.
+            generation = detailGeneration,
         )
     }
 
@@ -8026,13 +8051,17 @@ class DetailViewModel @Inject constructor(
         // — strictly worse than the ranked bundle with its runner-ups.
         cancelDetailBackgroundWork(exceptReleaseId = print.releaseId)
         viewModelScope.launch {
+            // Generation P1: bundle staging stamps the generation
+            // this launch started under — a flip mid-fetch drops
+            // the staging instead of crowning a pre-flip plan.
+            val generationAtStart = CacheGeneration.current
             // Gap A2: the detail-open pre-resolve, when it is fresh and for
             // this very print — Play then starts on the bundle that is
             // already here instead of paying for the same call again.
             // S-11: the lookup now covers every pre-resolved rung, not
             // just the top link — the freshness rule is unchanged.
             val cached = freshPreresolved(print.releaseId)
-            if (cached != null && playV2Bundle(cached, print, external)) {
+            if (cached != null && playV2Bundle(cached, print, external, generationAtStart)) {
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 rememberPlayedPrint(print, link)
                 return@launch
@@ -8055,7 +8084,7 @@ class DetailViewModel @Inject constructor(
             val playedV2 = v2 != null && (v2.bundle.renditions.isNotEmpty() || v2.recipes.isNotEmpty() ||
                 shouldRaceRecipePlan(pendingManualRecipePlan) ||
                 shouldRaceRecipePlan(pendingAutoRecipePlan)) &&
-                playV2Bundle(v2, print, external)
+                playV2Bundle(v2, print, external, generationAtStart)
             if (playedV2) {
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 rememberPlayedPrint(print, link)
@@ -8092,9 +8121,15 @@ class DetailViewModel @Inject constructor(
                 // (no bundle answer at all) stages under the fallback
                 // handle instead of leaking into the next title's play.
                 (pendingManualRecipePlan ?: pendingAutoRecipePlan)?.let { plan ->
-                    PlayerSessionStore.Instance.stageRecipePlan(link.streamId, plan)
+                    // Pending launch plan came from the ladder:
+                    // stamp the layout generation (Generation P1).
+                    PlayerSessionStore.Instance.stageRecipePlan(
+                        link.streamId, plan, generation = detailGeneration,
+                    )
                     siblingBackupHandles(print, link).forEach {
-                        PlayerSessionStore.Instance.stageRecipePlan(it, plan)
+                        PlayerSessionStore.Instance.stageRecipePlan(
+                            it, plan, generation = detailGeneration,
+                        )
                     }
                 }
                 pendingManualRecipePlan = null
@@ -8245,6 +8280,7 @@ class DetailViewModel @Inject constructor(
         result: V2PlayResult,
         print: RankedPrint,
         external: Boolean,
+        generation: String? = CacheGeneration.current,
     ): Boolean {
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val key = PlayerSessionStore.Instance.stageDirectUrl(minted.fileUrl)
@@ -8263,6 +8299,7 @@ class DetailViewModel @Inject constructor(
                 band = minted.band ?: plan.band,
                 mintedRecipeId = minted.recipe.recipeId,
             ),
+            generation = generation,
         )
         val scope = stageSyncScope(key, print.season, print.episodeFrom)
         rememberWatchStart(scope)
@@ -8284,6 +8321,7 @@ class DetailViewModel @Inject constructor(
         // never a played vote for a picture nobody saw.
         PlayerSessionStore.Instance.stagePendingPlayedReport(
             key, plan, minted.recipe, mintedBand = minted.band,
+            generation = generation,
         )
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, minted.fileUrl))
@@ -8292,7 +8330,12 @@ class DetailViewModel @Inject constructor(
         return true
     }
 
-    private suspend fun playV2Bundle(result: V2PlayResult, print: RankedPrint, external: Boolean): Boolean {
+    private suspend fun playV2Bundle(
+        result: V2PlayResult,
+        print: RankedPrint,
+        external: Boolean,
+        generation: String? = CacheGeneration.current,
+    ): Boolean {
         // Hybrid recipe engine (10 Dec 2026): a recipe answer mints at
         // Play time, never at pre-resolve time — the mint TTL is short
         // (minutes for some hosts), so a mint from the detail-open
@@ -8323,6 +8366,11 @@ class DetailViewModel @Inject constructor(
                     ?.takeIf { id -> merged.recipeById(id) != null }
                     ?.let { merged.startingAt(it) } ?: merged
             }
+        // Generation P1: a merged plan containing the pending
+        // ladder plan is only as fresh as the layout it came from;
+        // stamp staging with the older source, not the bundle's.
+        val stagingGeneration =
+            if (manualPlan != null || autoPlan != null) detailGeneration else generation
         val manualStartId = manualPlan?.recommendedRecipeId
             ?.takeIf { id -> plan?.recipeById(id) != null }
         // Wave recipes: the plan that survives the mint race (final
@@ -8405,7 +8453,7 @@ class DetailViewModel @Inject constructor(
             effectivePlan = outcome.plan
             when (val attempt = outcome.attempt) {
                 is RecipeRunner.MintAttempt.Minted -> {
-                    if (playRecipeMint(attempt.minted, outcome.plan, attemptRunner, result, print, external)) {
+                    if (playRecipeMint(attempt.minted, outcome.plan, attemptRunner, result, print, external, stagingGeneration)) {
                         return true
                     }
                 }
@@ -8423,6 +8471,7 @@ class DetailViewModel @Inject constructor(
         PlayerSessionStore.Instance.stageFailover(
             streamId,
             result.bundle.renditions.drop(1).mapNotNull { it.streamId },
+            generation = generation,
         )
         PlayerSessionStore.Instance.stageCoverage(streamId, result.coverage)
         // Gap A3: the winner's subtitle tracks ride the handle the same way
@@ -8469,10 +8518,14 @@ class DetailViewModel @Inject constructor(
                     recipe.host.equals(winner.host, ignoreCase = true)
             } ?: plan.recommendedRecipe()
             val stagedPlan = plan.copy(mintedRecipeId = currentRecipe?.recipeId)
-            PlayerSessionStore.Instance.stageRecipePlan(streamId, stagedPlan)
+            PlayerSessionStore.Instance.stageRecipePlan(
+                streamId, stagedPlan, generation = stagingGeneration,
+            )
             result.bundle.renditions.drop(1).forEach { runnerUp ->
                 runnerUp.streamId?.takeIf { it.isNotBlank() }?.let {
-                    PlayerSessionStore.Instance.stageRecipePlan(it, stagedPlan)
+                    PlayerSessionStore.Instance.stageRecipePlan(
+                        it, stagedPlan, generation = stagingGeneration,
+                    )
                 }
             }
             // Host-bound headers: candidate headers win, recipe headers
@@ -8564,7 +8617,9 @@ class DetailViewModel @Inject constructor(
         // own runner-ups before reaching here, and an empty list would wipe
         // them (`stageFailover` replaces).
         if (backupHandles.isNotEmpty()) {
-            PlayerSessionStore.Instance.stageFailover(link.streamId, backupHandles)
+            PlayerSessionStore.Instance.stageFailover(
+                link.streamId, backupHandles, generation = detailGeneration,
+            )
         }
         val scope = stageSyncScope(
             link.streamId,

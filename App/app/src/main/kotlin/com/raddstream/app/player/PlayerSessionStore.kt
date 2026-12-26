@@ -1,5 +1,6 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.player.audio.AudioEnhancementSettings
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
@@ -46,6 +47,37 @@ class PlayerSessionStore(
 
     private val _bundle = MutableStateFlow<PlaybackBundle?>(null)
     val bundle: StateFlow<PlaybackBundle?> = _bundle.asStateFlow()
+
+    /**
+     * Generation P1 (27 Dec 2026): host-bearing staging carries the
+     * host-isolation generation captured at fetch start. A plan /
+     * failover / ladder staged pre-flip is a pre-flip play identity:
+     * after a flip it must never remint, fail over, or switch quality
+     * onto another host, and a staged `played` vote must never credit
+     * a pre-flip mint. Stale-stamped or during-purge writes drop;
+     * peek/consume evict + reject on mismatch (logical invalidation,
+     * same shape as EpisodeLinkCache). One exemption: peekRecipePlan /
+     * peekFailover for a handle of the installed bundle — the
+     * currently-playing copy stays untouched across a flip.
+     *
+     * Deliberately NOT stamped: stagedDirectUrls (user-pasted/owned
+     * route), stagedOfflineSidecars (downloads), and the metadata /
+     * preference staging (manifest, live, coverage, tracks, headers,
+     * segments, titleMeta, workRef, expandedBands, pickedBand) —
+     * overwritten on restage; residual: stale headers/tracks under a
+     * re-opened same handle pair with that same copy (accepted).
+     */
+    private data class Staged<T>(val value: T, val generation: String?)
+
+    private fun stageAllowed(generation: String?): Boolean =
+        generation == CacheGeneration.current && !CacheGeneration.purging.get()
+
+    /** True when [key] names a rendition/backup of the installed bundle. */
+    private fun isBundleHandle(key: String): Boolean =
+        _bundle.value?.renditions?.any { rendition ->
+            rendition.playback.streamId == key ||
+                key in rendition.playback.backupStreamIds
+        } == true
 
     private val _activeRenditionIndex = MutableStateFlow(-1)
     val activeRenditionIndex: StateFlow<Int> = _activeRenditionIndex.asStateFlow()
@@ -187,12 +219,26 @@ class PlayerSessionStore(
      * with the screen; service lives with playback).
      */
     @Volatile
-    var nextPreloadHandle: String? = null
-        private set
+    private var nextPreloadHandleBacking: String? = null
 
     @Volatile
-    var nextPreloadTitle: String = ""
-        private set
+    private var nextPreloadTitleBacking: String = ""
+
+    /** Generation the staged next-preload seed was fetched under. */
+    @Volatile
+    private var nextPreloadGeneration: String? = null
+
+    /**
+     * Generation P1: a seed staged pre-flip reads as absent after
+     * the flip — the service ticker must not preload another host's
+     * head bytes. Callers unchanged; the gate lives in the getter.
+     */
+    val nextPreloadHandle: String?
+        get() = nextPreloadHandleBacking
+            ?.takeIf { nextPreloadGeneration == CacheGeneration.current }
+
+    val nextPreloadTitle: String
+        get() = if (nextPreloadHandle != null) nextPreloadTitleBacking else ""
 
     /** User's Data Saver setting, staged by VMs so the service load
      *  control can shrink the buffer only when the user asked. */
@@ -204,9 +250,23 @@ class PlayerSessionStore(
         dataSaverUserSetting = enabled
     }
 
-    fun stageNextPreload(handle: String?, title: String = "") {
-        nextPreloadHandle = handle?.trim()?.takeIf { it.isNotEmpty() }
-        nextPreloadTitle = title
+    fun stageNextPreload(
+        handle: String?,
+        title: String = "",
+        generation: String? = CacheGeneration.current,
+    ) {
+        val clean = handle?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean == null) {
+            // Clearing always lands, purge or not.
+            nextPreloadHandleBacking = null
+            nextPreloadTitleBacking = ""
+            nextPreloadGeneration = null
+            return
+        }
+        if (!stageAllowed(generation)) return
+        nextPreloadHandleBacking = clean
+        nextPreloadTitleBacking = title
+        nextPreloadGeneration = generation
     }
 
     /**
@@ -644,20 +704,38 @@ class PlayerSessionStore(
      * only, on the main thread only — nothing here survives a process death, and a
      * deep-linked playback simply starts with no runner-ups, exactly as before.
      */
-    private val stagedFailovers = LinkedHashMap<String, List<String>>()
+    private val stagedFailovers = LinkedHashMap<String, Staged<List<String>>>()
 
-    fun stageFailover(streamId: String, handles: List<String>) {
-        if (streamId.isBlank()) return
+    fun stageFailover(
+        streamId: String,
+        handles: List<String>,
+        generation: String? = CacheGeneration.current,
+    ) {
+        if (streamId.isBlank() || !stageAllowed(generation)) return
         val clean = handles.filter { it.isNotBlank() && it != streamId }
         stagedFailovers.remove(streamId)
-        if (clean.isNotEmpty()) stagedFailovers[streamId] = clean
+        if (clean.isNotEmpty()) stagedFailovers[streamId] = Staged(clean, generation)
         while (stagedFailovers.size > MAX_STAGED_FAILOVERS) {
             stagedFailovers.remove(stagedFailovers.keys.first())
         }
     }
 
-    /** Read without consuming: re-opening the same rung still gets its runner-ups. */
-    fun peekFailover(streamId: String): List<String> = stagedFailovers[streamId].orEmpty()
+    /**
+     * Read without consuming: re-opening the same rung still gets
+     * its runner-ups. Generation P1: a pre-flip entry evicts +
+     * reads empty, unless the handle is the installed bundle's own
+     * (currently-playing failover stays untouched).
+     */
+    fun peekFailover(streamId: String): List<String> {
+        val staged = stagedFailovers[streamId] ?: return emptyList()
+        if (staged.generation != CacheGeneration.current &&
+            !isBundleHandle(streamId)
+        ) {
+            stagedFailovers.remove(streamId)
+            return emptyList()
+        }
+        return staged.value
+    }
 
     /**
      * The manifest MIME a launched handle's bytes are, staged by the Live TV
@@ -829,19 +907,37 @@ class PlayerSessionStore(
      * a process death. Only a recipe playback stages a plan, so every
      * other path simply has none, exactly as before.
      */
-    private val stagedRecipePlans = LinkedHashMap<String, RecipePlan>()
+    private val stagedRecipePlans = LinkedHashMap<String, Staged<RecipePlan>>()
 
-    fun stageRecipePlan(key: String, plan: RecipePlan) {
-        if (key.isBlank()) return
+    fun stageRecipePlan(
+        key: String,
+        plan: RecipePlan,
+        generation: String? = CacheGeneration.current,
+    ) {
+        if (key.isBlank() || !stageAllowed(generation)) return
         stagedRecipePlans.remove(key)
-        stagedRecipePlans[key] = plan
+        stagedRecipePlans[key] = Staged(plan, generation)
         while (stagedRecipePlans.size > MAX_STAGED_FAILOVERS) {
             stagedRecipePlans.remove(stagedRecipePlans.keys.first())
         }
     }
 
-    /** Read without consuming: re-opening the same key still gets its plan. */
-    fun peekRecipePlan(key: String): RecipePlan? = stagedRecipePlans[key]
+    /**
+     * Read without consuming: re-opening the same key still gets
+     * its plan. Generation P1: a pre-flip plan evicts + reads null
+     * (never remints another host), unless the key is the installed
+     * bundle's own handle (currently-playing remint untouched).
+     */
+    fun peekRecipePlan(key: String): RecipePlan? {
+        val staged = stagedRecipePlans[key] ?: return null
+        if (staged.generation != CacheGeneration.current &&
+            !isBundleHandle(key)
+        ) {
+            stagedRecipePlans.remove(key)
+            return null
+        }
+        return staged.value
+    }
 
     /**
      * A recipe `played` report waiting for its first frame.
@@ -867,6 +963,8 @@ class PlayerSessionStore(
         /** Band the mint actually asked for; the report names this band. */
         val mintedBand: String?,
         val stagedAtMs: Long,
+        /** Generation P1: generation the mint was fetched under. */
+        val generation: String? = CacheGeneration.current,
     )
 
     private val stagedPendingPlayed = LinkedHashMap<String, PendingPlayedReport>()
@@ -877,10 +975,12 @@ class PlayerSessionStore(
         recipe: WireRecipe,
         mintedBand: String? = null,
         nowMs: Long = System.currentTimeMillis(),
+        generation: String? = CacheGeneration.current,
     ) {
-        if (handle.isBlank()) return
+        if (handle.isBlank() || !stageAllowed(generation)) return
         stagedPendingPlayed.remove(handle)
-        stagedPendingPlayed[handle] = PendingPlayedReport(plan, recipe, mintedBand, nowMs)
+        stagedPendingPlayed[handle] =
+            PendingPlayedReport(plan, recipe, mintedBand, nowMs, generation)
         while (stagedPendingPlayed.size > MAX_STAGED_FAILOVERS) {
             stagedPendingPlayed.remove(stagedPendingPlayed.keys.first())
         }
@@ -898,6 +998,9 @@ class PlayerSessionStore(
         val key = handle?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val pending = stagedPendingPlayed.remove(key) ?: return null
         if (nowMs - pending.stagedAtMs > PENDING_PLAYED_TTL_MS) return null
+        // Generation P1: no bundle exemption for the vote — a frame
+        // landing post-flip must not credit a pre-flip mint.
+        if (pending.generation != CacheGeneration.current) return null
         return pending
     }
 
@@ -938,7 +1041,7 @@ class PlayerSessionStore(
      * survives a process death. A deep-linked playback simply has no ladder, so Auto has
      * nowhere to move and stays silent rather than inventing a rung.
      */
-    private val stagedAutoLadders = LinkedHashMap<String, AutoLadderPlan>()
+    private val stagedAutoLadders = LinkedHashMap<String, Staged<AutoLadderPlan>>()
 
     fun stageAutoLadder(
         streamId: String,
@@ -953,8 +1056,9 @@ class PlayerSessionStore(
         // seeds, and relabelling a 1080 winner as 720 lies about the
         // file actually loading.
         lockedWinner: Boolean = false,
+        generation: String? = CacheGeneration.current,
     ) {
-        if (streamId.isBlank()) return
+        if (streamId.isBlank() || !stageAllowed(generation)) return
         val usable = rungs.filter { it.usable }.distinctBy { it.band }
         // 3769: index the plan under EVERY handle that can become active
         // (resolved start rung, failover backup, next-episode hop), not
@@ -987,20 +1091,33 @@ class PlayerSessionStore(
                 autoBand = cappedAutoBand, explicitStart = explicitStart,
                 resolvedStart = resolvedStart, lockedWinner = lockedWinner,
             )
-            handles.forEach { stagedAutoLadders[it] = plan }
+            handles.forEach { stagedAutoLadders[it] = Staged(plan, generation) }
         }
         // 3777: one plan is indexed under every rung+backup handle, so a
         // 24-handle cap evicted the plan's OWN start handle (AUTO label +
         // Change quality vanished after failover). Cap handles generously
         // and evict whole oldest plans, never single handles of a live plan.
         while (stagedAutoLadders.size > MAX_STAGED_LADDER_HANDLES) {
-            val oldestPlan = stagedAutoLadders.values.first()
-            stagedAutoLadders.entries.removeAll { it.value === oldestPlan }
+            val oldestPlan = stagedAutoLadders.values.first().value
+            stagedAutoLadders.entries.removeAll { it.value.value === oldestPlan }
         }
     }
 
-    fun peekAutoLadder(streamId: String?): AutoLadderPlan? =
-        streamId?.trim()?.takeIf { it.isNotEmpty() }?.let { stagedAutoLadders[it] }
+    /**
+     * Generation P1: a pre-flip ladder evicts whole (every handle
+     * of the plan) + reads null — a quality switch onto a pre-flip
+     * rung is a new copy choice, so no bundle exemption here; the
+     * UI loses Change-quality until re-Detail (accepted P1 trade).
+     */
+    fun peekAutoLadder(streamId: String?): AutoLadderPlan? {
+        val key = streamId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val staged = stagedAutoLadders[key] ?: return null
+        if (staged.generation != CacheGeneration.current) {
+            stagedAutoLadders.entries.removeAll { it.value.value === staged.value }
+            return null
+        }
+        return staged.value
+    }
 
     /**
      * 3834 Lane A: in-manifest bands proven by the player for one scope
