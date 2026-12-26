@@ -1414,7 +1414,7 @@ internal fun posterLanguageBadge(
 
 
 internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
-    post.displayRatingOrNull?.let { "★ " },
+    post.displayRatingOrNull?.let { "★ $it" },
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
     post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },

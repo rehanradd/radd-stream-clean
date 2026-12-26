@@ -114,7 +114,7 @@ import com.raddstream.app.data.cache.CacheTaskEntity
         DownloadsForYouEntry::class,
         ApiResponseCacheEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -476,6 +476,15 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE cache_tasks ADD COLUMN recipePlanJson TEXT")
                 db.execSQL("ALTER TABLE cache_tasks ADD COLUMN band TEXT")
+            }
+        }
+
+        /** Version 19: saved-card metadata (language/quality/rating votes/genre/seasons). */
+        val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("language TEXT", "originalLanguage TEXT", "cardLanguage TEXT", "qualityMax TEXT", "qualityMaxTruth TEXT", "ratingImdbVotes INTEGER", "ratingTmdbVotes INTEGER", "genres TEXT", "seasons TEXT").forEach {
+                    db.execSQL("ALTER TABLE favorite_posts ADD COLUMN ")
+                }
             }
         }
 

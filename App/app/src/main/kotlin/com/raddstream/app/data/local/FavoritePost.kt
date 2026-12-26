@@ -75,6 +75,15 @@ data class FavoritePost(
      * candidate for a revalidation pass rather than the last.
      */
     val checkedAt: Long? = null,
+    val language: String? = null,
+    val originalLanguage: String? = null,
+    val cardLanguage: String? = null,
+    val qualityMax: String? = null,
+    val qualityMaxTruth: String? = null,
+    val ratingImdbVotes: Long? = null,
+    val ratingTmdbVotes: Long? = null,
+    val genres: String? = null,
+    val seasons: String? = null,
 ) {
     /** True when this row CAN be named on the sync surface — not "true when it should be". */
     val syncable: Boolean get() = !workRef.isNullOrBlank()
@@ -90,6 +99,15 @@ data class FavoritePost(
         workRef = workRef,
         isAnimated = isAnimated,
         subtitled = subtitled,
+        language = language,
+        originalLanguage = originalLanguage,
+        cardLanguage = cardLanguage,
+        qualityMax = qualityMax,
+        qualityMaxTruth = qualityMaxTruth,
+        ratingImdbVotes = ratingImdbVotes,
+        ratingTmdbVotes = ratingTmdbVotes,
+        genres = genres,
+        seasons = seasons,
     )
 
     companion object {
@@ -107,6 +125,15 @@ data class FavoritePost(
             workRef = post.workRef,
             isAnimated = post.isAnimated,
             subtitled = post.subtitled,
+            language = post.language ?: post.languages?.filterNotNull()?.joinToString(", "),
+            originalLanguage = post.originalLanguage,
+            cardLanguage = post.cardLanguage,
+            qualityMax = post.qualityMax,
+            qualityMaxTruth = post.qualityMaxTruth,
+            ratingImdbVotes = post.ratingImdbVotes,
+            ratingTmdbVotes = post.ratingTmdbVotes,
+            genres = post.genres,
+            seasons = post.seasons,
         )
 
         fun fromPostDetail(detail: PostDetail): FavoritePost = FavoritePost(
@@ -120,6 +147,16 @@ data class FavoritePost(
             imdbRating = detail.imdbRating,
             workRef = detail.workRef,
             isAnimated = detail.isAnimated,
+            subtitled = detail.subtitled,
+            language = detail.language ?: detail.languages?.filterNotNull()?.joinToString(", "),
+            originalLanguage = detail.originalLanguage,
+            cardLanguage = detail.cardLanguage,
+            qualityMax = detail.qualityMax,
+            qualityMaxTruth = detail.qualityMaxTruth,
+            ratingImdbVotes = detail.ratingImdbVotes,
+            ratingTmdbVotes = detail.ratingTmdbVotes,
+            genres = detail.genres,
+            seasons = detail.seasons,
         )
     }
 }

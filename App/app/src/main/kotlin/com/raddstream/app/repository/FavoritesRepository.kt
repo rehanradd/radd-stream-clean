@@ -206,12 +206,20 @@ class FavoritesRepository @Inject constructor(
      */
     suspend fun revalidateSavedRows(): Int = revalidationMutex.withLock {
         val rows = favoriteDao.favoritesOnce()
-        val due = AdultPolicy.selectForRevalidation(
+        val stale = AdultPolicy.selectForRevalidation(
             rows = rows,
             checkedAtOf = FavoritePost::checkedAt,
             nowMs = System.currentTimeMillis(),
         )
+        val missingMeta = rows.filter { it.language.isNullOrBlank() || it.qualityMaxTruth.isNullOrBlank() || it.ratingImdbVotes == null }
+        val due = (missingMeta + stale).distinctBy { it.id }.take(AdultPolicy.MAX_REVALIDATION_CHECKS_PER_PASS)
         for (row in due) {
+            if (row.language.isNullOrBlank() || row.qualityMaxTruth.isNullOrBlank() || row.ratingImdbVotes == null) {
+                runCatching { catalogRepository.getPostDetail(row.id) }.getOrNull()?.let { detail ->
+                    val fresh = FavoritePost.fromPostDetail(detail)
+                    favoriteDao.insert(fresh.copy(addedAt = row.addedAt, syncedAt = row.syncedAt, is18Plus = row.is18Plus, checkedAt = row.checkedAt, workRef = fresh.workRef ?: row.workRef))
+                }
+            }
             val probe = catalogRepository.probePost(row.id)
             recordAnswer(
                 postId = row.id,
