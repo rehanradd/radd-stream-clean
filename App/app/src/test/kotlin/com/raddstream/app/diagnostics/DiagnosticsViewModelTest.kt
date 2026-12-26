@@ -13,9 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -274,7 +272,7 @@ class DiagnosticsViewModelTest {
     }
 
     @Test
-    fun `events flow reflects the recorder`() = runTest {
+    fun `events flow reflects the recorder`() {
         // The recorder is process-wide and shared with the whole suite, so
         // this test asserts PRESENCE, not an exact count: the event recorded
         // here must show up in the ViewModel's flow. (An exact-count assert
@@ -285,7 +283,7 @@ class DiagnosticsViewModelTest {
         DebugDiagnostics.record(
             DiagnosticsType.API, DiagnosticsSeverity.INFO, "GET /api/v1/posts → 200 in 90ms",
         )
-        advanceUntilIdle()
+        testDispatcher.scheduler.advanceUntilIdle()
         val events = viewModel.events.value
         assertTrue(
             "recorded event missing from the flow: $events",

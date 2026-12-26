@@ -1627,12 +1627,10 @@ internal fun HomeContent(
         // header pinned over scrolling hero/poster titles (Queen hero
         // title under the chips). Chips scroll away with the feed; they
         // never overlay content.
-        if (!isFatal && state.isOffline) {
-            item(key = "statusOffline") {
-                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 24.dp)) // token-exempt: approved mockup margin
-                Spacer(Modifier.height(10.dp)) // token-exempt: approved mockup gap
-            }
-        }
+        // Offline banner lives in the fixed header column below the tabs
+        // (see below), never as a feed item: inserting it above the hero
+        // while the feed is scrolled anchors the hero and leaves the
+        // banner off-screen above the viewport (Build 4933 airplane proof).
         if (heroMax > 0 && "hero" !in design.hiddenSections) {
             if (displayHeroItems.isNotEmpty()) {
                 item(key = "hero") {
@@ -2076,6 +2074,12 @@ internal fun HomeContent(
                 },
                 onLiveTvClick = onLiveTvClick,
             )
+            if (!isFatal && state.isOffline) {
+                OfflineBanner(
+                    onRetry = onRefresh,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                )
+            }
             if (chromeScrolled) {
                 Box(
                     Modifier.fillMaxWidth().height(1.dp) // token-exempt: jade glass shine hairline
