@@ -7,6 +7,8 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.PostsResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.TimeSource
 
 /**
  * Feel-instant S6: the one PagingConfig for the catalog's paged lists —
@@ -112,6 +114,18 @@ data class CatalogPageMeta(
 class CatalogPagingSource(
     /** APK4625: alternate dedupe identity (trending franchise stem). */
     private val dedupeKey: ((Post) -> String)? = null,
+    /**
+     * Lane A one-door parity (26 Dec 2026): v2 search now matches cast
+     * and industry exactly like v1 (live-proved same ids/total), so an
+     * answered-but-empty v2 page is the answer — DYM included — and v1
+     * is asked only when v2 fails (null/timeout). Browse keeps the old
+     * empty-fallback (default false).
+     */
+    private val v2AuthoritativeEmpty: Boolean = false,
+    /** First-page v2 cap; null = caller timeout only (browse unchanged). */
+    private val firstPageV2TimeoutMs: Long? = null,
+    /** Shared first-page budget across v2+v1; null = no shared cap. */
+    private val firstPageTotalTimeoutMs: Long? = null,
     private val loadV2: (suspend (cursor: String?, limit: Int) -> V2BrowsePage?)?,
     private val loadV1: suspend (page: Int, limit: Int) -> PostsResponse,
     private val onPageMeta: ((CatalogPageMeta) -> Unit)? = null,
@@ -174,17 +188,26 @@ class CatalogPagingSource(
 
     private suspend fun loadFirstPage(loadSize: Int): LoadResult<CatalogPageKey, Post> {
         // Phase 7 (M1): v2 first — one row per work — with v1 as the
-        // fallback. An EMPTY v2 page falls back too, because v2 matches
-        // titles only and only v1 matches cast names.
-        val v2 = loadV2?.invoke(null, loadSize)
-        if (v2 != null && v2.posts.isNotEmpty()) {
+        // fallback. Search (v2AuthoritativeEmpty) trusts an answered
+        // empty v2 page: cast/industry parity is live-proved, so the
+        // second door only added a sequential wait. Browse still falls
+        // back on empty. The shared budget caps v2, then v1 gets only
+        // what is left of the total — never 5s + 5s again.
+        val started = TimeSource.Monotonic.markNow()
+        val v2 = loadV2?.let { loader ->
+            val cap = firstPageV2TimeoutMs
+            if (cap == null) loader(null, loadSize)
+            else withTimeoutOrNull(cap) { loader(null, loadSize) }
+        }
+        if (v2 != null && (v2.posts.isNotEmpty() || v2AuthoritativeEmpty)) {
             val posts = dedupeReload(CatalogPageKey.First, v2.posts)
             onPageMeta?.invoke(
                 CatalogPageMeta(
                     isFirstPage = true,
                     totalEstimate = v2.totalEstimate,
                     totalCapped = v2.totalCapped,
-                    isFuzzy = v2.didYouMean != null,
+                    // Answered-empty + DYM is a suggestion, not fuzzy rows.
+                    isFuzzy = posts.isNotEmpty() && v2.didYouMean != null,
                     suggestion = v2.didYouMean,
                     loadedCount = posts.size,
                 ),
@@ -203,7 +226,12 @@ class CatalogPagingSource(
                 itemsAfter = itemsAfter,
             )
         }
-        val resp = loadV1(1, loadSize)
+        val resp = firstPageTotalTimeoutMs?.let { total ->
+            val remaining = total - started.elapsedNow().inWholeMilliseconds
+            if (remaining <= 0) throw IllegalStateException("search timeout")
+            withTimeoutOrNull(remaining) { loadV1(1, loadSize) }
+                ?: throw IllegalStateException("search timeout")
+        } ?: loadV1(1, loadSize)
         val posts = dedupeReload(CatalogPageKey.First, resp.results)
         onPageMeta?.invoke(
             CatalogPageMeta(

@@ -198,9 +198,10 @@ interface RaddStreamApi {
 
     /**
      * GET /api/v2/search — title search over the works ledger (Phase 7, M1).
-     * Matches title, original title and aliases — NOT cast: an actor query that
-     * finds nothing here must fall back to the v1 `q=` search, which matches
-     * `cast_names` too. `sort` defaults to `relevance` server-side.
+     * Matches title, original title, aliases AND cast (parity live-proved
+     * 26 Dec 2026: actor query same ids/total as v1), industry too.
+     * An answered empty page is final; v1 is only the failure fallback.
+     * `sort` defaults to `relevance` server-side.
      */
     @GET("api/v2/search")
     suspend fun searchWorks(

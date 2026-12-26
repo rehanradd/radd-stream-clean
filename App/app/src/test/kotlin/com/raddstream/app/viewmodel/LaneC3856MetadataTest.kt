@@ -3,6 +3,7 @@ package com.raddstream.app.viewmodel
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.ReleaseDetail
 import com.raddstream.app.network.models.WireBrowseItem
+import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.heroIsDesi
@@ -30,6 +31,22 @@ class LaneC3856MetadataTest {
         ).toPost()
         assertEquals("series", anime.contentType)
         assertEquals("Anime", anime.typeLabel)
+    }
+
+    @Test
+    fun `slim v2 votes and flat backdrop survive toPost`() {
+        // Lane A parity: slim=1 serves rating votes + backdrop_url but
+        // drops the backdrops array; dropping both hid the star
+        // (>=100 votes rule) and every slim card backdrop.
+        val dune = WireBrowseItem(
+            id = 1063, title = "Dune", year = 2021, workType = "movie",
+            rating = "8.0", ratingImdbVotes = 1_100_000, ratingTmdbVotes = 16_433,
+            backdropUrl = "https://image.tmdb.org/t/p/w1280/dune.jpg",
+        ).toPost()
+        assertEquals(1_100_000L, dune.ratingImdbVotes)
+        assertEquals(16_433L, dune.ratingTmdbVotes)
+        assertEquals("8.0", dune.displayRatingOrNull)
+        assertTrue(dune.backdropUrls.orEmpty().contains("dune.jpg"))
     }
 
     @Test

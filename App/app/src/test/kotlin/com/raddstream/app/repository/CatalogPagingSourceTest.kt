@@ -7,6 +7,7 @@ import com.raddstream.app.network.models.PostsResponse
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.openSeasonEffective
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -148,6 +149,43 @@ class CatalogPagingSourceTest {
             ),
             metas,
         )
+    }
+
+    @Test
+    fun `authoritative empty v2 is final and v1 is never asked`() = runTest {
+        // Lane A parity: v2 cast/industry = v1 live-proved, so an
+        // answered-empty search page (DYM included) ends at one door.
+        val metas = mutableListOf<CatalogPageMeta>()
+        val source = CatalogPagingSource(
+            v2AuthoritativeEmpty = true,
+            loadV2 = { _, _ -> v2Page(1..0, totalEstimate = 0, didYouMean = "Dune") },
+            loadV1 = { _, _ -> error("v1 must not be asked on answered-empty v2") },
+            onPageMeta = { metas += it },
+        )
+        val result = TestPager(CATALOG_PAGING_CONFIG, source).refresh()
+            as PagingSource.LoadResult.Page
+        assertEquals(emptyList<Post>(), result.data)
+        assertNull(result.nextKey)
+        assertEquals("Dune", metas.single().suggestion)
+        assertEquals(false, metas.single().isFuzzy)
+    }
+
+    @Test
+    fun `slow v2 is cut by the shared budget and v1 answers in the remainder`() = runTest {
+        var v1Asked = false
+        val source = CatalogPagingSource(
+            v2AuthoritativeEmpty = true,
+            firstPageV2TimeoutMs = 2_500,
+            firstPageTotalTimeoutMs = 4_000,
+            loadV2 = { _, _ -> delay(60_000); v2Page(1..50) },
+            loadV1 = { page, _ -> v1Asked = true; v1Page(page, 1..50, total = 50, totalPages = 1) },
+        )
+        val result = TestPager(CATALOG_PAGING_CONFIG, source).refresh()
+            as PagingSource.LoadResult.Page
+        assertTrue(v1Asked)
+        assertEquals(posts(1..50), result.data)
+        assertTrue("virtual elapsed ${testScheduler.currentTime}ms must stay in budget",
+            testScheduler.currentTime <= 4_000)
     }
 
     @Test

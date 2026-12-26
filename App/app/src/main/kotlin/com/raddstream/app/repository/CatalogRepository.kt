@@ -1032,9 +1032,9 @@ class CatalogRepository @Inject constructor(
 
     /**
      * GET /api/v2/search (Phase 7, M1): title search over the works ledger.
-     * Null on any failure, like [browseWorksV2]. An empty page is NOT null:
-     * the caller falls back to the v1 `q=` search when it is empty, because
-     * only v1 matches cast — an actor query is the one query v2 cannot answer.
+     * Null on any failure, like [browseWorksV2]. An empty page is NOT null
+     * and IS final (cast/industry parity live-proved 26 Dec 2026): the
+     * caller falls back to v1 only on null, never on answered-empty.
      */
     suspend fun searchWorksV2(
         query: String,

@@ -111,6 +111,11 @@ data class WireBrowseItem(
     val backdrops: List<WireV2Image> = emptyList(),
     /** `imdb_rating` is TEXT in the ledger ("6.9"), never a JSON number. */
     val rating: String? = null,
+    /** Votes behind [rating]; slim=1 serves them, rating truth needs >=100. */
+    @SerializedName("rating_imdb_votes")
+    val ratingImdbVotes: Long? = null,
+    @SerializedName("rating_tmdb_votes")
+    val ratingTmdbVotes: Long? = null,
     val genres: List<String?> = emptyList(),
     val languages: List<String?> = emptyList(),
     val country: String? = null,
@@ -202,12 +207,17 @@ data class WireBrowseItem(
         isAnimated = animated ?: workType?.trim()?.equals("anime", ignoreCase = true)?.takeIf { it },
         seasons = seasons?.toString(), qualityMax = qualityMax, qualityMaxTruth = qualityMaxTruth,
         posterUrl = absolutizeArtUrl(posterUrl ?: poster?.src, baseUrl),
-        backdropUrls = backdrops.mapNotNull { absolutizeArtUrl(it.src, baseUrl) }
+        // slim=1 drops the backdrops array and serves flat backdrop_url;
+        // reading only the array left every slim card backdrop-less.
+        backdropUrls = (backdrops.mapNotNull { absolutizeArtUrl(it.src, baseUrl) }
+            .ifEmpty { listOfNotNull(absolutizeArtUrl(backdropUrl, baseUrl)) })
             .takeIf { it.isNotEmpty() }
             ?.joinToString(prefix = "[\"", postfix = "\"]", separator = "\",\"") {
                 it.replace("\\", "\\\\").replace("\"", "\\\"")
             },
         imdbRating = rating,
+        ratingImdbVotes = ratingImdbVotes,
+        ratingTmdbVotes = ratingTmdbVotes,
         imdbId = null,
         tmdbId = null,
         genres = genres.filterNotNull().joinToString(", ").takeIf { it.isNotBlank() },

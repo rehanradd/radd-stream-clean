@@ -491,6 +491,14 @@ internal fun tabPresetFilters(type: String?): Pair<IndustryFilter, NetworkFilter
  */
 internal const val SEARCH_LOAD_TIMEOUT_MS = 5_000L
 
+/**
+ * Lane A one-door parity: first page shares one 4s budget — v2 gets
+ * 2.5s, v1 fallback only the remainder. Server median is 5-9ms; the
+ * old sequential 5s+5s was the hang, not the server.
+ */
+internal const val SEARCH_FIRST_PAGE_V2_TIMEOUT_MS = 2_500L
+internal const val SEARCH_FIRST_PAGE_TOTAL_TIMEOUT_MS = 4_000L
+
 internal fun searchShouldRun(query: String, filters: SearchFilters): Boolean =
     query.isNotBlank() || filters.anyServerFilterActive ||
         (filters.type != null && filters.type != "kpop")
@@ -957,18 +965,17 @@ class SearchViewModel @Inject constructor(
                     // old scheduleSearch/loadMore guards).
                     val generation = searchGeneration
                     CatalogPagingSource(
-                        // Phase 7 (M1): v2 search first — one row per work.
-                        // The v2 side has no free-only filter and no
-                        // language filter, so a free-only or language search
-                        // stays on v1: no v2 loader at all, and the source
-                        // goes straight to v1 without ever asking v2.
-                        // 3685: v2 search drops industry server-side
-                        // (listing_kwargs for_search) — industry stays
-                        // v1 like includedOnly. Language IS served by
-                        // v2 search now, so it no longer forces v1.
-                        loadV2 = if (params.filters.includedOnly ||
-                            params.filters.industry != IndustryFilter.ALL
-                        ) {
+                        // Lane A one-door parity (26 Dec 2026): v2 search
+                        // matches cast + industry exactly like v1
+                        // (live-proved same ids/total), so industry no
+                        // longer forces v1 and an answered empty v2 page
+                        // is final (DYM included). Only includedOnly
+                        // stays v1: v2 has no free-only filter, and a
+                        // locked title must never ride the v2 door.
+                        v2AuthoritativeEmpty = true,
+                        firstPageV2TimeoutMs = SEARCH_FIRST_PAGE_V2_TIMEOUT_MS,
+                        firstPageTotalTimeoutMs = SEARCH_FIRST_PAGE_TOTAL_TIMEOUT_MS,
+                        loadV2 = if (params.filters.includedOnly) {
                             null
                         } else {
                             { cursor, limit ->
