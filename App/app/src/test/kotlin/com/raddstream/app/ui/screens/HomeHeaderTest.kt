@@ -113,7 +113,7 @@ class HomeHeaderTest {
         id = id,
         title = title,
         cleanTitle = title,
-        year = 2026,
+        year = 2025, // released: current-year null-date is Coming soon
         contentType = contentType,
         posterUrl = null,
         imdbRating = "7.0",

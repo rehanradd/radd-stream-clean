@@ -2238,24 +2238,13 @@ internal fun HomeHeader(
                 tint = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp), // token-exempt: best-target search glyph
             )
-            // Best target: rotating title hint white left (truncates
-            // before the Search word), jade Search bold right.
-            val hints = listOf("Search") // short hint, never a rotating title
-            var hintIndex by remember(hints) { mutableStateOf(0) }
-            val reduceMotion = rememberReduceMotion()
-            LaunchedEffect(hints, reduceMotion) {
-                if (reduceMotion || hints.size < 2) return@LaunchedEffect
-                while (true) {
-                    delay(4_000)
-                    hintIndex = (hintIndex + 1) % hints.size
-                }
-            }
+            // Short hint only: one jade Search word, never a title.
             Text(
-                text = hints[hintIndex % hints.size],
-                color = Color.White.copy(alpha = 0.90f),
+                text = "Search",
+                color = MaterialTheme.colorScheme.primary,
                 fontSize = brandSp(14),
                 lineHeight = brandSp(17),
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

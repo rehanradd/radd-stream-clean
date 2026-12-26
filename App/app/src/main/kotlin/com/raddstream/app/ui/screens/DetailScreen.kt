@@ -4471,7 +4471,7 @@ private fun DetailInlineTitlePlayer(
         if (inlineError) {
           Row(
             modifier = Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = 62.dp),
+                .padding(bottom = 62.dp), // token-exempt: coming-soon above bottom row
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
           ) {
