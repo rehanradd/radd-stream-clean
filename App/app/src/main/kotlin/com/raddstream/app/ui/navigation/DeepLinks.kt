@@ -42,10 +42,21 @@ object DeepLinks {
     fun shareStreamUri(streamId: String, title: String): String =
         "${shareBase()}/stream/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}"
 
-    private fun shareBase(): String =
-        Brand.defaultServerUrl.trim().trimEnd('/')
+    // Host root only: defaultServerUrl carries a catalog path prefix
+    // (/sample) but the manifest claims /detail|stream|browse at root,
+    // so a share built on the full base never matched an intent filter
+    // (Luna audit 2026-12-26, verified). Legacy prefixed links still
+    // parse below so already-shared URLs keep opening.
+    private fun shareBase(): String {
+        val base = Brand.defaultServerUrl.trim().trimEnd('/')
             .takeIf { it.startsWith("https://") }
             ?: Brand.gatewayDiscoveryUrl.trim().trimEnd('/')
+        val hostEnd = base.indexOf('/', "https://".length)
+        return if (hostEnd < 0) base else base.substring(0, hostEnd)
+    }
+
+    private fun legacySharePrefix(): String =
+        Brand.defaultServerUrl.trim().trimEnd('/') + "/"
 
     /** The link that opens the player for one stream handle. */
     fun streamUri(streamId: String, title: String): String =
@@ -56,8 +67,11 @@ object DeepLinks {
     fun parse(uri: String): DeepLink? {
         val prefix = "${Brand.deepLinkScheme}://"
         val sharePrefix = "${shareBase()}/"
+        val legacyPrefix = legacySharePrefix()
         val path = when {
             uri.startsWith(prefix) -> uri.removePrefix(prefix)
+            legacyPrefix != sharePrefix && uri.startsWith(legacyPrefix) ->
+                uri.removePrefix(legacyPrefix)
             // Only our own share host: a foreign https link is not ours
             // to route, however detail-shaped its path looks.
             uri.startsWith(sharePrefix) -> uri.removePrefix(sharePrefix)

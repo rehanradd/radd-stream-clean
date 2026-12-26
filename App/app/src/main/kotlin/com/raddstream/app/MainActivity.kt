@@ -519,21 +519,38 @@ class MainActivity : ComponentActivity() {
      */
     private fun takeLocalVideoFrom(source: Intent?) {
         val data = source?.data ?: return
-        val playable = runCatching {
-            val name = (data.lastPathSegment ?: "local-video.mp4").substringAfterLast("/")
-            val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
-            val out = java.io.File(dir, name.ifBlank { "local-video.mp4" })
-            (contentResolver.openInputStream(data) ?: data.path?.let { java.io.File(it).inputStream() })?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
-            Uri.fromFile(out)
-        }.getOrDefault(data)
-        val open = LocalVideoOpen.from(
-            scheme = playable.scheme,
-            address = playable.toString(),
-            mimeType = source.type ?: resolvedType(data),
-            lastPathSegment = data.lastPathSegment,
-            nonce = ++localOpenNonce,
+        // Validate before any copy (Luna audit 2026-12-26, verified):
+        // scheme/mime rule first, so a non-video intent never stages bytes.
+        val mime = source.type ?: resolvedType(data)
+        LocalVideoOpen.from(
+            scheme = data.scheme, address = data.toString(), mimeType = mime,
+            lastPathSegment = data.lastPathSegment, nonce = 0L,
         ) ?: return
-        pendingLocalOpen = open
+        val nonce = ++localOpenNonce
+        // Copy off the main thread: a large file or slow provider froze
+        // startup/ANR before. Unique name per open (same basename from
+        // two folders overwrote), stale staged files pruned, latest
+        // open wins if a second file arrives mid-copy.
+        Thread {
+            val playable = runCatching {
+                val raw = (data.lastPathSegment ?: "local-video.mp4").substringAfterLast("/")
+                val safe = raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "local-video.mp4" }
+                val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
+                val out = java.io.File(dir, "$nonce-$safe")
+                (contentResolver.openInputStream(data) ?: data.path?.let { java.io.File(it).inputStream() })
+                    ?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
+                dir.listFiles()?.sortedByDescending { it.lastModified() }
+                    ?.drop(3)?.forEach { runCatching { it.delete() } }
+                Uri.fromFile(out)
+            }.getOrDefault(data)
+            runOnUiThread {
+                if (nonce != localOpenNonce) return@runOnUiThread
+                pendingLocalOpen = LocalVideoOpen.from(
+                    scheme = playable.scheme, address = playable.toString(), mimeType = mime,
+                    lastPathSegment = data.lastPathSegment, nonce = nonce,
+                )
+            }
+        }.apply { isDaemon = true; name = "local-video-stage" }.start()
     }
 
     /**

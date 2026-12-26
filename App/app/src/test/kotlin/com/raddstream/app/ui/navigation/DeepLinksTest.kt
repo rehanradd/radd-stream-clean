@@ -60,4 +60,14 @@ class DeepLinksTest {
     fun `a foreign scheme parses to nothing`() {
         assertNull(DeepLinks.parse("https://example.com/detail/42"))
     }
+
+    @Test
+    fun `share link path is host root matching manifest prefixes`() {
+        // Luna audit 2026-12-26: /sample/detail/42 matched no intent filter.
+        val detail = DeepLinks.shareDetailUri(42)
+        val path = detail.substringAfter("://").substringAfter("/")
+        assertEquals(true, path.startsWith("detail/"))
+        val stream = DeepLinks.shareStreamUri("s-1", "T")
+        assertEquals(true, stream.substringAfter("://").substringAfter("/").startsWith("stream/"))
+    }
 }
