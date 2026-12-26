@@ -291,7 +291,6 @@
     <string name="embed_hosted_notice">Opens in your browser.</string>
     <string name="embed_blocked_scheme">Can\'t open here. Try another version.</string>
     <string name="embed_retry">Try again</string>
-    <string name="embed_cancel">Cancel</string>
     <string name="embed_open_in_browser">Open in browser</string>
     <string name="embed_page_title">Web page</string>
     <!-- NV-3 (Dec 2026): the badge a learned-dead Live TV channel wears instead of "LIVE". -->

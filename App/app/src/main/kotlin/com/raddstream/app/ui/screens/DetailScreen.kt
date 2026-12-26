@@ -4064,7 +4064,7 @@ private fun DetailInlineTitlePlayer(
         ) {
             Row(
                 modifier = Modifier.align(Alignment.TopStart)
-                    .widthIn(max = 248.dp)
+                    .widthIn(max = 248.dp) // token-exempt: buffering pill max width beside title
                     .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
                     .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f), RaddTokens.Shape.Pill)
                     .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
