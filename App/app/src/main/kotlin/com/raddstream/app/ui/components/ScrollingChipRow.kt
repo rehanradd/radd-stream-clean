@@ -104,7 +104,7 @@ internal val ChipRowSnapPosition = SnapPosition.Start
  * not do this — the chip's first glyphs sat left of the strip, fully
  * legible, and the strip only dimmed the tail.
  */
-internal val ChipRowEndPeek = 8.dp // token-exempt: fade geometry, not spacing — the scroll cue's visible sliver
+internal val ChipRowEndPeek = 28.dp // token-exempt: fade geometry, not spacing — the scroll cue's visible sliver
 
 /**
  * Screenshot pass 3 (30 Nov 2026): the fade never shrinks below this

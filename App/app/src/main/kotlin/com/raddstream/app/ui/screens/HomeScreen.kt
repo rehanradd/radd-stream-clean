@@ -246,7 +246,7 @@ internal fun heroItemsExcludingContinueWatching(
                     UserWords.titleYearKey(it.displayTitle, it.year) in cwKeys
             },
         ),
-    ).distinctBy { UserWords.titleYearKey(it.displayTitle, it.year) }.take(heroMax)
+    ).distinctBy { UserWords.titleYearKey(it.displayTitle, it.year) + "|" + (it.openSeason ?: it.seasonNumber ?: 0) }.take(heroMax)
 }
 
 /**

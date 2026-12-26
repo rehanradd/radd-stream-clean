@@ -1460,8 +1460,12 @@ class HomeViewModel @Inject constructor(
     /** Live offline flag: airplane mode flips the banner without a reload. */
     private fun observeConnectivity() {
         viewModelScope.launch {
+            var wasOffline = false
             connectivityProbe.observe().collect { networkClass ->
-                _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
+                val offlineNow = networkClass == NetworkClass.NONE
+                _uiState.update { it.copy(isOffline = offlineNow) }
+                if (wasOffline && !offlineNow) refresh()
+                wasOffline = offlineNow
                 // Lane C: offline flips the Continue rail to saved-first
                 // (and back online restores history order) live.
                 publishContinueWatching()

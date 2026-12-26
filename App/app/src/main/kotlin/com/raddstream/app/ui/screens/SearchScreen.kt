@@ -720,7 +720,7 @@ fun SearchScreen(
                 // paints the shared CastRow above the results — while
                 // typing and after submit — and a tap opens the
                 // person's page. No people, no row, no apology.
-                if (state.visiblePeople.isNotEmpty()) {
+                if (state.visiblePeople.isNotEmpty() && groups.isEmpty()) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -778,6 +778,18 @@ fun SearchScreen(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
+                }
+
+                if (state.visiblePeople.isNotEmpty() && groups.isNotEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm).testTag(SearchPeopleRowTag)) {
+                        CastRow(
+                            cast = state.visiblePeople.map { it.name },
+                            photos = state.visiblePeople.associate { it.name to it.photoUrl },
+                            characters = state.visiblePeople.associate { it.name to personRoleLabel(it.type) },
+                            onActorClick = { name -> dismissKeyboard(); onPersonClick(name) },
+                            title = "Cast", showMoreDetailsAction = false, compact = true, edgeInset = false,
+                        )
+                    }
                 }
             } else if (state.visibleRecents.isNotEmpty()) {
                 // A pasted link replaces the results, not the history: the
