@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.LanguageFilter
+import com.raddstream.app.viewmodel.NetworkFilter
 import com.raddstream.app.viewmodel.SearchFilters
 import com.raddstream.app.viewmodel.SearchUiState
 import org.junit.Assert.assertEquals
@@ -163,6 +164,30 @@ class SearchFilterRailTest {
         assertEquals(SearchFilterFacet.GENRE, openedFacet)
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performClick()
         assertEquals(SearchFilterFacet.LANGUAGE, openedFacet)
+    }
+
+    @Test
+    fun activeNetworkChipRevealsItself() {
+        // Active facet past the fade (Network) scrolls into view on
+        // its own — applied filter must never hide off-row.
+        compose.setContent {
+            RaddStreamTheme {
+                Box(Modifier.size(width = 360.dp, height = 200.dp)) {
+                    FilterRail(
+                        state = SearchUiState(filters = SearchFilters(network = NetworkFilter.NETFLIX)),
+                        onSelectType = {}, onOpenFilters = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val chip = compose.onNodeWithTag("${ActiveFilterChipTagPrefix}network")
+        chip.assertIsDisplayed()
+        val bounds = chip.fetchSemanticsNode().boundsInRoot
+        with(compose.density) {
+            assertTrue("Network chip left in root", bounds.left >= 0f)
+            assertTrue("Network chip right inside 360dp, was ${bounds.right.toDp()}", bounds.right.toDp() <= 360.dp)
+        }
     }
 
     @Test

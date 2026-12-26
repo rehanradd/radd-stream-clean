@@ -1431,6 +1431,19 @@ internal fun FilterRail(
         state.sort != SearchSort.DEFAULT,
     ).count { it }
     val filtersA11y = if (doorFilterCount > 0) "Filters, $doorFilterCount active" else "Filters"
+    // Active facet reveal: a live Network/Year chip sits past the fade;
+    // scroll the furthest active chip into view so applied filter is visible.
+    val facetRowState = rememberLazyListState()
+    val activeFacetIndex = listOf(
+        state.filters.language != LanguageFilter.ALL,
+        state.filters.genre != GenreFilter.ALL,
+        state.filters.industry != IndustryFilter.ALL,
+        state.filters.network != NetworkFilter.ALL,
+        yearRangeLabel(state.filters.yearFrom, state.filters.yearTo) != null,
+    ).lastIndexOf(true)
+    LaunchedEffect(activeFacetIndex) {
+        if (activeFacetIndex > 0) facetRowState.animateScrollToItem(activeFacetIndex)
+    }
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     // LaneB 25 Dec: no drag detector on the rail. It raced the chip
@@ -1456,6 +1469,7 @@ internal fun FilterRail(
             // live in the sheet's Language section — no third
             // direct-chip row.
             ScrollingChipRow(
+                state = facetRowState,
                 contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Sm, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                 verticalAlignment = Alignment.CenterVertically,
                 rowTestTag = FilterRailRowTag,

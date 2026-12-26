@@ -1822,7 +1822,9 @@ internal fun DetailContent(
     // photographed few while cast_names carries the full billing;
     // either alone made movie cast look missing/short. Top 2 paint
     // on the Starring line, the full list lives in More.
-    val cast = (castPeople.map { it.name } + parseCastNames(post.castNames))
+    // Billing order truth: cast_names carries billing order; cast_people
+    // (photographed few) only adds names billing missed, never reorders top-2.
+    val cast = (parseCastNames(post.castNames) + castPeople.map { it.name })
         .map { it.trim() }.filter { it.isNotBlank() }
         .distinctBy { it.lowercase() }
     val (people, peopleRoles) = mergeCastAndDirectors(
