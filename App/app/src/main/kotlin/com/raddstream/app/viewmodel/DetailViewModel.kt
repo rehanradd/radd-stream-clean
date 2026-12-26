@@ -6503,13 +6503,31 @@ class DetailViewModel @Inject constructor(
     /** APK4915: season poster total from real copy duration probe. */
     private fun probeInlineDuration(url: String, headers: Map<String, String>) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val dur = runCatching {
+            var dur = runCatching {
                 val r = android.media.MediaMetadataRetriever()
                 try {
                     r.setDataSource(url, headers)
                     r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 } finally { runCatching { r.release() } }
             }.getOrDefault(0L)
+            if (dur <= 0L && url.contains(".m3u8")) {
+                // HLS: retriever returns 0; sum EXTINF of media playlist.
+                dur = runCatching {
+                    fun fetch(u: String): String {
+                        val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                        c.connectTimeout = 5000; c.readTimeout = 5000
+                        return c.inputStream.bufferedReader().use { it.readText() }
+                    }
+                    var body = fetch(url)
+                    if (body.contains("#EXT-X-STREAM-INF")) {
+                        val variant = body.lineSequence().firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+                        if (variant != null) body = fetch(java.net.URL(java.net.URL(url), variant.trim()).toString())
+                    }
+                    val totalS = Regex("#EXTINF:([0-9.]+)").findAll(body).sumOf { it.groupValues[1].toDoubleOrNull() ?: 0.0 }
+                    (totalS * 1000).toLong()
+                }.getOrDefault(0L)
+            }
             Log.d("DetailApiCount", "durationProbeMs=$dur")
             if (dur > 0L) _uiState.update { st ->
                 val prev = st.inlinePreview
