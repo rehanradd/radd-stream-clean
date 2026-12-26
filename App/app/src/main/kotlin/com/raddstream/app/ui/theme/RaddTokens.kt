@@ -209,8 +209,8 @@ object RaddTokens {
         // Height / AppendSpinnerSize call sites read the main
         // ProgressBar.Standard / Spinner.Append families instead.
         val SearchFieldHeight: Dp = 38.dp // exact token: 38dp glass search, 12dp margin, 7dp radius
-        val QuickChipMinHeight: Dp = 34.dp
-        val ChipMinHeight: Dp = 32.dp
+        val QuickChipMinHeight: Dp = 36.dp // visual chip; touch wrapper is 48
+        val ChipMinHeight: Dp = 36.dp // visual chip; touch wrapper is 48
         val LocalResultRowMinHeight: Dp = 60.dp
         val ContinueProgressHeight: Dp = 4.dp
         val DragHandleWidth: Dp = 32.dp

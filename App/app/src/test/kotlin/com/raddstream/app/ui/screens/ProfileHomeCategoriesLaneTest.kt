@@ -64,7 +64,7 @@ class ProfileHomeCategoriesLaneTest {
         assertTrue(homeTop10RankSp(10, 1f) <= 40f)
         assertTrue(homeTop10RankSp(1, 2f) < homeTop10RankSp(1, 1f))
         // Rank paints only on the Top 10 rail.
-        val top10 = HomeSection(key = "top10", title = "Top 10 Today", type = null, items = emptyList())
+        val top10 = HomeSection(key = "top10", title = "Top 10", type = null, items = emptyList())
         val trending = HomeSection(key = "trending", title = "Trending Now", type = null, items = emptyList())
         assertTrue(homeV4IsTop10(top10))
         assertFalse(homeV4IsTop10(trending))

@@ -142,11 +142,11 @@ internal fun displayRatingOrNull(
         value <= 100.0 -> value / 10.0
         else -> return null
     }
-    val votesSent = ratingImdbVotes != null || ratingTmdbVotes != null
-    val measured = (ratingImdbVotes ?: 0L) > 0L || (ratingTmdbVotes ?: 0L) > 0L
-    if (votesSent && !measured) return null
-    if (votesSent && measured && (ratingImdbVotes ?: 0L) < 10L && (ratingTmdbVotes ?: 0L) < 10L) return null // low-vote rating is not truth yet
-    if (!votesSent && (kotlin.math.abs(onTen - 5.9) < 0.001 || onTen >= 9.0)) return null // APK4809: unmeasured 9.4 placeholder
+    // Rating truth: show only with at least 100 real votes behind
+    // it. No votes sent, zero, or a handful of votes can paint a
+    // fake 9.4 on a future/unknown title — hide, never guess.
+    val votes = maxOf(ratingImdbVotes ?: 0L, ratingTmdbVotes ?: 0L)
+    if (votes < 100L) return null
     return String.format(Locale.US, "%.1f", onTen)
 }
 

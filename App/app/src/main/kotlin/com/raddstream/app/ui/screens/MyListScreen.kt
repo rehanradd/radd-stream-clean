@@ -305,7 +305,7 @@ internal fun MyListTopBar(
     TopAppBar(
         // CL-7, same as Settings: the title says "My List" and so does
         // its nav tab — the title is paint, not a second announcement.
-        title = { Text("My List", modifier = Modifier.clearAndSetSemantics { }) },
+        title = { Text("My List", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.clearAndSetSemantics { }) },
         navigationIcon = {
             // No-way-back (Nov 2026): the same trap Live TV shipped
             // with — a route, not a tab, so no bottom bar. The house

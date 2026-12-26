@@ -36,8 +36,13 @@ object LanguageDefaults {
     /** The subtitle language in force: the stored pick, or the region's default when never set. */
     fun effectiveSubtitleLanguage(stored: String?, regionId: String): String? {
         stored?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        // Owner: subtitle default English (explicit Off still wins above).
-        return RegionChoices.byId(regionId).subtitleLanguage ?: "English"
+        // Owner rule: Desi (Pakistan/India first users) subtitle
+        // default selection is Hindi when available; English only
+        // when the viewer selects it. Other regions keep their
+        // card. Explicit Off/stored pick above always wins.
+        val region = RegionChoices.byId(regionId)
+        return if (region.id == com.raddstream.app.data.UserRegion.DESI_DUBS) "Hindi"
+        else region.subtitleLanguage ?: "English"
     }
 
     /**

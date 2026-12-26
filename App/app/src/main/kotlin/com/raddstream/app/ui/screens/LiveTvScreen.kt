@@ -1793,11 +1793,27 @@ internal fun LiveTvInlinePlayer(
         } else {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+        // Immersive fullscreen: system bars hide, swipe brings
+        // them back for a moment; exit/Back restores them.
+        activity?.window?.let { window ->
+            val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+            if (fullscreen) {
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
     }
     DisposableEffect(Unit) {
         onDispose {
             activity?.requestedOrientation =
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.window?.let { window ->
+                androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
     Column(Modifier.fillMaxWidth().testTag("liveTv_inlinePlayer")) {
@@ -1953,7 +1969,7 @@ internal fun LiveTvInlinePlayer(
                     onClick = { fullscreen = !fullscreen; onFullscreen() },
                     modifier = Modifier.size(48.dp)
                         .testTag("liveTv_inlineFullscreen")
-                        .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
+                        .semantics { contentDescription = if (fullscreen) "Exit fullscreen" else "Watch ${channel.name} fullscreen" },
                 ) {
                     Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
                 }
@@ -2009,11 +2025,11 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
     val popular = channels.distinctBy { "${it.id}|${it.streamId}" }.take(8)
     Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { // token-exempt: exact Home section margin
-            Text("Live Channels", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), lineHeight = com.raddstream.app.ui.theme.brandSp(20), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Live Channels \u00b7 ${popular.size}", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(15), lineHeight = com.raddstream.app.ui.theme.brandSp(19), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = RaddTokens.Space.Sm), // token-exempt: exact Home rail margin
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-            items(popular, key = { it.id }) { ch ->
+            items(popular, key = { "${it.id}|${it.streamId}" }) { ch ->
                 Box(Modifier.width(CardGeometry.LIVE_WIDE_CARD_WIDTH_DP.dp).aspectRatio(CardGeometry.LIVE_WIDE_ASPECT).clip(RaddTokens.Shape.Card)
                     .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.35f), Color.Black.copy(alpha=.65f))))
                     .border(RaddTokens.Border.Hairline, Color.White.copy(alpha=.14f), RaddTokens.Shape.Card)

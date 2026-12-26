@@ -344,7 +344,7 @@ private fun CastGridPerson(
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
             Text(
                 role,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -411,7 +411,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
         Text(
             text = actor,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = brandSp(10),
+                fontSize = brandSp(11),
                 fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = MaterialTheme.colorScheme.onSurface,
@@ -425,7 +425,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
                 Text(
                     text = role,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

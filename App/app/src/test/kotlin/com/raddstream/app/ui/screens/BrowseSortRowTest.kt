@@ -39,9 +39,9 @@ class BrowseSortRowTest {
             }
         }
         compose.onNodeWithTag(BrowseSortRowTag).assertIsDisplayed()
-        compose.onNodeWithText("Newest").assertIsDisplayed()
-        compose.onNodeWithText("Most versions").assertIsDisplayed()
-        compose.onNodeWithText("Highest IMDb").assertIsDisplayed()
+        compose.onNodeWithText("Recently added").assertIsDisplayed()
+        compose.onNodeWithText("Most copies").assertIsDisplayed()
+        compose.onNodeWithText("Highest rating").assertIsDisplayed()
         compose.onNodeWithText("Title A–Z").assertIsDisplayed()
         compose.onNodeWithTag("browseSortChip:title").performClick()
         assertEquals(SearchSort.TITLE, selected)

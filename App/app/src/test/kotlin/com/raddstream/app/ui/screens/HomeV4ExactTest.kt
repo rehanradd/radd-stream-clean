@@ -162,7 +162,7 @@ class HomeV4ExactTest {
             listOf(
                 // APK4740: Recently-added duplicates New Releases; one shelf only.
                 "New Releases", "Trending Now", "Movies",
-                "Popular Series", "Asian Dramas", "Anime", "Top 10 Today",
+                "Popular Series", "Asian Dramas", "Anime", "Top 10",
                 "Because You Watched",
             ),
             homeV4OrderedSections(rows).map { it.title },

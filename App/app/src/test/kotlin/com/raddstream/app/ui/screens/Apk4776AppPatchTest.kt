@@ -28,15 +28,17 @@ class Apk4776AppPatchTest {
         assertNull(displayRatingOrNull("8.4", 0L, 0L))
         // Measured: votes > 0 paints, even a real 5.9.
         assertEquals("8.4", displayRatingOrNull("8.4", 756L, null))
-        assertEquals("5.9", displayRatingOrNull("5.9", null, 12L))
+        assertNull(displayRatingOrNull("5.9", null, 12L)) // under 100 votes hides
+        assertEquals("5.9", displayRatingOrNull("5.9", null, 100L))
         // Legacy wire (no votes keys): 5.9 placeholder hides, others paint.
         assertNull(displayRatingOrNull("5.9", null, null))
         assertNull(displayRatingOrNull("59", null, null))
-        assertEquals("7.4", displayRatingOrNull("7.4", null, null))
+        assertNull(displayRatingOrNull("7.4", null, null)) // no votes hides
         assertNull(displayRatingOrNull("9.4", null, null)) // APK4809 unmeasured
         assertEquals("9.4", displayRatingOrNull("9.4", 9000L, null))
         assertNull(displayRatingOrNull("9.0", null, 1L)) // low-vote hide
-        assertEquals("9.0", displayRatingOrNull("9.0", null, 10L))
+        assertNull(displayRatingOrNull("9.0", null, 99L))
+        assertEquals("9.0", displayRatingOrNull("9.0", null, 100L))
         assertNull(displayRatingOrNull(null, 10L, null))
         assertNull(displayRatingOrNull("abc", 10L, null))
         val post = Post(id = 1, title = "T", imdbRating = "5.9", ratingImdbVotes = 0L)
@@ -54,7 +56,11 @@ class Apk4776AppPatchTest {
         assertTrue(TileAudioBadges.hasLanguageTruth(hindi))
         assertEquals("Hindi", TileAudioBadges.labelOrNull(hindi))
         val original = Post(id = 4, title = "T", originalLanguage = "Korean")
-        assertTrue(TileAudioBadges.hasLanguageTruth(original))
+        // Original language alone is not proven audio: badge hides.
+        assertFalse(TileAudioBadges.hasLanguageTruth(original))
+        assertNull(TileAudioBadges.labelOrNull(original))
+        val cardOnly = Post(id = 6, title = "T", cardLanguage = "Hindi", hindiDubbed = true)
+        assertFalse(TileAudioBadges.hasLanguageTruth(cardOnly))
         // Hero strip: year only when language is empty, never Original.
         val hero = Post(id = 5, title = "T", year = 2025)
         assertEquals("2025", heroStripMetaLine(hero))
@@ -87,7 +93,7 @@ class Apk4776AppPatchTest {
                 items = listOf(post(1), post(2))),
             HomeSection(key = "new_releases", title = "New releases", type = null,
                 items = listOf(post(2), post(3), post(99, "Title 1"))),
-            HomeSection(key = "top10", title = "Top 10 Today", type = null,
+            HomeSection(key = "top10", title = "Top 10", type = null,
                 items = listOf(post(1), post(2))),
             HomeSection(key = "trending", title = "Trending", type = null,
                 items = listOf(post(3), post(4))),

@@ -63,11 +63,11 @@ internal data class MissingRow(
 
 /** Ranking doors: (label, browse type, browse sort). Pure, pinned by test. */
 internal val rankingDoors: List<Triple<String, String?, String?>> = listOf(
-    Triple("Trending", null, "trending"),
-    Triple("Top Movies", "movie", "trending"),
-    Triple("Top Series", "series", "trending"),
-    Triple("Top Anime", "anime", "trending"),
-    Triple("Highest Rated", null, "rating"),
+    Triple("Most copies", null, "trending"),
+    Triple("Most copies \u00b7 Movies", "movie", "trending"),
+    Triple("Most copies \u00b7 Series", "series", "trending"),
+    Triple("Most copies \u00b7 Anime", "anime", "trending"),
+    Triple("Highest rating", null, "rating"),
 )
 
 /** Collection doors: (label, browse type). Pure, pinned by test. */
@@ -121,7 +121,7 @@ private fun MissingShell(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = RaddTokens.Space.Gutter, vertical = RaddTokens.Space.Sm)
                 .testTag(testTag),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

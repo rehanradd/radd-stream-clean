@@ -659,11 +659,19 @@ fun DetailScreen(
                         kidsBlocked = state.kidsBlocked,
                     )
                 ) {
+                  if (optimistic.isFutureDated) {
+                    ComingSoonBanner(
+                        post = optimistic,
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
+                        isFavorite = state.isFavorite,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                    )
+                  } else {
                     PrimaryActions(
                         showPlayAction = false,
                         modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
-                        playLabel = if (optimistic.isFutureDated) "Coming soon" else "Play",
-                        playEnabled = !optimistic.isFutureDated,
+                        playLabel = "Play",
+                        playEnabled = true,
                         playStarting = state.playPending,
                         onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                         downloadLabel = "Download",
@@ -672,6 +680,7 @@ fun DetailScreen(
                         isFavorite = state.isFavorite,
                         onToggleFavorite = viewModel::toggleFavorite,
                     )
+                  }
                     Spacer(Modifier.height(RaddTokens.Space.Lg))
                 }
                 DetailBodySkeleton()
@@ -1890,6 +1899,14 @@ internal fun DetailContent(
                 enteredIds = enteredSectionIndices,
                 onEntered = { enteredSectionIndices = enteredSectionIndices + it },
             ) {
+              if (post.isFutureDated) {
+                ComingSoonBanner(
+                    post = post,
+                    modifier = pageSides,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                )
+              } else {
                 PrimaryActions(
                     showPlayAction = false,
                     modifier = pageSides,
@@ -1915,6 +1932,7 @@ internal fun DetailContent(
                     showAddAction = true, // v8: Save rides the actions row
                     deadEndReason = deadEndReason,
                 )
+              }
             }
         }
 
@@ -1955,7 +1973,7 @@ internal fun DetailContent(
         // row never wraps to two lines: pills share the width
         // by label need (language longest, quality shortest)
         // and labels wrap inside their pill at large font.
-        item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
+        if (!post.isFutureDated) item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
             Row(
                 modifier = pageSides.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
@@ -1992,7 +2010,7 @@ internal fun DetailContent(
         // boxes, gap 8dp, selected box clear, crown on a premium
         // locked episode. Tapping a box selects it; Play Now plays
         // the selection. No duplicate episode rows below.
-        if (isSeries) {
+        if (isSeries && !post.isFutureDated) {
             val selectedSeason = detailSelectedSeason
             if (selectedSeason != null) {
                 if (selectedSeason.episodes.isEmpty()) {
@@ -3281,7 +3299,7 @@ internal fun EpisodeQuickChips(
                             Text(
                                 text = "\u265b",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = brandSp(10), lineHeight = brandSp(12),
+                                    fontSize = brandSp(11), lineHeight = brandSp(13),
                                 ),
                                 color = RaddMockupPremiumGold,
                                 maxLines = 1,
@@ -3346,6 +3364,76 @@ internal fun EpisodeQuickChips(
  * Panel hero_mode=2 (poster header) is an explicit panel choice and
  * still renders the poster header.
  */
+/** Future date words: proven ISO date (future allowed here), else future year. Pure. */
+internal fun comingSoonDateLabel(post: PostDetail): String? {
+    val parts = post.releaseDate?.trim()?.split("-").orEmpty()
+    if (parts.size == 3) {
+        val year = parts[0].toIntOrNull(); val month = parts[1].toIntOrNull(); val day = parts[2].toIntOrNull()
+        if (year != null && month != null && day != null && year in 1900..2100 && month in 1..12 && day in 1..31) {
+            val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+            val maxDay = when (month) {
+                2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+                4, 6, 9, 11 -> 30
+                else -> 31
+            }
+            if (day <= maxDay) return "$day ${months[month - 1]} $year"
+        }
+    }
+    val year = post.seasonYear ?: post.year
+    val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    return year?.takeIf { it > currentYear }?.toString()
+}
+
+/**
+ * Future paint: visible Coming soon + date in jade, Save stays.
+ * No grey Play, no grey Download, no fake player chrome.
+ */
+@Composable
+private fun ComingSoonBanner(
+    post: PostDetail,
+    modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .clip(RaddTokens.Shape.Card)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RaddTokens.Shape.Card)
+            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)
+            .testTag("detail-coming-soon"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Coming soon",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+            comingSoonDateLabel(post)?.let { date ->
+                Text(
+                    text = date,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (onToggleFavorite != null) {
+            TextButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = if (isFavorite) "Saved" else "Save" },
+            ) {
+                Text(if (isFavorite) "Saved" else "Save", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
 @Composable
 private fun DetailHeroSection(
     post: PostDetail,
@@ -3466,11 +3554,16 @@ private fun DetailHeroSection(
             }
         }
     }
+    // Selecting another episode stops the wrong inline copy at
+    // once; hero returns to poster for the new pick.
+    LaunchedEffect(inlineMatchesSelection) {
+        if (!inlineMatchesSelection) inlineStarted = false
+    }
     val showInline = detailInlineShowsPlayer(
         hasPreview = inline != null,
         inlineFailed = inlineFailed,
         playEnabled = heroPlayEnabled,
-        userStarted = inlineStarted,
+        userStarted = inlineStarted && inlineMatchesSelection,
     )
     val trailerHero = false
     val heroLandscape = LocalConfiguration.current.orientation ==
@@ -3491,7 +3584,7 @@ private fun DetailHeroSection(
                     onFailed = { inlineFailed = true },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
                     fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled && !heroLoading,
-                    playLoading = heroLoading,
+                    playLoading = heroLoading && !nextTapLoading,
                     onFirstFrame = {
                         tapLoading = false
                         nextTapLoading = false
@@ -3564,11 +3657,32 @@ private fun DetailHeroSection(
             // no Play Now button below, no autoplay. Tap starts
             // inline copy when warmed, else landscape player
             // (silent fallback). Centre clears once playing.
-            if (!showInline && onPlayPrimary != null) {
-                var posterSubtitlesOn by remember(post.id) { mutableStateOf(true) }
+            if (!showInline && futureLocked) {
+                // Future: Coming soon + date on the art, nothing else.
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .padding(start = RaddTokens.Space.Gutter, bottom = RaddTokens.Space.Md)
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), RaddTokens.Shape.Pill)
+                        .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)
+                        .testTag("detail-hero-coming-soon"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    Text("Coming soon", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                    comingSoonDateLabel(post)?.let { date ->
+                        Text(date, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
+            if (!showInline && !futureLocked && onPlayPrimary != null) {
+                // Poster state: settings door is real (quality sheet);
+                // CC/-10/+10 before play were fake, so they are gone.
                 DetailPlayerTopRightChrome(
-                    subtitlesOn = posterSubtitlesOn,
-                    onCc = { posterSubtitlesOn = !posterSubtitlesOn },
+                    subtitlesOn = false,
+                    onCc = {},
+                    showCc = false,
                     onSettings = onOpenPlayerSettings,
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
@@ -3578,17 +3692,6 @@ private fun DetailHeroSection(
                         .testTag("detail-player-centre-row"),
                     contentAlignment = Alignment.Center,
                 ) {
-                IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
-                        .semantics { contentDescription = "Back 10 seconds" },
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
-
-                    }
-                }
                 IconButton(
                     onClick = {
                         if (!heroLoading && heroPlayEnabled) {
@@ -3632,17 +3735,6 @@ private fun DetailHeroSection(
                             tint = if (heroPlayEnabled) Color.White else Color.White.copy(alpha = 0.35f),
                             modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
                         )
-                    }
-                }
-                IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
-                        .semantics { contentDescription = "Forward 10 seconds" },
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
-
                     }
                 }
                 if (onNextEpisode != null && heroPlayEnabled) {
@@ -3734,6 +3826,13 @@ private fun DetailHeroSection(
                         )
                     }
                     if (!heroPlayEnabled && deadEndReason != null && !futureLocked) {
+                        TextButton(
+                            onClick = onOpenPlayerSettings,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("detail-poster-change-quality")
+                                .semantics { contentDescription = "Change quality" },
+                        ) { Text("Change quality", color = Color.White, maxLines = 1) }
                         TextButton(
                             onClick = onTryAgain,
                             modifier = Modifier
@@ -3918,6 +4017,7 @@ private fun DetailPlayerTopRightChrome(
     subtitlesOn: Boolean,
     onCc: () -> Unit,
     onSettings: () -> Unit,
+    showCc: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -3925,6 +4025,7 @@ private fun DetailPlayerTopRightChrome(
         horizontalAlignment = Alignment.End,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+          if (showCc) {
             IconButton(
                 onClick = onCc,
                 modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
@@ -3957,6 +4058,7 @@ private fun DetailPlayerTopRightChrome(
                         .padding(horizontal = 4.dp, vertical = 2.dp), // token-exempt: approved CC box
                 )
             }
+          }
             IconButton(
                 onClick = onSettings,
                 modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
@@ -4163,8 +4265,7 @@ private fun DetailInlineTitlePlayer(
     val centreLoading = !inlineError && (
             playLoading || (started && playing && !firstFrameRendered)
         )
-    val inlineLoading = centreLoading ||
-        (!inlineError && started && playbackState == Player.STATE_BUFFERING)
+    // Buffering shows through the one centre loader above.
     Box(
         Modifier.fillMaxSize()
             .testTag("detail-inline-title-player")
@@ -4238,33 +4339,7 @@ private fun DetailInlineTitlePlayer(
         ) {
             // Centre stays clear: buffering rides beside the title.
         }
-        if (inlineLoading) {
-            Row(
-                modifier = Modifier.align(Alignment.TopStart)
-                    .widthIn(max = 248.dp) // token-exempt: buffering pill max width beside title
-                    .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), RaddTokens.Shape.Pill)
-                    .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
-                    .testTag("detail-inline-loading"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = RaddTokens.Spinner.StrokeInline,
-                )
-                Text(
-                    text = "Loading",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-        }
+        // One loader only: the centre Loading. No second pill.
         // Exact player layout (screenshot 26 Dec): top-right
         // CC/settings/share/dots, centre -10/play/+10/next,
         // bottom time/seek/fullscreen. Back stays top-left.
@@ -4394,6 +4469,22 @@ private fun DetailInlineTitlePlayer(
             }
         }
         if (inlineError) {
+          Row(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = 62.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            TextButton(
+                onClick = onOpenPlayerSettings,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .testTag("detail-inline-change-quality")
+                    .semantics { contentDescription = "Change quality" },
+            ) {
+                Text("Change quality", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
             TextButton(
                 onClick = {
                     inlineError = false
@@ -4401,8 +4492,7 @@ private fun DetailInlineTitlePlayer(
                     playing = true
                     retryTick++
                 },
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 62.dp) // token-exempt: retry above bottom row
+                modifier = Modifier
                     .heightIn(min = 48.dp)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
                     .testTag("detail-inline-retry")
@@ -4414,6 +4504,7 @@ private fun DetailInlineTitlePlayer(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+          }
         }
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -4932,7 +5023,11 @@ private fun PosterHeader(
                             )
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (playLoading) "Loading" else "Play"
+                                contentDescription = when {
+                                    post.isFutureDated -> "Coming soon"
+                                    playLoading -> "Loading"
+                                    else -> "Play"
+                                }
                             }
                             .testTag("detail-poster-tap-play")
                     } else {
@@ -5002,7 +5097,22 @@ private fun PosterHeader(
                     label = null,
                 )
             }
-            if (onPlayPrimary != null) {
+            if (post.isFutureDated) {
+                Row(
+                    modifier = Modifier.clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), RaddTokens.Shape.Pill)
+                        .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)
+                        .testTag("detail-poster-header-coming-soon"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    Text("Coming soon", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                    comingSoonDateLabel(post)?.let { date ->
+                        Text(date, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            } else if (onPlayPrimary != null) {
                 // Same big Play disc as the main poster surface — the
                 // panel poster-header branch must not shrink Play.
                 // Lane C2: visible Play word under the disc too.
@@ -6700,7 +6810,7 @@ internal fun DetailQualitySheetContent(
         // Honest extras (24 Dec): real free phone space strip on every
         // download sheet — same StatFs/filesDir source Downloads uses.
         // Unknown read says checking, never a guessed number.
-        if (false && sheet.mode == QualitySheetMode.DOWNLOAD) { // exact download cards: no free-space strip
+        if (sheet.mode == QualitySheetMode.DOWNLOAD) { // free-space strip, real StatFs
             val stripContext = LocalContext.current
             val freeBytes = remember(sheet.mode, sheet.season, sheet.episode) {
                 runCatching { StatFs(stripContext.filesDir.absolutePath).availableBytes }

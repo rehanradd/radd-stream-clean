@@ -606,7 +606,7 @@ private fun QualityRow(
                         Text(
                             text = badge,
                             color = Color.Black,
-                            fontSize = brandSp(10),
+                            fontSize = brandSp(11),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             modifier = Modifier.padding(

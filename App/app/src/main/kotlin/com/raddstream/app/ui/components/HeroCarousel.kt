@@ -612,28 +612,7 @@ fun HeroCarousel(
             } else null
             // Approved layout info carousel, no dots: 82% glass card, next card
             // peek, small poster overlaps card top, normal 15sp title.
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card
-            ) {
-                // No language pill above the title: the info card
-                // meta already names year + language once. Duplicate
-                // pill labels are banned (26 Dec).
-                if (heroName.isNotBlank()) {
-                    Text(
-                        text = heroName,
-                        color = Color.White,
-                        fontSize = brandSp(26),
-                        lineHeight = brandSp(30),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { onPostClick(heroPost) },
-                    )
-                }
-            }
+            // No duplicate hero title: the info card names it once.
             BoxWithConstraints(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -648,7 +627,7 @@ fun HeroCarousel(
                         onOpen = { onPostClick(nextPost) },
                         onPlay = null,
                         modifier = Modifier
-                            .offset(x = 12.dp + cardWidth + 34.dp) // token-exempt: peek gap
+                            .offset(x = 12.dp + cardWidth + 12.dp) // peek gap 12
                             .width(cardWidth),
                     )
                 }
@@ -685,12 +664,12 @@ private fun HeroInfoCard(
         post.yearLabel,
         TileAudioBadges.labelOrNull(post, preference),
     ).joinToString(" \u00b7 ")
-    Box(modifier = modifier.height(66.dp)) { // token-exempt: card 58 + poster overlap 8
+    Box(modifier = modifier.height(60.dp)) { // card 52 + poster overlap 8
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(58.dp) // token-exempt: info card, 6dp smaller
+                .height(52.dp) // info card 52
                 .clip(RoundedCornerShape(9.dp)) // token-exempt: smaller info radius
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(
@@ -716,8 +695,8 @@ private fun HeroInfoCard(
                     Text(
                         text = meta1,
                         color = RaddMockupMuted,
-                        fontSize = brandSp(9),
-                        lineHeight = brandSp(11),
+                        fontSize = brandSp(11),
+                        lineHeight = brandSp(13),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

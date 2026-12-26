@@ -212,7 +212,14 @@ object TileAudioBadges {
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
     ): List<TileAudioBadge> {
-        val chosen = chosenLanguage(post, preference)
+        val proven = provenAudioLanguages(post)
+        if (proven.isEmpty()) return emptyList()
+        val chosen = WireText.chooseCardAudioLanguage(
+            audioLanguages = proven,
+            originalLanguages = originalLanguages(post),
+            preferredLanguages = preferredLanguages(post, preference),
+            cardLanguage = post.cardLanguageEffective?.takeIf { it in proven },
+        )
         val originals = originalLanguages(post)
         val badge = when {
             chosen != null && chosen in DESI ->
@@ -243,27 +250,42 @@ object TileAudioBadges {
     )
 
     /**
-     * APK4776 empty-language truth: a badge paints only when the row
-     * itself proves a language — carried audio, a proven original, a
-     * known Hindi dub, or its own card language. Industry/country
-     * inference alone and the "Original" fallback never paint a pill
-     * on an empty-language row; no pill, no blank space, never fake.
-     * Pure.
+     * Proven audio only: language/languages are the audio
+     * languages actually carried. Original language, card/open
+     * language, industry/country inference, a Hindi-dubbed catalog
+     * claim, and title words are NOT proven tracks; they never
+     * paint a badge. Dual/multi/unknown name no single audio.
      */
-    fun hasLanguageTruth(post: Post): Boolean =
-        audioLanguages(post).isNotEmpty() || post.cardLanguageEffective != null
+    fun provenAudioLanguages(post: Post): List<String> =
+        WireText.normalizedLanguages(
+            WireText.listOf(post.language) + post.languages.orEmpty(),
+        ).filter { it !in setOf("dual", "multi", "dual audio", "unknown", "original") }
 
-    /** [labelForPost] when [hasLanguageTruth], else null (paint nothing). */
+    /** Empty proven audio = no pill, no blank space, never fake. */
+    fun hasLanguageTruth(post: Post): Boolean =
+        provenAudioLanguages(post).isNotEmpty()
+
+    /** Proven-audio badge words, else null (paint nothing). */
     fun labelOrNull(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-    ): String? = if (hasLanguageTruth(post)) labelForPost(post, preference) else null
+    ): String? {
+        val proven = provenAudioLanguages(post)
+        if (proven.isEmpty()) return null
+        return WireText.cardBadgeLabel(
+            audioLanguages = proven,
+            englishSubtitled = post.englishSubtitled,
+            originalLanguages = originalLanguages(post),
+            preferredLanguages = preferredLanguages(post, preference),
+            cardLanguage = post.cardLanguageEffective?.takeIf { it in proven },
+        )
+    }
 
     fun a11yForPost(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-    ): String {
-        val label = labelForPost(post, preference)
+    ): String? {
+        val label = labelOrNull(post, preference) ?: return null
         val badge = forPost(post, preference).firstOrNull()
         val base = badge?.a11y ?: when {
             label.endsWith(" Eng Sub") ->
@@ -297,18 +319,16 @@ fun AudioBadgeChipRow(
             color = Color.White,
             // 10sp: "Korean Eng Sub" / "Malayalam Eng Sub" must fit
             // a 112dp card whole, never truncated.
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(10), lineHeight = com.raddstream.app.ui.theme.brandSp(12)),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(11), lineHeight = com.raddstream.app.ui.theme.brandSp(13)),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
-                .clip(RaddTokens.Shape.Pill)
-                // 26 Dec: no black/dark pill badges — light jade
-                // glass + hairline, white words still read on art.
+                .clip(RaddTokens.Shape.Chip) // badge radius 8, jade glass
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
                 .border(
                     RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    RaddTokens.Shape.Pill,
+                    RaddTokens.Shape.Chip,
                 )
                 .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                 .clearAndSetSemantics { },

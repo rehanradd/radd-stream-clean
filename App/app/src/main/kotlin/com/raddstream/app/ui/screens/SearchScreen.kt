@@ -1523,8 +1523,9 @@ internal fun FilterRail(
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                    Text("Filters", style = raddChipTextStyle())
                     if (doorFilterCount > 0) {
-                        Text("$doorFilterCount", style = raddChipTextStyle())
+                        Text("$doorFilterCount", style = raddChipTextStyle(), color = MaterialTheme.colorScheme.primary)
                     }
                 }
             },
@@ -1872,7 +1873,7 @@ internal fun SearchResultListRow(
                     text = badge,
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = brandSp(10), lineHeight = brandSp(12),
+                        fontSize = brandSp(11), lineHeight = brandSp(13),
                     ),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -3241,7 +3242,7 @@ internal fun FilterSheetBody(
             .fillMaxWidth()
             .imePadding()
             .navigationBarsPadding()
-            .padding(horizontal = RaddTokens.Space.Step20),
+            .padding(horizontal = RaddTokens.Space.Gutter), // sheet gutter 12
     ) {
         Column(
             modifier = Modifier
@@ -3507,7 +3508,7 @@ internal fun FilterSheetBody(
                 onClick = onDone,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Apply", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("Show results", maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         val saveDisabledReason = when {

@@ -25,6 +25,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,8 +80,21 @@ fun WatchHistoryScreen(
     viewModel: WatchHistoryViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.rows.collectAsState()
+    val removed by viewModel.removed.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(removed) {
+        val entity = removed ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = "Removed ${entity.title}",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
+        else viewModel.clearRemoved()
+    }
 
     WatchHistoryContent(
+        snackbarHostState = snackbarHostState,
         rows = rows.orEmpty(),
         isLoading = rows == null,
         onBackClick = onBackClick,
@@ -93,6 +111,7 @@ fun WatchHistoryScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WatchHistoryContent(
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     rows: List<HistoryRow>,
     /** Lane 8: true until the first DB emission — never paint the empty state before it. */
     isLoading: Boolean = false,
@@ -139,9 +158,10 @@ internal fun WatchHistoryContent(
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("History") },
+                title = { Text("History", style = MaterialTheme.typography.titleLarge, maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
@@ -286,18 +306,21 @@ internal fun HistoryRowItem(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                row.progressFraction?.let { fraction ->
+                // Resume + time left in one jade line; finished
+                // says Finished. No duplicate % line.
+                val resumeLine = when {
+                    row.finished -> "Finished"
+                    row.progressLabel != null -> "Resume \u00b7 ${row.progressLabel}"
+                    row.progressFraction != null -> "Resume"
+                    else -> null
+                }
+                resumeLine?.let { line ->
                     Text(
-                        text = "${(fraction * 100).toInt()}% watched",
+                        text = line,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                row.statusLabel?.let { status ->
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -67,6 +68,7 @@ import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddCurrent500
 import com.raddstream.app.ui.theme.RaddInk950
 import com.raddstream.app.ui.theme.RaddSignalGold
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.RewardedVipPass
 import com.raddstream.app.viewmodel.VipPlan
@@ -156,10 +158,56 @@ fun VipUpgradeScreen(
                 .padding(contentPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = RaddTokens.Space.Gutter, vertical = RaddTokens.Space.Md),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            VipHero()
+            val premiumGateOn = LocalAppDesign.current.premiumEnabled
+            if (!premiumGateOn) {
+                // Gate OFF = everything free. Say so first, in jade,
+                // with the guest note and a restore door. No prices,
+                // no payment form, no tax words while free.
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth().testTag("premium-free-state"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "Premium is free now",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Everything is unlocked. No payment is needed.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (!state.signedIn) {
+                            Text(
+                                "You are using Radd Stream as a guest. " +
+                                    "Free Premium still works on this phone.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("premium-guest-note"),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = viewModel::loadConfig,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .testTag("premium-restore-door"),
+                        ) {
+                            Text("I already have Premium")
+                        }
+                    }
+                }
+            } else {
+                VipHero()
+            }
             EntitlementCard(
                 state = state,
                 onCancelClick = { showCancelConfirmDialog = true },
@@ -170,13 +218,13 @@ fun VipUpgradeScreen(
             // pass granted earlier is still live (its countdown stays visible). With no
             // network bound there is no entry point at all: no tap may grant a pass
             // without an ad.
-            if (state.rewardedAvailable || RewardedVipPass.isActive(state.rewardedVipExpiresAt)) {
+            if (premiumGateOn && (state.rewardedAvailable || RewardedVipPass.isActive(state.rewardedVipExpiresAt))) {
                 RewardedVipSection(
                     expiresAt = state.rewardedVipExpiresAt,
                     onActivatePass = viewModel::requestRewardedPass,
                 )
             }
-            when {
+            if (premiumGateOn) when {
                 state.isLoading -> LoadingCard()
                 state.loadError != null -> LoadErrorCard(
                     message = state.loadError.orEmpty(),
@@ -398,7 +446,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
 @Composable
 private fun VipHero() {
     Surface(
-        color = RaddSignalGold.copy(alpha = 0.12f),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -407,7 +455,7 @@ private fun VipHero() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_action_star_filled), contentDescription = null, tint = RaddSignalGold)
+                Icon(painterResource(R.drawable.ic_action_star_filled), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "Go Premium",
@@ -587,7 +635,7 @@ private fun PlanCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                if (price <= 0) "Not available yet" else "Total with tax",
+                if (price <= 0) "Not available yet" else "One payment",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

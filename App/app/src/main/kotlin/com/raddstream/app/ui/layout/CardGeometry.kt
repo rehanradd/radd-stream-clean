@@ -78,7 +78,7 @@ object CardGeometry {
     const val CAST_SHEET_PHOTO_ASPECT: Float = 0.79f
 
     /** Actor page hero: full-bleed portrait, ~62% frame height (MovieBox 24 Dec). */
-    const val ACTOR_HERO_HEIGHT_DP: Int = 460
+    const val ACTOR_HERO_HEIGHT_DP: Int = 320
 
     /**
      * Home rail card width by window width (mockup 16 Dec 2026).

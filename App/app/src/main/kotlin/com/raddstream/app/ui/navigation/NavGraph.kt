@@ -118,8 +118,6 @@ import com.raddstream.app.ui.screens.HelpScreen
 import com.raddstream.app.ui.screens.HomeScreen
 import com.raddstream.app.ui.screens.LanguagesScreen
 import com.raddstream.app.ui.screens.LiveTvScreen
-import com.raddstream.app.ui.screens.ScoreScreen
-import com.raddstream.app.ui.screens.ShortDramaScreen
 import com.raddstream.app.ui.screens.LocalFilesScreen
 import com.raddstream.app.ui.screens.MyListScreen
 import com.raddstream.app.ui.screens.PlayerScreen
@@ -1637,24 +1635,7 @@ fun RaddStreamNavGraph(
                 )
             }
 
-            // Future sections (24 Dec 2026): structure ready, content
-            // later. No door renders until panel flag + real data
-            // (FutureSections); routes exist so Home top tabs can land
-            // here the day content arrives. Bottom bar untouched.
-            composable(Screen.Score.route) {
-                ScoreScreen()
-            }
-
-            composable(Screen.ShortDrama.route) {
-                ShortDramaScreen(
-                    onOpen = { item ->
-                        navController.navigate(Screen.Detail.createRoute(item.postId)) {
-                            launchSingleTop = true
-                        }
-                    },
-                )
-            }
-
+            // Score/ShortDrama dead routes removed: no fake future pages.
             composable(Screen.MyList.route) {
                 MyListScreen(
                     // Lane 8 (23 Dec 2026): My List is NOT a bottom-nav

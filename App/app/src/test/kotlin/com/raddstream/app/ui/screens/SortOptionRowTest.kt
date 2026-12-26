@@ -13,10 +13,10 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * UI-layer half of the Robo run-4 a11y fix (Session 132): run 3 embedded the
- * sort state in the row's spoken name ("Sort by Newest, selected") to stop
+ * sort state in the row's spoken name ("Sort by Recently added, selected") to stop
  * the four radios reading identically — and run 4 flagged that as an item-type
  * label, because a contentDescription must not carry state words. The row now
- * speaks the label only ("Sort by Newest") and the RadioButton's own `selected`
+ * speaks the label only ("Sort by Recently added") and the RadioButton's own `selected`
  * state is what a screen reader announces. This test pins both halves: the
  * spoken name has no state word, and the selected state is still present on
  * the merged node. Runs on the JVM under Robolectric because this project has
@@ -39,12 +39,12 @@ class SortOptionRowTest {
                 SortOptionRow(sort = SearchSort.NEWEST, selected = true, onSelect = {})
             }
         }
-        compose.onNode(hasContentDescription("Sort by Newest"))
+        compose.onNode(hasContentDescription("Sort by Recently added"))
             .assertExists()
             .assertIsSelected()
-        compose.onNode(hasContentDescription("Sort by Newest, selected"))
+        compose.onNode(hasContentDescription("Sort by Recently added, selected"))
             .assertDoesNotExist()
-        compose.onNode(hasContentDescription("Sort by Newest, not selected"))
+        compose.onNode(hasContentDescription("Sort by Recently added, not selected"))
             .assertDoesNotExist()
     }
 
@@ -55,12 +55,12 @@ class SortOptionRowTest {
                 SortOptionRow(sort = SearchSort.MOST_SOURCES, selected = false, onSelect = {})
             }
         }
-        compose.onNode(hasContentDescription("Sort by Most versions"))
+        compose.onNode(hasContentDescription("Sort by Most copies"))
             .assertExists()
             .assertIsNotSelected()
-        compose.onNode(hasContentDescription("Sort by Most versions, selected"))
+        compose.onNode(hasContentDescription("Sort by Most copies, selected"))
             .assertDoesNotExist()
-        compose.onNode(hasContentDescription("Sort by Most versions, not selected"))
+        compose.onNode(hasContentDescription("Sort by Most copies, not selected"))
             .assertDoesNotExist()
     }
 }

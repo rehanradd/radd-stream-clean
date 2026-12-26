@@ -971,7 +971,7 @@ internal fun regionalHomeSections(): List<HomeSection> = listOf(
 internal fun mockupHomeSections(): List<HomeSection> = listOf(
     HomeSection(key = "asian", title = "Asian Dramas", type = null, industry = "asian", loading = true),
     HomeSection(key = "anime", title = "Anime", type = "anime", loading = true),
-    HomeSection(key = "top10", title = "Top 10 Today", type = null, sort = "trending", loading = true),
+    HomeSection(key = "top10", title = "Top 10", type = null, sort = "trending", loading = true),
 )
 
 /** Mockup rails appended when missing; existing rows keep their items. Pure. */

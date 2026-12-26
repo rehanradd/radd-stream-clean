@@ -129,7 +129,7 @@ fun PremiumLockBadge(
         Text(
             text = label,
             color = Color.White,
-            fontSize = brandSp(10),
+            fontSize = brandSp(11),
             lineHeight = brandSp(12),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

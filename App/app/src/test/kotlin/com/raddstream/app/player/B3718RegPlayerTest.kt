@@ -213,7 +213,7 @@ class B3718RegPlayerTest {
     fun `failover hops preserve hindi audio english subs and position`() {
         // Defaults: Hindi audio first, English subtitles.
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage(null, "desi_dubs"))
-        assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "desi_dubs"))
+        assertEquals("Hindi", LanguageDefaults.effectiveSubtitleLanguage(null, "desi_dubs"))
         // A hop re-reports tracks; the same policies re-pick Hindi/English
         // from the new candidate's rows (English selected by default).
         val audio = listOf(

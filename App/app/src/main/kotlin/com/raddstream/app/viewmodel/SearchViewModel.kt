@@ -17,6 +17,7 @@ import com.raddstream.app.data.local.WatchHistoryMerge
 import com.raddstream.app.data.local.buildFtsPrefixQuery
 import com.raddstream.app.data.normalizeSearchRecents
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.SuggestPerson
 import com.raddstream.app.network.models.WireText
@@ -94,9 +95,9 @@ import kotlin.random.Random
  * may promise popularity — never "Trending", never "Most watched".
  */
 enum class SearchSort(val label: String, val wireValue: String) {
-    NEWEST("Newest", "newest"),
-    MOST_SOURCES("Most versions", "trending"),
-    HIGHEST_IMDB("Highest IMDb", "rating"),
+    NEWEST("Recently added", "newest"),
+    MOST_SOURCES("Most copies", "trending"),
+    HIGHEST_IMDB("Highest rating", "rating"),
     TITLE("Title A–Z", "title");
 
     companion object {
@@ -2402,7 +2403,7 @@ internal fun groupSearchResults(
                         compareBy<Post> { searchExactRank(it, query) }
                             .thenByDescending { searchExactCoverage(it, query) }
                             .thenBy { if (desiFirst && query.isNotBlank()) desiRelevanceRank(it) else 0 }
-                            .thenByDescending { it.imdbRating?.toDoubleOrNull() ?: -1.0 }
+                            .thenByDescending { it.displayRatingOrNull?.toDoubleOrNull() ?: -1.0 }
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )

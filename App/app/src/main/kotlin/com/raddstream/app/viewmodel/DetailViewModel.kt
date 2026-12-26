@@ -2021,6 +2021,7 @@ class DetailViewModel @Inject constructor(
 
     /** Play the Resume button's episode: its best print, not the work's. */
     fun playResume() {
+        if (futurePlayBlocked()) return
         val layout = _uiState.value.layout ?: return
         val resume = _uiState.value.resume
         val print = resumePrintFor(layout, resume)
@@ -2602,6 +2603,7 @@ class DetailViewModel @Inject constructor(
             ),
             provenLanguages = proven,
             originalLanguage = state.post?.originalLanguage,
+            explicitPick = requestedOpenAudio,
         )
     }
 
@@ -2620,6 +2622,7 @@ class DetailViewModel @Inject constructor(
                     playStarting = false,
                     playProgress = null,
                     playStage = null,
+                    qualitySheet = null,
                     actionMessage = "Coming soon",
                 )
             }
@@ -2972,6 +2975,7 @@ class DetailViewModel @Inject constructor(
     }
 
     fun openEpisodePlaySheet(season: Int, episode: Int) {
+        if (futurePlayBlocked()) return
         val ladder = episodeSheetLadder(season, episode)
         if (ladder.options.none { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }) {
             _uiState.update { it.copy(actionMessage = noCopyMessage(season, episode, forDownload = false)) }
@@ -2992,6 +2996,7 @@ class DetailViewModel @Inject constructor(
      * is no choice, so that still starts at once.
      */
     fun openEpisodeDownloadSheet(season: Int, episode: Int) {
+        if (futurePlayBlocked()) return
         downloadAd { onDownloadClick() }
         val ladder = episodeSheetLadder(season, episode)
         if (downloadNeedsQualityChoice(ladder)) {
@@ -3082,6 +3087,7 @@ class DetailViewModel @Inject constructor(
      * the next Play tap all read the new pick.
      */
     fun selectQualityBand(band: String) {
+        if (futurePlayBlocked()) return
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
         _uiState.update { it.copy(qualitySheet = null) }
         if (band == LadderForScope.AUTO) {
@@ -3125,6 +3131,7 @@ class DetailViewModel @Inject constructor(
 
     /** A sheet row tapped in PLAY mode: close the sheet, start the copy. */
     fun playSheetOption(option: QualityOption) {
+        if (futurePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet ?: return
         _uiState.update { it.copy(qualitySheet = null) }
         // Season quality switch (Dec 2026): a band picked from an
@@ -3150,6 +3157,7 @@ class DetailViewModel @Inject constructor(
 
     /** A sheet row tapped in DOWNLOAD mode: close the sheet, start the keep. */
     fun downloadSheetOption(option: QualityOption) {
+        if (futurePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet
         _uiState.update { it.copy(qualitySheet = null) }
         // Team B: a batch sheet row is a band choice for every
@@ -3219,12 +3227,14 @@ class DetailViewModel @Inject constructor(
 
     /** APP-02: a browse-sheet row tapped — pick the band, close the sheet, start nothing. */
     fun selectSheetQuality(option: QualityOption) {
+        if (futurePlayBlocked()) return
         _uiState.update { it.copy(qualitySheet = null) }
         selectQualityBand(option.band)
     }
 
     /** APP-02: open the browse sheet — the same scope as the chips, for picking only. */
     fun openQualityBrowseSheet() {
+        if (futurePlayBlocked()) return
         val state = _uiState.value
         val layout = state.layout
         var season: Int? = null
@@ -3266,6 +3276,7 @@ class DetailViewModel @Inject constructor(
      * state, because there is no download to show.
      */
     fun onDownloadPrimary() {
+        if (futurePlayBlocked()) return
         val state = _uiState.value
         if (state.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
@@ -3380,6 +3391,7 @@ class DetailViewModel @Inject constructor(
      * must never be offered as the next episode's.
      */
     fun openDownloadSheet() {
+        if (futurePlayBlocked()) return
         val state = _uiState.value
         val layout = state.layout ?: run {
             _uiState.update { it.copy(actionMessage = "Nothing to save for this title.") }
@@ -3642,6 +3654,7 @@ class DetailViewModel @Inject constructor(
      * episode, see [openDownloadSeasonSheet]).
      */
     fun downloadSeriesRow(kind: SeriesDownloadKind) {
+        if (futurePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet ?: return
         _uiState.update { it.copy(qualitySheet = null) }
         when (kind) {
@@ -3694,6 +3707,7 @@ class DetailViewModel @Inject constructor(
      * episode is not offered, so the batch never starts half a season.
      */
     fun openBatchDownloadSheet(rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
+        if (futurePlayBlocked()) return
         // 3834: season queue is E1->E2->E3 whatever order ticks came in.
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
@@ -3771,6 +3785,7 @@ class DetailViewModel @Inject constructor(
 
     /** Start ticked episodes in-app at the remembered/default quality. */
     fun startBatchDownload(band: String, rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
+        if (futurePlayBlocked()) return
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
         if (targets.isEmpty()) return
@@ -4978,6 +4993,7 @@ class DetailViewModel @Inject constructor(
 
     /** A rung this app cannot present is downloaded, and the row says so — no hidden failure. */
     fun keepRung(option: QualityOption, season: Int? = null, episode: Int? = null) {
+        if (futurePlayBlocked()) return
         // MX #7 — Kids Lock: downloads are a locked surface — a kid taps
         // nothing that starts a file landing on the device.
         if (_uiState.value.kidsMode) {
@@ -5683,6 +5699,7 @@ class DetailViewModel @Inject constructor(
      * the same file many times.
      */
     fun openDownloadSeasonSheet(season: SeasonGroup) {
+        if (futurePlayBlocked()) return
         // MX #7 — Kids Lock: downloads are a locked surface.
         if (_uiState.value.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
@@ -5863,6 +5880,7 @@ class DetailViewModel @Inject constructor(
 
     /** Re-run the request that stopped for a storage grant, once the viewer allows it. */
     fun retryLastDownload() {
+        if (futurePlayBlocked()) return
         lastDownload?.let { (handle, label) -> keep(handle, label) }
     }
 
@@ -7644,6 +7662,7 @@ class DetailViewModel @Inject constructor(
 
     /** Play the best link this print offers. The server already ranked them. */
     fun playPrint(print: RankedPrint, external: Boolean = false) {
+        if (futurePlayBlocked()) return
         // Salaar (2026-11-12): a locked best print steps down to the best free
         // print BEFORE any lock is shown — the lock is only the answer when no
         // free print can play. The old shape returned the lock here even while a
@@ -7789,6 +7808,7 @@ class DetailViewModel @Inject constructor(
      * `playPrint` says so instead of navigating anywhere.
      */
     fun playBest() {
+        if (futurePlayBlocked()) return
         // Salaar (2026-11-13): Auto is the best print the caller may play —
         // a free viewer gets the best free print (720p on Salaar), never the
         // 2160p tier the server refuses to bundle. `playPrint` still steps
@@ -8208,6 +8228,7 @@ class DetailViewModel @Inject constructor(
      * card's own rather than as a guess of 0/0.
      */
     fun playLink(link: RankedLink, external: Boolean = false, season: Int? = null, episode: Int? = null, backupHandles: List<String> = emptyList()) {
+        if (futurePlayBlocked()) return
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val playUrl = link.playUrl
         if (link.streamId.isBlank() || playUrl.isNullOrBlank()) {
@@ -8301,6 +8322,7 @@ class DetailViewModel @Inject constructor(
     }
 
     fun keepPrint(print: RankedPrint) {
+        if (futurePlayBlocked()) return
         // MX #7 — Kids Lock: downloads are a locked surface.
         if (_uiState.value.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }

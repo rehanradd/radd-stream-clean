@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.WatchHistoryDao
+import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.data.local.WatchHistoryMerge
 import com.raddstream.app.repository.FavoritesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -101,11 +102,27 @@ class WatchHistoryViewModel @Inject constructor(
         }
     }
 
+    private val _removed = MutableStateFlow<WatchHistoryEntity?>(null)
+    /** Last removed row, for the Undo snackbar. */
+    val removed = _removed.asStateFlow()
+
     /** Forget exactly one scope, local and synced together. */
     fun removeRow(row: HistoryRow) {
         viewModelScope.launch {
+            _removed.value = watchHistoryDao.findScope(
+                row.workRef, row.seasonNumber, row.episodeNumber,
+            )
             watchHistoryDao.remove(row.workRef, row.seasonNumber, row.episodeNumber)
             syncedProgressDao.remove(row.workRef, row.seasonNumber, row.episodeNumber)
         }
     }
+
+    /** Undo the last remove: the exact saved row goes back. */
+    fun undoRemove() {
+        val entity = _removed.value ?: return
+        _removed.value = null
+        viewModelScope.launch { watchHistoryDao.insertIfAbsent(entity) }
+    }
+
+    fun clearRemoved() { _removed.value = null }
 }

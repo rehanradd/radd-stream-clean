@@ -382,7 +382,7 @@ private fun HomeV4ContinueCard(
                 tile.resumeLabel?.let { label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13)),
                         color = RaddMockupResumeText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

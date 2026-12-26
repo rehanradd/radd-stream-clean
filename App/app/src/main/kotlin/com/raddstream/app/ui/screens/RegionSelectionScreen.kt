@@ -329,7 +329,7 @@ internal fun RegionChoiceCard(
                                 .clip(RaddTokens.Shape.Micro)
                                 .background(stripe),
                         )
-                        Text(code, color = Color.White, fontSize = brandSp(10), fontWeight = FontWeight.ExtraBold)
+                        Text(code, color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }

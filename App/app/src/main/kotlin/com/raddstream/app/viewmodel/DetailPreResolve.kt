@@ -1032,12 +1032,18 @@ internal fun effectiveAudioPick(
     candidates: List<String?>,
     provenLanguages: List<String>,
     originalLanguage: String?,
+    explicitPick: String? = null,
 ): String? {
     val wire = com.raddstream.app.network.models.WireText
     val proven = wire.normalizedLanguages(provenLanguages)
         .filter { it !in setOf("dual", "multi", "dual audio") }
     val readable = candidates.mapNotNull { wire.normalizeLanguage(it) }
     if (proven.isNotEmpty()) {
+        // Explicit viewer pick wins; else a Punjabi title plays
+        // original Punjabi, never forced Hindi dub.
+        wire.normalizeLanguage(explicitPick)?.takeIf { it in proven }?.let { return it }
+        val originalEarly = wire.normalizeLanguage(originalLanguage)
+        if (originalEarly == "punjabi" && "punjabi" in proven) return "punjabi"
         readable.firstOrNull { it in proven }?.let { return it }
         val dubRank = listOf("hindi", "urdu", "punjabi")
         val original = wire.normalizeLanguage(originalLanguage)

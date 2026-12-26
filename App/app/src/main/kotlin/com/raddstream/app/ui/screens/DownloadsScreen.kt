@@ -277,12 +277,14 @@ fun DownloadsScreen(
                 // D18: the screen title is a display-bold headline, not a
                 // default-weight title.
                 title = {
-                    Column {
-                        Text("Downloads", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        downloadsSummaryLabel(state.allDownloads)?.let { summary ->
-                            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("downloadsSummary"))
-                        }
-                    }
+                    // Compact single page line: title + summary once.
+                    Text(
+                        listOfNotNull("Downloads", downloadsSummaryLabel(state.allDownloads)).joinToString(" \u00b7 "),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("downloadsSummary"),
+                    )
                 },
                 navigationIcon = {
                     if (showBack) IconButton(onClick = onBackClick) {

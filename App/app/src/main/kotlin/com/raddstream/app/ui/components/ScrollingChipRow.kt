@@ -455,6 +455,8 @@ fun RaddChip(
         selected && showSelectedCheck -> ({ SelectedCheckIcon() })
         else -> null
     }
+    // Chip family: 36dp visual inside a 48dp touch row.
+    Box(Modifier.heightIn(min = RaddTokens.Touch.MinTarget), contentAlignment = Alignment.CenterStart) {
     when (style) {
         RaddChipStyle.Filter -> FilterChip(
             selected = selected,
@@ -478,7 +480,7 @@ fun RaddChip(
             // #38 (Nov 2026): the floor is 36 dp now — the 48dp chips ate
             // the space the posters need, and the user's direction is
             // smaller chips everywhere.
-            modifier = modifier.heightIn(min = 32.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
+            modifier = modifier.heightIn(min = RaddTokens.Component.ChipMinHeight).pressScale(pressSource),
         )
 
         RaddChipStyle.Navigation -> Surface(
@@ -495,9 +497,14 @@ fun RaddChip(
             // Video-audit #38: 8dp now — the label is already labelMedium
             // at the one call site, so the pill is ~32dp tall, in line
             // with the Filter chips.
-            Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)) {
+            Box(
+                Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight)
+                    .padding(horizontal = RaddTokens.Space.Md),
+                contentAlignment = Alignment.Center,
+            ) {
                 label()
             }
         }
+    }
     }
 }

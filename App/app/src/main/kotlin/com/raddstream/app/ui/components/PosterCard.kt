@@ -424,7 +424,7 @@ fun PosterCard(
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
         // Home v4 exact mockup: 11sp bold title under the poster.
-        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(14), lineHeight = brandSp(17), fontWeight = FontWeight.SemiBold) // approved layout card title
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(15), fontWeight = FontWeight.SemiBold) // approved layout card title
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
@@ -929,7 +929,7 @@ fun PosterCard(
                     color = androidx.compose.ui.graphics.Color.White,
                     // Same 10sp family as the language badge: season
                     // must not shout louder than the language pill on one card.
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13)),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     modifier = Modifier
@@ -953,7 +953,7 @@ fun PosterCard(
             if (languageBadgeShown) {
                 AudioBadgeChipRow(
                     badges = tileBadges,
-                    label = TileAudioBadges.labelForPost(post, cardAudioPreference),
+                    label = TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
                     // Best target: language badge top-left on Home
                     // rails; other grids keep top-right.
                     modifier = if (homeRailStyle) {
@@ -970,7 +970,7 @@ fun PosterCard(
                     Text(
                         text = "\u2605 $rating",
                         color = RaddSignalGold,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13)),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier
@@ -1350,7 +1350,7 @@ private fun DownloadedBadge(modifier: Modifier = Modifier) {
             // clipped to "Downlo", at 10sp to "Downloade", on a
             // 106dp card at 1.3x font (records 51508251463,
             // 51510578232 large-font goldens).
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(9), lineHeight = brandSp(11), letterSpacing = brandSp(0)),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13), letterSpacing = brandSp(0)),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
@@ -1409,4 +1409,4 @@ internal fun cleanQualityBadge(raw: String): String? =
 internal fun posterLanguageBadge(
     post: Post,
     preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-): String = TileAudioBadges.labelForPost(post, preference)
+): String = TileAudioBadges.labelOrNull(post, preference).orEmpty()

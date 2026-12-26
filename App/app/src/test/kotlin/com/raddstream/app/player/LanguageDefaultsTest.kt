@@ -24,13 +24,13 @@ class LanguageDefaultsTest {
     @Test
     fun blankStoredFallsBackLikeNull() {
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage("  ", "desi_dubs"))
-        assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage("", "desi_dubs"))
+        assertEquals("Hindi", LanguageDefaults.effectiveSubtitleLanguage("", "desi_dubs"))
     }
 
     @Test
-    fun desiDefaultsAreHindiAudioEnglishSubtitles() {
+    fun desiDefaultsAreHindiAudioHindiSubtitles() {
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage(null, "desi_dubs"))
-        assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "desi_dubs"))
+        assertEquals("Hindi", LanguageDefaults.effectiveSubtitleLanguage(null, "desi_dubs"))
         assertEquals("Urdu", LanguageDefaults.effectiveAudioFallback(null, "desi_dubs"))
     }
 
@@ -51,7 +51,7 @@ class LanguageDefaultsTest {
     @Test
     fun unknownRegionFallsBackToDesi() {
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage(null, "nowhere"))
-        assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "nowhere"))
+        assertEquals("Hindi", LanguageDefaults.effectiveSubtitleLanguage(null, "nowhere"))
     }
 
     @Test
