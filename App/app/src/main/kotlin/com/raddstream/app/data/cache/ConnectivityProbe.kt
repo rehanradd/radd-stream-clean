@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -51,10 +52,14 @@ class ConnectivityProbe @Inject constructor(
                 trySend(current())
             }
         }
+        val airplaneObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { trySend(current()) }
+        }
+        runCatching { context.contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.AIRPLANE_MODE_ON), false, airplaneObserver) }
         val registered = runCatching {
             cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
         }.isSuccess
-        awaitClose { if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
+        awaitClose { runCatching { context.contentResolver.unregisterContentObserver(airplaneObserver) }; if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
     }.distinctUntilChanged()
 
     /**
@@ -74,6 +79,7 @@ class ConnectivityProbe @Inject constructor(
          * only place the transport is read.
          */
         fun current(context: Context): NetworkClass = runCatching {
+            if (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0) return NetworkClass.NONE
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return NetworkClass.MOBILE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
