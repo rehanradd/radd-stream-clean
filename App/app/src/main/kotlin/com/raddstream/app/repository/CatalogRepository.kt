@@ -1869,7 +1869,7 @@ class CatalogRepository @Inject constructor(
 
     /** One conditional poll: 304 = keep last good, zero body bytes. */
     suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
-        val resp = apiProvider.current().getRemoteConfig(2, etag)
+        val resp = apiProvider.current().getRemoteConfig(3, etag)
         if (resp.code() == 304) return ConditionalConfig(null, etag, true)
         if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
         val body = resp.body()?.withResolvedSections()

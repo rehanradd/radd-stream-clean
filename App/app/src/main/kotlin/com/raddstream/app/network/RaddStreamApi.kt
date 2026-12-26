@@ -336,7 +336,7 @@ interface RaddStreamApi {
      */
     @GET("api/v1/app/remote-config")
     suspend fun getRemoteConfig(
-        @Query("slim") slim: Int = 2,
+        @Query("slim") slim: Int = 3,
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): retrofit2.Response<VipRemoteConfig>
 
