@@ -5,6 +5,8 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
+import com.raddstream.app.data.local.CatalogCardDao
+import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.prefetchPosterArt
 import dagger.assisted.Assisted
@@ -24,11 +26,9 @@ import kotlinx.coroutines.ensureActive
  * already has its art on disk (Nov 2026: the index knew the titles, but
  * their posters still downloaded on demand).
  *
- * The dedicated catalog-index endpoint (§5.2) does not exist yet — when it
- * lands, this loop's fetcher swaps to it and the 20k tier opens; the cap,
- * the stop rules and the tests stay. Until then the browse route is the
- * sync: top-N by popularity first, 5k per run, inside the ≤ 2 MB/day
- * budget (A11).
+ * The verified catalog-index door syncs Room v20 cards first
+ * (checksum + atomic swap, old index kept on failure); this legacy loop
+ * keeps the FTS index fresh until Search reads the cards.
  *
  * A failure never retries: the next day covers it — the same rule
  * [com.raddstream.app.data.cache.CacheSweepWorker] follows, because a
@@ -41,14 +41,26 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val catalog: CatalogPreloadCatalog,
+    private val apiProvider: ApiProvider,
+    private val cardDao: CatalogCardDao,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result = runCatching {
-        syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { Result.success() },
-    )
+    override suspend fun doWork(): Result {
+        try {
+            // Verified catalog-index door first; legacy FTS loop stays until
+            // Search reads catalog_cards, so offline search never regresses.
+            val outcome = syncCatalogIndexDoor(apiProvider.current(), cardDao)
+            if (outcome is CatalogIndexSyncOutcome.Swapped) {
+                runCatching { prefetchPosterArt(applicationContext, cardDao.topPosterUrls(100)) }
+            }
+            syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No retry storm: tomorrow's run covers it.
+        }
+        return Result.success()
+    }
 
     companion object {
         const val UNIQUE_NAME = "catalog-index-sync"

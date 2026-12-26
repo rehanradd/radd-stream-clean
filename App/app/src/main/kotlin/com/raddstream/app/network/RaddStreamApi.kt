@@ -32,6 +32,9 @@ import com.raddstream.app.network.models.ProgressResponse
 import com.raddstream.app.network.models.ProgressWriteResponse
 import com.raddstream.app.network.models.RemovedResponse
 import com.raddstream.app.network.models.RevokedResponse
+import com.raddstream.app.network.models.CatalogIndexDelta
+import com.raddstream.app.network.models.CatalogIndexManifest
+import com.raddstream.app.network.models.CatalogIndexSnapshot
 import com.raddstream.app.network.models.StatsResponse
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.SuggestResponse
@@ -311,6 +314,19 @@ interface RaddStreamApi {
     /** GET /api/v1/stats — catalog and diagnostic counts. */
     @GET("api/v1/stats")
     suspend fun getStats(): StatsResponse
+
+    @GET("api/v2/catalog-index/manifest")
+    suspend fun catalogIndexManifest(): Response<CatalogIndexManifest>
+
+    @GET("api/v2/catalog-index/snapshot")
+    suspend fun catalogIndexSnapshot(
+        @Query("generation") generation: String,
+        @Query("cursor") cursor: Long?,
+        @Query("limit") limit: Int,
+    ): Response<CatalogIndexSnapshot>
+
+    @GET("api/v2/catalog-index/delta")
+    suspend fun catalogIndexDelta(@Query("since") since: String): Response<CatalogIndexDelta>
 
     /**
      * GET /api/v1/live-tv/channels — the Live TV tab's channel list, served

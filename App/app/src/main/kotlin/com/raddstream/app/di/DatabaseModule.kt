@@ -11,6 +11,7 @@ import com.raddstream.app.data.cache.CacheTaskDao
 import com.raddstream.app.data.local.AdCadenceDao
 import com.raddstream.app.data.local.ApiResponseCacheDao
 import com.raddstream.app.data.local.AppDatabase
+import com.raddstream.app.data.local.CatalogCardDao
 import com.raddstream.app.data.local.CatalogFtsDao
 import com.raddstream.app.data.local.DownloadsForYouDao
 import com.raddstream.app.data.local.FavoriteDao
@@ -219,6 +220,11 @@ object DatabaseModule {
     @Provides
     fun provideCatalogFtsDao(database: AppDatabase): CatalogFtsDao {
         return database.catalogFtsDao()
+    }
+
+    @Provides
+    fun provideCatalogCardDao(database: AppDatabase): CatalogCardDao {
+        return database.catalogCardDao()
     }
 
     @Provides
