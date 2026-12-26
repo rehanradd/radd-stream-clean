@@ -59,17 +59,22 @@ data class DownloadMetadataSnapshot(
         ).sanitized()
     }
 
-    fun metaLine(): String? = listOfNotNull(
-        year?.toString(),
+    fun metaLine(includeYear: Boolean = true): String? = listOfNotNull(
+        year?.takeIf { includeYear }?.toString(),
         genre,
         runtimeMinutes?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
         rating?.let { "★ $it" },
     ).joinToString(" · ").takeIf { it.isNotBlank() }
 
+    /**
+     * F4: actual saved-copy tracks only. [originalLanguage] is work
+     * truth, not this copy's audio — a dubbed keep would paint the
+     * wrong "Audio:" — so it never stands in here (same rule as
+     * [backfilledWith]: another copy's audio is never borrowed).
+     */
     fun languageLine(): String? {
-        val audio = audioLanguages.firstOrNull() ?: originalLanguage
         val parts = listOfNotNull(
-            audio?.let { "Audio: $it" },
+            audioLanguages.firstOrNull()?.let { "Audio: $it" },
             subtitleLanguages.firstOrNull()?.let { "Subtitles: $it" },
         )
         return parts.joinToString(" · ").takeIf { it.isNotBlank() }

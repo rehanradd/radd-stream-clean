@@ -94,6 +94,7 @@ import com.raddstream.app.data.cache.RetryPolicy
 import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
@@ -609,11 +610,11 @@ fun DownloadsScreen(
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
-                                            stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl)
+                                            stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl, row.item.metadata)
                                             onPlayLocal(route.uri, row.item.title)
                                         }
                                         is KeepRoute.Stream -> {
-                                            stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl)
+                                            stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl, row.item.metadata)
                                             // Batch C: warm the handle in parallel
                                             // with the navigation, so the player
                                             // 302s from the banked answer.
@@ -707,11 +708,11 @@ fun DownloadsScreen(
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
-                                            stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl)
+                                            stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl, row.item.metadata)
                                             onPlayLocal(route.uri, row.item.title)
                                         }
                                         is KeepRoute.Stream -> {
-                                            stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl)
+                                            stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl, row.item.metadata)
                                             // Batch C: warm the handle in parallel
                                             // with the navigation, so the player
                                             // 302s from the banked answer.
@@ -1379,6 +1380,8 @@ internal fun DeviceDownloadRow(
     onRemove: () -> Unit,
 ) {
     val cleanTitle = displayDownloadTitle(cleanDownloadTitle(item.title), item.printLabel)
+    val languageLabel =
+        downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName)
     val reduceMotion = rememberReduceMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = item.progress,
@@ -1400,8 +1403,8 @@ internal fun DeviceDownloadRow(
             item.printLabel,
             item.bytesTotal,
             item.band,
-            languageLabel = downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName),
-            metaLine = item.metadata?.metaLine(),
+            languageLabel = languageLabel,
+            metaSegments = downloadMetadataSegments(cleanTitle, languageLabel, item.metadata),
         ),
         cardBackground = !inMergedCard,
         cardModifier = Modifier
@@ -1726,6 +1729,7 @@ internal fun KeptItemRow(
     onUpgrade: () -> Unit = {},
 ) {
     val cleanTitle = displayDownloadTitle(cleanDownloadTitle(item.title), item.printLabel)
+    val languageLabel = downloadLanguageLabel(item.title, item.printLabel)
     val reduceMotion = rememberReduceMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = item.progress,
@@ -1746,7 +1750,15 @@ internal fun KeptItemRow(
             item.printLabel,
             item.bytesTotal,
             item.band,
-            languageLabel = downloadLanguageLabel(item.title, item.printLabel),
+            languageLabel = languageLabel,
+            // F4: Kept metadata rides the same one tag line; the
+            // merged compact half hides it — the device half of the
+            // same card already paints it, never twice.
+            metaSegments = if (mergedCompact) {
+                emptyList()
+            } else {
+                downloadMetadataSegments(cleanTitle, languageLabel, item.metadata)
+            },
         ),
         showPosterAndTitle = !mergedCompact,
         cardBackground = !mergedCompact,
@@ -2099,7 +2111,7 @@ internal fun downloadRowTagLine(
     sizeBytes: Long? = null,
     band: String? = null,
     languageLabel: String? = null,
-    metaLine: String? = null,
+    metaSegments: List<String> = emptyList(),
 ): String? =
     // Lane3 simplify: episode · language · quality · size on one
     // small line; progress (bar + percent) sits under it. The
@@ -2112,8 +2124,32 @@ internal fun downloadRowTagLine(
         languageLabel?.takeIf { it.isNotBlank() },
         qualityBadgeParts(band).first ?: qualityBadgeParts(printLabel).first,
         sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
-        metaLine?.takeIf { it.isNotBlank() },
-    ).distinct().joinToString(" · ").ifBlank { null }
+    ).plus(metaSegments.filter { it.isNotBlank() })
+        .distinct().joinToString(" · ").ifBlank { null }
+
+/**
+ * F4: metadata segments for the row's one tag line — metaLine plus
+ * languageLine, real snapshot truth only, no new UI line.
+ * - Year strips when the painted title already carries "(year)", so
+ *   "X (2026)" never reads "2026" twice.
+ * - languageLine paints only when the row's language label proved
+ *   nothing ("Original"/absent): a label that already names the
+ *   audio ("Hindi") must not read it twice.
+ * - Null snapshot = no segments; the tag line is unchanged.
+ * Pure, unit-pinned.
+ */
+internal fun downloadMetadataSegments(
+    cleanTitle: String,
+    languageLabel: String?,
+    metadata: DownloadMetadataSnapshot?,
+): List<String> {
+    val snap = metadata ?: return emptyList()
+    val yearInTitle = snap.year?.let { cleanTitle.contains("($it)") } == true
+    val language = snap.languageLine()?.takeIf {
+        languageLabel.isNullOrBlank() || languageLabel == "Original"
+    }
+    return listOfNotNull(snap.metaLine(includeYear = !yearInTitle), language)
+}
 
 /**
  * The audio a download card names (owner 25 Dec): never None,

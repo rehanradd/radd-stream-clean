@@ -21,8 +21,9 @@ import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.DeviceResumeOutcome
-import com.raddstream.app.data.downloads.DownloadService
+import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.DownloadService
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
@@ -31,10 +32,11 @@ import com.raddstream.app.data.downloads.actualMintedDownloadBand
 import com.raddstream.app.data.downloads.relabelPrintLabel
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.player.DownloadAdTriggers
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.KeepOutcome
-import com.raddstream.app.player.DownloadAdTriggers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -166,6 +168,15 @@ data class KeptItem(
     val hostName: String? = null,
     /** 3902: total is approximate until completion stamps actual bytes. */
     val totalApprox: Boolean = false,
+    /**
+     * F4: display metadata for the row's tag line, from the catalog
+     * post already cached for title/poster (see [toKeptItem]) —
+     * work truth only (year/genre/rating/cast), never this copy's
+     * audio/subtitle tracks, which the keep row does not store.
+     * Null when no post was cached: the row paints nothing extra,
+     * never an invented year or rating.
+     */
+    val metadata: DownloadMetadataSnapshot? = null,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
@@ -234,6 +245,25 @@ data class KeptItem(
 
     fun remainingMillis(now: Long): Long? = expiresAtMillis?.let { (it - now).coerceAtLeast(0) }
 }
+
+/**
+ * F4: the Kept row's display snapshot from a catalog post already in
+ * cache. Work-level fields only — audio/subtitle lists stay empty
+ * because a post's languages describe the work, not the saved copy,
+ * and painting them as this copy's tracks would be invented truth.
+ * No cached post (or nothing real on it) = null, row unchanged.
+ */
+internal fun keptDownloadMetadata(post: Post?): DownloadMetadataSnapshot? =
+    post?.let {
+        DownloadMetadataSnapshot(
+            year = it.year,
+            genre = it.genres?.split(",")?.firstOrNull()?.trim(),
+            rating = it.imdbRating,
+            typeLabel = it.contentType,
+            originalLanguage = it.originalLanguage ?: it.language,
+            castNames = it.castNames?.split(",")?.map { name -> name.trim() }.orEmpty(),
+        ).sanitized()
+    }
 
 /**
  * What a tapped keep should do: play the bytes already on this device, play through the
@@ -1325,6 +1355,10 @@ class DownloadsViewModel @Inject constructor(
         // + band when the task row itself carries none.
         val cached = task.downloadScope().postId.takeIf { it > 0 }
             ?.let { catalogRepository.cachedPost(it) }
+        // F4: same already-cached post the poster fallback reads —
+        // in-memory only, never a fetch for metadata.
+        val cachedForMeta = cached ?: task.releaseId.toInt().takeIf { it > 0 }
+            ?.let { catalogRepository.cachedPost(it) }
         // Lane B: paint the band the pinned/minted recipe really
         // saves, not the pointer band an old row was enqueued under.
         val keepPlan = com.raddstream.app.player.recipe.RecipePlanCodec
@@ -1362,15 +1396,14 @@ class DownloadsViewModel @Inject constructor(
             // D10: real art only when the post is already cached — the
             // in-memory lookup never fetches, so an uncached post stays
             // on the initials tile instead of inventing a poster.
-            posterUrl = cached?.posterUrl?.takeIf { it.isNotBlank() }
-                ?: task.releaseId.toInt().takeIf { it > 0 }
-                    ?.let { catalogRepository.cachedPost(it)?.posterUrl?.takeIf { url -> url.isNotBlank() } },
+            posterUrl = cachedForMeta?.posterUrl?.takeIf { it.isNotBlank() },
             band = actualBand ?: task.band,
             enqueuedAt = task.createdAtWallClock,
             hostName = keepPlan?.hostName(),
             totalApprox = state != KeepState.READY && state != KeepState.EXPIRING &&
                 task.totalSizeBytes > 0L &&
                 task.linkKind == CacheCoordinator.KIND_HLS,
+            metadata = keptDownloadMetadata(cachedForMeta),
         )
     }
 

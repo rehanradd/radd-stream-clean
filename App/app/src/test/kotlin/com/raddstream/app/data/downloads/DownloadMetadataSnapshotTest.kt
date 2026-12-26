@@ -29,6 +29,39 @@ class DownloadMetadataSnapshotTest {
     }
 
     @Test
+    fun languageLineActualTracksOnly() {
+        assertEquals(
+            "Audio: Hindi",
+            DownloadMetadataSnapshot(audioLanguages = listOf("Hindi")).languageLine(),
+        )
+        assertEquals(
+            "Subtitles: English",
+            DownloadMetadataSnapshot(subtitleLanguages = listOf("English")).languageLine(),
+        )
+        assertEquals(
+            "Audio: Hindi \u00b7 Subtitles: English",
+            DownloadMetadataSnapshot(
+                audioLanguages = listOf("Hindi"),
+                subtitleLanguages = listOf("English"),
+            ).languageLine(),
+        )
+        assertNull(DownloadMetadataSnapshot().languageLine())
+        // F4 truth: original language is work truth, not this copy's
+        // audio — it must never paint as "Audio:".
+        assertNull(
+            DownloadMetadataSnapshot(originalLanguage = "Korean").languageLine(),
+        )
+    }
+
+    @Test
+    fun metaLineCanExcludeYear() {
+        val snap = DownloadMetadataSnapshot(year = 2026, genre = "Action")
+        assertEquals("2026 \u00b7 Action", snap.metaLine())
+        assertEquals("Action", snap.metaLine(includeYear = false))
+        assertNull(DownloadMetadataSnapshot(year = 2026).metaLine(includeYear = false))
+    }
+
+    @Test
     fun backfillNeverBorrowsAudio() {
         val base = DownloadMetadataSnapshot(year = 2024, audioLanguages = listOf("Urdu"))
         val merged = base.backfilledWith(
