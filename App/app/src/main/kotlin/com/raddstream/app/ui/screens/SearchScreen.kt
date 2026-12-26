@@ -1077,6 +1077,7 @@ internal fun SearchField(
                         Icon(
                             painterResource(R.drawable.ic_action_mic),
                             contentDescription = "Voice search",
+                            modifier = Modifier.size(RaddTokens.Icon.Md), // 18dp family glyph, 48 touch
                         )
                     }
                 }
@@ -1102,6 +1103,7 @@ internal fun SearchField(
                     Icon(
                         painterResource(R.drawable.ic_action_close),
                         contentDescription = "Clear search",
+                        modifier = Modifier.size(RaddTokens.Icon.Md), // 18dp family glyph, 48 touch
                     )
                 }
             }
@@ -1620,6 +1622,13 @@ internal fun RecentsList(
                 // chip tap resolved to neither action (CI 51505198838
                 // and 51507758848: query stayed null, x tap worked).
                 // Same chip geometry: Md ends, Xs gap, Sm vertical.
+                // 36dp visual chip centred in a 48dp touch row:
+                // the x below is a full 48dp target without
+                // ballooning the painted chip.
+                Box(
+                    modifier = Modifier.heightIn(min = RaddTokens.Touch.MinTarget),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                 Row(
                     modifier = Modifier
                         .heightIn(min = RaddTokens.Component.ChipMinHeight)
@@ -1644,23 +1653,24 @@ internal fun RecentsList(
                                 bottom = RaddTokens.Space.Sm,
                             ),
                     )
-                    Box(
-                        modifier = Modifier
-                            .testTag("$RemoveRecentTagPrefix$recent")
-                            .clickable { onRemoveRecent(recent) }
-                            .padding(
-                                end = RaddTokens.Space.Md,
-                                top = RaddTokens.Space.Sm,
-                                bottom = RaddTokens.Space.Sm,
-                            ),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_action_close),
-                            contentDescription = "Remove $recent",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(RaddTokens.Icon.Micro),
-                        )
-                    }
+                    // Room for the overlaid 48dp x target.
+                    Spacer(Modifier.width(36.dp)) // token-exempt: x seat inside chip
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(RaddTokens.Touch.MinTarget)
+                        .testTag("$RemoveRecentTagPrefix$recent")
+                        .clickable { onRemoveRecent(recent) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Remove $recent",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(RaddTokens.Icon.Micro),
+                    )
+                }
                 }
             }
         }
@@ -2127,7 +2137,7 @@ internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllT
             Column(
                 modifier = Modifier
                     .testTag("hot-tab-$label")
-                    .heightIn(min = 44.dp) // token-exempt: hot tab touch floor
+                    .heightIn(min = 48.dp) // hot tab touch floor, family 48
                     .clickable { onSelect(isSeries) }
                     .padding(vertical = RaddTokens.Space.Sm),
                 verticalArrangement = Arrangement.Center,

@@ -2528,7 +2528,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(21.dp) // family icon in 34 tile,
         )
     }
 }
@@ -3143,7 +3143,7 @@ internal fun SwitchRow(
         // if the theme ever goes light. The onSurface role owns it now.
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp) // family row
             .padding(vertical = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),

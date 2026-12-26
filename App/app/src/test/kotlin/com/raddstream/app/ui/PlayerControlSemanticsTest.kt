@@ -384,20 +384,34 @@ class PlayerControlSemanticsTest {
 
     @Test
     fun `the bottom is one seek row and the top bar carries the tools`() {
-        // Visual overhaul (13 Dec 2026): bottom = time, seek, duration.
-        // Top = back, title, quality, CC, fullscreen, more, lock.
+        // Decided layout (26 Dec 2026): bottom = time, jade seek,
+        // -remaining, fullscreen, one line. Top = back, title,
+        // CC, gear only; audio/PiP/quality inside the gear sheet.
         val row = bottomControlsBody()
         assertTrue("seek bar missing from bottom", row.contains("Scrubber("))
-        listOf("onToggleMute", "PlayerControlButton")
+        assertTrue("fullscreen missing from bottom", row.contains("onToggleFullscreen"))
+        listOf("onToggleMute", "PlayerControlButton", "AspectButton(", "ic_player_skip_previous")
             .forEach { gone ->
                 assertFalse("duplicate bottom control is back: $gone", row.contains(gone))
             }
         val topStart = source.indexOf("internal fun TopBar(")
         val topEnd = source.indexOf("internal fun CenterSpinner(", topStart)
         val top = source.substring(topStart, topEnd)
-        listOf("onShowQualitySheet", "onShowSubtitleSheet", "onShowMoreSheet")
+        listOf("onShowSubtitleSheet", "onShowMoreSheet", "ic_tab_settings")
             .forEach { tool ->
                 assertTrue("top bar lost $tool", top.contains(tool))
+            }
+        listOf(
+            "ic_player_music_note", "ic_player_pip", "ic_player_more",
+            "ic_player_cast", "onShowAudioSheet()", "onShowQualitySheet()",
+        ).forEach { gone ->
+            assertFalse("top bar chrome is back: $gone", top.contains(gone))
+        }
+        // Gear sheet still owns audio/PiP/quality.
+        val sheet = moreSheetBody()
+        listOf("vm.showTracksSheet()", "onEnterPip()", "vm.showQualitySheet()")
+            .forEach { tool ->
+                assertTrue("gear sheet lost $tool", sheet.contains(tool))
             }
     }
 
@@ -697,19 +711,26 @@ class PlayerControlSemanticsTest {
     // shows playing or paused whenever the chrome is up.
 
     @Test
-    fun `one bottom transport and no centre duplicate`() {
+    fun `one centre transport and no bottom duplicate`() {
         assertFalse(source.contains("CenterPlayPause"))
+        // Decided layout: centre -10/play/+10/next is the only
+        // transport; bottom row carries no play/prev/next.
+        val centreStart = source.indexOf("internal fun CenterTransport(")
+        assertTrue("CenterTransport missing", centreStart >= 0)
+        val centreEnd = source.indexOf("internal fun BottomControls(", centreStart)
+        val centre = source.substring(centreStart, centreEnd)
+        listOf(
+            "ic_player_replay_10", "ic_player_forward_10",
+            "ic_player_skip_next", "onTogglePlayPause", "onSeekBy",
+        ).forEach { tool ->
+            assertTrue("centre transport lost $tool", centre.contains(tool))
+        }
+        // Next shows while the successor is unknown, hides only
+        // on known-false; movies/live never paint it.
+        assertTrue(centre.contains("canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)"))
         val row = bottomControlsBody()
-        assertTrue(row.contains("onTogglePlayPause"))
-        // Season Prev/Next episode glyphs are real episode moves,
-        // gated on currentEpisode; movies (0) show neither.
-        assertTrue(row.contains("ic_player_skip_previous"))
-        assertTrue(row.contains("ic_player_skip_next"))
-        // 3685: Prev crosses season boundary. Lane C2: Prev reads
-        // the bundle target before UI S:E lands; Next shows while
-        // the successor is unknown, hides only on known-false.
-        assertTrue(row.contains("canShowPreviousButton(state.isLive, state.bundle?.target?.season"))
-        assertTrue(row.contains("canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)"))
+        assertFalse(row.contains("ic_player_skip_previous"))
+        assertFalse(row.contains("ic_player_skip_next"))
     }
 
     // PL-2 (7 Dec 2026): Speed, Sleep, Tracks and Subtitle sheets close

@@ -322,7 +322,7 @@ internal fun TopBar(
         // Owner exact 15 Dec: back + title S:E + divider + small
         // blue dot + Buffering... immediately next to title, left
         // side; reserved fixed width so nothing shifts; right side
-        // only audio/CC/PiP/quality/overflow (sleep lives in More).
+        // only CC + gear (audio/PiP/quality/sleep inside gear).
         // 3791: reserve buffering width ONLY while buffering — the
         // always-132dp reserve squeezed the quality pill to a clipped
         // "720P" (AUTO hidden) and its tap landed on neighbours.
@@ -342,35 +342,12 @@ internal fun TopBar(
             }
         }
         // No weighted spacer here: it stole half the remaining
-        // width from the title column, squeezing the title to
-        // zero beside the always-on 48dp tools on narrow widths.
-        // P1 (player fixes): the speed pill is GONE from this bar — the
-        // More sheet's Speed row is the single owner and the single control
-        // for speed now. A second pill here would be a second owner.
-        // Session 121 (P-35): the keep chip lived here and squeezed the title to a
-        // stub ("Ali Baba …") on a narrow phone. It now rides its own row above
-        // the scrubber in BottomControls, where it cannot crowd anything.
-        // Visual overhaul (13 Dec 2026): the tools that used to duplicate
-        // under the seek bar live here now — quality, captions, more.
-        // Lock and fullscreen are More-sheet rows (five top icons
-        // squeezed the title off a portrait phone). Transport (play/pause, -10/+10) is centre-only; the bottom
-        // is one clean seek row. Quality shows its current label as a
-        // compact pill so the rung is readable without opening the sheet.
-        // MX top row: audio (music note) · subtitle · quality · menu.
-        // 3669 live/narrow: audio+subtitle+quality+menu overflowed a
-        // narrow width and clipped the menu off the right edge. Below
-        // 600dp the More sheet (which carries all three) is the entry.
-        // 3710 MX always shows audio/CC in wide chrome.
-        if (showToolIcons) IconButton(onClick = { onActivity(); onShowAudioSheet() }, modifier = Modifier.size(targetSize)) {
-            MxIcon(
-                painter = painterResource(R.drawable.ic_player_music_note),
-                // 3872: the icon speaks the ACTUAL Media3 audio track.
-                description = audioStatusLabel(state)?.let {
-                    stringResource(R.string.player_audio_title) + ": " + it
-                } ?: stringResource(R.string.player_audio_title),
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        // width from the title column on narrow widths.
+        // Decided layout (26 Dec 2026): top = back + title + CC +
+        // gear only. No audio/PiP/quality icons, no dots, no cast,
+        // no share, no volume, no autoplay switch in chrome —
+        // audio, PiP and quality live inside the gear sheet
+        // (MoreSheet rows), volume stays the edge gesture.
         if (showToolIcons) IconButton(onClick = { onActivity(); onShowSubtitleSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(
                 painter = painterResource(R.drawable.ic_player_subtitles),
@@ -379,65 +356,10 @@ internal fun TopBar(
                 modifier = Modifier.size(22.dp),
             )
         }
-        // 3834 Lane C: no queue icon here — the mockup top row is
-        // audio/CC/PiP/quality/overflow, and Queue already lives in
-        // More. The extra film icon duplicated it and squeezed the
-        // title/quality pill on narrow widths.
-        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode)) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
-            MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
-        }
-        // Lane 4 (23 Dec): cast button was missing — castAvailable was
-        // computed in the VM (server switch + Cast init + unlocked) but
-        // no chrome ever rendered it, so a TV could never be picked
-        // from the player. The route-picker button is the platform
-        // MediaRouteButton wired by CastButtonFactory; the picker
-        // itself reports "no devices". Outer gate is castAvailable
-        // (PL-20: receiver-less networks still get the button once
-        // Cast is initialised); Lane6 panel cast switches govern the
-        // rendered button too (features.cast + btn_cast icon show),
-        // not only the server chromecast flag inside castAvailable.
-        // Rehan: no cast button in player chrome.
-        val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
-            ?: state.qualityLabel.takeIf { it.isNotBlank() }
-        val qualityDescription = qualityLabel?.let {
-            stringResource(R.string.player_quality_label, it)
-        } ?: stringResource(R.string.player_quality_title)
-        // 3570: quality is a direct pill (Auto · 720P) — the old fixed
-        // 48dp IconButton clipped it to "Auto ·".
-        Box(
-            modifier = Modifier
-                .height(40.dp)
-                .widthIn(min = 56.dp)
-                .clickable(onClick = { onActivity(); onShowQualitySheet() }, role = Role.Button)
-                .padding(vertical = 10.dp)
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp)
-                .semantics { contentDescription = qualityDescription },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (qualityLabel != null) {
-                Text(
-                    // b3753 exact-copy: rung only ("720P"); Auto stays in sheet/description.
-                    qualityLabel.uppercase(), // b3765 truth: Auto · 720P visible, not rung only
-                    color = PlayerOnVideo.text,
-                    fontSize = brandSp(11),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_player_quality),
-                    contentDescription = null,
-                    tint = PlayerOnVideo.text,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
         IconButton(onClick = { onActivity(); onShowMoreSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(
-                painter = painterResource(R.drawable.ic_player_more),
-                description = stringResource(R.string.player_more),
+                painter = painterResource(R.drawable.ic_tab_settings),
+                description = "Player settings",
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -786,26 +708,85 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
     AspectMode.FIXED_HEIGHT -> R.drawable.ic_player_aspect_fill_height
 }
 
+/**
+ * Decided layout (26 Dec 2026): centre transport is the only
+ * transport — -10 / play-pause / +10 / next (series only, known
+ * successor or still-resolving; a movie never paints a dead next).
+ * Live has no position to move, so live centre is play/pause only.
+ * Bottom row below is time / jade seek / fullscreen, one line.
+ */
 @Composable
-private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clickable(onClick = onClick, role = Role.Button)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
-    }
-}
-
-@Composable
-private fun AspectToast(mode: AspectMode?) {
-    AnimatedVisibility(visible = mode != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(180))) {
-        Box(Modifier.fillMaxSize().padding(bottom = 72.dp), contentAlignment = Alignment.BottomCenter) {
-            Surface(color = Color.Black.copy(alpha = 0.72f), shape = RoundedCornerShape(999.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                Text(mode?.label.orEmpty(), color = Color.White, fontSize = brandSp(12),
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+internal fun CenterTransport(
+    state: PlayerUiState,
+    onTogglePlayPause: () -> Unit,
+    onSeekBy: (Long) -> Unit,
+    onNextEpisode: () -> Unit = {},
+    onActivity: () -> Unit = {},
+) {
+    val (effectiveSeason, effectiveEpisode) =
+        com.raddstream.app.player.PlayerAuditPolicy.effectiveEpisodeContext(
+            bundleSeason = state.bundle?.target?.season ?: 0,
+            bundleEpisode = state.bundle?.target?.episode ?: 0,
+            uiSeason = state.currentSeason,
+            uiEpisode = state.currentEpisode,
+        )
+    val showNext = com.raddstream.app.player.PlayerAuditPolicy
+        .canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(28.dp), // token-exempt: centre transport spacing
+        ) {
+            if (!state.isLive) {
+                IconButton(
+                    onClick = { onActivity(); onSeekBy(-state.seekStepMs) },
+                    enabled = state.seekEnabled,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    MxIcon(
+                        painterResource(R.drawable.ic_player_replay_10),
+                        stringResource(R.string.player_rewind_seconds, (state.seekStepMs / 1000).toInt()),
+                        Modifier.size(32.dp), // token-exempt: centre glyph
+                    )
+                }
+            }
+            IconButton(
+                onClick = { onActivity(); onTogglePlayPause() },
+                modifier = Modifier.size(64.dp), // token-exempt: centre play touch
+            ) {
+                MxIcon(
+                    painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)),
+                    stringResource(
+                        if (state.isPlaying || state.isBuffering) R.string.player_pause_centre
+                        else R.string.player_play_centre,
+                    ),
+                    Modifier.size(44.dp), // token-exempt: centre play glyph
+                )
+            }
+            if (!state.isLive) {
+                IconButton(
+                    onClick = { onActivity(); onSeekBy(state.seekStepMs) },
+                    enabled = state.seekEnabled,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    MxIcon(
+                        painterResource(R.drawable.ic_player_forward_10),
+                        stringResource(R.string.player_forward_seconds, (state.seekStepMs / 1000).toInt()),
+                        Modifier.size(32.dp), // token-exempt: centre glyph
+                    )
+                }
+            }
+            if (showNext) {
+                IconButton(
+                    onClick = { onActivity(); onNextEpisode() },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    MxIcon(
+                        painterResource(R.drawable.ic_player_skip_next),
+                        stringResource(R.string.player_next_episode),
+                        Modifier.size(28.dp), // token-exempt: centre glyph
+                    )
+                }
             }
         }
     }
@@ -832,39 +813,14 @@ internal fun BottomControls(
     onTogglePlayPause: () -> Unit = {},
     onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
+    onToggleFullscreen: () -> Unit = {},
 ) {
     val chrome = PlayerChromeTheme.Default
-    // Resolved at composition time: stringResource cannot run inside
-    // the semantics lambda below (same rule as CenterSpinner).
-    val aspectLabel = stringResource(R.string.player_aspect_label, state.aspect.label)
-    var aspectToast by remember { mutableStateOf<AspectMode?>(null) }
-    var aspectToastTick by remember { mutableStateOf(0) }
-    LaunchedEffect(aspectToastTick) {
-        if (aspectToastTick > 0) { kotlinx.coroutines.delay(1200); aspectToast = null }
-    }
-    val cycleAspectWithToast = {
-        aspectToast = AspectMode.nextOf(state.aspect); aspectToastTick++
-        onActivity(); onCycleAspect()
-    }
     val rail = playerChromeRail()
-    // 3729 narrow mockup: one row Prev/Play/Next/elapsed/seek/
-    // -remaining/FIT must fit narrow widths without clipping FIT
-    // or squeezing seek to nothing: compact targets/rail/times.
+    // Decided layout: one line time / jade seek / -remaining /
+    // fullscreen. Transport is centre-only; aspect lives in gear.
     val compactBottom = LocalConfiguration.current.screenWidthDp < 600
     val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
-    val transportSize = 48.dp // b3753 Gemini+overlay bottom row
-    // Lane C2: bundle target names S:E before the UI season/episode
-    // lands (loading), so Prev/Next and their reserved slots read
-    // the effective context, not the still-0/0 UI pair.
-    val (effectiveSeason, effectiveEpisode) =
-        com.raddstream.app.player.PlayerAuditPolicy.effectiveEpisodeContext(
-            bundleSeason = state.bundle?.target?.season ?: 0,
-            bundleEpisode = state.bundle?.target?.episode ?: 0,
-            uiSeason = state.currentSeason,
-            uiEpisode = state.currentEpisode,
-        )
-    val reservePrevNext = com.raddstream.app.player.PlayerAuditPolicy
-        .reservePrevNextSlots(state.isLive, state.isSeriesScope, effectiveEpisode, effectiveSeason)
     // 3694: smooth ramp matching the top scrim (no banding stripe
     // over the first-buffering poster).
     val bottomGradient = Brush.verticalGradient(
@@ -875,7 +831,6 @@ internal fun BottomControls(
         )
     )
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        AspectToast(aspectToast)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -890,32 +845,6 @@ internal fun BottomControls(
                     Modifier.fillMaxWidth().padding(start = bottomRail, end = bottomRail),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 3729 reserved slots: series row geometry is
-                    // identical at E1 / successor-unknown / last ep.
-                    if (reservePrevNext) {
-                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowPreviousButton(state.isLive, state.bundle?.target?.season ?: 0, state.bundle?.target?.episode ?: 0, state.currentSeason, state.currentEpisode)) {
-                            IconButton(onClick = { onActivity(); onPreviousEpisode() }, modifier = Modifier.size(transportSize)) {
-                                MxIcon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.player_previous_episode), Modifier.size(20.dp))
-                            }
-                        } else {
-                            Spacer(Modifier.size(transportSize))
-                        }
-                    }
-                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
-                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(22.dp))
-                    }
-                    if (reservePrevNext) {
-                        // Lane C2: unknown successor (still loading)
-                        // shows tappable Next; known-false is the spacer.
-                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)) {
-                            IconButton(onClick = { onActivity(); onNextEpisode() }, modifier = Modifier.size(transportSize)) {
-                                MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
-                            }
-                        } else {
-                            Spacer(Modifier.size(transportSize))
-                        }
-                    }
-                    Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))
                     Text(
                         state.positionMs.formatTime(), color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
@@ -944,22 +873,48 @@ internal fun BottomControls(
                         modifier = if (compactBottom) Modifier.widthIn(min = 52.dp) else Modifier,
                     )
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
-                    AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
+                    IconButton(
+                        onClick = { onActivity(); onToggleFullscreen() },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        MxIcon(
+                            painterResource(
+                                if (state.fullscreen) R.drawable.ic_player_fullscreen_exit
+                                else R.drawable.ic_player_fullscreen,
+                            ),
+                            stringResource(
+                                if (state.fullscreen) R.string.player_exit_fullscreen
+                                else R.string.player_fullscreen,
+                            ),
+                            Modifier.size(22.dp),
+                        )
+                    }
                 }
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(start = bottomRail, end = bottomRail, bottom = 8.dp),
                 ) {
-                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
-                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(28.dp))
+                    // Live: centre owns play/pause; bottom is the
+                    // LIVE mark + fullscreen, one line.
+                    LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { onActivity(); onToggleFullscreen() },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        MxIcon(
+                            painterResource(
+                                if (state.fullscreen) R.drawable.ic_player_fullscreen_exit
+                                else R.drawable.ic_player_fullscreen,
+                            ),
+                            stringResource(
+                                if (state.fullscreen) R.string.player_exit_fullscreen
+                                else R.string.player_fullscreen,
+                            ),
+                            Modifier.size(22.dp),
+                        )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    if (state.isLive) {
-                        LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
-                        Spacer(Modifier.weight(1f))
-                        AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
-                    } else Text(state.positionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
                 }
             }
         }

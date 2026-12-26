@@ -346,7 +346,8 @@ internal fun LiveTvContent(
                 // Live TV TopAppBar, no language/subtitle options.
                 HomeHeader(
                     onPremiumClick = onPremiumClick,
-                    onLogoClick = onBackClick,
+                    // One back only: the visible trailing arrow.
+                    // Logo tap was a second, hidden back door.
                     searchContent = {
                         SearchField(
                             query = state.query,
@@ -365,7 +366,7 @@ internal fun LiveTvContent(
                                 }
                             }
                             Box(
-                                modifier = Modifier.size(width = 44.dp /* token-exempt: Home crown touch */, height = 44.dp /* token-exempt: Home crown touch */)
+                                modifier = Modifier.size(48.dp) // crown touch, family 48
                                     .clickable(onClick = onPremiumClick)
                                     .testTag("homePremiumCrown")
                                     .semantics { contentDescription = "Premium" },
@@ -795,7 +796,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg), // one 12dp margin, no 96dp void (nav already outside)
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // 12dp both sides, no 96dp void (nav already outside)
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -1102,6 +1103,7 @@ internal fun LiveTvCategoryRow(
     // itself is untouched — the 92% cap and the pinned 48dp stay.
     ScrollingChipRow(
         modifier = modifier.padding(vertical = RaddTokens.Space.Xs),
+        fadeHeight = 48.dp, // chip touch row is 48; fade matches (Search family)
     ) {
         if (searchActive) {
             item {

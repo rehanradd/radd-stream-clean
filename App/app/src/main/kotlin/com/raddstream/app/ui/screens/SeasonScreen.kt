@@ -138,6 +138,23 @@ internal fun seasonTiles(
 internal fun seasonHasNoEpisodes(tileCount: Int, hasPack: Boolean): Boolean =
     tileCount == 0 && !hasPack
 
+/**
+ * Season total truth: actual distinct episode rows only, never a
+ * guide total. Pack-only / empty seasons paint no total. Pure.
+ */
+internal fun seasonEpisodeTotalLabel(season: SeasonGroup?): String? {
+    if (season == null || season.isPackOnly) return null
+    val total = season.episodes
+        .filter { it.numberWithinSeason > 0 }
+        .distinctBy { it.numberWithinSeason }
+        .size
+    return when {
+        total <= 0 -> null
+        total == 1 -> "1 episode"
+        else -> "$total episodes"
+    }
+}
+
 /** Page index clamped to the pages that exist now (tiles can shrink under a remembered page). */
 internal fun seasonPageClamp(page: Int, pageCount: Int): Int =
     page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -303,9 +320,12 @@ fun SeasonScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (postTitle != null) {
+                        val seasonTotal = seasonEpisodeTotalLabel(season)
+                        val seasonSubtitle = listOfNotNull(postTitle, seasonTotal)
+                            .joinToString(" \u00b7 ")
+                        if (seasonSubtitle.isNotBlank()) {
                             Text(
-                                text = postTitle,
+                                text = seasonSubtitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

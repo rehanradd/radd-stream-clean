@@ -50,7 +50,8 @@ import com.raddstream.app.ui.theme.RaddTokens
  * old structure, not one-line shells. Every row opens an existing real
  * list (Browse/Search/My List) — no fake counts, ratings or titles are
  * invented here. One alignment grid on all three: 16dp screen margin,
- * 64dp rows, 40dp icon tile, 24dp icons, one centre line per row.
+ * 52dp rows, 34dp icon tile, 21dp icons (Profile/Settings family),
+ * one centre line per row.
  */
 
 /** One door row: label, honest detail, icon, and where it goes. */
@@ -70,6 +71,28 @@ internal val rankingDoors: List<Triple<String, String?, String?>> = listOf(
     Triple("Highest rating", null, "rating"),
 )
 
+/**
+ * Ranking row truth: every door label has its own honest detail and
+ * icon. The old maps were keyed by the retired labels (Trending /
+ * Top Movies / ...), so every renamed row painted a blank detail
+ * and the same fallback icon. Pure, pinned by test.
+ */
+internal val rankingDetails: Map<String, String> = mapOf(
+    "Most copies" to "Titles with the most playable copies",
+    "Most copies \u00b7 Movies" to "Movies with the most playable copies",
+    "Most copies \u00b7 Series" to "Series with the most playable copies",
+    "Most copies \u00b7 Anime" to "Anime with the most playable copies",
+    "Highest rating" to "Highest rated titles first",
+)
+
+internal val rankingIcons: Map<String, Int> = mapOf(
+    "Most copies" to R.drawable.ic_action_bar_chart,
+    "Most copies \u00b7 Movies" to R.drawable.ic_action_film,
+    "Most copies \u00b7 Series" to R.drawable.ic_action_tv,
+    "Most copies \u00b7 Anime" to R.drawable.ic_action_star,
+    "Highest rating" to R.drawable.ic_action_award,
+)
+
 /** Collection doors: (label, browse type). Pure, pinned by test. */
 internal val collectionDoors: List<Pair<String, String?>> = listOf(
     "Complete Seasons" to "complete_season",
@@ -77,6 +100,23 @@ internal val collectionDoors: List<Pair<String, String?>> = listOf(
     "Movies" to "movie",
     "Series" to "series",
     "Anime" to "anime",
+)
+
+/** Collection row truth: every door has detail + own icon. Pure. */
+internal val collectionDetails: Map<String, String> = mapOf(
+    "Complete Seasons" to "Full seasons, ready to binge",
+    "Ongoing Seasons" to "Seasons still releasing",
+    "Movies" to "Every movie collection",
+    "Series" to "Every series collection",
+    "Anime" to "Every anime collection",
+)
+
+internal val collectionIcons: Map<String, Int> = mapOf(
+    "Complete Seasons" to R.drawable.ic_action_folder,
+    "Ongoing Seasons" to R.drawable.ic_action_timer,
+    "Movies" to R.drawable.ic_action_film,
+    "Series" to R.drawable.ic_action_tv,
+    "Anime" to R.drawable.ic_action_star,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,14 +187,14 @@ private fun MissingShell(
                     if (index > 0) {
                         HorizontalDivider(
                             thickness = RaddTokens.Divider.Hairline,
-                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+                            modifier = Modifier.padding(start = 58.dp, end = 16.dp) // 12 pad + 34 tile + 12 gap,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                         )
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 64.dp)
+                            .heightIn(min = 52.dp) // family row
                             .clickable { row.onClick() }
                             .semantics {
                                 role = Role.Button
@@ -165,7 +205,7 @@ private fun MissingShell(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(34.dp) // family tile
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
@@ -173,7 +213,7 @@ private fun MissingShell(
                             Icon(
                                 painterResource(row.iconRes),
                                 contentDescription = null,
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(21.dp), // family icon
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -200,7 +240,7 @@ private fun MissingShell(
                         Icon(
                             painterResource(R.drawable.ic_action_chevron_right),
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(20.dp), // family chevron
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -216,20 +256,6 @@ fun RankingScreen(
     onBackClick: () -> Unit,
     onBrowseType: (type: String?, sort: String?) -> Unit,
 ) {
-    val details = mapOf(
-        "Trending" to "What everyone is watching now",
-        "Top Movies" to "Movies in trending order",
-        "Top Series" to "Series in trending order",
-        "Top Anime" to "Anime in trending order",
-        "Highest Rated" to "Best rated titles first",
-    )
-    val icons = mapOf(
-        "Trending" to R.drawable.ic_action_bar_chart,
-        "Top Movies" to R.drawable.ic_action_film,
-        "Top Series" to R.drawable.ic_action_tv,
-        "Top Anime" to R.drawable.ic_action_star,
-        "Highest Rated" to R.drawable.ic_action_award,
-    )
     MissingShell(
         title = "Ranking",
         subtitle = "Top titles, real order only.",
@@ -238,8 +264,8 @@ fun RankingScreen(
         rows = rankingDoors.map { (label, type, sort) ->
             MissingRow(
                 label = label,
-                detail = details[label].orEmpty(),
-                iconRes = icons[label] ?: R.drawable.ic_action_bar_chart,
+                detail = rankingDetails[label].orEmpty(),
+                iconRes = rankingIcons[label] ?: R.drawable.ic_action_bar_chart,
                 onClick = { onBrowseType(type, sort) },
             )
         },
@@ -252,20 +278,6 @@ fun CollectionScreen(
     onBrowseType: (type: String?, sort: String?) -> Unit,
     onMyListClick: () -> Unit,
 ) {
-    val details = mapOf(
-        "Complete Seasons" to "Full seasons, ready to binge",
-        "Ongoing Seasons" to "Seasons still releasing",
-        "Movies" to "Every movie collection",
-        "Series" to "Every series collection",
-        "Anime" to "Every anime collection",
-    )
-    val icons = mapOf(
-        "Complete Seasons" to R.drawable.ic_action_folder,
-        "Ongoing Seasons" to R.drawable.ic_action_timer,
-        "Movies" to R.drawable.ic_action_film,
-        "Series" to R.drawable.ic_action_tv,
-        "Anime" to R.drawable.ic_action_star,
-    )
     MissingShell(
         title = "Collections",
         subtitle = "Complete seasons and your saved titles.",
@@ -274,8 +286,8 @@ fun CollectionScreen(
         rows = collectionDoors.map { (label, type) ->
             MissingRow(
                 label = label,
-                detail = details[label].orEmpty(),
-                iconRes = icons[label] ?: R.drawable.ic_action_folder,
+                detail = collectionDetails[label].orEmpty(),
+                iconRes = collectionIcons[label] ?: R.drawable.ic_action_folder,
                 onClick = { onBrowseType(type, null) },
             )
         } + MissingRow(

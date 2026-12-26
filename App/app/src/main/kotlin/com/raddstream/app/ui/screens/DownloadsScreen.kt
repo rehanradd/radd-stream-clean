@@ -52,7 +52,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -273,29 +272,33 @@ fun DownloadsScreen(
         topBar = {
             Column {
             MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onPremiumClick)
-            TopAppBar(
-                // D18: the screen title is a display-bold headline, not a
-                // default-weight title.
-                title = {
-                    // Compact single page line: title + summary once.
-                    Text(
-                        listOfNotNull("Downloads", downloadsSummaryLabel(state.allDownloads)).joinToString(" \u00b7 "),
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("downloadsSummary"),
+            // Double header compact: MainPageHeader above already
+            // carries search/tabs, so this page line is one 48dp
+            // row, not a second 64dp TopAppBar. No refresh icon:
+            // pull-to-refresh + error Retry remain.
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .padding(start = RaddTokens.Space.Xs, end = RaddTokens.Space.Md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showBack) IconButton(onClick = onBackClick, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_action_arrow_left),
+                        contentDescription = "Back",
+                        modifier = Modifier.size(RaddTokens.Icon.Lg),
                     )
-                },
-                navigationIcon = {
-                    if (showBack) IconButton(onClick = onBackClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_action_arrow_left),
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                // No refresh icon: pull-to-refresh + error Retry remain.
-            )
+                }
+                Text(
+                    listOfNotNull("Downloads", downloadsSummaryLabel(state.allDownloads)).joinToString(" \u00b7 "),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                        .padding(start = if (showBack) 0.dp else RaddTokens.Space.Sm)
+                        .testTag("downloadsSummary"),
+                )
+            }
             }
         },
     ) { contentPadding ->
@@ -892,7 +895,7 @@ private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
             painter = painterResource(R.drawable.ic_action_download),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(RaddTokens.Icon.Standard),
+            modifier = Modifier.size(RaddTokens.Icon.Lg) // 20dp family glyph,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -941,7 +944,7 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
             painter = painterResource(R.drawable.ic_action_folder),
             contentDescription = "Videos on this phone",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(RaddTokens.Icon.Standard),
+            modifier = Modifier.size(RaddTokens.Icon.Lg) // 20dp family glyph,
         )
         Column(
             modifier = Modifier.weight(1f).padding(start = RaddTokens.Space.Md),
@@ -1181,7 +1184,7 @@ private fun SimpleIconAction(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(RaddTokens.Icon.Empty),
+            modifier = Modifier.size(RaddTokens.Icon.Lg), // 20dp family glyph, touch seat unchanged
         )
     }
 }
@@ -2646,7 +2649,7 @@ private fun SwipeableDownloadRow(
                             contentDescription = null,
                             tint = if (toEnd) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(RaddTokens.Icon.Standard),
+                            modifier = Modifier.size(RaddTokens.Icon.Lg) // 20dp family glyph,
                         )
                     }
                 }

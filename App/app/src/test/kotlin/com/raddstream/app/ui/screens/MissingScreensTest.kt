@@ -24,12 +24,26 @@ class MissingScreensTest {
     }
 
     @Test
+    fun rankingEveryDoorHasHonestDetailAndOwnIcon() {
+        // Retired-label maps painted blank details + one fallback icon.
+        rankingDoors.forEach { (label, _, _) ->
+            assertTrue("$label detail blank", rankingDetails[label].orEmpty().isNotBlank())
+            assertTrue("$label icon missing", rankingIcons.containsKey(label))
+        }
+        assertEquals(rankingDoors.size, rankingIcons.values.distinct().size)
+    }
+
+    @Test
     fun collectionDoorsAreRealAndUnique() {
         assertEquals(
             listOf("Complete Seasons", "Ongoing Seasons", "Movies", "Series", "Anime"),
             collectionDoors.map { it.first },
         )
         assertEquals(collectionDoors.size, collectionDoors.distinct().size)
+        collectionDoors.forEach { (label, _) ->
+            assertTrue("$label detail blank", collectionDetails[label].orEmpty().isNotBlank())
+            assertTrue("$label icon missing", collectionIcons.containsKey(label))
+        }
         assertTrue(
             collectionDoors.all {
                 it.second in setOf("complete_season", "ongoing_season", "movie", "series", "anime")

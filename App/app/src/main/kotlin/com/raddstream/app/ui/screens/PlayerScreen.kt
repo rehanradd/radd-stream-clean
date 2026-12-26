@@ -1067,6 +1067,25 @@ private fun PlayerScreenContent(
                         )
                     }
                 }
+                // Decided layout: centre -10/play/+10/next rides
+                // the same chrome visibility as the bottom row,
+                // never over a start card (startPhase gate).
+                AnimatedVisibility(
+                    visible = bottomChromeVisible && !inPip && !state.dialogBlocking &&
+                        state.startPhase == StartPhase.NONE,
+                    enter = chromeEnter,
+                    exit = chromeExit,
+                ) {
+                    CenterTransport(
+                        state = state,
+                        onTogglePlayPause = {
+                            if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause()
+                        },
+                        onSeekBy = { vm.seekBy(it) },
+                        onNextEpisode = { vm.requestNextEpisode() },
+                        onActivity = { interactTick = System.nanoTime() },
+                    )
+                }
                 AnimatedVisibility(
                     visible = bottomChromeVisible && !inPip && !state.dialogBlocking,
                     enter = chromeEnter,
@@ -1088,6 +1107,7 @@ private fun PlayerScreenContent(
                         onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                         onPreviousEpisode = { vm.requestPreviousEpisode() },
                         onNextEpisode = { vm.requestNextEpisode() },
+                        onToggleFullscreen = { vm.toggleFullscreen() },
                     )
                 }
             }

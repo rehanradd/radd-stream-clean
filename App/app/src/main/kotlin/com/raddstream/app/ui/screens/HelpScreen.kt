@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -273,24 +274,35 @@ internal fun HelpContent(
                     "To ask us to remove a movie or show, write to us the same way.",
             )
         }
-        HelpRow(
-            icon = ImageVector.vectorResource(R.drawable.ic_action_error_outline),
-            label = "Report a problem",
-            onClick = onReportClick,
-            testTag = "help_row_report",
-        )
-        HelpRow(
-            icon = ImageVector.vectorResource(R.drawable.ic_action_contact_support),
-            label = "Contact us",
-            onClick = onContactClick,
-            testTag = "help_row_contact",
-        )
-        HelpRow(
-            icon = ImageVector.vectorResource(R.drawable.ic_action_info),
-            label = Brand.copy("settings_about_heading", "About ${Brand.name}"),
-            onClick = onAboutClick,
-            testTag = "help_row_about",
-        )
+        // Topic tiles: the three doors as one tile row (same
+        // callbacks/tags), FAQ above stays a row because it
+        // expands its answers in place.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
+            HelpTopicTile(
+                icon = ImageVector.vectorResource(R.drawable.ic_action_error_outline),
+                label = "Report a problem",
+                onClick = onReportClick,
+                testTag = "help_row_report",
+                modifier = Modifier.weight(1f),
+            )
+            HelpTopicTile(
+                icon = ImageVector.vectorResource(R.drawable.ic_action_contact_support),
+                label = "Contact us",
+                onClick = onContactClick,
+                testTag = "help_row_contact",
+                modifier = Modifier.weight(1f),
+            )
+            HelpTopicTile(
+                icon = ImageVector.vectorResource(R.drawable.ic_action_info),
+                label = Brand.copy("settings_about_heading", "About ${Brand.name}"),
+                onClick = onAboutClick,
+                testTag = "help_row_about",
+                modifier = Modifier.weight(1f),
+            )
+        }
 
     }
 }
@@ -320,18 +332,18 @@ private fun HelpRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = RaddTokens.Size.RowMinHeight)
+                    .heightIn(min = RaddTokens.Component.ProfileHubRowMinHeight)
                     // Same Card owner as the Surface above: ripple clip
                     // and card corner can never drift apart.
                     .clip(RaddTokens.Shape.Card)
                     .clickable { onClick() }
                     .testTag(testTag)
-                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(RaddTokens.Size.IconTile)
+                        .size(RaddTokens.Component.ProfileHubTileSize)
                         // Icon tile: Input family, the 12dp tier (exact).
                         .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -341,7 +353,7 @@ private fun HelpRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(RaddTokens.Size.Icon),
+                        modifier = Modifier.size(RaddTokens.Component.ProfileHubIconSize),
                     )
                 }
                 Text(
@@ -357,6 +369,7 @@ private fun HelpRow(
                     else R.drawable.ic_action_chevron_right),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
             if (expanded == true && content != null) {
@@ -372,6 +385,60 @@ private fun HelpRow(
                     content()
                 }
             }
+        }
+    }
+}
+
+/** One help topic tile: icon tile + label, whole tile tappable. */
+@Composable
+private fun HelpTopicTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RaddTokens.Shape.Card,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .heightIn(min = 88.dp) // token-exempt: topic tile, grows at large font
+            .clip(RaddTokens.Shape.Card)
+            .clickable { onClick() }
+            .testTag(testTag)
+            .semantics { contentDescription = label },
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = RaddTokens.Space.Sm,
+                vertical = RaddTokens.Space.Md,
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(RaddTokens.Component.ProfileHubTileSize)
+                    .clip(RaddTokens.Shape.Input)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(RaddTokens.Component.ProfileHubIconSize),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
         }
     }
 }

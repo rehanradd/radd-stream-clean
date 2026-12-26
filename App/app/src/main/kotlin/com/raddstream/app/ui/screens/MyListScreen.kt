@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,6 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -302,35 +303,45 @@ internal fun MyListTopBar(
     onBackClick: (() -> Unit)?,
     onOpenWatchHistory: () -> Unit,
 ) {
-    TopAppBar(
-        // CL-7, same as Settings: the title says "My List" and so does
-        // its nav tab — the title is paint, not a second announcement.
-        title = { Text("My List", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.clearAndSetSemantics { }) },
-        navigationIcon = {
-            // No-way-back (Nov 2026): the same trap Live TV shipped
-            // with — a route, not a tab, so no bottom bar. The house
-            // glyph every other non-tab screen uses.
-            onBackClick?.let { back ->
-                IconButton(onClick = back) {
-                    Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
-                }
-            }
-        },
-        actions = {
-            // Design lane 25 Dec: History visible, not buried in overflow.
-            IconButton(
-                onClick = onOpenWatchHistory,
-                modifier = Modifier.testTag(MyListHistoryMenuItemTag).heightIn(min = 48.dp),
-            ) {
+    // Double header compact: MainPageHeader above already carries
+    // search/tabs, so this page line is one 48dp row, not a second
+    // 64dp TopAppBar. Title is paint, not a second announcement.
+    Row(
+        modifier = Modifier.fillMaxWidth().height(48.dp)
+            .padding(start = RaddTokens.Space.Xs, end = RaddTokens.Space.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        onBackClick?.let { back ->
+            IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_action_history),
-                    contentDescription = "History",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
+                    painterResource(R.drawable.ic_action_arrow_left),
+                    contentDescription = "Back",
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
-        },
-    )
+        }
+        Text(
+            "My List",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+                .padding(start = if (onBackClick == null) RaddTokens.Space.Sm else 0.dp)
+                .clearAndSetSemantics { },
+        )
+        // Design lane 25 Dec: History visible, not buried in overflow.
+        IconButton(
+            onClick = onOpenWatchHistory,
+            modifier = Modifier.testTag(MyListHistoryMenuItemTag).size(48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_action_history),
+                contentDescription = "History",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
+            )
+        }
+    }
 }
 
 /**
@@ -814,23 +825,47 @@ internal fun MyListFilterRow(
                 )
             }
         }
-        OutlinedButton(
-            onClick = { onSort(nextSort(sort)) },
+        // 36dp visual chip centred in a 48dp touch seat, wearing
+        // the selected-chip family (jade tint) like the filters.
+        Box(
             modifier = Modifier
+                .heightIn(min = RaddTokens.Touch.MinTarget)
                 .testTag(MyListSortButtonTag)
-                .heightIn(min = 48.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                    onSort(nextSort(sort))
+                }
                 .semantics(mergeDescendants = true) {
                     contentDescription = "Sort by ${sort.label}, tap to change"
                 },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+        Row(
+            modifier = Modifier
+                .height(RaddTokens.Component.ChipMinHeight)
+                .clip(RaddTokens.Shape.Chip)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                    RaddTokens.Shape.Chip,
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_sort),
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Text(sort.label, maxLines = 1)
+            Text(
+                sort.label,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         }
     }
 }

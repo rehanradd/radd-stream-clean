@@ -3677,12 +3677,14 @@ private fun DetailHeroSection(
                 }
             }
             if (!showInline && !futureLocked && onPlayPrimary != null) {
-                // Poster state: settings door is real (quality sheet);
-                // CC/-10/+10 before play were fake, so they are gone.
+                // Poster state: settings door is real (quality sheet).
+                // CC/-10/+10 paint DISABLED (dim, no tap) so the
+                // layout does not jump when play starts — never fake
+                // enabled controls before there is a position/track.
                 DetailPlayerTopRightChrome(
                     subtitlesOn = false,
                     onCc = {},
-                    showCc = false,
+                    ccEnabled = false,
                     onSettings = onOpenPlayerSettings,
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
@@ -3692,6 +3694,34 @@ private fun DetailHeroSection(
                         .testTag("detail-player-centre-row"),
                     contentAlignment = Alignment.Center,
                 ) {
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
+                        .testTag("detail-before-play-back10")
+                        .semantics { contentDescription = "Back 10 seconds, available after play" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_replay_10),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(32.dp), // token-exempt: approved screenshot centre glyph
+                    )
+                }
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
+                        .testTag("detail-before-play-forward10")
+                        .semantics { contentDescription = "Forward 10 seconds, available after play" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_forward_10),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(32.dp), // token-exempt: approved screenshot centre glyph
+                    )
+                }
                 IconButton(
                     onClick = {
                         if (!heroLoading && heroPlayEnabled) {
@@ -4018,6 +4048,7 @@ private fun DetailPlayerTopRightChrome(
     onCc: () -> Unit,
     onSettings: () -> Unit,
     showCc: Boolean = true,
+    ccEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -4028,6 +4059,7 @@ private fun DetailPlayerTopRightChrome(
           if (showCc) {
             IconButton(
                 onClick = onCc,
+                enabled = ccEnabled,
                 modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
                     .testTag("detail-inline-cc")
                     .semantics {
@@ -4037,10 +4069,10 @@ private fun DetailPlayerTopRightChrome(
             ) {
                 Text(
                     "CC",
-                    color = if (subtitlesOn) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White
+                    color = when {
+                        !ccEnabled -> Color.White.copy(alpha = 0.35f)
+                        subtitlesOn -> MaterialTheme.colorScheme.primary
+                        else -> Color.White
                     },
                     fontSize = brandSp(11),
                     lineHeight = brandSp(12),
@@ -4048,10 +4080,10 @@ private fun DetailPlayerTopRightChrome(
                     modifier = Modifier
                         .border(
                             RaddTokens.Border.Hairline,
-                            if (subtitlesOn) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.White
+                            when {
+                                !ccEnabled -> Color.White.copy(alpha = 0.35f)
+                                subtitlesOn -> MaterialTheme.colorScheme.primary
+                                else -> Color.White
                             },
                             RoundedCornerShape(4.dp), // token-exempt: approved CC box
                         )
@@ -5735,6 +5767,25 @@ private fun DetailLanguageDropdown(
                             maxLines = 1,
                         )
                         if (isSelected) {
+                            // Waveform bars: this audio is the one
+                            // that will play (Hindi default included),
+                            // beside the tick — paint only.
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: waveform geometry
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier
+                                    .testTag("detail-audio-waveform")
+                                    .clearAndSetSemantics { },
+                            ) {
+                                listOf(8.dp, 14.dp, 10.dp).forEach { barHeight -> // token-exempt: waveform geometry
+                                    Box(
+                                        Modifier.width(3.dp).height(barHeight) // token-exempt: waveform geometry
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(RaddTokens.Space.Sm))
                             Icon(
                                 painterResource(R.drawable.ic_action_check),
                                 contentDescription = null,
