@@ -193,7 +193,7 @@ class CatalogPagingSource(
                 ?.let { (it - posts.size).coerceAtLeast(0) }
                 ?: LoadResult.Page.COUNT_UNDEFINED
             val nextKey =
-                if (v2.hasMore && v2.nextCursor != null) CatalogPageKey.V2(v2.nextCursor, posts.size) else null
+                if (v2.hasMore && !v2.nextCursor.isNullOrBlank()) CatalogPageKey.V2(v2.nextCursor, posts.size) else null
             return page(
                 loadKey = CatalogPageKey.First,
                 posts = posts,
@@ -257,7 +257,7 @@ class CatalogPagingSource(
         // cursor and the caller must stop (V2BrowsePage's contract) — the
         // list ends here rather than looping on the same page.
         val nextKey =
-            if (page.hasMore && page.nextCursor != null) CatalogPageKey.V2(page.nextCursor, loadedCount) else null
+            if (page.hasMore && !page.nextCursor.isNullOrBlank() && page.nextCursor != key.cursor) CatalogPageKey.V2(page.nextCursor, loadedCount) else null
         return page(
             loadKey = key,
             posts = posts,
