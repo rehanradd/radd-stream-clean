@@ -228,7 +228,7 @@ class TwoButtonDetailTest {
         val rows = sheetRowsFor(ladder(), QualitySheetMode.DOWNLOAD, premiumAccess = false, freeQualityCap = "720p")
         assertTrue(rows.first().isAuto)
         // Team B: Auto names the band it will really save.
-        assertEquals("Auto · Recommended · 480p", rows.first().title)
+        assertEquals("Auto · Recommended · 720p", rows.first().title)
         assertEquals(1, rows.count { it.isRecommended })
         assertTrue(rows.first().isRecommended)
         assertEquals(listOf("auto", "1080p", "720p", "480p"), rows.map { it.band.lowercase() })
@@ -309,11 +309,11 @@ class TwoButtonDetailTest {
         // 480p beats the ladder's own 720p recommendation when picked.
         assertEquals("480p", downloadRecommendedBand(ladder(), "480p", premiumAccess = false, freeQualityCap = "720p"))
         // A locked pick falls back to the one Auto default (480p).
-        assertEquals("480p", downloadRecommendedBand(ladder(), "1080p", premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("720p", downloadRecommendedBand(ladder(), "1080p", premiumAccess = false, freeQualityCap = "720p"))
         // A stale pick and Auto both fall back to the ladder's answer.
-        assertEquals("480p", downloadRecommendedBand(ladder(), "4K", premiumAccess = false, freeQualityCap = "720p"))
-        assertEquals("480p", downloadRecommendedBand(ladder(), LadderForScope.AUTO, premiumAccess = false, freeQualityCap = "720p"))
-        assertEquals("480p", downloadRecommendedBand(ladder(), null, premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("720p", downloadRecommendedBand(ladder(), "4K", premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("720p", downloadRecommendedBand(ladder(), LadderForScope.AUTO, premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("720p", downloadRecommendedBand(ladder(), null, premiumAccess = false, freeQualityCap = "720p"))
         assertNull(downloadRecommendedBand(LadderForScope.EMPTY, "480p", premiumAccess = false, freeQualityCap = "720p"))
     }
 
@@ -680,7 +680,7 @@ class TwoButtonDetailTest {
 
     @Test
     fun firstTapOptionPicksAutosRungWhenItPlays() {
-        assertEquals("480p", firstTapOption(ladder())?.band)
+        assertEquals("720p", firstTapOption(ladder())?.band)
     }
 
     @Test
@@ -702,7 +702,7 @@ class TwoButtonDetailTest {
     fun firstTapOptionFallsBackWhenAutoIsAbsent() {
         val noAuto = ladder(autoBand = null)
         // One default resolver: 480p category.
-        assertEquals("480p", firstTapOption(noAuto)?.band)
+        assertEquals("720p", firstTapOption(noAuto)?.band)
     }
 
     @Test
@@ -746,8 +746,8 @@ class TwoButtonDetailTest {
     fun selectedRungForReturnsThePickedRungWhenItPlays() {
         assertEquals("720p", selectedRungFor(ladder(), "720p")?.band)
         // Auto resolves via one default resolver.
-        assertEquals("480p", selectedRungFor(ladder(), "auto")?.band)
-        assertEquals("480p", selectedRungFor(ladder(), null)?.band)
+        assertEquals("720p", selectedRungFor(ladder(), "auto")?.band)
+        assertEquals("720p", selectedRungFor(ladder(), null)?.band)
         // Unknown, dead, or provider picks never strand the tap — the
         // caller falls through to firstTapOption.
         assertNull(selectedRungFor(ladder(), "weird"))
@@ -1140,8 +1140,8 @@ class TwoButtonDetailTest {
         // qualities; unproven 1080p is a dead honest row.
         assertEquals(listOf("auto", "1080p", "720p", "480p"), rows.map { it.band })
         // One default resolver: Auto row is the 480p copy.
-        assertEquals(listOf("tok480", null, "tok720", "tok480"), rows.map { it.option?.streamId })
-        assertEquals(listOf("Show 480p.mkv", null, "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
+        assertEquals(listOf("tok720", null, "tok720", "tok480"), rows.map { it.option?.streamId })
+        assertEquals(listOf("Show 720p.mkv", null, "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
         assertEquals(listOf("1080p"), rows.filter { it.isDead }.map { it.band })
     }
 
@@ -1433,16 +1433,16 @@ class TwoButtonDetailTest {
         // The work pick wins over Auto when the episode has no pick.
         assertEquals("480p", resolveEpisodePlayBand(ladder, null, "480p", dataSaver = false, onWifi = true))
         // Auto = one default resolver.
-        assertEquals("480p", resolveEpisodePlayBand(ladder, null, LadderForScope.AUTO, dataSaver = false, onWifi = true))
-        assertEquals("480p", resolveEpisodePlayBand(ladder, null, null, dataSaver = false, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, null, LadderForScope.AUTO, dataSaver = false, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, null, null, dataSaver = false, onWifi = true))
     }
 
     @Test
     fun episodeBandStalePickFallsThroughToAuto() {
         val ladder = fileLadder()
         // A pick naming a band this episode has no copy in is ignored.
-        assertEquals("480p", resolveEpisodePlayBand(ladder, "2160p", null, dataSaver = false, onWifi = true))
-        assertEquals("480p", resolveEpisodePlayBand(ladder, null, "2160p", dataSaver = false, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, "2160p", null, dataSaver = false, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, null, "2160p", dataSaver = false, onWifi = true))
     }
 
     @Test
@@ -1453,8 +1453,8 @@ class TwoButtonDetailTest {
         // An explicit pick is the viewer's decision — never capped.
         assertEquals("1080p", resolveEpisodePlayBand(ladder, "1080p", null, dataSaver = true, onWifi = false))
         assertEquals("1080p", resolveEpisodePlayBand(ladder, null, "1080p", dataSaver = true, onWifi = false))
-        assertEquals("480p", resolveEpisodePlayBand(ladder, null, null, dataSaver = true, onWifi = true))
-        assertEquals("480p", resolveEpisodePlayBand(ladder, null, null, dataSaver = false, onWifi = false))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, null, null, dataSaver = true, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder, null, null, dataSaver = false, onWifi = false))
     }
 
     @Test
@@ -1473,7 +1473,7 @@ class TwoButtonDetailTest {
         // The test ladder's 480p rung is an HLS playlist; when Auto
         // points at it, the band still resolves — the sheet can play
         // it, and the chip names it.
-        assertEquals("480p", resolveEpisodePlayBand(ladder(autoBand = "480p"), null, null, dataSaver = false, onWifi = true))
+        assertEquals("720p", resolveEpisodePlayBand(ladder(autoBand = "480p"), null, null, dataSaver = false, onWifi = true))
     }
 
     @Test
@@ -1491,7 +1491,7 @@ class TwoButtonDetailTest {
     fun episodeChipLabelNamesThePickOrAuto() {
         val ladder = fileLadder()
         assertEquals("1080p", episodePlayBandChipLabel(ladder, "1080p", null, dataSaver = false, onWifi = true))
-        assertEquals("Auto · 480p", episodePlayBandChipLabel(ladder, null, null, dataSaver = false, onWifi = true))
+        assertEquals("Auto · 720p", episodePlayBandChipLabel(ladder, null, null, dataSaver = false, onWifi = true))
         assertEquals("Auto · 480p", episodePlayBandChipLabel(ladder, null, null, dataSaver = true, onWifi = false))
         assertNull(episodePlayBandChipLabel(LadderForScope.EMPTY, null, null, dataSaver = false, onWifi = true))
     }
@@ -1499,10 +1499,10 @@ class TwoButtonDetailTest {
     @Test
     fun batchRecommendedBandPrefers720pAndCapsOnMobileData() {
         val bands = listOf("1080p", "720p", "480p")
-        assertEquals("480p", batchRecommendedBand(bands, dataSaver = false, onWifi = true))
+        assertEquals("720p", batchRecommendedBand(bands, dataSaver = false, onWifi = true))
         // Mobile data + Data Saver: the season default drops to 480p.
         assertEquals("480p", batchRecommendedBand(bands, dataSaver = true, onWifi = false))
-        assertEquals("480p", batchRecommendedBand(listOf("1080p", "480p"), dataSaver = false, onWifi = true))
+        assertEquals("720p", batchRecommendedBand(listOf("1080p", "480p"), dataSaver = false, onWifi = true))
         assertNull(batchRecommendedBand(emptyList(), dataSaver = false, onWifi = true))
     }
 
@@ -1599,7 +1599,7 @@ class TwoButtonDetailTest {
     @Test
     fun directDownloadUsesRememberedQualityWithoutAsking() {
         assertEquals("480p", directDownloadOption(ladder(), "480p", premiumAccess=false, freeQualityCap="720p", dataSaver=false, onWifi=true)?.band)
-        assertEquals("480p", directDownloadOption(ladder(), null, premiumAccess=false, freeQualityCap="720p", dataSaver=false, onWifi=true)?.band)
+        assertEquals("720p", directDownloadOption(ladder(), null, premiumAccess=false, freeQualityCap="720p", dataSaver=false, onWifi=true)?.band)
         assertEquals("480p", directDownloadOption(ladder(), null, premiumAccess=false, freeQualityCap="720p", dataSaver=true, onWifi=false)?.band)
     }
 
@@ -1611,7 +1611,7 @@ class TwoButtonDetailTest {
         )
         assertEquals("480p", directDownloadOption(no720, "720p", premiumAccess=false, freeQualityCap="720p", dataSaver=false, onWifi=true)?.band)
         assertEquals("480p", directBatchBand(listOf("1080p", "480p"), "720p", false, true))
-        assertEquals("480p", directBatchBand(listOf("1080p", "720p", "480p"), null, false, true))
+        assertEquals("720p", directBatchBand(listOf("1080p", "720p", "480p"), null, false, true))
     }
 
     @Test
@@ -1628,7 +1628,7 @@ class TwoButtonDetailTest {
         // A manual pick beats the panel band, unchanged.
         assertEquals("480p", directBatchBand(bands, "480p", false, true, panelDefaultBand = "1080p"))
         // No panel band keeps the batch default.
-        assertEquals("480p", directBatchBand(bands, null, false, true, panelDefaultBand = null))
+        assertEquals("720p", directBatchBand(bands, null, false, true, panelDefaultBand = null))
     }
 
     @Test

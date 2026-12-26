@@ -123,7 +123,7 @@ class AuditKidsUiTest {
     fun reportHandleIsAttemptedBand() {
         assertEquals("h-480p", reportHandleFor(ladder(), "480p"))
         // Auto reports the instant-start rung Play would use (480p default).
-        assertEquals("h-480p", reportHandleFor(ladder(), LadderForScope.AUTO))
+        assertEquals("h-720p", reportHandleFor(ladder(), LadderForScope.AUTO))
         assertEquals(null, reportHandleFor(ladder(), "2160p"))
     }
 

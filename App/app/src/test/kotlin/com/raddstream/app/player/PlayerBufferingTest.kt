@@ -169,7 +169,7 @@ class PlayerBufferingTest {
         )
         assertTrue(
             "the time-over-size switch has to be the owner's value, not a second literal",
-            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(onWifi, metered\),?\s*\)""")
+            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(dataSaver\),?\s*\)""")
                 .containsMatchIn(policy),
         )
     }

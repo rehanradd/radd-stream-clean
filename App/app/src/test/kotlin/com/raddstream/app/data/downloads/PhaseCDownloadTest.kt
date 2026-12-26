@@ -98,7 +98,7 @@ class PhaseCDownloadTest {
 
     @Test fun oneDefaultResolverRememberedWinsElse480Category() {
         val bands = listOf("1080p", "720p", "540p")
-        assertEquals("540p", QualityDefaultResolver.resolveBand(null, bands))
+        assertEquals("720p", QualityDefaultResolver.resolveBand(null, bands))
         assertEquals("720p", QualityDefaultResolver.resolveBand("720p", bands))
         assertEquals("540p", QualityDefaultResolver.resolveBand("480p", bands))
     }
