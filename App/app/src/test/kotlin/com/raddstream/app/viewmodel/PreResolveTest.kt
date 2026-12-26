@@ -1231,4 +1231,23 @@ class PreResolveTest {
             bestScopedPlayablePrintOf(unknownLayout, 2 to 1, "korean", true, "720p")?.releaseId,
         )
     }
+
+    @Test
+    fun `bundle and mint keys separate generation and rung stamp rejects old`() {
+        assertFalse(
+            detailBundleKey(351, "quality", false, "480p", "gen-a") ==
+                detailBundleKey(351, "quality", false, "480p", "gen-b"))
+        assertFalse(
+            prewarmMintKey(7, "720p", listOf("a"), "gen-a") ==
+                prewarmMintKey(7, "720p", listOf("a"), "gen-b"))
+        // Inside the 120 s window, a pre-flip rung is not fresh.
+        assertFalse(isPreresolveFresh(
+            cachedReleaseId = 22, cachedAtMs = 1_000L,
+            releaseId = 22, nowMs = 2_000L,
+            cachedGeneration = "gen-a", currentGeneration = "gen-b"))
+        assertTrue(isPreresolveFresh(
+            cachedReleaseId = 22, cachedAtMs = 1_000L,
+            releaseId = 22, nowMs = 2_000L,
+            cachedGeneration = "gen-b", currentGeneration = "gen-b"))
+    }
 }

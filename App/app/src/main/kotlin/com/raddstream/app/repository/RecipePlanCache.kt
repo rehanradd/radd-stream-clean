@@ -28,6 +28,9 @@ internal fun recipePlanCacheKey(
     excludeRecipeIds: List<String>,
     batchLimit: Int?,
     authHash: Int,
+    // Host-isolation generation: a flip orphans every old plan
+    // by key, before the physical purge even runs.
+    generation: String? = null,
 ): String = listOf(
     server,
     releaseId.toString(),
@@ -42,7 +45,17 @@ internal fun recipePlanCacheKey(
         .distinct().sorted().joinToString(","),
     batchLimit?.toString().orEmpty(),
     authHash.toString(),
+    generation?.trim().orEmpty(),
 ).joinToString("|")
+
+/** In-flight plan landing after a generation flip is discarded
+ *  and refetched exactly once under the new generation; the
+ *  second answer is returned as-is (bounded, never a loop). */
+internal fun recipePlanRefetchNeeded(
+    generationAtStart: String?,
+    generationNow: String?,
+    attempt: Int,
+): Boolean = attempt == 0 && generationAtStart != generationNow
 
 internal fun recipePlanCacheFresh(storedAtMs: Long, nowMs: Long): Boolean =
     nowMs >= storedAtMs && nowMs - storedAtMs <= RECIPE_PLAN_CACHE_TTL_MS

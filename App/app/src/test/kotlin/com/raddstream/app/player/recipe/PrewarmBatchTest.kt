@@ -1,5 +1,6 @@
 package com.raddstream.app.player.recipe
 
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.network.models.WireRecipe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +15,8 @@ class PrewarmBatchTest {
     @Before
     fun clearShelf() {
         PrewarmBatchShelf.clear()
+        CacheGeneration.current = null
+        CacheGeneration.purging.set(false)
     }
 
     private fun entry(unitId: Long, expiresAtMs: Long) =
@@ -124,5 +127,37 @@ class PrewarmBatchTest {
         assertEquals(120_000L, prewarmBatchTtlMs(null))
         assertEquals(120_000L, prewarmBatchTtlMs(86_400L))
         assertEquals(10_000L, prewarmBatchTtlMs(1L))
+    }
+
+    @Test
+    fun shelf_oldGenerationEntryEvictedAndEtagDropped() {
+        CacheGeneration.current = "gen-a"
+        PrewarmBatchShelf.put(1L, entry(11L, expiresAtMs = 100_000L), nowMs = 0L)
+        PrewarmBatchShelf.putEtag("k", "\"e1\"", nowMs = 0L, ttlMs = 100_000L)
+        assertNotNull(PrewarmBatchShelf.get(1L, nowMs = 1_000L))
+        // Flip: logical invalidation before any physical purge.
+        CacheGeneration.current = "gen-b"
+        assertNull(PrewarmBatchShelf.get(1L, nowMs = 1_000L))
+        assertEquals(0, PrewarmBatchShelf.entryCount())
+        assertNull(PrewarmBatchShelf.etagFor("k", nowMs = 1_000L))
+        // 304 refresh after clear extends nothing.
+        assertEquals(0, PrewarmBatchShelf.refresh(listOf(1L), 1_000L, 120_000L))
+        // A pre-flip batch landing now stores nothing, ETag included.
+        PrewarmBatchShelf.put(2L,
+            entry(22L, expiresAtMs = 100_000L).copy(generation = "gen-a"),
+            nowMs = 1_000L)
+        assertEquals(0, PrewarmBatchShelf.entryCount())
+        PrewarmBatchShelf.putEtag("k2", "\"e2\"", 1_000L, 100_000L, "gen-a")
+        assertNull(PrewarmBatchShelf.etagFor("k2", nowMs = 1_000L))
+        CacheGeneration.current = null
+    }
+
+    @Test
+    fun shelf_clearEmptiesEntriesAndEtags() {
+        PrewarmBatchShelf.put(1L, entry(11L, expiresAtMs = 100_000L), nowMs = 0L)
+        PrewarmBatchShelf.putEtag("k", "\"e1\"", nowMs = 0L, ttlMs = 100_000L)
+        PrewarmBatchShelf.clear()
+        assertEquals(0, PrewarmBatchShelf.entryCount())
+        assertNull(PrewarmBatchShelf.etagFor("k", nowMs = 0L))
     }
 }

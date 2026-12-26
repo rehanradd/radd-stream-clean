@@ -72,11 +72,15 @@ internal fun detailBundleKey(
     prefer: String?,
     legacyReleaseId: Boolean,
     quality: String?,
+    // Host-isolation generation: a flip orphans the cached
+    // bundle and any in-flight join by key.
+    generation: String? = null,
 ): String = listOf(
     releaseId.toString(),
     prefer?.trim()?.takeIf { it.isNotEmpty() }?.lowercase() ?: "quality",
     if (legacyReleaseId) "legacy" else "cat",
     com.raddstream.app.data.QualityCategory.canonicalBandKey(quality),
+    generation?.trim().orEmpty(),
 ).joinToString("|")
 
 internal fun detailBundleCacheFresh(storedAtMs: Long, nowMs: Long): Boolean =
@@ -117,7 +121,13 @@ internal fun shouldSeedAfterLinger(
     releaseId: Int,
     online: Boolean,
     nowMs: Long,
-): Boolean = online && isPreresolveFresh(cachedReleaseId, cachedAtMs, releaseId, nowMs)
+    cachedGeneration: String? = null,
+    currentGeneration: String? = null,
+): Boolean = online && isPreresolveFresh(
+    cachedReleaseId, cachedAtMs, releaseId, nowMs,
+    cachedGeneration = cachedGeneration,
+    currentGeneration = currentGeneration,
+)
 
 internal fun bestPrintOf(layout: ReleaseLayout?): RankedPrint? {
     val all = layout?.let {
@@ -267,8 +277,13 @@ internal fun isPreresolveFresh(
     cachedAtMs: Long?,
     releaseId: Int,
     nowMs: Long,
+    // Host-isolation generation stamp: a pre-flip bundle is
+    // never fresh, even inside the 120 s window.
+    cachedGeneration: String? = null,
+    currentGeneration: String? = null,
 ): Boolean {
     val atMs = cachedAtMs ?: return false
+    if (cachedGeneration != currentGeneration) return false
     if (cachedReleaseId != releaseId) return false
     if (nowMs < atMs) return false
     return nowMs - atMs <= PRERESOLVE_FRESH_MS
@@ -278,9 +293,16 @@ internal fun isPreresolveFresh(
 internal const val PREWARM_MINT_FRESH_MS: Long = 90_000L
 internal const val PREWARM_MINT_MAX_RECIPES: Int = 3
 
-/** Identity of one Detail-open mint race: same print, band and best+2 recipes. */
-internal fun prewarmMintKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =
-    (listOf(releaseId.toString(), band.orEmpty().lowercase()) +
+/** Identity of one Detail-open mint race: same print, band,
+ *  best+2 recipes and host-isolation generation. */
+internal fun prewarmMintKey(
+    releaseId: Int,
+    band: String?,
+    recipeIds: List<String?>,
+    generation: String? = null,
+): String =
+    (listOf(releaseId.toString(), band.orEmpty().lowercase(),
+        generation?.trim().orEmpty()) +
         recipeIds.take(PREWARM_MINT_MAX_RECIPES).map { it.orEmpty() })
         .joinToString("|")
 

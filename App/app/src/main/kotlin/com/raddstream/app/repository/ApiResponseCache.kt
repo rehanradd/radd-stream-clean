@@ -1,6 +1,7 @@
 package com.raddstream.app.repository
 
 import com.google.gson.Gson
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.local.ApiResponseCacheDao
 import com.raddstream.app.data.local.ApiResponseCacheEntity
 import com.raddstream.app.network.buildRaddGson
@@ -99,7 +100,25 @@ class ApiResponseCache(
      * cannot write stores nothing at all — the caller already has its
      * answer in hand, and a missing row is only a miss.
      */
-    suspend fun put(key: String, value: Any) {
+    /**
+     * [generation] is the fetch-start stamp: an answer fetched
+     * before a host-isolation flip and landing after the purge
+     * is dropped, never re-poisoning Room. While a purge runs,
+     * unkeyed writes drop too (a speed cost, never correctness).
+     * [force] is only for the last-good remote-config itself —
+     * the signal that announced the generation; the pending
+     * marker + cold-start reconcile protect that row.
+     */
+    suspend fun put(
+        key: String,
+        value: Any,
+        generation: String? = CacheGeneration.current,
+        force: Boolean = false,
+    ) {
+        if (!force &&
+            (generation != CacheGeneration.current ||
+                CacheGeneration.purging.get())
+        ) return
         val json = runCatching { gson.toJson(value) }.getOrNull() ?: return
         val at = nowMs()
         memoryPut(key, value, at)

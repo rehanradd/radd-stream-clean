@@ -1,6 +1,7 @@
 package com.raddstream.app.player.recipe
 
 import android.util.Log
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.QualityCategory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -136,9 +137,16 @@ internal fun homeMintWarmAllowed(
     // metered stay in the signature for callers/tests.
     !playbackOrDownloadBusy && cooldownElapsed
 
-/** Identity of one warm race: same print, band and best+2 recipe ids. */
-internal fun mintWarmKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =
-    (listOf(releaseId.toString(), band.orEmpty().lowercase()) +
+/** Identity of one warm race: same print, band, host-isolation
+ *  generation and best+2 recipe ids. */
+internal fun mintWarmKey(
+    releaseId: Int,
+    band: String?,
+    recipeIds: List<String?>,
+    generation: String? = null,
+): String =
+    (listOf(releaseId.toString(), band.orEmpty().lowercase(),
+        generation?.trim().orEmpty()) +
         recipeIds.take(MINT_WARM_MAX_RECIPES).map { it.orEmpty() })
         .joinToString("|")
 
@@ -234,6 +242,8 @@ object MintWarmStore {
         val deferred: Deferred<RecipeRunner.MintAttempt>,
         private val mintedAtRef: AtomicReference<Long?> =
             AtomicReference(null),
+        /** Host-isolation generation this race started under. */
+        val generation: String? = CacheGeneration.current,
     ) {
         /** Set by the race itself through the shared ref, so a mint
          *  finishing before startOrJoin returns still stamps it —
@@ -266,6 +276,13 @@ object MintWarmStore {
 
     fun peek(releaseId: Int): Entry? = synchronized(lock) {
         val entry = entries[releaseId] ?: return null
+        // Logical invalidation: a pre-flip race/winner never
+        // joins, even before the physical purge cancels it.
+        if (entry.generation != CacheGeneration.current) {
+            if (!entry.deferred.isCompleted) entry.deferred.cancel()
+            entries.remove(releaseId, entry)
+            return null
+        }
         val nowMs = System.currentTimeMillis()
         if (entry.deferred.isCompleted &&
             !isMintWarmFresh(entry.mintedAtMs, nowMs)
@@ -349,7 +366,8 @@ object MintWarmStore {
         }
         pruneLocked(System.currentTimeMillis())
         val recipeIds = racePlan.recipes.map { it.recipeId }
-        val key = mintWarmKey(releaseId, racePlan.band, recipeIds)
+        val key = mintWarmKey(
+            releaseId, racePlan.band, recipeIds, CacheGeneration.current)
         val startedAtMs = System.currentTimeMillis()
         val mintedAtRef = AtomicReference<Long?>(null)
         val deferred = scope.async {
@@ -468,6 +486,26 @@ object MintWarmStore {
         if (cancelled > 0) {
             logWarm("cancelSource source=" + source + " reason=" + reason + " count=" + cancelled)
         }
+    }
+
+    /**
+     * Host-isolation generation purge: drop EVERY entry —
+     * finished winners too (the other cancels keep them, which
+     * is exactly wrong here) — and cancel in-flight races
+     * including adopted ones. A Play tap mid-mint on a pre-flip
+     * plan must not crown another host; its join fails into the
+     * existing all-fail/wave refetch path, which asks under the
+     * new generation. Correctness over that one tap's latency.
+     */
+    fun purgeForGeneration(reason: String): Int = synchronized(lock) {
+        var n = 0
+        for ((releaseId, entry) in entries.toMap()) {
+            if (!entry.deferred.isCompleted) entry.deferred.cancel()
+            entries.remove(releaseId, entry)
+            n++
+        }
+        if (n > 0) logWarm("purgeForGeneration reason=$reason count=$n")
+        n
     }
 
     /** Release ids with a warm on the shelf (diagnostics/tests). */

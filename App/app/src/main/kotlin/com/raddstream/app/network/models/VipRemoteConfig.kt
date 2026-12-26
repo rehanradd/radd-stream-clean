@@ -213,6 +213,10 @@ data class VipRemoteConfig(
     val configSafety: VipConfigSafety? = null,
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
+    /** Opaque host-isolation generation (no host name). Any change =
+     *  purge every recipe/detail cache; absent on old servers. */
+    @SerializedName("host_isolation_generation")
+    val hostIsolationGeneration: String? = null,
 )
 
 /** Panel `control{}` app subset: exact live wire names only. Server-only keys are listed in PanelKnobs.serverOnlyKeys and deliberately not decoded. */

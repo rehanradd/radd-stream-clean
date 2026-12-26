@@ -291,7 +291,7 @@ open class ApiProvider @Inject constructor(
         return decision.sessionUrl
     }
 
-    fun forServer(serverUrl: String): RaddStreamApi {
+    open fun forServer(serverUrl: String): RaddStreamApi {
         val baseUrl = normalizeServerUrl(serverUrl)
         cachedApi?.let { api ->
             if (cachedBaseUrl == baseUrl) return api

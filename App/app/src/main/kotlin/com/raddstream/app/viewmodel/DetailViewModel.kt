@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.PreferredPrintStore
 import com.raddstream.app.data.ServerSettingsRepository
@@ -5931,6 +5932,8 @@ class DetailViewModel @Inject constructor(
     private var preresolvedReleaseId: Int? = null
     private var preresolvedResult: V2PlayResult? = null
     private var preresolvedAtMs: Long? = null
+    /** Host-isolation generation the top bundle was fetched under. */
+    private var preresolvedGeneration: String? = null
     private var preresolveJob: Job? = null
     /**
      * S-11 (8 Dec 2026) — the pre-resolved bundles for the OTHER rungs: one
@@ -5941,7 +5944,11 @@ class DetailViewModel @Inject constructor(
      * for the print it presses. Cleared with the top slot on every reload,
      * so a new title never serves the old title's bundles.
      */
-    private data class PreresolvedRung(val result: V2PlayResult, val atMs: Long)
+    private data class PreresolvedRung(
+        val result: V2PlayResult,
+        val atMs: Long,
+        val generation: String? = CacheGeneration.current,
+    )
     private val preresolvedRungs = mutableMapOf<Int, PreresolvedRung>()
     private var preresolveRungsJob: Job? = null
     private var preresolveRefreshCount: Int = 0
@@ -5976,6 +5983,8 @@ class DetailViewModel @Inject constructor(
         val deferred: Deferred<RecipeRunner.MintAttempt>,
         @Volatile var mintedAtMs: Long? = null,
         val source: MintWarmSource = MintWarmSource.DETAIL,
+        /** Host-isolation generation this race started under. */
+        val generation: String? = CacheGeneration.current,
     )
     private var prewarmMint: PrewarmMint? = null
     private val warmedRungHandles = mutableSetOf<String>()
@@ -6284,11 +6293,13 @@ class DetailViewModel @Inject constructor(
         // warming the wrong title's bundle would cache it for Play to
         // reuse, so the universe rides along exactly as at Play time.
         val legacyReleaseId = workId < 0 || print.guideUnitId != null
+        val generationAtStart = CacheGeneration.current
         val inFlightKey = detailBundleKey(
             releaseId = print.releaseId,
             prefer = prefer,
             legacyReleaseId = legacyReleaseId,
             quality = quality,
+            generation = generationAtStart,
         )
         val counts = com.raddstream.app.player.recipe.DetailApiCount
         val logicalNo = counts.bundleLogicalCalls.incrementAndGet()
@@ -6345,7 +6356,10 @@ class DetailViewModel @Inject constructor(
             }
         }
         val result = deferred.await()
-        if (result != null &&
+        // Repository playV2 already discards+refetches on a flip;
+        // this guard stops re-poisoning the shelf under the new
+        // key with a value fetched pre-flip if that ever changes.
+        if (result != null && generationAtStart == CacheGeneration.current &&
             (result.bundle.renditions.isNotEmpty() || result.recipes.isNotEmpty())
         ) {
             // Cap the shelf: Detail opens episode after episode.
@@ -6465,12 +6479,15 @@ class DetailViewModel @Inject constructor(
         preresolvedReleaseId = null
         preresolvedResult = null
         preresolvedAtMs = null
+        preresolvedGeneration = null
         preresolveJob = viewModelScope.launch {
+            val generationAtStart = CacheGeneration.current
             val result = fetchPlayV2Bundle(warm, initialPlayBand(warm)) ?: return@launch
             if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return@launch
             preresolvedReleaseId = warm.releaseId
             preresolvedResult = result
             preresolvedAtMs = System.currentTimeMillis()
+            preresolvedGeneration = generationAtStart
             startDetailMintRace(warm, result)
             // No recipes = no mint race: the bundle rendition itself
             // is the inline copy (our redirector handle, same copy
@@ -6493,6 +6510,8 @@ class DetailViewModel @Inject constructor(
                             warm.releaseId,
                             connectivityProbe.current() != NetworkClass.NONE,
                             System.currentTimeMillis(),
+                            cachedGeneration = preresolvedGeneration,
+                            currentGeneration = CacheGeneration.current,
                         )
                     },
                     seed = { seedPreviewTopLink(warm, result) },
@@ -6510,7 +6529,9 @@ class DetailViewModel @Inject constructor(
         val plan = result.recipePlan().withSubtitlePreference() ?: return
         val racePlan = plan.copy(recipes = plan.ordered().take(PREWARM_MINT_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return
-        val key = prewarmMintKey(print.releaseId, racePlan.band, racePlan.recipes.map { it.recipeId })
+        val key = prewarmMintKey(
+            print.releaseId, racePlan.band,
+            racePlan.recipes.map { it.recipeId }, CacheGeneration.current)
         if (prewarmMint?.key == key) return
         // Home top-titles warm: if Home already raced this print at a
         // compatible band, adopt that race — Play joins the winner
@@ -6543,6 +6564,7 @@ class DetailViewModel @Inject constructor(
             deferred = entry.deferred,
             mintedAtMs = entry.mintedAtMs,
             source = entry.source,
+            generation = entry.generation,
         )
         Log.i("DetailMintRace", "adoptOrStart source=" + entry.source +
             " release=" + print.releaseId +
@@ -6758,6 +6780,7 @@ class DetailViewModel @Inject constructor(
                 deferred = entry.deferred,
                 mintedAtMs = entry.mintedAtMs,
                 source = entry.source,
+            generation = entry.generation,
             ).also { prewarmMint = it }
         } ?: return null
         // Detail lane: Play's plan is the bundle plan MERGED with the
@@ -6766,6 +6789,11 @@ class DetailViewModel @Inject constructor(
         // same print + compatible band; the minted recipe itself is
         // checked against Play's plan below before any reuse.
         if (holder.releaseId != print.releaseId) return null
+        // Pre-flip mint never joins Play; race fresh instead.
+        // (In-flight Detail mint is VM-private and cannot be
+        // cancelled by the repository purge — key/generation
+        // miss means Play never joins it; it dies by freshness.)
+        if (holder.generation != CacheGeneration.current) return null
         if (exactRecipeId == null && holder.band != null && plan.band != null &&
             holder.band != MintWarmStore.AUTO_RACE_BAND &&
             !sameBand(holder.band, plan.band)) return null
@@ -6869,10 +6897,20 @@ class DetailViewModel @Inject constructor(
      */
     private fun freshPreresolved(releaseId: Int, nowMs: Long = System.currentTimeMillis()): V2PlayResult? {
         preresolvedResult.takeIf {
-            isPreresolveFresh(preresolvedReleaseId, preresolvedAtMs, releaseId, nowMs)
+            isPreresolveFresh(
+                preresolvedReleaseId, preresolvedAtMs, releaseId, nowMs,
+                cachedGeneration = preresolvedGeneration,
+                currentGeneration = CacheGeneration.current,
+            )
         }?.let { return it }
         return preresolvedRungs[releaseId]
-            ?.takeIf { isPreresolveFresh(releaseId, it.atMs, releaseId, nowMs) }
+            ?.takeIf {
+                isPreresolveFresh(
+                    releaseId, it.atMs, releaseId, nowMs,
+                    cachedGeneration = it.generation,
+                    currentGeneration = CacheGeneration.current,
+                )
+            }
             ?.result
     }
 
@@ -6910,8 +6948,13 @@ class DetailViewModel @Inject constructor(
 
     /** S-11 — the refresh fires when any bundle this page holds aged out. */
     private fun preresolveNeedsRefresh(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (preresolvedAtMs != null &&
+            preresolvedGeneration != CacheGeneration.current) return true
         if (shouldRefreshPreresolve(preresolvedAtMs, nowMs)) return true
-        return preresolvedRungs.values.any { shouldRefreshPreresolve(it.atMs, nowMs) }
+        return preresolvedRungs.values.any {
+            it.generation != CacheGeneration.current ||
+                shouldRefreshPreresolve(it.atMs, nowMs)
+        }
     }
 
     /**
@@ -6991,9 +7034,11 @@ class DetailViewModel @Inject constructor(
             // One bundle per release: rung/episode asks use the
             // same initial band as the top link, so they join/
             // cache-hit instead of a second quality wire call.
+            val generationAtStart = CacheGeneration.current
             val result = fetchPlayV2Bundle(print, initialPlayBand(print)) ?: return false
             if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return false
-            preresolvedRungs[print.releaseId] = PreresolvedRung(result, System.currentTimeMillis())
+            preresolvedRungs[print.releaseId] = PreresolvedRung(
+                result, System.currentTimeMillis(), generationAtStart)
             result.bundle.renditions.firstOrNull()?.streamId
                 ?.takeIf { it.isNotBlank() }
                 ?.let { warmRungHandle(it) }
@@ -7015,11 +7060,13 @@ class DetailViewModel @Inject constructor(
         val warm = bestPlayablePrintOf(layout, premiumAccess, freeQualityCap)
             ?.let { playStartPrint(layout, it, premiumAccess, freeQualityCap) } ?: return
         if (freshPreresolved(warm.releaseId) != null) return
+        val generationAtStart = CacheGeneration.current
         val result = fetchPlayV2Bundle(warm, initialPlayBand(warm)) ?: return
         if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return
         preresolvedReleaseId = warm.releaseId
         preresolvedResult = result
         preresolvedAtMs = System.currentTimeMillis()
+        preresolvedGeneration = generationAtStart
         startDetailMintRace(warm, result)
     }
 
@@ -7321,6 +7368,7 @@ class DetailViewModel @Inject constructor(
     ): Boolean {
         val holder = prewarmMint ?: return false
         if (holder.releaseId != best.releaseId) return false
+        if (holder.generation != CacheGeneration.current) return false
         val attempt = try {
             withTimeoutOrNull(20_000L) { holder.deferred.await() }
         } catch (cancelled: CancellationException) {

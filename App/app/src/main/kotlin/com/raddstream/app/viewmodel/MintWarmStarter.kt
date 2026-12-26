@@ -2,6 +2,7 @@ package com.raddstream.app.viewmodel
 
 import android.content.Context
 
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.data.cache.ConnectivityProbe
@@ -364,6 +365,9 @@ class MintWarmStarter @Inject constructor(
      * Returns how many titles are shelf-fresh after the call.
      */
     suspend fun prefetchBatch(posts: List<Post>): Int {
+        // Host-isolation generation at batch start: a batch
+        // landing after a flip stores nothing, ETag included.
+        val generationAtStart = CacheGeneration.current
         return try {
             if (posts.isEmpty()) return 0
             if (gate() != PrewarmLevel.DETAIL_AND_MINT) return 0
@@ -406,14 +410,19 @@ class MintWarmStarter @Inject constructor(
             } ?: return 0
             when {
                 outcome.endpointMissing -> {
-                    PrewarmBatchShelf.markUnavailable(nowMs)
+                    if (generationAtStart == CacheGeneration.current) {
+                        PrewarmBatchShelf.markUnavailable(nowMs)
+                    }
                     0
                 }
-                outcome.notModified -> PrewarmBatchShelf.refresh(
-                    asks.map { it.titleId }, nowMs,
-                    prewarmBatchTtlMs(null),
-                )
+                outcome.notModified ->
+                    if (generationAtStart != CacheGeneration.current) 0
+                    else PrewarmBatchShelf.refresh(
+                        asks.map { it.titleId }, nowMs,
+                        prewarmBatchTtlMs(null),
+                    )
                 else -> {
+                    if (generationAtStart != CacheGeneration.current) return 0
                     val body = outcome.response ?: return 0
                     val ttlMs = prewarmBatchTtlMs(body.ttlSeconds)
                     var stored = 0
@@ -436,12 +445,14 @@ class MintWarmStarter @Inject constructor(
                                 totalRecipes = item.totalRecipes,
                                 serverTimeSeconds = body.serverTime,
                                 expiresAtMs = nowMs + ttlMs,
+                                generation = generationAtStart,
                             ),
                             nowMs,
                         )
                         stored++
                     }
-                    PrewarmBatchShelf.putEtag(key, outcome.etag, nowMs, ttlMs)
+                    PrewarmBatchShelf.putEtag(
+                        key, outcome.etag, nowMs, ttlMs, generationAtStart)
                     android.util.Log.i(
                         "PrewarmBatch",
                         "asked=" + asks.size + " stored=" + stored +

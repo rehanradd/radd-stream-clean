@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -278,6 +280,309 @@ class RemoteConfigWatcherLastConfigTest {
             assertEquals(config, fixture.watcher.lastConfig.value)
         } finally {
             fixture.close()
+        }
+    }
+
+    /** Repository counting generation purges, optionally failing. */
+    private class CountingRepository(
+        provider: ApiProvider,
+        settings: ServerSettingsRepository,
+        var failuresLeft: Int = 0,
+        catalogFtsDao: com.raddstream.app.data.local.CatalogFtsDao? = null,
+        httpCache: okhttp3.Cache? = null,
+    ) : CatalogRepository(provider, settings, catalogFtsDao, null, httpCache) {
+        var purgeCount = 0
+        override suspend fun purgeForGenerationChange(): String {
+            purgeCount++
+            if (failuresLeft > 0) {
+                failuresLeft--
+                throw IllegalStateException("purge boom")
+            }
+            return super.purgeForGenerationChange()
+        }
+    }
+
+    private class GenFixture(
+        config: VipRemoteConfig,
+        failuresLeft: Int = 0,
+    ) {
+        val settings = ServerSettingsRepository(
+            ApplicationProvider.getApplicationContext<Context>())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val provider = ConfigProvider(settings, config)
+        val repository = CountingRepository(provider, settings, failuresLeft)
+        val watcher = RemoteConfigWatcher(
+            repository, settings,
+            AdCadenceGovernor(FakeDao(), FixedAdWallClock(),
+                FakeInventory(), FakeSwitch()),
+            DynamicServerDiscovery(settings, ApiProvider(settings)), scope)
+
+        suspend fun resetGeneration() {
+            settings.saveServerUrl("https://a.example.invalid")
+            settings.clearHostIsolationGenerationState()
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+            com.raddstream.app.player.recipe.PrewarmBatchShelf.clear()
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive = false
+        }
+
+        fun close() {
+            scope.cancel()
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive = false
+        }
+    }
+
+    private fun genConfig(gen: String?, updatedAt: Long = 1L) =
+        VipRemoteConfig(success = true, updatedAt = updatedAt,
+            hostIsolationGeneration = gen)
+
+    @Test
+    fun `generation flip purges once same gen and degraded do not`() = runBlocking {
+        val fixture = GenFixture(genConfig("gen-a"))
+        try {
+            fixture.resetGeneration()
+            // Seed a pre-flip shelf entry: physical purge must clear it.
+            CacheGeneration.current = "gen-old"
+            com.raddstream.app.player.recipe.PrewarmBatchShelf.put(
+                1L,
+                com.raddstream.app.player.recipe.PrewarmBatchShelf.Entry(
+                    unitId = 11L,
+                    recipes = listOf(
+                        com.raddstream.app.network.models.WireRecipe(
+                            recipeId = "r1", rank = 1)),
+                    recommendedRecipeId = "r1", hasMoreRecipes = false,
+                    totalRecipes = 1, serverTimeSeconds = null,
+                    expiresAtMs = System.currentTimeMillis() + 100_000L,
+                ),
+                System.currentTimeMillis(),
+            )
+            CacheGeneration.current = null
+            fixture.watcher.refreshNow()
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null) delay(25)
+            }
+            // First sight purges; applied committed, pending gone.
+            assertEquals(1, fixture.repository.purgeCount)
+            assertEquals(0, com.raddstream.app.player.recipe
+                .PrewarmBatchShelf.entryCount())
+            val (applied, pending) =
+                fixture.settings.hostIsolationGenerationState()
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"),
+                applied)
+            assertNull(pending)
+            assertFalse(CacheGeneration.purging.get())
+            // Last-good row survives the flip (re-stored after purge).
+            assertEquals("gen-a", fixture.repository
+                .lastGoodRemoteConfig()?.config?.hostIsolationGeneration)
+            // Same generation: no second purge.
+            repeat(3) { fixture.watcher.refreshNow(); delay(150) }
+            assertEquals(1, fixture.repository.purgeCount)
+            // Degraded body with a different generation: ignored.
+            fixture.provider.config = VipRemoteConfig(
+                success = true, settingsUnavailable = true,
+                hostIsolationGeneration = "gen-z")
+            fixture.watcher.refreshNow(); delay(500)
+            assertEquals(1, fixture.repository.purgeCount)
+            assertEquals("gen-a",
+                fixture.watcher.lastConfig.value?.hostIsolationGeneration)
+            // Restore flip A -> B -> A purges each time (equality).
+            fixture.provider.config = genConfig("gen-b", 2L)
+            withTimeout(10_000) {
+                while (fixture.repository.purgeCount < 2) {
+                    fixture.watcher.refreshNow(); delay(100)
+                }
+            }
+            fixture.provider.config = genConfig("gen-a", 3L)
+            withTimeout(10_000) {
+                while (fixture.repository.purgeCount < 3) {
+                    fixture.watcher.refreshNow(); delay(100)
+                }
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `generation flip while busy purges but config still stages`() = runBlocking {
+        val fixture = GenFixture(genConfig("gen-a"))
+        try {
+            fixture.resetGeneration()
+            fixture.watcher.refreshNow()
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null) delay(25)
+            }
+            assertEquals(1, fixture.repository.purgeCount)
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive = true
+            fixture.provider.config = genConfig("gen-b", 2L)
+            fixture.watcher.refreshNow()
+            withTimeout(10_000) {
+                while (fixture.repository.purgeCount < 2) delay(25)
+            }
+            delay(300)
+            // Purged urgently; design/flags body still staged.
+            assertEquals("gen-a",
+                fixture.watcher.lastConfig.value?.hostIsolationGeneration)
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive = false
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value
+                    ?.hostIsolationGeneration != "gen-b") {
+                    fixture.watcher.refreshNow(); delay(100)
+                }
+            }
+            // Staged apply does not purge a second time.
+            assertEquals(2, fixture.repository.purgeCount)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `kill mid purge pending marker re purges on cold start`() = runBlocking {
+        val fixture = GenFixture(genConfig("gen-b", 2L))
+        try {
+            fixture.resetGeneration()
+            // Kill window: pending written, applied still old,
+            // last-good already carries the new generation.
+            fixture.settings.setHostIsolationGenerationApplied(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"))
+            fixture.settings.setHostIsolationPurgePending(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-b"))
+            fixture.repository.storeLastGoodRemoteConfig(
+                genConfig("gen-b", 2L), "\"etag-b\"")
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+            fixture.watcher.start()
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null) delay(25)
+            }
+            withTimeout(10_000) {
+                while (fixture.settings.hostIsolationGenerationState()
+                    .second != null) delay(25)
+            }
+            assertTrue(fixture.repository.purgeCount >= 1)
+            val (applied, pending) =
+                fixture.settings.hostIsolationGenerationState()
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-b"),
+                applied)
+            assertNull(pending)
+            assertFalse(CacheGeneration.purging.get())
+            // Last-good still published and re-stored after purge.
+            assertEquals("gen-b",
+                fixture.watcher.lastConfig.value?.hostIsolationGeneration)
+            assertEquals("gen-b", fixture.repository
+                .lastGoodRemoteConfig()?.config?.hostIsolationGeneration)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `purge failure keeps pending poll succeeds retry commits`() = runBlocking {
+        val fixture = GenFixture(genConfig("gen-a"), failuresLeft = 1)
+        try {
+            fixture.resetGeneration()
+            fixture.watcher.refreshNow()
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null ||
+                    fixture.settings.hostIsolationGenerationState()
+                        .second == null) delay(25)
+            }
+            // Poll succeeded despite purge failure; pending remains,
+            // unkeyed caches stay gated.
+            assertEquals(1, fixture.repository.purgeCount)
+            assertTrue(CacheGeneration.purging.get())
+            assertNull(fixture.settings
+                .hostIsolationGenerationState().first)
+            // Next poll retries and commits.
+            withTimeout(10_000) {
+                while (fixture.settings.hostIsolationGenerationState()
+                    .second != null) {
+                    fixture.watcher.refreshNow(); delay(100)
+                }
+            }
+            assertEquals(2, fixture.repository.purgeCount)
+            assertFalse(CacheGeneration.purging.get())
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"),
+                fixture.settings.hostIsolationGenerationState().first)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `server switch purges generation set resets state clears fts`() = runBlocking {
+        val settings = ServerSettingsRepository(
+            ApplicationProvider.getApplicationContext<Context>())
+        settings.saveServerUrl("https://a.example.invalid")
+        settings.setHostIsolationGenerationApplied(
+            CacheGeneration.stamp("https://a.example.invalid", "gen-a"))
+        CacheGeneration.current = "gen-a"
+        CacheGeneration.purging.set(false)
+        var ftsCleared = false
+        val ftsDao = Proxy.newProxyInstance(
+            com.raddstream.app.data.local.CatalogFtsDao::class.java.classLoader,
+            arrayOf(com.raddstream.app.data.local.CatalogFtsDao::class.java),
+        ) { _, method, _ ->
+            if (method.name == "clear") { ftsCleared = true; Unit }
+            else throw UnsupportedOperationException(method.name)
+        } as com.raddstream.app.data.local.CatalogFtsDao
+        val httpCache = okhttp3.Cache(
+            java.io.File(ApplicationProvider
+                .getApplicationContext<Context>().cacheDir,
+                "genpurge-test-http"), 1024L * 1024L)
+        val provider = object : ApiProvider(settings) {
+            override fun forServer(serverUrl: String): RaddStreamApi =
+                Proxy.newProxyInstance(
+                    RaddStreamApi::class.java.classLoader,
+                    arrayOf(RaddStreamApi::class.java),
+                ) { _, method, _ ->
+                    if (method.name == "getStats") {
+                        com.raddstream.app.network.models.StatsResponse(posts = 1)
+                    } else throw UnsupportedOperationException(method.name)
+                } as RaddStreamApi
+        }
+        val repository = CountingRepository(
+            provider, settings, catalogFtsDao = ftsDao, httpCache = httpCache)
+        // Seed shelf: switch purge must clear plan/shelf/mint set too.
+        com.raddstream.app.player.recipe.PrewarmBatchShelf.put(
+            1L,
+            com.raddstream.app.player.recipe.PrewarmBatchShelf.Entry(
+                unitId = 11L,
+                recipes = listOf(
+                    com.raddstream.app.network.models.WireRecipe(
+                        recipeId = "r1", rank = 1)),
+                recommendedRecipeId = "r1", hasMoreRecipes = false,
+                totalRecipes = 1, serverTimeSeconds = null,
+                expiresAtMs = System.currentTimeMillis() + 100_000L,
+            ),
+            System.currentTimeMillis(),
+        )
+        try {
+            repository.testAndSaveServer("https://b.example.invalid")
+            assertEquals(1, repository.purgeCount)
+            assertEquals(0, com.raddstream.app.player.recipe
+                .PrewarmBatchShelf.entryCount())
+            assertTrue(ftsCleared)
+            val (applied, pending) = settings.hostIsolationGenerationState()
+            assertNull(applied)
+            assertNull(pending)
+            assertNull(CacheGeneration.current)
+            assertFalse(CacheGeneration.purging.get())
+        } finally {
+            runCatching { httpCache.close() }
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+            settings.saveServerUrl("https://a.example.invalid")
         }
     }
 }

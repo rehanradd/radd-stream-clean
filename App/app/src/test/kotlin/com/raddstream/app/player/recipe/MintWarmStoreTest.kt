@@ -25,7 +25,11 @@ class MintWarmStoreTest {
     @After
     // Real stop path only; each store test uses its own print id so a
     // finished winner left on the shelf cannot leak into the next test.
-    fun tearDown() = MintWarmStore.cancelInFlight(reason = "test-teardown")
+    fun tearDown() {
+        MintWarmStore.purgeForGeneration("test-teardown")
+        com.raddstream.app.data.CacheGeneration.current = null
+        com.raddstream.app.data.CacheGeneration.purging.set(false)
+    }
 
     // ── Policy ────────────────────────────────────────────────────────
 
@@ -354,5 +358,53 @@ class MintWarmStoreTest {
         assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
         // Finished with no mint: peek evicts it, Play races fresh.
         assertNull(MintWarmStore.peek(7105))
+    }
+
+    @Test
+    fun `generation purge drops finished winner and cancels adopted in flight`() = runBlocking {
+        val finished = MintWarmStore.startOrJoin(
+            7108, plan(releaseId = 7108L), MintWarmSource.HOME, runner())!!
+        finished.deferred.await()
+        assertSame(finished, MintWarmStore.peek(7108))
+        val slowRunner = RecipeRunner(
+            transport = FakeTransport(
+                mapOf(
+                    "https://example.invalid/bridge-a" to
+                        """<a href="https://files.example.invalid/one.mp4">""",
+                ),
+                delayMs = 5_000L,
+            ),
+        )
+        val inFlight = MintWarmStore.startOrJoin(
+            7109, plan(releaseId = 7109L), MintWarmSource.DETAIL, slowRunner)!!
+        inFlight.adopted = true
+        val purged = MintWarmStore.purgeForGeneration("generation")
+        assertTrue(purged >= 2)
+        assertNull(MintWarmStore.peek(7108))
+        assertNull(MintWarmStore.peek(7109))
+        val cancelled = try {
+            inFlight.deferred.await(); false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue(cancelled)
+        // Join after purge starts a fresh race.
+        val fresh = MintWarmStore.startOrJoin(
+            7108, plan(releaseId = 7108L), MintWarmSource.DETAIL, runner())!!
+        assertFalse(fresh === finished)
+        fresh.deferred.await()
+        Unit
+    }
+
+    @Test
+    fun `pre flip winner never peeks after generation flip`() = runBlocking {
+        com.raddstream.app.data.CacheGeneration.current = "gen-a"
+        val entry = MintWarmStore.startOrJoin(
+            7110, plan(releaseId = 7110L), MintWarmSource.HOME, runner())!!
+        entry.deferred.await()
+        com.raddstream.app.data.CacheGeneration.current = "gen-b"
+        assertNull(MintWarmStore.peek(7110))
+        com.raddstream.app.data.CacheGeneration.current = null
+        Unit
     }
 }

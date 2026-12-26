@@ -1,6 +1,7 @@
 package com.raddstream.app.repository
 
 import android.util.Log
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.local.ApiResponseCacheDao
 import com.raddstream.app.data.local.CatalogFtsDao
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.raddstream.app.network.models.ContactRequest
 import com.raddstream.app.network.models.FacetsResponse
@@ -46,6 +48,8 @@ import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.Coverage
 import com.raddstream.app.player.MediaSegment
 import com.raddstream.app.player.recipe.DetailApiCount
+import com.raddstream.app.player.recipe.MintWarmStore
+import com.raddstream.app.player.recipe.PrewarmBatchShelf
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.toMediaSegment
 import com.raddstream.app.player.toPlayerCoverage
@@ -57,7 +61,7 @@ import javax.inject.Singleton
 import retrofit2.HttpException
 
 @Singleton
-class CatalogRepository @Inject constructor(
+open class CatalogRepository @Inject constructor(
     private val apiProvider: ApiProvider,
     private val settingsRepository: ServerSettingsRepository,
     /**
@@ -73,6 +77,12 @@ class CatalogRepository @Inject constructor(
      * and simply do not survive a process death.
      */
     private val apiResponseCacheDao: ApiResponseCacheDao? = null,
+    /**
+     * Host-isolation generation purge: the provided OkHttp disk
+     * cache singleton, evicted on a flip. Null in hand-built
+     * tests, same pattern as [apiResponseCacheDao].
+     */
+    private val httpCache: okhttp3.Cache? = null,
 ) {
     /**
      * F9 (Batch B): the last few hundred list rows, by post id, in memory.
@@ -165,6 +175,58 @@ class CatalogRepository @Inject constructor(
      */
     private fun normalizedAudioKey(audio: String?): String? =
         audio?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Unkeyed layers (Room/memory) must not serve while a
+     *  host-isolation generation purge is in flight or failed. */
+    private fun cacheReadable(): Boolean = !CacheGeneration.purging.get()
+
+    /**
+     * Host-isolation generation purge (27 Dec 2026), called only
+     * from RemoteConfigWatcher observe/cold-reconcile and server
+     * switch. Idempotent: a kill-mid-purge retry on mostly-empty
+     * caches is safe. Logical invalidation already happened via
+     * [CacheGeneration.current] flip + generation-keyed layers;
+     * this catches the unkeyed layers. NOT purged: downloads +
+     * metadata, currently-playing copy/seeds, catalog FTS /
+     * catalog_cards (title metadata, no host recipes), beacon
+     * queue, consent/settings/premium. Home JSON IS purged
+     * (rails embed detail-adjacent rows; one cheap delete).
+     * Returns counts for the RaddGenPurge log line.
+     */
+    open suspend fun purgeForGenerationChange(): String {
+        val plan = recipePlanCache.size
+        recipePlanCache.clear()
+        val shelf = PrewarmBatchShelf.entryCount()
+        PrewarmBatchShelf.clear()
+        val mint = MintWarmStore.purgeForGeneration("generation")
+        val api = apiResponseCache.memorySize()
+        apiResponseCache.clearAll()
+        val detail = detailMemoryCache.size()
+        detailMemoryCache.clear()
+        val posts = postCache.size + workCache.size
+        postCache.clear(); workCache.clear()
+        val suggest = suggestCache.size
+        suggestCache.clear()
+        warmedDetailKeys.clear()
+        refreshingKeys.clear()
+        // Orphan in-flight joins; landing writes are dropped by
+        // the generation-stamp put guards. Direct awaiters of a
+        // pre-flip detail/list answer may paint once (metadata
+        // only); the play path refetches (playV2), which is the
+        // isolation claim.
+        detailInFlight.clear()
+        listInFlight.clear()
+        suggestInFlight.clear()
+        settingsRepository.clearHomeCacheJson()
+        // Disk IO + throws IOException: never on main, never
+        // fail the purge for it (pending marker retries).
+        val httpEvicted = withContext(Dispatchers.IO) {
+            runCatching { httpCache?.evictAll(); httpCache != null }
+                .getOrDefault(false)
+        }
+        return "plan=$plan shelf=$shelf mint=$mint api=$api " +
+            "detail=$detail posts=$posts suggest=$suggest http=$httpEvicted"
+    }
 
     private suspend fun <T> joinDetail(key: String, block: suspend () -> T): T =
         joinInFlight(detailInFlight, key, block)
@@ -282,23 +344,26 @@ class CatalogRepository @Inject constructor(
         onResult: suspend (T) -> Unit = {},
         fetch: suspend () -> T?,
     ): T? {
-        apiResponseCache.getFresh(key, ttlMs, clazz)?.let { onResult(it); return it }
-        apiResponseCache.getStale(key, clazz)?.let { stale ->
-            onResult(stale)
-            launchBackgroundRefresh(key) {
-                val fresh = try {
-                    fetch()
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (_: Exception) {
-                    null
+        val generationAtStart = CacheGeneration.current
+        if (cacheReadable()) {
+            apiResponseCache.getFresh(key, ttlMs, clazz)?.let { onResult(it); return it }
+            apiResponseCache.getStale(key, clazz)?.let { stale ->
+                onResult(stale)
+                launchBackgroundRefresh(key) {
+                    val fresh = try {
+                        fetch()
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (fresh != null) {
+                        apiResponseCache.put(key, fresh, generationAtStart)
+                        onResult(fresh)
+                    }
                 }
-                if (fresh != null) {
-                    apiResponseCache.put(key, fresh)
-                    onResult(fresh)
-                }
+                return stale
             }
-            return stale
         }
         // Batch 0.1: identical cache-miss callers join ONE fetch.
         // The winner stores the answer; every joiner still runs its
@@ -307,7 +372,7 @@ class CatalogRepository @Inject constructor(
         // saw it before, and stores nothing.
         val fresh = joinInFlight(listInFlight, key) {
             val answer = fetch() ?: return@joinInFlight null
-            apiResponseCache.put(key, answer)
+            apiResponseCache.put(key, answer, generationAtStart)
             answer
         } ?: return null
         onResult(fresh)
@@ -410,7 +475,8 @@ class CatalogRepository @Inject constructor(
     }
 
     fun cachedPost(postId: Int, workId: Long = -1L): Post? =
-        postCache[postId] ?: workId.takeIf { it > 0 }?.let { workCache[it] }
+        if (!cacheReadable()) null
+        else postCache[postId] ?: workId.takeIf { it > 0 }?.let { workCache[it] }
 
     /**
      * b3745: seed the optimistic-header cache synchronously from the row
@@ -433,13 +499,18 @@ class CatalogRepository @Inject constructor(
         }.getOrNull()
         settingsRepository.saveServerUrl(normalizedUrl)
         if (previous != null && previous != normalizedUrl) {
-            // Cache purge: old server rows must never paint on new server
-            // (sample switch showed duckdns Home + catalog trouble).
-            postCache.clear(); workCache.clear()
-            detailMemoryCache.clear()
-            apiResponseCache.clearAll()
+            // Cache purge: old server rows must never paint on new
+            // server (sample switch showed duckdns Home + catalog
+            // trouble). Full generation purge set (plan/shelf/
+            // mint/OkHttp included); FTS clear + connection reset
+            // stay server-switch-only — a generation purge must
+            // not clear FTS.
+            purgeForGenerationChange()
             runCatching { catalogFtsDao?.clear() }
-            runCatching { settingsRepository.clearHomeCacheJson() }
+            // New server = first sight on its next config.
+            runCatching { settingsRepository.clearHostIsolationGenerationState() }
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
             connectionWarmed.set(false)
         }
         return stats
@@ -687,7 +758,8 @@ class CatalogRepository @Inject constructor(
     suspend fun suggestWithPeople(query: String): SuggestResult? {
         val key = query.trim().lowercase()
         if (key.length < 2) return SuggestResult(emptyList(), emptyList())
-        suggestCache[key]?.takeIf {
+        val generationAtStart = CacheGeneration.current
+        if (cacheReadable()) suggestCache[key]?.takeIf {
             System.currentTimeMillis() - it.first < SuggestBounds.CACHE_TTL_MS
         }?.let { return it.second }
         // Batch 0.1: identical in-flight suggest joins one call —
@@ -710,7 +782,8 @@ class CatalogRepository @Inject constructor(
                 )
             }.getOrNull()
         }
-        if (result != null) {
+        if (result != null && generationAtStart == CacheGeneration.current &&
+            cacheReadable()) {
             if (suggestCache.size >= SuggestBounds.CACHE_MAX) suggestCache.clear()
             suggestCache[key] = System.currentTimeMillis() to result
         }
@@ -776,9 +849,10 @@ class CatalogRepository @Inject constructor(
      */
     suspend fun getPostDetail(postId: Int, warm: Boolean = false, audio: String? = null): PostDetail? {
         val audioKey = normalizedAudioKey(audio)
+        val generationAtStart = CacheGeneration.current
         val cacheKey = DetailCacheKey.V1(postId, cacheServer(), audioKey)
         val roomKey = detailRoomKey(cacheKey)
-        detailMemoryCache.get(cacheKey)?.let { cached ->
+        if (cacheReadable()) detailMemoryCache.get(cacheKey)?.let { cached ->
             if (warm) launchWarmIfNeeded(roomKey, cacheKey, postId, audioKey)
             return cached
         }
@@ -788,28 +862,30 @@ class CatalogRepository @Inject constructor(
         // refresh re-asks. A warm read serves the fresh row the same
         // way (owing only the background warm above); a stale row is
         // not served warm — the coalesced fetch below re-asks fresh.
-        apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
-            detailMemoryCache.put(cacheKey, detail)
-            if (warm) launchWarmIfNeeded(roomKey, cacheKey, postId, audioKey)
-            return detail
-        }
-        if (!warm) {
-            apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
-                detailMemoryCache.put(cacheKey, stale)
-                launchBackgroundRefresh(roomKey) {
-                    val fresh = try {
-                        fetchPostDetailNetwork(postId, warm = false, audioKey)
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (_: Exception) {
-                        null
+        if (cacheReadable()) {
+            apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
+                detailMemoryCache.put(cacheKey, detail, generationAtStart)
+                if (warm) launchWarmIfNeeded(roomKey, cacheKey, postId, audioKey)
+                return detail
+            }
+            if (!warm) {
+                apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
+                    detailMemoryCache.put(cacheKey, stale, generationAtStart)
+                    launchBackgroundRefresh(roomKey) {
+                        val fresh = try {
+                            fetchPostDetailNetwork(postId, warm = false, audioKey)
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (fresh != null) {
+                            detailMemoryCache.put(cacheKey, fresh, generationAtStart)
+                            apiResponseCache.put(roomKey, fresh, generationAtStart)
+                        }
                     }
-                    if (fresh != null) {
-                        detailMemoryCache.put(cacheKey, fresh)
-                        apiResponseCache.put(roomKey, fresh)
-                    }
+                    return stale
                 }
-                return stale
             }
         }
         // Coalesce by the full ask: id + server + audio (the room key)
@@ -822,9 +898,11 @@ class CatalogRepository @Inject constructor(
         val detail = joinDetail("$roomKey|warm=${if (warm) 1 else 0}") {
             fetchPostDetailNetwork(postId, warm, audioKey)
         } ?: return null
-        if (warm) warmedDetailKeys[roomKey] = System.currentTimeMillis()
-        detailMemoryCache.put(cacheKey, detail)
-        apiResponseCache.put(roomKey, detail)
+        if (warm && generationAtStart == CacheGeneration.current) {
+            warmedDetailKeys[roomKey] = System.currentTimeMillis()
+        }
+        detailMemoryCache.put(cacheKey, detail, generationAtStart)
+        apiResponseCache.put(roomKey, detail, generationAtStart)
         return detail
     }
 
@@ -849,6 +927,7 @@ class CatalogRepository @Inject constructor(
             warmedDetailKeys.entries.removeIf { now - it.value >= DETAIL_MEMORY_CACHE_TTL_MS }
         }
         warmedDetailKeys[roomKey] = now
+        val generationAtStart = CacheGeneration.current
         refreshScope.launch {
             val detail = try {
                 joinDetail("$roomKey|warm=1") { fetchPostDetailNetwork(postId, true, audioKey) }
@@ -858,8 +937,8 @@ class CatalogRepository @Inject constructor(
                 null
             }
             if (detail != null) {
-                detailMemoryCache.put(cacheKey, detail)
-                apiResponseCache.put(roomKey, detail)
+                detailMemoryCache.put(cacheKey, detail, generationAtStart)
+                apiResponseCache.put(roomKey, detail, generationAtStart)
             } else {
                 warmedDetailKeys.remove(roomKey, now)
             }
@@ -1178,8 +1257,11 @@ class CatalogRepository @Inject constructor(
      */
     suspend fun fetchWorkDetailV2(workId: Long, audio: String? = null): V2DetailResult {
         val audioKey = normalizedAudioKey(audio)
+        val generationAtStart = CacheGeneration.current
         val cacheKey = DetailCacheKey.V2(workId, cacheServer(), audioKey)
-        detailMemoryCache.get(cacheKey)?.let { return V2DetailResult.Found(it) }
+        if (cacheReadable()) {
+            detailMemoryCache.get(cacheKey)?.let { return V2DetailResult.Found(it) }
+        }
         // Fix 4: the Room layer under the memory cache — a repeat open
         // after a process death answers from disk while the row is fresh
         // (10 min), and a stale row answers at once while a background
@@ -1187,38 +1269,40 @@ class CatalogRepository @Inject constructor(
         // transient failure or an unavailable title leaves the cache
         // alone, exactly like the memory layer.
         val roomKey = detailRoomKey(cacheKey)
-        apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
-            detailMemoryCache.put(cacheKey, detail)
-            return V2DetailResult.Found(detail)
-        }
-        apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
-            detailMemoryCache.put(cacheKey, stale)
-            launchBackgroundRefresh(roomKey) {
-                val result = try {
-                    fetchWorkDetailV2Network(workId, audioKey)
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (_: Exception) {
-                    null
-                }
-                (result as? V2DetailResult.Found)?.detail?.let {
-                    detailMemoryCache.put(cacheKey, it)
-                    apiResponseCache.put(roomKey, it)
-                }
+        if (cacheReadable()) {
+            apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
+                detailMemoryCache.put(cacheKey, detail, generationAtStart)
+                return V2DetailResult.Found(detail)
             }
-            return V2DetailResult.Found(stale)
+            apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
+                detailMemoryCache.put(cacheKey, stale, generationAtStart)
+                launchBackgroundRefresh(roomKey) {
+                    val result = try {
+                        fetchWorkDetailV2Network(workId, audioKey)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (_: Exception) {
+                        null
+                    }
+                    (result as? V2DetailResult.Found)?.detail?.let {
+                        detailMemoryCache.put(cacheKey, it, generationAtStart)
+                        apiResponseCache.put(roomKey, it, generationAtStart)
+                    }
+                }
+                return V2DetailResult.Found(stale)
+            }
         }
         val result = joinDetail(roomKey) { fetchWorkDetailV2Network(workId, audioKey) }
         (result as? V2DetailResult.Found)?.detail?.let { detail ->
-            detailMemoryCache.put(cacheKey, detail)
-            apiResponseCache.put(roomKey, detail)
+            detailMemoryCache.put(cacheKey, detail, generationAtStart)
+            apiResponseCache.put(roomKey, detail, generationAtStart)
             // 3669 detail truth changes between entries: the same work
             // entered via its v1 post must read the same detail, not a
             // second fetch with different blanks. Cross-cache by id.
             if (detail.id > 0) {
                 val v1Key = DetailCacheKey.V1(detail.id, cacheKey.server, audioKey)
-                detailMemoryCache.put(v1Key, detail)
-                apiResponseCache.put(detailRoomKey(v1Key), detail)
+                detailMemoryCache.put(v1Key, detail, generationAtStart)
+                apiResponseCache.put(detailRoomKey(v1Key), detail, generationAtStart)
             }
         }
         return result
@@ -1230,6 +1314,7 @@ class CatalogRepository @Inject constructor(
      * once instead of blanks that refill seconds later.
      */
     suspend fun updateCachedDetail(detail: PostDetail, workId: Long?, audio: String? = null) {
+        val generationAtStart = CacheGeneration.current
         val audioKey = normalizedAudioKey(audio)
         val server = cacheServer()
         val keys = buildList {
@@ -1237,8 +1322,10 @@ class CatalogRepository @Inject constructor(
             if (workId != null && workId > 0) add(DetailCacheKey.V2(workId, server, audioKey))
         }
         for (key in keys) {
-            detailMemoryCache.put(key, detail)
-            runCatching { apiResponseCache.put(detailRoomKey(key), detail) }
+            detailMemoryCache.put(key, detail, generationAtStart)
+            runCatching {
+                apiResponseCache.put(detailRoomKey(key), detail, generationAtStart)
+            }
         }
     }
 
@@ -1480,6 +1567,14 @@ class CatalogRepository @Inject constructor(
         val authorization = runCatching {
             bearerHeader(settingsRepository.syncKey.first())
         }.getOrNull()
+        // Host-isolation flip mid-flight: keying alone does not
+        // stop a caller awaiting the pre-flip answer, so a plan
+        // landing after a flip is discarded and refetched once
+        // under the new generation (bounded; second as-is). A
+        // Play tap therefore never crowns a pre-flip plan.
+        var attempt = 0
+        while (true) {
+        val generationAtStart = CacheGeneration.current
         val key = recipePlanCacheKey(
             server = cacheServer(),
             releaseId = releaseId,
@@ -1490,6 +1585,7 @@ class CatalogRepository @Inject constructor(
             excludeRecipeIds = excludeRecipeIds,
             batchLimit = batchLimit,
             authHash = authorization?.hashCode() ?: 0,
+            generation = generationAtStart,
         )
         val nowMs = System.currentTimeMillis()
         recipePlanCache[key]?.let { (cached, storedAtMs) ->
@@ -1502,7 +1598,13 @@ class CatalogRepository @Inject constructor(
                 quality, excludeRecipeIds, batchLimit, authorization,
             )
         }
-        if (result != null) {
+        if (recipePlanRefetchNeeded(
+                generationAtStart, CacheGeneration.current, attempt)) {
+            attempt++
+            continue
+        }
+        if (result != null &&
+            generationAtStart == CacheGeneration.current) {
             if (recipePlanCache.size >= RECIPE_PLAN_CACHE_MAX_ENTRIES) {
                 val cutoff = System.currentTimeMillis()
                 recipePlanCache.entries.removeIf {
@@ -1517,6 +1619,7 @@ class CatalogRepository @Inject constructor(
             recipePlanCache[key] = result to System.currentTimeMillis()
         }
         return result
+        }
     }
 
     private suspend fun fetchPlayV2Uncached(
@@ -1846,6 +1949,9 @@ class CatalogRepository @Inject constructor(
     private suspend fun remoteConfigCacheKey(): String =
         listCacheKey("remote-config:v1", cacheServer())
 
+    // Deliberately NOT gated by CacheGeneration.purging: cold
+    // reconcile reads this row to learn the generation, and the
+    // pending marker protects the purge that follows.
     suspend fun lastGoodRemoteConfig(): LastGoodRemoteConfig? =
         apiResponseCache.getStale(
             remoteConfigCacheKey(), LastGoodRemoteConfig::class.java,
@@ -1858,9 +1964,14 @@ class CatalogRepository @Inject constructor(
         if (!config.success || config.settingsUnavailable) return
         // Sections are already resolved (posts embedded); the
         // slim=2 items map would duplicate every post on disk.
+        // force: this row IS the generation signal — a purge
+        // must never delete it without the watcher re-storing
+        // it after (invariant pinned in RemoteConfigWatcher).
         apiResponseCache.put(
             remoteConfigCacheKey(),
             LastGoodRemoteConfig(config.copy(items = emptyMap()), etag),
+            generation = config.hostIsolationGeneration?.trim(),
+            force = true,
         )
     }
 

@@ -49,6 +49,8 @@ class ApiResponseCacheTest {
     @After
     fun tearDown() {
         db.close()
+        com.raddstream.app.data.CacheGeneration.current = null
+        com.raddstream.app.data.CacheGeneration.purging.set(false)
     }
 
     private fun cache(maxMemoryEntries: Int = API_RESPONSE_CACHE_MAX_MEMORY_ENTRIES) =
@@ -170,5 +172,33 @@ class ApiResponseCacheTest {
             listOf("Jawan"),
             cache.getStale("search:v2|server|jawan", PostsResponse::class.java)?.results?.map { it.title },
         )
+    }
+
+    @Test
+    fun `put with stale generation stamp is dropped and clearAll kills stale serve`() = runBlocking {
+        val cache = cache()
+        com.raddstream.app.data.CacheGeneration.current = "gen-b"
+        // Fetched under gen-a, landing after the flip: dropped.
+        cache.put("k", page("Stale"), generation = "gen-a")
+        assertNull(cache.getStale("k", PostsResponse::class.java))
+        cache.put("k", page("Fresh"), generation = "gen-b")
+        assertEquals(
+            listOf("Fresh"),
+            cache.getStale("k", PostsResponse::class.java)?.results?.map { it.title },
+        )
+        // While purging, unkeyed writes drop; force (last-good) lands.
+        com.raddstream.app.data.CacheGeneration.purging.set(true)
+        cache.put("k2", page("During"), generation = "gen-b")
+        assertNull(cache.getStale("k2", PostsResponse::class.java))
+        cache.put("k2", page("LastGood"), generation = "gen-b", force = true)
+        assertEquals(
+            listOf("LastGood"),
+            cache.getStale("k2", PostsResponse::class.java)?.results?.map { it.title },
+        )
+        com.raddstream.app.data.CacheGeneration.purging.set(false)
+        cache.clearAll()
+        assertNull(cache.getStale("k", PostsResponse::class.java))
+        assertNull(cache.getStale("k2", PostsResponse::class.java))
+        com.raddstream.app.data.CacheGeneration.current = null
     }
 }

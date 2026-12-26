@@ -587,4 +587,23 @@ class VipRemoteConfigTest {
         assertEquals("1080p", post.bestQuality)
         assertEquals("https://image.tmdb.org/t/p/w342/a.jpg", post.posterUrl)
     }
+
+    @Test
+    fun `host isolation generation decodes top level and absent is null`() {
+        val config = gson.fromJson(
+            """{"success": true, "host_isolation_generation": "gen-abc"}""",
+            VipRemoteConfig::class.java,
+        )
+        assertEquals("gen-abc", config.hostIsolationGeneration)
+        val absent = gson.fromJson(
+            """{"success": true}""", VipRemoteConfig::class.java)
+        assertEquals(null, absent.hostIsolationGeneration)
+        // Slim body still decodes; no host name rides the field.
+        val slim = gson.fromJson(
+            """{"success": true, "slim": 2,
+               "host_isolation_generation": "opaque-1"}""",
+            VipRemoteConfig::class.java,
+        )
+        assertEquals("opaque-1", slim.hostIsolationGeneration)
+    }
 }

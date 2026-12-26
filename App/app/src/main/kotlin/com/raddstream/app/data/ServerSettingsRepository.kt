@@ -445,6 +445,46 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /**
+     * Host-isolation generation two-phase state (27 Dec 2026):
+     * (applied, pending) durable stamps "<server>\n<generation>".
+     * Pending is written before the physical cache purge and
+     * applied (removing pending, one edit) only after it, so a
+     * kill mid-purge re-runs the purge on cold start instead of
+     * serving stale copies behind a 304 forever.
+     */
+    suspend fun hostIsolationGenerationState(): Pair<String?, String?> {
+        val preferences = dataStore.data.first()
+        return preferences[HOST_ISOLATION_GENERATION_APPLIED_KEY] to
+            preferences[HOST_ISOLATION_PURGE_PENDING_KEY]
+    }
+
+    suspend fun setHostIsolationPurgePending(stamp: String?) {
+        dataStore.edit { preferences ->
+            if (stamp == null) {
+                preferences.remove(HOST_ISOLATION_PURGE_PENDING_KEY)
+            } else {
+                preferences[HOST_ISOLATION_PURGE_PENDING_KEY] = stamp
+            }
+        }
+    }
+
+    /** Commit: applied written and pending removed in ONE edit. */
+    suspend fun setHostIsolationGenerationApplied(stamp: String) {
+        dataStore.edit { preferences ->
+            preferences[HOST_ISOLATION_GENERATION_APPLIED_KEY] = stamp
+            preferences.remove(HOST_ISOLATION_PURGE_PENDING_KEY)
+        }
+    }
+
+    /** Server switch: new server = first sight on its next config. */
+    suspend fun clearHostIsolationGenerationState() {
+        dataStore.edit { preferences ->
+            preferences.remove(HOST_ISOLATION_GENERATION_APPLIED_KEY)
+            preferences.remove(HOST_ISOLATION_PURGE_PENDING_KEY)
+        }
+    }
+
+    /**
      * B5: true once this viewer has opened a title detail or started a
      * playback — the first browse or play. Kept as the first-browse
      * signal itself, written from the detail and player
@@ -2084,6 +2124,10 @@ class ServerSettingsRepository @Inject constructor(
         private val VIP_PENDING_AMOUNT_KEY = intPreferencesKey("vip_pending_amount")
         private val VIP_PENDING_SUBMITTED_AT_KEY = longPreferencesKey("vip_pending_submitted_at")
         private val REWARDED_VIP_EXPIRES_AT_KEY = longPreferencesKey("rewarded_vip_expires_at")
+        private val HOST_ISOLATION_GENERATION_APPLIED_KEY =
+            stringPreferencesKey("host_isolation_generation_applied")
+        private val HOST_ISOLATION_PURGE_PENDING_KEY =
+            stringPreferencesKey("host_isolation_purge_pending")
 
         /** AudioBoost's own anchor and ceiling, restated here as the storage contract. */
         const val DEFAULT_AUDIO_BOOST = 1f

@@ -1,6 +1,8 @@
 package com.raddstream.app.network
 
+import com.raddstream.app.data.CacheGeneration
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -24,6 +26,12 @@ import org.junit.Test
  * and the header logic is what needs pinning, not the socket.
  */
 class HttpCacheTest {
+
+    @After
+    fun resetGeneration() {
+        CacheGeneration.current = null
+        CacheGeneration.purging.set(false)
+    }
 
     // ── classification ───────────────────────────────────────────────
 
@@ -256,5 +264,47 @@ class HttpCacheTest {
         override fun writeTimeoutMillis(): Int = 0
 
         override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    }
+
+    @Test
+    fun `pre flip answer landing after flip is forced no store`() {
+        CacheGeneration.current = "gen-a"
+        val chain = FakeChain("https://api.example.test/api/v1/posts/70430")
+        // Freshness interceptor tags the fetch-start generation.
+        var captured: Request? = null
+        val tagging = object : Interceptor.Chain by chain {
+            override fun proceed(request: Request): Response {
+                captured = request
+                // Flip while the GET is on the wire.
+                CacheGeneration.current = "gen-b"
+                return chain.proceed(request)
+            }
+        }
+        CacheFreshnessInterceptor(isOffline = { false }).intercept(tagging)
+        val taggedChain = FakeChain("https://api.example.test/api/v1/posts/70430")
+        // Drive the network interceptor with the tagged request.
+        val response = CacheControlNetworkInterceptor().intercept(
+            object : Interceptor.Chain by taggedChain {
+                override fun request(): Request = captured!!
+            })
+        assertEquals("no-store", response.header("Cache-Control"))
+        CacheGeneration.current = null
+    }
+
+    @Test
+    fun `purging forces no cache and play config stay uncacheable`() {
+        CacheGeneration.current = "gen-b"
+        CacheGeneration.purging.set(true)
+        val chain = FakeChain("https://api.example.test/api/v1/posts")
+        CacheFreshnessInterceptor(isOffline = { true }).intercept(chain)
+        assertEquals("no-cache", chain.capturedRequest?.header("Cache-Control"))
+        val play = FakeChain("https://api.example.test/api/v2/play", method = "POST")
+        CacheFreshnessInterceptor(isOffline = { false }).intercept(play)
+        assertNull(play.capturedRequest?.header("Cache-Control"))
+        val config = FakeChain("https://api.example.test/api/v1/app/remote-config")
+        CacheFreshnessInterceptor(isOffline = { false }).intercept(config)
+        assertNull(config.capturedRequest?.header("Cache-Control"))
+        CacheGeneration.purging.set(false)
+        CacheGeneration.current = null
     }
 }

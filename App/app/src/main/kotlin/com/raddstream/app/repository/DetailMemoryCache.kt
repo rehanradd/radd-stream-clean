@@ -1,5 +1,6 @@
 package com.raddstream.app.repository
 
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.network.models.PostDetail
 
 /**
@@ -55,9 +56,19 @@ class DetailMemoryCache(
         return entry.detail
     }
 
-    /** Store [detail] under [key], evicting the least-recently-used entry past the cap. */
+    /** Store [detail] under [key], evicting the least-recently-used
+     *  entry past the cap. A fetch-start [generation] stamp that
+     *  no longer matches (host-isolation flip mid-fetch), or a
+     *  purge in flight, drops the write instead of re-poisoning. */
     @Synchronized
-    fun put(key: DetailCacheKey, detail: PostDetail) {
+    fun put(
+        key: DetailCacheKey,
+        detail: PostDetail,
+        generation: String? = CacheGeneration.current,
+    ) {
+        if (generation != CacheGeneration.current ||
+            CacheGeneration.purging.get()
+        ) return
         entries[key] = Entry(detail, nowMs())
     }
 

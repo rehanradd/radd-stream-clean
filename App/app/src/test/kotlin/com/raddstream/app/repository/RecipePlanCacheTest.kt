@@ -56,4 +56,22 @@ class RecipePlanCacheTest {
         assertFalse(recipePlanCacheFresh(1_000L, 1_000L + 45_001L))
         assertFalse(recipePlanCacheFresh(2_000L, 1_000L))
     }
+
+    @Test
+    fun keySeparatesGenerationAndRefetchIsBoundedOnce() {
+        val a = recipePlanCacheKey(
+            "https://a", 7, "quality", false, null, "480p",
+            listOf("r1"), null, 11, generation = "gen-a",
+        )
+        val b = recipePlanCacheKey(
+            "https://a", 7, "quality", false, null, "480p",
+            listOf("r1"), null, 11, generation = "gen-b",
+        )
+        assertNotEquals(a, b)
+        // In-flight flip: discard + exactly one refetch.
+        assertTrue(recipePlanRefetchNeeded("gen-a", "gen-b", attempt = 0))
+        assertFalse(recipePlanRefetchNeeded("gen-a", "gen-b", attempt = 1))
+        assertFalse(recipePlanRefetchNeeded("gen-a", "gen-a", attempt = 0))
+        assertTrue(recipePlanRefetchNeeded(null, "gen-a", attempt = 0))
+    }
 }

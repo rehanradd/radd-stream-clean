@@ -1,5 +1,6 @@
 package com.raddstream.app.player.recipe
 
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.network.models.WireRecipe
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
@@ -111,6 +112,8 @@ object PrewarmBatchShelf {
         val totalRecipes: Int?,
         val serverTimeSeconds: Long?,
         val expiresAtMs: Long,
+        /** Host-isolation generation at shelf time. */
+        val generation: String? = CacheGeneration.current,
     ) {
         fun toPlan(band: String?): RecipePlan = RecipePlan(
             recipes = recipes,
@@ -125,13 +128,16 @@ object PrewarmBatchShelf {
     }
 
     private val entries = ConcurrentHashMap<Long, Entry>()
-    private val etags = ConcurrentHashMap<String, Pair<String, Long>>()
+    // requestKey -> (etag, expiresAtMs, generation)
+    private val etags = ConcurrentHashMap<String, Triple<String, Long, String?>>()
 
     @Volatile
     private var unavailableUntilMs: Long = 0L
 
     fun put(titleId: Long, entry: Entry, nowMs: Long) {
         if (titleId <= 0 || entry.recipes.isEmpty()) return
+        // A batch that landed after a generation flip never shelves.
+        if (entry.generation != CacheGeneration.current) return
         entries[titleId] = entry
         if (entries.size > PREWARM_BATCH_SHELF_MAX) {
             // Expired first, then soonest-to-expire: the freshest
@@ -149,6 +155,10 @@ object PrewarmBatchShelf {
      *  served — a stale recipe set is a cold tap, not a warm. */
     fun get(titleId: Long, nowMs: Long): Entry? {
         val entry = entries[titleId] ?: return null
+        if (entry.generation != CacheGeneration.current) {
+            entries.remove(titleId, entry)
+            return null
+        }
         if (nowMs >= entry.expiresAtMs) {
             entries.remove(titleId, entry)
             return null
@@ -162,6 +172,11 @@ object PrewarmBatchShelf {
         var refreshed = 0
         for (titleId in titleIds) {
             val entry = entries[titleId] ?: continue
+            // A 304 for a pre-flip set extends nothing.
+            if (entry.generation != CacheGeneration.current) {
+                entries.remove(titleId, entry)
+                continue
+            }
             entries[titleId] = entry.copy(expiresAtMs = nowMs + ttlMs)
             refreshed++
         }
@@ -169,18 +184,28 @@ object PrewarmBatchShelf {
     }
 
     fun etagFor(requestKey: String, nowMs: Long): String? {
-        val (etag, expiresAtMs) = etags[requestKey] ?: return null
-        if (nowMs >= expiresAtMs) {
+        val (etag, expiresAtMs, generation) = etags[requestKey] ?: return null
+        // A pre-flip ETag must never 304 the new generation away.
+        if (nowMs >= expiresAtMs || generation != CacheGeneration.current) {
             etags.remove(requestKey)
             return null
         }
         return etag
     }
 
-    fun putEtag(requestKey: String, etag: String?, nowMs: Long, ttlMs: Long) {
+    fun putEtag(
+        requestKey: String,
+        etag: String?,
+        nowMs: Long,
+        ttlMs: Long,
+        generation: String? = CacheGeneration.current,
+    ) {
         val clean = etag?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        // Load-bearing: a pre-flip ETag stored after the purge
+        // would 304 against an empty shelf (zero recipes).
+        if (generation != CacheGeneration.current) return
         if (etags.size > 16) etags.clear()
-        etags[requestKey] = clean to (nowMs + ttlMs)
+        etags[requestKey] = Triple(clean, nowMs + ttlMs, generation)
     }
 
     fun markUnavailable(nowMs: Long) {

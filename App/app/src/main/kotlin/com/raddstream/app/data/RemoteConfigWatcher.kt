@@ -1,5 +1,7 @@
 package com.raddstream.app.data
 
+import android.util.Log
+
 import com.raddstream.app.data.probe.ProbeConfig
 import com.raddstream.app.data.probe.ProbeEnvironment
 import com.raddstream.app.data.probe.ProbePlaybackGate
@@ -115,12 +117,69 @@ class RemoteConfigWatcher @Inject constructor(
             // ~1.7s) revalidates async behind first paint — a 304
             // then keeps this exact body. Flags/design already
             // persist from that body, so publish-only, no re-apply.
+            // Host-isolation generation cold reconcile (27 Dec
+            // 2026): a pending purge marker (kill mid-purge) gates
+            // unkeyed caches from the first read, and a last-good
+            // generation that was never applied re-runs the purge
+            // here — even if the server then answers 304 forever.
+            val coldServer = currentServer()
+            val coldState = runCatching {
+                settings.hostIsolationGenerationState()
+            }.getOrNull()
+            val coldPending = coldState?.second
+            if (coldPending != null) {
+                CacheGeneration.current =
+                    CacheGeneration.generationOfStamp(coldPending)
+                CacheGeneration.purging.set(true)
+            } else if (coldState?.first != null &&
+                CacheGeneration.serverOfStamp(coldState.first) == coldServer
+            ) {
+                CacheGeneration.current =
+                    CacheGeneration.generationOfStamp(coldState.first)
+            }
             runCatching { catalogRepository.lastGoodRemoteConfig() }
                 .getOrNull()?.let { lastGood ->
                     if (_lastConfig.value == null) {
+                        val gen = lastGood.config.hostIsolationGeneration
+                            ?.trim()?.takeIf { it.isNotEmpty() }
+                        val applied = coldState?.first
+                        when {
+                            coldPending != null -> {
+                                // Purge for the pending stamp (its
+                                // server/generation are authoritative),
+                                // then re-store last-good: the purge
+                                // deleted its Room row.
+                                val pendingServer =
+                                    CacheGeneration.serverOfStamp(coldPending)
+                                        ?: coldServer
+                                val pendingGen =
+                                    CacheGeneration.generationOfStamp(coldPending)
+                                if (pendingGen != null) {
+                                    observeGeneration(
+                                        pendingServer,
+                                        lastGood.config.copy(
+                                            hostIsolationGeneration = pendingGen),
+                                    )
+                                }
+                                runCatching {
+                                    catalogRepository.storeLastGoodRemoteConfig(
+                                        lastGood.config, lastGood.etag)
+                                }
+                            }
+                            gen != null &&
+                                applied != CacheGeneration.stamp(coldServer, gen) -> {
+                                observeGeneration(coldServer, lastGood.config)
+                                runCatching {
+                                    catalogRepository.storeLastGoodRemoteConfig(
+                                        lastGood.config, lastGood.etag)
+                                }
+                            }
+                            gen != null -> CacheGeneration.current = gen
+                            else -> Unit // old server: first real poll purges
+                        }
                         _lastConfig.value = lastGood.config
                         etag = lastGood.etag
-                        etagServer = currentServer()
+                        etagServer = coldServer
                     }
                 }
             // Survived 30s on the active config = stable; clears the
@@ -256,6 +315,13 @@ class RemoteConfigWatcher @Inject constructor(
                 etag = null; etagServer = null
                 return refreshOnceLocked(retryWithoutEtag = false)
             }
+            // A failed generation purge retries even on 304: the
+            // last-good body carries the new generation, and
+            // without this the pending marker would wait forever
+            // behind 304s while unkeyed caches stay gated.
+            if (CacheGeneration.purging.get()) {
+                _lastConfig.value?.let { observeGeneration(server, it) }
+            }
             return true // 304: last good stands, 0 body bytes
         }
         val config = result.config ?: return false
@@ -266,6 +332,16 @@ class RemoteConfigWatcher @Inject constructor(
         // operator's real values with defaults — the fail-open the server's
         // own docstring warns about. Keep the last good config instead.
         if (config.settingsUnavailable) return false
+        // Host-isolation generation: observe BEFORE busy-staging.
+        // The purge is urgent even while playing/downloading
+        // (currently-playing copy is untouched by it); the rest
+        // of the config still stages behind busy exactly as
+        // today. Generation is deliberately NOT added to
+        // `urgent` — that would apply design/flags mid-play.
+        // Invariant: no purge may run after the last-good store
+        // of the same body (purge clears that Room row), so
+        // observe runs here, before any applyConfig store.
+        observeGeneration(server, config)
         // Never apply mid-play/download: stage, loop applies when idle.
         // Safety switches are the exception — maintenance / config
         // kill apply at once even while busy (design still stages
@@ -297,6 +373,70 @@ class RemoteConfigWatcher @Inject constructor(
         return true
     }
 
+    /**
+     * Two-phase host-isolation generation observe (27 Dec 2026).
+     * Equality compare: any change purges, including a restore
+     * A -> B -> A. First sight (applied = null) purges once — an
+     * upgraded install carries pre-isolation copies. Null/blank
+     * generation = unknown: never purge, never overwrite.
+     *
+     * Kill windows: before pending write, last-good is still the
+     * old generation and the next poll re-delivers; between
+     * pending and applied, cold start re-runs the idempotent
+     * purge; after applied, purge already finished. A purge
+     * failure never fails the config poll: pending stays,
+     * [CacheGeneration.purging] stays true (unkeyed reads bypass
+     * cache — speed cost, never correctness), retry next poll /
+     * 304 / cold start.
+     */
+    private suspend fun observeGeneration(
+        server: String,
+        config: VipRemoteConfig,
+    ) {
+        val gen = config.hostIsolationGeneration?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: return
+        val stamp = CacheGeneration.stamp(server, gen)
+        val state = try {
+            settings.hostIsolationGenerationState()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Cannot prove applied: flip logically and gate
+            // unkeyed caches until a later observe succeeds.
+            CacheGeneration.current = gen
+            CacheGeneration.purging.set(true)
+            return
+        }
+        val (applied, pending) = state
+        if (applied == stamp && pending == null) {
+            CacheGeneration.current = gen
+            CacheGeneration.purging.set(false)
+            return
+        }
+        CacheGeneration.current = gen // 1. logical flip first
+        CacheGeneration.purging.set(true)
+        try {
+            settings.setHostIsolationPurgePending(stamp) // 2. durable intent
+            val counts = catalogRepository.purgeForGenerationChange() // 3.
+            settings.setHostIsolationGenerationApplied(stamp) // 4. commit
+            CacheGeneration.purging.set(false)
+            // Hash only: never the raw generation, never a host.
+            runCatching {
+                Log.i("RaddGenPurge",
+                    "purged gen=" + gen.hashCode().toString(16) + " " + counts)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            runCatching {
+                Log.w("RaddGenPurge",
+                    "purge failed gen=" + gen.hashCode().toString(16) +
+                        " " + ex::class.java.simpleName)
+            }
+            // purging stays true; pending (if written) retries.
+        }
+    }
+
     private suspend fun applyConfig(
         config: VipRemoteConfig,
         etagToStore: String? = etag,
@@ -306,6 +446,9 @@ class RemoteConfigWatcher @Inject constructor(
         // the panel feed or the update notice reads this instead of
         // paying a second `/remote-config` call for the same body.
         _lastConfig.value = config
+        // Invariant (generation purge): observeGeneration already
+        // purged before this store in both the direct and staged
+        // paths; never move a purge after this last-good store.
         // Batch 0.1: persist last-good + ETag for next cold paint.
         // Best-effort: a store failure never fails the apply.
         runCatching {

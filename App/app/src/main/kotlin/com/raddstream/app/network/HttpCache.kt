@@ -1,6 +1,7 @@
 package com.raddstream.app.network
 
 import android.content.Context
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.NetworkClass
 import dagger.Module
@@ -144,12 +145,27 @@ internal fun httpStaleWindowSeconds(cacheClass: HttpCacheClass): Int = when (cac
  * disk cache stores it. A response the server already annotated is left
  * untouched — the server's word wins.
  */
+/** Request tag carrying the host-isolation generation the
+ *  fetch started under (set by [CacheFreshnessInterceptor]). */
+internal class GenerationTag(val generation: String?)
+
 class CacheControlNetworkInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val cacheClass = httpCacheClassFor(request.url, request.method)
             ?: return chain.proceed(request)
         val response = chain.proceed(request)
+        // Re-store hole: a detail GET started before a generation
+        // flip can land after evictAll() and re-store for
+        // 300s/1800s/24h. A mismatched (or untagged, once a
+        // generation is known) answer is forced no-store.
+        val tag = request.tag(GenerationTag::class.java)
+        if (tag?.generation != CacheGeneration.current) {
+            return response.newBuilder()
+                .header("Cache-Control", "no-store")
+                .removeHeader("Expires")
+                .build()
+        }
         if (response.header("Cache-Control") != null || response.header("Expires") != null) {
             return response
         }
@@ -179,8 +195,20 @@ class CacheFreshnessInterceptor(
         val request = chain.request()
         val cacheClass = httpCacheClassFor(request.url, request.method)
             ?: return chain.proceed(request)
+        // Tag every cacheable GET with its fetch-start generation
+        // so the network interceptor can no-store a pre-flip
+        // answer landing after the purge.
+        val tagged = request.newBuilder()
+            .tag(GenerationTag::class.java,
+                GenerationTag(CacheGeneration.current))
+            .build()
+        // While a generation purge runs, nothing serves from disk.
+        if (CacheGeneration.purging.get()) {
+            return chain.proceed(tagged.newBuilder()
+                .header("Cache-Control", "no-cache").build())
+        }
         if (isOffline()) {
-            val staleRequest = request.newBuilder()
+            val staleRequest = tagged.newBuilder()
                 .header(
                     "Cache-Control",
                     "only-if-cached, max-stale=${httpOfflineMaxStaleSeconds(cacheClass)}",
@@ -188,8 +216,8 @@ class CacheFreshnessInterceptor(
                 .build()
             return chain.proceed(staleRequest)
         }
-        if (request.header("Cache-Control") != null) return chain.proceed(request)
-        val freshRequest = request.newBuilder()
+        if (tagged.header("Cache-Control") != null) return chain.proceed(tagged)
+        val freshRequest = tagged.newBuilder()
             .header("Cache-Control", "max-stale=${httpStaleWindowSeconds(cacheClass)}")
             .build()
         return chain.proceed(freshRequest)
