@@ -1258,7 +1258,9 @@ internal fun selectHeroSection(
     fun firstReleasedOrNull(section: HomeSection?): HomeSection? =
         section?.releasedOnly()?.takeIf { it.items.isNotEmpty() }
     fun anyReleased(): HomeSection? = sections.firstNotNullOfOrNull {
-        if (it.visible) firstReleasedOrNull(it) else null
+        // Never the stale first rail itself: stale beats nothing
+        // only after every other rail failed (pinned tests).
+        if (it.visible && it.key != first.key) firstReleasedOrNull(it) else null
     }
     if (!first.panelManaged) return firstReleasedOrNull(first) ?: anyReleased() ?: first.releasedOnly()
     if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) {

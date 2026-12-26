@@ -134,6 +134,7 @@ class PaparazziPreviewTest {
         genres: String,
         industry: String,
         language: String,
+        releaseDate: String? = null,
     ) = Post(
         id = id,
         title = title,
@@ -145,6 +146,7 @@ class PaparazziPreviewTest {
         genres = genres,
         industry = industry,
         language = language,
+        releaseDate = releaseDate,
     )
 
     private val jawan = fakePost(
@@ -253,6 +255,9 @@ class PaparazziPreviewTest {
                         id = 5,
                         title = "New Hit",
                         year = currentCalendarYear(),
+                        // Released this year: full past date, else the
+                        // future gate paints Coming soon (4944).
+                        releaseDate = "${currentCalendarYear()}-01-10",
                         contentType = "movie",
                         rating = "8.0",
                         genres = "Action",
