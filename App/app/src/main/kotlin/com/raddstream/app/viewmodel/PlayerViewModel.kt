@@ -176,6 +176,7 @@ import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.downloads.DeviceDownloadResult
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
+import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.local.SyncedProgressDao
@@ -5497,6 +5498,21 @@ class PlayerViewModel @Inject constructor(
                     },
                     recipePlan = plan,
                     protocol = rendition.playback.protocol ?: plan?.protocol,
+                    // F2 same-copy pin: the copy actually playing —
+                    // minted recipe identity, its size, and the
+                    // staged title metadata ride the row. Nothing
+                    // staged = null, never invented.
+                    copyId = plan?.remintRecipe()?.copyId,
+                    recipeId = plan?.pinnedRecipeId(),
+                    sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L }
+                        ?: plan?.remintRecipe()?.sizeBytes?.takeIf { it > 0L },
+                    metadata = store.peekTitleMeta(handle)?.let { meta ->
+                        DownloadMetadataSnapshot(
+                            year = meta.year,
+                            runtimeMinutes = meta.runtimeMinutes,
+                            castNames = meta.castNames,
+                        ).sanitized()
+                    },
                 )
             }.getOrNull()
             _events.emit(PlayerEvent.Message(when (outcome) {

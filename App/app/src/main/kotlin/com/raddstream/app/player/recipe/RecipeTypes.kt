@@ -264,6 +264,16 @@ data class RecipePlan(
     fun remintRecipe(): WireRecipe? = recipeById(mintedRecipeId) ?: recommendedRecipe()
 
     /**
+     * F2 same-copy pin (27 Dec 2026): the recipe identity a download
+     * row must carry — the minted/playing recipe when a mint already
+     * happened, else the recommended one. Pinning the recommended id
+     * while a different recipe minted the playing copy made the row
+     * resume/re-mint a copy the viewer never watched.
+     */
+    fun pinnedRecipeId(): String? =
+        mintedRecipeId?.takeIf { it.isNotBlank() } ?: recommendedRecipeId
+
+    /**
      * 3849: the host this copy comes from, for display only (detail /
      * player / download / error) so a per-host play verdict is possible.
      * The minted recipe's host wins; before a mint the recommended

@@ -931,8 +931,8 @@ class DeviceDownloadsRepository @Inject constructor(
             // Same copy from the tap: identity + plan ride the
             // preparing row itself, so a failed prepare / process
             // death / retry never re-derives a different copy.
-            copyId = copyId ?: recipePlan?.recommendedRecipe()?.copyId,
-            recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
             recipePlanJson = RecipePlanCodec.encode(recipePlan),
             hlsFile = protocol?.lowercase() == "hls" ||
                 recipePlan?.protocol?.lowercase() == "hls",
@@ -1076,13 +1076,13 @@ class DeviceDownloadsRepository @Inject constructor(
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
-                recipeId = recipeId ?: recipePlan.recommendedRecipeId,
+                recipeId = recipeId ?: recipePlan.pinnedRecipeId(),
                 sizeBytes = sizeBytes, metadata = metadata)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
-            recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
             sizeBytes = sizeBytes, metadata = metadata)
     }
 
@@ -1227,7 +1227,37 @@ class DeviceDownloadsRepository @Inject constructor(
         findDuplicateDownload(otherEntries, handle, title, fileName, backupHandles, scope, band)
             ?.let { existing ->
                 if (preparing != null) removePreparingDownload(preparing.id)
-                return@withContext existingDownloadResult(existing, posterUrl, scope)
+                // F2: a second tap (player/Smart) carries the
+                // minted pin + size + metadata the first row may
+                // lack. Identity/size land only on a zero-byte,
+                // not-ready row — bytes already on disk belong to
+                // the row's own copy and resume same-identity
+                // only. Metadata is display-only fill-null.
+                if (existing.state != DeviceDownloadState.READY &&
+                    existing.state != DeviceDownloadState.DOWNLOADING
+                ) {
+                    update(existing.id) { row ->
+                        val zeroBytes = row.bytesDownloaded <= 0L
+                        row.copy(
+                            copyId = if (zeroBytes) copyId ?: row.copyId else row.copyId,
+                            recipeId = if (zeroBytes) recipeId ?: row.recipeId else row.recipeId,
+                            recipePlanJson = if (zeroBytes) {
+                                RecipePlanCodec.encode(recipePlan) ?: row.recipePlanJson
+                            } else row.recipePlanJson,
+                            bytesTotal = row.bytesTotal.takeIf { it > 0L }
+                                ?: sizeBytes?.takeIf { it > 0L } ?: 0L,
+                            totalApprox = row.totalApprox || row.bytesTotal <= 0L &&
+                                (sizeBytes ?: 0L) > 0L,
+                            metadataJson = DownloadMetadataSnapshotCodec.encode(
+                                DownloadMetadataSnapshotCodec.decode(row.metadataJson)
+                                    ?.backfilledWith(metadata) ?: metadata,
+                            ),
+                        )
+                    }
+                }
+                return@withContext existingDownloadResult(
+                    entity(existing.id) ?: existing, posterUrl, scope,
+                )
             }
 
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
@@ -1489,8 +1519,19 @@ class DeviceDownloadsRepository @Inject constructor(
                             httpHeaders = headers.ifEmpty {
                                 recipePlan?.remintRecipe()?.headers.orEmpty()
                             },
-                            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: it.copyId,
-                            recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: it.recipeId,
+                            // F2: a row already holding bytes keeps
+                            // its own copy identity — resume is
+                            // same-identity only, never re-pinned
+                            // under its partial. Zero-byte rows
+                            // take the minted pin.
+                            copyId = if (it.bytesDownloaded > 0L) it.copyId
+                                else copyId ?: recipePlan?.remintRecipe()?.copyId ?: it.copyId,
+                            recipeId = if (it.bytesDownloaded > 0L) it.recipeId
+                                else recipeId ?: recipePlan?.pinnedRecipeId() ?: it.recipeId,
+                            metadataJson = DownloadMetadataSnapshotCodec.encode(
+                                DownloadMetadataSnapshotCodec.decode(it.metadataJson)
+                                    ?.backfilledWith(metadata) ?: metadata,
+                            ),
                             bytesTotal = it.bytesTotal.takeIf { t -> t > 0L }
                                 ?: sizeBytes?.takeIf { s -> s > 0L }
                                 ?: preparing?.bytesTotal?.takeIf { t -> t > 0L } ?: 0L,
@@ -1604,7 +1645,7 @@ class DeviceDownloadsRepository @Inject constructor(
             totalApprox = (sizeBytes ?: 0L) > 0L ||
                 (preparing?.bytesTotal ?: 0L) > 0L,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
-            recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: preparing?.recipeId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId() ?: preparing?.recipeId,
             exactTotalBytes = preparing?.exactTotalBytes,
             metadataJson = DownloadMetadataSnapshotCodec.encode(
                 DownloadMetadataSnapshotCodec.decode(preparing?.metadataJson)
@@ -2724,7 +2765,13 @@ class DeviceDownloadsRepository @Inject constructor(
             val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: continue
             when (uri.scheme?.lowercase(Locale.ROOT)) {
                 "content" -> runCatching { context.contentResolver.delete(uri, null, null) }
-                "file" -> uri.path?.let { runCatching { File(it).delete() } }
+                // F3: both siblings go — the .part partial and a
+                // renamed-but-unstamped final — never an orphan.
+                "file" -> uri.path?.let { path ->
+                    partSiblingPaths(path).forEach { sibling ->
+                        runCatching { File(sibling).delete() }
+                    }
+                }
             }
         }
     }
@@ -3099,7 +3146,7 @@ internal fun failedWaveIds(
     ) return recipes to copies
     val plan = RecipePlanCodec.decode(entity.recipePlanJson) ?: return recipes to copies
     val failedRecipe = entity.recipeId?.takeIf { it.isNotBlank() }
-        ?: plan.recommendedRecipeId?.takeIf { it.isNotBlank() }
+        ?: plan.pinnedRecipeId()?.takeIf { it.isNotBlank() }
     val failedCopy = entity.copyId
         ?: plan.recipes.firstOrNull { it.recipeId == failedRecipe }?.copyId
     if (failedRecipe == null && failedCopy == null) return recipes to copies
@@ -3124,7 +3171,7 @@ internal fun hasUntriedDownloadWave(entity: DeviceDownloadEntity): Boolean {
     // it is also not an untried wave. Counting it made a single-copy
     // row look wave-2-ready and resume past the attempt cap.
     val triedRecipe = entity.recipeId?.takeIf { it.isNotBlank() }
-        ?: plan.recommendedRecipeId?.takeIf { it.isNotBlank() }
+        ?: plan.pinnedRecipeId()?.takeIf { it.isNotBlank() }
     val triedCopy = entity.copyId
         ?: plan.recipes.firstOrNull { it.recipeId == triedRecipe }?.copyId
     val triedRecipes = (recipes + listOfNotNull(triedRecipe)).toSet()

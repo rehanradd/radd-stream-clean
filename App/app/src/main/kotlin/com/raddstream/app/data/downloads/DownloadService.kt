@@ -1235,11 +1235,18 @@ class DownloadService : Service() {
                         return@withContext
                     }
                     val (finalUri, finalMime) = renamed
-                    // Sidecar finalize is best-effort (lane C): a
+                    // F3: publish sidecar .part files beside the
+                    // proven video. Best-effort (lane C): a
                     // subtitle file that cannot publish never
                     // blocks a proven video from READY.
-                    sidecarOutputs.forEach {
-                        runCatching { finalizeOutput(it.target.uri, it.mimeType) }
+                    val publishedSidecars = sidecarOutputs.map { sidecar ->
+                        runCatching { publishSidecar(sidecar.target) }
+                            .getOrDefault(sidecar.target.uri)
+                    }
+                    sidecarOutputs.forEachIndexed { index, sidecar ->
+                        runCatching {
+                            finalizeOutput(publishedSidecars[index], sidecar.mimeType)
+                        }
                     }
                     if (!finalizeOutput(finalUri, finalMime)) {
                         markPartialKeepBytes(
@@ -1252,7 +1259,7 @@ class DownloadService : Service() {
                     repo.updateSidecars(
                         id,
                         outcome.sidecars.map { it.fileName },
-                        sidecarOutputs.map { it.target.uri.toString() },
+                        publishedSidecars.map { it.toString() },
                     )
                     // Actual saved bytes (video + sidecars): exact final size.
                     repo.markReady(
@@ -1366,10 +1373,29 @@ class DownloadService : Service() {
      * stem as the video, so players/users can pair them.
      */
     private fun prepareSidecarOutput(fileName: String, mimeType: String): OutputTarget {
-        val file = appPrivateFile(fileName)
+        // F3: sidecars are .part until the video's completion
+        // rename publishes them beside it (best-effort).
+        val file = appPrivateFile(partFileName(finalFileName(fileName)))
         file.parentFile?.mkdirs()
         if (!file.exists()) file.createNewFile()
         return OutputTarget(Uri.fromFile(file), false)
+    }
+
+    /**
+     * F3: rename one finished sidecar `.part` to its final name,
+     * unique-ified like the video rename. Best-effort: failure
+     * keeps the `.part` URI — a subtitle/audio file that cannot
+     * publish never blocks a proven video from READY.
+     */
+    private fun publishSidecar(target: OutputTarget): Uri {
+        if (target.isMediaStore) return target.uri
+        val part = File(requireNotNull(target.uri.path))
+        if (!part.name.endsWith(PART_SUFFIX)) return target.uri
+        val renamed = renameHlsFileOutput(
+            target, finalFileName(part.name), "application/octet-stream",
+        ) ?: return target.uri
+        syncParentDirBestEffort(File(requireNotNull(renamed.first.path)))
+        return renamed.first
     }
 
     /**
@@ -1571,14 +1597,33 @@ class DownloadService : Service() {
             return null
         }
         val (extension, mime) = proven
-        val currentExtension = entry.fileName.substringAfterLast('.', "").lowercase()
-        if (currentExtension == extension && entry.mimeType == mime) {
+        // F3: the desired final name strips any .part first — a
+        // proven .part renames to final even when extension and
+        // MIME already match. Only a target already carrying the
+        // final name (MediaStore, or the kill-window final) stands.
+        val newName = fileNameWithExtension(finalFileName(entry.fileName), extension)
+        val targetName = if (target.isMediaStore) {
+            entry.fileName
+        } else {
+            File(requireNotNull(target.uri.path)).name
+        }
+        if (targetName == newName && entry.mimeType == mime) {
             repo.recordRenameWarning(id, null)
             return target.uri to mime
         }
-        val newName = fileNameWithExtension(entry.fileName, extension)
+        val lengthBefore = outputLength(target)
         val renamed = renameHlsFileOutput(target, newName, mime)
-        return if (renamed != null) {
+        // The rename must land the same bytes the gates judged:
+        // a length change is a failed save, never READY. The
+        // bytes stay where the rename left them for Continue.
+        val lengthAfter = renamed?.let {
+            outputLength(OutputTarget(it.first, target.isMediaStore))
+        } ?: -1L
+        val lengthOk = lengthBefore < 0L || lengthAfter == lengthBefore
+        return if (renamed != null && lengthOk) {
+            if (!target.isMediaStore) {
+                syncParentDirBestEffort(File(requireNotNull(renamed.first.path)))
+            }
             repo.updateHlsFileContainer(id, renamed.second, mime)
             repo.recordRenameWarning(id, null)
             renamed.first to mime
@@ -1659,6 +1704,11 @@ class DownloadService : Service() {
         var seeded = false
         try {
             target = prepareOutput(entry)
+            // F3: a completed final (kill-window) is judged by
+            // the completion gates, never truncated by a seed.
+            if (!target.isMediaStore &&
+                !File(requireNotNull(target.uri.path)).name.endsWith(PART_SUFFIX)
+            ) return
             openOutput(target.uri, false).use { out ->
                 tempFile.inputStream().use { input ->
                     val buffer = ByteArray(CHUNK_BYTES)
@@ -1742,6 +1792,11 @@ class DownloadService : Service() {
         var seeded = false
         try {
             target = prepareOutput(entry)
+            // F3: a completed final (kill-window) is judged by
+            // the completion gates, never truncated by a seed.
+            if (!target.isMediaStore &&
+                !File(requireNotNull(target.uri.path)).name.endsWith(PART_SUFFIX)
+            ) return
             openOutput(target.uri, false).use { out ->
                 reuse.cacheFile.inputStream().use { input ->
                     copyPrefixBytes(input, out, prefix)
@@ -2540,14 +2595,79 @@ class DownloadService : Service() {
         // In-app only (18 Dec 2026): new downloads land in app-private
         // storage, never Movies/Downloads. An existing URI (including
         // a pre-change public file) is reused so resume never restarts.
+        // F3 (27 Dec 2026): app-private file targets write
+        // `<fileName>.part`; the final name appears only at the
+        // completion rename after sync/sniff/probe/length gates,
+        // immediately before READY. MediaStore (content) rows keep
+        // IS_PENDING atomicity and are reused untouched, as are
+        // legacy files outside the app-private downloads dir.
         val existing = entry.localUri
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?.takeIf { it.scheme == "content" || it.scheme == "file" }
-        if (existing != null) return OutputTarget(existing, existing.scheme == "content")
-        val file = appPrivateFile(entry.fileName)
-        file.parentFile?.mkdirs()
-        if (!file.exists()) file.createNewFile()
-        return OutputTarget(Uri.fromFile(file), false)
+        if (existing != null && existing.scheme == "content") {
+            return OutputTarget(existing, true)
+        }
+        val finalFile = appPrivateFile(finalFileName(entry.fileName))
+        val partFile = File(finalFile.parentFile, partFileName(finalFile.name))
+        val localFile = existing?.path?.let { File(it) }
+        if (localFile != null &&
+            localFile.parentFile?.absolutePath != finalFile.parentFile?.absolutePath
+        ) {
+            return OutputTarget(existing, false)
+        }
+        // Same dir, older container name: a `.part` there is this
+        // row's resume bytes; a final name there is adopted below.
+        if (localFile != null && localFile.exists() &&
+            localFile.name != finalFile.name && localFile.name != partFile.name &&
+            localFile.name.endsWith(PART_SUFFIX)
+        ) {
+            return OutputTarget(Uri.fromFile(localFile), false)
+        }
+        finalFile.parentFile?.mkdirs()
+        // Same dir, older final name, no .part yet: those bytes are
+        // this row's legacy partial under its old container name.
+        if (localFile != null && localFile.exists() &&
+            localFile.name != finalFile.name && localFile.name != partFile.name &&
+            !partFile.exists() && !finalFile.exists() &&
+            entry.state != DeviceDownloadState.READY
+        ) {
+            if (localFile.renameTo(partFile)) {
+                syncParentDirBestEffort(partFile)
+                return OutputTarget(Uri.fromFile(partFile), false)
+            }
+            return OutputTarget(Uri.fromFile(localFile), false)
+        }
+        val decision = partTargetDecision(
+            isReady = entry.state == DeviceDownloadState.READY,
+            localName = localFile?.name,
+            partLength = if (partFile.exists()) partFile.length() else -1L,
+            finalLength = if (finalFile.exists()) finalFile.length() else -1L,
+            ledgerBytes = entry.bytesDownloaded,
+        )
+        return when (decision) {
+            PartTargetDecision.USE_PART,
+            PartTargetDecision.CREATE_PART -> {
+                if (!partFile.exists()) partFile.createNewFile()
+                OutputTarget(Uri.fromFile(partFile), false)
+            }
+            PartTargetDecision.ADOPT_FINAL_TO_PART -> {
+                // Legacy final-name partial becomes the .part; a
+                // stale shorter .part it replaces was judged the
+                // loser by the decision above. Rename failure keeps
+                // writing the final file rather than losing bytes —
+                // the completion gates still judge before READY.
+                if (partFile.exists()) partFile.delete()
+                if (finalFile.renameTo(partFile)) {
+                    syncParentDirBestEffort(partFile)
+                    OutputTarget(Uri.fromFile(partFile), false)
+                } else {
+                    OutputTarget(Uri.fromFile(finalFile), false)
+                }
+            }
+            PartTargetDecision.USE_FINAL_COMPLETED,
+            PartTargetDecision.USE_EXISTING_FINAL ->
+                OutputTarget(Uri.fromFile(finalFile), false)
+        }
     }
 
     /** The destination's current byte length, or -1 when the provider will not say. */

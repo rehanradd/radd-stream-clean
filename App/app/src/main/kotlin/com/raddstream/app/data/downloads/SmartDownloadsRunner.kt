@@ -288,6 +288,19 @@ class SmartDownloadsRunner @Inject constructor(
                 workType = detail.contentType,
                 localOnly = detail.workRef.isNullOrBlank(),
             ),
+            // F2: display metadata from the detail this pass
+            // already fetched — no extra fetch for a snapshot,
+            // and unknown fields stay null.
+            metadata = DownloadMetadataSnapshot(
+                year = detail.year,
+                runtimeMinutes = detail.runtimeMinutes,
+                genre = detail.genres?.split(",")?.firstOrNull()?.trim(),
+                rating = detail.imdbRating,
+                typeLabel = detail.contentType,
+                originalLanguage = detail.originalLanguage ?: detail.language,
+                castNames = detail.castNames?.split(",")?.map { it.trim() }.orEmpty(),
+                synopsis = detail.synopsis,
+            ).sanitized(),
         )
     }
 
@@ -327,6 +340,7 @@ class SmartDownloadsRunner @Inject constructor(
         posterUrl: String? = null,
         rowTitle: String,
         scope: DownloadScope = DownloadScope(),
+        metadata: DownloadMetadataSnapshot? = null,
     ): SeriesOutcome {
         // Lane9b: last Wi-Fi proof before any byte is asked for.
         if (!smartWifiAllows(connectivityProbe.current())) return SeriesOutcome.Skipped
@@ -419,6 +433,7 @@ class SmartDownloadsRunner @Inject constructor(
                 recipeId = quality?.recipeId,
                 sizeBytes = quality?.sizeBytes ?: quality?.copySizeBytes
                     ?: candidate.sizeBytes,
+                metadata = metadata,
             )) {
                 is DeviceDownloadResult.Enqueued -> {
                     // Already in the ledger: no fresh fetch happened, so
