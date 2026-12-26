@@ -1629,7 +1629,7 @@ internal fun HomeContent(
         // never overlay content.
         if (!isFatal && state.isOffline) {
             item(key = "statusOffline") {
-                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp)) // token-exempt: approved mockup margin
+                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 24.dp)) // token-exempt: approved mockup margin
                 Spacer(Modifier.height(10.dp)) // token-exempt: approved mockup gap
             }
         }
