@@ -715,8 +715,11 @@ class DeviceDownloadsRepository @Inject constructor(
         runCatching {
             // A row left mid-flight by a dead process is restored to QUEUED so it
             // can auto-continue without requiring a manual Resume tap.
-            val (entries, _) = recoverInterruptedEntries(load())
-            persist(entries)
+            val (entries, changed) = recoverInterruptedEntries(load())
+            // Deep-audit 26 Dec: a clean ledger needs no synchronous
+            // re-serialize + prefs write on the cold-start path; only
+            // recovered rows must be written back before first frame.
+            if (changed) persist(entries) else memory = entries
             emit(entries)
             loadedCount = entries.size
         }.onFailure {
