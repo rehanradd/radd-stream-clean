@@ -15,10 +15,75 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 
-/** APK4915 proof counter: mint attempts, no URLs. */
+/**
+ * Detail API/mint proof counters, no URLs or credentials.
+ *
+ * [bundleApiCalls] is the WIRE count: incremented only in
+ * CatalogRepository.fetchPlayV2Uncached, immediately before the
+ * /api/v2/play request. Logical Detail asks, in-flight joins and
+ * fresh-cache hits have their own counters, so a joined/cached ask
+ * can never be misread as a second API call (APK4918 log flaw:
+ * bundleApiCall=1 and =2 for release 351, 43 ms apart, with no way
+ * to tell wire from logical). [mintAttempts] counts actual
+ * RecipeEngine.mint calls, including retries/re-mints.
+ */
 object DetailApiCount {
     val mintAttempts = AtomicLong(0)
     val bundleApiCalls = AtomicLong(0)
+    val bundleLogicalCalls = AtomicLong(0)
+    val bundleJoins = AtomicLong(0)
+    val bundleCacheHits = AtomicLong(0)
+    val mintRaceStarts = AtomicLong(0)
+    val mintRaceJoins = AtomicLong(0)
+    val mintRaceReplacements = AtomicLong(0)
+
+    data class Snapshot(
+        val mintAttempts: Long,
+        val bundleApiCalls: Long,
+        val bundleLogicalCalls: Long,
+        val bundleJoins: Long,
+        val bundleCacheHits: Long,
+        val mintRaceStarts: Long,
+        val mintRaceJoins: Long,
+        val mintRaceReplacements: Long,
+    )
+
+    fun snapshot(): Snapshot = Snapshot(
+        mintAttempts = mintAttempts.get(),
+        bundleApiCalls = bundleApiCalls.get(),
+        bundleLogicalCalls = bundleLogicalCalls.get(),
+        bundleJoins = bundleJoins.get(),
+        bundleCacheHits = bundleCacheHits.get(),
+        mintRaceStarts = mintRaceStarts.get(),
+        mintRaceJoins = mintRaceJoins.get(),
+        mintRaceReplacements = mintRaceReplacements.get(),
+    )
+
+    /** Test/proof-window reset; production proof diffs snapshots. */
+    fun reset() {
+        mintAttempts.set(0)
+        bundleApiCalls.set(0)
+        bundleLogicalCalls.set(0)
+        bundleJoins.set(0)
+        bundleCacheHits.set(0)
+        mintRaceStarts.set(0)
+        mintRaceJoins.set(0)
+        mintRaceReplacements.set(0)
+    }
+
+    fun logSnapshot(reason: String) {
+        val s = snapshot()
+        runCatching {
+            android.util.Log.d(
+                "DetailApiCount",
+                "snapshot reason=$reason mintAttempts=${s.mintAttempts} " +
+                    "bundleWire=${s.bundleApiCalls} bundleLogical=${s.bundleLogicalCalls} " +
+                    "bundleJoins=${s.bundleJoins} bundleCacheHits=${s.bundleCacheHits} " +
+                    "mintRaceStarts=${s.mintRaceStarts} mintRaceJoins=${s.mintRaceJoins} " +
+                    "mintRaceReplacements=${s.mintRaceReplacements}",
+            )
+        }
+    }
 }
 
 /**
@@ -867,8 +932,6 @@ class RecipeRunner(
         val effectiveTimeoutMs = if (perRecipeTimeoutMs == DEFAULT_PER_RECIPE_TIMEOUT_MS) {
             timeoutForRecipe(recipe)
         } else perRecipeTimeoutMs
-        val mintNo = DetailApiCount.mintAttempts.incrementAndGet()
-        runCatching { android.util.Log.d("DetailApiCount", "mintAttempt=$mintNo host=${recipe.host ?: "?"}") }
         val minted = try {
             withTimeoutOrNull(effectiveTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null
@@ -876,6 +939,14 @@ class RecipeRunner(
                 var refreshedExpired = false
                 while (result == null) {
                     attempt++
+                    val mintNo = DetailApiCount.mintAttempts.incrementAndGet()
+                    runCatching {
+                        android.util.Log.d(
+                            "DetailApiCount",
+                            "mintAttempt=$mintNo host=${recipe.host ?: "?"} " +
+                                "recipe=${recipe.recipeId ?: "?"} band=${band ?: "auto"} try=$attempt",
+                        )
+                    }
                     val startedAt = clockMs()
                     var retry = false
                     when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {

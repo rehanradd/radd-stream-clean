@@ -1,5 +1,7 @@
 package com.raddstream.app.repository
 
+import com.raddstream.app.data.QualityCategory
+
 /**
  * Recipe plan cache policy (24 Dec 2026 follow-up): one
  * /api/v2/play answer may serve the same question again for
@@ -29,10 +31,13 @@ internal fun recipePlanCacheKey(
 ): String = listOf(
     server,
     releaseId.toString(),
-    prefer.orEmpty(),
+    // Null prefer is sent as "quality" on the wire; key it the same.
+    prefer?.trim()?.takeIf { it.isNotEmpty() }?.lowercase() ?: "quality",
     if (legacyReleaseId) "legacy" else "cat",
     copyId?.toString().orEmpty(),
-    quality.orEmpty().lowercase(),
+    // 480p_or_lower / 540p / 480p are one quality category and
+    // one server answer; raw spelling must not split the cache.
+    QualityCategory.labelOf(quality) ?: quality.orEmpty().trim().lowercase(),
     excludeRecipeIds.map { it.trim() }.filter { it.isNotEmpty() }
         .distinct().sorted().joinToString(","),
     batchLimit?.toString().orEmpty(),

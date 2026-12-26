@@ -124,6 +124,16 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `duplicate recipe band candidates mint once`() {
+        val copy = recipe("r1", 1, listOf("480p", "720p"))
+        val candidates = AutoRacePolicy.candidates(
+            listOf(copy, copy.copy(rank = 2)),
+            "480p", maxHeight = 720,
+        )
+        assertEquals(listOf("720p", "480p"), candidates.map { it.band })
+    }
+
+    @Test
     fun `hls master races once at highest allowed band`() {
         val candidates = AutoRacePolicy.candidates(
             listOf(recipe("r1", 1, listOf("480p", "720p", "1080p"), protocol = "hls")),

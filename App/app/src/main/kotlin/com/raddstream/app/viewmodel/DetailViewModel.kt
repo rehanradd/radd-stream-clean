@@ -4541,6 +4541,7 @@ class DetailViewModel @Inject constructor(
     }
 
     fun loadDetail() {
+        com.raddstream.app.player.recipe.DetailApiCount.logSnapshot("detail-open")
         // 2-button detail (Nov 2026): a new title (or a [Try again]) ends
         // any in-flight Play guard and closes the sheet — a stale
         // "Starting…" or a sheet for the old title must never survive
@@ -5921,6 +5922,14 @@ class DetailViewModel @Inject constructor(
      * lost; now the tap joins the call already on the wire.
      */
     private val playV2InFlight = mutableMapOf<String, Deferred<V2PlayResult?>>()
+    /** Completed bundle dedupe: canonical key -> (answer, storedAtMs).
+     *  In-flight join alone missed sequential duplicate asks after
+     *  the first answer landed (APK4918 release 351 twice). */
+    private val playV2Cache = mutableMapOf<String, Pair<V2PlayResult, Long>>()
+    /** Top-link warm identity currently running; a repeat trigger
+     *  for the same print/band/audio joins it instead of cancelling
+     *  and re-asking. */
+    private var preresolveTopKey: String? = null
     /**
      * Detail mint race: best+2 recipes mint in parallel as soon as the
      * Detail-open bundle lands, so Play joins a finished/in-flight mint
@@ -6239,16 +6248,50 @@ class DetailViewModel @Inject constructor(
         // Default: this print's own band (rung pre-resolve). Initial
         // Play/top-link callers pass initialPlayBand(print) instead.
         val quality = qualityBand ?: printBand(print)
-        // Audit 2026-12-13: join-or-start. The Deferred lives on
-        // viewModelScope, not the caller's job, so cancelling the rung
-        // pass at Play time never kills the call Play is joining.
-        val inFlightKey = "${print.releaseId}|${quality.orEmpty()}"
+        val prefer = DataSaver.playPrefer(dataSaver, onWifi)
+        // Salaar (2026-11-12): a v2 detail's best print is a cat id —
+        // warming the wrong title's bundle would cache it for Play to
+        // reuse, so the universe rides along exactly as at Play time.
+        val legacyReleaseId = workId < 0 || print.guideUnitId != null
+        val inFlightKey = detailBundleKey(
+            releaseId = print.releaseId,
+            prefer = prefer,
+            legacyReleaseId = legacyReleaseId,
+            quality = quality,
+        )
+        val counts = com.raddstream.app.player.recipe.DetailApiCount
+        val logicalNo = counts.bundleLogicalCalls.incrementAndGet()
+        val nowMs = System.currentTimeMillis()
+        playV2Cache[inFlightKey]?.let { (cached, storedAtMs) ->
+            if (detailBundleCacheFresh(storedAtMs, nowMs)) {
+                val hitNo = counts.bundleCacheHits.incrementAndGet()
+                Log.d(
+                    "DetailApiCount",
+                    "bundleCacheHit=$hitNo logical=$logicalNo releaseId=${print.releaseId} " +
+                        "quality=${quality ?: "auto"} wire=${counts.bundleApiCalls.get()}",
+                )
+                return cached
+            }
+            playV2Cache.remove(inFlightKey)
+        }
+        // Join-or-start. The Deferred lives on viewModelScope, not
+        // the caller's job, so cancelling the rung pass at Play time
+        // never kills the call Play is joining. Wire counting lives
+        // in the repository: this log is logical/join truth only.
         val joined = playV2InFlight.containsKey(inFlightKey)
-        if (!joined) {
-            val n = com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.incrementAndGet()
-            Log.d("DetailApiCount", "bundleApiCall=$n releaseId=${print.releaseId}")
+        if (joined) {
+            val joinNo = counts.bundleJoins.incrementAndGet()
+            Log.d(
+                "DetailApiCount",
+                "bundleJoin=$joinNo logical=$logicalNo releaseId=${print.releaseId} " +
+                    "quality=${quality ?: "auto"} wire=${counts.bundleApiCalls.get()}",
+            )
         } else {
-            Log.d("DetailApiCount", "bundleApiJoin releaseId=${print.releaseId} calls=${com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.get()}")
+            Log.d(
+                "DetailApiCount",
+                "bundleLogical=$logicalNo releaseId=${print.releaseId} " +
+                    "quality=${quality ?: "auto"} wire=${counts.bundleApiCalls.get()}",
+            )
         }
         val deferred = playV2InFlight.getOrPut(inFlightKey) {
             viewModelScope.async {
@@ -6256,12 +6299,8 @@ class DetailViewModel @Inject constructor(
                     withTimeout(PRERESOLVE_TIMEOUT_MS) {
                         catalogRepository.playV2(
                             print.releaseId,
-                            prefer = DataSaver.playPrefer(dataSaver, onWifi),
-                            // Salaar (2026-11-12): a v2 detail's best print is a
-                            // cat id — warming the wrong title's bundle would
-                            // cache it for Play to reuse, so the universe rides
-                            // along here exactly as it does at Play-press time.
-                            legacyReleaseId = workId < 0 || print.guideUnitId != null,
+                            prefer = prefer,
+                            legacyReleaseId = legacyReleaseId,
                             quality = quality,
                         )
                     }
@@ -6274,7 +6313,25 @@ class DetailViewModel @Inject constructor(
                 }
             }
         }
-        return deferred.await()
+        val result = deferred.await()
+        if (result != null &&
+            (result.bundle.renditions.isNotEmpty() || result.recipes.isNotEmpty())
+        ) {
+            // Cap the shelf: Detail opens episode after episode.
+            if (playV2Cache.size >= 32) {
+                val cutoff = System.currentTimeMillis()
+                playV2Cache.entries.removeIf {
+                    !detailBundleCacheFresh(it.value.second, cutoff)
+                }
+                while (playV2Cache.size >= 32) {
+                    val oldest = playV2Cache.entries.minByOrNull { it.value.second }
+                        ?: break
+                    playV2Cache.remove(oldest.key)
+                }
+            }
+            playV2Cache[inFlightKey] = result to System.currentTimeMillis()
+        }
+        return result
     }
 
     /**
@@ -6325,19 +6382,6 @@ class DetailViewModel @Inject constructor(
     }
 
     private fun preresolveTopLink(printOverride: RankedPrint? = null) {
-        // Shared store race: adopt-or-start in startDetailMintRace,
-        // never cancel a Home warm this title is about to join.
-        prewarmMint = null
-        // A new warm means the old inline copy may name another
-        // title/episode: drop it until this warm publishes its own.
-        if (_uiState.value.inlinePreview != null) {
-            _uiState.update { it.copy(inlinePreview = null) }
-        }
-        preresolveJob?.cancel()
-        previewSeedGate.cancel()
-        preresolvedReleaseId = null
-        preresolvedResult = null
-        preresolvedAtMs = null
         // MM top-10 #6: the remembered server first — the print that
         // actually played last visit, when it is still in this layout
         // and can play now. Otherwise the best print the caller may
@@ -6362,6 +6406,34 @@ class DetailViewModel @Inject constructor(
         // stays as defence in depth: the warm print is already free, so it
         // passes through unchanged.
         val warm = playStartPrint(_uiState.value.layout, best, premiumAccess, freeQualityCap) ?: return
+        val topKey = listOf(
+            warm.releaseId.toString(),
+            initialPlayBand(warm).orEmpty().lowercase(),
+            warmAudio.orEmpty().lowercase(),
+            scope?.first?.toString().orEmpty(),
+            scope?.second?.toString().orEmpty(),
+        ).joinToString("|")
+        if (preresolveJob?.isActive == true && preresolveTopKey == topKey) {
+            Log.d(
+                "DetailApiCount",
+                "topLinkJoin releaseId=${warm.releaseId} key=$topKey",
+            )
+            return
+        }
+        preresolveTopKey = topKey
+        // Shared store race: adopt-or-start in startDetailMintRace,
+        // never cancel a Home warm this title is about to join.
+        prewarmMint = null
+        // A new warm means the old inline copy may name another
+        // title/episode: drop it until this warm publishes its own.
+        if (_uiState.value.inlinePreview != null) {
+            _uiState.update { it.copy(inlinePreview = null) }
+        }
+        preresolveJob?.cancel()
+        previewSeedGate.cancel()
+        preresolvedReleaseId = null
+        preresolvedResult = null
+        preresolvedAtMs = null
         preresolveJob = viewModelScope.launch {
             val result = fetchPlayV2Bundle(warm, initialPlayBand(warm)) ?: return@launch
             if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return@launch
@@ -8134,18 +8206,18 @@ class DetailViewModel @Inject constructor(
             // at Detail open (same print/band/best+2); a manual pick
             // always races from its own host.
             val autoPlay = isAutoPlay(manualStartId)
-            // Mobile Auto never joins a single-band warm winner:
-            // Play tap races all bands fresh. Wi-Fi warm already
-            // raced all bands, so joining it is the fast path.
+            // Auto joins the Detail/Home warm on Wi-Fi and mobile
+            // alike: the warm already raced Auto bands under the
+            // same ceiling, and joinDetailMintRace re-checks band,
+            // winner ceiling, plan membership and freshness. The
+            // old mobile refusal re-minted the same copies at Play.
             val pin = pendingInlineTransfer?.takeIf { it.releaseId == print.releaseId }
             pendingInlineTransfer = null
             val inlineTransfer = pin != null
             val exactRecipeId = pin?.recipeId?.takeIf { id ->
                 racePlan.recipes.any { it.recipeId == id }
             }
-            val joined = if (manualStartId == null &&
-                (!autoPlay || onWifi || inlineTransfer)
-            ) {
+            val joined = if (manualStartId == null) {
                 joinDetailMintRace(print, racePlan, inlineTransfer, exactRecipeId)
             } else null
             val attemptRunner = joined?.second ?: runner
@@ -8174,6 +8246,8 @@ class DetailViewModel @Inject constructor(
                 autoRace = autoPlay,
                 autoMaxHeight = autoRaceMaxHeight(),
                 fetchNextWave = { excludeIds ->
+                    com.raddstream.app.player.recipe.DetailApiCount
+                        .logSnapshot("wave-fetch")
                     val next = runCatching {
                         withTimeout(PRERESOLVE_TIMEOUT_MS) {
                             catalogRepository.playV2(

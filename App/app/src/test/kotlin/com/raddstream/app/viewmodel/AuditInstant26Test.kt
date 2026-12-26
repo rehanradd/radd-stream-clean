@@ -28,6 +28,22 @@ class AuditInstant26Test {
     }
 
     @Test
+    fun `bundle dedupe counts wire once and mobile auto joins warm`() {
+        val detail = source("com/raddstream/app/viewmodel/DetailViewModel.kt")
+        assertTrue(detail.contains("detailBundleKey("))
+        assertTrue(detail.contains("playV2Cache"))
+        assertTrue(detail.contains("bundleCacheHit="))
+        assertTrue(detail.contains("topLinkJoin"))
+        // Mobile Auto must join the warm race, not re-mint it.
+        assertTrue(!detail.contains("(!autoPlay || onWifi || inlineTransfer)"))
+        val repo = source("com/raddstream/app/repository/CatalogRepository.kt")
+        assertTrue(repo.contains("bundleWireCall="))
+        val runner = source("com/raddstream/app/player/recipe/RecipeRunner.kt")
+        assertTrue(runner.contains("fun logSnapshot"))
+        assertTrue(runner.contains("band=\${band ?: \"auto\"} try=\$attempt"))
+    }
+
+    @Test
     fun `play cancels detail background work`() {
         val detail = source("com/raddstream/app/viewmodel/DetailViewModel.kt")
         assertTrue(detail.contains("cancelDetailBackgroundWork()"))

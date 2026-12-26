@@ -54,6 +54,35 @@ internal fun detailWarmAudio(region: String, openAudio: String?): String? =
  */
 internal const val PRERESOLVE_FRESH_MS: Long = 120_000L
 
+/** Completed Detail bundle dedupe window, aligned with the
+ *  repository recipe-plan cache: sequential asks for the same
+ *  print/prefer/universe/quality category inside 45 s are one
+ *  logical answer, never a second wire call. */
+internal const val DETAIL_BUNDLE_CACHE_MS: Long = 45_000L
+
+/**
+ * Canonical identity of one Detail playV2 ask. Every input that can
+ * change the server answer is in the key; equivalent quality
+ * spellings (480p_or_lower / 540p / 480p) collapse to one category.
+ * The old release|raw-quality key both split equivalent asks and
+ * could join asks with different prefer/universe.
+ */
+internal fun detailBundleKey(
+    releaseId: Int,
+    prefer: String?,
+    legacyReleaseId: Boolean,
+    quality: String?,
+): String = listOf(
+    releaseId.toString(),
+    prefer?.trim()?.takeIf { it.isNotEmpty() }?.lowercase() ?: "quality",
+    if (legacyReleaseId) "legacy" else "cat",
+    com.raddstream.app.data.QualityCategory.labelOf(quality)
+        ?: quality.orEmpty().trim().lowercase(),
+).joinToString("|")
+
+internal fun detailBundleCacheFresh(storedAtMs: Long, nowMs: Long): Boolean =
+    nowMs >= storedAtMs && nowMs - storedAtMs <= DETAIL_BUNDLE_CACHE_MS
+
 /**
  * Pre-resolve better (2026-11-13) — the byte seed's linger: how long the
  * viewer must stay on the detail before the heavy pre-buffer starts.

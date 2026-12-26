@@ -132,6 +132,19 @@ class PreResolveTest {
     }
 
     @Test
+    fun `detail bundle key collapses equivalent quality only`() {
+        val base = detailBundleKey(351, "quality", false, "480p")
+        assertEquals(base, detailBundleKey(351, null, false, "480p_or_lower"))
+        assertEquals(base, detailBundleKey(351, " QUALITY ", false, "540p"))
+        assertFalse(base == detailBundleKey(351, "quality", false, "720p"))
+        assertFalse(base == detailBundleKey(351, "quality", true, "480p"))
+        assertFalse(base == detailBundleKey(352, "quality", false, "480p"))
+        assertTrue(detailBundleCacheFresh(1_000L, 1_000L + DETAIL_BUNDLE_CACHE_MS))
+        assertFalse(detailBundleCacheFresh(1_000L, 1_000L + DETAIL_BUNDLE_CACHE_MS + 1L))
+        assertFalse(detailBundleCacheFresh(2_000L, 1_000L))
+    }
+
+    @Test
     fun `no cached time means nothing cached`() {
         assertFalse(isPreresolveFresh(cachedReleaseId = 22, cachedAtMs = null, releaseId = 22, nowMs = 2_000L))
     }

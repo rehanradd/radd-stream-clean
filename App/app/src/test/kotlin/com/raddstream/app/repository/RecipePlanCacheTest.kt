@@ -37,6 +37,16 @@ class RecipePlanCacheTest {
             "https://a", 7, "quality", true, null, "480p",
             listOf("r1", "r2"), null, 11,
         ))
+        // Equivalent wire spellings are one question: null prefer
+        // is sent as quality, 480p_or_lower/540p are the 480p tier.
+        assertEquals(base, recipePlanCacheKey(
+            "https://a", 7, null, false, null, "480p_or_lower",
+            listOf("r1", "r2"), null, 11,
+        ))
+        assertEquals(base, recipePlanCacheKey(
+            "https://a", 7, " QUALITY ", false, null, "540p",
+            listOf("r1", "r2"), null, 11,
+        ))
     }
 
     @Test

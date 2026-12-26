@@ -44,6 +44,7 @@ import com.raddstream.app.network.models.WirePlayRequest
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.Coverage
 import com.raddstream.app.player.MediaSegment
+import com.raddstream.app.player.recipe.DetailApiCount
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.toMediaSegment
 import com.raddstream.app.player.toPlayerCoverage
@@ -1519,6 +1520,15 @@ class CatalogRepository @Inject constructor(
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
         // in, because every caller would otherwise have to thread it through.
+        val wireNo = DetailApiCount.bundleApiCalls.incrementAndGet()
+        runCatching {
+            Log.d(
+                "DetailApiCount",
+                "bundleWireCall=$wireNo releaseId=$releaseId " +
+                    "quality=${quality ?: "auto"} legacy=$legacyReleaseId " +
+                    "exclude=${excludeRecipeIds.size} batch=${batchLimit ?: 0}",
+            )
+        }
         val response = try {
             apiProvider.current().play(
                 WirePlayRequest(

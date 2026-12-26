@@ -331,8 +331,14 @@ object MintWarmStore {
                 )
             if (bandOk) {
                 existing.adopted = true
+                val joinNo = DetailApiCount.mintRaceJoins.incrementAndGet()
+                logWarm(
+                    "joinExisting no=" + joinNo + " source=" + source +
+                        " release=" + releaseId + " existingSource=" + existing.source,
+                )
                 return existing
             }
+            DetailApiCount.mintRaceReplacements.incrementAndGet()
             existing.deferred.cancel()
             entries.remove(releaseId, existing)
         }
@@ -375,8 +381,9 @@ object MintWarmStore {
             autoMaxHeight, startedAtMs, runner, deferred, mintedAtRef,
         )
         entries[releaseId] = holder
+        val startNo = DetailApiCount.mintRaceStarts.incrementAndGet()
         logWarm(
-            "start source=" + source + " release=" + releaseId +
+            "start no=" + startNo + " source=" + source + " release=" + releaseId +
                 " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size,
         )
         holder

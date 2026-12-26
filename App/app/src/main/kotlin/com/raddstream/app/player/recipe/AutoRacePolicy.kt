@@ -318,7 +318,15 @@ object AutoRacePolicy {
                 ) ?: break
             kept = kept - drop
         }
-        return kept
+        // Dedupe exact mint work: the same recipe at the same band
+        // (merged plans / hedge seat overlap) is one mint, never
+        // two parallel attempts. Same recipe at different bands is
+        // the intentional Auto race and stays.
+        return kept.distinctBy {
+            RecipePlan.recipeIdentityKey(it.recipe) + "|" +
+                (QualityCategory.labelOf(it.band) ?: it.band.lowercase()) +
+                "|" + it.seedOnly
+        }
     }
 
     private fun bandsFor(
