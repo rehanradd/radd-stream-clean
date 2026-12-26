@@ -1477,6 +1477,32 @@ internal fun PlayerScreenContent(
             }
         }
 
+        if (horizontal) {
+            HorizontalPlayerControls(
+                state = state,
+                onBack = onBackClick,
+                onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
+                onSeekTo = { vm.seekTo(it, immediate = true) },
+                onFullscreen = {
+                    horizontal = false
+                    vm.setOrientation(PlayerOrientation.LANDSCAPE)
+                    vm.setFullscreen(true)
+                },
+            )
+        }
+       }
+       if (horizontal) {
+           Text(
+               text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
+               color = Color.White,
+               style = MaterialTheme.typography.titleMedium,
+               maxLines = 2,
+               overflow = TextOverflow.Ellipsis,
+               modifier = Modifier.fillMaxWidth().padding(12.dp),
+           )
+       }
+      }
+
     }
 }
 
@@ -1682,31 +1708,6 @@ private fun AudioOnlySurface(title: String, isPlaying: Boolean) {
             )
         }
     }
-        if (horizontal) {
-            HorizontalPlayerControls(
-                state = state,
-                onBack = onBackClick,
-                onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
-                onSeekTo = { vm.seekTo(it, immediate = true) },
-                onFullscreen = {
-                    horizontal = false
-                    vm.setOrientation(PlayerOrientation.LANDSCAPE)
-                    vm.setFullscreen(true)
-                },
-            )
-        }
-       }
-       if (horizontal) {
-           Text(
-               text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
-               color = Color.White,
-               style = MaterialTheme.typography.titleMedium,
-               maxLines = 2,
-               overflow = TextOverflow.Ellipsis,
-               modifier = Modifier.fillMaxWidth().padding(12.dp),
-           )
-       }
-      }
 
 }
 

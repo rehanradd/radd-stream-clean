@@ -1480,7 +1480,6 @@ fun RaddStreamNavGraph(
                     // Home's posters animate into Detail's hero on this key.
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
-                    playerViewModel = hiltViewModel(backStackEntry),
                 )
             }
 
@@ -2064,6 +2063,7 @@ fun RaddStreamNavGraph(
                     // the hero carries the same poster key as its source.
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
+                    playerViewModel = hiltViewModel(backStackEntry),
                 )
             }
 
