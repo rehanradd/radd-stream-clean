@@ -304,7 +304,7 @@ class Lane9PosterStyleTest {
         )
         assertTrue(
             "liveTv grid insets read Space tokens",
-            "PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp , " +
+            "PaddingValues(top = RaddTokens.Space.Sm, bottom = 24.dp, " + // 26 Dec: 96dp void removed, nav outside grid
                 // 25 Dec: list/inline margin is 12 (Space.Md), pills removed.
                 "start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg)" in liveTv,
         )

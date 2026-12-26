@@ -146,6 +146,7 @@ private fun MissingShell(
                 rows.forEachIndexed { index, row ->
                     if (index > 0) {
                         HorizontalDivider(
+                            thickness = RaddTokens.Divider.Hairline,
                             modifier = Modifier.padding(start = 68.dp, end = 16.dp),
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                         )
@@ -303,7 +304,7 @@ fun NetworkScreen(
         rows = listOf(
             MissingRow(
                 label = "All Titles",
-                detail = "Every $name title in the catalog",
+                detail = "Every $name title here",
                 iconRes = R.drawable.ic_action_grid,
                 onClick = { onOpenNetworkTitles(networkName) },
             ),

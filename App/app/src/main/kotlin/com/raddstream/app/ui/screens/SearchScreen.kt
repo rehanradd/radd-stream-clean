@@ -2117,7 +2117,7 @@ internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllT
             Column(
                 modifier = Modifier
                     .testTag("hot-tab-$label")
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 44.dp) // token-exempt: hot tab touch floor
                     .clickable { onSelect(isSeries) }
                     .padding(vertical = RaddTokens.Space.Sm),
                 verticalArrangement = Arrangement.Center,
