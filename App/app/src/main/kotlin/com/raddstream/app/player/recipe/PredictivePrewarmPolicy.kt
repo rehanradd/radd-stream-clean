@@ -197,6 +197,15 @@ internal fun prewarmPreviewSeedBytes(
     // window) on Wi-Fi AND mobile; only user Data Saver shrinks it.
     if (dataSaver) 256L * 1024 else null
 
+/** Detail seed bytes for ~15s at the band's nominal bitrate,
+ *  both networks strong; only user Data Saver shrinks. */
+internal fun seedBytesForBand(band: String?, dataSaver: Boolean): Int {
+    if (dataSaver) return 256 * 1024
+    val bps = com.raddstream.app.player.AdaptiveQualitySwitcher
+        .nominalBitrateFor(band ?: "720p")
+    return (bps * 15L / 8L).coerceIn(2L * 1024 * 1024, 8L * 1024 * 1024).toInt()
+}
+
 enum class WarmFreshness { FRESH, REFRESH_SOON, EXPIRED, UNKNOWN }
 
 /**

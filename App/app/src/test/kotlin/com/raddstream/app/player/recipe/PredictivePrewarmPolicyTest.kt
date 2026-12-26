@@ -112,6 +112,10 @@ class PredictivePrewarmPolicyTest {
         // Mobile without user Data Saver: full 10-20s seed, same as Wi-Fi.
         assertEquals(null, prewarmPreviewSeedBytes(
             onWifi = false, metered = true, dataSaver = false))
+        // ~15s seed at band bitrate, both networks; saver shrinks.
+        assertTrue(seedBytesForBand("720p", dataSaver = false) >= 5 * 1024 * 1024)
+        assertTrue(seedBytesForBand("480p", dataSaver = false) >= 2 * 1024 * 1024)
+        assertEquals(256 * 1024, seedBytesForBand("720p", dataSaver = true))
     }
 
     @Test

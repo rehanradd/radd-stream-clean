@@ -587,6 +587,9 @@ class MintWarmStarter @Inject constructor(
         val defaultSet = runCatching {
             settingsRepository.defaultQualitySet.first()
         }.getOrDefault(false)
+        val defaultBand = if (defaultSet) runCatching {
+            settingsRepository.defaultQuality.first()
+        }.getOrNull() else null
         val band = startBand()
         // Batch shelf first (24 Dec): Home/Search/Detail already
         // asked best+2 for this title in one batch call, so the
@@ -631,7 +634,9 @@ class MintWarmStarter @Inject constructor(
             // the all-band Auto race, capped like Detail (720p
             // ceiling, free cap honoured) so a warm never crowns
             // a band Play would refuse.
-            autoRace = !defaultSet,
+            // Saved Auto is Auto: race, never exact-band narrow.
+            autoRace = !(defaultSet && !defaultBand.isNullOrBlank() &&
+                defaultBand != com.raddstream.app.player.LadderForScope.AUTO),
             // Data Saver mobile caps Auto at 480 category (600)
             // like Detail; otherwise the Giants start-band cap
             // (720 premium / 720 free cap, else 600).

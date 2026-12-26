@@ -273,7 +273,7 @@ class HlsAheadBufferTest {
         assertFalse(result.sourceDead)
         assertEquals(3, scripted.requestedUrls.count { it.endsWith("cyc1.ts") })
         assertEquals(
-            HlsAheadBuffer.SEGMENT_ATTEMPTS,
+            HLS_SEGMENT_ATTEMPTS,
             scripted.requestedUrls.count { it.endsWith("cyc2.ts") },
         )
     }

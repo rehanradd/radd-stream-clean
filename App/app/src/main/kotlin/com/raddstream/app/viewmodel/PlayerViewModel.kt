@@ -4867,6 +4867,8 @@ class PlayerViewModel @Inject constructor(
         // for cues and froze/restarted on Endgame.
         if (!seekProxyActive &&
             kotlin.math.abs(targetMs - c.currentPosition) > 5_000L &&
+            // Instant seek: in-buffer target seeks in place, no reload.
+            targetMs > bufferedOf(c) + 1_000L &&
             seekReload(targetMs, bankDurable, proactive = true)
         ) {
             return true

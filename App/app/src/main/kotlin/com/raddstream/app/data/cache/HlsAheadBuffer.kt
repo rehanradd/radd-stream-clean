@@ -26,6 +26,9 @@ import kotlin.coroutines.coroutineContext
  * that dies keeps every downloaded segment and asks to re-resolve, and every file lives in the
  * app's private directory (app-only playback).
  */
+/** Forced retries per segment in the current+next2 cycle. */
+const val HLS_SEGMENT_ATTEMPTS = 3
+
 class HlsAheadBuffer(
     private val client: OkHttpClient,
     private val clock: UptimeClock,
@@ -111,12 +114,12 @@ class HlsAheadBuffer(
             }
             val url = resolveUrl(media.finalUrl, seg.uri)
             var outcome = SegmentOutcome.Failed
-            for (attempt in 1..SEGMENT_ATTEMPTS) {
+            for (attempt in 1..HLS_SEGMENT_ATTEMPTS) {
                 outcome = downloadSegment(url, localFile, manifestHeaders)
                 if (outcome == SegmentOutcome.Saved ||
                     outcome == SegmentOutcome.Cancelled
                 ) break
-                if (attempt < SEGMENT_ATTEMPTS) delay(250L * attempt)
+                if (attempt < HLS_SEGMENT_ATTEMPTS) delay(250L * attempt)
             }
             when (outcome) {
                 SegmentOutcome.Saved -> covered.add(seg.index)
@@ -148,10 +151,6 @@ class HlsAheadBuffer(
 
     private enum class SegmentOutcome { Saved, Dead, Failed, Cancelled }
 
-    companion object {
-        /** Forced retries per segment in the current+next2 cycle. */
-        const val SEGMENT_ATTEMPTS = 3
-    }
 
     private suspend fun downloadSegment(
         url: String,

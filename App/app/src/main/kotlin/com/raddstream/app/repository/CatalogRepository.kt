@@ -1742,22 +1742,11 @@ class CatalogRepository @Inject constructor(
      * `handle` is our own opaque handle — never a raw row id.
      */
     suspend fun reportLink(handle: String, event: String, latencyMs: Int? = null, error: String? = null, failureClass: String? = null): Boolean {
-        if (handle.isBlank()) return false
-        // 3 Dec 2026 (inventory 1-21): "local" is the literal streamId a
-        // local file's rendition carries, not a server handle — it can
-        // never be reported, so refuse it here as well as at the call site.
-        if (handle == "local") return false
-        return try {
-            val response = apiProvider.current().reportLink(
-                handle = handle,
-                body = LinkReportRequest(event = event, latencyMs = latencyMs, error = error, failureClass = failureClass),
-            )
-            response.recorded
-        } catch (_: HttpException) {
-            false
-        } catch (_: IOException) {
-            false
-        }
+        // Dead route removed 26 Dec: server has no /links/{handle}/report
+        // handler (always 404). Played/failed truth rides the anonymous
+        // playback beacon quorum lane; manual broken-stream keeps the
+        // contact submit. Never send a report nobody reads.
+        return false
     }
 
     /**

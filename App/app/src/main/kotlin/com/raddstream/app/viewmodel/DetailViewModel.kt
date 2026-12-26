@@ -7360,12 +7360,9 @@ class DetailViewModel @Inject constructor(
             // winner URL. Honest no-seed, Play races as before.
             return false
         }
-        val cap = prewarmQueuePlan(
-            onWifi = onWifi,
-            metered = connectivityProbe.isMetered(),
-            dataSaver = dataSaver,
-            level = PrewarmLevel.DETAIL_AND_MINT,
-        ).seedBudgetBytes.toInt()
+        // 10-20s seed at winner band, Wi-Fi and mobile both.
+        val cap = com.raddstream.app.player.recipe
+            .seedBytesForBand(minted.band, dataSaver)
         if (cap <= minted.probeHeadBytes.size) return true
         UrlHeaderRegistry.shared.register(minted.fileUrl, minted.headers)
         val transport = OkHttpRecipeTransport()
