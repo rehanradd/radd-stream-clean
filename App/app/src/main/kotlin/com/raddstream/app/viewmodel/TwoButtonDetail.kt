@@ -316,6 +316,7 @@ fun sheetRowsFor(
     premiumAccess: Boolean,
     freeQualityCap: String,
     selectedBand: String? = null,
+    selectedAudio: String? = null,
 ): List<QualitySheetRow> {
     // The star marks the CURRENT pick: BROWSE the selected band,
     // DOWNLOAD the viewer's pick when saveable (downloadRecommendedBand,
@@ -363,23 +364,30 @@ fun sheetRowsFor(
     // the same category race/fallback/download with no UI change
     // and no hardcoded host names anywhere in this layer.
     val ordered = ladder.options.sortedByBandHeight { it.band }
-    // Detail lane 5 (23 Dec): group by category AND audio-language
-    // copy. Same-band Hindi and Urdu copies are different language
-    // copies, not background twins: merging them hid the Urdu copy
-    // entirely, so it could never be tapped in PLAY/DOWNLOAD (both
-    // act on the row's exact option). Same-language twins still merge
-    // into one row with the full background race, as before. Unknown
-    // audio (empty signature) merges with unknown, never splits on a
-    // guess.
+    fun audioLanguagesOf(option: QualityOption): Set<String> = knownTrackLanguages(
+        option.audioTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { option.audioLanguages },
+    ).map { it.lowercase() }.toSet()
+    fun audioSignature(option: QualityOption): String =
+        audioLanguagesOf(option).sorted().joinToString(",")
+    // Duplicate-quality fix (26 Dec): language is picked in the
+    // Detail dropdown, so PLAY/BROWSE show ONE row per category.
+    // DOWNLOAD keeps category+audio rows: exact language file tappable.
     val byCategory = LinkedHashMap<String, MutableList<QualityOption>>()
     for (option in ordered) {
         val category = QualityCategory.labelOf(option.band)
             ?: option.band.trim().lowercase()
-        val audioSignature = knownTrackLanguages(
-            option.audioTracks.map { it.language ?: it.label ?: it.name }
-                .ifEmpty { option.audioLanguages },
-        ).map { it.lowercase() }.sorted().joinToString(",")
-        byCategory.getOrPut("$category|$audioSignature") { mutableListOf() } += option
+        val key = if (mode == QualitySheetMode.DOWNLOAD) {
+            "$category|${audioSignature(option)}"
+        } else category
+        byCategory.getOrPut(key) { mutableListOf() } += option
+    }
+    val wantedAudio = WireText.normalizeLanguage(selectedAudio)
+    fun carriesWanted(option: QualityOption): Boolean {
+        if (wantedAudio == null) return false
+        val carried = audioLanguagesOf(option)
+        return wantedAudio in carried ||
+            WireText.audioFallbackLanguage(wantedAudio) in carried
     }
     // Exactly one Recommended row per sheet: with language twins both
     // rows share the recommended band, so only the first claims it.
@@ -387,24 +395,24 @@ fun sheetRowsFor(
     for ((_, group) in byCategory) {
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
-            // Size is NOT a representative criterion: picking the sized
-            // twin would borrow its size for the primary copy's row.
-            compareByDescending<QualityOption> { it.playsHere }
+            compareByDescending<QualityOption> { it.playsHere && it.streamId.isNotBlank() }
+                .thenByDescending { mode != QualitySheetMode.DOWNLOAD && carriesWanted(it) }
+                .thenByDescending { it.playsHere }
                 .thenByDescending { it.streamId.isNotBlank() }
                 .thenByDescending { it.recipePlan != null }
                 .thenByDescending { bandHeight(it.band) },
         ).first().let { rep ->
-            // Merge same-category twins: every host/copy stays in
-            // the background race, size falls back within group.
+            // Merge same-audio twins only: another language plan could
+            // silently play wrong audio.
+            val mergeable = group.filter { audioSignature(it) == audioSignature(rep) }
             var plan = rep.recipePlan
-            for (other in group) {
+            for (other in mergeable) {
                 if (other === rep) continue
                 plan = plan?.mergedWith(other.recipePlan) ?: other.recipePlan
             }
             rep.copy(
                 recipePlan = plan,
-                backupHandles = (rep.backupHandles + group.flatMap { it.backupHandles }).distinct(),
-                // Twin truth: primary size/host/protocol only; unknown stays unknown.
+                backupHandles = (rep.backupHandles + mergeable.flatMap { it.backupHandles }).distinct(),
             )
         }
         val locked = !VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) ||

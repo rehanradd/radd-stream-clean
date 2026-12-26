@@ -3094,7 +3094,11 @@ class DetailViewModel @Inject constructor(
                     },
                     season = season,
                     episode = episode,
-                    rows = sheetRowsFor(ladder, mode, premiumAccess, freeQualityCap, selectedBand ?: _uiState.value.selectedBand),
+                    rows = sheetRowsFor(
+                        ladder, mode, premiumAccess, freeQualityCap,
+                        selectedBand ?: _uiState.value.selectedBand,
+                        selectedAudio = effectiveDetailAudioPick(),
+                    ),
                     title = _uiState.value.post?.let { post -> post.cleanTitle ?: post.title },
                 ),
             )

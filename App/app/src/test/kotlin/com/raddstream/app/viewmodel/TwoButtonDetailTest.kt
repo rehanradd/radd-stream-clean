@@ -223,6 +223,52 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun playAndBrowseCollapseLanguageTwinsToSelectedAudioCopy() {
+        val dune = LadderForScope(
+            options = listOf(
+                option("1080p", streamId = "original").copy(
+                    audioLanguages = listOf("English"),
+                    backupHandles = listOf("original-backup"),
+                ),
+                option("1080p", streamId = "hindi").copy(
+                    audioLanguages = listOf("Hindi", "English"),
+                    backupHandles = listOf("hindi-backup"),
+                ),
+                option("1080p", streamId = "hindi2").copy(
+                    audioLanguages = listOf("Hindi", "English"),
+                    backupHandles = listOf("hindi2-backup"),
+                ),
+            ),
+            autoBand = "1080p",
+            downloadOnlyBands = emptyList(),
+        )
+        for (mode in listOf(QualitySheetMode.PLAY, QualitySheetMode.BROWSE)) {
+            val rows = sheetRowsFor(
+                dune, mode, premiumAccess = true, freeQualityCap = "720p",
+                selectedBand = "1080p", selectedAudio = "Hindi",
+            ).filter { it.band == "1080p" && !it.isAuto }
+            assertEquals(1, rows.size)
+            assertEquals("hindi", rows.single().option?.streamId)
+            assertTrue(rows.single().detailLine.contains("Audio: Hindi"))
+            assertEquals(
+                setOf("hindi-backup", "hindi2-backup"),
+                rows.single().option?.backupHandles?.toSet(),
+            )
+        }
+        val urdu = sheetRowsFor(
+            dune, QualitySheetMode.PLAY, premiumAccess = true,
+            freeQualityCap = "720p", selectedAudio = "Urdu",
+        ).filter { it.band == "1080p" && !it.isAuto }
+        assertEquals("hindi", urdu.single().option?.streamId)
+        val download = sheetRowsFor(
+            dune, QualitySheetMode.DOWNLOAD, premiumAccess = true,
+            freeQualityCap = "720p", selectedAudio = "Hindi",
+        ).filter { it.band == "1080p" && !it.isAuto }
+        assertEquals(2, download.size)
+        assertEquals(setOf("original", "hindi"), download.map { it.option?.streamId }.toSet())
+    }
+
+    @Test
     fun downloadSheetAutoRecommendedFirstThenCategories() {
         // 3892 simple: Auto · Recommended (720p copy) + categories.
         val rows = sheetRowsFor(ladder(), QualitySheetMode.DOWNLOAD, premiumAccess = false, freeQualityCap = "720p")
