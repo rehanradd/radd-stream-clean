@@ -1044,7 +1044,7 @@ internal fun PlayerScreenContent(
         val chipExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects()) + scaleOut(RaddMotion.defaultEffects(), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f))
         if (!state.locked) {
             if (state.pureCinema) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = chromeVisible,
                     enter = chromeEnter,
                     exit = chromeExit,
@@ -1052,7 +1052,7 @@ internal fun PlayerScreenContent(
                     EdgeHud(state = state, onBack = onBackClick, onPlayFromStart = { vm.playFrom(0) }, onTogglePlayPause = { vm.togglePlayPause() }, onToggleViewMode = { vm.toggleViewMode() }, onLock = { vm.setLocked(true) })
                 }
             } else {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = chromeVisible,
                     enter = chromeEnter,
                     exit = chromeExit,
@@ -1068,7 +1068,7 @@ internal fun PlayerScreenContent(
                 // FIT, locked, or in Ghost mode (that branch has no chip
                 // at all). The 80dp top clearance sits it just below the
                 // top bar.
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = com.raddstream.app.player.PlayerAuditPolicy
                         .aspectResetChipVisible(
                             state.aspect, state.locked, inPip, state.pureCinema,
@@ -1086,7 +1086,7 @@ internal fun PlayerScreenContent(
                 // Decided layout: centre -10/play/+10/next rides
                 // the same chrome visibility as the bottom row,
                 // never over a start card (startPhase gate).
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = bottomChromeVisible && !inPip && !state.dialogBlocking &&
                         state.startPhase == StartPhase.NONE,
                     enter = chromeEnter,
@@ -1102,7 +1102,7 @@ internal fun PlayerScreenContent(
                         onActivity = { interactTick = System.nanoTime() },
                     )
                 }
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = bottomChromeVisible && !inPip && !state.dialogBlocking,
                     enter = chromeEnter,
                     exit = chromeExit,
