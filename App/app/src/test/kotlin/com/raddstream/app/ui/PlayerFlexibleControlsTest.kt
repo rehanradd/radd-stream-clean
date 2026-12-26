@@ -46,14 +46,15 @@ class PlayerFlexibleControlsTest {
 
     @Test
     fun `the bottom is one clean seek row, no duplicate transport`() {
-        // Visual overhaul (13 Dec 2026): position, seek bar, duration only.
-        // Play/pause and -10/+10 are centre-only; quality/CC/fullscreen/
-        // more are in the top bar.
+        // Decided layout (26 Dec 2026): time, jade seek, -remaining,
+        // fullscreen, one line. Play/pause and -10/+10 centre-only;
+        // CC + gear top; audio/PiP/quality inside gear.
         val row = bottomRow()
         assertTrue("seek bar missing", row.contains("Scrubber("))
+        assertTrue("fullscreen missing", row.contains("onToggleFullscreen"))
         listOf(
             "showVolumeSlider",
-            "onShowSubtitleSheet", "onToggleFullscreen", "onShowMoreSheet",
+            "onShowSubtitleSheet", "onShowMoreSheet",
             "PlayerControlButton",
         ).forEach { gone ->
             assertFalse("duplicate bottom control is back: $gone", row.contains(gone))

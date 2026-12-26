@@ -47,7 +47,7 @@ class TeamCNextStepDownTest {
     }
 
     @Test
-    fun `three dots never clipped narrow, secondary tools yield first`() {
+    fun `gear never clipped narrow, no secondary top tools`() {
         assertFalse(
             PlayerAuditPolicy.topBarSecondaryToolsVisible(
                 PlayerAuditPolicy.TopBarChromeMode.MINIMAL,
@@ -66,8 +66,10 @@ class TeamCNextStepDownTest {
         val chrome = source(
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
         )
-        assertTrue(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
-        // More (three-dots) itself is never gated by width/tools.
+        // Decided layout: no secondary top tools at any width;
+        // CC + gear only, gear never gated by width.
+        assertFalse(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
+        assertTrue(chrome.contains("ic_tab_settings"))
         assertTrue(chrome.contains("onShowMoreSheet()"))
     }
 

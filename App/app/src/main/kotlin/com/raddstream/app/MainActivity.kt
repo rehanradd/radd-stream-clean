@@ -600,11 +600,24 @@ internal fun BrandedLoadingScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_logo_mark),
-            contentDescription = null,
-            modifier = Modifier.size(88.dp).testTag("splashLogo"),
-        )
+        // APK4886: splash showed waves+play, no R. Same R mark as
+        // the header: jade italic R in a rounded outline box.
+        Box(
+            modifier = Modifier.size(88.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .testTag("splashLogo"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "R",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = com.raddstream.app.ui.theme.brandSp(56),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            )
+        }
         Spacer(Modifier.height(20.dp))
         Text(
             text = name,

@@ -359,7 +359,7 @@ internal fun TopBar(
         IconButton(onClick = { onActivity(); onShowMoreSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(
                 painter = painterResource(R.drawable.ic_tab_settings),
-                description = "Player settings",
+                description = stringResource(R.string.player_settings),
                 modifier = Modifier.size(22.dp),
             )
         }

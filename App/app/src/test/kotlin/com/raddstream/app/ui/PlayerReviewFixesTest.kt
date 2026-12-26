@@ -299,7 +299,9 @@ class PlayerReviewFixesTest {
         setBottom(vodBase())
         compose.onNodeWithText("45:30").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_more)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertIsDisplayed()
+        // Transport is centre-only; bottom ends in fullscreen.
+        compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertIsDisplayed()
     }
 
     @Test
@@ -319,13 +321,15 @@ class PlayerReviewFixesTest {
     }
 
     @Test
-    fun `a paused live bottom shows one play button and no skips`() {
+    fun `a paused live bottom shows no play button and no skips`() {
         compose.setContent {
             RaddStreamTheme {
                 BottomControls(state = liveBase(isPlaying = false), onSeekTo = {}, onActivity = {}, onScrubCommit = {})
             }
         }
-        compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertIsDisplayed()
+        // Live play/pause is centre-only; bottom is mark + fullscreen.
+        compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertDoesNotExist()
     }

@@ -1057,8 +1057,8 @@ internal fun SearchField(
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = com.raddstream.app.ui.theme.brandSp(14),
-                    lineHeight = com.raddstream.app.ui.theme.brandSp(17),
+                    fontSize = com.raddstream.app.ui.theme.brandSp(13),
+                    lineHeight = com.raddstream.app.ui.theme.brandSp(16),
                 ),
                 color = Color.White.copy(alpha = 0.90f),
                 maxLines = 1,
@@ -1098,7 +1098,10 @@ internal fun SearchField(
                     },
                     enabled = hasText,
                     modifier = Modifier.focusProperties { canFocus = false }
-                        .then(if (hasText) Modifier else Modifier.alpha(0f)),
+                        // APK4886: invisible reserved slot cut the hint
+                        // ("Search movies and sho..."). Collapse while
+                        // empty; hint gets the full field width.
+                        .then(if (hasText) Modifier else Modifier.size(0.dp).alpha(0f)),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_action_close),

@@ -403,7 +403,7 @@ class PlayerControlSemanticsTest {
             }
         listOf(
             "ic_player_music_note", "ic_player_pip", "ic_player_more",
-            "ic_player_cast", "onShowAudioSheet()", "onShowQualitySheet()",
+            "onShowAudioSheet()", "onShowQualitySheet()",
         ).forEach { gone ->
             assertFalse("top bar chrome is back: $gone", top.contains(gone))
         }

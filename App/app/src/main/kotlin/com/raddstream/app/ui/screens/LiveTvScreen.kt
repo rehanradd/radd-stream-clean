@@ -2038,16 +2038,16 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick(ch) }
                     .semantics { contentDescription = "Play ${ch.name} live" }
                     .padding(RaddTokens.Space.Md)) {
-                    Column(Modifier.align(Alignment.BottomStart).widthIn(max = 148.dp)) { // token-exempt: inline title clear of centre play
+                    Column(Modifier.align(Alignment.BottomStart).widthIn(max = 150.dp).padding(end = 52.dp)) { // token-exempt: inline title clear of centre play
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
                     if (ch.logoUrl.isBlank()) Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
                     if (ch.logoUrl.isNotBlank()) {
-                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp) /* token-exempt: live slider logo/play geometry */, contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = channelMonogram(ch.name))
+                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 52.dp, height = 30.dp) /* token-exempt: live slider logo/play geometry */, contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = channelMonogram(ch.name))
                     }
-                    Box(Modifier.align(Alignment.Center).size(40.dp) /* token-exempt: live slider logo/play geometry */.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.BottomEnd).size(40.dp) /* token-exempt: live slider logo/play geometry */.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
                         Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), fontWeight = FontWeight.Bold)
                     }
                 }

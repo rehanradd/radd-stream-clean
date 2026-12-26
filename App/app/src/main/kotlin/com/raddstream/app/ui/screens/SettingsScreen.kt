@@ -2014,7 +2014,7 @@ internal fun SettingsContent(
                                     "More video types removed",
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
-                            }) { Text("Delete") }
+                            }) { Text("Remove") }
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = {
@@ -2036,7 +2036,7 @@ internal fun SettingsContent(
                                     },
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
-                            }) { Text("Fix") }
+                            }) { Text("Repair") }
                         }
                         // Limrun 3472: the painted line carries version
                         // name AND build number — "Version 0.1.0" alone

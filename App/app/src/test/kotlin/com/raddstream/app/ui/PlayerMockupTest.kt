@@ -26,6 +26,7 @@ import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.SleepTimerState
 import com.raddstream.app.ui.screens.BottomControls
+import com.raddstream.app.ui.screens.CenterTransport
 import com.raddstream.app.ui.screens.NextEpisodePill
 import com.raddstream.app.ui.screens.SkipSegmentButton
 import com.raddstream.app.ui.screens.SwitchSourceRow
@@ -176,7 +177,7 @@ class PlayerMockupTest {
     }
 
     @Test
-    fun `the top bar carries quality not decoder`() {
+    fun `the top bar carries gear not quality or decoder`() {
         // P0-10 (road to 100/100, audit B-16): the HW/SW decoder text left
         // the top bar — engineer-facing diagnostic chrome in a prime slot.
         // The switch lives in More -> "Playback issue?" -> Decoder, shown
@@ -191,13 +192,15 @@ class PlayerMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("1080P", substring = true).assertIsDisplayed()
+        // Quality lives inside the gear sheet now, not a top pill.
+        compose.onNodeWithText("1080P", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_settings)).assertIsDisplayed()
         compose.onNodeWithText("HW").assertDoesNotExist()
         compose.onNodeWithText("Jawan").assertIsDisplayed()
     }
 
     @Test
-    fun `the top bar shows quality in software mode too`() {
+    fun `the top bar shows gear in software mode too`() {
         // P0-10 (audit B-16): the decoder mode is no longer printed in the
         // top bar at all — not even when the player runs in software. The
         // switch lives in More -> "Playback issue?" -> Decoder, error-gated.
@@ -210,7 +213,8 @@ class PlayerMockupTest {
             }
         }
         compose.onNodeWithText("SW").assertDoesNotExist()
-        compose.onNodeWithText("1080P", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("1080P", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_settings)).assertIsDisplayed()
         compose.onNodeWithText("Jawan").assertIsDisplayed()
     }
 
@@ -369,19 +373,23 @@ class PlayerMockupTest {
     }
 
     @Test
-    fun `one bottom transport playing and paused, no centre duplicate`() {
+    fun `one centre transport playing and paused, no bottom duplicate`() {
         var playing by mutableStateOf(true)
         compose.setContent {
             RaddStreamTheme {
-                BottomControls(state = vodBase(isPlaying = playing), onSeekTo = {}, onActivity = {}, onScrubCommit = {})
+                CenterTransport(
+                    state = vodBase(isPlaying = playing),
+                    onTogglePlayPause = {},
+                    onSeekBy = {},
+                )
             }
         }
         compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertDoesNotExist()
         compose.runOnIdle { playing = false }
         compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertIsDisplayed()
     }
 
     @Test

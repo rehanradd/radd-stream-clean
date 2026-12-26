@@ -215,7 +215,10 @@ internal fun bottomBarVisible(
     // player routes already hide it in every orientation), centre
     // stays clear. Portrait Detail keeps the mockup bar.
     bottomBarVisibleForRoute(route) &&
-        (!imeVisible || route == Screen.Search.route) &&
+        // APK4886: keyboard covered the bar on Search (painted
+        // behind the IME, tabs unreachable, results cut). Hide
+        // the bar while the keyboard is up on every route.
+        !imeVisible &&
         !onboardingOverlayVisible &&
         !(landscape && (route == Screen.Detail.route ||
             route == Screen.LiveTv.route))

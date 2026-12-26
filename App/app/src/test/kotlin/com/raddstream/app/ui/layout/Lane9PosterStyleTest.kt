@@ -210,13 +210,13 @@ class Lane9PosterStyleTest {
         )
         assertFalse("help builds its own shape again", "RoundedCornerShape" in help)
         assertEquals(
-            "help row surface + clip share the Card family",
-            2,
+            "help row + topic tile surface/clip share the Card family",
+            4,
             Regex("""RaddTokens\.Shape\.Card""").findAll(help).count(),
         )
         assertEquals(
-            "help icon tile uses the Input family",
-            1,
+            "help row + topic tile icons use the Input family",
+            2,
             Regex("""RaddTokens\.Shape\.Input""").findAll(help).count(),
         )
     }
@@ -231,10 +231,10 @@ class Lane9PosterStyleTest {
         // horizontal padding, divider inset, expanded padding),
         // Step20 x1 (expanded gap), Xxs x1 (section gap).
         val expected = mapOf(
-            "Sm" to 1,
+            "Sm" to 5,
             "Gutter" to 1,
-            "Md" to 3,
-            "Lg" to 3,
+            "Md" to 4,
+            "Lg" to 2,
             "Step20" to 1,
             "Xxs" to 1,
         )
@@ -248,11 +248,17 @@ class Lane9PosterStyleTest {
         // Designer Help size pass (23 Dec 2026): row min height,
         // icon tile and icon moved onto true Size tokens, exact
         // 56/40/24dp — not borrowed spacing steps.
-        for (token in listOf("RowMinHeight", "IconTile", "Icon")) {
+        // Family row 52 / tile 34 / icon 21 via ProfileHub tokens:
+        // row once, tile+icon twice (FAQ row + topic tile).
+        for ((token, count) in mapOf(
+            "ProfileHubRowMinHeight" to 1,
+            "ProfileHubTileSize" to 2,
+            "ProfileHubIconSize" to 2,
+        )) {
             assertEquals(
-                "help Size.$token count drifted",
-                1,
-                Regex("""RaddTokens\.Size\.$token\b""").findAll(help).count(),
+                "help Component.$token count drifted",
+                count,
+                Regex("""RaddTokens\.Component\.$token\b""").findAll(help).count(),
             )
         }
         // Only raw literal left: the sanctioned 48dp About-dialog
@@ -260,7 +266,7 @@ class Lane9PosterStyleTest {
         // Any spacing/size literal coming back breaks this list.
         assertEquals(
             "help raw .dp literals are not only the dialog target",
-            listOf("48.dp"),
+            listOf("48.dp", "88.dp"), // dialog target + topic tile min
             Regex("""[0-9]+(?:\.[0-9]+)?\.dp""").findAll(help).map { it.value }.toList(),
         )
     }
@@ -306,7 +312,7 @@ class Lane9PosterStyleTest {
             "liveTv grid insets read Space tokens",
             "PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, " +
                 // 25 Dec: list/inline margin is 12 (Space.Md), pills removed.
-                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg)" in liveTv,
+                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Md)" in liveTv,
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",
