@@ -37,7 +37,7 @@ internal fun recipePlanCacheKey(
     copyId?.toString().orEmpty(),
     // 480p_or_lower / 540p / 480p are one quality category and
     // one server answer; raw spelling must not split the cache.
-    QualityCategory.labelOf(quality) ?: quality.orEmpty().trim().lowercase(),
+    QualityCategory.canonicalBandKey(quality),
     excludeRecipeIds.map { it.trim() }.filter { it.isNotEmpty() }
         .distinct().sorted().joinToString(","),
     batchLimit?.toString().orEmpty(),

@@ -76,8 +76,7 @@ internal fun detailBundleKey(
     releaseId.toString(),
     prefer?.trim()?.takeIf { it.isNotEmpty() }?.lowercase() ?: "quality",
     if (legacyReleaseId) "legacy" else "cat",
-    com.raddstream.app.data.QualityCategory.labelOf(quality)
-        ?: quality.orEmpty().trim().lowercase(),
+    com.raddstream.app.data.QualityCategory.canonicalBandKey(quality),
 ).joinToString("|")
 
 internal fun detailBundleCacheFresh(storedAtMs: Long, nowMs: Long): Boolean =

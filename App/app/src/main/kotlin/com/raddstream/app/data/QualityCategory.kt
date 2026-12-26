@@ -35,6 +35,13 @@ object QualityCategory {
 
     fun labelOf(band: String?): String? = heightOf(band)?.let(::labelForHeight)
 
+    /** Cache identity for a band spelling: 480p_or_lower, 540p and
+     *  480p are one category. Underscore/hyphen spellings must not
+     *  split a bundle/mint dedupe key. */
+    fun canonicalBandKey(band: String?): String =
+        labelOf(band?.replace('_', ' ')?.replace('-', ' '))
+            ?: band.orEmpty().trim().lowercase()
+
     fun sameCategory(a: String?, b: String?): Boolean {
         val left = a?.trim()?.lowercase().orEmpty()
         val right = b?.trim()?.lowercase().orEmpty()
