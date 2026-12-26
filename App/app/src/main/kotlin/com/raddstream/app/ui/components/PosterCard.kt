@@ -1124,7 +1124,7 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(14)) // approved card meta
                             else MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
+                        maxLines = if (savedMeta) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1418,4 +1418,6 @@ internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
     post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },
+    post.genres.firstOrNull(),
+    post.seasons.firstOrNull()?.let { "S" + it.number },
 ).joinToString(" · ")
