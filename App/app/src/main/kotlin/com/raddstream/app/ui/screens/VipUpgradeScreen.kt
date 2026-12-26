@@ -189,7 +189,7 @@ fun VipUpgradeScreen(
                         )
                         if (!state.signedIn) {
                             Text(
-                                "You are using Radd Stream as a guest. " +
+                                "You are using " + Brand.name + " as a guest. " +
                                     "Free Premium still works on this phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

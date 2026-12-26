@@ -45,6 +45,7 @@ class PosterCardRemoveWithRatingTest {
         year = 2010,
         contentType = "movie",
         imdbRating = "8.6",
+        ratingImdbVotes = 1000,
     )
 
     @Test

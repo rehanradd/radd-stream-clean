@@ -53,14 +53,14 @@ class SearchFilterSheetTest {
             }
         }
         compose.onNodeWithText("Reset").assertIsDisplayed()
-        compose.onNodeWithText("Apply").assertIsDisplayed()
+        compose.onNodeWithText("Show results").assertIsDisplayed()
 
-        val applyBounds = compose.onNodeWithText("Apply").fetchSemanticsNode().boundsInRoot
+        val applyBounds = compose.onNodeWithText("Show results").fetchSemanticsNode().boundsInRoot
         val resetBounds = compose.onNodeWithText("Reset").fetchSemanticsNode().boundsInRoot
         with(compose.density) {
             assertTrue("Reset below 48dp touch height", resetBounds.height.toDp() >= 48.dp)
-            assertTrue("Apply below 48dp touch height", applyBounds.height.toDp() >= 48.dp)
-            assertTrue("Apply clipped past 320dp right edge", applyBounds.right.toDp() <= 320.dp)
+            assertTrue("Show results below 48dp touch height", applyBounds.height.toDp() >= 48.dp)
+            assertTrue("Show results clipped past 320dp right edge", applyBounds.right.toDp() <= 320.dp)
         }
     }
 
@@ -162,6 +162,6 @@ class SearchFilterSheetTest {
         }
         compose.onNodeWithText("Genre").assertExists()
         compose.onNodeWithText("Reset").assertExists()
-        compose.onNodeWithText("Apply").assertExists()
+        compose.onNodeWithText("Show results").assertExists()
     }
 }

@@ -319,7 +319,7 @@ fun AudioBadgeChipRow(
             color = Color.White,
             // 10sp: "Korean Eng Sub" / "Malayalam Eng Sub" must fit
             // a 112dp card whole, never truncated.
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(11), lineHeight = com.raddstream.app.ui.theme.brandSp(13)),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(11), lineHeight = com.raddstream.app.ui.theme.brandSp(14)),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier

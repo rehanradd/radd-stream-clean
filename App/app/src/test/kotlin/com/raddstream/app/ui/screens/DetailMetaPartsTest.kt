@@ -35,6 +35,7 @@ class DetailMetaPartsTest {
         contentType = contentType,
         language = language,
         imdbRating = imdbRating,
+        ratingImdbVotes = 1000,
     )
 
     @Test

@@ -117,6 +117,7 @@ class HomeHeaderTest {
         contentType = contentType,
         posterUrl = null,
         imdbRating = "7.0",
+        ratingImdbVotes = 1000,
         genres = "Drama",
         industry = "Bollywood",
         language = "Hindi",

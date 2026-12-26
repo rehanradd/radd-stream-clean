@@ -339,6 +339,6 @@ class SearchAuditFixesTest {
         with(compose.density) {
             assertTrue("Reset below 48dp touch height", resetBounds.height.toDp() >= 48.dp)
         }
-        compose.onNodeWithText("Apply").assertIsDisplayed()
+        compose.onNodeWithText("Show results").assertIsDisplayed()
     }
 }

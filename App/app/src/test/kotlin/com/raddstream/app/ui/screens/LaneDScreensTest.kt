@@ -29,7 +29,7 @@ class LaneDScreensTest {
     @Test
     fun heroMetaHidesJunkGenreAndKeepsRealFacts() {
         val junk = Post(
-            id = 1, title = "T", year = 2026, imdbRating = "7.4",
+            id = 1, title = "T", year = 2026, imdbRating = "7.4", ratingImdbVotes = 1000,
             genres = "Hindi Dub, NETFLIX",
         )
         assertEquals("\u2605 7.4 \u00b7 2026", heroMetaLine(junk)) // APK4776: no fake Original

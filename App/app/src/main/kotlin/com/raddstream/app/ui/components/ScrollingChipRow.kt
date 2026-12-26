@@ -197,7 +197,10 @@ fun ScrollingChipRow(
                 viewportStartPx = state.layoutInfo.viewportStartOffset,
                 viewportEndPx = state.layoutInfo.viewportEndOffset,
                 peekPx = with(density) { ChipRowEndPeek.roundToPx() },
-            ).coerceAtLeast(with(density) { ChipRowFadeMinWidth.roundToPx() })
+            ).coerceIn(
+                with(density) { ChipRowFadeMinWidth.roundToPx() },
+                with(density) { RaddTokens.Space.Step48.roundToPx() },
+            )
             with(density) { widthPx.toDp() }
         }
     }

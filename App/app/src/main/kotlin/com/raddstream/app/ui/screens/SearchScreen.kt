@@ -1873,7 +1873,7 @@ internal fun SearchResultListRow(
                     text = badge,
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = brandSp(11), lineHeight = brandSp(13),
+                        fontSize = brandSp(11), lineHeight = brandSp(14),
                     ),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

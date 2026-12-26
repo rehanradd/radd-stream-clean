@@ -152,7 +152,7 @@ class CardLanguageBadgeTest {
     @Test
     fun `eng sub only proven beside audio never instead of it`() {
         assertEquals(
-            "Original Eng Sub",
+            "", // proven-audio only: Eng Sub alone paints no badge
             posterLanguageBadge(post(englishSubtitled = true), pref(UserRegion.DESI_DUBS)),
         )
         assertEquals(

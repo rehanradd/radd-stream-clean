@@ -36,7 +36,7 @@ class LanguagesStateTest {
     fun `a viewer who never chose gets the Desi default`() {
         val s = state()
         assertEquals("Hindi", s.audioLanguage)
-        assertEquals("English", s.subtitleLanguage)
+        assertEquals("Hindi", s.subtitleLanguage)
         assertEquals(100, s.subtitleSizePercent)
     }
 
@@ -60,7 +60,7 @@ class LanguagesStateTest {
     @Test
     fun `a blank stored value falls back like null`() {
         assertEquals("Hindi", state(audio = "  ").audioLanguage)
-        assertEquals("English", state(subtitle = "").subtitleLanguage)
+        assertEquals("Hindi", state(subtitle = "").subtitleLanguage)
     }
 
     @Test

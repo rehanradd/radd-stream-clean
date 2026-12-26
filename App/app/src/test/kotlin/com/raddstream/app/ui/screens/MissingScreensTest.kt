@@ -15,7 +15,7 @@ class MissingScreensTest {
     @Test
     fun rankingDoorsAreRealAndUnique() {
         assertEquals(
-            listOf("Trending", "Top Movies", "Top Series", "Top Anime", "Highest Rated"),
+            listOf("Most copies", "Most copies \u00b7 Movies", "Most copies \u00b7 Series", "Most copies \u00b7 Anime", "Highest rating"),
             rankingDoors.map { it.first },
         )
         assertEquals(rankingDoors.size, rankingDoors.distinct().size)

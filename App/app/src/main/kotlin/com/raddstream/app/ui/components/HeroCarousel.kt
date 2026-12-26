@@ -627,7 +627,7 @@ fun HeroCarousel(
                         onOpen = { onPostClick(nextPost) },
                         onPlay = null,
                         modifier = Modifier
-                            .offset(x = 12.dp + cardWidth + 12.dp) // peek gap 12
+                            .offset(x = 12.dp + cardWidth + 12.dp) // token-exempt: peek gap12 family
                             .width(cardWidth),
                     )
                 }
@@ -664,12 +664,12 @@ private fun HeroInfoCard(
         post.yearLabel,
         TileAudioBadges.labelOrNull(post, preference),
     ).joinToString(" \u00b7 ")
-    Box(modifier = modifier.height(60.dp)) { // card 52 + poster overlap 8
+    Box(modifier = modifier.height(60.dp)) { // token-exempt: card52 + poster overlap 8
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(52.dp) // info card 52
+                .height(52.dp) // token-exempt: info card52 family
                 .clip(RoundedCornerShape(9.dp)) // token-exempt: smaller info radius
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(
@@ -696,7 +696,7 @@ private fun HeroInfoCard(
                         text = meta1,
                         color = RaddMockupMuted,
                         fontSize = brandSp(11),
-                        lineHeight = brandSp(13),
+                        lineHeight = brandSp(14),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

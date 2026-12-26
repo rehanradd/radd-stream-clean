@@ -426,7 +426,7 @@ class HeroCarouselTest {
     // 3797: EN Sub only on server proof, never from language/genre.
     @Test
     fun heroMetaShowsRatingWhenPresent() {
-        val base = post().copy(language = "Hindi", genres = "Action", imdbRating = "8.4")
+        val base = post().copy(language = "Hindi", genres = "Action", imdbRating = "8.4", ratingImdbVotes = 1000)
         assertTrue(heroMetaLine(base).contains("8.4"))
         assertFalse(heroMetaLine(base.copy(imdbRating = null)).contains("\u2605"))
     }

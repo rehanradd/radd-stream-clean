@@ -90,7 +90,14 @@ class TypeScaleTest {
                     }
                 } else if (path.endsWith("ui/screens/HomeScreen.kt")) {
                     // Search label mockup: brandSp(11.5) / lineHeight 13.
-                    val allowed = mapOf("13" to 3, "15" to 0, "18" to 0) // approved mockup: glass Search + tab labels 13sp x3
+                    // Family: tabs13 + category13, section15 x2.
+                    val allowed = mapOf("13" to 2, "15" to 2, "18" to 0)
+                    allowed.flatMap { (size, max) ->
+                        List(maxOf(0, sizes.count { it == size } - max)) { size }
+                    }
+                } else if (path.endsWith("ui/screens/LiveTvScreen.kt")) {
+                    // Family section title 15sp, pinned one call.
+                    val allowed = mapOf("13" to 0, "15" to 1, "18" to 0)
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }

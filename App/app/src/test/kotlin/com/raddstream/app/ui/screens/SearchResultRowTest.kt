@@ -61,6 +61,7 @@ class SearchResultRowTest {
         contentType = contentType,
         posterUrl = null,
         imdbRating = rating,
+        ratingImdbVotes = 1000,
         genres = genres,
         language = language,
         castNames = castNames,
@@ -74,8 +75,8 @@ class SearchResultRowTest {
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
         // Audio always named; unknown metadata reads Original.
         assertEquals("Telugu", posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
-        assertEquals("Original", posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
-        assertEquals("Original", posterLanguageBadge(samplePost(1, "Jawan", language = null)))
+        assertEquals("", posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
+        assertEquals("", posterLanguageBadge(samplePost(1, "Jawan", language = null)))
     }
 
     @Test
@@ -202,7 +203,7 @@ class SearchResultRowTest {
         val season2 = Post(
             id = 9, title = "Stranger Things", cleanTitle = "Stranger Things",
             year = 2017, releaseDate = "2016-07-15", contentType = "series",
-            imdbRating = "8.7", resultKind = "season", seasonNumber = 2,
+            imdbRating = "8.7", ratingImdbVotes = 1000, resultKind = "season", seasonNumber = 2,
             seasonLabel = "Season 2", openSeason = 2, seasonYear = 2017,
         )
         assertEquals("Season 2 · 2017 · ★ 8.7", searchResultMetaLine(season2))

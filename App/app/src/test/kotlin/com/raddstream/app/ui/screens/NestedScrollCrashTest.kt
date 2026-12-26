@@ -720,7 +720,7 @@ class NestedScrollCrashTest {
         // The footer sits outside the sheet's scrolling middle and the
         // sheet opens partially expanded, so the button exists below the
         // fold — existence, not display, is what this test pins.
-        compose.onNodeWithText("Apply").assertExists()
+        compose.onNodeWithText("Show results").assertExists()
     }
 
     @Test

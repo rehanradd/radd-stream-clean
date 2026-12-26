@@ -59,6 +59,7 @@ class PosterCardSearchGridTest {
         year = year,
         contentType = contentType,
         imdbRating = imdbRating,
+        ratingImdbVotes = 1000,
         language = language,
         castNames = castNames,
         // No poster URL: the card renders the branded fallback, so no image

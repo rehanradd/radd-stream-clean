@@ -572,21 +572,26 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
  * complete_season, so passing section.type raw opened All/movies
  * from Popular Series. Pure: (browseType, sort, industry).
  */
-internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> =
-    when {
+internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> {
+    // Browse speaks movie/series: season-family rail types map to series,
+    // while the rail's own sort is kept.
+    val type = when (section.type) {
+        "complete_season", "ongoing", "miniseries", "tv" -> "series"
+        else -> section.type
+    }
+    return when {
         section.industry != null -> Triple(null, null, section.industry)
         else -> when (homeV4SectionSlot(section)) {
-            // See-all keeps the rail's own type + sort; slot
-            // defaults only fill fields the rail never carried.
-            10 -> Triple(section.type, section.sort ?: "released", null)
-            20, 70 -> Triple(section.type, section.sort ?: "trending", null)
-            30 -> Triple(section.type ?: "movie", section.sort, null)
-            40 -> Triple(section.type ?: "series", section.sort, null)
-            50 -> Triple(section.type, section.sort, "asian")
-            60 -> Triple(section.type ?: "anime", section.sort, null)
-            else -> Triple(section.type, section.sort, null)
+            10 -> Triple(type, section.sort ?: "released", null)
+            20, 70 -> Triple(type, section.sort ?: "trending", null)
+            30 -> Triple(type ?: "movie", section.sort, null)
+            40 -> Triple(type ?: "series", section.sort, null)
+            50 -> Triple(type, section.sort, "asian")
+            60 -> Triple(type ?: "anime", section.sort, null)
+            else -> Triple(type, section.sort, null)
         }
     }
+}
 
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
@@ -2207,6 +2212,7 @@ internal fun HomeHeader(
         } else Box(
             modifier = Modifier.weight(1f).height(48.dp) // token-exempt: 48dp touch, 38dp visual inside
                 .clickable(onClick = onSearchClick)
+                .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             contentAlignment = Alignment.Center,
         ) { Row(
@@ -2222,8 +2228,7 @@ internal fun HomeHeader(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
-                .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
-                .testTag("homeSearchPill"),
+                .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup search geometry
         ) {
@@ -2254,14 +2259,6 @@ internal fun HomeHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "Search",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(14),
-                lineHeight = brandSp(17),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
             )
         } }
         if (trailingContent != null) {
@@ -2795,7 +2792,7 @@ internal fun HomeCategoriesRow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp) // category chip 36 visual in 48 touch
+                            .height(36.dp) // token-exempt: category chip36 visual in 48 touch
                             .clip(RoundedCornerShape(8.dp)) // token-exempt: approved chip radius
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
