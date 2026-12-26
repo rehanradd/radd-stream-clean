@@ -795,7 +795,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 24.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg), // one 12dp margin, no 96dp void (nav already outside)
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg), // one 12dp margin, no 96dp void (nav already outside)
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -2020,7 +2020,7 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick(ch) }
                     .semantics { contentDescription = "Play ${ch.name} live" }
                     .padding(RaddTokens.Space.Md)) {
-                    Column(Modifier.align(Alignment.BottomStart).widthIn(max = 148.dp)) { // clear of centre play
+                    Column(Modifier.align(Alignment.BottomStart).widthIn(max = 148.dp)) { // token-exempt: inline title clear of centre play
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)

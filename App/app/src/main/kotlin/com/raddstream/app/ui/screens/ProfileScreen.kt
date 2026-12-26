@@ -678,7 +678,7 @@ private fun ProfileQuickTile(
             )
         } else {
             // Reserve the count line so all three tiles align.
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Lg))
         }
     }
     PressHaptics(source)
