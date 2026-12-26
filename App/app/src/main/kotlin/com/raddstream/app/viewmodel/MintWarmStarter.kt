@@ -22,6 +22,7 @@ import com.raddstream.app.player.recipe.prewarmBatchTtlMs
 import com.raddstream.app.player.recipe.PrewarmGateInput
 import com.raddstream.app.player.recipe.PrewarmLevel
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.WeightedPermitGate
 import com.raddstream.app.player.recipe.predictivePrewarmGate
 import com.raddstream.app.player.recipe.prewarmMintBudget
 import com.raddstream.app.player.recipe.prewarmProbeSeedBytes
@@ -48,7 +49,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -148,7 +150,7 @@ class MintWarmStarter @Inject constructor(
     // title races). 6 permits: Wi-Fi title takes 2 (3 concurrent),
     // mobile title takes 3 (2 concurrent) — Wi-Fi wider, mobile
     // narrower, total never unbounded.
-    private val globalPermits = Semaphore(6)
+    private val globalPermits = WeightedPermitGate(6)
     private val inFlightKeys: MutableSet<String> =
         ConcurrentHashMap.newKeySet()
 
@@ -156,15 +158,14 @@ class MintWarmStarter @Inject constructor(
         weight: Int,
         block: suspend () -> T,
     ): T {
-        var acquired = 0
+        // All-or-none grant: waiter holds zero permits until its
+        // full weight fits (one-by-one acquire deadlocked press
+        // warms permanently, 26 Dec 2026 audit).
+        globalPermits.acquire(weight)
         try {
-            repeat(weight) {
-                globalPermits.acquire()
-                acquired++
-            }
             return block()
         } finally {
-            repeat(acquired) { globalPermits.release() }
+            withContext(NonCancellable) { globalPermits.release(weight) }
         }
     }
 
