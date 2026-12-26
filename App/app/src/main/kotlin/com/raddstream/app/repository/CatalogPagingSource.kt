@@ -211,7 +211,14 @@ class CatalogPagingSource(
                 totalEstimate = resp.total,
                 totalCapped = false,
                 isFuzzy = resp.fuzzy,
-                suggestion = resp.suggestion,
+                // DYM truth (26 Dec 2026): v2 empty carries did_you_mean
+                // (dunee -> Dune) but the v1 cast fallback answers empty
+                // with suggestion=null, which used to erase it and the
+                // no-results screen showed no suggestion. Keep v2s when
+                // both doors are empty; cast results own the screen when
+                // v1 does answer, so no banner over real rows.
+                suggestion = resp.suggestion
+                    ?: v2?.didYouMean?.takeIf { resp.results.isEmpty() },
                 loadedCount = posts.size,
             ),
         )

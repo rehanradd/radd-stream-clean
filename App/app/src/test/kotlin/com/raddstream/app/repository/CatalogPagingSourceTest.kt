@@ -37,12 +37,14 @@ class CatalogPagingSourceTest {
         hasMore: Boolean = false,
         totalEstimate: Int? = null,
         totalCapped: Boolean = false,
+        didYouMean: String? = null,
     ) = V2BrowsePage(
         posts = posts(ids),
         nextCursor = nextCursor,
         hasMore = hasMore,
         totalEstimate = totalEstimate,
         totalCapped = totalCapped,
+        didYouMean = didYouMean,
     )
 
     private fun v1Page(
@@ -117,6 +119,31 @@ class CatalogPagingSourceTest {
                 CatalogPageMeta(
                     isFirstPage = true, totalEstimate = 120, totalCapped = false,
                     isFuzzy = true, suggestion = "avatar", loadedCount = 50,
+                ),
+            ),
+            metas,
+        )
+    }
+
+    @Test
+    fun `v2 did-you-mean survives an empty v1 fallback`() = runTest {
+        // Device flaw Build 4939: dunee -> v2 empty did_you_mean=Dune,
+        // v1 empty suggestion=null erased it, no suggestion on screen.
+        val metas = mutableListOf<CatalogPageMeta>()
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ -> v2Page(1..0, totalEstimate = 0, didYouMean = "Dune") },
+            loadV1 = { page, _ -> v1Page(page, 1..0, total = 0, totalPages = 0) },
+            onPageMeta = { metas += it },
+        )
+        val pager = TestPager(CATALOG_PAGING_CONFIG, source)
+        val result = pager.refresh() as PagingSource.LoadResult.Page
+        assertEquals(emptyList<Post>(), result.data)
+        assertNull(result.nextKey)
+        assertEquals(
+            listOf(
+                CatalogPageMeta(
+                    isFirstPage = true, totalEstimate = 0, totalCapped = false,
+                    isFuzzy = false, suggestion = "Dune", loadedCount = 0,
                 ),
             ),
             metas,
