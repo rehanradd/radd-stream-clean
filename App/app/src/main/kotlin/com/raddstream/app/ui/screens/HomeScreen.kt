@@ -2077,7 +2077,7 @@ internal fun HomeContent(
             if (!isFatal && state.isOffline) {
                 OfflineBanner(
                     onRetry = onRefresh,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = RaddTokens.Space.Md, end = RaddTokens.Space.Md, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Sm),
                 )
             }
             if (chromeScrolled) {
