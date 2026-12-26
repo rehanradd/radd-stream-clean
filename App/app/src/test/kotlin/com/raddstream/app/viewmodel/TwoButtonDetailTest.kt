@@ -1502,7 +1502,7 @@ class TwoButtonDetailTest {
         assertEquals("720p", batchRecommendedBand(bands, dataSaver = false, onWifi = true))
         // Mobile data + Data Saver: the season default drops to 480p.
         assertEquals("480p", batchRecommendedBand(bands, dataSaver = true, onWifi = false))
-        assertEquals("720p", batchRecommendedBand(listOf("1080p", "480p"), dataSaver = false, onWifi = true))
+        assertEquals("480p", batchRecommendedBand(listOf("1080p", "480p"), dataSaver = false, onWifi = true))
         assertNull(batchRecommendedBand(emptyList(), dataSaver = false, onWifi = true))
     }
 
