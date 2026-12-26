@@ -843,7 +843,7 @@ internal fun SettingsContent(
                 placeholder = {
                     Text(
                         "Search settings",
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },

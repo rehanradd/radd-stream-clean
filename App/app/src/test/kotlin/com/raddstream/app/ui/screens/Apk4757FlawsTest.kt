@@ -29,6 +29,9 @@ class Apk4757FlawsTest {
         assertFalse(bottomBarVisible(Screen.LiveTv.route, false, landscape = true))
         assertTrue(bottomBarVisible(Screen.Detail.route, false, landscape = false))
         assertTrue(bottomBarVisible(Screen.Home.route, false, landscape = true))
+        // APK4886: keyboard hid the bar behind the IME on Search.
+        assertFalse(bottomBarVisible(Screen.Search.route, true))
+        assertTrue(bottomBarVisible(Screen.Search.route, false))
     }
 
     @Test fun detailFooterReserveCoversNavAndLargeFont() {

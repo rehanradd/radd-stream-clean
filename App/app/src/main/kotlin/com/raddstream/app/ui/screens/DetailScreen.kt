@@ -4800,41 +4800,48 @@ internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
  */
 @Composable
 private fun DetailHeroPosterPlaceholder(post: PostDetail) {
-    val poster = detailHeroPlaceholderUrl(post)
-    // Detail v8: mark-only fallback (label = null) — the title
-    // lives once, below/beside the hero in DetailTitleBlock, clear
-    // of the centre Play disc + pill. The whole placeholder stays
-    // paint-only semantics; the title block is the one title node
-    // TalkBack and tests read.
+    // APK4886 black hero: the old placeholder retried the same
+    // poster image inside itself, so a slow/dead backdrop sat as a
+    // black void for seconds. Branded jade gradient + R + title
+    // paints in the first frame; real art replaces it on load.
     Box(
         Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clearAndSetSemantics { },
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ),
+            )
+            .clearAndSetSemantics { }
+            .testTag("detail-hero-placeholder"),
     ) {
-        if (poster != null) {
-            CatalogImage(
-                url = poster,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                surface = ImageSurface.Hero,
-                fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-            )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(RaddTokens.Space.Md)
-                    .size(RaddTokens.Spinner.Inline),
-                color = MaterialTheme.colorScheme.primary,
-                strokeWidth = RaddTokens.Spinner.StrokeInline,
-            )
-        } else {
-            ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
-        }
+        Text(
+            text = "R",
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            fontSize = com.raddstream.app.ui.theme.brandSp(64),
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Text(
+            text = detailDisplayTitle(post),
+            color = Color.White.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = RaddTokens.Space.Gutter, end = 96.dp, bottom = RaddTokens.Space.Md), // token-exempt: clear of seek/fullscreen row
+        )
+        CircularProgressIndicator(
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .padding(RaddTokens.Space.Md)
+                .size(RaddTokens.Spinner.Inline),
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = RaddTokens.Spinner.StrokeInline,
+        )
     }
 }
 
