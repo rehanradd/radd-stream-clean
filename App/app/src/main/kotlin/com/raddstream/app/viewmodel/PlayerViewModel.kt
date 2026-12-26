@@ -1876,7 +1876,7 @@ class PlayerViewModel @Inject constructor(
                                 SystemClock.elapsedRealtime(),
                                 elapsed,
                             )
-                            Log.i("RaddTiming", "first_frame_ms=" + tapFrameMs)
+                            runCatching { Log.i("RaddTiming", "first_frame_ms=" + tapFrameMs) }
                             startAttemptAtMs = null
                             // P-3: the request instant is spent — a stale one
                             // would keep the notice's elapsed line growing
