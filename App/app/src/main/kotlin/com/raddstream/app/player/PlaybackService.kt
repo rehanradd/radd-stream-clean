@@ -3095,7 +3095,19 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** MX-style auto-advance across coverage types (in-file part 1; cross-file via store). */
+    /** Deep-audit 26 Dec: flush sub-threshold streamed bytes at session end,
+     * as DataUsageTracker documents. Best-effort: never blocks playback. */
+    private fun flushDataUsage() {
+        runCatching {
+            EntryPointAccessors.fromApplication(
+                applicationContext,
+                DataUsageEntryPoint::class.java,
+            ).dataUsageTracker().flush()
+        }
+    }
+
     private fun handleEnded() {
+        flushDataUsage()
         val bundle = store.bundle.value ?: return
         val active = store.activeRendition() ?: return
         // Black-then-Next guard (14 Dec 2026, Ramparts S1E1): ENDED
@@ -3182,6 +3194,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        flushDataUsage()
         // The session ends with the service: played if a frame landed,
         // failed if an error was recorded, abandoned otherwise. Anything
         // still pending rides the next progress write from the store.
