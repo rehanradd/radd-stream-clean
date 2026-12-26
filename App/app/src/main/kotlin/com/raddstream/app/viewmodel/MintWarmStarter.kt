@@ -155,11 +155,15 @@ class MintWarmStarter @Inject constructor(
         weight: Int,
         block: suspend () -> T,
     ): T {
-        globalPermits.acquire(weight)
+        var acquired = 0
         try {
+            repeat(weight) {
+                globalPermits.acquire()
+                acquired++
+            }
             return block()
         } finally {
-            globalPermits.release(weight)
+            repeat(acquired) { globalPermits.release() }
         }
     }
 
