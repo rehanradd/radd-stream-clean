@@ -452,6 +452,10 @@ internal fun LiveTvContent(
                         onToggleMute = onToggleMute,
                     )
                 }
+                // Fullscreen landscape: player only. Siblings hide,
+                // inline player call site stays put (same ExoPlayer).
+                if (androidx.compose.ui.platform.LocalConfiguration.current.orientation !=
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
                 // Audit #13/#14: the cached list says so, in plain words,
                 // with one tap to retry — never a raw code, never a dead tab.
                 if (state.error != null) {
@@ -706,6 +710,7 @@ internal fun LiveTvContent(
                     )
                 }
                 }
+                } // landscape siblings hidden
             }
             }
         }

@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -3823,8 +3824,9 @@ private fun DetailHeroSection(
                 ) {
                     Text(
                         text = post.runtimeMinutes?.takeIf { it > 0 }?.let {
-                            "00:00 / %d:%02d:00".format(it / 60, it % 60)
-                        } ?: "00:00 / 00:00",
+                            detailInlineTimeLabel(inlineStartPositionMs) + " / " +
+                                detailInlineTimeLabel(it * 60_000L)
+                        } ?: (detailInlineTimeLabel(inlineStartPositionMs) + " / 00:00"),
                         color = Color.White,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(12),
@@ -3839,11 +3841,21 @@ private fun DetailHeroSection(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
-                            Modifier.fillMaxWidth().height(3.dp) // token-exempt: seek at start
+                            Modifier.fillMaxWidth().height(3.dp)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
+                        val posterFraction = post.runtimeMinutes?.takeIf { it > 0 }?.let {
+                            (inlineStartPositionMs.toFloat() / (it * 60_000f)).coerceIn(0f, 1f)
+                        } ?: 0f
+                        if (posterFraction > 0f) {
+                            Box(
+                                Modifier.fillMaxWidth(posterFraction).height(3.dp)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
                         Box(
-                            Modifier.size(11.dp) // token-exempt: seek knob
+                            Modifier.fillMaxWidth(posterFraction).wrapContentWidth(Alignment.End)
+                                .size(11.dp)
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
                     }
