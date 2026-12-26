@@ -102,7 +102,7 @@ class SearchFilterSaveTest {
         // with no reason reads as broken — the line under it says why.
         setSheet(state = SearchUiState())
         compose.onNodeWithText("Save this filter").assertIsNotEnabled()
-        compose.onNodeWithText("Pick a filter first.").assertIsDisplayed()
+        compose.onNodeWithText("All is selected. Pick one filter to save it.").assertIsDisplayed()
     }
 
     @Test
@@ -127,7 +127,7 @@ class SearchFilterSaveTest {
             onSaveFilter = {},
         )
         compose.onNodeWithText("Save this filter").assertIsEnabled()
-        compose.onNodeWithText("Pick a filter first.").assertDoesNotExist()
+        compose.onNodeWithText("All is selected. Pick one filter to save it.").assertDoesNotExist()
         compose.onNodeWithText("8 saved — remove one first.").assertDoesNotExist()
     }
 }

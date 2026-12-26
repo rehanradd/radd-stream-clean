@@ -32,7 +32,7 @@ class DetailBackdropCastDropdownLaneTest {
         // No-art hero: branded gradient + title, never a bare
         // mark on a dark void (APK4753 golden).
         assertTrue(
-            "label = null, tone = FallbackTone.Hero" in source, // mark only, title once below, Play clear
+            "fallbackLabel = null, fallbackTone = FallbackTone.Hero" in source, // mark only, title once below, Play clear
         )
         assertFalse(
             "ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero" in source,

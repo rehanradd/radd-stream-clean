@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 class AppDatabaseMigrationTest {
 
     @Test
-    fun `a version-2 database upgrades to 18 with its favorites intact`() {
+    fun `a version-2 database upgrades to 19 with its favorites intact`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "upgrade_from_2.db"
         context.deleteDatabase(dbName)
@@ -72,6 +72,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_15_16,
                 AppDatabase.MIGRATION_16_17,
                 AppDatabase.MIGRATION_17_18,
+                AppDatabase.MIGRATION_18_19,
             )
             .build()
 

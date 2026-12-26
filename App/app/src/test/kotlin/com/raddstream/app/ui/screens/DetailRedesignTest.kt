@@ -161,6 +161,7 @@ class DetailRedesignTest {
                     downloadHint = downloadHint,
                     onTryAgain = onTryAgain,
                     onPlayEpisode = onPlayEpisode,
+                    onResolveInline = { season, episode -> if (season != null && episode != null) onPlayEpisode(season, episode) },
                     onDownloadEpisode = onDownloadEpisode,
                     episodeRowSeason = episodeRowSeason?.value,
                     onSelectEpisodeRowSeason = onSelectEpisodeRowSeason,

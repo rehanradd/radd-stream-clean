@@ -1057,7 +1057,7 @@ internal fun SearchField(
             Text(
                 // APK4886: long hint cannot fit header field with
                 // mic+clear slots; Home visible hint is "Search".
-                "Search",
+                if (label == "Search movies and shows") "Search" else label,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = com.raddstream.app.ui.theme.brandSp(13),
                     lineHeight = com.raddstream.app.ui.theme.brandSp(16),

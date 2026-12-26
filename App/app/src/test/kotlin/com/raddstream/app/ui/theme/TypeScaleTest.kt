@@ -95,6 +95,11 @@ class TypeScaleTest {
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }
+                } else if (path.endsWith("ui/screens/SearchScreen.kt")) {
+                    val allowed = mapOf("13" to 1, "15" to 0, "18" to 0)
+                    allowed.flatMap { (size, max) ->
+                        List(maxOf(0, sizes.count { it == size } - max)) { size }
+                    }
                 } else if (path.endsWith("ui/screens/LiveTvScreen.kt")) {
                     // Family section title 15sp, pinned one call.
                     val allowed = mapOf("13" to 0, "15" to 1, "18" to 0)

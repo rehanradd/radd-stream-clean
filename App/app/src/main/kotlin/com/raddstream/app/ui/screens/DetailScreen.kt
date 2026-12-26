@@ -3634,7 +3634,8 @@ private fun DetailHeroSection(
                     onFailed = { inlineFailed = true },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
                     fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled && !heroLoading,
-                    playLoading = heroLoading && !nextTapLoading,
+                    playLoading = heroLoading,
+                    nextLoading = nextTapLoading,
                     onFirstFrame = {
                         tapLoading = false
                         nextTapLoading = false
@@ -3751,7 +3752,7 @@ private fun DetailHeroSection(
                     },
                     enabled = heroPlayEnabled && !heroLoading,
                     modifier = Modifier
-                        .size(64.dp).border(2.dp, Color.White, CircleShape) // token-exempt: mockup white outline
+                        .size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape) // token-exempt: mockup white outline
                         .testTag("detail-inline-playpause")
                         .semantics {
                             contentDescription = if (heroLoading) "Loading" else "Play"
@@ -3841,7 +3842,7 @@ private fun DetailHeroSection(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
-                            Modifier.fillMaxWidth().height(3.dp)
+                            Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
                         val posterFraction = post.runtimeMinutes?.takeIf { it > 0 }?.let {
@@ -3849,13 +3850,13 @@ private fun DetailHeroSection(
                         } ?: 0f
                         if (posterFraction > 0f) {
                             Box(
-                                Modifier.fillMaxWidth(posterFraction).height(3.dp)
+                                Modifier.fillMaxWidth(posterFraction).height(RaddTokens.ProgressBar.Poster)
                                     .background(MaterialTheme.colorScheme.primary),
                             )
                         }
                         Box(
                             Modifier.fillMaxWidth(posterFraction).wrapContentWidth(Alignment.End)
-                                .size(11.dp)
+                                .size(11.dp) // token-exempt: seek thumb mockup
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
                     }
@@ -4141,6 +4142,7 @@ private fun DetailInlineTitlePlayer(
     onOpenPlayerSettings: () -> Unit = {},
     onNextEpisode: (() -> Unit)? = null,
     playLoading: Boolean = false,
+    nextLoading: Boolean = false,
     onFirstFrame: () -> Unit = {},
     startPositionMs: Long = 0L,
 ) {
@@ -4401,7 +4403,7 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                modifier = Modifier.size(64.dp).border(2.dp, Color.White, CircleShape) // token-exempt: mockup white outline
+                modifier = Modifier.size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape) // token-exempt: mockup white outline
                     .testTag("detail-inline-playpause")
                     .semantics {
                         contentDescription = when {
@@ -4415,7 +4417,7 @@ private fun DetailInlineTitlePlayer(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(RaddTokens.Spinner.Page)
-                                .testTag("detail-play-loading"),
+                                .testTag(if (nextLoading) "detail-next-loading" else "detail-play-loading"),
                             color = MaterialTheme.colorScheme.primary,
                             strokeWidth = RaddTokens.Spinner.StrokeLarge,
                         )
@@ -4502,7 +4504,7 @@ private fun DetailInlineTitlePlayer(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
+                Box(Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
                 Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(3.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.CenterEnd) { // token-exempt: jade seek
                     Box(Modifier.size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
                 }

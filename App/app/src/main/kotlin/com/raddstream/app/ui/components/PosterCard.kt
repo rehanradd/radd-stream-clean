@@ -1417,7 +1417,7 @@ internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     post.displayRatingOrNull?.let { "★ $it" },
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
-    post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },
+    (post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() })?.let { cleanQualityBadge(it) },
     post.genres?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
     post.seasons?.trim()?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("S", true)) it else "S" + it },
 ).joinToString(" · ")

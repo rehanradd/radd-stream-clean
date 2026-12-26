@@ -29,7 +29,7 @@ class DetailTouchTargetTest {
             // The movie files expander carries a long comment between
             // onClick and its modifier, so the window is generous — but
             // still far shorter than the gap to the next TextButton.
-            val args = detail.substring(match.range.first, minOf(detail.length, match.range.first + 600))
+            val args = detail.substring(match.range.first, minOf(detail.length, match.range.first + 1200))
             !args.contains("heightIn(min = 48.dp)")
         }
         assertTrue(

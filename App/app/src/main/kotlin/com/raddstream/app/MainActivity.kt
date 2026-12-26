@@ -609,7 +609,7 @@ internal fun BrandedLoadingScreen(
             modifier = Modifier.size(88.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                .border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                 .testTag("splashLogo"),
             contentAlignment = Alignment.Center,
         ) {
