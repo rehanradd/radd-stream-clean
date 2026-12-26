@@ -2286,12 +2286,7 @@ internal fun SettingsContent(
                         "No match for \"$searchQuery\".",
                         style = settingsHelperStyle(),
                     )
-                    TextButton(
-                        onClick = { onSearchQueryChange("") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text("Clear search")
-                    }
+                    // No Clear button: the search field X already clears.
                 }
             }
         }

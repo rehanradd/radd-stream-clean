@@ -154,10 +154,9 @@ class SettingsRound2Test {
         render()
         typeQuery("zzznope")
         compose.onNodeWithText("No results").assertIsDisplayed()
-        // The button sits at the end of the scrollable column — scroll it
-        // into view first (repo pattern: SearchAuditFixesTest/HomeAuditFixesTest).
-        // A bare performClick on a below-fold node silently misses.
-        compose.onNodeWithText("Clear search").performScrollTo().performClick()
+        // Duplicate Clear button removed 26 Dec: field X is the one clear.
+        compose.onNodeWithText("Clear search").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear search").performClick()
         compose.waitForIdle()
         assertEquals("", query.value)
         compose.onNodeWithText("What you watch").assertExists()

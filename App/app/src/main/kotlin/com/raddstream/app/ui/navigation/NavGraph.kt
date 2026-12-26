@@ -1604,6 +1604,8 @@ fun RaddStreamNavGraph(
                     onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onHeaderTab = { f -> headerTab(navController, context, f) },
+                    onOpenDownloads = { navController.navigateToTabRoot(Screen.Downloads.route) },
+                    onOpenProfile = { navController.navigateToTabRoot(Screen.Profile.route) },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
                             if (design.featureShown("live_inline")) {

@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -196,16 +195,11 @@ fun BrowseScreen(
                         message = "This category has no titles here yet. Try another sort, or refresh.",
                         modifier = Modifier.weight(1f),
                         action = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { pagingItems.refresh() },
-                                    modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
-                                ) { Text("Refresh", maxLines = 2, textAlign = TextAlign.Center) }
-                                OutlinedButton(
-                                    onClick = onBackClick,
-                                    modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
-                                ) { Text("Back", maxLines = 2, textAlign = TextAlign.Center) }
-                            }
+                            // Refresh only: top-bar Back already leaves.
+                            Button(
+                                onClick = { pagingItems.refresh() },
+                                modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
+                            ) { Text("Refresh", maxLines = 2, textAlign = TextAlign.Center) }
                         },
                     )
                 }

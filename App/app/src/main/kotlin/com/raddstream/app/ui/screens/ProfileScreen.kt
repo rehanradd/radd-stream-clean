@@ -578,15 +578,6 @@ fun ProfileContent(
                     onClick = onOpenKidsLock,
                     status = if (kidsMode) "ON" else null,
                 )
-                // Audit Q13 (Dec 2026): the hub's bottom door — back to the
-                // catalog. Q12's My List row shrank the void; this fills
-                // what remains with a way out, not a version line (the
-                // version already lives in Settings' About group).
-                ProfileHubRow(
-                    label = stringResource(R.string.mylist_browse_titles),
-                    iconRes = R.drawable.ic_tab_home,
-                    onClick = onOpenBrowseTitles,
-                )
                 // 3791: version visible on Profile too — About showed
                 // only the tagline to the tester; never hunt for build.
                 Text(

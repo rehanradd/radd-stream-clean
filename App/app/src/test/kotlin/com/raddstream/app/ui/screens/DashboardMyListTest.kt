@@ -90,7 +90,8 @@ class DashboardMyListTest {
         compose.onNodeWithContentDescription("Money Heist").assertIsDisplayed()
         // The See all speaks its section, so a screen reader can tell it
         // from any other See all on the way here.
-        compose.onNodeWithContentDescription("View all My List").performScrollTo().assertIsDisplayed()
+        // Duplicate See All removed 26 Dec: Library door is the one My List door.
+        compose.onNodeWithContentDescription("View all My List").assertDoesNotExist()
         // The empty state's way out must not show beside real posters.
         compose.onNodeWithText("Browse Titles").assertDoesNotExist()
     }

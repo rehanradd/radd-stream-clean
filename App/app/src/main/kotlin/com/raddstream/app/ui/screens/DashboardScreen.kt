@@ -44,7 +44,6 @@ import com.raddstream.app.ui.components.ContinueWatchingRow
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.SectionHeader
-import com.raddstream.app.ui.components.SeeAllButton
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
 
@@ -237,17 +236,8 @@ fun DashboardContent(
             // with a See all into the full list, and — when nothing is
             // saved yet — the same empty copy and Browse way out My List
             // itself shows, not a bare sentence.
-            SectionHeader(
-                title = "My List",
-                action = {
-                    if (state.myList.isNotEmpty()) {
-                        SeeAllButton(
-                            onClick = onOpenMyList,
-                            contentDescription = "View all My List",
-                        )
-                    }
-                },
-            )
+            // No See All: Library My List door above is the one door.
+            SectionHeader(title = "My List")
             if (state.myList.isEmpty()) {
                 Text(
                     stringResource(R.string.mylist_empty_message),

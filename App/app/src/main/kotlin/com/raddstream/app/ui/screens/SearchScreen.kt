@@ -396,6 +396,9 @@ fun SearchScreen(
     onOpenLiveTv: () -> Unit = {},
     onPremiumClick: () -> Unit = {},
     onHeaderTab: (HomeFilter) -> Unit = {},
+    // Kids header doors (were dead icons: HomeHeader defaults).
+    onOpenDownloads: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
     /** A cast/person card tap opens that person's page (Actor). */
     onPersonClick: (String) -> Unit = {},
@@ -626,6 +629,8 @@ fun SearchScreen(
                 onPremiumClick = onPremiumClick,
                 kidsMode = kidsMode,
                 onHeaderTab = onHeaderTab,
+                onOpenDownloads = onOpenDownloads,
+                onOpenProfile = onOpenProfile,
                 onLogoSurprise = {
                     viewModel.surprisePick()?.let { post -> dismissKeyboard(); onPostClick(post) }
                 },
@@ -845,6 +850,8 @@ private fun SearchTopBar(
     onPremiumClick: () -> Unit = {},
     kidsMode: Boolean = false,
     onHeaderTab: (HomeFilter) -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     // 26 Dec 2026: hidden surprise — R logo tap (no big button).
     onLogoSurprise: () -> Unit = {},
 ) {
@@ -860,6 +867,8 @@ private fun SearchTopBar(
     ) {
         HomeHeader(
             onPremiumClick = onPremiumClick,
+            onDownloadsClick = onOpenDownloads,
+            onProfileClick = onOpenProfile,
             kidsMode = kidsMode,
             // Logo: back while searching, hidden surprise on discovery.
             onLogoClick = if (showBack) onBack else onLogoSurprise,

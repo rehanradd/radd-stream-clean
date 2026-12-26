@@ -107,7 +107,6 @@ fun EmbedWebViewScreen(
     val loadingCopy = stringResource(R.string.embed_loading)
     val noticeCopy = stringResource(R.string.embed_hosted_notice)
     val retryCopy = stringResource(R.string.embed_retry)
-    val cancelCopy = stringResource(R.string.embed_cancel)
     val openCopy = stringResource(R.string.embed_open_in_browser)
     val backCopy = stringResource(R.string.player_back)
     val headerFallback = stringResource(R.string.embed_page_title)
@@ -187,10 +186,9 @@ fun EmbedWebViewScreen(
                         // hangs, the viewer waits with nothing to press.
                         // Cancel leaves (the same exit as Back, visible);
                         // Try again re-runs the resolve.
-                        actionLabel = cancelCopy,
-                        onAction = onBack,
-                        secondaryActionLabel = retryCopy,
-                        onSecondaryAction = viewModel::resolve,
+                        // No Cancel: top-bar Back is the one exit.
+                        actionLabel = retryCopy,
+                        onAction = viewModel::resolve,
                     )
 
                     is EmbedPage.Refused -> StatusPanel(

@@ -292,16 +292,7 @@ fun DownloadsScreen(
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_action_refresh),
-                            // D13: refresh re-reads storage AND re-emits the
-                            // lists now, so the label says what it does.
-                            contentDescription = "Refresh downloads",
-                        )
-                    }
-                },
+                // No refresh icon: pull-to-refresh + error Retry remain.
             )
             }
         },
@@ -462,26 +453,6 @@ fun DownloadsScreen(
                 // the one downloads size on this screen.
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                        Surface(
-                            shape = RaddTokens.Shape.Pill,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f).semantics { contentDescription = "Downloaded, selected" },
-                        ) {
-                            Box(
-                                modifier = Modifier.heightIn(min = 48.dp)
-                                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "Downloaded",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
                         OutlinedButton(
                             onClick = onOpenLocalFiles,
                             shape = RaddTokens.Shape.Pill,

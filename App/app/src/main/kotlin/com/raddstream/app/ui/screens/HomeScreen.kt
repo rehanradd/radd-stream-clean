@@ -2519,11 +2519,8 @@ internal fun LiveTvRail(
         // b3718: never vanish — a compact door while channels load or
         // after a failed fetch (Live TV screen owns retry).
         Column(modifier = modifier.testTag(LiveTvRailTag)) {
-            HomeV4SectionHeader(
-                title = "Live Channels",
-                onSeeAll = onLiveTvClick,
-                seeAllDescription = "View all Live TV",
-            )
+            // One door only: the Watch row below (header See All duplicated it).
+            HomeV4SectionHeader(title = "Live Channels")
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp)
@@ -2750,23 +2747,6 @@ internal fun HomeCategoriesRow(
                 color = Color.White,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "See All \u203a",
-                fontSize = brandSp(12),
-                lineHeight = brandSp(16),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .heightIn(min = 44.dp) // token-exempt: See-all touch, never clipped
-                    .clickable { onSelect(HomeFilter.All) }
-                    .padding(start = 8.dp, top = 12.dp, bottom = 12.dp) // token-exempt: see-all geometry
-                    .semantics {
-                        contentDescription = "See all categories"
-                        role = Role.Button
-                    },
             )
         }
         Row(
