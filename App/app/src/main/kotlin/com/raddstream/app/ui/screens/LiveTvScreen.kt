@@ -51,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import android.graphics.Bitmap
 import androidx.compose.runtime.LaunchedEffect
@@ -126,7 +127,6 @@ import com.raddstream.app.ui.components.logoPlateTone
 import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.liveTvLogoPrefetchUrls
 import com.raddstream.app.ui.components.prefetchPosterArt
-import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.components.ShinyArt
@@ -340,8 +340,10 @@ internal fun LiveTvContent(
                     )),
             ) {
                 // Exact Home header family: R + smoke filter field +
-                // refresh/crown. No plain Live TV TopAppBar, no
-                // language/subtitle options anywhere on Live.
+                // crown. No extra reload button (owner, 26 Dec 2026:
+                // it broke the header layout) — pull-to-refresh on
+                // the channel list below does that job. No plain
+                // Live TV TopAppBar, no language/subtitle options.
                 HomeHeader(
                     onPremiumClick = onPremiumClick,
                     onLogoClick = onBackClick,
@@ -360,22 +362,6 @@ internal fun LiveTvContent(
                             onBackClick?.let { back ->
                                 IconButton(onClick = back, modifier = Modifier.size(48.dp /* token-exempt: touch floor */)) {
                                     Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
-                                }
-                            }
-                            IconButton(
-                                onClick = { onRefresh() },
-                                enabled = !state.isLoading,
-                                modifier = Modifier.size(48.dp /* token-exempt: touch floor */)
-                                    .semantics { contentDescription = "Refresh channels" },
-                            ) {
-                                val showSpinner = rememberDelayedVisible(state.isLoading)
-                                if (showSpinner) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
-                                        strokeWidth = RaddTokens.Spinner.StrokeInline,
-                                    )
-                                } else {
-                                    Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")
                                 }
                             }
                             Box(
@@ -438,7 +424,15 @@ internal fun LiveTvContent(
                 },
                 modifier = Modifier.fillMaxSize().padding(contentPadding),
             )
-            else -> Column(Modifier.fillMaxSize().padding(contentPadding).imePadding()) {
+            // Pull-to-refresh replaces the removed header reload
+            // button: pull the channel list down to reload. Error
+            // and empty Retry buttons above stay for those states.
+            else -> PullToRefreshBox(
+                isRefreshing = state.isLoading,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize().padding(contentPadding),
+            ) {
+            Column(Modifier.fillMaxSize().imePadding()) {
                 // Inline player first, channels below: switching is
                 // one tap on any card under the playing channel.
                 inlineChannel?.let { channel ->
@@ -708,6 +702,7 @@ internal fun LiveTvContent(
                     )
                 }
                 }
+            }
             }
         }
     }

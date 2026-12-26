@@ -29,6 +29,15 @@ class LiveSearchHomeFamilyTest {
         assertFalse(live.contains("channel.language"))
     }
 
+    @Test fun liveNoReloadButtonPullRefreshKept() {
+        // 26 Dec 2026: extra header reload button broke the Live
+        // layout; pull-to-refresh on the list replaces it.
+        val live = src("LiveTvScreen.kt")
+        assertFalse(live.contains("\"Refresh channels\""))
+        assertTrue(live.contains("PullToRefreshBox("))
+        assertTrue(live.contains("onRefresh = onRefresh"))
+    }
+
     @Test fun searchNoDuplicateTabsChipsSuggestions() {
         // 26 Dec 2026: header tabs once, no type-chip row repeating
         // them, no suggestion rows repeating the results list.
