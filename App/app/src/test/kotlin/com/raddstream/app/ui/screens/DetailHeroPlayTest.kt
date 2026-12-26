@@ -61,6 +61,7 @@ class DetailHeroPlayTest {
         playLabel: String = "Play",
         playEnabled: Boolean = true,
         onPlayPrimary: () -> Unit = {},
+        onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
         downloadLabel: String = "Download",
         downloadEnabled: Boolean = true,
         playHint: String? = null,
@@ -81,6 +82,7 @@ class DetailHeroPlayTest {
                     playLabel = playLabel,
                     playEnabled = playEnabled,
                     onPlayPrimary = onPlayPrimary,
+                    onResolveInline = onResolveInline,
                     downloadLabel = downloadLabel,
                     downloadEnabled = downloadEnabled,
                     playHint = playHint,
@@ -106,7 +108,7 @@ class DetailHeroPlayTest {
         var fired = false
         content(
             playLabel = "Play",
-            onPlayPrimary = { fired = true },
+            onResolveInline = { _, _ -> fired = true },
         )
         compose.onNodeWithContentDescription("Play").assertIsDisplayed().assertIsEnabled().performClick()
         assertTrue(fired)

@@ -574,19 +574,24 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
  * complete_season, so passing section.type raw opened All/movies
  * from Popular Series. Pure: (browseType, sort, industry).
  */
-internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> =
-    when {
+internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> {
+    val type = when (section.type) {
+        "complete_season", "ongoing", "miniseries", "tv" -> "series"
+        else -> section.type
+    }
+    return when {
         section.industry != null -> Triple(null, null, section.industry)
         else -> when (homeV4SectionSlot(section)) {
-            10 -> Triple(null, "released", null)
-            20, 70 -> Triple(null, "trending", null)
-            30 -> Triple("movie", section.sort, null)
-            40 -> Triple("series", section.sort, null)
-            50 -> Triple(null, section.sort, "asian")
-            60 -> Triple("anime", section.sort, null)
-            else -> Triple(section.type, section.sort, null)
+            10 -> Triple(type, section.sort ?: "released", null)
+            20, 70 -> Triple(type, section.sort ?: "trending", null)
+            30 -> Triple(type ?: "movie", section.sort, null)
+            40 -> Triple(type ?: "series", section.sort, null)
+            50 -> Triple(type, section.sort, "asian")
+            60 -> Triple(type ?: "anime", section.sort, null)
+            else -> Triple(type, section.sort, null)
         }
     }
+}
 
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
@@ -2207,6 +2212,7 @@ internal fun HomeHeader(
         } else Box(
             modifier = Modifier.weight(1f).height(48.dp) // token-exempt: 48dp touch, 38dp visual inside
                 .clickable(onClick = onSearchClick)
+                .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             contentAlignment = Alignment.Center,
         ) { Row(
@@ -2222,8 +2228,7 @@ internal fun HomeHeader(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
-                .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
-                .testTag("homeSearchPill"),
+                .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup search geometry
         ) {
