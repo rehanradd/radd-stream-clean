@@ -234,6 +234,7 @@ data class DeviceDownload(
     val exactTotalBytes: Long? = null,
     /** Rename to proven container failed; file name/MIME may lie. */
     val renameWarning: String? = null,
+    val metadata: DownloadMetadataSnapshot? = null,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
@@ -639,6 +640,8 @@ data class DeviceDownloadEntity(
      * rows decode null; every read goes through orEmpty(). */
     val failedRecipeIds: List<String> = emptyList(),
     val failedCopyIds: List<Long> = emptyList(),
+    /** Display metadata JSON; corrupt/old decodes null, row survives. */
+    val metadataJson: String? = null,
 ) {
     fun downloadScope(): DownloadScope = DownloadScope(
         season = season,
@@ -874,6 +877,7 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId: String? = null,
         recipePlan: RecipePlan? = null,
         protocol: String? = null,
+        metadata: DownloadMetadataSnapshot? = null,
     ): String? {
         if (handle.isBlank()) return null
         val entries = load()
@@ -924,6 +928,7 @@ class DeviceDownloadsRepository @Inject constructor(
             hlsFile = protocol?.lowercase() == "hls" ||
                 recipePlan?.protocol?.lowercase() == "hls",
             httpHeaders = recipePlan?.recommendedRecipe()?.headers.orEmpty(),
+            metadataJson = DownloadMetadataSnapshotCodec.encode(metadata),
         )
         val updated = entries + entry
         persist(updated)
@@ -1055,6 +1060,7 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null,
         recipeId: String? = null,
         sizeBytes: Long? = null,
+        metadata: DownloadMetadataSnapshot? = null,
     ): DeviceDownloadResult {
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
         if (recipePlan != null && (protocol == "hls" || recipePlan.protocol == "hls")) {
@@ -1062,13 +1068,13 @@ class DeviceDownloadsRepository @Inject constructor(
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
                 recipeId = recipeId ?: recipePlan.recommendedRecipeId,
-                sizeBytes = sizeBytes)
+                sizeBytes = sizeBytes, metadata = metadata)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
             recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
-            sizeBytes = sizeBytes)
+            sizeBytes = sizeBytes, metadata = metadata)
     }
 
     private suspend fun enqueueProgressive(
@@ -1077,6 +1083,7 @@ class DeviceDownloadsRepository @Inject constructor(
         resolvedMeta: StreamResponse? = null, scope: DownloadScope? = null,
         preparingId: String? = null, recipePlan: RecipePlan? = null, protocol: String? = null,
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
+        metadata: DownloadMetadataSnapshot? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1244,6 +1251,10 @@ class DeviceDownloadsRepository @Inject constructor(
             copyId = copyId ?: preparing?.copyId,
             recipeId = recipeId ?: preparing?.recipeId,
             exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: preparing?.exactTotalBytes,
+            metadataJson = DownloadMetadataSnapshotCodec.encode(
+                DownloadMetadataSnapshotCodec.decode(preparing?.metadataJson)
+                    ?.backfilledWith(metadata) ?: metadata,
+            ),
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -1323,6 +1334,7 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null,
         recipeId: String? = null,
         sizeBytes: Long? = null,
+        metadata: DownloadMetadataSnapshot? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1472,6 +1484,10 @@ class DeviceDownloadsRepository @Inject constructor(
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
             recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: preparing?.recipeId,
             exactTotalBytes = preparing?.exactTotalBytes,
+            metadataJson = DownloadMetadataSnapshotCodec.encode(
+                DownloadMetadataSnapshotCodec.decode(preparing?.metadataJson)
+                    ?.backfilledWith(metadata) ?: metadata,
+            ),
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -2735,6 +2751,7 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId = recipeId,
         exactTotalBytes = exactTotalBytes,
         renameWarning = renameWarning,
+        metadata = DownloadMetadataSnapshotCodec.decode(metadataJson),
         )
     }
 

@@ -29,6 +29,7 @@ import com.raddstream.app.data.downloads.DeviceDownloadResult
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.DeviceResumeOutcome
+import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.local.SyncedProgressDao
@@ -3909,6 +3910,7 @@ class DetailViewModel @Inject constructor(
                         recipeId = option.recipeId,
                         recipePlan = option.recipePlan,
                         protocol = option.protocol,
+                        metadata = downloadMetadataSnapshot(_uiState.value.post, option),
                     )
                 }.getOrNull()
             }
@@ -3967,6 +3969,7 @@ class DetailViewModel @Inject constructor(
                         recipeId = opt.recipeId,
                         recipePlan = opt.recipePlan,
                         protocol = opt.protocol,
+                        metadata = downloadMetadataSnapshot(_uiState.value.post, opt),
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -5192,6 +5195,7 @@ class DetailViewModel @Inject constructor(
                 recipeId = recipeId,
                 recipePlan = recipePlan,
                 protocol = protocol,
+                metadata = downloadMetadataSnapshot(_uiState.value.post, null),
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -9011,6 +9015,22 @@ internal fun keepTargetFor(
  * core below. Used by both Detail keep call sites
  * ([DetailViewModel.keep] and the batch keep).
  */
+internal fun downloadMetadataSnapshot(
+    post: PostDetail?,
+    option: com.raddstream.app.player.QualityOption?,
+): DownloadMetadataSnapshot? = DownloadMetadataSnapshot(
+    year = post?.year,
+    runtimeMinutes = post?.runtimeMinutes,
+    genre = post?.genres?.split(",")?.firstOrNull()?.trim(),
+    rating = post?.imdbRating,
+    typeLabel = post?.contentType,
+    originalLanguage = post?.originalLanguage ?: post?.language,
+    audioLanguages = option?.audioLanguages.orEmpty(),
+    subtitleLanguages = option?.subtitleLanguages.orEmpty(),
+    castNames = post?.castNames?.split(",")?.map { it.trim() }.orEmpty(),
+    synopsis = post?.synopsis,
+).sanitized()
+
 internal fun downloadWorkTitle(post: Post?): String =
     downloadWorkTitle(post?.cleanTitle, post?.title)
 

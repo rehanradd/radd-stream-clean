@@ -165,11 +165,20 @@ private fun stageDownloadSidecars(uri: String, labels: List<String>, uris: List<
     )
 }
 
-private fun stageDownloadScope(key: String, scope: DownloadScope, posterUrl: String?) {
+private fun stageDownloadScope(
+    key: String,
+    scope: DownloadScope,
+    posterUrl: String?,
+    metadata: com.raddstream.app.data.downloads.DownloadMetadataSnapshot? = null,
+) {
     syncScopeFrom(scope)?.let { PlayerSessionStore.Instance.stageWorkRef(key, it) }
     PlayerSessionStore.Instance.stageTitleMeta(
         key,
-        PlayerSessionStore.TitleMeta(posterUrl = posterUrl, year = null, castNames = emptyList()),
+        PlayerSessionStore.TitleMeta(
+            posterUrl = posterUrl,
+            year = metadata?.year,
+            castNames = metadata?.castNames.orEmpty(),
+        ),
     )
 }
 
@@ -559,7 +568,7 @@ fun DownloadsScreen(
                                     // playback writes history / Continue
                                     // Watching like a stream does.
                                     if (syncScopeFrom(row.download.scope) != null) {
-                                        stageDownloadScope(uri, row.download.scope, row.download.posterUrl)
+                                        stageDownloadScope(uri, row.download.scope, row.download.posterUrl, row.download.metadata)
                                     } else {
                                         PlayerSessionStore.Instance.peekWorkRef(row.download.handle)
                                             ?.let { scope ->
@@ -650,7 +659,7 @@ fun DownloadsScreen(
                                     // playback writes history / Continue
                                     // Watching like a stream does.
                                     if (syncScopeFrom(row.download.scope) != null) {
-                                        stageDownloadScope(uri, row.download.scope, row.download.posterUrl)
+                                        stageDownloadScope(uri, row.download.scope, row.download.posterUrl, row.download.metadata)
                                     } else {
                                         PlayerSessionStore.Instance.peekWorkRef(row.download.handle)
                                             ?.let { scope ->
