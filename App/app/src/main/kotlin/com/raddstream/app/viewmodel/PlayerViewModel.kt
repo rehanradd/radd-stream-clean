@@ -152,6 +152,7 @@ import com.raddstream.app.player.subtitle.SubtitleLineJump
 import com.raddstream.app.player.subtitle.SubtitleParser
 import com.raddstream.app.player.subtitles.AudioOffset
 import com.raddstream.app.player.subtitles.SubtitleOffset
+import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.LocalResumeRepository
 import com.raddstream.app.data.isLocalResumeUri
@@ -439,6 +440,13 @@ class PlayerViewModel @Inject constructor(
          * possibly different copy; null until a play bundle names it.
          */
         val recipePlan: RecipePlan? = null,
+        /**
+         * Host-isolation generation captured at fetch start (P0,
+         * 27 Dec 2026). A prepared neighbour from before a flip
+         * carries a pre-flip play identity and must never arm,
+         * open, or race its cached plan under the new generation.
+         */
+        val generation: String? = CacheGeneration.current,
     )
 
     private var preparedNextEpisode: PreparedNextEpisode? = null
@@ -450,6 +458,16 @@ class PlayerViewModel @Inject constructor(
      */
     private val episodeLinkCache = EpisodeLinkCache<PreparedNextEpisode>()
     private var episodeCachePostId: Int = 0
+
+    /**
+     * Generation captured when the currently-playing bundle was
+     * installed (reset whenever the binge bundle key changes).
+     * The current episode cached for Prev keeps this stamp, not
+     * put-time current: a flip mid-play makes the Prev entry
+     * old-generation so it evicts on read and refetches, while
+     * the currently-playing copy itself stays untouched.
+     */
+    private var playingGeneration: String? = null
 
     /**
      * PL-12: publish the prepared successor's title, number and still into the state —
@@ -1253,6 +1271,7 @@ class PlayerViewModel @Inject constructor(
                 val key = bingeBundleKey(b)
                 if (key != watchedBingeKey) {
                     watchedBingeKey = key
+                    playingGeneration = CacheGeneration.current
                     // A sheet open across an episode change lists the old
                     // episode's tracks over the new picture and eats the
                     // first tap; a new title/episode starts sheet-free.
@@ -5919,8 +5938,10 @@ class PlayerViewModel @Inject constructor(
                 auto = plan.auto, resolved = true,
                 releaseId = activeRecipePlan?.releaseId?.toInt(),
                 recipePlan = activeRecipePlan,
+                generation = playingGeneration,
             ),
             SystemClock.elapsedRealtime(),
+            generation = playingGeneration,
         )
     }
 
@@ -6005,7 +6026,10 @@ class PlayerViewModel @Inject constructor(
                 val key = EpisodeLinkCache.key(postId, season - 1, last)
                 if (episodeLinkCache.get(key) != null) return@launch
                 lookupEpisodeExact(postId, season - 1, last)?.let { prev ->
-                    episodeLinkCache.put(key, prev, SystemClock.elapsedRealtime())
+                    episodeLinkCache.put(
+                        key, prev, SystemClock.elapsedRealtime(),
+                        generation = prev.generation,
+                    )
                 }
             }
         }
@@ -6038,6 +6062,17 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(hasNextEpisode = false, endedHasNextEpisode = false) }
                 return@launch
             }
+            // P0 arm guard: a lookup that started pre-flip and
+            // lands after it arms nothing. hasNext stays unknown
+            // (publish keeps it), so a Next tap resolves fresh
+            // under the new generation instead of crowning the
+            // pre-flip copy.
+            if (prepared.generation != CacheGeneration.current ||
+                CacheGeneration.purging.get()
+            ) {
+                publishNextEpisode()
+                return@launch
+            }
             nextEpisodeHandle = prepared.handle
             store.stageNextPreload(prepared.handle, prepared.title)
             preparedNextEpisode = prepared
@@ -6045,6 +6080,7 @@ class PlayerViewModel @Inject constructor(
             episodeLinkCache.put(
                 EpisodeLinkCache.key(postId, prepared.season, prepared.episode),
                 prepared, SystemClock.elapsedRealtime(),
+                generation = prepared.generation,
             )
             publishNextEpisode()
             // Neighbour left after right: previous instant too.
@@ -6052,7 +6088,10 @@ class PlayerViewModel @Inject constructor(
                 val prevKey = EpisodeLinkCache.key(postId, season, episode - 1)
                 if (episodeLinkCache.get(prevKey) == null) {
                     lookupEpisodeExact(postId, season, episode - 1)?.let { prev ->
-                        episodeLinkCache.put(prevKey, prev, SystemClock.elapsedRealtime())
+                        episodeLinkCache.put(
+                            prevKey, prev, SystemClock.elapsedRealtime(),
+                            generation = prev.generation,
+                        )
                     }
                 }
             }
@@ -6093,6 +6132,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun lookupEpisodeExact(postId: Int, season: Int, episode: Int): PreparedNextEpisode? {
+        // Fetch-start stamp (P0): captured before the detail /
+        // play fetch, so a flip mid-lookup makes the landed
+        // identity stale-stamped and every arm/cache guard drops it.
+        val generationAtStart = CacheGeneration.current
         val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull() ?: return null
         val ladder = VipQualityGate.gate(
             QualityLadder.forNumberedScope(
@@ -6104,7 +6147,7 @@ class PlayerViewModel @Inject constructor(
             freeQualityCap,
         )
         val option = ladder.resolvedFor(LadderForScope.AUTO)
-            ?: return lookupEpisodeByGuideUnit(detail, season, episode)
+            ?: return lookupEpisodeByGuideUnit(detail, season, episode, generationAtStart)
         val handle = option.streamId.takeIf { it.isNotBlank() } ?: return null
         val rungs = ladder.options
             .filter { it.playsHere && it.streamId.isNotBlank() && it.band.isNotBlank() }
@@ -6146,6 +6189,7 @@ class PlayerViewModel @Inject constructor(
             runtimeMinutes = detail.runtimeMinutes,
             releaseId = releaseId,
             legacyReleaseId = (store.currentSyncScope()?.workId ?: 0L) <= 0L,
+            generation = generationAtStart,
         )
     }
 
@@ -6160,6 +6204,7 @@ class PlayerViewModel @Inject constructor(
         detail: com.raddstream.app.network.models.PostDetail,
         season: Int,
         episode: Int,
+        generationAtStart: String?,
     ): PreparedNextEpisode? {
         val unitId = EpisodeGuideNextPolicy.unitFor(detail.episodeGuide, season, episode)
             ?: return null
@@ -6213,6 +6258,7 @@ class PlayerViewModel @Inject constructor(
             releaseId = unitId,
             legacyReleaseId = true,
             recipePlan = plan,
+            generation = generationAtStart,
         )
     }
 
@@ -6450,7 +6496,10 @@ class PlayerViewModel @Inject constructor(
         // probed E6..E10 and landed back on E7; Retry could skip
         // silently to the next episode). Only Next probes up.
         val prepared = preparedNextEpisode
-            ?.takeIf { it.season == season && it.episode == episode }
+            ?.takeIf {
+                it.season == season && it.episode == episode &&
+                    it.generation == CacheGeneration.current
+            }
             ?: episodeLinkCache.get(EpisodeLinkCache.key(cachePostId, season, episode))
             ?: if (exactOnly) {
                 lookupEpisodeExact(
@@ -6475,6 +6524,7 @@ class PlayerViewModel @Inject constructor(
         episodeLinkCache.put(
             EpisodeLinkCache.key(cachePostId, prepared.season, prepared.episode),
             prepared, SystemClock.elapsedRealtime(),
+            generation = prepared.generation,
         )
         openPrepared(prepared, startOverrideMs, waveExcludeIds)
         return true
@@ -6557,6 +6607,7 @@ class PlayerViewModel @Inject constructor(
         // Wave retry of THIS episode: the cached plan is the dead
         // batch — never reuse it, fetch the next batch instead.
         val cachedPlan = prepared.recipePlan
+            ?.takeIf { prepared.generation == CacheGeneration.current }
             ?.takeIf { waveExcludeIds.isEmpty() }
             ?.takeIf { plan -> plan.ordered().any { !it.isStale(nowSeconds) } }
         val releaseId = prepared.releaseId
@@ -6648,6 +6699,7 @@ class PlayerViewModel @Inject constructor(
                                 resolved = true,
                             ),
                             SystemClock.elapsedRealtime(),
+                            generation = prepared.generation,
                         )
                     }
                     val key = store.stageDirectUrl(minted.fileUrl)
@@ -6714,6 +6766,7 @@ class PlayerViewModel @Inject constructor(
                             recipePlan = finalPlan,
                         ),
                         SystemClock.elapsedRealtime(),
+                        generation = prepared.generation,
                     )
                 }
             }
@@ -8240,8 +8293,16 @@ class PlayerViewModel @Inject constructor(
                         }
                         return@launch
                     }
-                    preparedNextEpisode = prepared
-                    nextEpisodeHandle = prepared.handle
+                    // P0 arm guard, same as the binge landing: a
+                    // pre-flip lookup landing after the flip arms
+                    // nothing; hasNext stays unknown and the
+                    // countdown tap resolves fresh.
+                    if (prepared.generation == CacheGeneration.current &&
+                        !CacheGeneration.purging.get()
+                    ) {
+                        preparedNextEpisode = prepared
+                        nextEpisodeHandle = prepared.handle
+                    }
                     publishNextEpisode()
                 }
                 // The autoplay-next switch (plan §5 step 10, P36) is the promise: with it

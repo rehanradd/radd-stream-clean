@@ -194,13 +194,27 @@ open class CatalogRepository @Inject constructor(
      * Returns counts for the RaddGenPurge log line.
      */
     open suspend fun purgeForGenerationChange(): String {
+        // P0 (27 Dec 2026): fallible steps (Room clear, Home JSON
+        // delete, OkHttp evict) run ALL, then the first failure
+        // throws. A swallowed sub-purge failure let the watcher
+        // commit applied + purging=false with no retry ever; a
+        // thrown one keeps pending + purging and the next poll /
+        // 304 / cold start re-runs this idempotent whole. One
+        // failure must not skip later layers in the same attempt.
+        var failure: Exception? = null
         val plan = recipePlanCache.size
         recipePlanCache.clear()
         val shelf = PrewarmBatchShelf.entryCount()
         PrewarmBatchShelf.clear()
         val mint = MintWarmStore.purgeForGeneration("generation")
         val api = apiResponseCache.memorySize()
-        apiResponseCache.clearAll()
+        try {
+            apiResponseCache.clearAll()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            if (failure == null) failure = ex
+        }
         val detail = detailMemoryCache.size()
         detailMemoryCache.clear()
         val posts = postCache.size + workCache.size
@@ -217,13 +231,28 @@ open class CatalogRepository @Inject constructor(
         detailInFlight.clear()
         listInFlight.clear()
         suggestInFlight.clear()
-        settingsRepository.clearHomeCacheJson()
-        // Disk IO + throws IOException: never on main, never
-        // fail the purge for it (pending marker retries).
-        val httpEvicted = withContext(Dispatchers.IO) {
-            runCatching { httpCache?.evictAll(); httpCache != null }
-                .getOrDefault(false)
+        try {
+            settingsRepository.clearHomeCacheJson()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            if (failure == null) failure = ex
         }
+        // Disk IO + throws IOException: never on main. A failure
+        // throws after every step was attempted (pending marker
+        // retries); a null cache in hand-built tests is a
+        // successful http=false, not a failure.
+        var httpEvicted = false
+        try {
+            httpEvicted = withContext(Dispatchers.IO) {
+                httpCache?.evictAll(); httpCache != null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            if (failure == null) failure = ex
+        }
+        failure?.let { throw it }
         return "plan=$plan shelf=$shelf mint=$mint api=$api " +
             "detail=$detail posts=$posts suggest=$suggest http=$httpEvicted"
     }
@@ -505,12 +534,24 @@ open class CatalogRepository @Inject constructor(
             // mint/OkHttp included); FTS clear + connection reset
             // stay server-switch-only — a generation purge must
             // not clear FTS.
-            purgeForGenerationChange()
-            runCatching { catalogFtsDao?.clear() }
-            // New server = first sight on its next config.
-            runCatching { settingsRepository.clearHostIsolationGenerationState() }
-            CacheGeneration.current = null
-            CacheGeneration.purging.set(false)
+            // P0: a purge / FTS / state-clear failure must not
+            // reset the generation as if the switch completed.
+            // Keep the old applied stamp + purging=true and still
+            // return stats (the server is already saved): the
+            // next config observe sees the server mismatch and
+            // retries the purge before committing.
+            try {
+                purgeForGenerationChange()
+                catalogFtsDao?.clear()
+                // New server = first sight on its next config.
+                settingsRepository.clearHostIsolationGenerationState()
+                CacheGeneration.current = null
+                CacheGeneration.purging.set(false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                CacheGeneration.purging.set(true)
+            }
             connectionWarmed.set(false)
         }
         return stats

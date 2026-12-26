@@ -9,6 +9,7 @@ import com.raddstream.app.data.local.AppDatabase
 import com.raddstream.app.network.buildRaddGson
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostsResponse
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -200,5 +201,26 @@ class ApiResponseCacheTest {
         assertNull(cache.getStale("k", PostsResponse::class.java))
         assertNull(cache.getStale("k2", PostsResponse::class.java))
         com.raddstream.app.data.CacheGeneration.current = null
+    }
+
+    @Test
+    fun `clearAll propagates Room failure and still clears memory`() = runBlocking {
+        val throwingDao = Proxy.newProxyInstance(
+            ApiResponseCacheDao::class.java.classLoader,
+            arrayOf(ApiResponseCacheDao::class.java),
+        ) { _, method, _ ->
+            if (method.name == "clear") {
+                throw IllegalStateException("room clear boom")
+            } else throw UnsupportedOperationException(method.name)
+        } as ApiResponseCacheDao
+        val cache = ApiResponseCache(throwingDao, buildRaddGson(), { nowMs })
+        // Room upsert failure is the write-path swallow; memory lands.
+        cache.put("k", page("Jawan"))
+        assertEquals(1, cache.memorySize())
+        // P0: clear failure escapes so the purge pending marker
+        // retries instead of committing over a failed clear.
+        val failure = runCatching { cache.clearAll() }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(0, cache.memorySize())
     }
 }

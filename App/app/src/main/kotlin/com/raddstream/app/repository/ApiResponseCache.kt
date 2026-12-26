@@ -134,10 +134,18 @@ class ApiResponseCache(
         memory.clear()
     }
 
-    /** Server switch: memory + Room, so old catalog never shows on new server. */
+    /**
+     * Server switch / generation purge: memory + Room, so old
+     * catalog never shows on the new server or generation.
+     * Memory clears first; a Room failure THROWS to the caller
+     * (P0, 27 Dec 2026) — swallowing it let the watcher commit
+     * the applied generation over a failed clear, and any-age
+     * stale serve then answered pre-flip rows forever. The
+     * pending marker retries the purge on the next poll.
+     */
     suspend fun clearAll() {
         clearMemory()
-        dao?.let { runCatching { it.clear() } }
+        dao?.clear()
     }
 
     @Synchronized

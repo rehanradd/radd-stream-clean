@@ -290,7 +290,11 @@ class RemoteConfigWatcherLastConfigTest {
         var failuresLeft: Int = 0,
         catalogFtsDao: com.raddstream.app.data.local.CatalogFtsDao? = null,
         httpCache: okhttp3.Cache? = null,
-    ) : CatalogRepository(provider, settings, catalogFtsDao, null, httpCache) {
+        apiResponseCacheDao:
+            com.raddstream.app.data.local.ApiResponseCacheDao? = null,
+    ) : CatalogRepository(
+        provider, settings, catalogFtsDao, apiResponseCacheDao, httpCache,
+    ) {
         var purgeCount = 0
         override suspend fun purgeForGenerationChange(): String {
             purgeCount++
@@ -305,12 +309,14 @@ class RemoteConfigWatcherLastConfigTest {
     private class GenFixture(
         config: VipRemoteConfig,
         failuresLeft: Int = 0,
+        httpCache: okhttp3.Cache? = null,
     ) {
         val settings = ServerSettingsRepository(
             ApplicationProvider.getApplicationContext<Context>())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val provider = ConfigProvider(settings, config)
-        val repository = CountingRepository(provider, settings, failuresLeft)
+        val repository = CountingRepository(
+            provider, settings, failuresLeft, httpCache = httpCache)
         val watcher = RemoteConfigWatcher(
             repository, settings,
             AdCadenceGovernor(FakeDao(), FixedAdWallClock(),
@@ -586,6 +592,184 @@ class RemoteConfigWatcherLastConfigTest {
             assertFalse(CacheGeneration.purging.get())
         } finally {
             runCatching { httpCache.close() }
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+            settings.saveServerUrl("https://a.example.invalid")
+        }
+    }
+
+    @Test
+    fun `real sub purge failure keeps pending poll succeeds retry commits`() = runBlocking {
+        // No purge override failure: the real OkHttp evict fails
+        // because the cache "directory" is a regular file, so
+        // DiskLruCache initialize throws IOException on evictAll.
+        val blocker = java.io.File(
+            ApplicationProvider.getApplicationContext<Context>().cacheDir,
+            "genp0-http-blocker")
+        blocker.deleteRecursively()
+        blocker.writeText("not a directory")
+        val httpCache = okhttp3.Cache(blocker, 1024L * 1024L)
+        val fixture = GenFixture(genConfig("gen-a"), httpCache = httpCache)
+        try {
+            fixture.resetGeneration()
+            fixture.watcher.refreshNow()
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null ||
+                    fixture.settings.hostIsolationGenerationState()
+                        .second == null) delay(25)
+            }
+            // Poll succeeded; the escaped sub-purge failure kept
+            // pending + purging, applied never committed.
+            assertEquals(1, fixture.repository.purgeCount)
+            assertTrue(CacheGeneration.purging.get())
+            assertNull(fixture.settings
+                .hostIsolationGenerationState().first)
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"),
+                fixture.settings.hostIsolationGenerationState().second)
+            // Fix the fake: removing the blocker lets evict create
+            // the directory. Next poll retries and commits.
+            blocker.delete()
+            withTimeout(10_000) {
+                while (fixture.settings.hostIsolationGenerationState()
+                    .second != null) {
+                    fixture.watcher.refreshNow(); delay(100)
+                }
+            }
+            assertEquals(2, fixture.repository.purgeCount)
+            assertFalse(CacheGeneration.purging.get())
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"),
+                fixture.settings.hostIsolationGenerationState().first)
+        } finally {
+            fixture.close()
+            runCatching { httpCache.close() }
+            blocker.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `purge runs all fallible steps then throws first failure`() = runBlocking {
+        val settings = ServerSettingsRepository(
+            ApplicationProvider.getApplicationContext<Context>())
+        val throwingDao = Proxy.newProxyInstance(
+            com.raddstream.app.data.local.ApiResponseCacheDao::class.java
+                .classLoader,
+            arrayOf(
+                com.raddstream.app.data.local.ApiResponseCacheDao::class.java),
+        ) { _, method, _ ->
+            if (method.name == "clear") {
+                throw IllegalStateException("room clear boom")
+            } else throw UnsupportedOperationException(method.name)
+        } as com.raddstream.app.data.local.ApiResponseCacheDao
+        val httpDir = java.io.File(
+            ApplicationProvider.getApplicationContext<Context>().cacheDir,
+            "genp0-runall-http")
+        httpDir.deleteRecursively()
+        val httpCache = okhttp3.Cache(httpDir, 1024L * 1024L)
+        val repository = CountingRepository(
+            ConfigProvider(settings, genConfig("gen-a")), settings,
+            httpCache = httpCache, apiResponseCacheDao = throwingDao)
+        CacheGeneration.current = "gen-a"
+        CacheGeneration.purging.set(false)
+        settings.saveHomeCacheJson("{}")
+        com.raddstream.app.player.recipe.PrewarmBatchShelf.put(
+            1L,
+            com.raddstream.app.player.recipe.PrewarmBatchShelf.Entry(
+                unitId = 11L,
+                recipes = listOf(
+                    com.raddstream.app.network.models.WireRecipe(
+                        recipeId = "r1", rank = 1)),
+                recommendedRecipeId = "r1", hasMoreRecipes = false,
+                totalRecipes = 1, serverTimeSeconds = null,
+                expiresAtMs = System.currentTimeMillis() + 100_000L,
+            ),
+            System.currentTimeMillis(),
+        )
+        try {
+            val failure = runCatching {
+                repository.purgeForGenerationChange()
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+            assertEquals(1, repository.purgeCount)
+            // Later layers still ran in the same attempt: shelf
+            // cleared and Home JSON deleted after the Room failure.
+            assertEquals(0, com.raddstream.app.player.recipe
+                .PrewarmBatchShelf.entryCount())
+            assertNull(settings.homeCacheJson.first())
+        } finally {
+            runCatching { httpCache.close() }
+            httpDir.deleteRecursively()
+            CacheGeneration.current = null
+            CacheGeneration.purging.set(false)
+        }
+    }
+
+    @Test
+    fun `server switch purge failure keeps state next observe commits`() = runBlocking {
+        val settings = ServerSettingsRepository(
+            ApplicationProvider.getApplicationContext<Context>())
+        settings.saveServerUrl("https://a.example.invalid")
+        settings.setHostIsolationGenerationApplied(
+            CacheGeneration.stamp("https://a.example.invalid", "gen-a"))
+        CacheGeneration.current = "gen-a"
+        CacheGeneration.purging.set(false)
+        // One provider: stats for the switch, gen-b config for
+        // the watcher's next observe on the new server.
+        val provider = object : ApiProvider(settings) {
+            override suspend fun current(): RaddStreamApi =
+                Proxy.newProxyInstance(
+                    RaddStreamApi::class.java.classLoader,
+                    arrayOf(RaddStreamApi::class.java),
+                ) { _, method, _ ->
+                    if (method.name == "getRemoteConfig") {
+                        retrofit2.Response.success(genConfig("gen-b", 2L))
+                    } else throw UnsupportedOperationException(method.name)
+                } as RaddStreamApi
+            override fun forServer(serverUrl: String): RaddStreamApi =
+                Proxy.newProxyInstance(
+                    RaddStreamApi::class.java.classLoader,
+                    arrayOf(RaddStreamApi::class.java),
+                ) { _, method, _ ->
+                    if (method.name == "getStats") {
+                        com.raddstream.app.network.models.StatsResponse(posts = 1)
+                    } else throw UnsupportedOperationException(method.name)
+                } as RaddStreamApi
+        }
+        val repository = CountingRepository(provider, settings, failuresLeft = 1)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val watcher = RemoteConfigWatcher(
+            repository, settings,
+            AdCadenceGovernor(FakeDao(), FixedAdWallClock(),
+                FakeInventory(), FakeSwitch()),
+            DynamicServerDiscovery(settings, ApiProvider(settings)), scope)
+        try {
+            // Stats still returned; generation state NOT cleared,
+            // current NOT reset, purging stays on.
+            val stats = repository.testAndSaveServer("https://b.example.invalid")
+            assertEquals(1, stats.posts)
+            assertEquals(1, repository.purgeCount)
+            assertEquals(
+                CacheGeneration.stamp("https://a.example.invalid", "gen-a"),
+                settings.hostIsolationGenerationState().first)
+            assertEquals("gen-a", CacheGeneration.current)
+            assertTrue(CacheGeneration.purging.get())
+            assertEquals("https://b.example.invalid",
+                settings.serverUrl.first())
+            // Next observe on the new server sees the mismatch,
+            // purges (failure budget spent) and commits.
+            withTimeout(10_000) {
+                while (settings.hostIsolationGenerationState().first !=
+                    CacheGeneration.stamp(
+                        "https://b.example.invalid", "gen-b")) {
+                    watcher.refreshNow(); delay(100)
+                }
+            }
+            assertEquals(2, repository.purgeCount)
+            assertNull(settings.hostIsolationGenerationState().second)
+            assertFalse(CacheGeneration.purging.get())
+        } finally {
+            scope.cancel()
             CacheGeneration.current = null
             CacheGeneration.purging.set(false)
             settings.saveServerUrl("https://a.example.invalid")

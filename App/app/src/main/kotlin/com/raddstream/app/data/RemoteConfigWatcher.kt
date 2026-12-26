@@ -392,7 +392,11 @@ class RemoteConfigWatcher @Inject constructor(
      * failure never fails the config poll: pending stays,
      * [CacheGeneration.purging] stays true (unkeyed reads bypass
      * cache — speed cost, never correctness), retry next poll /
-     * 304 / cold start.
+     * 304 / cold start. Sub-purge failures propagate to here
+     * (P0): Room clear, Home JSON delete and OkHttp evict run
+     * all, then the first failure throws out of
+     * purgeForGenerationChange — nothing inside the purge
+     * swallows its own failure any more.
      */
     private suspend fun observeGeneration(
         server: String,

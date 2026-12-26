@@ -1,12 +1,21 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.data.CacheGeneration
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 3729 player remaining: inventory, reserved Prev/Next, pill, PiP, duration, narrow. */
 class B3729PlayerTest {
+
+    @After
+    fun resetGeneration() {
+        CacheGeneration.current = null
+        CacheGeneration.purging.set(false)
+    }
 
     @Test
     fun `track inventory unknown is not known zero`() {
@@ -175,5 +184,48 @@ class B3729PlayerTest {
         assertFalse(showInPlaybackNext(1_790_000L, 1_800_000L, false, false, false))
         assertFalse(showInPlaybackNext(1_800_000L, 1_800_000L, true, true, false))
         assertFalse(showInPlaybackNext(1_790_000L, 0L, true, false, false))
+    }
+
+    @Test
+    fun `episode link cache generation flip evicts stale writes drop`() {
+        val cache = EpisodeLinkCache<String>(capacity = 3, ttlMs = 1_000L)
+        val key = EpisodeLinkCache.key(7, 1, 2)
+        CacheGeneration.current = "gen-a"
+        CacheGeneration.purging.set(false)
+        cache.put(key, "handle-e2-gen-a", nowMs = 0L)
+        assertEquals("handle-e2-gen-a", cache.get(key))
+        // Flip between put and get: pre-flip identity evicts.
+        CacheGeneration.current = "gen-b"
+        assertNull(cache.get(key))
+        assertEquals(0, cache.size())
+        // Landing after the flip with a fetch-start gen-a stamp drops.
+        cache.put(key, "handle-e2-stale", nowMs = 10L, generation = "gen-a")
+        assertEquals(0, cache.size())
+        assertNull(cache.get(key))
+        // During purge even a current-stamped write drops.
+        CacheGeneration.purging.set(true)
+        cache.put(key, "handle-e2-during", nowMs = 20L, generation = "gen-b")
+        assertEquals(0, cache.size())
+        CacheGeneration.purging.set(false)
+        cache.put(key, "handle-e2-gen-b", nowMs = 30L, generation = "gen-b")
+        assertEquals("handle-e2-gen-b", cache.get(key))
+        cache.clear()
+        assertEquals(0, cache.size())
+        assertNull(cache.get(key))
+    }
+
+    @Test
+    fun `episode link cache markValidated never resurrects mismatched`() {
+        val cache = EpisodeLinkCache<String>(capacity = 3, ttlMs = 1_000L)
+        val key = EpisodeLinkCache.key(7, 1, 2)
+        CacheGeneration.current = "gen-a"
+        CacheGeneration.purging.set(false)
+        cache.put(key, "handle-e2-gen-a", nowMs = 0L)
+        CacheGeneration.current = "gen-b"
+        // Mismatched: not due for validation, markValidated no-ops.
+        assertFalse(cache.needsBackgroundValidation(key, nowMs = 5_000L))
+        cache.markValidated(key, nowMs = 5_000L)
+        assertNull(cache.get(key))
+        assertEquals(0, cache.size())
     }
 }
