@@ -1252,21 +1252,34 @@ internal fun selectHeroSection(
     fun HomeSection.releasedOnly() = copy(
         items = newReleasesOnlyReleased(items, currentYear, todayMonth, todayDay),
     )
-    if (!first.panelManaged) return first.releasedOnly()
-    if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) return first.releasedOnly()
+    // 4944: a chosen rail whose rows are ALL future/null-date
+    // current-year releases to empty - never paint no hero while
+    // another visible rail holds released titles (Trending).
+    fun firstReleasedOrNull(section: HomeSection?): HomeSection? =
+        section?.releasedOnly()?.takeIf { it.items.isNotEmpty() }
+    fun anyReleased(): HomeSection? = sections.firstNotNullOfOrNull {
+        if (it.visible) firstReleasedOrNull(it) else null
+    }
+    if (!first.panelManaged) return firstReleasedOrNull(first) ?: anyReleased() ?: first.releasedOnly()
+    if (!isStaleHero(first.items, currentYear, todayMonth, todayDay)) {
+        return firstReleasedOrNull(first) ?: anyReleased() ?: first.releasedOnly()
+    }
     // A stale panel hero loses to the freshest built-in rail — "New
     // releases" before "Recently added": the hero rides the latest
     // released films, not the latest scraped ones.
     val newReleases = sections.firstOrNull { it.key == NEW_RELEASES_SECTION_KEY }
-    if (newReleases?.visible == true) return newReleases.releasedOnly()
+    if (newReleases?.visible == true) {
+        firstReleasedOrNull(newReleases)?.let { return it }
+    }
     if (newReleases?.loading == true) return null
     val recent = sections.firstOrNull {
         it.key == RECENT_SECTION_KEY || it.key == "panel:$RECENT_SECTION_KEY"
     }
     return when {
-        recent?.visible == true -> recent.releasedOnly()
+        recent?.visible == true ->
+            firstReleasedOrNull(recent) ?: anyReleased() ?: recent.releasedOnly()
         recent?.loading == true -> null
-        else -> first.releasedOnly()
+        else -> anyReleased() ?: first.releasedOnly()
     }
 }
 

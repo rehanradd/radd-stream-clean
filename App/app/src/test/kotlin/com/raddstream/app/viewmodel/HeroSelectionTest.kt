@@ -194,6 +194,23 @@ class HeroSelectionTest {
     }
 
     @Test
+    fun `all-future hero and recent fall through to a released rail`() {
+        // 4944 live shape: panel hero + recent rows all future or
+        // null-date current-year, Trending holds released titles.
+        val trending = HomeSection(
+            key = "panel:trending", title = "Trending", type = null,
+            items = listOf(post(300, 2025), post(301, 2024)),
+            panelManaged = true,
+        )
+        val hero = selectHeroSection(
+            listOf(panelHero(2027, 2027), recent(2027), trending),
+            currentYear,
+        )
+        assertEquals("panel:trending", hero?.key)
+        assertEquals(listOf(2025, 2024), hero?.items?.map { it.year })
+    }
+
+    @Test
     fun `a panel-owned Recently added rail is the fallback`() {
         val hero = selectHeroSection(
             listOf(

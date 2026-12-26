@@ -72,6 +72,7 @@ import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.isSeasonResult
+import com.raddstream.app.network.models.isFutureDated
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.network.models.seasonCardLabel
@@ -360,11 +361,15 @@ fun PosterCard(
     // no badge words in the spoken sentence). Missing = show.
     // APK4776: empty language = no pill, no blank space, never the
     // fake "Original" — the row itself must prove a language.
+    // Future truth (4944): an unreleased title promises no audio
+    // yet - its pill says Coming soon, never a language.
+    val futureDated = post.isFutureDated
     val languageBadgeShown = showLanguageBadge &&
         com.raddstream.app.ui.theme.LocalAppDesign.current
             .featureShown("language_badge") &&
-        TileAudioBadges.hasLanguageTruth(post)
-    val tileBadges = TileAudioBadges.forPost(post, cardAudioPreference)
+        (futureDated || TileAudioBadges.hasLanguageTruth(post))
+    val tileBadges = if (futureDated) emptyList()
+        else TileAudioBadges.forPost(post, cardAudioPreference)
     // Premium lock badge (24 Dec): master OFF = never locked, no
     // badge; ON + locked title + free viewer = small lock pill.
     val premiumLocked = premiumTitleLocked(
@@ -955,7 +960,8 @@ fun PosterCard(
             if (languageBadgeShown) {
                 AudioBadgeChipRow(
                     badges = tileBadges,
-                    label = TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
+                    label = if (futureDated) "Coming soon"
+                        else TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
                     // Best target: language badge top-left on Home
                     // rails; other grids keep top-right.
                     modifier = if (homeRailStyle) {
@@ -1412,7 +1418,8 @@ internal fun cleanQualityBadge(raw: String): String? =
 internal fun posterLanguageBadge(
     post: Post,
     preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-): String = TileAudioBadges.labelOrNull(post, preference).orEmpty()
+): String = if (post.isFutureDated) "Coming soon"
+    else TileAudioBadges.labelOrNull(post, preference).orEmpty()
 
 
 internal fun savedPosterMetaLine(post: Post): String {

@@ -159,6 +159,19 @@ val PostDetail.displayRatingOrNull: String?
     get() = displayRatingOrNull(imdbRating, ratingImdbVotes, ratingTmdbVotes)
 
 /** APK4809 2026 gate: future release = Coming soon, no Play/Download. */
+val Post.isFutureDated: Boolean
+    get() {
+        val now = java.util.Calendar.getInstance()
+        return isFutureRelease(
+            year = year,
+            seasonYear = seasonYear,
+            releaseDate = releaseDate,
+            currentYear = now.get(java.util.Calendar.YEAR),
+            todayMonth = now.get(java.util.Calendar.MONTH) + 1,
+            todayDay = now.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+    }
+
 val PostDetail.isFutureDated: Boolean
     get() {
         val now = java.util.Calendar.getInstance()

@@ -144,6 +144,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.cardLanguageEffective
+import com.raddstream.app.network.models.isFutureDated
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.ui.components.TileAudioBadges
@@ -1834,7 +1835,7 @@ internal fun SearchResultListRow(
     // APK4776: empty language = no badge, never fake "Original".
     val badgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
         .featureShown("language_badge") &&
-        TileAudioBadges.hasLanguageTruth(post)
+        (post.isFutureDated || TileAudioBadges.hasLanguageTruth(post))
     val badge = posterLanguageBadge(post, LocalCardAudioPreference.current)
     val meta = searchResultMetaLine(post)
     val cast = posterCastLine(post)
@@ -2101,7 +2102,7 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
             // panel switch), never a second guess here.
             val languageBadgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
                 .featureShown("language_badge") &&
-                TileAudioBadges.hasLanguageTruth(post)
+                (post.isFutureDated || TileAudioBadges.hasLanguageTruth(post))
             val meta = listOfNotNull(
                 post.seasonCardLabel,
                 if (languageBadgeShown) {

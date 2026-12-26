@@ -41,11 +41,14 @@ class CardLanguageBadgeTest {
         cardLanguage: String? = null,
         openAudio: String? = null,
         hindiDubbed: Boolean? = null,
+        year: Int? = 2024,
+        releaseDate: String? = null,
     ) = Post(
         id = id,
         title = "Work",
         cleanTitle = "Work",
-        year = 2024,
+        year = year,
+        releaseDate = releaseDate,
         contentType = "movie",
         language = language,
         languages = languages,
@@ -59,6 +62,14 @@ class CardLanguageBadgeTest {
 
     private fun pref(region: String, explicit: String? = null) =
         CardAudioPreference(regionId = region, explicitAudioLanguage = explicit)
+
+    @Test
+    fun futureTitleBadgeSaysComingSoonNeverLanguage() {
+        val future = post(language = "Hindi", year = 2099)
+        assertEquals("Coming soon", posterLanguageBadge(future))
+        val released = post(language = "Hindi", year = 2024, releaseDate = "2024-01-10")
+        assertEquals("Hindi", posterLanguageBadge(released))
+    }
 
     @Test
     fun hindiDubbedAndEnglishOriginalBadgeWithoutLanguageList() {
