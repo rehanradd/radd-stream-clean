@@ -1690,7 +1690,7 @@ internal fun HomeContent(
                 val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
                     WindowInsets.statusBars.getTop(this).toDp()
                 }
-                Spacer(Modifier.height(88.dp + statusTop)) // token-exempt: glass header + tabs + status footprint
+                Spacer(Modifier.height(112.dp + statusTop)) // token-exempt: header 60 + tabs 48 + 4 gap + status; 88 overlapped Categories on Trending (4941)
             }
         }
         item(key = "categories") {
