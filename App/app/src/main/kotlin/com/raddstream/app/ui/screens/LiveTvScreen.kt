@@ -1941,7 +1941,8 @@ internal fun LiveTvInlinePlayer(
                 }
             }
             if (!showError) Box(
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").pointerInput(fullscreen) { detectTapGestures(onDoubleTap = { fullscreen = !fullscreen; onFullscreen() }, onTap = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying }) }.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+                modifier = Modifier.align(Alignment.Center).size(64.dp) // token-exempt: mockup 64dp play disc
+                    .border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").pointerInput(fullscreen) { detectTapGestures(onDoubleTap = { fullscreen = !fullscreen; onFullscreen() }, onTap = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying }) }.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(if (livePlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: mockup play glyph

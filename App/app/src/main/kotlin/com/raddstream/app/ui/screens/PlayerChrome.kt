@@ -1055,7 +1055,7 @@ internal fun HorizontalPlayerControls(
         }
         IconButton(
             onClick = onTogglePlayPause,
-            modifier = Modifier.align(Alignment.Center).size(64.dp).border(2.dp, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
+            modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
         ) {
             Icon(painterResource(if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
         }

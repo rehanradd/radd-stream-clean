@@ -806,7 +806,7 @@ internal fun PlayerScreenContent(
     ) {
       Column(Modifier.fillMaxSize()) {
        Box(
-        modifier = if (horizontal) Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(16f / 9.9f).background(Color.Black)
+        modifier = if (horizontal) Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(com.raddstream.app.ui.layout.CardGeometry.DETAIL_PLAYER_ASPECT).background(Color.Black)
             else Modifier.fillMaxSize(),
        ) {
         // 1 — video surface or audio-only placeholder

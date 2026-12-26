@@ -64,7 +64,7 @@ class PlayerBackExitTest {
 
     @Test
     fun `system back in the player content exits to details`() {
-        val contentStart = source.indexOf("private fun PlayerScreenContent(")
+        val contentStart = source.indexOf("internal fun PlayerScreenContent(")
         assertTrue("PlayerScreen.kt no longer declares PlayerScreenContent", contentStart >= 0)
         val contentEnd = source.indexOf("private fun PlayerSurface(", contentStart)
         assertTrue("PlayerScreen.kt no longer declares PlayerSurface after the content", contentEnd > contentStart)

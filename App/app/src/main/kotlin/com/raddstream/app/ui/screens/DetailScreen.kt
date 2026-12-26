@@ -4241,7 +4241,7 @@ private fun DetailOnePlayerSurface(
         )
         if (state.isBuffering || state.startPhase != com.raddstream.app.player.StartPhase.NONE) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                CircularProgressIndicator(modifier = Modifier.size(RaddTokens.Spinner.Page), color = MaterialTheme.colorScheme.primary, strokeWidth = RaddTokens.Spinner.StrokeLarge)
                 Text("Loading", color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.SemiBold)
             }
         }
