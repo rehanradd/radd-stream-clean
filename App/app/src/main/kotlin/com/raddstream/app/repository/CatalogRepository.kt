@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.raddstream.app.network.models.ContactRequest
 import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.LiveFillRequest
+import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.LiveTvChannelsResponse
 import com.raddstream.app.network.models.Person
 import com.raddstream.app.network.models.PlayBundle
@@ -485,10 +486,17 @@ class CatalogRepository @Inject constructor(
         }
     }
 
-    /** Live TV channels from the server-side registry (see `live_tv.py`). */
+    /**
+     * Live TV channels from the server-side registry (see `live_tv.py`).
+     * Pages 200 at a time until the server says no more: one unpaged
+     * call was 672 channels / ~131KB on every Live open, and a bare
+     * limit without the loop would silently truncate the list.
+     */
     suspend fun getLiveTvChannels(
         category: String? = null,
-    ): LiveTvChannelsResponse = apiProvider.current().getLiveTvChannels(category)
+    ): LiveTvChannelsResponse = fetchAllLiveTvPages { offset ->
+        apiProvider.current().getLiveTvChannels(category, LIVE_TV_PAGE_SIZE, offset)
+    }
 
     /**
      * GET /api/v1/person — one cast member's TMDb photo + bio. Cached
@@ -2018,5 +2026,48 @@ internal fun PostDetail.toCatalogFtsEntry(): CatalogFtsEntity? {
         type = contentType,
         posterUrl = posterUrl,
         popularity = totalReleases,
+    )
+}
+
+/** Live page size: 672 channels = 4 pages, each ~1/4 the old single body. */
+internal const val LIVE_TV_PAGE_SIZE = 200
+
+/** Hard stop so a lying has_more can never loop the phone forever. */
+internal const val LIVE_TV_MAX_PAGES = 20
+
+/**
+ * Walk Live pages until the server says no more. Stops on has_more
+ * false, a missing/non-advancing next_offset, an empty page, or the
+ * page cap — a truncated-but-honest list beats an endless loop.
+ * Channels dedupe by id (a registry edit mid-walk shifts offsets);
+ * categories/total come from the first page.
+ */
+internal suspend fun fetchAllLiveTvPages(
+    fetch: suspend (offset: Int) -> LiveTvChannelsResponse,
+): LiveTvChannelsResponse {
+    val channels = LinkedHashMap<Int, LiveTvChannel>()
+    var first: LiveTvChannelsResponse? = null
+    var offset = 0
+    repeat(LIVE_TV_MAX_PAGES) {
+        val page = fetch(offset)
+        if (first == null) first = page
+        page.channels.forEach { channels.putIfAbsent(it.id, it) }
+        val next = page.nextOffset
+        if (!page.hasMore || page.channels.isEmpty() || next == null || next <= offset) {
+            return page.copy(
+                channels = channels.values.toList(),
+                categories = first?.categories ?: page.categories,
+                total = first?.total ?: page.total,
+                hasMore = false,
+                nextOffset = null,
+            )
+        }
+        offset = next
+    }
+    val head = first ?: LiveTvChannelsResponse()
+    return head.copy(
+        channels = channels.values.toList(),
+        hasMore = false,
+        nextOffset = null,
     )
 }

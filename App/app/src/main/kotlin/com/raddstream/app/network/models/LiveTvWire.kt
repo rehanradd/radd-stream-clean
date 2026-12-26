@@ -36,4 +36,10 @@ data class LiveTvChannelsResponse(
     val success: Boolean = true,
     val channels: List<LiveTvChannel> = emptyList(),
     val categories: List<String> = emptyList(),
+    /** Paging truth (26 Dec 2026): absent on old servers = one page. */
+    val total: Int? = null,
+    @SerializedName("has_more")
+    val hasMore: Boolean = false,
+    @SerializedName("next_offset")
+    val nextOffset: Int? = null,
 )

@@ -327,6 +327,8 @@ interface RaddStreamApi {
     @GET("api/v1/live-tv/channels")
     suspend fun getLiveTvChannels(
         @Query("category") category: String? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): LiveTvChannelsResponse
 
     /**
