@@ -1247,9 +1247,22 @@ fun verifiedDownloadOptions(
 fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): LadderForScope {
     if (verified.options.isEmpty()) return selector
     if (selector.options.isEmpty()) return verified
+    // Copy truth: match by copyId first, else band + audio
+    // signature — never band alone, or a Hindi verified copy
+    // lends its stream/size to the Urdu row at the same band.
+    fun audioSig(o: QualityOption): String = knownTrackLanguages(
+        o.audioTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { o.audioLanguages },
+    ).map { it.lowercase() }.sorted().joinToString(",")
+    val claimedVerified = mutableSetOf<QualityOption>()
     val merged = selector.options.map { sel ->
-        val ver = verified.options.firstOrNull { sameBand(it.band, sel.band) }
-            ?: return@map sel
+        val ver = verified.options.firstOrNull {
+            it !in claimedVerified && sel.copyId != null && it.copyId == sel.copyId
+        } ?: verified.options.firstOrNull {
+            it !in claimedVerified && sameBand(it.band, sel.band) &&
+                audioSig(it) == audioSig(sel)
+        } ?: return@map sel
+        claimedVerified += ver
         sel.copy(
             streamId = ver.streamId.ifBlank { sel.streamId },
             // One-tap same copy: prepare often names no size (title 1
@@ -1278,7 +1291,7 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
         )
     }.toMutableList()
     for (ver in verified.options) {
-        if (merged.none { sameBand(it.band, ver.band) }) merged += ver
+        if (ver !in claimedVerified) merged += ver
     }
     val ordered = merged.sortedByBandHeight { it.band }
     val auto = selector.autoBand?.takeIf { band -> ordered.any { sameBand(it.band, band) } }

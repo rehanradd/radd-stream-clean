@@ -7,6 +7,7 @@ import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.PlayRaceCrown
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -110,6 +111,17 @@ class RecipeRunner(
 ) {
     private val probeCap: Int =
         probeSeedBytesCap.coerceIn(8 * 1024, PROBE_MAX_BODY_BYTES)
+
+    // Lazy secondary escalation: speculative races delay secondary
+    // bands 2.5s so a fast primary crown cancels them pre-mint.
+    // A fast-failing primary or Detail/Play adoption must release
+    // them at once instead of idling out the lazy timer.
+    @Volatile
+    private var lazySecondaryRelease = CompletableDeferred<Unit>()
+
+    fun releaseLazySecondaries() {
+        lazySecondaryRelease.complete(Unit)
+    }
 
     /** What a full rank walk produced. */
     sealed class MintAttempt {
@@ -301,6 +313,7 @@ class RecipeRunner(
             summary = "Auto band race start: " + candidates.size + " candidates",
             detail = "bands=" + AutoRacePolicy.heights(candidates).joinToString(",") +
                 " hosts=" + candidates.mapNotNull { it.recipe.host }.distinct().joinToString(",")))
+        if (speculative) lazySecondaryRelease = CompletableDeferred()
         val failures = ArrayList<AttemptFailure>()
         val ready = ArrayList<Pair<AutoRacePolicy.Candidate, MintedRecipe>>()
         val topHeight = candidates.maxOf { it.height }
@@ -310,16 +323,24 @@ class RecipeRunner(
                     // Host-rank stagger plus identity hedge: a
                     // progressive copy (moov wait) starts behind
                     // correct HLS candidates of the same race.
-                    delay(
-                        candidate.hedgeDelayMs +
-                            candidate.hostIndex * RANK_STAGGER_MS +
-                            raceStaggerMs(
-                                candidate.recipe,
-                                candidates.map { it.recipe },
-                                candidate.hostIndex, 0L,
-                                plan.subtitleLanguage,
-                            ),
-                    )
+                    val startDelayMs = candidate.hedgeDelayMs +
+                        candidate.hostIndex * RANK_STAGGER_MS +
+                        raceStaggerMs(
+                            candidate.recipe,
+                            candidates.map { it.recipe },
+                            candidate.hostIndex, 0L,
+                            plan.subtitleLanguage,
+                        )
+                    if (candidate.secondary) {
+                        // Escalation: primary failure / adoption
+                        // releases the lazy wait early; otherwise
+                        // the full lazy timer applies as before.
+                        withTimeoutOrNull(startDelayMs) {
+                            lazySecondaryRelease.await()
+                        }
+                    } else {
+                        delay(startDelayMs)
+                    }
                     val result = try {
                         mintAndProbe(
                             plan.copy(band = candidate.band), candidate.recipe,
@@ -466,6 +487,11 @@ class RecipeRunner(
                     }
                 } else if (failure != null) {
                     failures += failure
+                    // Primary died fast with nothing ready: secondaries
+                    // escalate now, not after the lazy timer.
+                    if (!candidate.secondary && ready.isEmpty()) {
+                        releaseLazySecondaries()
+                    }
                 }
             }
             // Crown once, cancel every loser at once: no loser

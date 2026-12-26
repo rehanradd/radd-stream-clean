@@ -202,9 +202,9 @@ class QualityCardsHonestExtrasTest {
             "\u21e9 Start Download \u00b7 Hindi \u00b7 720p \u00b7 1.8 GB",
             movieDownloadFooterText("Hindi", "720p", 1_800_000_000L),
         )
-        // Unknown size omitted, never invented.
+        // Unknown size never invented; footer says when it shows.
         assertEquals(
-            "\u21e9 Start Download \u00b7 Original \u00b7 Auto",
+            "\u21e9 Start Download \u00b7 Original \u00b7 Auto \u00b7 Size shown while saving",
             movieDownloadFooterText("Original", "Auto", null),
         )
     }

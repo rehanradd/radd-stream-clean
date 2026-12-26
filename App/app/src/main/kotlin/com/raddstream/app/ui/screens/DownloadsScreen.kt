@@ -750,10 +750,11 @@ fun DownloadsScreen(
                     // no big dead gap above storage/local rows.
                     Column(
                         modifier = Modifier.fillMaxWidth()
+                            .fillParentMaxHeight(0.55f)
                             .testTag("downloadsEmpty")
                             .padding(vertical = RaddTokens.Space.Md),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_action_download),

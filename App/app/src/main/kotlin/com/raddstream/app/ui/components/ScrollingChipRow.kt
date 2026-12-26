@@ -159,6 +159,7 @@ fun ScrollingChipRow(
     verticalAlignment: Alignment.Vertical = Alignment.Top,
     horizontalSpacing: Dp = RaddTokens.Space.Sm,
     fadeHeight: Dp = 36.dp, // token-exempt: chip-row height (geometry, not spacing)
+    fadeColor: androidx.compose.ui.graphics.Color? = null,
     rowTestTag: String? = null,
     fadeTestTag: String? = null,
     content: LazyListScope.() -> Unit,
@@ -197,9 +198,8 @@ fun ScrollingChipRow(
                 viewportStartPx = state.layoutInfo.viewportStartOffset,
                 viewportEndPx = state.layoutInfo.viewportEndOffset,
                 peekPx = with(density) { ChipRowEndPeek.roundToPx() },
-            ).coerceIn(
+            ).coerceAtLeast(
                 with(density) { ChipRowFadeMinWidth.roundToPx() },
-                with(density) { RaddTokens.Space.Step48.roundToPx() },
             )
             with(density) { widthPx.toDp() }
         }
@@ -220,7 +220,18 @@ fun ScrollingChipRow(
         if (fadeWidth != null) {
             var fadeModifier = Modifier.align(Alignment.CenterEnd)
             if (fadeTestTag != null) fadeModifier = fadeModifier.testTag(fadeTestTag)
-            RowEndFade(fadeModifier, height = fadeHeight, width = fadeWidth, stops = rowEndFadeStopsDynamic())
+            RowEndFade(fadeModifier, height = fadeHeight, width = fadeWidth, stops = rowEndFadeStopsDynamic(), fadeColor = fadeColor)
+        }
+        // Left cue once scrolled: chips hard-cut at the gutter
+        // with no hint more sits left (Network/Year reached).
+        if (state.canScrollBackward) {
+            RowEndFade(
+                Modifier.align(Alignment.CenterStart),
+                height = fadeHeight,
+                width = RaddTokens.Space.Step48,
+                stops = rowEndFadeStopsDynamic().map { (f, a) -> (1f - f) to a }.sortedBy { it.first },
+                fadeColor = fadeColor,
+            )
         }
     }
 }
@@ -237,6 +248,7 @@ fun ScrollingChipRow(
 internal fun RowEndFade(
     modifier: Modifier = Modifier,
     height: Dp = 36.dp, // token-exempt: fade geometry, not spacing — the strip's height
+    fadeColor: androidx.compose.ui.graphics.Color? = null,
     // Screenshot pass 3 (30 Nov 2026): the width and the ramp are the
     // caller's now. [ScrollingChipRow] passes the dynamic width
     // ([endFadeWidthPx]) with the steep dynamic ramp below, so the
@@ -316,7 +328,7 @@ internal fun RowEndFade(
             .background(
                 Brush.horizontalGradient(
                     *stops.map { (fraction, alpha) ->
-                        fraction to MaterialTheme.colorScheme.background.copy(alpha = alpha)
+                        fraction to (fadeColor ?: MaterialTheme.colorScheme.background).copy(alpha = alpha)
                     }.toTypedArray(),
                 ),
             ),

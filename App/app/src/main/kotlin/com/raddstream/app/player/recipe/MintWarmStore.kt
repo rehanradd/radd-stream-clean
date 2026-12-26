@@ -331,6 +331,11 @@ object MintWarmStore {
                 )
             if (bandOk) {
                 existing.adopted = true
+                // Detail/Play adoption ends speculation: lazy
+                // secondary bands release at once (full race).
+                if (source == MintWarmSource.DETAIL) {
+                    existing.runner.releaseLazySecondaries()
+                }
                 val joinNo = DetailApiCount.mintRaceJoins.incrementAndGet()
                 logWarm(
                     "joinExisting no=" + joinNo + " source=" + source +

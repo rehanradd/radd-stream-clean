@@ -6961,7 +6961,7 @@ internal fun DetailQualitySheetContent(
             } else {
                 sheet.wholeSeasonRow?.totalSizeBytes
                     ?: sheet.rows.firstOrNull { it.isRecommended }
-                        ?.option?.sizeBytes
+                        ?.option?.honestPerBandSizeBytes
             }
             Surface(
                 shape = RaddTokens.Shape.ChoiceCard,
@@ -8433,7 +8433,8 @@ internal fun movieDownloadFooterText(
     "\u21e9 Start Download",
     languageLabel?.takeIf { it.isNotBlank() },
     bandLabel.takeIf { it.isNotBlank() },
-    sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
+    sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) }
+        ?: "Size shown while saving",
 ).joinToString(" \u00b7 ")
 
 /**

@@ -143,4 +143,28 @@ class B3872PlayerFallbackTest {
             unified.options.single().hostNames,
         )
     }
+
+    @Test fun unifyNeverLendsHindiCopyToUrduTwin() {
+        fun opt(stream: String, size: Long, audio: String) = QualityOption(
+            band = "720p", title = "720p", streamId = stream, playUrl = null,
+            sizeBytes = size, backupHandles = emptyList(), playsHere = true,
+            resumable = true, copies = 1, audioLanguages = listOf(audio),
+            isProviderPage = false,
+        )
+        val selector = LadderForScope(
+            listOf(opt("hindi-sel", 100L, "hi"), opt("urdu-sel", 200L, "ur")),
+            "720p", emptyList(),
+        )
+        val verified = LadderForScope(
+            listOf(opt("hindi-ver", 111L, "hi")), "720p", emptyList(),
+        )
+        val unified = unifyProvenLadder(selector, verified)
+        val hindi = unified.options.first { it.audioLanguages == listOf("hi") }
+        val urdu = unified.options.first { it.audioLanguages == listOf("ur") }
+        assertEquals("hindi-ver", hindi.streamId)
+        assertEquals(111L, hindi.sizeBytes)
+        // Urdu row keeps its own copy truth, never Hindi's.
+        assertEquals("urdu-sel", urdu.streamId)
+        assertEquals(200L, urdu.sizeBytes)
+    }
 }

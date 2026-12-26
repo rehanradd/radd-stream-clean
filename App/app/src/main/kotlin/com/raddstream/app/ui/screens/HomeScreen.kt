@@ -1627,6 +1627,12 @@ internal fun HomeContent(
         // header pinned over scrolling hero/poster titles (Queen hero
         // title under the chips). Chips scroll away with the feed; they
         // never overlay content.
+        if (!isFatal && state.isOffline) {
+            item(key = "statusOffline") {
+                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = 12.dp)) // token-exempt: approved mockup margin
+                Spacer(Modifier.height(10.dp)) // token-exempt: approved mockup gap
+            }
+        }
         if (heroMax > 0 && "hero" !in design.hiddenSections) {
             if (displayHeroItems.isNotEmpty()) {
                 item(key = "hero") {
@@ -1668,12 +1674,6 @@ internal fun HomeContent(
                 item(key = "heroSkeletonSpacer") {
                     Spacer(Modifier.height(12.dp)) // token-exempt: approved mockup hero-to-categories gap
                 }
-            }
-        }
-        if (!isFatal && state.isOffline) {
-            item(key = "statusOffline") {
-                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = 12.dp)) // token-exempt: approved mockup margin
-                Spacer(Modifier.height(10.dp)) // token-exempt: approved mockup gap
             }
         }
         // No hero (fatal/hidden/empty): hold the chrome's footprint so

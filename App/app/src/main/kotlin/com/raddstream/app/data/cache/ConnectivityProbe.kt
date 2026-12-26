@@ -79,6 +79,9 @@ class ConnectivityProbe @Inject constructor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val network = cm.activeNetwork ?: return NetworkClass.NONE
                 val caps = cm.getNetworkCapabilities(network) ?: return NetworkClass.NONE
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    return NetworkClass.NONE
+                }
                 when {
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkClass.WIFI
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkClass.WIFI

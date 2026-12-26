@@ -1504,6 +1504,10 @@ internal fun FilterRail(
             }
         }
         Spacer(Modifier.width(RaddTokens.Space.Sm))
+        Box(
+            modifier = Modifier.heightIn(min = 48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
         // The pinned Filters door: icon only (the count rides beside
         // it when its own sections are active), an action, not a
         // selection — tonal fill + outline, never a selected fill.
@@ -1540,6 +1544,7 @@ internal fun FilterRail(
                 .testTag(SearchFiltersDoorTag)
                 .semantics { contentDescription = filtersA11y },
         )
+        }
     }
 }
 
@@ -1696,7 +1701,7 @@ internal fun LocalSearchResults(
     // that reflows into rows when the server answer lands.
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp), // token-exempt: last row clears nav/keyboard
+        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         items(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
@@ -2193,7 +2198,7 @@ internal fun SearchDiscoveryContent(
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: suggestions clear bottom nav
+        contentPadding = PaddingValues(bottom = RaddTokens.Space.Md),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {
@@ -2961,7 +2966,7 @@ internal fun SearchContent(
             LazyColumn(
                 state = gridState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
-                contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: nav/keyboard clearance
+                contentPadding = PaddingValues(bottom = RaddTokens.Space.Md),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 if (!state.kidsMode && isLiveTvSearchQuery(state.query)) {

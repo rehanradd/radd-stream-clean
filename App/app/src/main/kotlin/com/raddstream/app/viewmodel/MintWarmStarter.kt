@@ -43,6 +43,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -263,6 +264,7 @@ class MintWarmStarter @Inject constructor(
                                 post, null, source,
                                 intent = false,
                                 mintAllowed = mintAllowed,
+                                queued = true,
                             )
                             warmed.incrementAndGet()
                             if (entry != null) {
@@ -483,6 +485,44 @@ class MintWarmStarter @Inject constructor(
         source: MintWarmSource,
         intent: Boolean = false,
         mintAllowed: Boolean = true,
+        queued: Boolean = false,
+    ): MintWarmStore.Entry? {
+        // Press/focus/hover (queued=false) must take the SAME
+        // global title budget as the queues: before this, a focus
+        // sweep launched unbounded best+2 races beside the capped
+        // Home/Search queues (mint storm). Queue callers already
+        // hold permits + the in-flight key, so they pass queued.
+        if (queued) return warmPostInner(post, detail, source, intent, mintAllowed)
+        val key = queueKeyOf(post)
+        if (!inFlightKeys.add(key)) return null
+        try {
+            val weight = if (onWifi()) 2 else 3
+            return withGlobalPermits(weight) {
+                val entry = warmPostInner(post, detail, source, intent, mintAllowed)
+                if (entry != null) {
+                    queueEntries.getOrPut(source) { ConcurrentHashMap() }[key] = entry
+                    warmedAtMs[key] = System.currentTimeMillis()
+                    try {
+                        entry.deferred.await()
+                    } catch (cancelled: CancellationException) {
+                        if (!currentCoroutineContext().isActive) throw cancelled
+                    } catch (_: Exception) {
+                        // Failed warm is silence; permit frees below.
+                    }
+                }
+                entry
+            }
+        } finally {
+            inFlightKeys.remove(key)
+        }
+    }
+
+    private suspend fun warmPostInner(
+        post: Post,
+        detail: PostDetail?,
+        source: MintWarmSource,
+        intent: Boolean,
+        mintAllowed: Boolean,
     ): MintWarmStore.Entry? {
         return try {
             val level = gate(intent)
