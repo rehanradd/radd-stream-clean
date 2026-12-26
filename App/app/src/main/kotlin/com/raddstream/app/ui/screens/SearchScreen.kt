@@ -2829,6 +2829,25 @@ internal fun SearchContent(
             focusManager.clearFocus()
         }
     }
+    // Append trigger (26 Dec 2026 device proof APK4936): results
+    // render from the loaded snapshot grouped by type, so nothing
+    // ever touched pagingItems near its end and Paging never
+    // appended — scroll stopped at the first page (50) forever.
+    // When the last visible row nears the rendered end, touch the
+    // last loaded paging index; that is Paging append signal.
+    val renderedCount = groups.sumOf { it.items.size } + groups.size
+    LaunchedEffect(gridState, renderedCount, pagingItems.itemCount) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { lastVisible ->
+                val append = pagingItems.loadState.append
+                if (renderedCount > 0 && lastVisible >= renderedCount - 8 &&
+                    append is LoadState.NotLoading && !append.endOfPaginationReached &&
+                    pagingItems.itemCount > 0
+                ) {
+                    runCatching { pagingItems[pagingItems.itemCount - 1] }
+                }
+            }
+    }
     // Feel-instant S6: the list states come from the PagingData's loadState
     // now, not a ViewModel list. The "Load more" / "Show all" footer is
     // gone — the list pages itself as the viewer scrolls, and the tail of
