@@ -114,7 +114,8 @@ internal fun isFutureRelease(
             (dateYear == currentYear &&
                 (month!! > todayMonth || (month == todayMonth && day!! > todayDay)))
     }
-    return ownYear != null && ownYear > currentYear
+    // Null-date current-year is unproven released: Coming soon, no Play.
+    return ownYear != null && ownYear >= currentYear
 }
 
 /** The current calendar year, the bound [displayYearLabel] measures against. */
@@ -144,6 +145,7 @@ internal fun displayRatingOrNull(
     val votesSent = ratingImdbVotes != null || ratingTmdbVotes != null
     val measured = (ratingImdbVotes ?: 0L) > 0L || (ratingTmdbVotes ?: 0L) > 0L
     if (votesSent && !measured) return null
+    if (votesSent && measured && (ratingImdbVotes ?: 0L) < 10L && (ratingTmdbVotes ?: 0L) < 10L) return null // low-vote rating is not truth yet
     if (!votesSent && (kotlin.math.abs(onTen - 5.9) < 0.001 || onTen >= 9.0)) return null // APK4809: unmeasured 9.4 placeholder
     return String.format(Locale.US, "%.1f", onTen)
 }

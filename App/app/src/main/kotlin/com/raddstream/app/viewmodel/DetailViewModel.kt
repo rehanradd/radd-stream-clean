@@ -6410,7 +6410,7 @@ class DetailViewModel @Inject constructor(
                         protocol = protocol,
                         releaseId = print.releaseId,
                         autoplayAllowed = DataSaver.autoplayAllowed(
-                            autoplayOn = true,
+                            autoplayOn = false, // Rehan: Detail never autoplays, silent warm only
                             dataSaver = dataSaver,
                             onWifi = onWifi,
                         ),
@@ -6451,7 +6451,7 @@ class DetailViewModel @Inject constructor(
                         ?: result.protocol,
                     releaseId = print.releaseId,
                     autoplayAllowed = DataSaver.autoplayAllowed(
-                        autoplayOn = true,
+                        autoplayOn = false, // Rehan: Detail never autoplays, silent warm only
                         dataSaver = dataSaver,
                         onWifi = onWifi,
                     ),

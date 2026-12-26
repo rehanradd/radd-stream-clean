@@ -62,6 +62,7 @@ class SlowBlankFutureLaneTest {
         assertFalse(isFutureRelease(2016, 2025, "2016-07-15", 2026, 12, 25))
         // Unknown metadata is never proven future (keeps its rails).
         assertFalse(isFutureRelease(null, null, null, 2026, 12, 25))
+        assertTrue(isFutureRelease(2026, null, null, 2026, 12, 25)) // null-date current-year unproven
     }
 
     @Test

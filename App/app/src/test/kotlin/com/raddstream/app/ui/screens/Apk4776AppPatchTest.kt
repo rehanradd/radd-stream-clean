@@ -35,6 +35,8 @@ class Apk4776AppPatchTest {
         assertEquals("7.4", displayRatingOrNull("7.4", null, null))
         assertNull(displayRatingOrNull("9.4", null, null)) // APK4809 unmeasured
         assertEquals("9.4", displayRatingOrNull("9.4", 9000L, null))
+        assertNull(displayRatingOrNull("9.0", null, 1L)) // low-vote hide
+        assertEquals("9.0", displayRatingOrNull("9.0", null, 10L))
         assertNull(displayRatingOrNull(null, 10L, null))
         assertNull(displayRatingOrNull("abc", 10L, null))
         val post = Post(id = 1, title = "T", imdbRating = "5.9", ratingImdbVotes = 0L)
