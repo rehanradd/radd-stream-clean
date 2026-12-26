@@ -331,6 +331,9 @@ internal fun LiveTvContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
+            // Fullscreen landscape: player only, no header/tabs.
+            if (androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE) return@Scaffold
             // Header stays while a channel plays inline: search/switch
             // from anywhere, same family on every main page.
             Column(
