@@ -1684,6 +1684,7 @@ internal fun LiveTvInlinePlayer(
     var reachedReady by remember { mutableStateOf(false) }
     var videoAspect by remember { mutableStateOf<Float?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    var livePlaying by remember { mutableStateOf(true) }
     val playerState = remember { mutableStateOf<ExoPlayer?>(null) }
     var player by playerState
     // Built on the first real URL (never in previews/tests with a
@@ -1925,6 +1926,12 @@ internal fun LiveTvInlinePlayer(
                     }
                 }
             }
+            IconButton(
+                onClick = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying },
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(2.dp, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+            ) {
+                Icon(painterResource(if (livePlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+            }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -1956,17 +1963,6 @@ internal fun LiveTvInlinePlayer(
                         .background(Color.White.copy(alpha = 0.45f))
                         .clearAndSetSemantics { },
                 )
-                IconButton(
-                    onClick = onToggleMute,
-                    modifier = Modifier.size(48.dp)
-                        .testTag("liveTv_inlineMute")
-                        .semantics { contentDescription = if (muted) "Unmute ${channel.name}" else "Mute ${channel.name}" },
-                ) {
-                    Icon(
-                        painterResource(if (muted) R.drawable.ic_player_volume_muted else R.drawable.ic_player_volume_up),
-                        contentDescription = null, tint = Color.White,
-                    )
-                }
                 IconButton(
                     onClick = { fullscreen = !fullscreen; onFullscreen() },
                     modifier = Modifier.size(48.dp)

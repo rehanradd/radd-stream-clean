@@ -320,6 +320,7 @@ fun PosterCard(
      * grids pass true; rails keep the settled card exactly.
      */
     gridStyle: Boolean = false,
+    savedMeta: Boolean = false,
 ) {
     // Rail-title cleanup (Nov 2026): the tile paints the same clean title
     // Detail and the hero paint ([UserWords.detailTitle] — the server's
@@ -1115,7 +1116,7 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 // "Season 5 \u2022 Series" (posterMetaLine facts only),
                 // 10sp grey; match % still leads on the For-you rail.
                 // Best target meta: year \u2022 Movie/Series left.
-                val tileMeta = posterMetaLine(post, matchPercent, tileBadges)
+                val tileMeta = if (savedMeta) savedPosterMetaLine(post) else posterMetaLine(post, matchPercent, tileBadges)
                 run {
                     Text(
                         text = tileMeta.ifBlank { " " },
@@ -1410,3 +1411,11 @@ internal fun posterLanguageBadge(
     post: Post,
     preference: CardAudioPreference = CardAudioPreference.DEFAULT,
 ): String = TileAudioBadges.labelOrNull(post, preference).orEmpty()
+
+
+internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
+    post.displayRatingOrNull?.let { "★ " },
+    TileAudioBadges.labelOrNull(post),
+    post.yearLabel,
+    post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },
+).joinToString(" · ")

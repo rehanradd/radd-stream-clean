@@ -26,11 +26,11 @@ class DetailPlayerExactLayoutTest {
     @Test fun centreRowMinus10PlayPlus10Next() {
         val s = src()
         assertTrue(s.contains("detail-player-centre-row"))
-        assertTrue(s.contains("detail-player-back10"))
-        assertTrue(s.contains("detail-player-forward10"))
-        assertTrue(s.contains("detail-player-next"))
-        assertTrue(s.contains("ic_player_replay_10"))
-        assertTrue(s.contains("ic_player_skip_next"))
+        assertFalse(s.contains("detail-player-back10"))
+        assertFalse(s.contains("detail-player-forward10"))
+        assertFalse(s.contains("detail-player-next"))
+        assertTrue(s.contains("border(2.dp, Color.White, CircleShape)"))
+        assertTrue(s.contains("onDoubleTap"))
     }
 
     @Test fun bottomTimeSeekKnobFullscreenNoWatch() {

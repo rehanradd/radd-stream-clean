@@ -3725,47 +3725,11 @@ private fun DetailHeroSection(
                 // CC/-10/+10 paint DISABLED (dim, no tap) so the
                 // layout does not jump when play starts — never fake
                 // enabled controls before there is a position/track.
-                DetailPlayerTopRightChrome(
-                    subtitlesOn = false,
-                    onCc = {},
-                    ccEnabled = false,
-                    onSettings = onOpenPlayerSettings,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                        .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
-                )
                 Box(
                     modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                         .testTag("detail-player-centre-row"),
                     contentAlignment = Alignment.Center,
                 ) {
-                IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
-                        .testTag("detail-before-play-back10")
-                        .semantics { contentDescription = "Back 10 seconds, available after play" },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_replay_10),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.size(32.dp), // token-exempt: approved screenshot centre glyph
-                    )
-                }
-                IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
-                        .testTag("detail-before-play-forward10")
-                        .semantics { contentDescription = "Forward 10 seconds, available after play" },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_forward_10),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.size(32.dp), // token-exempt: approved screenshot centre glyph
-                    )
-                }
                 IconButton(
                     onClick = {
                         if (!heroLoading && heroPlayEnabled) {
@@ -3780,7 +3744,7 @@ private fun DetailHeroSection(
                     },
                     enabled = heroPlayEnabled && !heroLoading,
                     modifier = Modifier
-                        .size(RaddTokens.Component.DetailInlinePlayDiscSize)
+                        .size(64.dp).border(2.dp, Color.White, CircleShape) // token-exempt: mockup white outline
                         .testTag("detail-inline-playpause")
                         .semantics {
                             contentDescription = if (heroLoading) "Loading" else "Play"
@@ -3808,36 +3772,8 @@ private fun DetailHeroSection(
                             painterResource(R.drawable.ic_player_play_filled),
                             contentDescription = null,
                             tint = if (heroPlayEnabled) Color.White else Color.White.copy(alpha = 0.35f),
-                            modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
+                            modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
                         )
-                    }
-                }
-                if (onNextEpisode != null && heroPlayEnabled) {
-                    IconButton(
-                        onClick = {
-                            if (!heroLoading) {
-                                nextTapLoading = true
-                                onNextEpisode()
-                            }
-                        },
-                        enabled = !heroLoading,
-                        modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
-                            .testTag("detail-player-next")
-                            .semantics {
-                                contentDescription =
-                                    if (nextTapLoading) "Loading next episode" else "Next episode"
-                            },
-                    ) {
-                        if (nextTapLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Standard)
-                                    .testTag("detail-next-loading"),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = RaddTokens.Spinner.StrokeInline,
-                            )
-                        } else {
-                            Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
-                        }
                     }
                 }
                 }
@@ -4382,9 +4318,10 @@ private fun DetailInlineTitlePlayer(
         // Surface tap: start/pause INLINE only, never fullscreen.
         Box(
             modifier = Modifier.fillMaxSize()
-                .clickable(
-                    enabled = firstFrameRendered && !centreLoading && !inlineError,
-                ) {
+                .pointerInput(firstFrameRendered, centreLoading, inlineError) {
+                    detectTapGestures(
+                        onDoubleTap = { if (firstFrameRendered && !centreLoading && !inlineError) transferToFullscreen() },
+                        onTap = { if (firstFrameRendered && !centreLoading && !inlineError) {
                     when (detailInlineTapAction(started, playing)) {
                         DetailInlineTapAction.START_INLINE -> {
                             started = true
@@ -4406,7 +4343,8 @@ private fun DetailInlineTitlePlayer(
                             playing = true
                             player?.playWhenReady = true
                         }
-                    }
+                    } } }
+                    )
                 }
                 .testTag("detail-inline-tap")
                 .semantics {
@@ -4425,39 +4363,11 @@ private fun DetailInlineTitlePlayer(
         // Exact player layout (screenshot 26 Dec): top-right
         // CC/settings/share/dots, centre -10/play/+10/next,
         // bottom time/seek/fullscreen. Back stays top-left.
-        DetailPlayerTopRightChrome(
-            subtitlesOn = subtitlesOn,
-            onCc = {
-                subtitlesOn = !subtitlesOn
-                player?.let {
-                    it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn).build()
-                }
-            },
-            onSettings = onOpenPlayerSettings,
-            modifier = Modifier.align(Alignment.TopEnd)
-                .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
-        )
         Box(
             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                 .testTag("detail-player-centre-row"),
             contentAlignment = Alignment.Center,
         ) {
-            IconButton(
-                enabled = firstFrameRendered && !centreLoading && !inlineError,
-                onClick = {
-                    val target = (positionMs - 10_000L).coerceAtLeast(0L)
-                    player?.seekTo(target); positionMs = target
-                },
-                modifier = Modifier.align(Alignment.Center).offset(x = (-84).dp).size(48.dp) // token-exempt: approved centre offset
-                    .testTag("detail-player-back10")
-                    .semantics { contentDescription = "Back 10 seconds" },
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
-
-                }
-            }
             IconButton(
                 enabled = !centreLoading && !inlineError,
                 onClick = {
@@ -4471,7 +4381,7 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                modifier = Modifier.size(56.dp) // token-exempt: centre play touch
+                modifier = Modifier.size(64.dp).border(2.dp, Color.White, CircleShape) // token-exempt: mockup white outline
                     .testTag("detail-inline-playpause")
                     .semantics {
                         contentDescription = when {
@@ -4506,47 +4416,8 @@ private fun DetailInlineTitlePlayer(
                         ),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
+                        modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
                     )
-                }
-            }
-            IconButton(
-                enabled = firstFrameRendered && !centreLoading && !inlineError,
-                onClick = {
-                    val cap = if (durationMs > 0L) durationMs else positionMs + 10_000L
-                    val target = (positionMs + 10_000L).coerceAtMost(cap)
-                    player?.seekTo(target); positionMs = target
-                },
-                modifier = Modifier.align(Alignment.Center).offset(x = 84.dp).size(48.dp) // token-exempt: approved centre offset
-                    .testTag("detail-player-forward10")
-                    .semantics { contentDescription = "Forward 10 seconds" },
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
-
-                }
-            }
-            if (onNextEpisode != null) {
-                IconButton(
-                    enabled = !centreLoading && !inlineError,
-                    onClick = onNextEpisode,
-                    modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
-                        .testTag("detail-player-next")
-                        .semantics {
-                            contentDescription =
-                                if (playLoading) "Loading next episode" else "Next episode"
-                        },
-                ) {
-                    if (playLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(RaddTokens.Spinner.Standard)
-                                .testTag("detail-next-loading"),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = RaddTokens.Spinner.StrokeInline,
-                        )
-                    } else {
-                        Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
-                    }
                 }
             }
         }

@@ -649,6 +649,7 @@ internal fun MyListLoadedContent(
                             // tile in this grid, so the slot stays reserved
                             // and the grid keeps uniform heights.
                             reserveBadgeSlot = true,
+                            savedMeta = true,
                             // The bar paints only where a real watch row
                             // says the viewer stopped halfway — never a
                             // bar for a title with no position (see
