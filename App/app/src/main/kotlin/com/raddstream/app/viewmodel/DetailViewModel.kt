@@ -48,6 +48,7 @@ import com.raddstream.app.network.models.LinkState
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.network.models.StreamResponse
+import com.raddstream.app.network.models.isFutureDated
 import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.network.streamRedirectUrl
 import com.raddstream.app.network.withVipPass
@@ -2605,13 +2606,35 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
+     * Future gate in ViewModel too: Coming soon never plays,
+     * whichever door (Play, Next, fullscreen, episode, season)
+     * is tapped. Loader/pending clear so no stuck spinner.
+     */
+    private fun futurePlayBlocked(): Boolean {
+        val state = _uiState.value
+        val future = (state.post ?: state.optimisticDetail)?.isFutureDated == true
+        if (future) {
+            _uiState.update {
+                it.copy(
+                    playPending = false,
+                    playStarting = false,
+                    playProgress = null,
+                    playStage = null,
+                    actionMessage = "Coming soon",
+                )
+            }
+        }
+        return future
+    }
+
+    /**
      * Fullscreen/rotate transfer: continue the EXACT inline copy
      * (same print, recipe, band, episode) at the live position —
      * never playPrimary's resume/picked/next-episode re-pick, which
      * could land on a different print. No inline copy = plain Play.
      */
     fun playPrimaryFromInline(positionMs: Long, durationMs: Long) {
-        if (_uiState.value.playStarting) return
+        if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
         val preview = state.inlinePreview
         val post = state.post
@@ -2667,7 +2690,7 @@ class DetailViewModel @Inject constructor(
     }
 
     fun playPrimary() {
-        if (_uiState.value.playStarting) return
+        if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
         // Team A: instant-header Play while the detail fetch is still in
         // flight queues instead of dying on a null layout. The body
@@ -2831,6 +2854,8 @@ class DetailViewModel @Inject constructor(
      * Phase 1 checkpoint.
      */
     fun playEpisodeAtPreferredBand(season: Int, episode: Int) {
+        // Double tap off + future no play, every episode door.
+        if (_uiState.value.playStarting || futurePlayBlocked()) return
         val ladder = ladderForEpisode(season, episode)
         val playable = ladder.options.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
         // Stream exact: an explicit episode/work pick plays that
@@ -4141,7 +4166,7 @@ class DetailViewModel @Inject constructor(
 
     /** The season screen's Play Season: the next unwatched episode, 1 tap. */
     fun playSeason(seasonNumber: Int) {
-        if (_uiState.value.playStarting) return
+        if (_uiState.value.playStarting || futurePlayBlocked()) return
         val layout = _uiState.value.layout ?: return
         val next = nextUnwatchedEpisode(layout, _uiState.value.episodeProgress, seasonNumber) ?: run {
             _uiState.update { it.copy(actionMessage = "This title isn't available right now. Try again later.") }
@@ -7789,6 +7814,7 @@ class DetailViewModel @Inject constructor(
      * finds nothing says so instead of navigating anywhere.
      */
     fun playEpisode(season: Int, episode: Int) {
+        if (futurePlayBlocked()) return
         val print = episodePlayPrint(_uiState.value.layout, season, episode)
         if (print == null) {
             // Season quality switch (Dec 2026): name the next episode

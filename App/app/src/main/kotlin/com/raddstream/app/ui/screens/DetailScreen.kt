@@ -644,6 +644,7 @@ fun DetailScreen(
                         kidsBlocked = state.kidsBlocked,
                         playFeatureShown = design.featureShown("play"),
                     ) && !optimistic.isFutureDated,
+                    playLoading = state.playPending && !optimistic.isFutureDated,
                     sharedElementKey = viewModel.sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -808,7 +809,7 @@ fun DetailScreen(
                 // print cards are gone from this page.
                 playLabel = if (post.isFutureDated) "Coming soon" else state.playLabel,
                 playEnabled = state.playEnabled && !post.isFutureDated && design.featureShown("play"),
-                playStarting = state.playStarting,
+                playStarting = state.playStarting || state.playPending,
                 // DT-1: the determinate arc + stage label while a Play
                 // tap resolves — published by the ViewModel, cleared on
                 // navigation or failure.
@@ -1850,6 +1851,7 @@ internal fun DetailContent(
                     quality = videoQualityText,
                     onPlayPrimary = playSelected,
                     playEnabled = playEnabled,
+                    playLoading = playStarting,
                     sharedElementKey = sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -3359,6 +3361,8 @@ private fun DetailHeroSection(
     quality: String? = null,
     onPlayPrimary: (() -> Unit)? = null,
     playEnabled: Boolean = false,
+    /** Play/Next resolve in flight: instant jade Loading, taps off. */
+    playLoading: Boolean = false,
     /** Round-6 motion: the shared-element key + scopes for the hero image. Null until the infra lands. */
     sharedElementKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -3406,7 +3410,8 @@ private fun DetailHeroSection(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
                 onPlayPrimary = onPlayPrimary,
-                playEnabled = playEnabled,
+                playEnabled = playEnabled && !post.isFutureDated,
+                playLoading = playLoading && !post.isFutureDated,
             )
         }
         return
@@ -3422,7 +3427,7 @@ private fun DetailHeroSection(
     val posterUrl = backdropUrl ?: post.posterUrl
     // The inline copy only previews a title Play itself may start:
     // a known-unplayable / panel-off title keeps the poster surface.
-    val inline = inlinePreview?.takeIf { playEnabled }
+    val inline = inlinePreview?.takeIf { heroPlayEnabled }
     var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
     // Owner 24 Dec: Detail opens poster, no auto-play. Owner 25 Dec:
     // horizontal play must work — the smaller player-look Play on
@@ -3431,10 +3436,40 @@ private fun DetailHeroSection(
     // mint is still running (no inline copy yet) Play falls back
     // silently to the landscape player, exactly as before.
     var inlineStarted by remember(post.id, inline?.url) { mutableStateOf(false) }
+    // Instant loader: tap paints jade spinner + Loading in the
+    // same frame, before ViewModel resolve state lands. Double
+    // tap off while loading; future titles never load/play.
+    var tapLoading by remember(post.id, post.workRef) { mutableStateOf(false) }
+    var nextTapLoading by remember(post.id, post.workRef) { mutableStateOf(false) }
+    val futureLocked = post.isFutureDated
+    val heroPlayEnabled = playEnabled && !futureLocked
+    val heroLoading = !futureLocked && (playLoading || tapLoading || nextTapLoading)
+    var sawPlayLoading by remember(post.id, post.workRef) { mutableStateOf(false) }
+    LaunchedEffect(playLoading, deadEndReason, inlineFailed) {
+        // Fail/dead-end stops the loader; Retry shows instead.
+        if (playLoading) {
+            sawPlayLoading = true
+        } else if (sawPlayLoading || deadEndReason != null || inlineFailed) {
+            sawPlayLoading = false
+            tapLoading = false
+            nextTapLoading = false
+        }
+    }
+    LaunchedEffect(tapLoading, nextTapLoading, playLoading, inlineStarted) {
+        // Premium sheet / guard can stop a tap before resolve
+        // starts: never leave a stuck spinner behind it.
+        if ((tapLoading || nextTapLoading) && !playLoading && !inlineStarted) {
+            delay(1_500L)
+            if (!playLoading && !inlineStarted) {
+                tapLoading = false
+                nextTapLoading = false
+            }
+        }
+    }
     val showInline = detailInlineShowsPlayer(
         hasPreview = inline != null,
         inlineFailed = inlineFailed,
-        playEnabled = playEnabled,
+        playEnabled = heroPlayEnabled,
         userStarted = inlineStarted,
     )
     val trailerHero = false
@@ -3455,13 +3490,29 @@ private fun DetailHeroSection(
                     title = detailDisplayTitle(post),
                     onFailed = { inlineFailed = true },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
-                    fullscreenEnabled = onPlayPrimary != null && playEnabled,
+                    fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled && !heroLoading,
+                    playLoading = heroLoading,
+                    onFirstFrame = {
+                        tapLoading = false
+                        nextTapLoading = false
+                    },
                     paused = inlinePaused,
                     rotateToFullscreen = heroLandscape,
                     onShare = onShare,
                     onMore = onMore,
                     onOpenPlayerSettings = onOpenPlayerSettings,
-                    onNextEpisode = onNextEpisode,
+                    onNextEpisode = if (heroPlayEnabled) {
+                        onNextEpisode?.let { next ->
+                            {
+                                if (!heroLoading) {
+                                    nextTapLoading = true
+                                    next()
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
                 trailerHero -> TrailerHeroSurface(
                     trailerUrl = post.trailerUrl,
@@ -3540,24 +3591,48 @@ private fun DetailHeroSection(
                 }
                 IconButton(
                     onClick = {
-                        if (inline != null && !inlineFailed && inlineMatchesSelection) {
-                            inlineStarted = true
-                        } else {
-                            onPlayPrimary()
+                        if (!heroLoading && heroPlayEnabled) {
+                            tapLoading = true
+                            if (inline != null && !inlineFailed && inlineMatchesSelection) {
+                                inlineStarted = true
+                            } else {
+                                onPlayPrimary()
+                            }
                         }
                     },
-                    enabled = playEnabled,
+                    enabled = heroPlayEnabled && !heroLoading,
                     modifier = Modifier
                         .size(RaddTokens.Component.DetailInlinePlayDiscSize)
                         .testTag("detail-inline-playpause")
-                        .semantics { contentDescription = "Play" },
+                        .semantics {
+                            contentDescription = if (heroLoading) "Loading" else "Play"
+                        },
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_play_filled),
-                        contentDescription = null,
-                        tint = if (playEnabled) Color.White else Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
-                    )
+                    if (heroLoading && !nextTapLoading) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Page)
+                                    .testTag("detail-play-loading"),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                            )
+                            Text(
+                                text = "Loading",
+                                color = Color.White,
+                                fontSize = brandSp(11),
+                                lineHeight = brandSp(12),
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.ic_player_play_filled),
+                            contentDescription = null,
+                            tint = if (heroPlayEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                            modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
+                        )
+                    }
                 }
                 IconButton(
                     onClick = {},
@@ -3570,16 +3645,57 @@ private fun DetailHeroSection(
 
                     }
                 }
-                if (onNextEpisode != null) {
+                if (onNextEpisode != null && heroPlayEnabled) {
                     IconButton(
-                        onClick = onNextEpisode,
+                        onClick = {
+                            if (!heroLoading) {
+                                nextTapLoading = true
+                                onNextEpisode()
+                            }
+                        },
+                        enabled = !heroLoading,
                         modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
                             .testTag("detail-player-next")
-                            .semantics { contentDescription = "Next episode" },
+                            .semantics {
+                                contentDescription =
+                                    if (nextTapLoading) "Loading next episode" else "Next episode"
+                            },
                     ) {
-                        Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
+                        if (nextTapLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Standard)
+                                    .testTag("detail-next-loading"),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = RaddTokens.Spinner.StrokeInline,
+                            )
+                        } else {
+                            Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
+                        }
                     }
                 }
+                }
+                // Inline copy failed after tap: loader stops, Retry
+                // restarts the same inline copy. One Retry only.
+                if (inlineFailed && heroPlayEnabled && !heroLoading) {
+                    TextButton(
+                        onClick = {
+                            tapLoading = true
+                            inlineFailed = false
+                            inlineStarted = true
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = 62.dp) // token-exempt: retry above bottom row
+                            .heightIn(min = 48.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
+                            .testTag("detail-inline-retry")
+                            .semantics { contentDescription = "Retry" },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.detail_try_again),
+                            color = Color.White,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        )
+                    }
                 }
                 // Before play: ONE bottom row, one centre line —
                 // time / seek / fullscreen same baseline (26 Dec).
@@ -3617,19 +3733,24 @@ private fun DetailHeroSection(
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
                     }
-                    if (!playEnabled && deadEndReason != null) {
+                    if (!heroPlayEnabled && deadEndReason != null && !futureLocked) {
                         TextButton(
                             onClick = onTryAgain,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
                                 .testTag("detail-poster-retry")
                                 .semantics { contentDescription = "Retry" },
                         ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
                     }
                     IconButton(
-                        onClick = { onPlayPrimary() },
-                        enabled = playEnabled,
+                        onClick = {
+                            if (!heroLoading && heroPlayEnabled) {
+                                tapLoading = true
+                                onPlayPrimary()
+                            }
+                        },
+                        enabled = heroPlayEnabled && !heroLoading,
                         modifier = Modifier.size(48.dp)
                             .testTag("detail-inline-fullscreen")
                             .semantics { contentDescription = "Fullscreen" },
@@ -3637,7 +3758,7 @@ private fun DetailHeroSection(
                         Icon(
                             painterResource(R.drawable.ic_player_fullscreen),
                             contentDescription = null,
-                            tint = if (playEnabled) {
+                            tint = if (heroPlayEnabled && !heroLoading) {
                                 Color.White
                             } else {
                                 Color.White.copy(alpha = 0.35f)
@@ -3881,6 +4002,8 @@ private fun DetailInlineTitlePlayer(
     onMore: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onNextEpisode: (() -> Unit)? = null,
+    playLoading: Boolean = false,
+    onFirstFrame: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
@@ -3895,6 +4018,10 @@ private fun DetailInlineTitlePlayer(
     var positionMs by remember(preview.url) { mutableStateOf(0L) }
     var durationMs by remember(preview.url) { mutableStateOf(0L) }
     var playbackState by remember(preview.url) { mutableStateOf(Player.STATE_IDLE) }
+    // Loader stops on first rendered frame, not STATE_READY.
+    var firstFrameRendered by remember(preview.url) { mutableStateOf(false) }
+    var inlineError by remember(preview.url) { mutableStateOf(false) }
+    var retryTick by remember(preview.url) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url) { currentHeaders = preview.headers }
     val player = remember(preview.url, started) {
@@ -3928,10 +4055,18 @@ private fun DetailInlineTitlePlayer(
                 playbackState = state
             }
 
+            override fun onRenderedFirstFrame() {
+                firstFrameRendered = true
+                inlineError = false
+                onFirstFrame()
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                // Silent fallback to poster/trailer; Play below still
-                // races fresh. A preview error never marks a host dead.
-                onFailed()
+                // Fail stops loader; Retry in place, then poster
+                // fallback only if viewer leaves it. Never marks
+                // a host dead from one inline error.
+                inlineError = true
+                playbackState = Player.STATE_IDLE
             }
         }
         player.addListener(listener)
@@ -3952,7 +4087,7 @@ private fun DetailInlineTitlePlayer(
             player.release()
         }
     }
-    LaunchedEffect(player, preview.url, preview.audioLanguage) {
+    LaunchedEffect(player, preview.url, preview.audioLanguage, retryTick) {
         if (player != null) {
             player.volume = if (muted) 0f else 1f
             val subtitleOff = preview.subtitleLanguage?.trim()
@@ -4025,13 +4160,18 @@ private fun DetailInlineTitlePlayer(
             transferToFullscreen()
         }
     }
+    val centreLoading = !inlineError && (
+            playLoading || (started && playing && !firstFrameRendered)
+        )
+    val inlineLoading = centreLoading ||
+        (!inlineError && started && playbackState == Player.STATE_BUFFERING)
     Box(
         Modifier.fillMaxSize()
             .testTag("detail-inline-title-player")
             .semantics { contentDescription = "$title preview playing inline" },
         contentAlignment = Alignment.Center,
     ) {
-        if (!started || playbackState != Player.STATE_READY) {
+        if (!started || !firstFrameRendered) {
             CatalogImage(
                 url = posterUrl,
                 contentDescription = null,
@@ -4059,7 +4199,9 @@ private fun DetailInlineTitlePlayer(
         // Surface tap: start/pause INLINE only, never fullscreen.
         Box(
             modifier = Modifier.fillMaxSize()
-                .clickable {
+                .clickable(
+                    enabled = firstFrameRendered && !centreLoading && !inlineError,
+                ) {
                     when (detailInlineTapAction(started, playing)) {
                         DetailInlineTapAction.START_INLINE -> {
                             started = true
@@ -4096,14 +4238,12 @@ private fun DetailInlineTitlePlayer(
         ) {
             // Centre stays clear: buffering rides beside the title.
         }
-        if (started && (playbackState == Player.STATE_BUFFERING ||
-            playbackState == Player.STATE_IDLE)
-        ) {
+        if (inlineLoading) {
             Row(
                 modifier = Modifier.align(Alignment.TopStart)
                     .widthIn(max = 248.dp) // token-exempt: buffering pill max width beside title
                     .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
-                    .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f), RaddTokens.Shape.Pill)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), RaddTokens.Shape.Pill)
                     .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
                     .testTag("detail-inline-loading"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4115,7 +4255,7 @@ private fun DetailInlineTitlePlayer(
                     strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
                 Text(
-                    text = title,
+                    text = "Loading",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -4147,6 +4287,7 @@ private fun DetailInlineTitlePlayer(
             contentAlignment = Alignment.Center,
         ) {
             IconButton(
+                enabled = firstFrameRendered && !centreLoading && !inlineError,
                 onClick = {
                     val target = (positionMs - 10_000L).coerceAtLeast(0L)
                     player?.seekTo(target); positionMs = target
@@ -4161,6 +4302,7 @@ private fun DetailInlineTitlePlayer(
                 }
             }
             IconButton(
+                enabled = !centreLoading && !inlineError,
                 onClick = {
                     if (!started) {
                         started = true; userStarted = true; muted = false; playing = true
@@ -4175,20 +4317,44 @@ private fun DetailInlineTitlePlayer(
                 modifier = Modifier.size(56.dp) // token-exempt: centre play touch
                     .testTag("detail-inline-playpause")
                     .semantics {
-                        contentDescription = if (started && playing) "Pause" else "Play"
+                        contentDescription = when {
+                            centreLoading -> "Loading"
+                            started && playing -> "Pause"
+                            else -> "Play"
+                        }
                     },
             ) {
-                Icon(
-                    painterResource(
-                        if (started && playing) R.drawable.ic_player_pause
-                        else R.drawable.ic_player_play_filled,
-                    ),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
-                )
+                if (centreLoading) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Page)
+                                .testTag("detail-play-loading"),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                        )
+                        Text(
+                            text = "Loading",
+                            color = Color.White,
+                            fontSize = brandSp(11),
+                            lineHeight = brandSp(12),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Icon(
+                        painterResource(
+                            if (started && playing) R.drawable.ic_player_pause
+                            else R.drawable.ic_player_play_filled,
+                        ),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
+                    )
+                }
             }
             IconButton(
+                enabled = firstFrameRendered && !centreLoading && !inlineError,
                 onClick = {
                     val cap = if (durationMs > 0L) durationMs else positionMs + 10_000L
                     val target = (positionMs + 10_000L).coerceAtMost(cap)
@@ -4205,13 +4371,48 @@ private fun DetailInlineTitlePlayer(
             }
             if (onNextEpisode != null) {
                 IconButton(
+                    enabled = !centreLoading && !inlineError,
                     onClick = onNextEpisode,
                     modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
                         .testTag("detail-player-next")
-                        .semantics { contentDescription = "Next episode" },
+                        .semantics {
+                            contentDescription =
+                                if (playLoading) "Loading next episode" else "Next episode"
+                        },
                 ) {
-                    Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
+                    if (playLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Standard)
+                                .testTag("detail-next-loading"),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = RaddTokens.Spinner.StrokeInline,
+                        )
+                    } else {
+                        Icon(painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) // token-exempt: centre glyph
+                    }
                 }
+            }
+        }
+        if (inlineError) {
+            TextButton(
+                onClick = {
+                    inlineError = false
+                    firstFrameRendered = false
+                    playing = true
+                    retryTick++
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 62.dp) // token-exempt: retry above bottom row
+                    .heightIn(min = 48.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
+                    .testTag("detail-inline-retry")
+                    .semantics { contentDescription = "Retry" },
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_try_again),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         Row(
@@ -4669,6 +4870,7 @@ private fun PosterHeader(
     /** Owner tap-to-play: poster tap starts the title (fullscreen landscape player), same door as Play. */
     onPlayPrimary: (() -> Unit)? = null,
     playEnabled: Boolean = false,
+    playLoading: Boolean = false,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         // The poster's own colour, sampled once it loads: a 1dp border in the
@@ -4724,8 +4926,14 @@ private fun PosterHeader(
                 .then(
                     if (onPlayPrimary != null) {
                         Modifier
-                            .clickable(enabled = playEnabled, onClick = onPlayPrimary)
-                            .semantics { role = Role.Button; contentDescription = "Play" }
+                            .clickable(
+                                enabled = playEnabled && !playLoading && !post.isFutureDated,
+                                onClick = onPlayPrimary,
+                            )
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (playLoading) "Loading" else "Play"
+                            }
                             .testTag("detail-poster-tap-play")
                     } else {
                         Modifier
@@ -4812,12 +5020,21 @@ private fun PosterHeader(
                             .testTag("detail-poster-header-play"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
-                        )
+                        if (playLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Standard)
+                                    .testTag("detail-play-loading"),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = RaddTokens.Spinner.StrokeInline,
+                            )
+                        } else {
+                            Icon(
+                                painterResource(R.drawable.ic_player_play_filled),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
+                            )
+                        }
                     }
                     // Paint-only caption, same rule as the hero
                     // label: the poster Box above is this branch's
@@ -5694,7 +5911,7 @@ private fun PrimaryActions(
                     }
                     Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     Text(
-                        text = playDisplayLabel.ifBlank { "Play Now" },
+                        text = if (playStarting) "Loading" else playDisplayLabel.ifBlank { "Play Now" },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
