@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 class AppDatabaseMigrationTest {
 
     @Test
-    fun `a version-2 database upgrades to 19 with its favorites intact`() {
+    fun `a version-2 database upgrades to 20 with its favorites intact`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "upgrade_from_2.db"
         context.deleteDatabase(dbName)
@@ -73,6 +73,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_16_17,
                 AppDatabase.MIGRATION_17_18,
                 AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20,
             )
             .build()
 
@@ -89,7 +90,7 @@ class AppDatabaseMigrationTest {
             }
             runtime.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(19, cursor.getInt(0))
+                assertEquals(20, cursor.getInt(0))
             }
 
             // Version 8's two answers arrive UNSET. A row this old was saved by a build that

@@ -113,8 +113,10 @@ import com.raddstream.app.data.cache.CacheTaskEntity
         TitleSyncPrefs::class,
         DownloadsForYouEntry::class,
         ApiResponseCacheEntity::class,
+        CatalogCardEntity::class,
+        CatalogIndexMetaEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -133,6 +135,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun titleSyncPrefsDao(): TitleSyncPrefsDao
     abstract fun downloadsForYouDao(): DownloadsForYouDao
     abstract fun apiResponseCacheDao(): ApiResponseCacheDao
+    abstract fun catalogCardDao(): CatalogCardDao
 
     companion object {
         /**
@@ -491,6 +494,22 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE favorite_posts ADD COLUMN ratingTmdbVotes INTEGER")
                 db.execSQL("ALTER TABLE favorite_posts ADD COLUMN genres TEXT")
                 db.execSQL("ALTER TABLE favorite_posts ADD COLUMN seasons TEXT")
+            }
+        }
+
+        /** Version 20: local search index cards + generation meta. */
+        val MIGRATION_19_20: Migration = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `catalog_cards` (" +
+                        "`workId` INTEGER NOT NULL, `title` TEXT NOT NULL, " +
+                        "`year` INTEGER, `type` TEXT, `posterUrl` TEXT, " +
+                        "`popularity` INTEGER NOT NULL, PRIMARY KEY(`workId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `catalog_index_meta` (" +
+                        "`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+                )
             }
         }
 
