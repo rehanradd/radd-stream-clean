@@ -800,7 +800,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 24.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // one 12dp margin, no 96dp void (nav already outside)
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 24.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg), // one 12dp margin, no 96dp void (nav already outside)
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -828,7 +828,7 @@ internal fun LiveTvChannelGrid(
                 } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = RaddTokens.Space.Md, bottom = 24.dp) // token-exempt: FAB seat, 12dp margin line
+                    .padding(end = RaddTokens.Space.Lg, bottom = 24.dp) // token-exempt: FAB seat above bottom nav
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -1499,7 +1499,7 @@ internal fun LiveTvChannelCard(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.Center)
                             .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
-                            .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.65f), RaddTokens.Shape.Xs)
+                            .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.65f), RaddTokens.Shape.Xs)
                             .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Hairline)
                             .testTag("liveChannelNameInsidePlate")
                             .clearAndSetSemantics { },

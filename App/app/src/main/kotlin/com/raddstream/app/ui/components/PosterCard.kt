@@ -939,7 +939,7 @@ fun PosterCard(
                             bottom = if (rank != null && rank in 1..10) 64.dp else RaddTokens.Space.Sm, // token-exempt: clears the rank numeral, fixed geometry
                         )
                         .clip(RaddTokens.Shape.Pill)
-                        .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.78f))
+                        .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f))
                         .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
                         .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                         .clearAndSetSemantics { },
@@ -977,7 +977,7 @@ fun PosterCard(
                             .align(Alignment.BottomEnd)
                             .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Sm)
                             .clip(RaddTokens.Shape.Pill)
-                            .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.78f))
+                            .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f))
                             .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                             .clearAndSetSemantics { },
                     )

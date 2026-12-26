@@ -4066,7 +4066,7 @@ private fun DetailInlineTitlePlayer(
                 modifier = Modifier.align(Alignment.TopStart)
                     .widthIn(max = 248.dp)
                     .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
-                    .background(Color(0xFF0B3D2E).copy(alpha = 0.78f), RaddTokens.Shape.Pill)
+                    .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f), RaddTokens.Shape.Pill)
                     .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
                     .testTag("detail-inline-loading"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4791,7 +4791,7 @@ private fun PosterHeader(
                             .testTag("detail-poster-header-play-label")
                             .clearAndSetSemantics { }
                             .clip(RaddTokens.Shape.Pill)
-                            .background(Color(0xFF0B3D2E).copy(alpha = 0.78f))
+                            .background(com.raddstream.app.ui.theme.RaddDownloadPill.copy(alpha = 0.78f))
                             .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
                         contentAlignment = Alignment.Center,
                     ) {
