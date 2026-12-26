@@ -482,9 +482,15 @@ abstract class AppDatabase : RoomDatabase() {
         /** Version 19: saved-card metadata (language/quality/rating votes/genre/seasons). */
         val MIGRATION_18_19: Migration = object : Migration(18, 19) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                listOf("language TEXT", "originalLanguage TEXT", "cardLanguage TEXT", "qualityMax TEXT", "qualityMaxTruth TEXT", "ratingImdbVotes INTEGER", "ratingTmdbVotes INTEGER", "genres TEXT", "seasons TEXT").forEach {
-                    db.execSQL("ALTER TABLE favorite_posts ADD COLUMN ")
-                }
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN language TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN originalLanguage TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN cardLanguage TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN qualityMax TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN qualityMaxTruth TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN ratingImdbVotes INTEGER")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN ratingTmdbVotes INTEGER")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN genres TEXT")
+                db.execSQL("ALTER TABLE favorite_posts ADD COLUMN seasons TEXT")
             }
         }
 
