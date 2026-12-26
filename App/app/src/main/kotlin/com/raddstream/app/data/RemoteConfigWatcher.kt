@@ -140,8 +140,11 @@ class RemoteConfigWatcher @Inject constructor(
             runCatching { catalogRepository.lastGoodRemoteConfig() }
                 .getOrNull()?.let { lastGood ->
                     if (_lastConfig.value == null) {
+                        // Present-but-empty is a real generation
+                        // (backend "" = no isolation); only absent
+                        // (null, old server) is unknown.
                         val gen = lastGood.config.hostIsolationGeneration
-                            ?.trim()?.takeIf { it.isNotEmpty() }
+                            ?.trim()
                         val applied = coldState?.first
                         when {
                             coldPending != null -> {
@@ -376,9 +379,11 @@ class RemoteConfigWatcher @Inject constructor(
     /**
      * Two-phase host-isolation generation observe (27 Dec 2026).
      * Equality compare: any change purges, including a restore
-     * A -> B -> A. First sight (applied = null) purges once — an
-     * upgraded install carries pre-isolation copies. Null/blank
-     * generation = unknown: never purge, never overwrite.
+     * A -> B -> A and isolate/restore through the backend's
+     * empty-string no-isolation value. First sight (applied =
+     * null) purges once — an upgraded install carries
+     * pre-isolation copies. Absent (null) generation = unknown:
+     * never purge, never overwrite.
      *
      * Kill windows: before pending write, last-good is still the
      * old generation and the next poll re-delivers; between
@@ -393,8 +398,7 @@ class RemoteConfigWatcher @Inject constructor(
         server: String,
         config: VipRemoteConfig,
     ) {
-        val gen = config.hostIsolationGeneration?.trim()
-            ?.takeIf { it.isNotEmpty() } ?: return
+        val gen = config.hostIsolationGeneration?.trim() ?: return
         val stamp = CacheGeneration.stamp(server, gen)
         val state = try {
             settings.hostIsolationGenerationState()

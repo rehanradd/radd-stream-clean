@@ -32,13 +32,19 @@ class CacheGenerationTest {
     }
 
     @Test
-    fun `absent or blank never purges and trim compares exact`() {
+    fun `absent never purges empty is real value trim compares exact`() {
         CacheGeneration.current = "gen-a"
         assertFalse(CacheGeneration.changedTo(null))
-        assertFalse(CacheGeneration.changedTo(""))
-        assertFalse(CacheGeneration.changedTo("   "))
+        // Backend "" = no isolation: restore to it must purge.
+        assertTrue(CacheGeneration.changedTo(""))
+        assertTrue(CacheGeneration.changedTo("   "))
         assertFalse(CacheGeneration.changedTo(" gen-a "))
         assertTrue(CacheGeneration.changedTo("gen-A"))
+        CacheGeneration.current = ""
+        assertFalse(CacheGeneration.changedTo(""))
+        assertTrue(CacheGeneration.changedTo("gen-a"))
+        CacheGeneration.current = null
+        assertTrue(CacheGeneration.changedTo("")) // first sight
     }
 
     @Test
@@ -50,5 +56,10 @@ class CacheGenerationTest {
         assertEquals("gen-1", CacheGeneration.generationOfStamp(a))
         assertNull(CacheGeneration.generationOfStamp(null))
         assertNull(CacheGeneration.generationOfStamp("no-separator"))
+        // Empty generation stamp round-trips.
+        val empty = CacheGeneration.stamp("https://a.example", "")
+        assertEquals("", CacheGeneration.generationOfStamp(empty))
+        assertEquals("https://a.example",
+            CacheGeneration.serverOfStamp(empty))
     }
 }

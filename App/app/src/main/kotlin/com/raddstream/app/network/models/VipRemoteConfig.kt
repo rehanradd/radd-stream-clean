@@ -214,7 +214,8 @@ data class VipRemoteConfig(
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
     /** Opaque host-isolation generation (no host name). Any change =
-     *  purge every recipe/detail cache; absent on old servers. */
+     *  purge every recipe/detail cache; absent on old servers,
+     *  empty string = no isolation (a real value, restore purges). */
     @SerializedName("host_isolation_generation")
     val hostIsolationGeneration: String? = null,
 )

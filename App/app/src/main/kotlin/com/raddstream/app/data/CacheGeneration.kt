@@ -16,8 +16,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Equality compare, never ordering: the value is opaque and a
  * restore returns the original value (A -> B -> A must purge
- * twice). Null/blank = unknown (old server / degraded body):
- * never purge, never overwrite the stored generation.
+ * twice). Null = unknown (old server / degraded body): never
+ * purge, never overwrite. Present-but-empty is a REAL value:
+ * the live backend emits "" when no isolation is set, so
+ * isolate ("" -> "x") and restore ("x" -> "") must both purge
+ * (verified live 27 Dec 2026; blank-never-purge would miss
+ * the restore purge and first sight).
  */
 object CacheGeneration {
     /** Current generation for cache keying; null until first config. */
@@ -28,9 +32,9 @@ object CacheGeneration {
      *  While true, unkeyed layers must not serve or store. */
     val purging = AtomicBoolean(false)
 
-    /** True when [next] is a real generation different from [current]. */
+    /** True when [next] is present (empty counts) and different. */
     fun changedTo(next: String?): Boolean =
-        !next.isNullOrBlank() && next.trim() != current
+        next != null && next.trim() != current
 
     /** Durable stamp: generation is per-server, so another
      *  server's generation must never compare equal by accident. */
@@ -41,5 +45,8 @@ object CacheGeneration {
         stamp?.substringBefore('\n')?.takeIf { it.isNotEmpty() }
 
     fun generationOfStamp(stamp: String?): String? =
-        stamp?.substringAfter('\n', "")?.trim()?.takeIf { it.isNotEmpty() }
+        // "" is a real generation (no isolation): a stamp with
+        // the separator round-trips it; no separator = malformed.
+        stamp?.takeIf { it.contains('\n') }
+            ?.substringAfter('\n')?.trim()
 }
