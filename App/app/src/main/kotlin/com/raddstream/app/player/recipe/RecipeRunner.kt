@@ -142,10 +142,11 @@ class RecipeRunner(
         skipRecipeIds: Set<String> = emptySet(),
         autoRace: Boolean = false,
         autoMaxHeight: Int? = null,
+        speculative: Boolean = false,
     ): MintAttempt {
         val ordered = plan.ordered().filter { it.recipeId !in skipRecipeIds }
         if (autoRace) {
-            raceAutoBands(plan, ordered, perRecipeTimeoutMs, autoMaxHeight)
+            raceAutoBands(plan, ordered, perRecipeTimeoutMs, autoMaxHeight, speculative)
                 ?.let { return it }
             // No multi-band candidate set (single band / no band
             // truth): the plain host race below is already the
@@ -188,6 +189,7 @@ class RecipeRunner(
         ordered: List<WireRecipe>,
         perRecipeTimeoutMs: Long,
         autoMaxHeight: Int?,
+        speculative: Boolean = false,
     ): MintAttempt? {
         val languageOk = ordered.filter { plan.matchesAudioLanguage(it) }
         // Proof truth groups first, like mintInOrder: a wrong/
@@ -206,7 +208,7 @@ class RecipeRunner(
                 plan.subtitleTier(it) == plan.subtitleTier(bestTier) &&
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
-        var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight, plan.subtitleLanguage)
+        var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight, plan.subtitleLanguage, lazySecondaryBands = speculative)
         // Best truth tier above the Auto ceiling only (1080p-only
         // fresh copy) while a lower tier holds an allowed band:
         // widen the race so the allowed copy can crown instead of
@@ -220,6 +222,7 @@ class RecipeRunner(
         if (candidates.none { it.height <= ceiling0 }) {
             val widened = AutoRacePolicy.candidates(
                 languageOk, plan.band, autoMaxHeight, plan.subtitleLanguage,
+                lazySecondaryBands = speculative,
             )
             if (widened.any { it.height <= ceiling0 }) {
                 tier = languageOk
@@ -267,10 +270,11 @@ class RecipeRunner(
                     .coerceAtLeast(0)
                 candidates = candidates + AutoRacePolicy.candidates(
                     listOf(hedgeRecipe), plan.band, autoMaxHeight, plan.subtitleLanguage,
+                    lazySecondaryBands = speculative,
                 ).take(seats).map {
                     it.copy(
                         hostIndex = 2,
-                        hedgeDelayMs = AutoRacePolicy.HEDGE_MS,
+                        hedgeDelayMs = maxOf(it.hedgeDelayMs, AutoRacePolicy.HEDGE_MS),
                     )
                 }
             }

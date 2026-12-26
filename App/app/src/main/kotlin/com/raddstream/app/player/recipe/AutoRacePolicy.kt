@@ -73,6 +73,13 @@ object AutoRacePolicy {
      *  a hanging best pair no longer owns the whole wait. */
     const val HEDGE_MS: Long = 1_200L
 
+    /** Speculative (Home/Search/Similar/Press) races: only the
+     *  primary band per recipe mints at t=0; secondary bands wait
+     *  this long, so a fast primary crown cancels them pre-mint
+     *  (APK4922: 57 mint attempts before Detail from all-band
+     *  speculation). Detail-current/Play keep the full race. */
+    const val LAZY_SECONDARY_MS: Long = 2_500L
+
     /** Worst-case bound for one Auto batch when the server holds
      *  more ranked copies: no ready candidate by here means the
      *  batch is slow-but-alive, and waiting out step-scaled
@@ -238,6 +245,8 @@ object AutoRacePolicy {
         val trackTier: Int = 2,
         /** Hedge-seat start delay; 0 races from the tap. */
         val hedgeDelayMs: Long = 0L,
+        /** Lazy speculative band: delayed behind the primary. */
+        val secondary: Boolean = false,
     )
 
     /** Pending candidate worth waiting for before crowning >ceiling. */
@@ -264,6 +273,7 @@ object AutoRacePolicy {
         fallbackBand: String?,
         maxHeight: Int?,
         subtitleLanguage: String? = null,
+        lazySecondaryBands: Boolean = false,
     ): List<Candidate> {
         // Fallback lane: a null ceiling defaults to 720 inside
         // the policy (a null caller raced 2160 in parallel,
@@ -322,10 +332,28 @@ object AutoRacePolicy {
         // (merged plans / hedge seat overlap) is one mint, never
         // two parallel attempts. Same recipe at different bands is
         // the intentional Auto race and stays.
-        return kept.distinctBy {
+        val deduped = kept.distinctBy {
             RecipePlan.recipeIdentityKey(it.recipe) + "|" +
                 (QualityCategory.labelOf(it.band) ?: it.band.lowercase()) +
                 "|" + it.seedOnly
+        }
+        if (!lazySecondaryBands) return deduped
+        // One primary band per recipe at t=0 (best crown score);
+        // every other band is secondary and delayed, so the
+        // common fast-primary crown never mints it at all.
+        val primaries = deduped.groupBy {
+            RecipePlan.recipeIdentityKey(it.recipe) + "|" + it.hostIndex
+        }.values.map { group ->
+            group.maxWithOrNull(
+                compareBy<Candidate> { crownScore(it.height, instantCeiling) }
+                    .thenBy { if (it.seedOnly) 0 else 1 },
+            )
+        }.toSet()
+        return deduped.map { c ->
+            if (c in primaries) c else c.copy(
+                secondary = true,
+                hedgeDelayMs = maxOf(c.hedgeDelayMs, LAZY_SECONDARY_MS),
+            )
         }
     }
 

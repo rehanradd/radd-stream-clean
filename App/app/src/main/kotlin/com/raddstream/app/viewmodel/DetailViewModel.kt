@@ -507,6 +507,28 @@ data class DetailInlinePreview(
 )
 
 /**
+ * Inline poster total, seeded from known truth before any probe:
+ * recipe measured duration (never a wrong-tier copy), recipe
+ * expected runtime, exact episode-guide runtime, title runtime.
+ * 0 = unknown, only then may the network probe run.
+ */
+internal fun detailInlineDurationMs(
+    recipeDurationS: Long?,
+    recipeExpectedRuntimeS: Long?,
+    recipeDurationTier: Int,
+    guideRuntimeMinutes: Int?,
+    postRuntimeMinutes: Int?,
+): Long {
+    if (recipeDurationTier != 2) {
+        recipeDurationS?.takeIf { it > 0 }?.let { return it * 1000L }
+    }
+    recipeExpectedRuntimeS?.takeIf { it > 0 }?.let { return it * 1000L }
+    guideRuntimeMinutes?.takeIf { it > 0 }?.let { return it * 60_000L }
+    postRuntimeMinutes?.takeIf { it > 0 }?.let { return it * 60_000L }
+    return 0L
+}
+
+/**
  * Inline preview gate, pure: a kids-blocked title never previews,
  * a page/embed/DRM copy never previews (the inline player carries
  * no DRM config and no provider page), and a blank URL is no copy.
@@ -6564,17 +6586,39 @@ class DetailViewModel @Inject constructor(
                         band = minted.band,
                         season = print.season,
                         episode = print.episodeFrom,
+                        durationMs = detailInlineDurationMs(
+                            minted.recipe.durationS,
+                            minted.recipe.expectedRuntimeS,
+                            minted.recipe.durationTier(),
+                            _uiState.value.post?.episodeGuide?.firstOrNull {
+                                it.season == print.season &&
+                                    it.episode == print.episodeFrom
+                            }?.runtimeMinutes,
+                            _uiState.value.post?.runtimeMinutes,
+                        ),
                     ),
                 )
             }
-            probeInlineDuration(minted.fileUrl, minted.headers)
+            if (_uiState.value.inlinePreview?.durationMs == 0L) {
+                probeInlineDuration(
+                    minted.fileUrl, minted.headers,
+                    print.season, print.episodeFrom, minted.recipe.recipeId,
+                )
+            }
         }
     }
 
 
-    /** APK4915: season poster total from real copy duration probe. */
-    private fun probeInlineDuration(url: String, headers: Map<String, String>) {
+    /** Poster total probe: fallback only when no known duration. */
+    private fun probeInlineDuration(
+        url: String,
+        headers: Map<String, String>,
+        season: Int?,
+        episode: Int?,
+        recipeId: String?,
+    ) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val probeStartMs = android.os.SystemClock.elapsedRealtime()
             var dur = runCatching {
                 val r = android.media.MediaMetadataRetriever()
                 try {
@@ -6600,10 +6644,21 @@ class DetailViewModel @Inject constructor(
                     (totalS * 1000).toLong()
                 }.getOrDefault(0L)
             }
-            Log.d("DetailApiCount", "durationProbeMs=$dur")
+            Log.d(
+                "DetailApiCount",
+                "contentDurationMs=$dur probeElapsedMs=" +
+                    (android.os.SystemClock.elapsedRealtime() - probeStartMs) +
+                    " source=probe",
+            )
             if (dur > 0L) _uiState.update { st ->
                 val prev = st.inlinePreview
-                if (prev != null && prev.url == url) st.copy(inlinePreview = prev.copy(durationMs = dur)) else st
+                if (prev != null && prev.url == url &&
+                    prev.durationMs == 0L &&
+                    prev.season == season && prev.episode == episode &&
+                    prev.recipeId == recipeId
+                ) {
+                    st.copy(inlinePreview = prev.copy(durationMs = dur))
+                } else st
             }
         }
     }
@@ -6653,10 +6708,23 @@ class DetailViewModel @Inject constructor(
                     audioLanguage = effectiveDetailAudioPick(),
                     season = print.season,
                     episode = print.episodeFrom,
+                    durationMs = detailInlineDurationMs(
+                        null, null, 1,
+                        _uiState.value.post?.episodeGuide?.firstOrNull {
+                            it.season == print.season &&
+                                it.episode == print.episodeFrom
+                        }?.runtimeMinutes,
+                        _uiState.value.post?.runtimeMinutes,
+                    ),
                 ),
             )
         }
-        probeInlineDuration(rendition.playUrl.orEmpty(), rendition.headers)
+        if (_uiState.value.inlinePreview?.durationMs == 0L) {
+            probeInlineDuration(
+                rendition.playUrl.orEmpty(), rendition.headers,
+                print.season, print.episodeFrom, null,
+            )
+        }
     }
 
     /**
@@ -6864,6 +6932,10 @@ class DetailViewModel @Inject constructor(
             for (ep in eps) {
                 val print = episodePlayPrint(layout, season, ep)
                 if (print == null) { Log.i("EpisodeRace", "ep=$ep skip=no-print"); continue }
+                if (print.releaseId == topId) {
+                    Log.i("EpisodeRace", "ep=$ep skip=current")
+                    continue
+                }
                 val t0 = SystemClock.elapsedRealtime()
                 val ok = preresolveRungPrint(print)
                 Log.i(
@@ -6873,16 +6945,20 @@ class DetailViewModel @Inject constructor(
                 )
             }
         }
-        // Neighbours first, then rung/next warms, then far E1..E7:
-        // extras never starve the useful warms, current never slows.
+        // Neighbours first, then far E1..E7, then lazy rung/next
+        // warms: second quality never starves episodes or current.
         raceEpisodes(raceOrder.filter { raceScope != null && kotlin.math.abs(it - raceScope.second) == 1 })
+        raceEpisodes(raceOrder.filter { raceScope == null || kotlin.math.abs(it - raceScope.second) != 1 })
         for (print in rungPrintsToPreresolve(layout, premiumAccess, freeQualityCap, excludeReleaseId = topId)) {
             preresolveRungPrint(print)
         }
-        nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
-            preresolveRungPrint(it)
+        // Next episode is the +1 neighbour when a race scope
+        // exists; asking it again was a second bundle for nothing.
+        if (raceScope == null) {
+            nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
+                preresolveRungPrint(it)
+            }
         }
-        raceEpisodes(raceOrder.filter { raceScope == null || kotlin.math.abs(it - raceScope.second) != 1 })
         if (raceScope != null) {
             Log.i("EpisodeRace", "done totalMs=${SystemClock.elapsedRealtime() - raceStartMs}")
         }
@@ -6903,7 +6979,10 @@ class DetailViewModel @Inject constructor(
         if (!preresolvingReleaseIds.add(print.releaseId)) return false
         try {
             if (freshPreresolved(print.releaseId) != null) return true
-            val result = fetchPlayV2Bundle(print) ?: return false
+            // One bundle per release: rung/episode asks use the
+            // same initial band as the top link, so they join/
+            // cache-hit instead of a second quality wire call.
+            val result = fetchPlayV2Bundle(print, initialPlayBand(print)) ?: return false
             if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return false
             preresolvedRungs[print.releaseId] = PreresolvedRung(result, System.currentTimeMillis())
             result.bundle.renditions.firstOrNull()?.streamId

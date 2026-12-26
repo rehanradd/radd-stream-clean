@@ -48,7 +48,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -143,6 +142,26 @@ class MintWarmStarter @Inject constructor(
     private val queueEntries = ConcurrentHashMap<
         MintWarmSource, MutableMap<String, MintWarmStore.Entry>>()
     private val warmedAtMs = ConcurrentHashMap<String, Long>()
+    // One global title-race budget across Home/Search/Similar/
+    // Press (APK4922: per-surface semaphores allowed 9 concurrent
+    // title races). 6 permits: Wi-Fi title takes 2 (3 concurrent),
+    // mobile title takes 3 (2 concurrent) — Wi-Fi wider, mobile
+    // narrower, total never unbounded.
+    private val globalPermits = Semaphore(6)
+    private val inFlightKeys: MutableSet<String> =
+        ConcurrentHashMap.newKeySet()
+
+    private suspend fun <T> withGlobalPermits(
+        weight: Int,
+        block: suspend () -> T,
+    ): T {
+        globalPermits.acquire(weight)
+        try {
+            return block()
+        } finally {
+            globalPermits.release(weight)
+        }
+    }
 
     private fun queueKeyOf(post: Post): String =
         post.workId?.takeIf { it > 0 }?.let { "w$it" }
@@ -217,18 +236,24 @@ class MintWarmStarter @Inject constructor(
             if (admitMint > 0) prefetchBatch(batchPosts)
             val warmed = AtomicInteger(0)
             val mintWarmed = AtomicInteger(0)
-            val permits = Semaphore(plan.concurrency.coerceAtLeast(1))
+            val permitWeight = if (plan.concurrency >= 3) 2 else 3
             coroutineScope {
                 queuePosts.mapIndexed { index, post ->
                     async {
-                        permits.withPermit {
-                            if (!isActive) return@withPermit
+                        withGlobalPermits(permitWeight) {
+                            if (!isActive) return@withGlobalPermits
                             val key = queueKeyOf(post)
+                            // Atomic cross-surface reservation: two
+                            // surfaces never warm one title twice.
+                            if (!inFlightKeys.add(key)) {
+                                return@withGlobalPermits
+                            }
+                            try {
                             val nowMs = System.currentTimeMillis()
                             val last = warmedAtMs[key]
                             if (last != null && nowMs >= last &&
                                 nowMs - last < QUEUE_WARM_TTL_MS
-                            ) return@withPermit
+                            ) return@withGlobalPermits
                             val mintAllowed = index < admitMint
                             val entry = warmPost(
                                 post, null, source,
@@ -256,9 +281,15 @@ class MintWarmStarter @Inject constructor(
                                 } catch (_: Exception) {
                                     // Failed warm is silence.
                                 }
-                            } else if (!mintAllowed) {
+                            } else {
+                                // Failed/detail-only warm cools down
+                                // too: re-queues never re-spend at
+                                // once on the same title.
                                 warmedAtMs[key] =
                                     System.currentTimeMillis()
+                            }
+                            } finally {
+                                inFlightKeys.remove(key)
                             }
                         }
                     }

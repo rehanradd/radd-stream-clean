@@ -1372,7 +1372,7 @@ internal fun PlayerScreenContent(
             }
         }
 
-        if (state.isEnded && !state.locked && !state.pureCinema) {
+        if (endedOverlayVisible(horizontal, state.isEnded, state.locked, state.pureCinema)) {
             // Session 123 (PL-1): while the countdown runs the ended overlay is
             // the countdown, not the buttons — one clear action, Cancel.
             val countdown = state.autoplayCountdownSeconds
@@ -1504,7 +1504,13 @@ internal fun PlayerScreenContent(
         }
        }
        if (horizontal) {
-           Column(Modifier.fillMaxWidth().padding(12.dp)) {
+           // Below-video sheet fills the remaining height: title/
+           // meta on a surface, never a black void (APK4922).
+           Column(
+               Modifier.fillMaxWidth().weight(1f)
+                   .background(MaterialTheme.colorScheme.surfaceContainer)
+                   .padding(12.dp),
+           ) {
                Text(
                    text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
                    color = MaterialTheme.colorScheme.onSurface,
@@ -1529,6 +1535,15 @@ internal fun PlayerScreenContent(
 
     }
 }
+
+/** Ended overlay gate: horizontal centre play is play-again;
+ *  the landscape EndedButtons pill must never overlap it. */
+internal fun endedOverlayVisible(
+    horizontal: Boolean,
+    isEnded: Boolean,
+    locked: Boolean,
+    pureCinema: Boolean,
+): Boolean = isEnded && !horizontal && !locked && !pureCinema
 
 /**
  * True when a sheet the viewer opened is up — pauses the controls auto-hide.

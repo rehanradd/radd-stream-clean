@@ -352,7 +352,7 @@ object MintWarmStore {
             // cancelled warm look like a finished dead race and let
             // joiners fall through into wave fetches after a stop.
             val attempt = try {
-                runner.mintForPlay(racePlan, autoRace = autoRace, autoMaxHeight = autoMaxHeight)
+                runner.mintForPlay(racePlan, autoRace = autoRace, autoMaxHeight = autoMaxHeight, speculative = source != MintWarmSource.DETAIL)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

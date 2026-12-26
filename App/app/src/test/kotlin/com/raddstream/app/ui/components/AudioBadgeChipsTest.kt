@@ -46,11 +46,14 @@ class AudioBadgeChipsTest {
 
     @Test
     fun `known hindi dubbed title always badges Hindi`() {
+        // Title words are a catalog claim, not a proven track:
+        // badge names carried audio / original only.
         val known = Post(id = 9, title = "Money Heist (Hindi Dubbed)", language = null)
-        assertEquals("Hindi", TileAudioBadges.labelForPost(known))
+        assertEquals("Original", TileAudioBadges.labelForPost(known))
         val knownDual = Post(id = 10, title = "Squid Game Hindi Dubbed", language = "Korean")
-        // Never Dual: the Desi viewer hears Hindi first, poster says Hindi.
-        assertEquals("Hindi", TileAudioBadges.labelForPost(knownDual))
+        assertEquals("Korean", TileAudioBadges.labelForPost(knownDual))
+        val proven = Post(id = 11, title = "Squid Game", language = "Korean, Hindi")
+        assertEquals("Hindi", TileAudioBadges.labelForPost(proven))
     }
 
     @Test

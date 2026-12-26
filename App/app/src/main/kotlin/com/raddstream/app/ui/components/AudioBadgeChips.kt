@@ -144,17 +144,19 @@ object TileAudioBadges {
         val langs = WireText.normalizedLanguages(
             WireText.listOf(post.language) + post.languages.orEmpty(),
         )
-        // Owner 24 Dec: a known dubbed title must show Hindi badge
-        // even when the server row carries no audio list yet.
-        val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
-            .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
-        val withDub = if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
-        // APK4625: rows with no audio list still prove their
-        // original language (Urdu original -> "Urdu" pill, Korean
-        // original + English subs -> "Korean Eng Sub"). One
-        // language only, so a second track is never invented.
-        if (withDub.isNotEmpty()) return withDub
-        return listOfNotNull(normalizeLanguage(post.originalLanguage))
+        // Badge = actual audio only (APK4922 Tantara: Search said
+        // Hindi from hindi_dubbed=1/title words while Detail's
+        // proven episode audio was Korean). A catalog claim or
+        // title words never invent a track; Hindi badges only
+        // when Hindi is in the carried audio list.
+        if (langs.isNotEmpty()) return langs
+        // No audio list: the server's chosen card/open language,
+        // else the original language by name. One language only,
+        // so a second track is never invented.
+        return listOfNotNull(
+            normalizeLanguage(post.cardLanguageEffective)
+                ?: normalizeLanguage(post.originalLanguage),
+        )
     }
 
     /** Original language truth: explicit server field first, then industry, then country. */

@@ -134,6 +134,27 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `lazy speculative bands delay secondary behind primary`() {
+        val recipes = listOf(
+            recipe("r1", 1, listOf("480p", "720p")),
+            recipe("r2", 2, listOf("540p", "720p")),
+        )
+        val lazy = AutoRacePolicy.candidates(
+            recipes, "480p", maxHeight = 720, lazySecondaryBands = true,
+        )
+        assertEquals(4, lazy.size)
+        assertEquals(
+            listOf("720p", "720p"),
+            lazy.filter { !it.secondary }.map { it.band },
+        )
+        assertTrue(lazy.filter { it.secondary }.all {
+            it.hedgeDelayMs >= AutoRacePolicy.LAZY_SECONDARY_MS
+        })
+        val full = AutoRacePolicy.candidates(recipes, "480p", maxHeight = 720)
+        assertTrue(full.none { it.secondary })
+    }
+
+    @Test
     fun `hls master races once at highest allowed band`() {
         val candidates = AutoRacePolicy.candidates(
             listOf(recipe("r1", 1, listOf("480p", "720p", "1080p"), protocol = "hls")),

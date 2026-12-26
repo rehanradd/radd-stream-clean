@@ -62,9 +62,12 @@ class CardLanguageBadgeTest {
 
     @Test
     fun hindiDubbedAndEnglishOriginalBadgeWithoutLanguageList() {
-        assertEquals("Hindi", TileAudioBadges.labelOrNull(post(hindiDubbed = true, originalLanguage = "English")))
+        // Catalog claim alone never invents Hindi (Tantara shape:
+        // hindi_dubbed=1, languages=[], original Korean -> Korean).
+        assertEquals("English", TileAudioBadges.labelOrNull(post(hindiDubbed = true, originalLanguage = "English")))
+        assertEquals("Korean", TileAudioBadges.labelOrNull(post(hindiDubbed = true, originalLanguage = "Korean")))
         assertEquals("English", TileAudioBadges.labelOrNull(post(originalLanguage = "English")))
-        assertTrue(TileAudioBadges.hasLanguageTruth(post(hindiDubbed = true)))
+        assertTrue(!TileAudioBadges.hasLanguageTruth(post(hindiDubbed = true)))
     }
 
     @Test
