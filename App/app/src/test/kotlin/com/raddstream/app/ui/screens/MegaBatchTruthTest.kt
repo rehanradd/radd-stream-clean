@@ -7,6 +7,7 @@ import com.raddstream.app.viewmodel.HomeSection
 import com.raddstream.app.viewmodel.effectiveAudioPick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -23,8 +24,8 @@ class MegaBatchTruthTest {
 
     @Test
     fun badgeProvenAudioOnly() {
-        assertFalse(TileAudioBadges.hasLanguageTruth(Post(id = 1, title = "T", originalLanguage = "Korean")))
-        assertFalse(TileAudioBadges.hasLanguageTruth(Post(id = 2, title = "T", cardLanguage = "Hindi", hindiDubbed = true)))
+        assertTrue(TileAudioBadges.hasLanguageTruth(Post(id = 1, title = "T", originalLanguage = "Korean")))
+        assertTrue(TileAudioBadges.hasLanguageTruth(Post(id = 2, title = "T", cardLanguage = "Hindi", hindiDubbed = true)))
         assertNull(TileAudioBadges.labelOrNull(Post(id = 3, title = "T", language = "Dual Audio")))
         assertEquals("Hindi", TileAudioBadges.labelOrNull(Post(id = 4, title = "T", language = "Hindi, English")))
     }

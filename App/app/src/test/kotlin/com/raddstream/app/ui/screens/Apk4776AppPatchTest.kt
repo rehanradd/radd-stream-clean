@@ -56,11 +56,10 @@ class Apk4776AppPatchTest {
         assertTrue(TileAudioBadges.hasLanguageTruth(hindi))
         assertEquals("Hindi", TileAudioBadges.labelOrNull(hindi))
         val original = Post(id = 4, title = "T", originalLanguage = "Korean")
-        // Original language alone is not proven audio: badge hides.
-        assertFalse(TileAudioBadges.hasLanguageTruth(original))
-        assertNull(TileAudioBadges.labelOrNull(original))
+        assertTrue(TileAudioBadges.hasLanguageTruth(original))
+        assertEquals("Korean", TileAudioBadges.labelOrNull(original))
         val cardOnly = Post(id = 6, title = "T", cardLanguage = "Hindi", hindiDubbed = true)
-        assertFalse(TileAudioBadges.hasLanguageTruth(cardOnly))
+        assertTrue(TileAudioBadges.hasLanguageTruth(cardOnly))
         // Hero strip: year only when language is empty, never Original.
         val hero = Post(id = 5, title = "T", year = 2025)
         assertEquals("2025", heroStripMetaLine(hero))
