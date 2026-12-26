@@ -242,7 +242,7 @@ class SearchAuditFixesTest {
         // Genre/Industry read on their own facet chips; the door counts
         // only its own sections (sort here) — and still reads as an action.
         compose.onNodeWithText("Action").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Filters, 1 active").performScrollTo().assertIsNotSelected()
+        compose.onNodeWithContentDescription("Filters, 1 active").assertIsDisplayed().assertIsNotSelected()
         // 26 Dec 2026: no duplicate type chips in the rail.
         compose.onNodeWithText("Movies").assertDoesNotExist()
     }
@@ -263,7 +263,7 @@ class SearchAuditFixesTest {
     // rail: the fade exists, it is narrower than the old strip (the last
     // chip here is short, so the dynamic width stays under 48dp), and it
     // covers to the ROW's right edge — the row is weight(1f) beside the
-    // Filters button inside a 16dp-padded column, so its edge is NOT the
+    // pinned Filters door (26 Dec 2026), so its edge is NOT the
     // 360dp box edge (an earlier draft asserted 360dp and failed by
     // exactly that padding). The arithmetic itself is pinned by the pure
     // [endFadeWidthPx] tests in ScrollingChipRowTest.

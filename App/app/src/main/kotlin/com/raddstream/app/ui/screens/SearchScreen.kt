@@ -102,7 +102,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
@@ -218,27 +217,6 @@ import com.raddstream.app.viewmodel.TypeGroup
  * is the five most-reached-for choices, and the sheet owns the rest. KPOP is
  * a query preset, not a content_type — see [SearchViewModel.selectType].
  */
-/**
- * Limrun 3472: chip rows sat inside the 16dp gutter, so the partial
- * chip at the row's end hard-clipped mid-label inside the screen
- * ("chips clipped") instead of running to the edge like every
- * scrolling strip. Bleed the row one gutter past its end edge: the
- * partial chip + fade now meet the screen edge, and the row's own
- * end padding still lets the last chip scroll fully into view.
- */
-internal fun Modifier.bleedEndByGutter(): Modifier = layout { measurable, constraints ->
-    if (constraints.maxWidth == androidx.compose.ui.unit.Constraints.Infinity) {
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    } else {
-        val bleedPx = RaddTokens.Space.Gutter.roundToPx()
-        val placeable = measurable.measure(
-            constraints.copy(maxWidth = constraints.maxWidth + bleedPx),
-        )
-        layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
-    }
-}
-
 /** Test tags on the discovery "See all" actions, so a test taps the button itself. */
 internal const val SeeAllTrendingTag = "see-all-trending"
 internal const val SeeAllRecommendedTag = "see-all-recommended"
@@ -246,6 +224,9 @@ internal const val SeeAllRecommendedTag = "see-all-recommended"
 /** Test tag on the filter rail's right-edge fade mask. */
 internal const val FilterRailFadeTag = "filter-rail-fade"
 internal const val FilterRailRowTag = "filter-rail-row"
+
+/** Test tag on the pinned Filters door at the rail's right edge. */
+internal const val SearchFiltersDoorTag = "search-filters-door"
 
 /**
  * Lane3 simplify (24 Dec 2026): a facet chip opens the one filter
@@ -1349,9 +1330,10 @@ private fun DirectVideoRow(url: String, title: String, onPlay: () -> Unit) {
  * no All/Movies/Series chip row repeats it here. The row is the
  * facets a viewer scopes by — Genre, Industry, Year, Language —
  * each chip wearing its live value in jade tint when set ("Action",
- * "Hindi", "2024") and its facet name when not, plus the Filters door
- * for quality/plan/sort/saved combinations. Every facet chip opens
- * the one filter sheet; there is no second active-chips row and no
+ * "Hindi", "2024") and its facet name when not. The Filters icon
+ * door for quality/plan/sort/saved combinations is pinned at the
+ * right edge, outside the scrolling chips, so it is always visible.
+ * Every facet chip opens the one filter sheet; there is no second active-chips row and no
  * saved-filter row stacked on the screen any more.
  *
  * Industry is the honest name for the country facet the server
@@ -1441,7 +1423,6 @@ internal fun FilterRail(
         state.filters.includedOnly,
         state.sort != SearchSort.DEFAULT,
     ).count { it }
-    val filtersLabel = if (doorFilterCount > 0) "Filters ($doorFilterCount)" else "Filters"
     val filtersA11y = if (doorFilterCount > 0) "Filters, $doorFilterCount active" else "Filters"
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
@@ -1450,94 +1431,108 @@ internal fun FilterRail(
     // changed type, or both depending where the finger landed
     // (inverted/inconsistent, APK4684) — the same flaw Home fixed
     // in f913. Chips scroll and tap; type changes only by tap.
-    Column(modifier = Modifier.fillMaxWidth()) {
-    // Facet row: Language first (the facet a desi viewer reaches
-    // for most), then Genre / Industry / Network / Year value chips
-    // and the Filters door. One scrolling row, shared fade, same
-    // chip family as Home category chips. Language choices live
-    // in the sheet's Language section — no third direct-chip row.
-    ScrollingChipRow(
-        modifier = Modifier.bleedEndByGutter(),
-        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
+    // 26 Dec 2026 (Rehan): the Filters icon was hidden as the last
+    // item inside the scrolling row. It is pinned at the right edge
+    // now, outside the scroll, always visible; the facet chips
+    // scroll in the space left of it and fade before it, never
+    // under it. No bleed past the gutter any more — the pinned
+    // door owns the right gutter line, same as the search bar.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        rowTestTag = FilterRailRowTag,
-        fadeTestTag = FilterRailFadeTag,
     ) {
-        item {
-            FilterFacetChip(
-                facet = "Language",
-                value = state.filters.language.takeIf { it != LanguageFilter.ALL }?.label,
-                tag = "${ActiveFilterChipTagPrefix}language",
-                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.LANGUAGE) },
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            // Facet chips: Language first (the facet a desi viewer
+            // reaches for most), then Genre / Industry / Network /
+            // Year value chips. One scrolling row, shared fade, same
+            // chip family as Home category chips. Language choices
+            // live in the sheet's Language section — no third
+            // direct-chip row.
+            ScrollingChipRow(
+                contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Sm, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+                rowTestTag = FilterRailRowTag,
+                fadeTestTag = FilterRailFadeTag,
+            ) {
+                item {
+                    FilterFacetChip(
+                        facet = "Language",
+                        value = state.filters.language.takeIf { it != LanguageFilter.ALL }?.label,
+                        tag = "${ActiveFilterChipTagPrefix}language",
+                        onClick = { chipTick(); onOpenFacet(SearchFilterFacet.LANGUAGE) },
+                    )
+                }
+                item {
+                    FilterFacetChip(
+                        facet = "Genre",
+                        value = state.filters.genre.takeIf { it != GenreFilter.ALL }?.label,
+                        tag = "${ActiveFilterChipTagPrefix}genre",
+                        onClick = { chipTick(); onOpenFacet(SearchFilterFacet.GENRE) },
+                    )
+                }
+                item {
+                    FilterFacetChip(
+                        facet = "Industry",
+                        value = state.filters.industry.takeIf { it != IndustryFilter.ALL }?.label,
+                        tag = "${ActiveFilterChipTagPrefix}industry",
+                        onClick = { chipTick(); onOpenFacet(SearchFilterFacet.INDUSTRY) },
+                    )
+                }
+                item {
+                    FilterFacetChip(
+                        facet = "Network",
+                        value = state.filters.network.takeIf { it != NetworkFilter.ALL }?.label,
+                        tag = "${ActiveFilterChipTagPrefix}network",
+                        onClick = { chipTick(); onOpenFacet(SearchFilterFacet.NETWORK) },
+                    )
+                }
+                item {
+                    FilterFacetChip(
+                        facet = "Year",
+                        value = yearRangeLabel(state.filters.yearFrom, state.filters.yearTo),
+                        tag = "${ActiveFilterChipTagPrefix}year",
+                        onClick = { chipTick(); onOpenFacet(SearchFilterFacet.YEAR) },
+                    )
+                }
+            }
         }
-        item {
-            FilterFacetChip(
-                facet = "Genre",
-                value = state.filters.genre.takeIf { it != GenreFilter.ALL }?.label,
-                tag = "${ActiveFilterChipTagPrefix}genre",
-                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.GENRE) },
-            )
-        }
-        item {
-            FilterFacetChip(
-                facet = "Industry",
-                value = state.filters.industry.takeIf { it != IndustryFilter.ALL }?.label,
-                tag = "${ActiveFilterChipTagPrefix}industry",
-                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.INDUSTRY) },
-            )
-        }
-        item {
-            FilterFacetChip(
-                facet = "Network",
-                value = state.filters.network.takeIf { it != NetworkFilter.ALL }?.label,
-                tag = "${ActiveFilterChipTagPrefix}network",
-                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.NETWORK) },
-            )
-        }
-        item {
-            FilterFacetChip(
-                facet = "Year",
-                value = yearRangeLabel(state.filters.yearFrom, state.filters.yearTo),
-                tag = "${ActiveFilterChipTagPrefix}year",
-                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.YEAR) },
-            )
-        }
-        item {
-            // The Filters door: an action, not a selection — tonal fill
-            // + outline, count in the label is the only active signal.
-            FilterChip(
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                    iconColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                selected = false,
-                onClick = { chipTick(); onOpenFilters() },
-                label = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
-                        Text(filtersLabel, style = raddChipTextStyle())
+        Spacer(Modifier.width(RaddTokens.Space.Sm))
+        // The pinned Filters door: icon only (the count rides beside
+        // it when its own sections are active), an action, not a
+        // selection — tonal fill + outline, never a selected fill.
+        FilterChip(
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                iconColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            selected = false,
+            onClick = { chipTick(); onOpenFilters() },
+            label = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+                ) {
+                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                    if (doorFilterCount > 0) {
+                        Text("$doorFilterCount", style = raddChipTextStyle())
                     }
-                },
-                shape = RaddTokens.Shape.Chip,
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = false,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant,
-                    selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    borderWidth = RaddTokens.Border.Hairline,
-                    selectedBorderWidth = RaddTokens.Border.Hairline,
-                ),
-                modifier = Modifier
-                    .heightIn(min = RaddTokens.Component.ChipMinHeight)
-                    .semantics { contentDescription = filtersA11y },
-            )
-        }
-    }
+                }
+            },
+            shape = RaddTokens.Shape.Chip,
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = false,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                borderWidth = RaddTokens.Border.Hairline,
+                selectedBorderWidth = RaddTokens.Border.Hairline,
+            ),
+            modifier = Modifier
+                .heightIn(min = RaddTokens.Component.ChipMinHeight)
+                .testTag(SearchFiltersDoorTag)
+                .semantics { contentDescription = filtersA11y },
+        )
     }
 }
 

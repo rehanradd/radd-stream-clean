@@ -32,10 +32,12 @@ import org.robolectric.RobolectricTestRunner
  * last chip is reachable by scrolling, and selecting a chip scrolls it fully into view.
  * Mockup (Nov 2026): the rail is All / Movies / Series / Anime / K-Pop — "Complete series"
  * lives in the sheet's Type group, not the rail, so the last chip is K-Pop now.
- * Search review (Nov 2026): the Filters button used to be the 6th item in the scrolling
- * row — fully off-screen on a 360dp phone, so the sheet was undiscoverable without a
- * swipe. It is fixed at the row's left edge now, so it can never clip; these tests pin
- * that it is displayed at rest, without scrolling, while the type chips still scroll.
+ * 26 Dec 2026 (Rehan): the Filters icon was hidden as the last item in the
+ * scrolling row — off-screen on a 360dp phone, so the sheet was
+ * undiscoverable without a swipe. It is pinned at the row's right edge
+ * now, outside the scroll, so it can never hide; these tests pin that it
+ * is displayed at rest, without scrolling, flush right, while the facet
+ * chips still scroll in the space left of it.
  *
  * NOTE: `assertIsDisplayed` alone cannot catch a partial clip — a half-visible node still
  * counts as displayed — so the reveal tests assert the chip's bounds sit fully inside the
@@ -67,11 +69,11 @@ class SearchFilterRailTest {
     }
 
     @Test
-    fun filtersDoorAndFacetChipsAreReachable() {
-        // MovieBox lane (24 Dec 2026): one filter system — type row,
-        // then Genre/Industry/Year/Language value chips and the
-        // Filters door in one scrolling facet row. The door is
-        // reachable by scrolling the facet row, never buried.
+    fun filtersDoorPinnedRightVisibleAtRestAndFacetChipsScrollLeft() {
+        // 26 Dec 2026 (Rehan): one filter system — facet value chips
+        // scroll on the left, the Filters icon door is pinned at the
+        // right edge outside the scroll, visible at rest with no
+        // swipe, never buried as the last scrolling item.
         var opened = false
         compose.setContent {
             RaddStreamTheme {
@@ -81,10 +83,27 @@ class SearchFilterRailTest {
             }
         }
         compose.onNodeWithText("Genre").assertIsDisplayed()
-        compose.onNodeWithText("Industry").assertIsDisplayed()
-        val filters = compose.onNodeWithContentDescription("Filters")
-        filters.performScrollTo()
+        val filters = compose.onNodeWithTag(SearchFiltersDoorTag)
+        // Visible at rest — no performScrollTo: it is not in the
+        // scrolling row any more.
         filters.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filters").assertIsDisplayed()
+        // Flush right on the 360dp box, and the scrolling chip row
+        // ends before it (chips scroll left of the pinned door,
+        // never under it).
+        val doorBounds = filters.fetchSemanticsNode().boundsInRoot
+        val rowBounds = compose.onNodeWithTag(FilterRailRowTag)
+            .fetchSemanticsNode().boundsInRoot
+        with(compose.density) {
+            assertTrue(
+                "Filters door must sit flush at the right edge, right was ${doorBounds.right.toDp()}",
+                kotlin.math.abs(doorBounds.right.toDp() - 360.dp) < 1.dp,
+            )
+            assertTrue(
+                "Chip row must end left of the pinned door",
+                rowBounds.right < doorBounds.left,
+            )
+        }
         filters.performClick()
         assertTrue("Filters door must open the sheet", opened)
     }
@@ -154,11 +173,13 @@ class SearchFilterRailTest {
                 }
             }
         }
-        // Row 2 leads with Language, then Genre/Industry; Network,
-        // Year and the Filters door scroll into view on the same row.
+        // Row leads with Language, then Genre; Network and Year
+        // scroll into view on the left, the Filters door is pinned
+        // right and visible at rest.
         compose.onNodeWithText("Language").assertIsDisplayed()
         compose.onNodeWithText("Genre").assertIsDisplayed()
         compose.onNodeWithText("Industry").assertIsDisplayed()
+        compose.onNodeWithTag(SearchFiltersDoorTag).assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}year")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("searchLanguageChip_HINDI").assertDoesNotExist()
