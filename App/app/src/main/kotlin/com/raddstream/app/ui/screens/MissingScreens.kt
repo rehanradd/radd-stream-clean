@@ -187,7 +187,7 @@ private fun MissingShell(
                     if (index > 0) {
                         HorizontalDivider(
                             thickness = RaddTokens.Divider.Hairline,
-                            modifier = Modifier.padding(start = 58.dp, end = 16.dp) // 12 pad + 34 tile + 12 gap,
+                            modifier = Modifier.padding(start = 58.dp, end = 16.dp), // 12 pad + 34 tile + 12 gap
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                         )
                     }
