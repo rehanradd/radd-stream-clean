@@ -1844,7 +1844,7 @@ internal fun LiveTvInlinePlayer(
                 .background(Color.Black)
                 .pointerInput(fullscreen) {
                     detectTapGestures(onDoubleTap = {
-                        if (!fullscreen) { fullscreen = true; onFullscreen() }
+                        fullscreen = !fullscreen; onFullscreen()
                     })
                 }
                 .semantics { contentDescription = "${channel.name} playing inline" },
@@ -1940,9 +1940,9 @@ internal fun LiveTvInlinePlayer(
                     }
                 }
             }
-            if (!showError) IconButton(
-                onClick = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying },
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause") // token-exempt: mockup 64dp play disc.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+            if (!showError) Box(
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").pointerInput(fullscreen) { detectTapGestures(onDoubleTap = { fullscreen = !fullscreen; onFullscreen() }, onTap = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying }) }.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(if (livePlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: mockup play glyph
             }

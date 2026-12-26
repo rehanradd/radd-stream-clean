@@ -237,6 +237,7 @@ import com.raddstream.app.viewmodel.EpisodeGroup
 import com.raddstream.app.viewmodel.EpisodeProgress
 import com.raddstream.app.viewmodel.QualitySheetMode
 import com.raddstream.app.viewmodel.QualitySheetRow
+import com.raddstream.app.viewmodel.PlayerViewModel
 import com.raddstream.app.viewmodel.QualitySheetState
 import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.detailDownloadActionFor
@@ -305,8 +306,19 @@ fun DetailScreen(
      */
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    playerViewModel: PlayerViewModel? = null,
+    onPlayerNextEpisode: (String?, Int?, Int, Int) -> Unit = { _, _, _, _ -> },
+    onPlayerOpenPost: (Int) -> Unit = {},
+    onPlayerActorClick: (String) -> Unit = {},
+    onPlayerHomeClick: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
+    var playerStarted by rememberSaveable { mutableStateOf(false) }
+    var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    var playerIntentExpanded by rememberSaveable { mutableStateOf(false) }
+    var suppressRotateExpand by rememberSaveable { mutableStateOf(false) }
+    val playerState = playerViewModel?.uiState?.collectAsState()?.value
+    DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Premium locks (24 Dec): master OFF = no badge/sheet, all
     // free. ON: locked taps answer with the sheet (free options
@@ -480,14 +492,25 @@ fun DetailScreen(
                     // the "Starting…" guard ends here — coming back from a
                     // failed player must never leave Play stuck on it.
                     viewModel.clearPlayStarting()
-                    onPlayStream(event.streamId, event.title, event.audioLanguage)
+                    if (playerViewModel != null) {
+                        playerViewModel.applyDetailAudioPick(event.audioLanguage)
+                        playerViewModel.startStreamHandle(event.streamId, event.title)
+                        playerStarted = true
+                        playerExpanded = playerIntentExpanded
+                    } else {
+                        onPlayStream(event.streamId, event.title, event.audioLanguage)
+                    }
                 }
                 is DetailNavigationEvent.OpenProviderPage -> {
                     viewModel.clearPlayStarting()
                     onOpenProviderPage(event.streamId, event.title)
                 }
                 is DetailNavigationEvent.OpenExternal -> openInExternalPlayer(context, event.playUrl)
-                is DetailNavigationEvent.PlayLocal -> onPlayLocal(event.uri, event.title, event.startMs)
+                is DetailNavigationEvent.PlayLocal -> if (playerViewModel != null) {
+                        playerViewModel.startLocalUri(event.uri, event.title, event.startMs)
+                        playerStarted = true
+                        playerExpanded = playerIntentExpanded
+                    } else onPlayLocal(event.uri, event.title, event.startMs)
                 is DetailNavigationEvent.OpenDownloads -> onOpenDownloads()
                 is DetailNavigationEvent.DownloadNeedsPermission ->
                     downloadWithStoragePermission { viewModel.retryLastDownload() }
@@ -932,7 +955,21 @@ fun DetailScreen(
                 onToggleFollow = viewModel::toggleFollow,
                 onRestart = viewModel::removeProgress,
                 showRestart = state.resume != null && state.resumePlayable,
-                onFullscreenInline = viewModel::playPrimaryFromInline,
+                onFullscreenInline = { _, _ ->
+                    playerIntentExpanded = true
+                    if (playerStarted && playerViewModel != null) playerExpanded = true
+                    else guardPremiumPrimary(viewModel::playPrimary)
+                },
+                playerViewModel = playerViewModel,
+                playerStarted = playerStarted,
+                playerExpanded = playerExpanded,
+                onExpandPlayer = {
+                    playerIntentExpanded = true
+                    if (playerStarted && playerViewModel != null) playerExpanded = true
+                    else guardPremiumPrimary(viewModel::playPrimary)
+                },
+                onPlayIntent = { expanded -> playerIntentExpanded = expanded },
+                onHeroBack = onBackClick,
                 onResolveInline = { season, episode ->
                     if (season != null && episode != null) {
                         guardPremiumEpisode(season, episode) {
@@ -971,6 +1008,29 @@ fun DetailScreen(
                 }
             }
         }
+    }
+
+    val detailOrientation = LocalConfiguration.current.orientation
+    LaunchedEffect(detailOrientation, playerStarted, playerState?.isPlaying) {
+        if (detailOrientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            suppressRotateExpand = false
+        } else if (playerStarted && playerState?.isPlaying == true && !suppressRotateExpand) {
+            playerExpanded = true
+        }
+    }
+    if (playerExpanded && playerStarted && playerViewModel != null && playerState != null) {
+        PlayerScreenContent(
+            state = playerState,
+            vm = playerViewModel,
+            onBackClick = {
+                playerExpanded = false
+                suppressRotateExpand = true
+            },
+            onPlayNextEpisode = onPlayerNextEpisode,
+            onActorClick = onPlayerActorClick,
+            onHomeClick = onPlayerHomeClick,
+            onOpenPost = onPlayerOpenPost,
+        )
     }
 
     if (showReportDialog) {
@@ -1651,6 +1711,12 @@ internal fun DetailContent(
     /** Fullscreen from inline, carrying position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
     onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
+    playerViewModel: PlayerViewModel? = null,
+    playerStarted: Boolean = false,
+    playerExpanded: Boolean = false,
+    onExpandPlayer: () -> Unit = {},
+    onPlayIntent: (Boolean) -> Unit = {},
+    onHeroBack: () -> Unit = {},
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
@@ -1882,6 +1948,12 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || downloadProgress != null,
                     onFullscreenInline = onFullscreenInline,
+                    playerViewModel = playerViewModel,
+                    playerStarted = playerStarted,
+                    playerExpanded = playerExpanded,
+                    onExpandPlayer = onExpandPlayer,
+                    onPlayIntent = onPlayIntent,
+                    onHeroBack = onHeroBack,
                     inlineStartPositionMs = resume?.takeIf {
                         (it.season == 0 && it.episode == 0) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
@@ -3507,6 +3579,12 @@ private fun DetailHeroSection(
     onNextEpisode: (() -> Unit)? = null,
     inlineStartPositionMs: Long = 0L,
     inlineBankedDurationMs: Long = 0L,
+    playerViewModel: PlayerViewModel? = null,
+    playerStarted: Boolean = false,
+    playerExpanded: Boolean = false,
+    onExpandPlayer: () -> Unit = {},
+    onPlayIntent: (Boolean) -> Unit = {},
+    onHeroBack: () -> Unit = {},
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
@@ -3632,6 +3710,13 @@ private fun DetailHeroSection(
             contentAlignment = Alignment.Center,
         ) {
             when {
+                playerStarted && playerViewModel != null && !playerExpanded -> DetailOnePlayerSurface(
+                    playerViewModel = playerViewModel,
+                    posterUrl = posterUrl,
+                    title = detailDisplayTitle(post),
+                    onBack = onHeroBack,
+                    onExpand = onExpandPlayer,
+                )
                 showInline && inline != null -> DetailInlineTitlePlayer(
                     preview = inline,
                     posterUrl = posterUrl,
@@ -3733,7 +3818,7 @@ private fun DetailHeroSection(
                     }
                 }
             }
-            if (!showInline && !futureLocked && onPlayPrimary != null) {
+            if (!showInline && !playerStarted && !futureLocked && onPlayPrimary != null) {
                 // Poster state: settings door is real (quality sheet).
                 // CC/-10/+10 paint DISABLED (dim, no tap) so the
                 // layout does not jump when play starts — never fake
@@ -3747,7 +3832,10 @@ private fun DetailHeroSection(
                     onClick = {
                         if (!heroLoading && heroPlayEnabled) {
                             tapLoading = true
-                            if (inline != null && !inlineFailed && inlineMatchesSelection) {
+                            if (playerViewModel != null) {
+                                onPlayIntent(false)
+                                onPlayPrimary()
+                            } else if (inline != null && !inlineFailed && inlineMatchesSelection) {
                                 inlineStarted = true
                             } else {
                                 pendingInlineStart = true
@@ -3889,6 +3977,7 @@ private fun DetailHeroSection(
                         onClick = {
                             if (!heroLoading && heroPlayEnabled) {
                                 tapLoading = true
+                                onPlayIntent(true)
                                 onPlayPrimary()
                             }
                         },
@@ -4116,6 +4205,44 @@ private fun DetailPlayerTopRightChrome(
                     tint = Color.White,
                     modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
                 )
+            }
+        }
+    }
+}
+
+
+/** One player: horizontal surface binds the same controller as landscape overlay. */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun DetailOnePlayerSurface(
+    playerViewModel: PlayerViewModel,
+    posterUrl: String?,
+    title: String,
+    onBack: () -> Unit,
+    onExpand: () -> Unit,
+) {
+    val state by playerViewModel.uiState.collectAsState()
+    val controller by playerViewModel.player.collectAsState()
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("detail-one-player")) {
+        CatalogImage(url = posterUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, surface = ImageSurface.Hero, fallbackLabel = null, fallbackTone = FallbackTone.Hero)
+        if (controller != null) {
+            AndroidView(
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(true); player = controller } },
+                update = { it.player = controller },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        HorizontalPlayerControls(
+            state = state,
+            onBack = onBack,
+            onTogglePlayPause = { if (state.isEnded) playerViewModel.playFrom(0) else playerViewModel.togglePlayPause() },
+            onSeekTo = { playerViewModel.seekTo(it, immediate = true) },
+            onFullscreen = onExpand,
+        )
+        if (state.isBuffering || state.startPhase != com.raddstream.app.player.StartPhase.NONE) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text("Loading", color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.SemiBold)
             }
         }
     }

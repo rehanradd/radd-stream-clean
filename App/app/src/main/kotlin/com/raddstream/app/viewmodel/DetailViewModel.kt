@@ -6312,6 +6312,7 @@ class DetailViewModel @Inject constructor(
         } else {
             null
         }
+        cancelDetailBackgroundWork()
         preresolveTopLink(print)
     }
 
@@ -6695,6 +6696,7 @@ class DetailViewModel @Inject constructor(
         warmedRungHandles.clear()
         preresolveRefreshCount = 0
         preresolveRungsJob = viewModelScope.launch {
+            preresolveJob?.join()
             preresolveRungPass()
             // The window refresh: re-run the pass while the page is open,
             // at most [PRERESOLVE_MAX_REFRESHES] times. A pass only
@@ -6741,7 +6743,8 @@ class DetailViewModel @Inject constructor(
         suspend fun raceEpisodes(eps: List<Int>) {
             val (season, _) = raceScope ?: return
             for (ep in eps) {
-                val print = episodePlayPrint(layout, season, ep) ?: continue
+                val print = episodePlayPrint(layout, season, ep)
+                if (print == null) { Log.i("EpisodeRace", "ep=$ep skip=no-print"); continue }
                 val t0 = SystemClock.elapsedRealtime()
                 val ok = preresolveRungPrint(print)
                 Log.i(
@@ -6753,14 +6756,14 @@ class DetailViewModel @Inject constructor(
         }
         // Neighbours first, then rung/next warms, then far E1..E7:
         // extras never starve the useful warms, current never slows.
-        raceEpisodes(raceOrder.take(2))
+        raceEpisodes(raceOrder.filter { raceScope != null && kotlin.math.abs(it - raceScope.second) == 1 })
         for (print in rungPrintsToPreresolve(layout, premiumAccess, freeQualityCap, excludeReleaseId = topId)) {
             preresolveRungPrint(print)
         }
         nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
             preresolveRungPrint(it)
         }
-        raceEpisodes(raceOrder.drop(2))
+        raceEpisodes(raceOrder.filter { raceScope == null || kotlin.math.abs(it - raceScope.second) != 1 })
         if (raceScope != null) {
             Log.i("EpisodeRace", "done totalMs=${SystemClock.elapsedRealtime() - raceStartMs}")
         }

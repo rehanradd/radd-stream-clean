@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -211,7 +213,7 @@ fun PlayerScreen(
             viewModel.startStreamHandle(streamId, title)
         }
     }
-    PlayerScreenContent(state, viewModel, onBackClick, onPlayNextEpisode, onActorClick, onHomeClick, onOpenPost = onOpenPost, onPlaySomethingClick = onPlaySomethingClick)
+    PlayerScreenContent(state, viewModel, onBackClick, onPlayNextEpisode, onActorClick, onHomeClick, onOpenPost = onOpenPost, onPlaySomethingClick = onPlaySomethingClick, startHorizontal = !localUri.isNullOrBlank())
 }
 
 /** Bundle-driven entry (PlayBundle already installed into the session store by the caller). */
@@ -236,7 +238,7 @@ fun PlayerScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerScreenContent(
+internal fun PlayerScreenContent(
     state: PlayerUiState,
     vm: PlayerViewModel,
     onBackClick: () -> Unit,
@@ -249,7 +251,10 @@ private fun PlayerScreenContent(
     onPlaySomethingClick: (Post) -> Unit = {},
     /** MX #7 — Kids Lock: the PIN's owner for the unlock pad below. */
     kidsLockViewModel: KidsLockViewModel = hiltViewModel(),
+    startHorizontal: Boolean = false,
+    onCollapseHorizontal: (() -> Unit)? = null,
 ) {
+    var horizontal by remember(startHorizontal) { mutableStateOf(startHorizontal) }
     val context = LocalContext.current
     // Library bump 2026-11-23 (Compose 1.9 lint LocalContextGetResourceValueCall):
     // these two strings are read inside the PIN-pad callback below, where
@@ -584,8 +589,14 @@ private fun PlayerScreenContent(
         // step below snaps the app back to portrait on exit. The
         // fullscreen toggle in the bottom bar flips the immersive bars,
         // not the orientation — the two stay independent.
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        vm.setOrientation(PlayerOrientation.LANDSCAPE)
+        if (horizontal) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            vm.setOrientation(PlayerOrientation.PORTRAIT)
+            vm.setFullscreen(false)
+        } else {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            vm.setOrientation(PlayerOrientation.LANDSCAPE)
+        }
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             insets?.show(WindowInsetsCompat.Type.systemBars())
@@ -793,6 +804,11 @@ private fun PlayerScreenContent(
             .fillMaxSize()
             .background(chrome.background),
     ) {
+      Column(Modifier.fillMaxSize()) {
+       Box(
+        modifier = if (horizontal) Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(16f / 9.9f).background(Color.Black)
+            else Modifier.fillMaxSize(),
+       ) {
         // 1 — video surface or audio-only placeholder
         if (state.audioOnly) {
             AudioOnlySurface(
@@ -859,7 +875,7 @@ private fun PlayerScreenContent(
 
 
         // 3 — gesture plane. In PiP only surface+subs render; system tap expands.
-        if (!inPipState) GestureOverlay(
+        if (!inPipState && !horizontal) GestureOverlay(
             state = state,
             vm = vm,
             // 3487: while the bottom chrome is up, its band (seekbar +
@@ -994,7 +1010,7 @@ private fun PlayerScreenContent(
         // on a plain `if`. (MaterialTheme.motionScheme itself is internal in
         // the pinned material3 1.4.0; wiring it is the BOM-bump follow-up.)
         val inPip = inPipState
-        val chromeVisible = !inPip && (controlsVisible || state.startPhase != StartPhase.NONE)
+        val chromeVisible = !horizontal && !inPip && (controlsVisible || state.startPhase != StartPhase.NONE)
         // Launch fix (13 Dec 2026): ONE centre narrator at a time, and
         // the bottom group stands down while a card owns the screen —
         // see playerCenterFeedback / playerBottomChromeVisible. The top
@@ -1008,7 +1024,7 @@ private fun PlayerScreenContent(
             blockingCardVisible = blockingCardVisible,
             feedbackVisible = bufferingFeedbackVisible,
         )
-        val bottomChromeVisible = playerBottomChromeVisible(
+        val bottomChromeVisible = !horizontal && playerBottomChromeVisible(
             controlsVisible = controlsVisible,
             startPhase = state.startPhase,
             blockingCardVisible = blockingCardVisible,
@@ -1666,6 +1682,32 @@ private fun AudioOnlySurface(title: String, isPlaying: Boolean) {
             )
         }
     }
+        if (horizontal) {
+            HorizontalPlayerControls(
+                state = state,
+                onBack = onBackClick,
+                onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
+                onSeekTo = { vm.seekTo(it, immediate = true) },
+                onFullscreen = {
+                    horizontal = false
+                    vm.setOrientation(PlayerOrientation.LANDSCAPE)
+                    vm.setFullscreen(true)
+                },
+            )
+        }
+       }
+       if (horizontal) {
+           Text(
+               text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
+               color = Color.White,
+               style = MaterialTheme.typography.titleMedium,
+               maxLines = 2,
+               overflow = TextOverflow.Ellipsis,
+               modifier = Modifier.fillMaxWidth().padding(12.dp),
+           )
+       }
+      }
+
 }
 
 /** Panel slide-out settle before the one bounded surface rebind. */

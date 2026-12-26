@@ -5124,6 +5124,10 @@ class PlayerViewModel @Inject constructor(
         _ui.update { it.copy(fullscreen = !it.fullscreen) }
     }
 
+    fun setFullscreen(fullscreen: Boolean) {
+        _ui.update { it.copy(fullscreen = fullscreen) }
+    }
+
     // P1-15 (audit B-18): the player no longer writes the audio boost —
     // the 0–200% slider lives in Settings → Audio only, and the player only
     // reads the stored level (collected at line ~484) and applies it in
