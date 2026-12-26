@@ -985,7 +985,7 @@ class CatalogRepository @Inject constructor(
         // rail, or paging back to a page already walked, answers from the
         // cache. A null (any failure) still stores nothing.
         val key = listCacheKey(
-            "browse:v3", cacheServer(), type, sort, limit, cursor, industries,
+            "browse:v4-slim1", cacheServer(), type, sort, limit, cursor, industries,
         )
         return cachedFetch(key, BROWSE_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
             val response = try {
@@ -1048,7 +1048,7 @@ class CatalogRepository @Inject constructor(
         // same query, or paging back to a page already walked, answers
         // from the cache. A null (any failure) still stores nothing.
         val key = listCacheKey(
-            "search:v2", cacheServer(), query.trim(), sort, limit, cursor,
+            "search:v3-slim1", cacheServer(), query.trim(), sort, limit, cursor,
             type, genres, industries, network, qualities, languages,
         )
         return cachedFetch(key, SEARCH_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
