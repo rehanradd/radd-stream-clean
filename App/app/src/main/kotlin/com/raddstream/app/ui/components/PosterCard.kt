@@ -1415,11 +1415,17 @@ internal fun posterLanguageBadge(
 ): String = TileAudioBadges.labelOrNull(post, preference).orEmpty()
 
 
-internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
-    post.displayRatingOrNull?.let { "★ $it" },
-    post.qualityMax?.let { cleanQualityBadge(it) },
-    TileAudioBadges.labelOrNull(post),
-    post.yearLabel,
-    post.genreList.firstOrNull(),
-    post.seasonsCountEffective?.let { "S$it" },
-).joinToString(" · ")
+internal fun savedPosterMetaLine(post: Post): String {
+    // APK4915: two explicit lines, never a dangling separator at wrap.
+    val line1 = listOfNotNull(
+        post.displayRatingOrNull?.let { "★ $it" },
+        post.qualityMax?.let { cleanQualityBadge(it) },
+        TileAudioBadges.labelOrNull(post),
+    ).joinToString(" · ")
+    val line2 = listOfNotNull(
+        post.yearLabel,
+        post.genreList.firstOrNull(),
+        post.seasonsCountEffective?.let { "S$it" },
+    ).joinToString(" · ")
+    return listOf(line1, line2).filter { it.isNotBlank() }.joinToString("\n")
+}

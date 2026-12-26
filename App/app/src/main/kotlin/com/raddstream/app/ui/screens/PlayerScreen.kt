@@ -134,6 +134,7 @@ import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
 import com.raddstream.app.viewmodel.PlayerViewModel
+import com.raddstream.app.viewmodel.formatTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -290,7 +291,17 @@ internal fun PlayerScreenContent(
     // back to details), and with
     // nothing showing, Back pops the player instead of doing nothing. The
     // lock does not gate it: a locked player must still let its viewer out.
-    BackHandler { onBackClick() }
+    // APK4915: landscape entered from horizontal collapses back to
+    // horizontal (same player/position); only horizontal Back exits.
+    val collapseBack: () -> Unit = {
+        if (startHorizontal && !horizontal) {
+            horizontal = true
+            vm.setFullscreen(false)
+            vm.setOrientation(PlayerOrientation.PORTRAIT)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else onBackClick()
+    }
+    BackHandler { collapseBack() }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var interactTick by remember { mutableStateOf(0L) }
@@ -802,7 +813,7 @@ internal fun PlayerScreenContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(chrome.background),
+            .background(if (horizontal) MaterialTheme.colorScheme.background else chrome.background),
     ) {
       Column(Modifier.fillMaxSize()) {
        Box(
@@ -1049,7 +1060,7 @@ internal fun PlayerScreenContent(
                     enter = chromeEnter,
                     exit = chromeExit,
                 ) {
-                    EdgeHud(state = state, onBack = onBackClick, onPlayFromStart = { vm.playFrom(0) }, onTogglePlayPause = { vm.togglePlayPause() }, onToggleViewMode = { vm.toggleViewMode() }, onLock = { vm.setLocked(true) })
+                    EdgeHud(state = state, onBack = collapseBack, onPlayFromStart = { vm.playFrom(0) }, onTogglePlayPause = { vm.togglePlayPause() }, onToggleViewMode = { vm.toggleViewMode() }, onLock = { vm.setLocked(true) })
                 }
             } else {
                 androidx.compose.animation.AnimatedVisibility(
@@ -1057,7 +1068,7 @@ internal fun PlayerScreenContent(
                     enter = chromeEnter,
                     exit = chromeExit,
                 ) {
-                    TopBar(state = state, onBack = onBackClick, onShowSleepSheet = { vm.showSleepSheet() }, onShowQualitySheet = { vm.showQualitySheet() }, onShowSubtitleSheet = { vm.showSubtitleSheet() }, onShowAudioSheet = { vm.showTracksSheet() }, onShowMoreSheet = { vm.showMoreSheet() }, onEnterPip = launchPip, onShowQueueSheet = { vm.showQueueSheet() }, onActivity = { interactTick = System.nanoTime() })
+                    TopBar(state = state, onBack = collapseBack, onShowSleepSheet = { vm.showSleepSheet() }, onShowQualitySheet = { vm.showQualitySheet() }, onShowSubtitleSheet = { vm.showSubtitleSheet() }, onShowAudioSheet = { vm.showTracksSheet() }, onShowMoreSheet = { vm.showMoreSheet() }, onEnterPip = launchPip, onShowQueueSheet = { vm.showQueueSheet() }, onActivity = { interactTick = System.nanoTime() })
                 }
                 // P10 (round 2): the zoom-reset chip — a visible way back
                 // to Fit while zoomed. PL-4 (player polish): it stays
@@ -1136,9 +1147,9 @@ internal fun PlayerScreenContent(
         // 3892: back always one tap — chrome hidden used to eat
         // first tap just revealing controls (all titles). Small
         // persistent back top-left while chrome is hidden.
-        if (hiddenBackSeatVisible(state.locked, inPip, chromeVisible)) {
+        if (!horizontal && hiddenBackSeatVisible(state.locked, inPip, chromeVisible)) {
             Surface(
-                onClick = onBackClick,
+                onClick = collapseBack,
                 shape = androidx.compose.foundation.shape.CircleShape,
                 color = Color.Black.copy(alpha = 0.45f),
                 modifier = Modifier
@@ -1484,6 +1495,7 @@ internal fun PlayerScreenContent(
                 onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                 onSeekTo = { vm.seekTo(it, immediate = true) },
                 onFullscreen = {
+                    vm.guardExpandPosition()
                     horizontal = false
                     vm.setOrientation(PlayerOrientation.LANDSCAPE)
                     vm.setFullscreen(true)
@@ -1492,14 +1504,26 @@ internal fun PlayerScreenContent(
         }
        }
        if (horizontal) {
-           Text(
-               text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
-               color = Color.White,
-               style = MaterialTheme.typography.titleMedium,
-               maxLines = 2,
-               overflow = TextOverflow.Ellipsis,
-               modifier = Modifier.fillMaxWidth().padding(12.dp),
-           )
+           Column(Modifier.fillMaxWidth().padding(12.dp)) {
+               Text(
+                   text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
+                   color = MaterialTheme.colorScheme.onSurface,
+                   style = MaterialTheme.typography.titleMedium,
+                   maxLines = 2,
+                   overflow = TextOverflow.Ellipsis,
+               )
+               Text(
+                   text = listOfNotNull(
+                       "Saved on phone",
+                       state.displayDurationMs.takeIf { it > 0L }?.formatTime(),
+                       "Double-tap video for fullscreen",
+                   ).joinToString(" · "),
+                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                   style = MaterialTheme.typography.bodySmall,
+                   maxLines = 2,
+                   modifier = Modifier.padding(top = 6.dp),
+               )
+           }
        }
       }
 

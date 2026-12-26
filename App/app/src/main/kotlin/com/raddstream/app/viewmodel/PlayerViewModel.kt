@@ -4410,7 +4410,7 @@ class PlayerViewModel @Inject constructor(
     fun playFrom(positionMs: Long) {
         if (!PlayerAuditPolicy.canSeek(_ui.value.isLive, stagedLiveChannel, _ui.value.locked)) return
         cancelStagedSwitch()
-        val title = _ui.value.activeRendition?.viewerLabel() ?: Brand.name
+        val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         val key = activeResumeKey ?: store.bundle.value?.target?.workKey ?: title
         loadNow(title, key, resumePosition = 0, override = positionMs.coerceAtLeast(0))
     }
@@ -5126,6 +5126,23 @@ class PlayerViewModel @Inject constructor(
 
     fun setFullscreen(fullscreen: Boolean) {
         _ui.update { it.copy(fullscreen = fullscreen) }
+    }
+
+    /** APK4915: shape change must never restart. Bank position on
+     * expand; if playhead collapses, seek back to banked point. */
+    fun guardExpandPosition() {
+        val banked = controller?.currentPosition?.takeIf { it > 0L } ?: _ui.value.positionMs
+        android.util.Log.d("PlayerExpand", "expand bankedMs=$banked title=${_ui.value.pendingTitle}")
+        if (banked <= 2_000L) return
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1_500L)
+            val now = controller?.currentPosition ?: return@launch
+            android.util.Log.d("PlayerExpand", "expand check bankedMs=$banked nowMs=$now")
+            if (now < banked - 2_000L) {
+                controller?.seekTo(banked)
+                _ui.update { it.copy(positionMs = banked) }
+            }
+        }
     }
 
     // P1-15 (audit B-18): the player no longer writes the audio boost —

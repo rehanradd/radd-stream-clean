@@ -1842,11 +1842,6 @@ internal fun LiveTvInlinePlayer(
                     ).aspectRatio(CardGeometry.WIDE_ART_ASPECT),
                 )
                 .background(Color.Black)
-                .pointerInput(fullscreen) {
-                    detectTapGestures(onDoubleTap = {
-                        fullscreen = !fullscreen; onFullscreen()
-                    })
-                }
                 .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,
         ) {
@@ -1884,6 +1879,14 @@ internal fun LiveTvInlinePlayer(
                         .fillMaxHeight(fitHeight),
                 )
             }
+            // APK4915: tap layer ABOVE PlayerView (it ate video
+            // double-taps) and BELOW centre disc/bottom row, so one
+            // double-tap toggles fullscreen exactly once.
+            Box(Modifier.fillMaxSize().pointerInput(fullscreen) {
+                detectTapGestures(onDoubleTap = {
+                    fullscreen = !fullscreen; onFullscreen()
+                })
+            })
             if (liveInlineShowsLoading(url != null, playbackState, showError)) {
                 Box(
                     Modifier.fillMaxSize()

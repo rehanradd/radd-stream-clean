@@ -13,6 +13,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
+
+/** APK4915 proof counter: mint attempts, no URLs. */
+object DetailApiCount {
+    val mintAttempts = AtomicLong(0)
+    val bundleApiCalls = AtomicLong(0)
+}
 
 /**
  * Hybrid recipe engine — the runner (spec `hybrid-recipe-wire-spec-20261210.md` §2–§4).
@@ -860,6 +867,8 @@ class RecipeRunner(
         val effectiveTimeoutMs = if (perRecipeTimeoutMs == DEFAULT_PER_RECIPE_TIMEOUT_MS) {
             timeoutForRecipe(recipe)
         } else perRecipeTimeoutMs
+        val mintNo = DetailApiCount.mintAttempts.incrementAndGet()
+        android.util.Log.d("DetailApiCount", "mintAttempt=$mintNo host=${recipe.host ?: "?"}")
         val minted = try {
             withTimeoutOrNull(effectiveTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null

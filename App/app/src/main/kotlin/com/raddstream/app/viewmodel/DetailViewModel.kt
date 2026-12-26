@@ -503,6 +503,7 @@ data class DetailInlinePreview(
     val band: String? = null,
     val season: Int? = null,
     val episode: Int? = null,
+    val durationMs: Long = 0L,
 )
 
 /**
@@ -6242,6 +6243,13 @@ class DetailViewModel @Inject constructor(
         // viewModelScope, not the caller's job, so cancelling the rung
         // pass at Play time never kills the call Play is joining.
         val inFlightKey = "${print.releaseId}|${quality.orEmpty()}"
+        val joined = playV2InFlight.containsKey(inFlightKey)
+        if (!joined) {
+            val n = com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.incrementAndGet()
+            Log.d("DetailApiCount", "bundleApiCall=$n releaseId=${print.releaseId}")
+        } else {
+            Log.d("DetailApiCount", "bundleApiJoin releaseId=${print.releaseId} calls=${com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.get()}")
+        }
         val deferred = playV2InFlight.getOrPut(inFlightKey) {
             viewModelScope.async {
                 runCatching {
@@ -6487,6 +6495,26 @@ class DetailViewModel @Inject constructor(
                     ),
                 )
             }
+            probeInlineDuration(minted.fileUrl, minted.headers)
+        }
+    }
+
+
+    /** APK4915: season poster total from real copy duration probe. */
+    private fun probeInlineDuration(url: String, headers: Map<String, String>) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dur = runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(url, headers)
+                    r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally { runCatching { r.release() } }
+            }.getOrDefault(0L)
+            Log.d("DetailApiCount", "durationProbeMs=$dur")
+            if (dur > 0L) _uiState.update { st ->
+                val prev = st.inlinePreview
+                if (prev != null && prev.url == url) st.copy(inlinePreview = prev.copy(durationMs = dur)) else st
+            }
         }
     }
 
@@ -6538,6 +6566,7 @@ class DetailViewModel @Inject constructor(
                 ),
             )
         }
+        probeInlineDuration(rendition.playUrl.orEmpty(), rendition.headers)
     }
 
     /**

@@ -3920,6 +3920,7 @@ private fun DetailHeroSection(
                         text = detailInlineTimeLabel(inlineStartPositionMs) + " / " +
                             detailInlineTimeLabel(
                                 inlineBankedDurationMs.takeIf { it > 0 }
+                                    ?: inlinePreview?.durationMs?.takeIf { it > 0 }
                                     ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
                             ),
                         color = Color.White,
@@ -3940,6 +3941,7 @@ private fun DetailHeroSection(
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
                         val posterDurationMs = inlineBankedDurationMs.takeIf { it > 0 }
+                            ?: inlinePreview?.durationMs?.takeIf { it > 0 }
                             ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L)
                         val posterFraction = if (posterDurationMs > 0) {
                             (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -4428,6 +4430,7 @@ private fun DetailInlineTitlePlayer(
             val livePos = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
             val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs
             positionMs = livePos
+            android.util.Log.d("DetailApiCount", "transfer posMs=$livePos mintAttempts=${com.raddstream.app.player.recipe.DetailApiCount.mintAttempts.get()} bundleApiCalls=${com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.get()}")
             onFullscreen(livePos, liveDur)
         }
     }
