@@ -11,6 +11,7 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.prefetchPosterArt
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import javax.inject.Provider
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -41,17 +42,17 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val catalog: CatalogPreloadCatalog,
-    private val apiProvider: ApiProvider,
-    private val cardDao: CatalogCardDao,
+    private val apiProvider: Provider<ApiProvider>,
+    private val cardDaoProvider: Provider<CatalogCardDao>,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         try {
             // Verified catalog-index door first; legacy FTS loop stays until
             // Search reads catalog_cards, so offline search never regresses.
-            val outcome = syncCatalogIndexDoor(apiProvider.current(), cardDao)
+            val outcome = syncCatalogIndexDoor(apiProvider.get().current(), cardDaoProvider.get())
             if (outcome is CatalogIndexSyncOutcome.Swapped) {
-                runCatching { prefetchPosterArt(applicationContext, cardDao.topPosterUrls(100)) }
+                runCatching { prefetchPosterArt(applicationContext, cardDaoProvider.get().topPosterUrls(100)) }
             }
             syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
         } catch (e: kotlinx.coroutines.CancellationException) {

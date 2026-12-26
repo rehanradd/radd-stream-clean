@@ -199,7 +199,11 @@ class CatalogIndexSyncWorkerTest {
     private fun buildWorker(catalog: CatalogPreloadCatalog): CatalogIndexSyncWorker {
         val assistedFactory: CatalogIndexSyncWorker_AssistedFactory =
             CatalogIndexSyncWorker_AssistedFactory_Impl.create(
-                CatalogIndexSyncWorker_Factory.create(dagger.internal.Provider { catalog }),
+                CatalogIndexSyncWorker_Factory.create(
+                    dagger.internal.Provider { catalog },
+                    dagger.internal.Provider { throw IllegalStateException("no api in test") },
+                    dagger.internal.Provider { throw IllegalStateException("no dao in test") },
+                ),
             ).get()
         val worker = TestListenableWorkerBuilder.from(context, CatalogIndexSyncWorker::class.java)
             .setWorkerFactory(hiltStyleFactory(assistedFactory))
