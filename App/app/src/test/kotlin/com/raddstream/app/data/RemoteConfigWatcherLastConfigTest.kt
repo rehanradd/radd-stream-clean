@@ -377,8 +377,11 @@ class RemoteConfigWatcherLastConfigTest {
             assertNull(pending)
             assertFalse(CacheGeneration.purging.get())
             // Last-good row survives the flip (re-stored after purge).
-            assertEquals("gen-a", fixture.repository
-                .lastGoodRemoteConfig()?.config?.hostIsolationGeneration)
+            // Publish precedes the store, so wait for the row.
+            withTimeout(10_000) {
+                while (fixture.repository.lastGoodRemoteConfig()
+                    ?.config?.hostIsolationGeneration != "gen-a") delay(25)
+            }
             // Same generation: no second purge.
             repeat(3) { fixture.watcher.refreshNow(); delay(150) }
             assertEquals(1, fixture.repository.purgeCount)
@@ -421,9 +424,12 @@ class RemoteConfigWatcherLastConfigTest {
             com.raddstream.app.data.probe.ProbePlaybackGate
                 .isPlaybackActive = true
             fixture.provider.config = genConfig("gen-b", 2L)
-            fixture.watcher.refreshNow()
             withTimeout(10_000) {
-                while (fixture.repository.purgeCount < 2) delay(25)
+                while (fixture.repository.purgeCount < 2) {
+                    // Retry: refreshNow coalesces while the first
+                    // poll is still applying its flag saves.
+                    fixture.watcher.refreshNow(); delay(100)
+                }
             }
             delay(300)
             // Purged urgently; design/flags body still staged.
