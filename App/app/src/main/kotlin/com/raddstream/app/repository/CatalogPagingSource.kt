@@ -56,7 +56,7 @@ sealed interface CatalogPageKey {
     data object First : CatalogPageKey
 
     /** A v2 keyset page: the cursor the server handed back, and the rows before it. */
-    data class V2(val cursor: String, val itemsBefore: Int) : CatalogPageKey
+    data class V2(val cursor: String, val itemsBefore: Int, val pageSize: Int = 50) : CatalogPageKey
 
     /**
      * A v1 offset page: the 1-based page number, the rows before it, and
@@ -193,7 +193,7 @@ class CatalogPagingSource(
                 ?.let { (it - posts.size).coerceAtLeast(0) }
                 ?: LoadResult.Page.COUNT_UNDEFINED
             val nextKey =
-                if (v2.hasMore && !v2.nextCursor.isNullOrBlank()) CatalogPageKey.V2(v2.nextCursor, posts.size) else null
+                if (v2.hasMore && !v2.nextCursor.isNullOrBlank()) CatalogPageKey.V2(v2.nextCursor, posts.size, loadSize) else null
             return page(
                 loadKey = CatalogPageKey.First,
                 posts = posts,
@@ -236,7 +236,7 @@ class CatalogPagingSource(
         // already committed this list to v2, so a later v2 page that fails
         // keeps the load error instead of silently switching sources
         // mid-scroll (the BrowseViewModel rule, kept).
-        val page = loadV2?.invoke(key.cursor, loadSize)
+        val page = loadV2?.invoke(key.cursor, key.pageSize)
             ?: throw IllegalStateException("The catalog could not serve the next page.")
         val posts = dedupeReload(key, page.posts)
         val loadedCount = key.itemsBefore + posts.size
@@ -257,7 +257,7 @@ class CatalogPagingSource(
         // cursor and the caller must stop (V2BrowsePage's contract) — the
         // list ends here rather than looping on the same page.
         val nextKey =
-            if (page.hasMore && !page.nextCursor.isNullOrBlank() && page.nextCursor != key.cursor) CatalogPageKey.V2(page.nextCursor, loadedCount) else null
+            if (page.hasMore && !page.nextCursor.isNullOrBlank() && page.nextCursor != key.cursor) CatalogPageKey.V2(page.nextCursor, loadedCount, key.pageSize) else null
         return page(
             loadKey = key,
             posts = posts,

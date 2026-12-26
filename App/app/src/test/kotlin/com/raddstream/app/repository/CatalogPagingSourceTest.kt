@@ -76,7 +76,7 @@ class CatalogPagingSourceTest {
 
         assertEquals(posts(1..50), result.data)
         assertNull("the first page has nothing before it", result.prevKey)
-        assertEquals(CatalogPageKey.V2("c2", 50), result.nextKey)
+        assertEquals(CatalogPageKey.V2("c2", 50, 50), result.nextKey)
         assertEquals(0, result.itemsBefore)
         assertEquals("100 total, 50 loaded — 50 placeholders tail", 50, result.itemsAfter)
         assertEquals(
@@ -175,7 +175,7 @@ class CatalogPagingSourceTest {
         assertEquals(posts(51..70), second.data)
         assertEquals("the second page starts after the first 50", 50, second.itemsBefore)
         assertEquals("100 total, 70 loaded", 30, second.itemsAfter)
-        assertEquals(CatalogPageKey.V2("c3", 70), second.nextKey)
+        assertEquals(CatalogPageKey.V2("c3", 70, 50), second.nextKey)
         assertEquals("the page before the second is the first", CatalogPageKey.First, second.prevKey)
         assertEquals("the append reports the growing loaded count", 70, metas.last().loadedCount)
         assertTrue("only the first page is a first page", metas.drop(1).all { !it.isFirstPage })
@@ -346,7 +346,7 @@ class CatalogPagingSourceTest {
 
         assertEquals(
             "a refresh resumes from the page holding the anchor, not from the top",
-            CatalogPageKey.V2("c2", 50),
+            CatalogPageKey.V2("c2", 50, 50),
             refreshKey,
         )
     }
