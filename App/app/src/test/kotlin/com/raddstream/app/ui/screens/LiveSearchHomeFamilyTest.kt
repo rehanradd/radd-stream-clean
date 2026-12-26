@@ -24,7 +24,8 @@ class LiveSearchHomeFamilyTest {
         assertTrue(live.contains("LiveWideGridColumns"))
         assertTrue(live.contains("LivePopularSlider"))
         assertFalse(live.contains("selectInline(saved")) // no autostart
-        assertTrue(live.contains("Tap a channel to watch live"))
+        assertFalse(live.contains("Tap a channel to watch live")) // helper repeated slider channel
+        assertTrue(live.contains("gridChannels")) // grid excludes slider duplicate
         assertFalse(live.contains("channel.language"))
     }
 

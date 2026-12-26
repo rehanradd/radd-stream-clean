@@ -9,8 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -148,6 +154,7 @@ fun VipUpgradeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -354,7 +361,10 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
     if (offered.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel("I paid through")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
             offered.forEach { method ->
                 val selected = state.selectedMethod == method
                 Surface(
@@ -368,7 +378,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
                         width = if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
                         color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
                     ),
-                    modifier = Modifier.clickable { onSelect(method) },
+                    modifier = Modifier.selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(method) },
                 ) {
                     Text(
                         method.label,
@@ -505,7 +515,10 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
 internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel("Choose your plan")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.height(IntrinsicSize.Max),
+        ) {
             PlanCard(
                 plan = VipPlan.MONTHLY,
                 price = state.priceFor(VipPlan.MONTHLY),
@@ -513,7 +526,7 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
                 selected = state.selectedPlan == VipPlan.MONTHLY,
                 badge = null,
                 onSelect = onSelect,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             PlanCard(
                 plan = VipPlan.YEARLY,
@@ -522,7 +535,7 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
                 selected = state.selectedPlan == VipPlan.YEARLY,
                 badge = yearlyBadge(state),
                 onSelect = onSelect,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
     }
@@ -550,7 +563,7 @@ private fun PlanCard(
             width = if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
         ),
-        modifier = modifier.clickable { onSelect(plan) },
+        modifier = modifier.selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(plan) },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),

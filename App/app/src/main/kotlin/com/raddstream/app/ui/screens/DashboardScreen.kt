@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -303,9 +304,9 @@ private fun LibraryDoorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp)
             .testTag("library-door-" + label.lowercase().replace(" ", "-")),
         verticalAlignment = Alignment.CenterVertically,
@@ -320,6 +321,8 @@ private fun LibraryDoorRow(
         Text(
             label,
             style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -330,7 +333,7 @@ private fun LibraryDoorRow(
         Spacer(Modifier.width(8.dp))
         Icon(
             painter = painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = "Open $label",
+            contentDescription = null, // row itself is the button
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),
         )

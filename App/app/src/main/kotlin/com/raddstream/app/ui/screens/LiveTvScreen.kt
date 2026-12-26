@@ -506,7 +506,18 @@ internal fun LiveTvContent(
                 // filter it was meant to reveal; a swipe could change
                 // category with no visible selected chip. The filter
                 // row is always visible now (compact, text minimum).
-                if (inlineChannel == null && visibleChannels.isNotEmpty()) {
+                // Slider only on the plain All list: in search/category/
+                // My List it repeated the same channels above the grid.
+                val showLiveSlider = inlineChannel == null &&
+                    visibleChannels.isNotEmpty() && state.query.isBlank() &&
+                    state.selectedCategory == null && !state.showFavoritesOnly
+                val sliderIds = if (showLiveSlider) {
+                    visibleChannels.take(8).map { "${it.id}|${it.streamId}" }.toSet()
+                } else emptySet()
+                val gridChannels = visibleChannels.filterNot {
+                    "${it.id}|${it.streamId}" in sliderIds
+                }
+                if (showLiveSlider) {
                     LivePopularSlider(visibleChannels, onChannelClick)
                 }
                 LiveTvCategoryRow(
@@ -683,7 +694,8 @@ internal fun LiveTvContent(
                     )
                 } else {
                     LiveTvChannelGrid(
-                        channels = visibleChannels,
+                        // Grid never repeats slider channels (duplicate fix).
+                        channels = gridChannels,
                         selectedChannelId = inlineChannel?.id,
                         // E2 slice 1: the star state rides with the card,
                         // and the tap writes Room through the ViewModel.
@@ -788,7 +800,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp /* token-exempt: nav clearance */, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 24.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // one 12dp margin, no 96dp void (nav already outside)
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -816,7 +828,7 @@ internal fun LiveTvChannelGrid(
                 } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = RaddTokens.Space.Lg, bottom = 24.dp) // token-exempt: FAB seat above bottom nav
+                    .padding(end = RaddTokens.Space.Md, bottom = 24.dp) // token-exempt: FAB seat, 12dp margin line
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -1487,7 +1499,7 @@ internal fun LiveTvChannelCard(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.Center)
                             .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), RaddTokens.Shape.Xs)
+                            .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.65f), RaddTokens.Shape.Xs)
                             .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Hairline)
                             .testTag("liveChannelNameInsidePlate")
                             .clearAndSetSemantics { },
@@ -1497,7 +1509,7 @@ internal fun LiveTvChannelCard(
                         modifier = Modifier.align(Alignment.TopStart)
                             .padding(4.dp) // token-exempt: Home v4 LIVE pill inset
                             .clip(RaddTokens.Shape.Pill)
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                            .background(if (isDead) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary)
                             .padding(horizontal = 6.dp, vertical = 2.dp) // token-exempt: Home v4 LIVE pill
                             .clearAndSetSemantics { },
                         verticalAlignment = Alignment.CenterVertically,
@@ -2003,7 +2015,6 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
     Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { // token-exempt: exact Home section margin
             Text("Live Channels", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), lineHeight = com.raddstream.app.ui.theme.brandSp(20), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = com.raddstream.app.ui.theme.brandSp(12))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = RaddTokens.Space.Sm), // token-exempt: exact Home rail margin
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
@@ -2011,8 +2022,10 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                 Box(Modifier.width(CardGeometry.LIVE_WIDE_CARD_WIDTH_DP.dp).aspectRatio(CardGeometry.LIVE_WIDE_ASPECT).clip(RaddTokens.Shape.Card)
                     .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.35f), Color.Black.copy(alpha=.65f))))
                     .border(RaddTokens.Border.Hairline, Color.White.copy(alpha=.14f), RaddTokens.Shape.Card)
-                    .clickable { onClick(ch) }.padding(RaddTokens.Space.Md)) {
-                    Column(Modifier.align(Alignment.BottomStart)) {
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick(ch) }
+                    .semantics { contentDescription = "Play ${ch.name} live" }
+                    .padding(RaddTokens.Space.Md)) {
+                    Column(Modifier.align(Alignment.BottomStart).widthIn(max = 148.dp)) { // clear of centre play
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
@@ -2027,9 +2040,7 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                 }
             }
         }
-        popular.firstOrNull()?.let { ch ->
-            Text("Tap a channel to watch live • ${ch.name}", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = com.raddstream.app.ui.theme.brandSp(12), modifier = Modifier.padding(horizontal = 12.dp)) // token-exempt: exact Home margin
-        }
+        // Helper line removed: it repeated the first slider channel a
+        // third time (slider card + grid + helper). Cards say tap by play.
     }
 }

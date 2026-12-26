@@ -461,11 +461,11 @@ fun DownloadsScreen(
                 // summary ("3 downloads · 2.1 GB") is the one count and
                 // the one downloads size on this screen.
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         Surface(
                             shape = RaddTokens.Shape.Pill,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f).semantics { contentDescription = "Downloaded, selected" },
                         ) {
                             Box(
                                 modifier = Modifier.heightIn(min = 48.dp)
@@ -485,7 +485,7 @@ fun DownloadsScreen(
                         OutlinedButton(
                             onClick = onOpenLocalFiles,
                             shape = RaddTokens.Shape.Pill,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Local files", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }

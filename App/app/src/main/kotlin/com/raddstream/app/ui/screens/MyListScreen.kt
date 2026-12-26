@@ -789,7 +789,7 @@ internal fun MyListFilterRow(
     // cue for the chip strip (S3, verified from the myListPopulated
     // golden: the last chip dims into the edge instead of hard-clipping).
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(end = 12.dp), // Sort never flush right
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ScrollingChipRow(
@@ -819,7 +819,6 @@ internal fun MyListFilterRow(
             modifier = Modifier
                 .testTag(MyListSortButtonTag)
                 .heightIn(min = 48.dp)
-                .padding(start = RaddTokens.Space.Sm)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "Sort by ${sort.label}, tap to change"
                 },

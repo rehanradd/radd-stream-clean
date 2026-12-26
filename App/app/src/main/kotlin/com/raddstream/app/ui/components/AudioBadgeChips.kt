@@ -302,7 +302,8 @@ fun AudioBadgeChipRow(
             maxLines = 1,
             modifier = Modifier
                 .clip(RaddTokens.Shape.Pill)
-                .background(Color.Black.copy(alpha = 0.55f)) // approved mockup glass badge
+                // 26 Dec: no black pill badges — jade glass, same family.
+                .background(Color(0xFF0B3D2E).copy(alpha = 0.78f))
                 // Approved layout: language badge no heavy border.
                 .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                 .clearAndSetSemantics { },

@@ -939,7 +939,7 @@ fun PosterCard(
                             bottom = if (rank != null && rank in 1..10) 64.dp else RaddTokens.Space.Sm, // token-exempt: clears the rank numeral, fixed geometry
                         )
                         .clip(RaddTokens.Shape.Pill)
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                        .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.78f))
                         .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
                         .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                         .clearAndSetSemantics { },
@@ -961,7 +961,7 @@ fun PosterCard(
                             .padding(start = 6.dp, top = 6.dp) // token-exempt: badge inset
                     } else {
                         Modifier.align(Alignment.TopEnd)
-                            .padding(end = 5.dp, top = 5.dp) // token-exempt: badge corner geometry
+                            .padding(end = 6.dp, top = 6.dp) // token-exempt: badge inset, same all corners
                     },
                 )
             }
@@ -977,7 +977,7 @@ fun PosterCard(
                             .align(Alignment.BottomEnd)
                             .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Sm)
                             .clip(RaddTokens.Shape.Pill)
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                            .background(androidx.compose.ui.graphics.Color(0xFF0B3D2E).copy(alpha = 0.78f))
                             .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                             .clearAndSetSemantics { },
                     )

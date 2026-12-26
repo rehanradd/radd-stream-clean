@@ -3491,8 +3491,8 @@ private fun DetailHeroSection(
                         .semantics { contentDescription = "Back 10 seconds" },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                        Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
+                        Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
+
                     }
                 }
                 IconButton(
@@ -3523,14 +3523,14 @@ private fun DetailHeroSection(
                         .semantics { contentDescription = "Forward 10 seconds" },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                        Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
+                        Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
+
                     }
                 }
                 if (onNextEpisode != null) {
                     IconButton(
                         onClick = onNextEpisode,
-                        modifier = Modifier.align(Alignment.Center).offset(x = 144.dp).size(48.dp) // token-exempt: approved centre offset
+                        modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
                             .testTag("detail-player-next")
                             .semantics { contentDescription = "Next episode" },
                     ) {
@@ -4064,8 +4064,9 @@ private fun DetailInlineTitlePlayer(
         ) {
             Row(
                 modifier = Modifier.align(Alignment.TopStart)
+                    .widthIn(max = 248.dp)
                     .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
-                    .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
+                    .background(Color(0xFF0B3D2E).copy(alpha = 0.78f), RaddTokens.Shape.Pill)
                     .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
                     .testTag("detail-inline-loading"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4082,6 +4083,8 @@ private fun DetailInlineTitlePlayer(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
@@ -4116,8 +4119,8 @@ private fun DetailInlineTitlePlayer(
                     .semantics { contentDescription = "Back 10 seconds" },
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                    Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
+                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
+
                 }
             }
             IconButton(
@@ -4159,14 +4162,14 @@ private fun DetailInlineTitlePlayer(
                     .semantics { contentDescription = "Forward 10 seconds" },
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                    Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
+                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: approved screenshot centre glyph
+
                 }
             }
             if (onNextEpisode != null) {
                 IconButton(
                     onClick = onNextEpisode,
-                    modifier = Modifier.align(Alignment.Center).offset(x = 144.dp).size(48.dp) // token-exempt: approved centre offset
+                    modifier = Modifier.align(Alignment.Center).offset(x = 132.dp).size(48.dp) // token-exempt: approved centre offset
                         .testTag("detail-player-next")
                         .semantics { contentDescription = "Next episode" },
                 ) {
@@ -4788,7 +4791,7 @@ private fun PosterHeader(
                             .testTag("detail-poster-header-play-label")
                             .clearAndSetSemantics { }
                             .clip(RaddTokens.Shape.Pill)
-                            .background(Color.Black.copy(alpha = 0.55f))
+                            .background(Color(0xFF0B3D2E).copy(alpha = 0.78f))
                             .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
                         contentAlignment = Alignment.Center,
                     ) {

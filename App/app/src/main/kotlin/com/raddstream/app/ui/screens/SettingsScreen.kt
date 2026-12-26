@@ -2405,7 +2405,7 @@ private fun SettingsGroupHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp) // token-exempt: MovieBox Settings header tile, icon 20 inside
+                .size(34.dp) // token-exempt: header tile aligns with row tiles (34+12)
                 .clip(RaddTokens.Shape.Thumb) // Lane9: 34dp header tile, Thumb tier
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,

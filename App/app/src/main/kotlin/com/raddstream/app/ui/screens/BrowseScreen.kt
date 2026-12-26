@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -195,14 +196,14 @@ fun BrowseScreen(
                         message = "This category has no titles here yet. Try another sort, or refresh.",
                         modifier = Modifier.weight(1f),
                         action = {
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { pagingItems.refresh() },
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
                                 ) { Text("Refresh", maxLines = 2, textAlign = TextAlign.Center) }
                                 OutlinedButton(
                                     onClick = onBackClick,
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
                                 ) { Text("Back", maxLines = 2, textAlign = TextAlign.Center) }
                             }
                         },

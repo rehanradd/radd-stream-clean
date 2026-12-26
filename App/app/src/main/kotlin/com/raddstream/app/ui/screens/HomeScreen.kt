@@ -2343,7 +2343,7 @@ internal fun MainPageHeader(
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
 internal fun PremiumCrownGlyph() {
-    Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
+    Canvas(modifier = Modifier.size(22.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: crown reads beside 36dp R plate
         val w = size.width
         val h = size.height
         // Lane A: glyph inset inside its canvas — tips at the very
@@ -2630,7 +2630,7 @@ internal fun HomeFilterRow(
                         if (tabsScroll) Modifier.padding(horizontal = 4.dp) // token-exempt: large-font tab inset
                         else Modifier.weight(homeV4TabWeight(label)),
                     )
-                    .heightIn(min = 34.dp) // token-exempt: approved mockup tab row height
+                    .heightIn(min = 44.dp) // token-exempt: tab touch floor, one baseline
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2638,7 +2638,8 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     label,
-                    fontSize = brandSp(if (isSelected) 16 else 14),
+                    // Same size both states: selected size jump moved baseline.
+                    fontSize = brandSp(15),
                     lineHeight = brandSp(20),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     // APK4809 hero tab contrast: muted grey vanished
@@ -2788,7 +2789,10 @@ internal fun HomeCategoriesRow(
                 // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(if (category.label.length > 6) 80.dp else 56.dp) // token-exempt: category chip, long label never clipped
+                        .width(when (category.label) { // token-exempt: all six fit 360dp, Pakistan never cut
+                            "All" -> 42.dp; "Punjabi" -> 62.dp; "Hindi" -> 48.dp
+                            "Urdu" -> 44.dp; "Pakistan" -> 62.dp; else -> 48.dp
+                        })
                         .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter

@@ -685,6 +685,9 @@ private fun ProfileQuickTile(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        } else {
+            // Reserve the count line so all three tiles align.
+            Spacer(Modifier.height(16.dp))
         }
     }
     PressHaptics(source)

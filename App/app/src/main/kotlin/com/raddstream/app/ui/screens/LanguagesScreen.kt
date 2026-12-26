@@ -183,7 +183,9 @@ internal fun LanguagesContent(
                         onValueChange = { onSizeChange(it.toInt()) },
                         onValueChangeFinished = onSizeChangeFinished,
                         valueRange = 50f..200f,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            contentDescription = "Subtitle size"
+                        },
                     )
                     // APK4634: black plate was player-sheet only;
                     // Languages showed size alone. Same store, so
@@ -215,7 +217,10 @@ internal fun LanguagesContent(
                     Text(
                         text = "Subtitle preview",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White,
+                        // White only on the black plate; else onSurface
+                        // (white preview vanished on the light card).
+                        color = if (state.subtitleBackground) Color.White
+                        else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .then(
                                 if (state.subtitleBackground) {

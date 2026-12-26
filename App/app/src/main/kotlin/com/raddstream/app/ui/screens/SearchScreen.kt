@@ -2117,8 +2117,10 @@ internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllT
             Column(
                 modifier = Modifier
                     .testTag("hot-tab-$label")
+                    .heightIn(min = 44.dp)
                     .clickable { onSelect(isSeries) }
                     .padding(vertical = RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     label,
@@ -2134,7 +2136,7 @@ internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllT
                         .width(RaddTokens.Component.HotTabUnderlineWidth)
                         .height(RaddTokens.Component.HotTabUnderlineHeight)
                         .background(
-                            if (series == isSeries) MaterialTheme.colorScheme.onSurface
+                            if (series == isSeries) MaterialTheme.colorScheme.primary
                             else Color.Transparent,
                         ),
                 )
@@ -2212,7 +2214,7 @@ internal fun SearchDiscoveryContent(
             // tab would lie.
             item(key = "everyoneSearching", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "\uD83D\uDD25 Everyone is searching",
+                    "Everyone is searching",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = RaddTokens.Space.Sm),
