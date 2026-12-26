@@ -21,12 +21,17 @@ import com.raddstream.app.network.buildRaddGson
 import com.raddstream.app.network.downloadRedirectUrl
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.withVipPass
+import com.raddstream.app.player.PastedText
+import com.raddstream.app.player.classifyPastedText
+import com.raddstream.app.player.directVideoMime
+import com.raddstream.app.player.directVideoTitle
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.viewmodel.deviceFailureReasonFor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -499,10 +504,14 @@ internal fun isFinishingDownload(
     bytesTotal > 0L && bytesDownloaded >= bytesTotal
 
 /**
- * The persisted half of one public download. [url] is always our own redirector — the server's
- * resolve answer is used only to verify the handle and name the container, never to learn an
- * upstream location. The service owns the bytes; this class owns the durable state and the
- * observable list both screens read.
+ * The persisted half of one public download. For a catalog row [url] is always
+ * our own redirector — the server's resolve answer is used only to verify the
+ * handle and name the container, never to learn an upstream location. The one
+ * documented exception is a direct row ([isDirectDownloadRow]): the address the
+ * viewer pasted themselves for their own file, kept only in this private
+ * ledger so the download can resume — never logged, shown, notified, beaconed
+ * or synced. The service owns the bytes; this class owns the durable state and
+ * the observable list both screens read.
  */
 data class DeviceDownloadEntity(
     val id: String = "",
@@ -1077,6 +1086,119 @@ class DeviceDownloadsRepository @Inject constructor(
             sizeBytes = sizeBytes, metadata = metadata)
     }
 
+    /**
+     * F1 direct door (27 Dec 2026): a pasted direct video address the
+     * viewer owns, downloaded as-is. This is a separate door from the
+     * catalog [enqueue] on purpose: a pasted address has no catalog
+     * handle to resolve, no band, no copy and no recipe — sending its
+     * in-memory player key to the server resolve refused every paste.
+     * Here the address itself is the row's [DeviceDownloadEntity.url]
+     * (the documented exception on the entity), the row is local-only,
+     * and nothing is asked of the server: no base URL, no resolve, no
+     * substitution, no decrypt. The caller is never trusted — the
+     * address is re-classified here, so a page/YouTube/other-scheme
+     * link is refused in plain words whoever calls. The pasted address
+     * never becomes the title, a log line, a notification or a sync
+     * payload; it lives only in the private ledger so a paused or
+     * failed direct row can resume the same file.
+     */
+    suspend fun enqueueDirectUrl(url: String, title: String): DeviceDownloadResult =
+        withContext(Dispatchers.IO) {
+            val pasted = classifyPastedText(url)
+            if (pasted !is PastedText.DirectVideo) {
+                return@withContext DeviceDownloadResult.Refused(
+                    "This link cannot be downloaded. Paste a direct video link instead.",
+                )
+            }
+            if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
+            val handle = directDownloadHandle(pasted.url)
+            val cleanTitle = directDownloadDisplayTitle(pasted.url, title)
+            val scope = DownloadScope(localOnly = true)
+            // One tap, one row: the stable handle makes a second tap
+            // (Search, then the player door) land on the same row in
+            // every state instead of downloading the file twice.
+            findDuplicateDownload(load(), handle, cleanTitle, null, emptyList(), scope, null)
+                ?.let { existing ->
+                    return@withContext existingDownloadResult(existing, null, scope)
+                }
+            // Same space floor as the HLS door: a pasted address names
+            // no size, so only the floor is checked, never a guess.
+            when (val room = deviceFileFreeSpaceVerdict(externalFreeBytes(), null)) {
+                is DeviceFileSpaceVerdict.NotEnough -> return@withContext DeviceDownloadResult.Refused(
+                    "Not enough space. This needs ${DownloadService.formatBytes(room.neededBytes)}, " +
+                        "you have ${DownloadService.formatBytes(room.freeBytes)} free.",
+                )
+                is DeviceFileSpaceVerdict.Ok -> Unit
+            }
+            val entries = load()
+            val stem = cleanTitle.let { name ->
+                val lower = name.lowercase(Locale.ROOT)
+                if (lower.endsWith(".mp4") || lower.endsWith(".m3u8")) {
+                    name.substringBeforeLast('.', name).ifBlank { "Video" }
+                } else {
+                    name
+                }
+            }
+            val entry = DeviceDownloadEntity(
+                id = UUID.randomUUID().toString(),
+                handle = handle,
+                // The viewer's own pasted address, private ledger only.
+                url = pasted.url,
+                title = cleanTitle,
+                // No invented quality: a paste proves no band.
+                printLabel = "Video",
+                mimeType = directVideoMime(pasted.url),
+                // Provisional .mp4 for a playlist too — the service
+                // renames to the proven container at completion.
+                fileName = uniqueFileName(stem, "Video", "mp4", entries),
+                // Unknown total: the service learns it, never guessed.
+                bytesTotal = 0L,
+                state = DeviceDownloadState.QUEUED,
+                enqueuedAt = System.currentTimeMillis(),
+                attempts = 1,
+                backupHandles = emptyList(),
+                band = null,
+                hlsFile = pasted.isHls,
+                httpHeaders = emptyMap(),
+                localOnly = true,
+                copyId = null,
+                recipeId = null,
+                metadataJson = null,
+            )
+            // Single-writer adopt, with the duplicate re-checked under
+            // the lock: two taps racing (Search + player) must still
+            // land on one row, never two downloads of one file.
+            val racedDuplicate = synchronized(this@DeviceDownloadsRepository) {
+                val current = load()
+                val duplicate = findDuplicateDownload(
+                    current, handle, cleanTitle, null, emptyList(), scope, null,
+                )
+                if (duplicate == null) {
+                    val fresh = current + entry
+                    persist(fresh)
+                    emit(fresh)
+                }
+                duplicate
+            }
+            if (racedDuplicate != null) {
+                return@withContext existingDownloadResult(racedDuplicate, null, scope)
+            }
+            val started = runCatching { DownloadService.start(context, entry.id) }.isSuccess
+            if (!started) {
+                update(entry.id) {
+                    if (it.state == DeviceDownloadState.PAUSED) it
+                    else it.copy(
+                        state = DeviceDownloadState.FAILED,
+                        error = "The system refused to start the download.",
+                    )
+                }
+                return@withContext DeviceDownloadResult.Refused(
+                    "The system would not start the download. Try again from the app.",
+                )
+            }
+            DeviceDownloadResult.Enqueued(entry.toUi())
+        }
+
     private suspend fun enqueueProgressive(
         handle: String, title: String, printLabel: String, posterUrl: String? = null,
         backupHandles: List<String> = emptyList(), fileName: String? = null, band: String? = null,
@@ -1615,6 +1737,15 @@ class DeviceDownloadsRepository @Inject constructor(
         ) {
             return DeviceResumeOutcome.Started
         }
+        if (isDirectDownloadRow(current)) {
+            // F1: a pasted direct row resumes its own address as-is —
+            // never a server resolve, redirector rewrite or recipe
+            // placeholder for a handle the server never issued. The
+            // stored offset and the attempt cap above stand unchanged.
+            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+            runCatching { DownloadService.start(context, id) }
+            return DeviceResumeOutcome.Started
+        }
         if (!current.recipePlanJson.isNullOrBlank()) {
             // Recipe row: service re-mints on phone. Never re-resolve via
             // server redirector (would overwrite placeholder/reset offset).
@@ -1724,6 +1855,9 @@ class DeviceDownloadsRepository @Inject constructor(
     internal suspend fun reMintSameHandle(id: String): Boolean = withContext(Dispatchers.IO) {
         val current = load().firstOrNull { it.id == id } ?: return@withContext false
         if (!current.recipePlanJson.isNullOrBlank()) return@withContext false
+        // F1: a direct row has no handle to re-mint — its address is
+        // already the file; the service Range-resumes it as-is.
+        if (isDirectDownloadRow(current)) return@withContext false
         if (current.bytesDownloaded <= 0L) return@withContext false
         val meta = runCatching { apiProvider.current().resolveStream(current.handle, "0") }.getOrNull()
         if (meta == null || !meta.success || meta.streamId == null) return@withContext false
@@ -1775,6 +1909,9 @@ class DeviceDownloadsRepository @Inject constructor(
         keepOffsetWhenSameFile: Boolean = false,
     ): Boolean {
         val current = load().firstOrNull { it.id == id }
+        // F1 defense: a direct row never re-resolves (requestResume
+        // already re-queues it above; no other caller may rewrite it).
+        if (current != null && isDirectDownloadRow(current)) return false
         val meta = runCatching { apiProvider.current().resolveStream(handle, "0") }.getOrNull()
         if (meta == null || !meta.success || meta.streamId == null) {
             return false
@@ -1878,6 +2015,8 @@ class DeviceDownloadsRepository @Inject constructor(
     internal suspend fun switchIfCurrentNotResumable(id: String): Boolean = withContext(Dispatchers.IO) {
         val entry = load().firstOrNull { it.id == id } ?: return@withContext false
         if (!entry.recipePlanJson.isNullOrBlank()) return@withContext false
+        // F1: a direct row has no runner-up copy to switch to.
+        if (isDirectDownloadRow(entry)) return@withContext false
         if (entry.backupHandles.isEmpty() || entry.bytesDownloaded <= 0L) return@withContext false
         val current = runCatching { apiProvider.current().resolveStream(entry.handle, "0") }.getOrNull()
         if (current == null || !current.success) return@withContext false
@@ -1905,6 +2044,8 @@ class DeviceDownloadsRepository @Inject constructor(
         // resume trigger already refuses recipe rows; the direct
         // fallback call must too.
         if (!entry.recipePlanJson.isNullOrBlank()) return@withContext false
+        // F1: a direct row never fails over to a catalog copy.
+        if (isDirectDownloadRow(entry)) return@withContext false
         if (entry.backupHandles.isEmpty()) return@withContext false
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull() ?: return@withContext false
         for ((index, backup) in entry.backupHandles.take(MAX_SWITCH_BACKUP_TRIES).withIndex()) {
@@ -3203,6 +3344,8 @@ internal fun convertedDownloadEntity(
     entity: DeviceDownloadEntity,
     fallback: RecipePlan.CrossProtocolFallback,
 ): DeviceDownloadEntity? {
+    // F1: a direct row is never rewritten into a recipe placeholder.
+    if (isDirectDownloadRow(entity)) return null
     if (entity.bytesDownloaded > TRANSFER_FALLBACK_MAX_BYTES) return null
     // QUEUED, or DOWNLOADING inside its own zero-byte drive. A
     // PAUSED row is the viewer's decision — never converted under it.
@@ -3232,6 +3375,50 @@ internal fun convertedDownloadEntity(
         error = null,
         errorKind = null,
     )
+}
+
+/**
+ * F1: the stable identity of a pasted direct address — the same
+ * address always names the same row, so a second tap dedupes
+ * instead of downloading twice. A hash, never the address itself:
+ * the handle is shown in diagnostics-shaped places the address
+ * must never reach. Pure.
+ */
+internal fun directDownloadHandle(url: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(url.trim().toByteArray(Charsets.UTF_8))
+    return "direct-" + digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }.take(32)
+}
+
+/**
+ * F1: is this row a pasted direct download? The stable hash handle,
+ * the local-only scope and an http(s) address together — stricter
+ * than a bare `direct-` prefix, so a catalog row (redirector or
+ * recipe placeholder, server-issued handle) can never be mistaken
+ * for one and skipped past its resolve. Pure.
+ */
+internal fun isDirectDownloadRow(entity: DeviceDownloadEntity): Boolean {
+    val handle = entity.handle
+    if (!entity.localOnly || handle.length != 39 || !handle.startsWith("direct-")) {
+        return false
+    }
+    if (!handle.substring(7).all { it in '0'..'9' || it in 'a'..'f' }) return false
+    val url = entity.url.trim().lowercase(Locale.ROOT)
+    return url.startsWith("http://") || url.startsWith("https://")
+}
+
+/**
+ * F1: the row title for a pasted address — the caller's title only
+ * when it cannot be the address itself; a blank or address-shaped
+ * title falls back to the file name, query stripped. The pasted
+ * address (and any token in its query) never becomes a title. Pure.
+ */
+internal fun directDownloadDisplayTitle(url: String, title: String): String {
+    val clean = title.trim()
+    if (clean.isBlank() || clean.contains("://") || clean.contains('?')) {
+        return directVideoTitle(url)
+    }
+    return clean
 }
 
 /**

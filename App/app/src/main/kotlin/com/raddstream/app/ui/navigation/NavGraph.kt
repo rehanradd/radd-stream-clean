@@ -83,11 +83,14 @@ import com.raddstream.app.BuildConfig
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.RemoteFeatures
+import com.raddstream.app.data.downloads.DeviceDownloadResult
+import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.openAudioEffective
 import com.raddstream.app.network.models.openSeasonEffective
+import com.raddstream.app.player.DeviceDownloadsEntryPoint
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.resolve.PressTestScreen
 import com.raddstream.app.resolve.ResolveTestScreen
@@ -103,6 +106,7 @@ import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
 import com.raddstream.app.viewmodel.PosterPrefetchViewModel
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import com.raddstream.app.ui.screens.ActorScreen
 import com.raddstream.app.ui.screens.BrowseScreen
@@ -949,6 +953,8 @@ fun RaddStreamNavGraph(
     // toast shows once per distinct text, open_screen opens that tab
     // once per distinct value. Kids lock and feature gates still win.
     val panelContext = LocalContext.current
+    // F1: scope for the pasted-link Download tap (Search row).
+    val directDownloadScope = rememberCoroutineScope()
     var shownToast by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(design.toastText, kidsMode) {
         val text = design.toastText.trim()
@@ -1620,6 +1626,36 @@ fun RaddStreamNavGraph(
                     // Search's posters animate into Detail's hero on this key.
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
+                    onDownloadDirectUrl = { url, title ->
+                        // Kids Lock: a pasted address is unvetted content.
+                        if (kidsMode) return@SearchScreen
+                        // F1 direct door: the address goes straight to
+                        // the private download ledger — never a route,
+                        // never a log line, never shown back.
+                        val appContext = context.applicationContext
+                        directDownloadScope.launch {
+                            val outcome = runCatching {
+                                EntryPointAccessors.fromApplication(
+                                    appContext,
+                                    DeviceDownloadsEntryPoint::class.java,
+                                ).deviceDownloadsRepository()
+                                    .enqueueDirectUrl(url, title)
+                            }.getOrNull()
+                            val message = when (outcome) {
+                                is DeviceDownloadResult.Enqueued ->
+                                    if (outcome.download.state == DeviceDownloadState.READY) {
+                                        "Already saved — plays without internet"
+                                    } else {
+                                        "Downloading — see Downloads"
+                                    }
+                                is DeviceDownloadResult.NeedsPermission ->
+                                    "Allow phone space to save this download."
+                                is DeviceDownloadResult.Refused -> outcome.message
+                                null -> "Couldn't start this download — try again."
+                            }
+                            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onPlayDirectUrl = { url, title ->
                         // Kids Lock: a pasted address is unvetted content.
                         if (kidsMode) return@SearchScreen

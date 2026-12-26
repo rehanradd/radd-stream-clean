@@ -5461,9 +5461,20 @@ class PlayerViewModel @Inject constructor(
         val plan = store.bundle.value?.recipePlan ?: store.peekRecipePlan(handle)
         val scope = currentScopeForCarry()
         val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: Brand.name
+        // F1 player door: a pasted address playing with no recipe plan
+        // downloads through the direct door — its in-memory key is not
+        // a catalog handle and must never reach the server resolve.
+        // A recipe-staged direct copy (plan present) keeps the catalog
+        // same-copy path below.
+        val directUrl = if (plan == null) store.peekDirectUrl(handle) else null
         viewModelScope.launch {
             val outcome = runCatching {
-                deviceDownloads.enqueue(
+                if (directUrl != null) {
+                    deviceDownloads.enqueueDirectUrl(
+                        directUrl,
+                        directVideoTitle(directUrl),
+                    )
+                } else deviceDownloads.enqueue(
                     handle = handle,
                     title = title,
                     printLabel = rendition.print.qualityLine()

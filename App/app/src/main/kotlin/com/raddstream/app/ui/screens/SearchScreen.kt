@@ -389,6 +389,8 @@ internal fun dismissSearchKeyboard(
 fun SearchScreen(
     onPostClick: (Post) -> Unit = {},
     onPlayDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
+    /** F1: download the pasted direct video file itself (owned link). */
+    onDownloadDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
     /** A "See all" tap expands a discovery section in Browse, with the active type filter. */
     onBrowse: (String?) -> Unit = {},
     /** Audit Search #3 (Nov 2026): the error state offers "Open Settings" — the copy sends the viewer there, so the screen carries the door. NavGraph navigates to the Settings tab. */
@@ -654,17 +656,25 @@ fun SearchScreen(
             val pasted = classifyPastedText(state.query)
             when (pasted) {
                 is PastedText.DirectVideo -> {
-                    DirectVideoRow(
-                        url = pasted.url,
-                        title = pasted.title,
-                        onPlay = {
-                            // Revyl 3413: leaving for the player
-                            // dismisses the keyboard too.
-                            dismissKeyboard()
-                            onPlayDirectUrl(pasted.url, pasted.title)
-                        },
-                    )
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
+                    // Kids Lock: a pasted address is unvetted content —
+                    // no Play or Download door paints in kids mode
+                    // (NavGraph also refuses both callbacks).
+                    if (!state.kidsMode) {
+                        DirectVideoRow(
+                            title = pasted.title,
+                            onPlay = {
+                                // Revyl 3413: leaving for the player
+                                // dismisses the keyboard too.
+                                dismissKeyboard()
+                                onPlayDirectUrl(pasted.url, pasted.title)
+                            },
+                            onDownload = {
+                                dismissKeyboard()
+                                onDownloadDirectUrl(pasted.url, pasted.title)
+                            },
+                        )
+                        Spacer(Modifier.height(RaddTokens.Space.Sm))
+                    }
                 }
                 PastedText.YouTube -> {
                     Text(
@@ -1318,34 +1328,28 @@ internal fun SavedFilterRow(
 }
 
 /**
- * One pasted address, one play button: the row says what will play — the file
- * name, with the pasted address underneath — and nothing about where it came
- * from beyond the address itself. The viewer typed it, so showing it back is
- * showing their own text, not a catalog link. One Play control, not two:
- * the icon button and the text button used to do the same thing.
+ * One pasted direct video file: the row says what it is — the file
+ * name only, never the pasted address itself — with Play and
+ * Download beside it. Download saves the same file Play would open
+ * (F1 direct door); neither door shows or routes the address.
  */
 @Composable
-private fun DirectVideoRow(url: String, title: String, onPlay: () -> Unit) {
+private fun DirectVideoRow(title: String, onPlay: () -> Unit, onDownload: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = url,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(onClick = onDownload, shape = RaddTokens.Shape.Pill) {
+            Text("Download", style = MaterialTheme.typography.labelMedium)
         }
         Button(onClick = onPlay, shape = RaddTokens.Shape.Pill) {
             Text("Play", style = MaterialTheme.typography.labelMedium)
