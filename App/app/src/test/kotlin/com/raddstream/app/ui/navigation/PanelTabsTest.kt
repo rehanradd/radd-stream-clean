@@ -66,7 +66,7 @@ class PanelTabsTest {
         // Limrun 3472: bar + keyboard left a keyboard strip under the
         // nav on Search. The bar hides while the IME is visible and
         // returns when it closes.
-        assertEquals(true, bottomBarVisible(Screen.Search.route, imeVisible = true))
+        assertEquals(false, bottomBarVisible(Screen.Search.route, imeVisible = true))
         assertEquals(true, bottomBarVisible(Screen.Search.route, imeVisible = false))
         assertEquals(true, bottomBarVisible(Screen.Detail.route, imeVisible = false))
     }

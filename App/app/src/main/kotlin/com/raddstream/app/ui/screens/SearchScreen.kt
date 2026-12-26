@@ -1055,7 +1055,9 @@ internal fun SearchField(
                     }
                     if (!hasText) {
             Text(
-                label,
+                // APK4886: long hint cannot fit header field with
+                // mic+clear slots; Home visible hint is "Search".
+                "Search",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = com.raddstream.app.ui.theme.brandSp(13),
                     lineHeight = com.raddstream.app.ui.theme.brandSp(16),
@@ -1394,15 +1396,6 @@ private fun FilterFacetChip(
                 modifier = Modifier.widthIn(max = 160.dp), // token-exempt: facet chip clip guard
             )
         },
-        trailingIcon = {
-            Icon(
-                painterResource(R.drawable.ic_action_chevron_right),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(RaddTokens.Icon.Md)
-                    .graphicsLayer { rotationZ = 90f },
-            )
-        },
         showSelectedCheck = false,
         modifier = Modifier
             .testTag(tag)
@@ -1528,7 +1521,6 @@ internal fun FilterRail(
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                    Text("Filters", style = raddChipTextStyle())
                     if (doorFilterCount > 0) {
                         Text("$doorFilterCount", style = raddChipTextStyle(), color = MaterialTheme.colorScheme.primary)
                     }

@@ -37,7 +37,7 @@ class SearchFieldHintTest {
                 SearchField(query = "", onQueryChanged = {}, onSubmit = {})
             }
         }
-        compose.onNodeWithText("Search movies and shows").assertIsDisplayed()
+        compose.onNodeWithText("Search").assertIsDisplayed()
     }
 
     @Test
@@ -50,7 +50,7 @@ class SearchFieldHintTest {
         }
         compose.onNodeWithContentDescription("Search movies and shows")
             .performTextInput("a")
-        compose.onNodeWithText("Search movies and shows").assertDoesNotExist()
+        compose.onNodeWithText("Search").assertDoesNotExist()
         compose.onNodeWithText("a").assertIsDisplayed()
     }
 }
