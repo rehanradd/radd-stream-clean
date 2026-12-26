@@ -705,8 +705,8 @@ fun SearchScreen(
                 groups = groups,
                 onSelectType = viewModel::selectType,
                 onResetFilters = viewModel::clearSearchAndFilters,
-                onOpenFilters = { sheetFacet = null; showSheet = true },
-                onOpenFacet = { facet -> sheetFacet = facet; showSheet = true },
+                onOpenFilters = { dismissKeyboard(); sheetFacet = null; showSheet = true },
+                onOpenFacet = { facet -> dismissKeyboard(); sheetFacet = facet; showSheet = true },
             )
 
             if (pasted is PastedText.NotAUrl) {

@@ -304,7 +304,7 @@
     <!-- Video audit issue 37 (Nov 2026): "Save this filter" used to sit
          greyed out with no reason given. The line under it now always
          says why it is off, in plain words. -->
-    <string name="search_save_filter_hint_none">Pick a filter first.</string>
+    <string name="search_save_filter_hint_none">All is selected. Pick one filter to save it.</string>
     <string name="search_save_filter_hint_cap">8 saved — remove one first.</string>
     <string name="embed_load_failed_unknown">Couldn\'t open. Try another version.</string>
     <!-- ═══ MY LIST (review, 2026-11-16) ═══
