@@ -483,6 +483,12 @@ class SyncAccountRepository @Inject constructor(
     suspend fun flushPlaybackBeacons() {
         if (!beaconFlushMutex.tryLock()) return
         try {
+            // Gate re-check at send time: consent/panel OFF after
+            // record erases the queue instead of sending it.
+            if (!PlaybackBeacons.gateOpen()) {
+                PlaybackBeacons.clearPending()
+                return
+            }
             while (true) {
                 val pending = PlaybackBeacons.takePending()
                 if (!com.raddstream.app.player.PlayerAuditPolicy.beaconFlushDue(

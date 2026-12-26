@@ -70,6 +70,13 @@ interface CatalogFtsDao {
         if (excess > 0) deleteLowestPopularity(excess)
     }
 
+    /** Verified catalog-index swap rebuilds FTS in one transaction. */
+    @Transaction
+    suspend fun replaceAll(entries: List<CatalogFtsEntity>) {
+        clear()
+        entries.chunked(500).forEach { insertAll(it) }
+    }
+
     @Transaction
     suspend fun upsert(entries: List<CatalogFtsEntity>) {
         for (entry in entries) {

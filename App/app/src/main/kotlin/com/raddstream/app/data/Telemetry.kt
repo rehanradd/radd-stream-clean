@@ -144,6 +144,11 @@ object Telemetry {
             region = null
             audioLanguage = null
             subtitleLanguage = null
+            // Consent OFF/unanswered erases queued beacons + usage
+            // counters, so nothing recorded under an old YES can
+            // leak out after the answer changes.
+            PlaybackBeacons.clearPending()
+            counters?.let { it.acknowledge(it.snapshot()) }
         }
         // H-2: the Firebase gate follows the same answer, at the same moment.
         // Collection defaults OFF (manifest meta-data), so a viewer who never

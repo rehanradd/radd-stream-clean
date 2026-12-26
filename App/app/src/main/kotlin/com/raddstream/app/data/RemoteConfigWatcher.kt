@@ -350,6 +350,9 @@ class RemoteConfigWatcher @Inject constructor(
                 ranking = config.ranking,
             ),
         )
+        // Panel beacon kill switch rides the same config apply;
+        // OFF purges the pending queue at this moment.
+        PlaybackBeacons.setPanelTracking(config.control.futureTrackingEnabled == 1)
         // Helper pack: master OFF/kill/no pack or user OFF deletes
         // any installed pack (zero access); ON installs only a newer
         // verified pin. IO off the poll thread; failure keeps last

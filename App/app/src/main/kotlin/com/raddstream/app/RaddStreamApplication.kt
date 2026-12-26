@@ -247,6 +247,12 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         PlaybackBeacons.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { Telemetry.refresh(settingsRepository) }
+            runCatching {
+                PlaybackBeacons.setPanelTracking(
+                    settingsRepository.panelControl.first()
+                        .futureGateEnabled("future_tracking_enabled"),
+                )
+            }
         }
         // Seed the retention window before anything can read it: the sweep's first pass is seconds
         // away, and until this collector's first emission the answer is the 3-hour default rather
@@ -313,6 +319,13 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
             CatalogIndexSyncWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             CatalogIndexSyncWorker.request(),
+        )
+        // Launch index sync on any network: first install gets the
+        // full local search index without waiting for overnight.
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            CatalogIndexSyncWorker.LAUNCH_UNIQUE_NAME,
+            androidx.work.ExistingWorkPolicy.KEEP,
+            CatalogIndexSyncWorker.launchRequest(),
         )
         // Device prober, background slice (design §5): every 6 hours with
         // any internet — no Wi-Fi-only and no charging constraint, by

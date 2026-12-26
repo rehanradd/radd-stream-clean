@@ -3,9 +3,14 @@ package com.raddstream.app.work
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import com.raddstream.app.data.local.CatalogCardDao
+import com.raddstream.app.data.local.CatalogFtsDao
+import com.raddstream.app.data.local.CatalogFtsEntity
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.prefetchPosterArt
@@ -44,6 +49,7 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
     private val catalog: CatalogPreloadCatalog,
     private val apiProvider: Provider<ApiProvider>,
     private val cardDaoProvider: Provider<CatalogCardDao>,
+    private val ftsDaoProvider: Provider<CatalogFtsDao>,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -51,7 +57,19 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
             // Verified catalog-index door first; legacy FTS loop stays until
             // Search reads catalog_cards, so offline search never regresses.
             val outcome = syncCatalogIndexDoor(apiProvider.get().current(), cardDaoProvider.get())
+            android.util.Log.i("CatalogIndexSync", "outcome=$outcome")
             if (outcome is CatalogIndexSyncOutcome.Swapped) {
+                // Search reads FTS: rebuild it from the verified cards
+                // so the full local index answers instantly offline.
+                runCatching {
+                    val cards = cardDaoProvider.get().allOrdered()
+                    ftsDaoProvider.get().replaceAll(
+                        cards.map {
+                            CatalogFtsEntity(it.title, it.year, it.type, it.posterUrl, it.popularity)
+                        },
+                    )
+                    android.util.Log.i("CatalogIndexSync", "ftsRebuilt=${cards.size}")
+                }
                 runCatching { prefetchPosterArt(applicationContext, cardDaoProvider.get().topPosterUrls(100)) }
             }
             syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
@@ -69,6 +87,24 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
         /** Daily, in the overnight window — see [catalogPreloadConstraints]. */
         fun request() = PeriodicWorkRequestBuilder<CatalogIndexSyncWorker>(1, TimeUnit.DAYS)
             .setConstraints(catalogPreloadConstraints())
+            .build()
+
+        const val LAUNCH_UNIQUE_NAME = "catalog-index-sync-launch"
+
+        /**
+         * Launch sync: any network (Wi-Fi or mobile data), battery and
+         * storage not low. First install must not wait for overnight
+         * charging — local search is a core fast feature. Manifest
+         * check is tiny; snapshot only when generation changed.
+         */
+        fun launchRequest() = OneTimeWorkRequestBuilder<CatalogIndexSyncWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .setRequiresStorageNotLow(true)
+                    .build(),
+            )
             .build()
     }
 }

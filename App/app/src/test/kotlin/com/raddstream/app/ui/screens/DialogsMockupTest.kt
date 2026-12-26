@@ -43,7 +43,7 @@ class DialogsMockupTest {
             }
         }
         compose.onNodeWithText("Help improve Radd Stream").assertIsDisplayed()
-        compose.onNodeWithText("We count plays and problems. No name, no list of what you watch.").assertIsDisplayed()
+        compose.onNodeWithText("We count plays and problems to fix broken videos. No name, no account. The video link and quality are counted so broken links get replaced.").assertIsDisplayed()
         compose.onNodeWithText("Allow").assertIsDisplayed()
         compose.onNodeWithText("Don't allow").assertIsDisplayed()
         compose.onNodeWithText("Skip").assertIsDisplayed()

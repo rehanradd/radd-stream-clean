@@ -193,9 +193,17 @@ class PlaybackBeaconQueue(
         const val MAX_PENDING = 20
     }
 
+    @Synchronized
     fun record(beacon: PlaybackBeacon) {
         if (!gate()) return
         store.enqueue(beacon)
+    }
+
+    /** Consent/panel OFF erases everything queued, atomically vs record. */
+    @Synchronized
+    fun clear() {
+        val pending = store.snapshot()
+        if (pending.isNotEmpty()) store.acknowledge(pending)
     }
 
     fun takePending(): List<PlaybackBeacon> = store.snapshot()
@@ -267,6 +275,21 @@ class SharedPreferencesPlaybackBeaconStore(context: Context) : PlaybackBeaconSto
  */
 object PlaybackBeacons {
     private var queue: PlaybackBeaconQueue? = null
+
+    // Panel kill switch, fail-closed until persisted config loads.
+    // Beacons need BOTH viewer consent AND panel future_tracking.
+    @Volatile private var panelTrackingEnabled = false
+
+    fun gateOpen(): Boolean = Telemetry.consentAccepted && panelTrackingEnabled
+
+    fun setPanelTracking(enabled: Boolean) {
+        panelTrackingEnabled = enabled
+        if (!enabled) clearPending()
+    }
+
+    fun clearPending() {
+        runCatching { queue?.clear() }
+    }
     @Volatile private var appContext: Context? = null
 
     /**
@@ -291,7 +314,7 @@ object PlaybackBeacons {
         if (queue == null) {
             queue = PlaybackBeaconQueue(
                 SharedPreferencesPlaybackBeaconStore(context),
-                gate = { Telemetry.consentAccepted },
+                gate = { gateOpen() },
             )
         }
     }

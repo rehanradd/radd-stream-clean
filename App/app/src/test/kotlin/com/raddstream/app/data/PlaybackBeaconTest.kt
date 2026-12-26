@@ -1,6 +1,7 @@
 package com.raddstream.app.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,34 @@ class PlaybackBeaconTest {
         queue.record(beacon("s3"))
         queue.acknowledge(sent)
         assertEquals(listOf("s3"), queue.takePending().map { it.sid })
+    }
+
+    @Test
+    fun `clear erases every queued beacon`() {
+        val queue = PlaybackBeaconQueue(FakeStore(), gate = { true })
+        queue.record(beacon("s1"))
+        queue.record(beacon("s2"))
+        queue.clear()
+        assertTrue(queue.takePending().isEmpty())
+    }
+
+    @Test
+    fun `beacon gate needs consent and panel both`() {
+        val oldConsent = Telemetry.consentAccepted
+        try {
+            Telemetry.consentAccepted = false
+            PlaybackBeacons.setPanelTracking(false)
+            assertFalse(PlaybackBeacons.gateOpen())
+            PlaybackBeacons.setPanelTracking(true)
+            assertFalse(PlaybackBeacons.gateOpen())
+            Telemetry.consentAccepted = true
+            assertTrue(PlaybackBeacons.gateOpen())
+            PlaybackBeacons.setPanelTracking(false)
+            assertFalse(PlaybackBeacons.gateOpen())
+        } finally {
+            Telemetry.consentAccepted = oldConsent
+            PlaybackBeacons.setPanelTracking(false)
+        }
     }
 
     @Test
