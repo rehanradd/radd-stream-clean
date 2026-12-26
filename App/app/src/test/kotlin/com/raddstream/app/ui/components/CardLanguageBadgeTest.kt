@@ -61,6 +61,13 @@ class CardLanguageBadgeTest {
         CardAudioPreference(regionId = region, explicitAudioLanguage = explicit)
 
     @Test
+    fun hindiDubbedAndEnglishOriginalBadgeWithoutLanguageList() {
+        assertEquals("Hindi", TileAudioBadges.labelOrNull(post(hindiDubbed = true, originalLanguage = "English")))
+        assertEquals("English", TileAudioBadges.labelOrNull(post(originalLanguage = "English")))
+        assertTrue(TileAudioBadges.hasLanguageTruth(post(hindiDubbed = true)))
+    }
+
+    @Test
     fun `desi order hindi urdu punjabi then original`() {
         val all = post(language = "Punjabi, Urdu, Hindi, English", originalLanguage = "English")
         assertEquals("Hindi", posterLanguageBadge(all, pref(UserRegion.DESI_DUBS)))

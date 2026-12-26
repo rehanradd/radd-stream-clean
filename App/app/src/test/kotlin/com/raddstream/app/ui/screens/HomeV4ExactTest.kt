@@ -79,10 +79,10 @@ class HomeV4ExactTest {
             HomeV4Tabs.map { homeV4TabLabel(it) },
         )
         // Swipe left = next, right = previous, Asian before Anime.
-        assertEquals(HomeFilter.Movies, homeTabSwipeTarget(HomeFilter.All, -140f, 10f, 0f, 0f))
-        assertEquals(HomeFilter.Asian, homeTabSwipeTarget(HomeFilter.Series, -140f, 10f, 0f, 0f))
-        assertEquals(HomeFilter.Anime, homeTabSwipeTarget(HomeFilter.Asian, -140f, 10f, 0f, 0f))
-        assertEquals(HomeFilter.Series, homeTabSwipeTarget(HomeFilter.Asian, 140f, 10f, 0f, 0f))
+        assertEquals(HomeFilter.All, homeTabSwipeTarget(HomeFilter.All, -140f, 10f, 0f, 0f))
+        assertEquals(HomeFilter.Series, homeTabSwipeTarget(HomeFilter.Series, -140f, 10f, 0f, 0f))
+        assertEquals(HomeFilter.Asian, homeTabSwipeTarget(HomeFilter.Asian, -140f, 10f, 0f, 0f))
+        assertEquals(HomeFilter.Asian, homeTabSwipeTarget(HomeFilter.Asian, 140f, 10f, 0f, 0f))
         assertEquals(HomeFilter.Anime, homeTabSwipeTarget(HomeFilter.Anime, -140f, 10f, 0f, 0f))
         // Rail consuming the drag wins; vertical never changes tab.
         assertEquals(HomeFilter.All, homeTabSwipeTarget(HomeFilter.All, -300f, 10f, -280f, 0f))

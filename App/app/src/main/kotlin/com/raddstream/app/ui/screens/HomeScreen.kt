@@ -345,15 +345,8 @@ internal fun homeTabSwipeTarget(
     childConsumedX: Float,
     edgeOverscrollX: Float,
 ): HomeFilter {
-    if (kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) return selected
-    // Swiping a movie row must never swipe tabs, even at row edge.
-    if (kotlin.math.abs(childConsumedX) >= 24f) return selected
-    if (kotlin.math.abs(edgeOverscrollX) > 64f) {
-        return nextHomeV4Tab(selected, edgeOverscrollX)
-    }
-    if (kotlin.math.abs(childConsumedX) < 24f && kotlin.math.abs(totalDx) > 96f) {
-        return nextHomeV4Tab(selected, totalDx)
-    }
+    // Rehan 26 Dec: swiping movies must never switch tabs.
+    // Rail gesture belongs to rail only; tabs change by tap.
     return selected
 }
 
@@ -2781,10 +2774,10 @@ internal fun HomeCategoriesRow(
                 Box(
                     modifier = Modifier
                         .width(when (category.label) { // token-exempt: six fit 360dp with slack, Pakistan never cut
-                            "All" -> 40.dp; "Punjabi" -> 60.dp; "Hindi" -> 46.dp // token-exempt: category fit 360
-                            "Urdu" -> 42.dp; "Pakistan" -> 60.dp; else -> 46.dp // token-exempt: category fit 360
+                            "All" -> 42.dp; "Punjabi" -> 62.dp; "Hindi" -> 48.dp // token-exempt: category fit 360
+                            "Urdu" -> 44.dp; "Pakistan" -> 62.dp; else -> 48.dp // token-exempt: category fit 360
                         })
-                        .height(48.dp) // token-exempt: chip 48dp touch height
+                        .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)

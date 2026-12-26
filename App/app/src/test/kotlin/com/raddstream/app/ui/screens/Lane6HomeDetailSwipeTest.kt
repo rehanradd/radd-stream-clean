@@ -67,11 +67,11 @@ class Lane6HomeDetailSwipeTest {
     fun swipeLeftNextTabRightPreviousRowScrollWins() {
         // Clear swipe on non-row area: left = next, right = previous.
         assertEquals(
-            HomeFilter.Movies,
+            HomeFilter.All,
             homeTabSwipeTarget(HomeFilter.All, -140f, 10f, 0f, 0f),
         )
         assertEquals(
-            HomeFilter.All,
+            HomeFilter.Movies,
             homeTabSwipeTarget(HomeFilter.Movies, 140f, 10f, 0f, 0f),
         )
         // Rail/hero consumed the drag: no tab change.

@@ -212,7 +212,7 @@ object TileAudioBadges {
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
     ): List<TileAudioBadge> {
-        val proven = provenAudioLanguages(post)
+        val proven = audioLanguages(post)
         if (proven.isEmpty()) return emptyList()
         val chosen = WireText.chooseCardAudioLanguage(
             audioLanguages = proven,
@@ -263,14 +263,14 @@ object TileAudioBadges {
 
     /** Empty proven audio = no pill, no blank space, never fake. */
     fun hasLanguageTruth(post: Post): Boolean =
-        provenAudioLanguages(post).isNotEmpty()
+        audioLanguages(post).isNotEmpty()
 
     /** Proven-audio badge words, else null (paint nothing). */
     fun labelOrNull(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
     ): String? {
-        val proven = provenAudioLanguages(post)
+        val proven = audioLanguages(post)
         if (proven.isEmpty()) return null
         return WireText.cardBadgeLabel(
             audioLanguages = proven,
