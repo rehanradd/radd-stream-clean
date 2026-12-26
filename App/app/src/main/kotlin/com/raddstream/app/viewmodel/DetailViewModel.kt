@@ -6732,6 +6732,15 @@ class DetailViewModel @Inject constructor(
         nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
             preresolveRungPrint(it)
         }
+        // Rehan race: season open warms E1..E7 in order; if E6 is
+        // current, neighbours E7 then E5 jump first. Sequential,
+        // fresh prints skipped, current top already resolved first.
+        primaryScope(layout, _uiState.value)?.let { (season, episode) ->
+            val total = layout.seasons.firstOrNull { it.number == season }?.episodes?.size ?: 0
+            for (ep in episodeRaceOrder(episode, total)) {
+                episodePlayPrint(layout, season, ep)?.let { preresolveRungPrint(it) }
+            }
+        }
         for (handle in rungWarmHandles(videoScopeLadder(), premiumAccess, freeQualityCap)) {
             warmRungHandle(handle)
         }
@@ -9042,4 +9051,13 @@ internal fun filterSimilarTitles(candidates: List<Post>, current: PostDetail): L
 internal fun posterIdentity(url: String?): String? {
     val trimmed = url?.trim()?.takeIf { it.isNotBlank() }?.lowercase() ?: return null
     return trimmed.replace(Regex("/t/p/[^/]+/"), "/t/p/")
+}
+
+
+/** E1..E7 order; current neighbours first (+1, -1), rest in order. */
+internal fun episodeRaceOrder(current: Int, total: Int): List<Int> {
+    val firstSeven = (1..minOf(7, total)).toList()
+    if (current !in firstSeven) return firstSeven
+    val neighbours = listOf(current + 1, current - 1).filter { it in firstSeven }
+    return neighbours + firstSeven.filter { it != current && it !in neighbours }
 }
