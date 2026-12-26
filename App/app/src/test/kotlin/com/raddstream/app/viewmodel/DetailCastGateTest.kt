@@ -130,6 +130,6 @@ class DetailCastGateTest {
     @Test
     fun episodeRaceOrderNeighboursFirst() {
         assertEquals(listOf(7, 5, 1, 2, 3, 4), episodeRaceOrder(6, 12))
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), episodeRaceOrder(9, 12))
+        assertEquals(listOf(10, 8, 1, 2, 3, 4, 5, 6, 7), episodeRaceOrder(9, 12))
     }
 }

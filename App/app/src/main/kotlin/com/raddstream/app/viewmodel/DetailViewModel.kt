@@ -6726,12 +6726,6 @@ class DetailViewModel @Inject constructor(
         val layout = _uiState.value.layout ?: return
         val topId = preresolvedReleaseId
             ?: bestPlayablePrintOf(layout, premiumAccess, freeQualityCap)?.releaseId
-        for (print in rungPrintsToPreresolve(layout, premiumAccess, freeQualityCap, excludeReleaseId = topId)) {
-            preresolveRungPrint(print)
-        }
-        nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
-            preresolveRungPrint(it)
-        }
         // Rehan race: season open warms E1..E7 in order; if E6 is
         // current, neighbours E7 then E5 jump first. Sequential,
         // fresh prints skipped, current top already resolved first.
@@ -6740,6 +6734,12 @@ class DetailViewModel @Inject constructor(
             for (ep in episodeRaceOrder(episode, total)) {
                 episodePlayPrint(layout, season, ep)?.let { preresolveRungPrint(it) }
             }
+        }
+        for (print in rungPrintsToPreresolve(layout, premiumAccess, freeQualityCap, excludeReleaseId = topId)) {
+            preresolveRungPrint(print)
+        }
+        nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)?.let {
+            preresolveRungPrint(it)
         }
         for (handle in rungWarmHandles(videoScopeLadder(), premiumAccess, freeQualityCap)) {
             warmRungHandle(handle)
@@ -9057,7 +9057,6 @@ internal fun posterIdentity(url: String?): String? {
 /** E1..E7 order; current neighbours first (+1, -1), rest in order. */
 internal fun episodeRaceOrder(current: Int, total: Int): List<Int> {
     val firstSeven = (1..minOf(7, total)).toList()
-    if (current !in firstSeven) return firstSeven
-    val neighbours = listOf(current + 1, current - 1).filter { it in firstSeven }
-    return neighbours + firstSeven.filter { it != current && it !in neighbours }
+    val neighbours = listOf(current + 1, current - 1).filter { it in 1..total }
+    return (neighbours + firstSeven).distinct().filter { it != current }
 }

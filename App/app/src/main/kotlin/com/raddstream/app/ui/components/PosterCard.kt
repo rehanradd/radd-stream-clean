@@ -1419,5 +1419,5 @@ internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     post.yearLabel,
     post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },
     post.genres.firstOrNull(),
-    post.seasons.firstOrNull()?.let { "S" + it.number },
+    post.seasons?.trim()?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("S", true)) it else "S" + it },
 ).joinToString(" · ")
