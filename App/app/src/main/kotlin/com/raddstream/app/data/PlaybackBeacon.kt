@@ -280,7 +280,9 @@ object PlaybackBeacons {
     // Beacons need BOTH viewer consent AND panel future_tracking.
     @Volatile private var panelTrackingEnabled = false
 
-    fun gateOpen(): Boolean = Telemetry.consentAccepted && panelTrackingEnabled
+    fun gateOpen(): Boolean = gateOpen(Telemetry.consentAccepted, panelTrackingEnabled)
+
+    internal fun gateOpen(consent: Boolean, panel: Boolean): Boolean = consent && panel
 
     fun setPanelTracking(enabled: Boolean) {
         panelTrackingEnabled = enabled

@@ -203,6 +203,7 @@ class CatalogIndexSyncWorkerTest {
                     dagger.internal.Provider { catalog },
                     dagger.internal.Provider { throw IllegalStateException("no api in test") },
                     dagger.internal.Provider { throw IllegalStateException("no dao in test") },
+                    dagger.internal.Provider { throw IllegalStateException("no fts dao in test") },
                 ),
             ).get()
         val worker = TestListenableWorkerBuilder.from(context, CatalogIndexSyncWorker::class.java)

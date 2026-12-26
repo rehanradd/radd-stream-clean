@@ -92,21 +92,10 @@ class PlaybackBeaconTest {
 
     @Test
     fun `beacon gate needs consent and panel both`() {
-        val oldConsent = Telemetry.consentAccepted
-        try {
-            Telemetry.consentAccepted = false
-            PlaybackBeacons.setPanelTracking(false)
-            assertFalse(PlaybackBeacons.gateOpen())
-            PlaybackBeacons.setPanelTracking(true)
-            assertFalse(PlaybackBeacons.gateOpen())
-            Telemetry.consentAccepted = true
-            assertTrue(PlaybackBeacons.gateOpen())
-            PlaybackBeacons.setPanelTracking(false)
-            assertFalse(PlaybackBeacons.gateOpen())
-        } finally {
-            Telemetry.consentAccepted = oldConsent
-            PlaybackBeacons.setPanelTracking(false)
-        }
+        assertFalse(PlaybackBeacons.gateOpen(consent = false, panel = false))
+        assertFalse(PlaybackBeacons.gateOpen(consent = false, panel = true))
+        assertFalse(PlaybackBeacons.gateOpen(consent = true, panel = false))
+        assertTrue(PlaybackBeacons.gateOpen(consent = true, panel = true))
     }
 
     @Test
