@@ -506,6 +506,7 @@ class RecipeRunner(
                     detail = "ready=" + ready.map { it.first.band } +
                         " graceMs=" + AutoRacePolicy.HIGHER_BAND_GRACE_MS,
                     host = winner.first.recipe.host))
+                android.util.Log.i("RaddWinner", "winner host=" + winner.first.recipe.host + " band=" + winner.first.band)
                 MintAttempt.Minted(winner.second)
             } else if (deadlineHit) {
                 // Slow-but-alive batch + more waves server-side:

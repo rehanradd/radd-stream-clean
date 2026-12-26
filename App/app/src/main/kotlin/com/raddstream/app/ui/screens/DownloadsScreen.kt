@@ -1401,6 +1401,7 @@ internal fun DeviceDownloadRow(
             item.bytesTotal,
             item.band,
             languageLabel = downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName),
+            metaLine = item.metadata?.metaLine(),
         ),
         cardBackground = !inMergedCard,
         cardModifier = Modifier
@@ -2098,6 +2099,7 @@ internal fun downloadRowTagLine(
     sizeBytes: Long? = null,
     band: String? = null,
     languageLabel: String? = null,
+    metaLine: String? = null,
 ): String? =
     // Lane3 simplify: episode · language · quality · size on one
     // small line; progress (bar + percent) sits under it. The
@@ -2110,6 +2112,7 @@ internal fun downloadRowTagLine(
         languageLabel?.takeIf { it.isNotBlank() },
         qualityBadgeParts(band).first ?: qualityBadgeParts(printLabel).first,
         sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
+        metaLine?.takeIf { it.isNotBlank() },
     ).distinct().joinToString(" · ").ifBlank { null }
 
 /**
