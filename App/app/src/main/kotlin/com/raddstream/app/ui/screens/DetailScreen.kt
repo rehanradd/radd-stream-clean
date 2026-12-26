@@ -3427,7 +3427,7 @@ private fun DetailHeroSection(
     val posterUrl = backdropUrl ?: post.posterUrl
     // The inline copy only previews a title Play itself may start:
     // a known-unplayable / panel-off title keeps the poster surface.
-    val inline = inlinePreview?.takeIf { heroPlayEnabled }
+    val inline = inlinePreview?.takeIf { playEnabled && !post.isFutureDated }
     var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
     // Owner 24 Dec: Detail opens poster, no auto-play. Owner 25 Dec:
     // horizontal play must work — the smaller player-look Play on
