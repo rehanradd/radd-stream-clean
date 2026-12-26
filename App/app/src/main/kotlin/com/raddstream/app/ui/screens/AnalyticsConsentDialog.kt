@@ -95,7 +95,7 @@ internal fun AnalyticsConsentDialog(
         },
     ) {
         Text(
-            "We count plays and problems to fix broken videos. No name, no account. The video link and quality are counted so broken links get replaced.",
+            "We count plays and problems to fix broken videos. No name, no account. We count which video and quality played, so bad videos get fixed.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

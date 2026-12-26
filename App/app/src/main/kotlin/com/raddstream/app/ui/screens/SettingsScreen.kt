@@ -1872,7 +1872,7 @@ internal fun SettingsContent(
                     SettingsCard(title = "Privacy", iconRes = R.drawable.ic_action_lock) {
                         Text(
                             "We count plays and problems. " +
-                                "No name, no account. The video link and quality are counted so broken links get replaced.",
+                                "No name, no account. We count which video and quality played, so bad videos get fixed.",
                             style = settingsHelperStyle(),
                         )
                         SwitchRow(

@@ -142,7 +142,7 @@ class OnboardingFirstRunGuardTest {
         // line, Allow / Don't allow, and one-word Skip like Region.
         assertTrue(
             dialog.contains(
-                "We count plays and problems to fix broken videos. No name, no account. The video link and quality are counted so broken links get replaced.",
+                "We count plays and problems to fix broken videos. No name, no account. We count which video and quality played, so bad videos get fixed.",
             ),
         )
         assertTrue(dialog.contains("primaryLabel = \"Allow\""))
