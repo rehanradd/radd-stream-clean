@@ -5987,6 +5987,14 @@ class PlayerViewModel @Inject constructor(
         val expectedKey = bingeBundleKey(bundle)
         bingeResolveJob?.cancel()
         bingeResolveJob = viewModelScope.launch {
+            // Current first: neighbour race waits for healthy buffer.
+            var waitedMs = 0L
+            while (waitedMs < 120_000L && bingeBundleKey(store.bundle.value) == expectedKey) {
+                val ui = _ui.value
+                if (ui.isPlaying && ui.bufferedMs - ui.positionMs >= 15_000L) break
+                delay(1_000L); waitedMs += 1_000L
+            }
+            if (bingeBundleKey(store.bundle.value) != expectedKey) return@launch
             val prepared = lookupNextEpisode(postId, season, nextEpisode)
             // A bundle switch while the lookup ran means this successor belongs to a
             // viewing the viewer already left; never arm it against the new episode.
@@ -6014,6 +6022,15 @@ class PlayerViewModel @Inject constructor(
                 prepared, SystemClock.elapsedRealtime(),
             )
             publishNextEpisode()
+            // Neighbour left after right: previous instant too.
+            if (episode > 1) {
+                val prevKey = EpisodeLinkCache.key(postId, season, episode - 1)
+                if (episodeLinkCache.get(prevKey) == null) {
+                    lookupEpisodeExact(postId, season, episode - 1)?.let { prev ->
+                        episodeLinkCache.put(prevKey, prev, SystemClock.elapsedRealtime())
+                    }
+                }
+            }
         }
     }
 

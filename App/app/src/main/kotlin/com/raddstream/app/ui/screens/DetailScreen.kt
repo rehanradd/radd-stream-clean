@@ -1881,6 +1881,10 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || downloadProgress != null,
                     onFullscreenInline = onFullscreenInline,
+                    inlineStartPositionMs = resume?.takeIf {
+                        (it.season == 0 && it.episode == 0) ||
+                            (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
+                    }?.positionMs ?: 0L,
                     inlineMatchesSelection = selectedEpisodeState == null ||
                         (inlinePreview?.season == detailSelectedSeason?.number &&
                             inlinePreview?.episode == selectedEpisodeState),
@@ -3496,6 +3500,7 @@ private fun DetailHeroSection(
     onMore: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onNextEpisode: (() -> Unit)? = null,
+    inlineStartPositionMs: Long = 0L,
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
@@ -3634,6 +3639,7 @@ private fun DetailHeroSection(
                         nextTapLoading = false
                     },
                     paused = inlinePaused,
+                    startPositionMs = inlineStartPositionMs,
                     rotateToFullscreen = heroLandscape,
                     onShare = onShare,
                     onMore = onMore,
@@ -4124,6 +4130,7 @@ private fun DetailInlineTitlePlayer(
     onNextEpisode: (() -> Unit)? = null,
     playLoading: Boolean = false,
     onFirstFrame: () -> Unit = {},
+    startPositionMs: Long = 0L,
 ) {
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
@@ -4135,7 +4142,7 @@ private fun DetailInlineTitlePlayer(
     var capped by remember(preview.url) { mutableStateOf(false) }
     var userStarted by remember(preview.url) { mutableStateOf(true) }
     var transferred by remember(preview.url) { mutableStateOf(false) }
-    var positionMs by remember(preview.url) { mutableStateOf(0L) }
+    var positionMs by remember(preview.url, startPositionMs) { mutableStateOf(startPositionMs.coerceAtLeast(0L)) }
     var durationMs by remember(preview.url) { mutableStateOf(0L) }
     var playbackState by remember(preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
@@ -4236,6 +4243,7 @@ private fun DetailInlineTitlePlayer(
                     preferredSubtitleLanguage = preview.subtitleLanguage,
                 ),
             )
+            if (startPositionMs > 0L) player.seekTo(startPositionMs)
             player.prepare()
             player.playWhenReady = playing
         }
