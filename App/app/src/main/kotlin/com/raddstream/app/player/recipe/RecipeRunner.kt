@@ -868,7 +868,7 @@ class RecipeRunner(
             timeoutForRecipe(recipe)
         } else perRecipeTimeoutMs
         val mintNo = DetailApiCount.mintAttempts.incrementAndGet()
-        android.util.Log.d("DetailApiCount", "mintAttempt=$mintNo host=${recipe.host ?: "?"}")
+        runCatching { android.util.Log.d("DetailApiCount", "mintAttempt=$mintNo host=${recipe.host ?: "?"}") }
         val minted = try {
             withTimeoutOrNull(effectiveTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null

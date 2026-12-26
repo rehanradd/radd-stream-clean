@@ -4430,7 +4430,6 @@ private fun DetailInlineTitlePlayer(
             val livePos = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
             val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs
             positionMs = livePos
-            android.util.Log.d("DetailApiCount", "transfer posMs=$livePos mintAttempts=${com.raddstream.app.player.recipe.DetailApiCount.mintAttempts.get()} bundleApiCalls=${com.raddstream.app.player.recipe.DetailApiCount.bundleApiCalls.get()}")
             onFullscreen(livePos, liveDur)
         }
     }
