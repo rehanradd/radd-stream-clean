@@ -43,17 +43,28 @@ class ImageLoaderModuleTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `disk cache is capped at 250 MB in the default directory`() {
+    fun `disk cache is capped by free space in the default directory`() {
         val loader = ImageLoaderModule.buildImageLoader(context)
         val diskCache = loader.diskCache
         assertTrue(diskCache != null)
-        assertEquals(ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES, diskCache!!.maxSize)
+        assertTrue(diskCache!!.maxSize <= ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES)
+        assertTrue(diskCache.maxSize >= 128L * 1024 * 1024)
         assertEquals(ImageLoaderModule.IMAGE_DISK_CACHE_DIR_NAME, diskCache.directory.name)
         // Lane4 cache-forever: filesDir (never OS-purged), not cacheDir.
         assertEquals(
             context.filesDir.resolve(ImageLoaderModule.IMAGE_DISK_CACHE_DIR_NAME).absolutePath,
             diskCache.directory.toString(),
         )
+    }
+
+    @Test
+    fun `poster disk budget tiers by free space and never exceeds cap`() {
+        val mb = 1024L * 1024
+        val gb = 1024L * mb
+        assertEquals(256 * mb, ImageLoaderModule.imageDiskCacheBytes(-1))
+        assertEquals(128 * mb, ImageLoaderModule.imageDiskCacheBytes(1 * gb))
+        assertEquals(256 * mb, ImageLoaderModule.imageDiskCacheBytes(4 * gb))
+        assertEquals(512 * mb, ImageLoaderModule.imageDiskCacheBytes(64 * gb))
     }
 
     @Test
@@ -87,9 +98,9 @@ class ImageLoaderModuleTest {
     fun `the application singleton is the hilt provided loader`() {
         val app = ApplicationProvider.getApplicationContext<RaddStreamApplication>()
         assertSame(app.imageLoader, context.imageLoader)
-        assertEquals(
-            ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES,
-            app.imageLoader.diskCache?.maxSize,
+        assertTrue(
+            (app.imageLoader.diskCache?.maxSize ?: 0L) <=
+                ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES,
         )
     }
 }

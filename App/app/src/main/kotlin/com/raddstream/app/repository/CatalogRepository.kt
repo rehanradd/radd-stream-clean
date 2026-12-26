@@ -444,6 +444,11 @@ class CatalogRepository @Inject constructor(
         return stats
     }
 
+    /** Bound the on-device search index after a background sync run. */
+    suspend fun pruneSearchIndex() {
+        runCatching { catalogFtsDao?.pruneToCap() }
+    }
+
     suspend fun getStats(): StatsResponse = apiProvider.current().getStats()
 
     private val connectionWarmed = AtomicBoolean(false)

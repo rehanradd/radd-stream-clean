@@ -95,6 +95,14 @@ class PosterPrefetchViewModel @Inject constructor(
         // b3745: warm Detail ART, not just JSON — backdrop at Hero
         // FIT parity, else poster at DetailPoster.
         val audio = detailWarmAudio(userRegion, post.openAudioEffective)
+        // Warm the recipe shelf while detail JSON flies: gate, ETag
+        // and caps live inside prefetchBatch, so this is one cheap
+        // ask (304 when the Home queue already asked), never a
+        // second mint race. Mint itself still waits for detail,
+        // because print choice needs it.
+        viewModelScope.launch {
+            runCatching { mintWarmStarter?.prefetchBatch(listOf(post)) }
+        }
         viewModelScope.launch {
             val detail = catalogRepository.prefetchDetailFor(
                 post, audio = audio, warm = true,

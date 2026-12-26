@@ -1,6 +1,7 @@
 package com.raddstream.app.di
 
 import android.content.Context
+import android.os.StatFs
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
@@ -83,6 +84,18 @@ object ImageLoaderModule {
      */
     const val IMAGE_DISK_CACHE_MAX_BYTES = 512L * 1024 * 1024
 
+    /**
+     * Poster disk budget by free space: a nearly-full phone keeps a
+     * smaller art cache instead of fighting downloads for storage.
+     * Never above the flat 512 MB cap; unknown free space gets 256 MB.
+     */
+    fun imageDiskCacheBytes(availableBytes: Long): Long = when {
+        availableBytes < 0L -> 256L * 1024 * 1024
+        availableBytes < 2L * 1024 * 1024 * 1024 -> 128L * 1024 * 1024
+        availableBytes < 8L * 1024 * 1024 * 1024 -> 256L * 1024 * 1024
+        else -> IMAGE_DISK_CACHE_MAX_BYTES
+    }
+
     /** Coil's default disk-cache directory, named so it survives this change. */
     const val IMAGE_DISK_CACHE_DIR_NAME = "image_cache"
 
@@ -111,7 +124,13 @@ object ImageLoaderModule {
                     // re-fetched every poster/backdrop/cast photo.
                     // filesDir survives until the user clears app data.
                     .directory(context.filesDir.resolve(IMAGE_DISK_CACHE_DIR_NAME).absolutePath.toPath())
-                    .maxSizeBytes(IMAGE_DISK_CACHE_MAX_BYTES)
+                    .maxSizeBytes(
+                        imageDiskCacheBytes(
+                            runCatching {
+                                StatFs(context.filesDir.absolutePath).availableBytes
+                            }.getOrDefault(-1L),
+                        ),
+                    )
                     .build()
             }
             .diskCachePolicy(CachePolicy.ENABLED)

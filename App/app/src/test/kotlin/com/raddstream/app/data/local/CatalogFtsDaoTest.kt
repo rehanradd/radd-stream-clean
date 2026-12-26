@@ -109,4 +109,22 @@ class CatalogFtsDaoTest {
         )
         assertEquals(listOf("Big", "Mid", "Small"), dao.topByPopularity(10).map { it.title })
     }
+
+    @Test
+    fun `prune keeps the most popular titles at the cap`() = runBlocking {
+        dao.upsert(
+            listOf(
+                entry("Alpha", popularity = 1),
+                entry("Beta", popularity = 50),
+                entry("Gamma", popularity = 9),
+                entry("Delta", popularity = 3),
+            ),
+        )
+        dao.pruneToCap(cap = 2)
+        assertEquals(2, dao.count())
+        assertEquals(listOf("Beta", "Gamma"), dao.topByPopularity(10).map { it.title })
+        // No-op at cap.
+        dao.pruneToCap(cap = 2)
+        assertEquals(2, dao.count())
+    }
 }

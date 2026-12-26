@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -182,6 +183,11 @@ class BrowseViewModel @Inject constructor(
         // a title refused while browsing leaves the grid on rebuild.
         favoritesRepository.observeRefusedIds(),
     ) { triple, refused -> triple to refused }
+        // panelControl re-emits on any DataStore write and the refused
+        // ledger re-emits an equal Set on any table write; an unchanged
+        // pair must not rebuild the Pager from page 1 mid-scroll
+        // (same guard Search already carries).
+        .distinctUntilChanged()
         .flatMapLatest { (triple, refused) ->
             val (kids, sort, pageSize) = triple
             Pager(

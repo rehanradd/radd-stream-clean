@@ -54,7 +54,6 @@ internal fun catalogPreloadConstraints(): Constraints {
         .setRequiresCharging(true)
         .setRequiresBatteryNotLow(true)
         .setRequiresStorageNotLow(true)
-        .setRequiresDeviceIdle(true)
     return builder.build()
 }
 

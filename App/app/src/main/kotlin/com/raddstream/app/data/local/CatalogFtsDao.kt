@@ -52,6 +52,24 @@ interface CatalogFtsDao {
      * conflict on — SQLite forbids indexes on a virtual table — so the
      * delete is the dedupe.
      */
+    @Query(
+        "DELETE FROM catalog_fts WHERE rowid IN (" +
+            "SELECT rowid FROM catalog_fts " +
+            "ORDER BY popularity ASC, title DESC LIMIT :excess)",
+    )
+    suspend fun deleteLowestPopularity(excess: Int)
+
+    /**
+     * Bound the index: seeded from all traffic, it otherwise grows
+     * forever. Keeps the [cap] most popular titles; server search
+     * stays complete for anything pruned. No-op at or under cap.
+     */
+    @Transaction
+    suspend fun pruneToCap(cap: Int = FTS_INDEX_CAP) {
+        val excess = count() - cap
+        if (excess > 0) deleteLowestPopularity(excess)
+    }
+
     @Transaction
     suspend fun upsert(entries: List<CatalogFtsEntity>) {
         for (entry in entries) {
@@ -60,6 +78,9 @@ interface CatalogFtsDao {
         insertAll(entries)
     }
 }
+
+/** Hard cap on index rows; daily sync tier is 5k, this is headroom. */
+internal const val FTS_INDEX_CAP = 20_000
 
 /** How many tokens of a typed query ever reach the index — more is noise. */
 internal const val MAX_FTS_QUERY_TOKENS = 5

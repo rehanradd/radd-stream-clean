@@ -5,6 +5,7 @@ import com.raddstream.app.viewmodel.HomeSection
 import com.raddstream.app.viewmodel.NEW_RELEASES_SECTION_KEY
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ class CatalogPreloadTest {
         val constraints = catalogPreloadConstraints()
         assertEquals(NetworkType.UNMETERED, constraints.requiredNetworkType)
         assertTrue("warm must wait for charging", constraints.requiresCharging())
-        assertTrue("warm must wait for idle", constraints.requiresDeviceIdle())
+        assertFalse("warm must not wait for idle", constraints.requiresDeviceIdle())
         assertTrue("warm must wait for battery", constraints.requiresBatteryNotLow())
         assertTrue("warm must wait for storage", constraints.requiresStorageNotLow())
     }

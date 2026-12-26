@@ -125,6 +125,7 @@ suspend fun syncCatalogIndex(
         val lastPage = if (useV1) posts.size < SYNC_PAGE_LIMIT else cursor == null
         if (lastPage) break
     }
+    if (banked > 0) runCatching { catalog.pruneSearchIndex() }
     if (posterUrls.isNotEmpty()) prefetchPosters(posterUrls.toList())
     return banked
 }

@@ -26,6 +26,9 @@ interface CatalogPreloadCatalog {
 
     /** One v1 trending page by number — the sync's fallback when v2 is unavailable. */
     suspend fun trendingPostsPage(page: Int, limit: Int): List<Post>
+
+    /** Bound the search index after a sync run; fakes may ignore it. */
+    suspend fun pruneSearchIndex() {}
 }
 
 /**
@@ -118,4 +121,6 @@ class ApiCatalogPreloadCatalog @Inject constructor(
 
     override suspend fun trendingPostsPage(page: Int, limit: Int): List<Post> =
         catalog.getPosts(sort = "trending", page = page, limit = limit).results
+
+    override suspend fun pruneSearchIndex() = catalog.pruneSearchIndex()
 }
