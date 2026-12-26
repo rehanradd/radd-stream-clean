@@ -66,7 +66,7 @@ class PosterCardMetaTest {
             qualityMax = "1080p", qualityMaxTruth = "proven",
             ratingImdbVotes = 5000, seasonsCount = 2,
         )
-        assertEquals("★ 8.6 · 1080p · Hindi · 2024 · Action · 2 Seasons", savedPosterMetaLine(saved))
+        assertEquals("★ 8.6 · 1080p · Hindi · 2024 · Action · S2", savedPosterMetaLine(saved))
     }
 
     @Test

@@ -1421,5 +1421,5 @@ internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
     post.genreList.firstOrNull(),
-    post.seasonsCountLabel ?: post.seasonsCountEffective?.let { "$it Season" + if (it > 1) "s" else "" },
+    post.seasonsCountEffective?.let { "S$it" },
 ).joinToString(" · ")
