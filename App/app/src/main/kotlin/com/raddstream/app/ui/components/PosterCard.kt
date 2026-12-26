@@ -1418,6 +1418,6 @@ internal fun savedPosterMetaLine(post: Post): String = listOfNotNull(
     TileAudioBadges.labelOrNull(post),
     post.yearLabel,
     post.qualityMaxTruth?.takeIf { it.isNotBlank() } ?: post.qualityMax?.takeIf { it.isNotBlank() },
-    post.genres.firstOrNull(),
+    post.genres?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
     post.seasons?.trim()?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("S", true)) it else "S" + it },
 ).joinToString(" · ")
