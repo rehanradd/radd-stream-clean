@@ -97,7 +97,7 @@ class SearchFilterRailTest {
         with(compose.density) {
             assertTrue(
                 "Filters door must sit flush at the right edge, right was ${doorBounds.right.toDp()}",
-                kotlin.math.abs(doorBounds.right.toDp() - 360.dp) < 1.dp,
+                kotlin.math.abs((doorBounds.right.toDp() - 360.dp).value) < 1f,
             )
             assertTrue(
                 "Chip row must end left of the pinned door",
