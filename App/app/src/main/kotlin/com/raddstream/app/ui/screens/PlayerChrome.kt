@@ -909,7 +909,12 @@ internal fun BottomControls(
                                 MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
                             }
                         } else {
-                            Spacer(Modifier.size(transportSize))
+                            // Lane B: last episode Next = dimmed glyph
+                            // in exact seat, like Prev at S1E1 — never
+                            // a blank spacer the eye reads as missing.
+                            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(transportSize)) {
+                                MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
+                            }
                         }
                     }
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))

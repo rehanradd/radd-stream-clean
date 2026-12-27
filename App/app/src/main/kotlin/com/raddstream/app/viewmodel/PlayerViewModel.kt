@@ -1159,7 +1159,15 @@ class PlayerViewModel @Inject constructor(
         override fun onRenderedFirstFrame() {
             DiagnosticsBus.recordAction(
                 DiagnosticsType.PLAYBACK, "player first-frame",
-                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L}",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} " +
+                    com.raddstream.app.diagnostics.playerChromeFacts(
+                        isPlaying = controller?.isPlaying == true,
+                        isBuffering = controller?.playbackState == Player.STATE_BUFFERING,
+                        positionMs = controller?.currentPosition ?: -1L,
+                        durationMs = controller?.duration ?: -1L,
+                        bufferedMs = controller?.bufferedPosition ?: -1L,
+                    ) +
+                    " season=${_ui.value.currentSeason} episode=${_ui.value.currentEpisode}",
                 title = _ui.value.pendingTitle,
                 host = _ui.value.hostName,
             )
@@ -1218,7 +1226,14 @@ class PlayerViewModel @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             DiagnosticsBus.recordAction(
                 DiagnosticsType.PLAYBACK, "player isPlaying=$isPlaying",
-                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} state=${controller?.playbackState ?: -1}",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} state=${controller?.playbackState ?: -1} " +
+                    com.raddstream.app.diagnostics.playerChromeFacts(
+                        isPlaying = isPlaying,
+                        isBuffering = controller?.playbackState == Player.STATE_BUFFERING,
+                        positionMs = controller?.currentPosition ?: -1L,
+                        durationMs = controller?.duration ?: -1L,
+                        bufferedMs = controller?.bufferedPosition ?: -1L,
+                    ),
                 title = _ui.value.pendingTitle,
             )
             val held = controller
@@ -1249,7 +1264,14 @@ class PlayerViewModel @Inject constructor(
         override fun onPlaybackStateChanged(playbackState: Int) {
             DiagnosticsBus.recordAction(
                 DiagnosticsType.PLAYBACK, "player state=$playbackState",
-                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} playWhenReady=${controller?.playWhenReady}",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} playWhenReady=${controller?.playWhenReady} " +
+                    com.raddstream.app.diagnostics.playerChromeFacts(
+                        isPlaying = controller?.isPlaying == true,
+                        isBuffering = playbackState == Player.STATE_BUFFERING,
+                        positionMs = controller?.currentPosition ?: -1L,
+                        durationMs = controller?.duration ?: -1L,
+                        bufferedMs = controller?.bufferedPosition ?: -1L,
+                    ),
                 title = _ui.value.pendingTitle,
                 host = _ui.value.hostName,
             )
@@ -3415,6 +3437,11 @@ class PlayerViewModel @Inject constructor(
         // cancelled the whole seed and the on-device resume was dropped
         // unwritten. Sync now only enriches, under its own timeout.
         var applied = existing
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "player history-restore",
+            "season=$seedSeason episode=$seedEpisode historyMs=${historyMs ?: -1L} " +
+                "localMs=${localMs ?: -1L} existingMs=${existing ?: -1L}",
+        )
         ResumeSeed.localFirstSeed(existing, localMs)?.let { seed ->
             if (resumeByTarget[mapKey] == existing) {
                 resumeByTarget[mapKey] = seed
@@ -5396,6 +5423,11 @@ class PlayerViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         if (!forced && now - lastHistoryWriteAt < HISTORY_WRITE_INTERVAL_MS) return
         lastHistoryWriteAt = now
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "player history-save",
+            "season=${scope.season} episode=${scope.episode} " +
+                "positionMs=$positionMs durationMs=$durationMs forced=$forced",
+        )
         // Capture display facts before the launch: on exit this runs from
         // onCleared, where viewModelScope is already cancelled — a plain
         // launch never ran, so the exact exit position (0:45) was lost and

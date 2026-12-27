@@ -726,8 +726,16 @@ class CacheCoordinator(
                     }
                 }
                 .build()
+            val startedMs = System.currentTimeMillis()
             com.raddstream.app.http.MediaHttpDataSource.directClient()
                 .newCall(request).execute().use { response ->
+                    com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
+                        door = "cache-coordinator", method = "GET",
+                        status = response.code,
+                        durationMs = System.currentTimeMillis() - startedMs,
+                        requestHeaderNames = headers.keys,
+                        responseHeaderNames = response.headers.names(),
+                    )
                     if (response.code !in 200..299) return@runCatching null
                     response.body?.string()
                 }

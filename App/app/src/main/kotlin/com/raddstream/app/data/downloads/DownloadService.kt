@@ -195,6 +195,7 @@ class DownloadService : Service() {
      */
     private val pumpLock = Any()
     @Volatile private var lastQueuedDebugId: String? = null
+    @Volatile private var lastWaitingDebug: String? = null
     // Lane3: up to parallelLimit titles at once (panel, default 2).
     // activeIds is the claim set (a claimed row is still QUEUED in the
     // ledger until its drive marks it running, so the pump must exclude
@@ -612,8 +613,29 @@ class DownloadService : Service() {
             val next: String
             var claimToken = 0L
             synchronized(pumpLock) {
-                if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) return
+                if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) {
+                    val waiting = "reason=slot-full active=${activeIds.size} limit=$parallelLimit"
+                    if (lastWaitingDebug != waiting) {
+                        lastWaitingDebug = waiting
+                        DiagnosticsBus.recordAction(
+                            DiagnosticsType.DOWNLOAD, "download waiting", waiting,
+                        )
+                    }
+                    return
+                }
                 next = nextStartableQueued(activeIds.toSet())?.id ?: run {
+                    val network = connectivityProbe.current()
+                    val waiting = "reason=" + when {
+                        network == NetworkClass.NONE -> "no-network"
+                        deferredIds.isNotEmpty() -> "wifi-deferred"
+                        else -> "queued"
+                    } + " network=$network deferred=${deferredIds.size} active=${activeIds.size}"
+                    if (lastWaitingDebug != waiting) {
+                        lastWaitingDebug = waiting
+                        DiagnosticsBus.recordAction(
+                            DiagnosticsType.DOWNLOAD, "download waiting", waiting,
+                        )
+                    }
                     finishIfIdleLocked()
                     return
                 }
@@ -729,6 +751,15 @@ class DownloadService : Service() {
         // resumes from that (the segmented branch stays shut because the
         // count is no longer zero).
         var entry = repo.entity(id) ?: first
+        if (entry.bytesDownloaded > 0L) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.DOWNLOAD, "action download-resume",
+                "resumeOffset=${entry.bytesDownloaded} bytesTotal=${entry.bytesTotal} " +
+                    "copySame=${entry.copyId != null || entry.recipeId != null} " +
+                    "copyKnown=${entry.copyId != null} recipeKnown=${entry.recipeId != null}",
+                title = entry.title,
+            )
+        }
 
         // Data Saver mode (Dec 2026): Wi-Fi preference — a NEW download the
         // viewer asked for on mobile data while Wi-Fi-only is on does not
@@ -739,6 +770,12 @@ class DownloadService : Service() {
         // deferred: bytes already on disk are not re-fetched, and the
         // 7 Dec 2026 resume rule says the gate is for new downloads.
         if (shouldDeferToWifi(entry)) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.DOWNLOAD, "download waiting",
+                "reason=wifi-only network=${connectivityProbe.current()} " +
+                    "metered=${connectivityProbe.isMetered()} bytes=${entry.bytesDownloaded}",
+                title = entry.title,
+            )
             // Update the in-memory mirror at once — the DataStore
             // collector confirms it a moment later, but pump() must see
             // the deferral NOW or it re-picks this entry and loops.
@@ -923,6 +960,11 @@ class DownloadService : Service() {
                                 probe.totalBytes, entry.bytesDownloaded,
                             )
                             if (room is DeviceFileSpaceVerdict.NotEnough) {
+                                DiagnosticsBus.recordAction(
+                                    DiagnosticsType.DOWNLOAD, "download waiting",
+                                    "reason=storage neededBytes=${room.neededBytes} freeBytes=${room.freeBytes}",
+                                    title = entry.title,
+                                )
                                 repo.markFailed(
                                     id, 0L, probe.totalBytes,
                                     "Not enough space. This needs ${formatBytes(room.neededBytes)}, " +
@@ -3892,6 +3934,10 @@ class DownloadService : Service() {
 
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
         fun startNow(context: Context, id: String) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.DOWNLOAD, "action download-resume-now",
+                "reason=wifi-override",
+            )
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START_NOW)
                 .putExtra(EXTRA_ID, id)
@@ -3919,6 +3965,7 @@ class DownloadService : Service() {
 
         /** Lane9c: resume every paused title (summary notification). */
         fun resumeAll(context: Context) {
+            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-resume-all")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_RESUME_ALL)
             ContextCompat.startForegroundService(context, intent)

@@ -1,4 +1,6 @@
 package com.raddstream.app.ui.screens
+
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.animation.AnimatedContent
@@ -274,6 +276,7 @@ fun DownloadsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        DiagnosticsBus.recordScreenAction("downloads", "delete-confirm", "action=${pending.actionLabel}")
                         pendingRemoval = null
                         pending.onConfirm()
                     },
@@ -411,8 +414,8 @@ fun DownloadsScreen(
             if (!kidsMode) {
                 item(key = "downloadsPasteLink") {
                     DownloadsPasteLinkEntry(
-                        onPlay = onPlayDirectUrl,
-                        onDownload = onDownloadDirectUrl,
+                        onPlay = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-play"); onPlayDirectUrl(url, title) },
+                        onDownload = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-download"); onDownloadDirectUrl(url, title) },
                     )
                 }
             }
@@ -493,7 +496,7 @@ fun DownloadsScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         OutlinedButton(
-                            onClick = onOpenLocalFiles,
+                            onClick = { DiagnosticsBus.recordScreenAction("downloads", "local-files-tap"); onOpenLocalFiles() },
                             shape = RaddTokens.Shape.Pill,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Local files", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
@@ -516,7 +519,7 @@ fun DownloadsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
-                                onClick = viewModel::pauseAll,
+                                onClick = { DiagnosticsBus.recordScreenAction("downloads", "pause-all"); viewModel.pauseAll() },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text("Pause all") }
                         }
@@ -583,9 +586,10 @@ fun DownloadsScreen(
                             item = row.download,
                             queuePosition = queuedPositions[row.download.id],
                             nowMs = nowMs,
-                            onRestart = { viewModel.restartDownload(row.download) },
+                            onRestart = { DiagnosticsBus.recordScreenAction("downloads", "restart-tap"); viewModel.restartDownload(row.download) },
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -614,9 +618,9 @@ fun DownloadsScreen(
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
                             },
-                            onPause = { viewModel.pauseDownload(row.download) },
-                            onResume = { viewModel.resumeDownload(row.download) },
-                            onDownloadNow = { viewModel.downloadNow(row.download) },
+                            onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
+                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "resume-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
+                            onDownloadNow = { DiagnosticsBus.recordScreenAction("downloads", "download-now-tap"); viewModel.downloadNow(row.download) },
                             onRemove = {
                                 requestRemoval(
                                     row.download.title,
@@ -631,6 +635,7 @@ fun DownloadsScreen(
                             // name a complete file: a keep that is really on the device needs no
                             // network, no resolver round-trip, and no live upstream to play.
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "keep-play-tap")
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
@@ -674,9 +679,10 @@ fun DownloadsScreen(
                             item = row.download,
                             queuePosition = queuedPositions[row.download.id],
                             nowMs = nowMs,
-                            onRestart = { viewModel.restartDownload(row.download) },
+                            onRestart = { DiagnosticsBus.recordScreenAction("downloads", "restart-tap"); viewModel.restartDownload(row.download) },
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -705,9 +711,9 @@ fun DownloadsScreen(
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
                             },
-                            onPause = { viewModel.pauseDownload(row.download) },
-                            onResume = { viewModel.resumeDownload(row.download) },
-                            onDownloadNow = { viewModel.downloadNow(row.download) },
+                            onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
+                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "resume-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
+                            onDownloadNow = { DiagnosticsBus.recordScreenAction("downloads", "download-now-tap"); viewModel.downloadNow(row.download) },
                             onRemove = {
                                 requestRemoval(
                                     row.download.title,
@@ -729,6 +735,7 @@ fun DownloadsScreen(
                             // name a complete file: a keep that is really on the device needs no
                             // network, no resolver round-trip, and no live upstream to play.
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "keep-play-tap")
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {

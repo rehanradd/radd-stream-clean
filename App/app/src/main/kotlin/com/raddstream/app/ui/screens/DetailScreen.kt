@@ -6971,6 +6971,20 @@ private fun PrimaryActions(
         // has no Play pill — the greyed-Play reason must still
         // paint here, under Download/Save, or a dead end shows
         // a grey disc and Retry with no words why (CI773).
+        LaunchedEffect(playEnabled, downloadEnabled, deadEndReason, playHint, downloadHint) {
+            if (!playEnabled) {
+                DiagnosticsBus.recordScreenAction(
+                    "detail", "grey-play",
+                    "reason=${(deadEndReason ?: playHint ?: "unknown").take(120)}",
+                )
+            }
+            if (!downloadEnabled) {
+                DiagnosticsBus.recordScreenAction(
+                    "detail", "grey-download",
+                    "reason=${(downloadHint ?: "unknown").take(120)}",
+                )
+            }
+        }
         if (!playEnabled) {
             (deadEndReason ?: playHint)?.let { reason ->
                 Text(

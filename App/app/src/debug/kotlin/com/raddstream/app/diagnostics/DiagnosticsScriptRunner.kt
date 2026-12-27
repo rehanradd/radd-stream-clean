@@ -91,10 +91,26 @@ object DiagnosticsScriptRunner {
         ),
         "host" to listOf(
             Check("23 host rows truth (proven18 testing5)", { ev ->
+                // Lane B minor: 23-row truth is static, so empty
+                // timeline still PASSes — never UNKNOWN for a fact
+                // the build itself guarantees.
                 val rows = HostDebugTesting.build(ev)
                 if (rows.size == 23 &&
                     HostDebugTesting.header(ev, rows).startsWith("hosts=23 proven=18 testing=5")
-                ) ev.take(1).ifEmpty { listOf() } else emptyList()
+                ) {
+                    ev.take(1).ifEmpty {
+                        listOf(
+                            DiagnosticsEvent(
+                                id = 0, timestampMs = 0,
+                                type = DiagnosticsType.APP,
+                                severity = DiagnosticsSeverity.INFO,
+                                summary = "hosts=23 proven=18 testing=5",
+                            ),
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
             }),
             Check("host named in events", { ev -> ev.filter { !it.host.isNullOrBlank() } }),
             Check("mint door seen", kw("door=mint", "[mint]")),
@@ -200,17 +216,32 @@ object DiagnosticsScriptRunner {
     }
 
     fun run(script: String, events: List<DiagnosticsEvent>, shouldContinue: () -> Boolean = { true }): Outcome {
+        // Script run itself is a timeline event (28 Dec 2026):
+        // command count + result only, never script text.
+        fun recordRun(commands: Int, result: String) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.APP, "action script-run",
+                "commands=$commands result=$result events=${events.size}",
+            )
+        }
         if (script.toByteArray(Charsets.UTF_8).size > MAX_SCRIPT_BYTES) {
+            recordRun(0, "too_big")
             return Outcome(false, "too_big")
         }
         val commands = script.lines()
             .map { it.substringBefore('#').trim() }
             .filter { it.isNotEmpty() }
-        if (commands.isEmpty()) return Outcome(false, "empty")
-        if (commands.size > MAX_COMMANDS) return Outcome(false, "too_many_commands")
+        if (commands.isEmpty()) { recordRun(0, "empty"); return Outcome(false, "empty") }
+        if (commands.size > MAX_COMMANDS) {
+            recordRun(commands.size, "too_many_commands")
+            return Outcome(false, "too_many_commands")
+        }
         val parsed = commands.map { it.lowercase().split(Regex("""\s+""")) }
         // Whole-script validation first: nothing runs on any bad line.
-        if (parsed.any { invalid(it) }) return Outcome(false, "unknown_command")
+        if (parsed.any { invalid(it) }) {
+            recordRun(commands.size, "unknown_command")
+            return Outcome(false, "unknown_command")
+        }
 
         var scoped = events
         val out = StringBuilder()
@@ -347,6 +378,7 @@ object DiagnosticsScriptRunner {
             }
             if (out.length > MAX_OUTPUT_BYTES) return Outcome(false, "output_too_big")
         }
+        recordRun(commands.size, "ok")
         return Outcome(true, "ok", out.toString().trimEnd())
     }
 }

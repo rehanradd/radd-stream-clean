@@ -2236,6 +2236,8 @@ fun activeDownloadForTitle(
     handles: Set<String>,
     scope: DownloadScope? = null,
     title: String? = null,
+    allRows: List<DeviceDownload> = rows,
+    deferredIds: Set<String> = emptySet(),
 ): DetailDownloadProgress? {
     // 3669 Detail download state resets on re-entry: a substituted
     // backup handle is in neither layout nor prepare, and the banner
@@ -2264,7 +2266,11 @@ fun activeDownloadForTitle(
     val matched = rows.filter {
         (it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)
     }.ifEmpty { rows.filter { titleMatches(it) } }
-    val queued = rows.filter { it.state == DeviceDownloadState.QUEUED }
+    // Lane B: queue place = FIFO enqueue order among ALL queued
+    // rows (Downloads truth), Wi-Fi flag from the deferred set —
+    // Detail must never hardcode "slot busy" for a Wi-Fi wait.
+    val queued = allRows.filter { it.state == DeviceDownloadState.QUEUED }
+        .sortedBy { it.enqueuedAt }
     return matched
         .minByOrNull { rank[it.state] ?: Int.MAX_VALUE }
         ?.takeIf { it.state in rank }
@@ -2273,6 +2279,7 @@ fun activeDownloadForTitle(
                 row,
                 queuePosition = queued.indexOfFirst { it.id == row.id }
                     .takeIf { it >= 0 }?.plus(1),
+                isDeferred = row.id in deferredIds,
             )
         }
 }

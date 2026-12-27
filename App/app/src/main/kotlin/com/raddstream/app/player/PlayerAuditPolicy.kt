@@ -695,7 +695,9 @@ object PlayerAuditPolicy {
         val bufferingMax = if (!buffering) {
             0
         } else {
-            minOf(190, (remaining - titleFloor).coerceAtLeast(0))
+            // Lane B: 190dp ellipsized bytes/speed; 280dp fits
+            // loader truth, title seat absorbs the difference.
+            minOf(280, (remaining - titleFloor).coerceAtLeast(0))
         }
         val titleMax = minOf(320, (remaining - bufferingMax).coerceAtLeast(0))
         return TopBarSeatBudget(

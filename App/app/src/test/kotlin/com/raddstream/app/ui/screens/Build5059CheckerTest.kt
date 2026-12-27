@@ -79,7 +79,7 @@ class Build5059CheckerTest {
         // At the checker landscape widths the title keeps real
         // width beside a real buffering seat.
         val at800 = PlayerAuditPolicy.topBarSeatBudget(800, buffering = true)
-        assertEquals(190, at800.bufferingMaxDp)
+        assertEquals(280, at800.bufferingMaxDp)
         assertTrue(at800.titleMaxDp >= 200)
         val at600 = PlayerAuditPolicy.topBarSeatBudget(600, buffering = true)
         assertTrue(at600.titleMaxDp >= 96)

@@ -2,6 +2,7 @@ package com.raddstream.app.network
 
 import com.raddstream.app.BuildConfig
 import com.raddstream.app.diagnostics.DiagnosticsBus
+import com.raddstream.app.diagnostics.httpReasonNextFallback
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -71,7 +72,8 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
                         serverIp = runCatching {
                             chain.connection()?.route()?.socketAddress?.address?.hostAddress
                         }.getOrNull(),
-                    ),
+                    ) + httpReasonNextFallback(response.code, null)
+                        .let { " reason=${it.first} nextFallback=${it.second}" },
                     door = door,
                     recipeHost = request.tag(DiagnosticsHostTag::class.java)?.host,
                 )
@@ -83,7 +85,7 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
                 if (diagnosticsRequestKind(request, null) !in setOf("segment", "image")) DiagnosticsBus.recordAction(
                     com.raddstream.app.diagnostics.DiagnosticsType.APP,
                     "[$door] request cancelled",
-                    "kind=${diagnosticsRequestKind(request, null)} method=${request.method}",
+                    "kind=${diagnosticsRequestKind(request, null)} method=${request.method} reason=cancelled nextFallback=none",
                 )
                 throw failure
             }
@@ -99,7 +101,9 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
                 cause = apiFailureCause(failure, null, durationMs),
                 detail = diagnosticsHttpDetail(
                     door, diagnosticsRequestKind(request, null), request, null, 0,
-                ) + " causeClass=${failure.cause?.let { it::class.java.simpleName } ?: "none"}",
+                ) + " causeClass=${failure.cause?.let { it::class.java.simpleName } ?: "none"}" +
+                    httpReasonNextFallback(null, failure::class.java.simpleName)
+                        .let { " reason=${it.first} nextFallback=${it.second}" },
                 door = door,
                 recipeHost = request.tag(DiagnosticsHostTag::class.java)?.host,
             )

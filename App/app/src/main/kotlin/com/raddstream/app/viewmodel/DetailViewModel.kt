@@ -1447,6 +1447,7 @@ class DetailViewModel @Inject constructor(
     /** Data Saver and Wi-Fi-only downloads — both on by default, both the viewer's own choice. */
     private var dataSaver: Boolean = true
     private var wifiOnlyDownloads: Boolean = true
+    private var deferredDownloadIds: Set<String> = emptySet()
     // b3745 single resolver inputs, mirrored like PlayerViewModel.
     private var defaultQualityBand: String = LadderForScope.AUTO
     private var defaultQualitySet: Boolean = false
@@ -1802,6 +1803,8 @@ class DetailViewModel @Inject constructor(
         val candidate = activeDownloadForTitle(
             rows,
             handles,
+            allRows = latestDownloadRows,
+            deferredIds = deferredDownloadIds,
             scope = downloadScope(season = picked),
             title = if (picked == null) {
                 state.post?.let { it.cleanTitle ?: it.title }
@@ -1874,6 +1877,12 @@ class DetailViewModel @Inject constructor(
             settingsRepository.panelControl.collect { panel ->
                 panelDownloadDefaultQuality = panel.downloadDefaultQuality
                 publishViewerContent()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.deferredDownloads.collect { ids ->
+                deferredDownloadIds = ids
+                publishDownloadProgress()
             }
         }
         viewModelScope.launch {
@@ -2656,6 +2665,10 @@ class DetailViewModel @Inject constructor(
      * card starts on it — one pick, same track everywhere.
      */
     fun selectAudioLanguage(language: String) {
+        DiagnosticsBus.recordScreenAction(
+            "detail", "language-pick",
+            "language=${language.ifBlank { "original" }}",
+        )
         // The unknown-audio "Original" option carries blank audio:
         // tapping it clears the locked pick back to the copy's own
         // track. Returning here left the old language locked while
@@ -3003,6 +3016,10 @@ class DetailViewModel @Inject constructor(
             return
         }
         if (futurePlayBlocked()) return
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action episode-switch-applied season=$season episode=$episode",
+        )
         val ladder = ladderForEpisode(season, episode)
         val playable = ladder.options.filter { it.hasPlayableCopy }
         // Stream exact: an explicit episode/work pick plays that
@@ -3235,6 +3252,7 @@ class DetailViewModel @Inject constructor(
      * the next Play tap all read the new pick.
      */
     fun selectQualityBand(band: String) {
+        DiagnosticsBus.recordScreenAction("detail", "quality-pick", "band=$band")
         if (futurePlayBlocked()) return
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
         _uiState.update { it.copy(qualitySheet = null) }
@@ -4534,6 +4552,7 @@ class DetailViewModel @Inject constructor(
      * (next episode's season) until the title reloads.
      */
     fun selectEpisodeRowSeason(season: Int) {
+        DiagnosticsBus.recordScreenAction("detail", "season-pick", "season=$season")
         if (season == _uiState.value.episodeRowSeason && episodeRowSeasonUserPicked) return
         episodeRowSeasonUserPicked = true
         // The header identity follows the pick: switching to
@@ -5184,6 +5203,10 @@ class DetailViewModel @Inject constructor(
     }
 
     fun toggleFavorite() {
+        DiagnosticsBus.recordScreenAction(
+            "detail", "my-list-toggle",
+            "wasFavorite=${_uiState.value.isFavorite}",
+        )
         val currentPost = _uiState.value.post ?: return
         // Phase 7 (M1): a v2 detail whose work_ref bridge found no v1 post
         // carries id 0 — toggling it would write a junk Room row under 0.
@@ -6916,10 +6939,28 @@ class DetailViewModel @Inject constructor(
                 // HLS: retriever returns 0; sum EXTINF of media playlist.
                 dur = runCatching {
                     fun fetch(u: String): String {
+                        val startedMs = android.os.SystemClock.elapsedRealtime()
                         val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
                         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
                         c.connectTimeout = 5000; c.readTimeout = 5000
-                        return c.inputStream.bufferedReader().use { it.readText() }
+                        try {
+                            val code = c.responseCode
+                            DiagnosticsBus.recordRawHttp(
+                                door = "trailer", method = "GET", status = code,
+                                durationMs = android.os.SystemClock.elapsedRealtime() - startedMs,
+                                requestHeaderNames = headers.keys,
+                                responseHeaderNames = c.headerFields.keys.filterNotNull(),
+                            )
+                            return c.inputStream.bufferedReader().use { it.readText() }
+                        } catch (e: Exception) {
+                            DiagnosticsBus.recordRawHttp(
+                                door = "trailer", method = "GET", status = null,
+                                durationMs = android.os.SystemClock.elapsedRealtime() - startedMs,
+                                requestHeaderNames = headers.keys,
+                                failureClass = e::class.java.simpleName,
+                            )
+                            throw e
+                        }
                     }
                     var body = fetch(url)
                     if (body.contains("#EXT-X-STREAM-INF")) {
