@@ -319,14 +319,25 @@ class DirectDownloadDoorTest {
             .substringBefore("/**\n * 26 Dec 2026 duplicate removal")
         assertFalse(row.contains("text = url"))
 
+        // 27 Dec 2026: one shared door pair serves Search and the
+        // Downloads paste entry; kids refusal + private enqueue pin
+        // to the shared door, and both screens wire to it.
         val nav = File(
             "src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt",
         ).readText()
-        val navDoor = nav.substringAfter("onDownloadDirectUrl = { url, title ->")
-            .substringBefore("onPlayDirectUrl = { url, title ->")
-        assertTrue(navDoor.contains("if (kidsMode) return@SearchScreen"))
+        val navDoor = nav.substringAfter("val downloadDirectUrl")
+            .substringBefore("val playDirectUrl")
+        assertTrue(navDoor.contains("if (kidsMode) return@downloadDirect"))
         assertTrue(navDoor.contains("enqueueDirectUrl(url, title)"))
         assertTrue(navDoor.contains("Downloading — see Downloads"))
+        assertTrue(nav.contains("onDownloadDirectUrl = downloadDirectUrl"))
+        assertTrue(nav.contains("onPlayDirectUrl = playDirectUrl"))
+
+        val downloads = File(
+            "src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt",
+        ).readText()
+        assertTrue(downloads.contains("downloadsPasteLinkField"))
+        assertTrue(downloads.contains("if (!kidsMode)"))
 
         val player = File(
             "src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt",
