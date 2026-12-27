@@ -90,6 +90,17 @@ fun RecipeFailure.diagnosticSummary(): String =
         " http=" + httpStatus + " mintedOk=" + mintedOk
 
 /**
+ * Probe-failure truth: the recipe DID mint a file URL, then the
+ * probe of that URL (manifest/segment/head bytes) failed. Every
+ * probe failure must carry mintedOk=true, or the report/log
+ * misclassifies a dead minted file as a bridge/mint failure and
+ * ranking learns the wrong lesson. Pre-mint engine failures keep
+ * mintedOk=false.
+ */
+fun RecipeFailure.asMintedProbeFailure(): RecipeFailure =
+    if (mintedOk) this else copy(mintedOk = true)
+
+/**
  * Log-safe all-failed mint line: count + each failure summary.
  * Host, recipe id, detail and URL stay out; the per-recipe
  * DiagnosticsBus event already carries the host for the panel.

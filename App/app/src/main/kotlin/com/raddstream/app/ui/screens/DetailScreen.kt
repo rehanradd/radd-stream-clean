@@ -111,6 +111,7 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.player.preloadLoadControl
 import androidx.compose.runtime.derivedStateOf
@@ -4428,7 +4429,15 @@ private fun DetailInlineTitlePlayer(
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 // Fail stops loader; Retry in place, then poster
                 // fallback only if viewer leaves it. Never marks
-                // a host dead from one inline error.
+                // a host dead from one inline error. Log-safe class
+                // line only: this inline player is a real Play path,
+                // its silent black start must be classifiable.
+                runCatching {
+                    android.util.Log.w(
+                        "RaddPlayer",
+                        "detail inline error " + PlaybackErrorClass.diagnosticLine(error),
+                    )
+                }
                 inlineError = true
                 playbackState = Player.STATE_IDLE
             }

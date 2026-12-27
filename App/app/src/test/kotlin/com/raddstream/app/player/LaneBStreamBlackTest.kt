@@ -125,5 +125,17 @@ class LaneBStreamBlackTest {
         // The diagnostic line is class + status only: no URL, no host.
         assertEquals("http_status 403", PlaybackErrorClass.diagnosticLine("http_status", 403))
         assertEquals("network", PlaybackErrorClass.diagnosticLine("network", 0))
+        // Whole-error line for inline/preload players: class + code
+        // name only, never the message (it can carry a signed URL).
+        val line = PlaybackErrorClass.diagnosticLine(
+            PlaybackException(
+                "https://secret.invalid/file.mp4",
+                null,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            ),
+        )
+        assertEquals(
+            "timeout code=ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", line)
+        assertFalse(line.contains("secret"))
     }
 }

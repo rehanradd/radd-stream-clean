@@ -2,7 +2,9 @@ package com.raddstream.app.data.cache
 
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.recipe.RecipePlanCodec
+import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.mintFailureDiagnosticLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -70,6 +72,13 @@ class CacheCoordinator(
     private val hlsKeepDownloader: HlsKeepDownloader? = null,
     /** Lane3: panel max_parallel_downloads as a live flow; null in tests (policy value stands). */
     private val panelParallelLimit: kotlinx.coroutines.flow.Flow<Int>? = null,
+    /**
+     * Failure reporter for a USER-requested HLS keep mint; null in
+     * tests. Preview mints never report (speculative work must not
+     * move ranking); a keep the viewer asked for reports exactly
+     * like Play/Download, or a never-downloadable copy keeps rank.
+     */
+    private val downloadReporterProvider: (suspend () -> RecipeReporter?)? = null,
 ) {
     @Volatile private var parallelLimit: Int =
         com.raddstream.app.data.downloads.DownloadConcurrency.resolve(policy.maxConcurrent)
@@ -457,7 +466,10 @@ class CacheCoordinator(
                 ?.takeIf { it.isNotBlank() }
             val pinnedCopy = recipePlan.recipes
                 .firstOrNull { it.recipeId == pinnedRecipe }?.copyId
-            when (val attempt = RecipeRunner().mintForDownload(
+            val reporter = if (mode == FetchMode.FULL_DOWNLOAD) {
+                runCatching { downloadReporterProvider?.invoke() }.getOrNull()
+            } else null
+            when (val attempt = RecipeRunner(reporter = reporter).mintForDownload(
                 recipePlan, "hls",
                 pinnedRecipeId = pinnedRecipe,
                 pinnedCopyId = pinnedCopy,
@@ -485,7 +497,20 @@ class CacheCoordinator(
                         }
                     }
                 }
-                is RecipeRunner.MintAttempt.AllFailed -> return FetchOutcome.RETRY_LATER
+                is RecipeRunner.MintAttempt.AllFailed -> {
+                    // Mode + class line only: a keep/preview mint
+                    // failure was a silent RETRY_LATER, unclassifiable
+                    // from logcat (which mode, which failure class).
+                    runCatching {
+                        android.util.Log.w(
+                            "RaddDownload",
+                            "keep mint failed mode=" + mode + " " +
+                                mintFailureDiagnosticLine(
+                                    attempt.failures.map { it.failure }),
+                        )
+                    }
+                    return FetchOutcome.RETRY_LATER
+                }
             }
         } else if (task.currentUrl.startsWith("recipe://")) {
             return FetchOutcome.RETRY_LATER

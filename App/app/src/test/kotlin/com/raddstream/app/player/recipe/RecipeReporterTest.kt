@@ -95,6 +95,24 @@ class RecipeReporterTest {
     }
 
     @Test
+    fun `a probe failure report carries minted ok`() = runTest {
+        val capturing = CapturingApi(ArrayList())
+        val reporter = RecipeReporter(capturing.api, this, "d_abc", "3381")
+        reporter.reportFailed(
+            plan(), recipe(),
+            RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, failedStep = 0,
+                httpStatus = 403,
+            ).asMintedProbeFailure(),
+            elapsedMs = 25L,
+        )
+        advanceUntilIdle()
+        assertEquals(1, capturing.captured.size)
+        assertTrue(capturing.captured[0].second.mintedOk)
+        assertEquals(403, capturing.captured[0].second.httpStatus)
+    }
+
+    @Test
     fun `a played report marks minted ok and a stale report marks it not`() = runTest {
         val capturing = CapturingApi(ArrayList())
         val reporter = RecipeReporter(capturing.api, this, "d_abc", "3381")

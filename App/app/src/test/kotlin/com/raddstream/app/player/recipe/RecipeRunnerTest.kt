@@ -261,6 +261,33 @@ class RecipeRunnerTest {
     }
 
     @Test
+    fun `probe failure after mint carries mintedOk truth`() = runBlocking {
+        // Owned fixture only (example.invalid): the bridge mints a
+        // file URL, then the probe of that minted file is refused.
+        // The failure must say mintedOk=true — bridge worked, file
+        // broke — or ranking/log misclassify it as a mint failure.
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                if (request.url.startsWith("https://files.example.invalid/")) {
+                    RecipeHttpResponse(403, emptyMap(), "forbidden")
+                } else {
+                    RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/one.mp4\">")
+                }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1)))
+        val failed = attempt as RecipeRunner.MintAttempt.AllFailed
+        assertEquals(1, failed.failures.size)
+        assertEquals(403, failed.failures[0].failure.httpStatus)
+        assertTrue(failed.failures[0].failure.mintedOk)
+        assertTrue(
+            failed.failures[0].failure.diagnosticSummary()
+                .contains("mintedOk=true"),
+        )
+    }
+
+    @Test
     fun `probe head raw bytes ride winner for player cache`() = runBlocking {
         val head = byteArrayOf(0, 0, 0, 24, 102, 116, 121, 112, -1, -2, 3, 4)
         val transport = object : RecipeTransport {

@@ -24,8 +24,11 @@ import com.raddstream.app.data.cache.SourceResolver
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.TtlHours
 import com.raddstream.app.data.cache.UptimeClock
+import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.diagnosticsTimingInterceptor
+import com.raddstream.app.player.recipe.RecipeReporter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -191,6 +194,8 @@ object CacheModule {
     @Provides
     @Singleton
     fun provideCacheCoordinator(
+        @ApplicationContext context: Context,
+        apiProvider: ApiProvider,
         @CacheScope scope: CoroutineScope,
         taskDao: CacheTaskDao,
         manifestDao: ByteRangeManifestDao,
@@ -221,6 +226,19 @@ object CacheModule {
         hlsKeepDownloader = hlsKeepDownloader,
         panelParallelLimit = kotlinx.coroutines.flow.flow {
             serverSettingsRepository.panelControl.collect { emit(it.maxParallelDownloads) }
+        },
+        downloadReporterProvider = {
+            // Same reporter Play/Download use; wiring failure means
+            // no report, never a broken keep.
+            runCatching {
+                RecipeReporter(
+                    api = apiProvider.current(),
+                    scope = scope,
+                    deviceId = DeviceIdentity.recipeReportDeviceId(context),
+                    appVersion = Brand.versionCode.toString(),
+                    deviceToken = { DeviceIdentity.recipeReportToken(context) },
+                )
+            }.getOrNull()
         },
     )
 }

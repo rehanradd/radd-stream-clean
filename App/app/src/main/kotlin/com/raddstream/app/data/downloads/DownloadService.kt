@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import com.raddstream.app.MainActivity
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.DataUsageTracker
+import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.cache.CacheCoordinator
 import com.raddstream.app.data.cache.ConnectivityProbe
@@ -34,14 +35,17 @@ import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.cache.ReuseDecision
 import com.raddstream.app.data.cache.SmartDownloadAdoption
+import com.raddstream.app.di.CacheScope
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
+import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import com.raddstream.app.player.recipe.RecipePlanCodec
+import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.diagnosticSummary
 import com.raddstream.app.player.recipe.mintFailureDiagnosticLine
@@ -158,6 +162,12 @@ class DownloadService : Service() {
     @Inject lateinit var dataUsageTracker: DataUsageTracker
 
     @Inject lateinit var serverSettingsRepository: ServerSettingsRepository
+
+    /** Recipe failure reports for user-requested download mints. */
+    @Inject lateinit var apiProvider: ApiProvider
+
+    /** App-lifetime scope: a report must outlive this service. */
+    @Inject @CacheScope lateinit var appScope: CoroutineScope
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = ArrayDeque<String>()
@@ -600,6 +610,29 @@ class DownloadService : Service() {
         }
     }
 
+    /**
+     * Runner for a user-requested download mint, with the same
+     * fire-and-forget failure reporter Play uses. Before this both
+     * download doors built a bare RecipeRunner(): every download
+     * mint/probe failure was invisible to server ranking, so a copy
+     * that could never download kept its rank. Reporter wiring
+     * failure (no server configured) must never break the download
+     * itself — fall back to a bare runner, exactly as before.
+     */
+    private suspend fun recipeRunner(): RecipeRunner {
+        val appContext = applicationContext
+        val reporter = runCatching {
+            RecipeReporter(
+                api = apiProvider.current(),
+                scope = appScope,
+                deviceId = DeviceIdentity.recipeReportDeviceId(appContext),
+                appVersion = Brand.versionCode.toString(),
+                deviceToken = { DeviceIdentity.recipeReportToken(appContext) },
+            )
+        }.getOrNull()
+        return RecipeRunner(reporter = reporter)
+    }
+
     private suspend fun download(
         id: String,
         // 3941 flaw 2: one cross-protocol conversion per drive — the
@@ -661,7 +694,7 @@ class DownloadService : Service() {
             ) ?: raw
         }
         if (recipePlan != null) {
-            when (val attempt = RecipeRunner().mintForDownload(
+            when (val attempt = recipeRunner().mintForDownload(
                 recipePlan, "progressive",
                 pinnedRecipeId = entry.recipeId, pinnedCopyId = entry.copyId,
             )) {
@@ -1013,7 +1046,7 @@ class DownloadService : Service() {
                 ) ?: raw
             }
             if (recipePlan != null) {
-                when (val attempt = RecipeRunner().mintForDownload(
+                when (val attempt = recipeRunner().mintForDownload(
                     recipePlan, "hls",
                     pinnedRecipeId = entry.recipeId, pinnedCopyId = entry.copyId,
                 )) {

@@ -2015,16 +2015,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** HTTP status buried in the cause chain, 0 when none arrived. */
-    private fun httpStatusOf(error: PlaybackException): Int {
-        var cause: Throwable? = error.cause
-        while (cause != null) {
-            if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
-                return cause.responseCode
-            }
-            cause = cause.cause
-        }
-        return 0
-    }
+    private fun httpStatusOf(error: PlaybackException): Int =
+        PlaybackErrorClass.httpStatusOf(error)
 
     // ── Auto quality: measured throughput → the next rung of the staged ladder ────
 

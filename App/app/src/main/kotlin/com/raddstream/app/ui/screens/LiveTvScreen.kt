@@ -110,6 +110,7 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.player.preloadLoadControl
 import com.raddstream.app.ui.components.AdPlacements
@@ -1738,6 +1739,14 @@ internal fun LiveTvInlinePlayer(
                 if (state == Player.STATE_READY) reachedReady = true
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Log-safe class line only (no channel URL/name):
+                // a dead inline channel must be classifiable.
+                runCatching {
+                    android.util.Log.w(
+                        "RaddPlayer",
+                        "live inline error " + PlaybackErrorClass.diagnosticLine(error),
+                    )
+                }
                 hasError = true
             }
             override fun onVideoSizeChanged(

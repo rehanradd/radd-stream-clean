@@ -39,6 +39,15 @@ class MintFailureKind20261227Test {
         assertFalse(s.contains("secret"))
         assertEquals("failures=0", mintFailureDiagnosticLine(emptyList()))
     }
+    @Test fun probeFailureMarksMintedOkOnly() {
+        val probe = f(RecipeErrorClass.HTTP_STATUS, 404).asMintedProbeFailure()
+        assertEquals(
+            "class=http_status step=2 http=404 mintedOk=true",
+            probe.diagnosticSummary())
+        assertFalse(probe.diagnosticSummary().contains("secret"))
+        // Idempotent: an already-true failure is unchanged.
+        assertEquals(probe, probe.asMintedProbeFailure())
+    }
     @Test fun summaryNeverCarriesDetail() {
         val s = f(RecipeErrorClass.HTTP_STATUS, 403).diagnosticSummary()
         assertEquals("class=http_status step=2 http=403 mintedOk=false", s)

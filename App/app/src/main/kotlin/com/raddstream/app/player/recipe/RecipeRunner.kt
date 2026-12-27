@@ -1015,7 +1015,7 @@ class RecipeRunner(
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
                             val probe = probeMinted(outcome.minted, deep = deepProbe)
-                            val probeFailure = probe.failure
+                            val probeFailure = probe.failure?.asMintedProbeFailure()
                             if (probeFailure == null) {
                                 result = outcome.minted.copy(
                                     rangeSupported = probe.rangeSupported,
@@ -1598,7 +1598,7 @@ class RecipeRunner(
             when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
                     val probe = probeMinted(outcome.minted)
-                    val probeFailure = probe.failure
+                    val probeFailure = probe.failure?.asMintedProbeFailure()
                     if (probeFailure == null) outcome.minted.copy(
                         rangeSupported = probe.rangeSupported,
                         probeHeadBytes = probe.headBytes,

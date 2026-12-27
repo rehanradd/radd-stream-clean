@@ -62,4 +62,26 @@ object PlaybackErrorClass {
     /** Version-tap diagnostic line: class (+ status), nothing else. */
     fun diagnosticLine(errorClass: String, httpStatus: Int): String =
         if (httpStatus in 100..599) "$errorClass $httpStatus" else errorClass
+
+    /** HTTP status buried in the cause chain, 0 when none arrived. */
+    fun httpStatusOf(error: PlaybackException): Int {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                return cause.responseCode
+            }
+            cause = cause.cause
+        }
+        return 0
+    }
+
+    /**
+     * Log-safe player-error line for every player surface (service,
+     * Detail inline, Live inline, preload): closed class + HTTP
+     * status + Media3 code name only. Message, URL, host and title
+     * stay out — the cause chain can carry a signed address.
+     */
+    fun diagnosticLine(error: PlaybackException): String =
+        diagnosticLine(of(error.errorCode, httpStatusOf(error)), httpStatusOf(error)) +
+            " code=" + error.errorCodeName
 }
