@@ -1298,6 +1298,14 @@ class SearchViewModel @Inject constructor(
     fun clearQuery() {
         suggestJob?.cancel()
         localSearchJob?.cancel()
+        searchJob?.cancel()
+        // Checker 5085 search-query-clear: clearing must drop the
+        // completed-search dedupe too — retyping the same query
+        // after a clear was skipped as "identical" over a blank
+        // list. Totals/verdicts clear with the query, same frame.
+        lastCompletedSearch = null
+        firstPageFailed = false
+        hasFirstPageResults = false
         _uiState.update {
             it.copy(
                 query = "",
@@ -1307,6 +1315,13 @@ class SearchViewModel @Inject constructor(
                 peopleQuery = "",
                 localResults = emptyList(),
                 localResultsQuery = "",
+                hasSearched = false,
+                serverTotal = 0,
+                firstPageTotal = 0,
+                totalCapped = false,
+                isFuzzy = false,
+                showExactOnly = false,
+                didYouMean = null,
             )
         }
         scheduleSearch(immediate = true)
@@ -1556,13 +1571,26 @@ class SearchViewModel @Inject constructor(
     fun clearSearchAndFilters() {
         suggestJob?.cancel()
         localSearchJob?.cancel()
+        searchJob?.cancel()
+        lastCompletedSearch = null
+        firstPageFailed = false
+        hasFirstPageResults = false
         _uiState.update {
             it.copy(
                 query = "",
                 queryEpoch = it.queryEpoch + 1,
                 suggestions = emptyList(),
+                peopleResults = emptyList(),
+                peopleQuery = "",
                 localResults = emptyList(),
                 localResultsQuery = "",
+                hasSearched = false,
+                serverTotal = 0,
+                firstPageTotal = 0,
+                totalCapped = false,
+                isFuzzy = false,
+                showExactOnly = false,
+                didYouMean = null,
                 filters = SearchFilters(),
                 sort = SearchSort.DEFAULT,
             )
@@ -1756,6 +1784,7 @@ class SearchViewModel @Inject constructor(
         // "1 result" over a black void. Any real type chip is a search.
         if (!searchShouldRun(query, filters)) {
             searchParams.value = null
+            lastCompletedSearch = null
             firstPageFailed = false
             hasFirstPageResults = false
             _uiState.update {

@@ -567,14 +567,48 @@ internal fun detailClockIdentityChanged(currentPostId: Int?, requestedPostId: In
     currentPostId != null && currentPostId != 0 && requestedPostId != 0 &&
         currentPostId != requestedPostId
 
+/**
+ * Selected-episode identity (Lane P1): a banked/preview/resume
+ * clock paints on the poster only when it belongs to the
+ * SELECTED episode. A preview still holding the previous
+ * episode (or a resume for another episode) must not outrank
+ * the selected episode's guide runtime. Movie identity is
+ * null/0 on both sides; an unknown selection (no guide yet)
+ * lets the primary resume define the clock.
+ */
+internal fun detailClockMatchesSelection(
+    candidateSeason: Int?,
+    candidateEpisode: Int?,
+    selectedSeason: Int?,
+    selectedEpisode: Int?,
+): Boolean {
+    val candEp = candidateEpisode?.takeIf { it > 0 }
+    val selEp = selectedEpisode?.takeIf { it > 0 }
+    if (selEp == null) return true
+    if (candEp != selEp) return false
+    val candSeason = candidateSeason?.takeIf { it > 0 }
+    val selSeason = selectedSeason?.takeIf { it > 0 }
+    return selSeason == null || candSeason == selSeason
+}
+
 internal fun detailPosterDurationMs(
     bankedDurationMs: Long,
     previewDurationMs: Long?,
     guideRuntimeMinutes: Int?,
     postRuntimeMinutes: Int?,
+    selectedSeason: Int? = null,
+    selectedEpisode: Int? = null,
+    bankedSeason: Int? = null,
+    bankedEpisode: Int? = null,
+    previewSeason: Int? = null,
+    previewEpisode: Int? = null,
 ): Long {
-    bankedDurationMs.takeIf { it > 0L }?.let { return it }
-    previewDurationMs?.takeIf { it > 0L }?.let { return it }
+    if (detailClockMatchesSelection(bankedSeason, bankedEpisode, selectedSeason, selectedEpisode)) {
+        bankedDurationMs.takeIf { it > 0L }?.let { return it }
+    }
+    if (detailClockMatchesSelection(previewSeason, previewEpisode, selectedSeason, selectedEpisode)) {
+        previewDurationMs?.takeIf { it > 0L }?.let { return it }
+    }
     return detailInlineDurationMs(null, null, 1, guideRuntimeMinutes, postRuntimeMinutes)
 }
 

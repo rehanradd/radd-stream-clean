@@ -924,7 +924,7 @@ internal fun BottomControls(
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         // Reserved time width: 9:59 -> 10:00 must not
                         // move the seekbar (compact; wide unchanged).
-                        modifier = if (compactBottom) Modifier.widthIn(min = 44.dp) else Modifier,
+                        modifier = Modifier.widthIn(min = 44.dp), // reserved always: digit growth must not shift scrubber
                     )
                     Scrubber(
                         modifier = Modifier.weight(1f).padding(horizontal = if (compactBottom) 8.dp else 12.dp),
@@ -944,7 +944,7 @@ internal fun BottomControls(
                         color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,
-                        modifier = if (compactBottom) Modifier.widthIn(min = 52.dp) else Modifier,
+                        modifier = Modifier.widthIn(min = 52.dp), // reserved always: digit growth must not shift scrubber
                     )
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
                     AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
@@ -1203,7 +1203,10 @@ internal fun HorizontalPlayerControls(
             ) {
                 Text(
                     text = seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
-                    color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    // Reserved width: 9:59 -> 10:00 must not shift
+                    // the scrubber under the finger (seek offset).
+                    modifier = Modifier.widthIn(min = 96.dp),
                 )
                 Scrubber(
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
