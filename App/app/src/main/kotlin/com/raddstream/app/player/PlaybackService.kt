@@ -2781,6 +2781,10 @@ class PlaybackService : MediaSessionService() {
                             // no-op and the guard survives for the
                             // ViewModel ticker retry.
                             true,
+                            // 28 Dec 2026: guard seek before the
+                            // first frame or not at all — a READY
+                            // after a shown picture never jumps it.
+                            firstFrameRendered = firstFrameSeen,
                         )
                     ) {
                         readyPlayer.seekTo(seekTarget)

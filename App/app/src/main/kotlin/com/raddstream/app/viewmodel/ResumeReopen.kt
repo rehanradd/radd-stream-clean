@@ -146,18 +146,101 @@ internal fun driftItemIsSameWork(currentMediaId: String?, bundleMediaId: String?
     return true
 }
 
-/** Resume guard for one load: a fresh load naming no resume starts at 0, never at the previous title's guard. */
+/**
+ * Load identity (28 Dec 2026 start jump): title/episode/copy in
+ * one key. The resume key names the copy/handle; the bundle
+ * target names the work and episode, so the same handle reused
+ * for another episode is still a new identity.
+ */
+internal fun loadIdentityKey(
+    resumeKey: String,
+    kind: String?,
+    id: Int,
+    workKey: String?,
+    season: Int,
+    episode: Int,
+): String = listOf(
+    resumeKey, kind.orEmpty(), id.toString(), workKey.orEmpty(),
+    season.toString(), episode.toString(),
+).joinToString("|")
+
+/**
+ * Identity changed since the previous load. A quality switch is
+ * the same scene on a new address even when its target identity
+ * degraded, so it never counts as a change; the first load of a
+ * ViewModel has no previous identity to leak from.
+ */
+internal fun loadIdentityChanged(
+    previousIdentityKey: String?,
+    identityKey: String,
+    isQualitySwitch: Boolean,
+): Boolean =
+    !isQualitySwitch && previousIdentityKey != null &&
+        previousIdentityKey != identityKey
+
+/**
+ * Resume guard for one load (28 Dec 2026): an identity change
+ * (title/episode/copy) always resets the guard to that
+ * identity's own named resume/override or 0 — the previous
+ * title's guard never rides in and jumps the new title. An
+ * unnamed load keeps the guard only for a same-identity
+ * retry/quality switch, where the guard is this scene's place.
+ */
 internal fun resumeGuardForLoad(
     overrideMs: Long?,
     resumePositionMs: Long,
     currentGuardMs: Long,
     isQualitySwitch: Boolean,
+    identityChanged: Boolean = false,
+    sameIdentity: Boolean = false,
 ): Long = when {
     overrideMs != null -> overrideMs.coerceAtLeast(0L)
+    identityChanged -> resumePositionMs.coerceAtLeast(0L)
     resumePositionMs > 0L -> resumePositionMs
-    isQualitySwitch -> currentGuardMs
+    isQualitySwitch || sameIdentity -> currentGuardMs.coerceAtLeast(0L)
     else -> 0L
 }
+
+/**
+ * Ticker clock truth (28 Dec 2026): before this load's first
+ * rendered frame the published position/buffered stay frozen at
+ * this load's own start, however far the raw controller clock
+ * has run over poster/black. The raw value is debug-row truth
+ * only. After the frame the live measured value owns the clock.
+ */
+internal fun tickerClockMs(
+    firstFrameRendered: Boolean,
+    ownStartPositionMs: Long,
+    liveMs: Long,
+): Long =
+    if (firstFrameRendered) liveMs.coerceAtLeast(0L)
+    else ownStartPositionMs.coerceAtLeast(0L)
+
+/** No-frame-advancing watchdog window: picture absent this long while the clock runs is a failure, not a start. */
+internal const val NO_FRAME_ADVANCING_AFTER_MS: Long = 4_000L
+
+/** Minimum real clock advance inside the window that proves the copy is running without a picture. */
+internal const val NO_FRAME_ADVANCING_MIN_ADVANCE_MS: Long = 1_000L
+
+/**
+ * Stall watchdog (28 Dec 2026, Dalimb clock-no-frame): play
+ * intent, no rendered frame, and the controller position really
+ * advancing for over [NO_FRAME_ADVANCING_AFTER_MS] means audio/
+ * clock over poster/black. That is an error/retry wave plus a
+ * debug row, never a silent moving clock. A merely slow start
+ * (position not advancing) keeps the normal start deadline.
+ */
+internal fun noFrameAdvancingDue(
+    playWhenReady: Boolean,
+    firstFrameRendered: Boolean,
+    sinceMs: Long,
+    startPositionMs: Long,
+    nowMs: Long,
+    positionMs: Long,
+): Boolean =
+    playWhenReady && !firstFrameRendered && sinceMs > 0L &&
+        nowMs - sinceMs > NO_FRAME_ADVANCING_AFTER_MS &&
+        positionMs - startPositionMs >= NO_FRAME_ADVANCING_MIN_ADVANCE_MS
 
 /** Blocked-ticker deadline: a load whose item never arrives still gives up on schedule. */
 internal fun tickerGateDeadlineDue(

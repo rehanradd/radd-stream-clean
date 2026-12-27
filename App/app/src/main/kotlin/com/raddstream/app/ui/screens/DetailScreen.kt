@@ -3974,7 +3974,9 @@ private fun DetailHeroSection(
                     title = detailDisplayTitle(post),
                     onFailed = { inlineFailed = true },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
-                    fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled && !heroLoading,
+                    // Fullscreen transfers even while loading:
+                    // heroLoading must not disable the door.
+                    fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled,
                     playLoading = heroLoading,
                     nextLoading = nextTapLoading,
                     onFirstFrame = {
@@ -4242,13 +4244,16 @@ private fun DetailHeroSection(
                     }
                     IconButton(
                         onClick = {
-                            if (!heroLoading && heroPlayEnabled) {
+                            // Fullscreen tap transfers even while
+                            // loading; the intent expands when the
+                            // in-flight resolve lands.
+                            if (heroPlayEnabled) {
                                 tapLoading = true
                                 onPlayIntent(true)
                                 onPlayPrimary()
                             }
                         },
-                        enabled = heroPlayEnabled && !heroLoading,
+                        enabled = heroPlayEnabled,
                         modifier = Modifier.size(48.dp)
                             .testTag("detail-inline-fullscreen")
                             .semantics { contentDescription = "Fullscreen" },
@@ -4256,7 +4261,7 @@ private fun DetailHeroSection(
                         Icon(
                             painterResource(R.drawable.ic_player_fullscreen),
                             contentDescription = null,
-                            tint = if (heroPlayEnabled && !heroLoading) {
+                            tint = if (heroPlayEnabled) {
                                 Color.White
                             } else {
                                 Color.White.copy(alpha = 0.35f)
@@ -4422,6 +4427,24 @@ internal fun detailInlineRotateTransfers(
     started: Boolean,
     playing: Boolean,
 ): Boolean = landscape && started && playing
+
+/**
+ * Fullscreen transfer door (28 Dec 2026): tap/double-tap always
+ * transfers to landscape, even while loading with no frame yet
+ * or on an inline error — the loading state carries into the
+ * landscape player at the same own-start time. Only a truly
+ * disabled door (unplayable/kids/panel-off, folded into
+ * [fullscreenEnabled] by the caller) or an already-fired
+ * transfer blocks it. Pure.
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun detailFullscreenTransferAllowed(
+    fullscreenEnabled: Boolean,
+    alreadyTransferred: Boolean,
+    firstFrameRendered: Boolean,
+    centreLoading: Boolean,
+    inlineError: Boolean,
+): Boolean = fullscreenEnabled && !alreadyTransferred
 
 /** Mockup inline time: 1:24:36 or 24:36. Pure. */
 internal fun detailInlineTimeLabel(ms: Long): String {
@@ -4859,7 +4882,14 @@ private fun DetailInlineTitlePlayer(
     // pause inline, hand over the LIVE position once. Returning
     // from landscape leaves playing=false, so rotate never loops.
     val transferToFullscreen: () -> Unit = {
-        if (!transferred && fullscreenEnabled) {
+        if (detailFullscreenTransferAllowed(
+                fullscreenEnabled = fullscreenEnabled,
+                alreadyTransferred = transferred,
+                firstFrameRendered = firstFrameRendered,
+                centreLoading = started && playing && !firstFrameRendered,
+                inlineError = inlineError,
+            )
+        ) {
             transferred = true
             playing = false
             player?.playWhenReady = false
@@ -4934,7 +4964,9 @@ private fun DetailInlineTitlePlayer(
             modifier = Modifier.fillMaxSize()
                 .pointerInput(firstFrameRendered, centreLoading, inlineError, inlineControlsVisible) {
                     detectTapGestures(
-                        onDoubleTap = { if (firstFrameRendered && !centreLoading && !inlineError) transferToFullscreen() },
+                        // Double-tap always transfers, even
+                        // loading/no-frame/error (28 Dec 2026).
+                        onDoubleTap = { transferToFullscreen() },
                         onTap = { if (playing && !inlineControlsVisible) {
                             controlsRequested = true
                         } else if (firstFrameRendered && !centreLoading && !inlineError) {

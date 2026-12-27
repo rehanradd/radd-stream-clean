@@ -41,7 +41,7 @@ class Build5056Fixes20261228Test {
         assertEquals(HorizontalCentreIcon.PLAY, horizontalCentreIcon(false, false, true, false, false, false))
     }
     @Test fun waitingLabelNeverBare() {
-        assertEquals("Waiting for Wi-Fi", downloadWaitingLabel(1, true))
+        assertEquals("Waiting for Wi-Fi · next", downloadWaitingLabel(1, true))
         assertEquals("Waiting · next", downloadWaitingLabel(1, false))
         assertEquals("Waiting · number 3", downloadWaitingLabel(3, false))
         assertEquals("Waiting · slot busy", downloadWaitingLabel(null, false))

@@ -2857,6 +2857,11 @@ internal fun downloadRemoveConfirmBody(actionLabel: String, title: String): Stri
  * number. Unknown position still names the slot wait. Pure.
  */
 internal fun downloadWaitingLabel(queuePosition: Int?, isDeferred: Boolean): String = when {
+    // Reason AND queue position together (5059): Wi-Fi deferral
+    // must not hide where the title stands in line.
+    isDeferred && queuePosition == 1 -> "Waiting for Wi-Fi · next"
+    isDeferred && queuePosition != null && queuePosition > 1 ->
+        "Waiting for Wi-Fi · number $queuePosition"
     isDeferred -> "Waiting for Wi-Fi"
     queuePosition == 1 -> "Waiting · next"
     queuePosition != null && queuePosition > 1 -> "Waiting · number $queuePosition"

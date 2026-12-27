@@ -142,6 +142,14 @@ class DetailInlinePlayerTest {
         assertFalse(detailInlineRotateTransfers(landscape = false, started = true, playing = true))
         assertFalse(detailInlineRotateTransfers(landscape = true, started = false, playing = true))
         assertFalse(detailInlineRotateTransfers(landscape = true, started = true, playing = false))
+        // Build 5059: fullscreen tap/double-tap always transfers,
+        // even loading with no frame or on an inline error; only
+        // a disabled door or a fired transfer blocks it.
+        assertTrue(detailFullscreenTransferAllowed(true, false, false, true, false))
+        assertTrue(detailFullscreenTransferAllowed(true, false, false, false, true))
+        assertTrue(detailFullscreenTransferAllowed(true, false, true, false, false))
+        assertFalse(detailFullscreenTransferAllowed(false, false, false, true, false))
+        assertFalse(detailFullscreenTransferAllowed(true, true, false, true, false))
     }
 
     @Test

@@ -647,6 +647,68 @@ object PlayerAuditPolicy {
     fun topBarSecondaryToolsVisible(mode: TopBarChromeMode): Boolean =
         mode != TopBarChromeMode.MINIMAL
 
+    /** Exact Gemini landscape seats, in paint order (5059 checker). */
+    val topBarSeatOrder: List<String> = listOf(
+        "back", "title", "buffering", "music", "cc", "queue", "pip", "quality", "dots",
+    )
+
+    /** Exact Gemini bottom seats, in paint order (5059 checker). */
+    val bottomSeatOrder: List<String> = listOf(
+        "prev", "play", "next", "time", "seek", "remaining", "fit",
+    )
+
+    /**
+     * Seat budget for one top-bar width (5059 checker): FULL Gemini
+     * seats at every width >= 600dp — 48dp targets, exact order —
+     * and compact targets only below 600dp. Title and buffering are
+     * the ONLY flexible seats: their caps shrink so the fixed tools
+     * (music/CC/queue/PiP/720P/dots) can never be pushed off the
+     * right edge by a long buffering label or a cutout-narrowed
+     * pane. [fixedDp] + [titleMaxDp] + [bufferingMaxDp] <= width.
+     * Pure.
+     */
+    data class TopBarSeatBudget(
+        val mode: TopBarChromeMode,
+        val targetDp: Int,
+        val sidePadDp: Int,
+        val titleMaxDp: Int,
+        val bufferingMaxDp: Int,
+        val qualityMinDp: Int,
+        val fixedDp: Int,
+    )
+
+    fun topBarSeatBudget(widthDp: Int, buffering: Boolean): TopBarSeatBudget {
+        val width = widthDp.coerceAtLeast(0)
+        val mode = topBarChromeMode(width)
+        val target = when (mode) {
+            TopBarChromeMode.FULL -> 48
+            TopBarChromeMode.COMPACT -> 40
+            TopBarChromeMode.MINIMAL -> 36
+        }
+        val sidePad = if (mode == TopBarChromeMode.MINIMAL) 8 else 16
+        val qualityMin = 56
+        // Back stays 48dp at every width; 6dp gap after it; four
+        // tools + dots at [target]; quality pill at its minimum.
+        val fixed = sidePad * 2 + 48 + 6 + target * 5 + qualityMin
+        val remaining = (width - fixed).coerceAtLeast(0)
+        val titleFloor = if (mode == TopBarChromeMode.MINIMAL) 48 else 96
+        val bufferingMax = if (!buffering) {
+            0
+        } else {
+            minOf(190, (remaining - titleFloor).coerceAtLeast(0))
+        }
+        val titleMax = minOf(320, (remaining - bufferingMax).coerceAtLeast(0))
+        return TopBarSeatBudget(
+            mode = mode,
+            targetDp = target,
+            sidePadDp = sidePad,
+            titleMaxDp = titleMax,
+            bufferingMaxDp = bufferingMax,
+            qualityMinDp = qualityMin,
+            fixedDp = fixed,
+        )
+    }
+
     /**
      * APK4740 pillarbox: a saved aspect is a STARTING choice only.
      * DataStore re-emits on any preference write, so applying every
