@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.diagnostics.DiagnosticsEvent
+import com.raddstream.app.diagnostics.DiagnosticsScriptRunner
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.diagnostics.debug.DiagnosticsViewModel.UiState
@@ -242,6 +244,12 @@ fun DiagnosticsContent(
                     onClick = { tab = 3 },
                     text = { Text(stringResource(R.string.diagnostics_tab_crash)) },
                 )
+                Tab(
+                    selected = tab == 4,
+                    onClick = { tab = 4 },
+                    text = { Text("Script") },
+                    modifier = Modifier.testTag("diagnostics-script-tab"),
+                )
             }
             when (tab) {
                 0 -> DiagnosticsEventList(
@@ -260,6 +268,7 @@ fun DiagnosticsContent(
                     onCopy = onCopy,
                     onClearEvents = onClearEvents,
                 )
+                4 -> DiagnosticsScriptTab(events = events)
                 else -> DiagnosticsCrashTab(
                     lastCrashTrace = uiState.lastCrashTrace,
                     onCopy = onCopyCrashTrace,
@@ -483,5 +492,43 @@ private fun DiagnosticsSessionRow(label: String, value: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Safe script runner tab: fixed read-only commands only. */
+@Composable
+private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
+    var script by remember { mutableStateOf("summary\nproblems 10\nhosts\noutcomes") }
+    var output by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Safe commands only: summary, count, problems, slowest, hosts, outcomes. " +
+                "No network, no links, no personal data.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextField(
+            value = script,
+            onValueChange = { script = it },
+            modifier = Modifier.fillMaxWidth().testTag("diagnostics-script-input"),
+            minLines = 4,
+        )
+        Button(
+            onClick = {
+                val r = DiagnosticsScriptRunner.run(script, events)
+                output = if (r.ran) r.output else "Not run: " + r.reason
+            },
+            modifier = Modifier.testTag("diagnostics-script-run"),
+        ) { Text("Run script") }
+        if (output.isNotEmpty()) {
+            Text(
+                output,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.testTag("diagnostics-script-output"),
+            )
+        }
     }
 }

@@ -1953,6 +1953,12 @@ fun RaddStreamNavGraph(
                             restoreState = false
                         }
                     },
+                    onOpenScriptRunner = {
+                        if (DiagnosticsBus.isEnabled()) {
+                            navController.navigate(Screen.Diagnostics.route) { launchSingleTop = true }
+                        }
+                    },
+                    showScriptRunner = DiagnosticsBus.isEnabled(),
                     isTab = isTab,
                     kidsMode = kidsMode,
                 )

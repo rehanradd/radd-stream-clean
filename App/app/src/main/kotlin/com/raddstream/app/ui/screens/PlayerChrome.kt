@@ -333,17 +333,15 @@ internal fun TopBar(
         // always-132dp reserve squeezed the quality pill to a clipped
         // "720P" (AUTO hidden) and its tap landed on neighbours.
         val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
-        Box(Modifier.width(if (!bufferingNow) 0.dp else if (chromeMode == com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) 44.dp else 300.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(if (!bufferingNow) 0.dp else 300.dp), contentAlignment = Alignment.CenterStart) {
             if (bufferingNow) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.35f)))
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
-                    if (chromeMode != com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.bufferedMs, state.positionMs), color = Color.White.copy(alpha = 0.75f), fontSize = brandSp(14), maxLines = 1, softWrap = false)
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.bufferedMs, state.positionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, modifier = Modifier.testTag("player-loader-bytes"))
                 }
             }
         }
@@ -1142,6 +1140,22 @@ internal fun HorizontalPlayerControls(
                 } else {
                     Icon(painterResource(if (centreIcon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
                 }
+            }
+            if (centreIcon == HorizontalCentreIcon.LOADING) {
+                Text(
+                    text = com.raddstream.app.player.loaderLabel(
+                        stringResource(R.string.player_buffering),
+                        com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying),
+                        state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps,
+                        state.bufferedMs, state.positionMs,
+                    ),
+                    color = Color.White, style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.align(Alignment.Center).padding(top = 84.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("horizontal-loader-bytes"),
+                )
             }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),

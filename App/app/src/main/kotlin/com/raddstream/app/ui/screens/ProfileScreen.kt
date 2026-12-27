@@ -122,6 +122,8 @@ fun ProfileScreen(
     onOpenHelp: () -> Unit = {},
     onOpenKidsLock: () -> Unit = {},
     onOpenBrowseTitles: () -> Unit = {},
+    onOpenScriptRunner: () -> Unit = {},
+    showScriptRunner: Boolean = false,
     /**
      * True when this screen is showing as a bottom tab: a tab root has no
      * back arrow. Pushed from Settings or Dashboard it keeps the arrow.
@@ -150,6 +152,8 @@ fun ProfileScreen(
         onOpenHelp = onOpenHelp,
         onOpenKidsLock = onOpenKidsLock,
         onOpenBrowseTitles = onOpenBrowseTitles,
+        onOpenScriptRunner = onOpenScriptRunner,
+        showScriptRunner = showScriptRunner,
         isTab = isTab,
         kidsMode = kidsMode,
         onSignOut = { viewModel.signOut() },
@@ -180,6 +184,8 @@ fun ProfileContent(
     onOpenHelp: () -> Unit = {},
     onOpenKidsLock: () -> Unit = {},
     onOpenBrowseTitles: () -> Unit = {},
+    onOpenScriptRunner: () -> Unit = {},
+    showScriptRunner: Boolean = false,
     isTab: Boolean = false,
     kidsMode: Boolean = false,
     /**
@@ -566,6 +572,12 @@ fun ProfileContent(
                     iconRes = R.drawable.ic_tab_settings,
                     onClick = onOpenSettings,
                     subtitle = state.settingsSummary,
+                )
+                if (showScriptRunner && !kidsMode) ProfileHubRow(
+                    label = "Script runner",
+                    iconRes = R.drawable.ic_action_info,
+                    onClick = onOpenScriptRunner,
+                    subtitle = "Run safe check commands",
                 )
                 ProfileHubRow(
                     label = "Help",
