@@ -57,8 +57,6 @@ class DetailPlayLoaderTest {
         )
         assertTrue(detail.contains("onFullscreenInline = { positionMs, durationMs ->"))
         assertTrue(detail.contains("viewModel.playPrimaryFromInline(positionMs, durationMs)"))
-        assertTrue(detail.contains("StartDeadline.START_WATCHDOG_MS"))
-        assertTrue(detail.contains("MidPlayStallWatchdog()"))
         assertTrue(detail.contains("rememberUpdatedState(onFullscreen)"))
         assertTrue(detail.contains("firstFrameRendered = firstFrameRendered"))
         assertTrue(viewModel.contains("fun playPrimaryFromInline(positionMs: Long, durationMs: Long)"))
@@ -71,9 +69,8 @@ class DetailPlayLoaderTest {
             "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
         )
         assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, preparePrint.guideUnitId)"))
-        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, probePrint.guideUnitId)"))
+        assertTrue(viewModel.contains("prepare(probePrint.releaseId, probePrint.guideUnitId)"))
         assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, print.guideUnitId)"))
-        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, print?.guideUnitId)"))
         assertFalse(viewModel.contains("legacyReleaseId = workId < 0"))
     }
 

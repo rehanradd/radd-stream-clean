@@ -111,10 +111,8 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.player.AudioTrackMatcher
-import com.raddstream.app.player.MidPlayStallWatchdog
 import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
-import com.raddstream.app.player.StartDeadline
 import com.raddstream.app.player.preloadLoadControl
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -4565,37 +4563,6 @@ private fun DetailInlineTitlePlayer(
             val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs.takeIf { it > 0L } ?: previewNow.durationMs
             positionMs = livePos
             onFullscreenNow(livePos, liveDur)
-        }
-    }
-    LaunchedEffect(player, firstFrameRendered, playing, paused, capped, fullscreenEnabled) {
-        if (player == null || !playing || paused || capped || !fullscreenEnabled) return@LaunchedEffect
-        val watchdog = MidPlayStallWatchdog()
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        while (true) {
-            delay(250L)
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (!firstFrameRendered) {
-                if (!inlineError && now - startedAt >= StartDeadline.START_WATCHDOG_MS) {
-                    transferToFullscreen()
-                    return@LaunchedEffect
-                }
-                continue
-            }
-            if (inlineError) {
-                watchdog.notePaused(now)
-                continue
-            }
-            val active = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-            if (active) {
-                watchdog.noteResumed(now)
-                watchdog.noteProgress(player.currentPosition.coerceAtLeast(0L), now)
-                if (watchdog.isStalled(now)) {
-                    transferToFullscreen()
-                    return@LaunchedEffect
-                }
-            } else {
-                watchdog.notePaused(now)
-            }
         }
     }
     LaunchedEffect(playing) { if (playing) transferred = false }
