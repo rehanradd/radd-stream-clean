@@ -2181,6 +2181,10 @@ data class DetailDownloadProgress(
     val totalApprox: Boolean = false,
     /** Measured live speed of this row; 0 = unknown. Feeds honest time guesses. */
     val bytesPerSec: Long = 0L,
+    /** True queue slot among QUEUED rows (1 = next); null = not queued. */
+    val queuePosition: Int? = null,
+    /** Wi-Fi-deferred waiting, when the caller knows it. */
+    val isDeferred: Boolean = false,
 ) {
     /** APK4673: bytes complete, proof/rename running — Finishing, never 99%. */
     val finishing: Boolean
@@ -2190,7 +2194,11 @@ data class DetailDownloadProgress(
 }
 
 /** The ledger row as the Detail page paints it. */
-fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
+fun detailDownloadProgressFor(
+    row: DeviceDownload,
+    queuePosition: Int? = null,
+    isDeferred: Boolean = false,
+): DetailDownloadProgress =
     DetailDownloadProgress(
         id = row.id,
         handle = row.handle,
@@ -2208,6 +2216,8 @@ fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
         pauseKind = row.pauseKind,
         totalApprox = row.totalApprox,
         bytesPerSec = row.bytesPerSec,
+        queuePosition = queuePosition,
+        isDeferred = isDeferred,
     )
 
 /**
@@ -2254,10 +2264,17 @@ fun activeDownloadForTitle(
     val matched = rows.filter {
         (it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)
     }.ifEmpty { rows.filter { titleMatches(it) } }
+    val queued = rows.filter { it.state == DeviceDownloadState.QUEUED }
     return matched
         .minByOrNull { rank[it.state] ?: Int.MAX_VALUE }
         ?.takeIf { it.state in rank }
-        ?.let { detailDownloadProgressFor(it) }
+        ?.let { row ->
+            detailDownloadProgressFor(
+                row,
+                queuePosition = queued.indexOfFirst { it.id == row.id }
+                    .takeIf { it >= 0 }?.plus(1),
+            )
+        }
 }
 
 /**
@@ -2272,11 +2289,32 @@ fun downloadProgressByHandleFor(
 ): Map<String, DetailDownloadProgress> {
     if (handles.isEmpty()) return emptyMap()
     val out = LinkedHashMap<String, DetailDownloadProgress>()
+    val queued = rows.filter { it.state == DeviceDownloadState.QUEUED }
     for (row in rows) {
         if (row.handle.isBlank() || row.handle !in handles) continue
-        out.putIfAbsent(row.handle, detailDownloadProgressFor(row))
+        out.putIfAbsent(
+            row.handle,
+            detailDownloadProgressFor(
+                row,
+                queuePosition = queued.indexOfFirst { it.id == row.id }
+                    .takeIf { it >= 0 }?.plus(1),
+            ),
+        )
     }
     return out
+}
+
+/** Waiting truth shared by Detail row/morph/sheet: reason + slot. */
+fun detailWaitingLabel(progress: DetailDownloadProgress): String = when {
+    progress.isDeferred && progress.queuePosition == 1 ->
+        "Waiting for Wi-Fi · next"
+    progress.isDeferred && (progress.queuePosition ?: 0) > 1 ->
+        "Waiting for Wi-Fi · number ${progress.queuePosition}"
+    progress.isDeferred -> "Waiting for Wi-Fi"
+    progress.queuePosition == 1 -> "Waiting · next"
+    (progress.queuePosition ?: 0) > 1 ->
+        "Waiting · number ${progress.queuePosition}"
+    else -> "Waiting · slot busy"
 }
 
 /** What one tap on the active download does. */

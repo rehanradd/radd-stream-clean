@@ -1020,6 +1020,14 @@ class RecipeEngine(
                 ?: originOf(fileUrl)?.plus("/")
             if (referer != null) outputHeaders["Referer"] = referer
         }
+        // Origin default (28 Dec 2026): browser media fetches carry
+        // Origin beside Referer; mint bound with one and media sent
+        // without the other read as a different client (403).
+        if (headerValue(outputHeaders, "origin") == null) {
+            val origin = headerValue(outputHeaders, "referer")
+                ?.let { originOf(it) } ?: originOf(fileUrl)
+            if (origin != null) outputHeaders["Origin"] = origin
+        }
         // Team B Sec-Fetch minted carry: recipe identity named
         // Sec-Fetch (bridge navigation shape); media gate may
         // expect it, but verbatim iframe/document values are the

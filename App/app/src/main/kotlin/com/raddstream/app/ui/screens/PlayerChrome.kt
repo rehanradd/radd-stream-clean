@@ -347,7 +347,7 @@ internal fun TopBar(
                     Spacer(Modifier.width(if (tightBuffering) 6.dp else 12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
                     Spacer(Modifier.width(if (tightBuffering) 4.dp else 8.dp))
-                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs, compact = seatBudget.bufferingMaxDp < 220), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
                 }
             }
         }

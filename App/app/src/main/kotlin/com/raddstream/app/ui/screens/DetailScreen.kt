@@ -4196,7 +4196,9 @@ private fun DetailHeroSection(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
-                            Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
+                            Modifier.offset(x = 11.dp / 2) // token-exempt: knob inset
+                                .width(scrubberFillWidth(maxWidth, 1f, 11.dp)) // token-exempt: knob inset
+                                .height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
                         val posterDurationMs = detailPosterDurationMs(
@@ -4213,7 +4215,9 @@ private fun DetailHeroSection(
                         } else 0f
                         if (posterFraction > 0f) {
                             Box(
-                                Modifier.fillMaxWidth(posterFraction).height(RaddTokens.ProgressBar.Poster)
+                                Modifier.offset(x = 11.dp / 2) // token-exempt: knob inset
+                                    .width(scrubberFillWidth(maxWidth, posterFraction, 11.dp)) // token-exempt: knob inset
+                                    .height(RaddTokens.ProgressBar.Poster)
                                     .background(MaterialTheme.colorScheme.primary),
                             )
                         }
@@ -5159,6 +5163,7 @@ private fun DetailInlineTitlePlayer(
                                 trackWidthPx = size.width.toFloat(),
                                 durationMs = seekDurationNow,
                                 startPositionMs = positionMs,
+                                thumbInsetPx = 5.5.dp.toPx(), // token-exempt: knob inset
                             )
                             var latestTarget = targetFor(down.position.x)
                             draggingTargetMs = latestTarget
@@ -5191,9 +5196,9 @@ private fun DetailInlineTitlePlayer(
                     seekbarDisplayBufferedMs(bufferedMs, ownPositionMs, durationMs),
                     durationMs,
                 )
-                Box(Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
-                Box(Modifier.fillMaxWidth(bufferedFraction).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line
-                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(MaterialTheme.colorScheme.primary)) // token-exempt: jade seek
+                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, 1f, 11.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line knob inset
+                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, bufferedFraction, 11.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line knob inset
+                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, fraction, 11.dp)).height(3.dp).background(MaterialTheme.colorScheme.primary)) // token-exempt: jade seek knob inset
                 // Knob sibling, centre on the fraction point via the
                 // same clamped helper landscape uses — as a child of
                 // the fill it sat half a knob left of the fill end.
@@ -5991,7 +5996,8 @@ private fun DetailDownloadProgressRow(
             progress.bytesDownloaded <= 0 -> "Preparing…"
             else -> "${formatMiB(progress.bytesDownloaded)} downloaded"
         }
-        DeviceDownloadState.QUEUED -> "Waiting · slot busy"
+        DeviceDownloadState.QUEUED ->
+            com.raddstream.app.viewmodel.detailWaitingLabel(progress)
         // 3714: preparing is not paused-with-bytes — no "0 B saved".
         DeviceDownloadState.PAUSED -> if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
             // 3960: shown before any tap this session (stale row) —

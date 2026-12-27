@@ -13,7 +13,7 @@ import java.io.File
 class Build5056Fixes20261228Test {
     @Test fun knobCentreOnFractionPoint() {
         // 200dp track, 11dp knob: centre = offset + 5.5dp
-        assertEquals(44.5f, scrubberThumbOffset(200.dp, 0.25f, 11.dp).value, 0.01f)
+        assertEquals(47.25f, scrubberThumbOffset(200.dp, 0.25f, 11.dp).value, 0.01f)
         assertEquals(94.5f, scrubberThumbOffset(200.dp, 0.5f, 11.dp).value, 0.01f)
         assertEquals(0f, scrubberThumbOffset(200.dp, 0f, 11.dp).value, 0.01f)
         val src = File("src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt").readText()

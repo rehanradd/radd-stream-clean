@@ -98,6 +98,57 @@ object HttpHeaders {
         return out
     }
 
+    /**
+     * Browser-shaped media identity, filled only where missing
+     * (28 Dec 2026 videst 403: debug showed cookie/referer/origin
+     * all absent on the refused request). A browser media fetch
+     * always carries Referer + Origin + Sec-Fetch media shape;
+     * a minted request missing them is not the request the mint
+     * was bound to. Existing values never change. Cookie is NOT
+     * invented here — session cookies ride the CookieJar per hop.
+     */
+    fun correctedMediaHeaders(
+        headers: Map<String, String>,
+        mediaUrl: String,
+    ): Map<String, String> {
+        val out = LinkedHashMap(sanitize(headers))
+        fun has(name: String) = out.keys.any { it.equals(name, true) }
+        fun value(name: String) = out.entries
+            .firstOrNull { it.key.equals(name, true) }?.value
+        fun originOf(url: String?): String? = url?.let {
+            runCatching {
+                val u = java.net.URI(it)
+                if (u.scheme == null || u.host == null) null
+                else u.scheme + "://" + u.host +
+                    if (u.port > 0) ":" + u.port else ""
+            }.getOrNull()
+        }
+        if (!has("Referer") && !has("Referrer")) {
+            originOf(mediaUrl)?.let { out["Referer"] = it + "/" }
+        }
+        if (!has("Origin")) {
+            (originOf(value("Referer") ?: value("Referrer"))
+                ?: originOf(mediaUrl))?.let { out["Origin"] = it }
+        }
+        if (!has("Sec-Fetch-Dest")) out["Sec-Fetch-Dest"] = "video"
+        if (!has("Sec-Fetch-Mode")) out["Sec-Fetch-Mode"] = "no-cors"
+        if (!has("Sec-Fetch-Site")) {
+            val refHost = value("Referer")?.let {
+                runCatching { java.net.URI(it).host }.getOrNull()
+            }
+            val mediaHost = runCatching {
+                java.net.URI(mediaUrl).host
+            }.getOrNull()
+            out["Sec-Fetch-Site"] =
+                if (refHost != null && refHost == mediaHost) {
+                    "same-origin"
+                } else {
+                    "cross-site"
+                }
+        }
+        return out
+    }
+
     /** True when [headers] already carries a Cookie (any casing). */
     fun hasCookie(headers: Map<String, String>): Boolean =
         headers.keys.any { it.equals("Cookie", ignoreCase = true) }

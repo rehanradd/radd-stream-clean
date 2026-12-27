@@ -1023,6 +1023,58 @@ class RecipeRunner(
                                     probeHeadCacheSafe = probe.headCacheSafe,
                                     probeTotalBytes = probe.totalBytes,
                                 )
+                            } else if (probeFailure.httpStatus == 403 &&
+                                com.raddstream.app.http.HttpHeaders
+                                    .correctedMediaHeaders(
+                                        outcome.minted.headers,
+                                        outcome.minted.fileUrl,
+                                    ) != outcome.minted.headers
+                            ) {
+                                // 403 with missing browser identity
+                                // (referer/origin/sec-fetch absent):
+                                // ONE probe with corrected headers on
+                                // the SAME minted URL before re-mint —
+                                // re-minting with the same missing
+                                // identity only repeats the refusal.
+                                val corrected = outcome.minted.copy(
+                                    headers = com.raddstream.app.http
+                                        .HttpHeaders.correctedMediaHeaders(
+                                            outcome.minted.headers,
+                                            outcome.minted.fileUrl,
+                                        ),
+                                )
+                                val retryProbe = probeMinted(
+                                    corrected, deep = deepProbe,
+                                )
+                                val retryFailure = retryProbe.failure
+                                    ?.asMintedProbeFailure()
+                                if (retryFailure == null) {
+                                    com.raddstream.app.http
+                                        .UrlHeaderRegistry.shared.register(
+                                            corrected.fileUrl,
+                                            corrected.headers,
+                                        )
+                                    result = corrected.copy(
+                                        rangeSupported =
+                                            retryProbe.rangeSupported,
+                                        probeHeadBytes =
+                                            retryProbe.headBytes,
+                                        probeHeadCacheSafe =
+                                            retryProbe.headCacheSafe,
+                                        probeTotalBytes =
+                                            retryProbe.totalBytes,
+                                    )
+                                } else {
+                                    lastFailure = retryFailure
+                                    reporter?.reportFailed(
+                                        plan, recipe, retryFailure,
+                                        clockMs() - startedAt,
+                                    )
+                                    if (!refreshedExpired) {
+                                        refreshedExpired = true
+                                        retry = true
+                                    }
+                                }
                             } else {
                                 lastFailure = probeFailure
                                 reporter?.reportFailed(plan, recipe, probeFailure,
