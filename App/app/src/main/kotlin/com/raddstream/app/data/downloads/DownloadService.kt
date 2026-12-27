@@ -42,6 +42,7 @@ import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.diagnosticSummary
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import java.io.FileOutputStream
@@ -714,8 +715,13 @@ class DownloadService : Service() {
                         }
                     }
                     repo.markFailed(id, entry.bytesDownloaded, entry.bytesTotal,
-                        "Couldn't prepare this download. Please try again.",
-                        errorKind = DeviceDownloadErrorKind.HOST_REFUSED)
+                        "Couldn't prepare this download. Please try again. (" +
+                            attempt.failures.joinToString(";") {
+                                it.failure.diagnosticSummary()
+                            } + ")",
+                        errorKind = com.raddstream.app.player.recipe
+                            .downloadErrorKindForMintFailures(
+                                attempt.failures.map { it.failure }))
                     return@withContext
                 }
             }
@@ -1062,8 +1068,13 @@ class DownloadService : Service() {
                         }
                         repo.markFailed(
                             id, written, 0L,
-                            "Couldn't prepare this download. Please try again.",
-                            errorKind = DeviceDownloadErrorKind.HOST_REFUSED,
+                            "Couldn't prepare this download. Please try again. (" +
+                                attempt.failures.joinToString(";") {
+                                    it.failure.diagnosticSummary()
+                                } + ")",
+                            errorKind = com.raddstream.app.player.recipe
+                                .downloadErrorKindForMintFailures(
+                                    attempt.failures.map { it.failure }),
                         )
                         repo.entity(id)?.let { notifyFailed(it, written, 0L) }
                         return@withContext

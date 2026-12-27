@@ -78,6 +78,39 @@ data class RecipeFailure(
     val detail: String? = null,
 )
 
+/**
+ * Log-safe one-line summary of a mint failure: class/step/http/
+ * minted-ok only. [RecipeFailure.detail] is deliberately excluded —
+ * it is free text and must never carry a URL/header into diagnostics.
+ * Download prepare and Play both use this so a silent host failure
+ * is classifiable (refused vs timeout vs extract) from the log.
+ */
+fun RecipeFailure.diagnosticSummary(): String =
+    "class=" + errorClass.wire + " step=" + failedStep +
+        " http=" + httpStatus + " mintedOk=" + mintedOk
+
+/**
+ * Download error kind for an all-failed mint walk, from the actual
+ * failure classes — never blanket host_refused. A timeout/network
+ * walk is a prepare failure (retry re-mints), 429 is rate-limited,
+ * 403/404/410/5xx http is host-refused, extract/invalid/expired is
+ * prepare-failed (recipe/print truth, not a host refusal claim).
+ * Empty failures (no recipe in plan) is prepare-failed.
+ * Returns a DeviceDownloadErrorKind spelling; kept as a plain
+ * string here so the recipe layer stays download-agnostic.
+ */
+fun downloadErrorKindForMintFailures(failures: List<RecipeFailure>): String {
+    if (failures.isEmpty()) return "prepare_failed"
+    if (failures.all { it.errorClass == RecipeErrorClass.HTTP_STATUS && it.httpStatus == 429 }) {
+        return "rate_limited"
+    }
+    if (failures.any {
+            it.errorClass == RecipeErrorClass.HTTP_STATUS &&
+                (it.httpStatus in setOf(403, 404, 410) || it.httpStatus in 500..599)
+        }) return "host_refused"
+    return "prepare_failed"
+}
+
 /** The result of running one recipe. */
 sealed class RecipeOutcome {
     /** A file URL was minted; playback/download may start with it. */

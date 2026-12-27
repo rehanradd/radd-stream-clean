@@ -1035,7 +1035,12 @@ class RecipeRunner(
         }
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.WARNING,
             summary = "Recipe failed: " + (recipe.host ?: "?"),
-            detail = "class=" + failure.errorClass + " step=" + failure.failedStep, host = recipe.host,
+            detail = failure.diagnosticSummary() +
+                " protocol=" + (recipe.protocol ?: "?") +
+                " band=" + (plan.band ?: recipe.band ?: "auto") +
+                " qualityOptions=" + recipe.qualityOptions.orEmpty().filterNotNull()
+                    .joinToString(",") { it.band ?: it.qualityCategory ?: "?" } +
+                " durationS=" + (recipe.durationS ?: -1), host = recipe.host,
             error = failure.errorClass.name))
         return null to AttemptFailure(recipe.recipeId, failure)
     }

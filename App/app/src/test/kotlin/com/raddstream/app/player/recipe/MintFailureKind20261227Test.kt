@@ -1,0 +1,38 @@
+package com.raddstream.app.player.recipe
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+/** 27 Dec 2026: download prepare must not blanket-label every
+ *  mint failure host_refused; kind follows the failure class. */
+class MintFailureKind20261227Test {
+    private fun f(c: RecipeErrorClass, http: Int = 0) =
+        RecipeFailure(c, failedStep = 2, httpStatus = http, detail = "https://secret.invalid/x")
+
+    @Test fun refusedHttpIsHostRefused() {
+        assertEquals("host_refused", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 403))))
+        assertEquals("host_refused", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.TIMEOUT), f(RecipeErrorClass.HTTP_STATUS, 503))))
+    }
+    @Test fun timeoutExtractInvalidArePrepareFailed() {
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.TIMEOUT), f(RecipeErrorClass.NETWORK))))
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.EXTRACT_FAILED))))
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(emptyList()))
+        // Non-http class carrying a stray 5xx number is not a refusal.
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.TIMEOUT, 503))))
+    }
+    @Test fun all429IsRateLimited() {
+        assertEquals("rate_limited", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 429), f(RecipeErrorClass.HTTP_STATUS, 429))))
+    }
+    @Test fun summaryNeverCarriesDetail() {
+        val s = f(RecipeErrorClass.HTTP_STATUS, 403).diagnosticSummary()
+        assertEquals("class=http_status step=2 http=403 mintedOk=false", s)
+        assertFalse(s.contains("secret"))
+    }
+}
