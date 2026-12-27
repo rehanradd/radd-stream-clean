@@ -80,7 +80,7 @@ class DetailPlayLoaderTest {
         val viewModel = source(
             "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
         )
-        assertTrue(viewModel.contains("withTimeoutOrNull(52_000L)"))
+        assertTrue(viewModel.contains("withTimeoutOrNull(20_000L)"))
         assertTrue(viewModel.contains("withTimeoutOrNull(16_000L)"))
         assertTrue(viewModel.contains("prepare(print.releaseId, print.guideUnitId)"))
     }
