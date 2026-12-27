@@ -695,9 +695,21 @@ object PlayerAuditPolicy {
         val bufferingMax = if (!buffering) {
             0
         } else {
-            // Lane B: 190dp ellipsized bytes/speed; 280dp fits
-            // loader truth, title seat absorbs the difference.
-            minOf(280, (remaining - titleFloor).coerceAtLeast(0))
+            // Priority, not buffering-first: title floor, then the
+            // compact 190dp buffering seat (bytes/speed, elapsed
+            // dropped by the compact label), then title up to a
+            // real 200dp, then buffering up to the full 280dp
+            // loader-truth seat, then title to its 320dp cap.
+            // Buffering-first starved the title to 138dp at 800dp
+            // (fixed 382 + 280 + 138); now 800dp seats title 200
+            // beside buffering 218, and 280 arrives at 862dp+.
+            minOf(
+                280,
+                maxOf(
+                    minOf(190, (remaining - titleFloor).coerceAtLeast(0)),
+                    remaining - 200,
+                ),
+            ).coerceAtLeast(0)
         }
         val titleMax = minOf(320, (remaining - bufferingMax).coerceAtLeast(0))
         return TopBarSeatBudget(

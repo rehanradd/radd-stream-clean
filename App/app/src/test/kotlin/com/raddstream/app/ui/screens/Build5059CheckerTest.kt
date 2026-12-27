@@ -77,10 +77,17 @@ class Build5059CheckerTest {
             }
         }
         // At the checker landscape widths the title keeps real
-        // width beside a real buffering seat.
+        // width beside a real buffering seat. 800dp cannot seat
+        // fixed 382 + buffering 280 + title 200 (862), so the
+        // budget priority gives title its 200 first and buffering
+        // the compact-label 218; the full 280 loader seat lands
+        // once the pane can pay for both (862dp+, checked at 900).
         val at800 = PlayerAuditPolicy.topBarSeatBudget(800, buffering = true)
-        assertEquals(280, at800.bufferingMaxDp)
-        assertTrue(at800.titleMaxDp >= 128)
+        assertEquals(218, at800.bufferingMaxDp)
+        assertTrue(at800.titleMaxDp >= 200)
+        val at900 = PlayerAuditPolicy.topBarSeatBudget(900, buffering = true)
+        assertEquals(280, at900.bufferingMaxDp)
+        assertTrue(at900.titleMaxDp >= 200)
         val at600 = PlayerAuditPolicy.topBarSeatBudget(600, buffering = true)
         assertTrue(at600.titleMaxDp >= 96)
         assertTrue(at600.bufferingMaxDp > 0)
@@ -114,9 +121,12 @@ class Build5059CheckerTest {
         assertTrue("seat missing: $positions", positions.all { it >= 0 })
         assertEquals(positions.sorted(), positions)
         // Bottom order prev/play/next/time/seek/-remaining/FIT.
+        // Same call-site rule as the top row: bare
+        // onTogglePlayPause names the BottomControls parameter
+        // before every seat; the play seat is its onClick wiring.
         val bottom = chrome.substring(chrome.indexOf("internal fun BottomControls("))
         val bottomOrder = listOf(
-            "ic_player_skip_previous", "onTogglePlayPause", "ic_player_skip_next",
+            "ic_player_skip_previous", "onClick = onTogglePlayPause", "ic_player_skip_next",
             "seekbarDisplayPositionMs", "Scrubber(", "remainingMs", "AspectButton(",
         )
         val bottomPositions = bottomOrder.map { bottom.indexOf(it) }
