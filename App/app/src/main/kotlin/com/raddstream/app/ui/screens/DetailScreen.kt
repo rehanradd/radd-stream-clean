@@ -6973,13 +6973,13 @@ private fun PrimaryActions(
         // a grey disc and Retry with no words why (CI773).
         LaunchedEffect(playEnabled, downloadEnabled, deadEndReason, playHint, downloadHint) {
             if (!playEnabled) {
-                DiagnosticsBus.recordScreenAction(
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction(
                     "detail", "grey-play",
                     "reason=${(deadEndReason ?: playHint ?: "unknown").take(120)}",
                 )
             }
             if (!downloadEnabled) {
-                DiagnosticsBus.recordScreenAction(
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction(
                     "detail", "grey-download",
                     "reason=${(downloadHint ?: "unknown").take(120)}",
                 )
