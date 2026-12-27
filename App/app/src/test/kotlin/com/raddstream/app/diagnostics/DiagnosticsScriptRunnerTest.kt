@@ -44,6 +44,22 @@ class DiagnosticsScriptRunnerTest {
         assertTrue(out.output.contains("TIMEOUT=1"))
     }
 
+    @Test fun hostTitleHelpAndStop() {
+        val out = DiagnosticsScriptRunner.run("host example.invalid\ntitle play failed\nhelp", events)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains("host=example.invalid events=2 problems=1"))
+        assertTrue(out.output.contains("events=1 problems=1"))
+        val stopped = DiagnosticsScriptRunner.run("summary\nsleep 5000", events) { false }
+        assertEquals("stopped", stopped.reason)
+    }
+
+    @Test fun savedStoreRoundTripAndCaps() {
+        val one = DiagnosticsScriptStore.upsert(emptyList(), "my check", "summary")!!
+        assertEquals(one, DiagnosticsScriptStore.decode(DiagnosticsScriptStore.encode(one)))
+        assertEquals(null, DiagnosticsScriptStore.upsert(one, "bad/name!", "summary"))
+        assertEquals(null, DiagnosticsScriptStore.upsert(one, "ok", ""))
+    }
+
     @Test fun unknownAndCapsRefusedWhole() {
         assertEquals("unknown_command",
             DiagnosticsScriptRunner.run("fetch https://example.invalid", events).reason)

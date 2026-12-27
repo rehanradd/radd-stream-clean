@@ -37,6 +37,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import com.raddstream.app.diagnostics.DiagnosticsScriptStore
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -506,33 +513,84 @@ private fun DiagnosticsSessionRow(label: String, value: String) {
     }
 }
 
-/** Safe script runner tab: fixed read-only commands only. */
+/** Safe script editor: whitelist commands, run/stop, saved scripts. */
 @Composable
 private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("diagnostics_scripts", 0) }
     var script by remember { mutableStateOf("summary\nproblems 10\nhosts\noutcomes") }
+    var name by remember { mutableStateOf("my check") }
     var output by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(DiagnosticsScriptStore.decode(prefs.getString("saved", "") ?: "")) }
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
+    val keepGoing = remember { AtomicBoolean(true) }
+    fun persist(list: List<DiagnosticsScriptStore.Saved>) {
+        saved = list; prefs.edit().putString("saved", DiagnosticsScriptStore.encode(list)).apply()
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "Safe commands only: summary, count, problems, slowest, hosts, outcomes. " +
-                "No network, no links, no personal data.",
+            "Safe whitelist only: summary, count, problems, slowest, hosts, outcomes, " +
+                "host <name>, title <words>, sleep <ms>, help. No network, links, files, or personal data.",
             style = MaterialTheme.typography.bodyMedium,
         )
         TextField(
-            value = script,
-            onValueChange = { script = it },
-            modifier = Modifier.fillMaxWidth().testTag("diagnostics-script-input"),
-            minLines = 4,
+            value = name, onValueChange = { name = it }, singleLine = true,
+            label = { Text("Script name") },
+            modifier = Modifier.fillMaxWidth().testTag("diagnostics-script-name"),
         )
-        Button(
-            onClick = {
-                val r = DiagnosticsScriptRunner.run(script, events)
-                output = if (r.ran) r.output else "Not run: " + r.reason
-            },
-            modifier = Modifier.testTag("diagnostics-script-run"),
-        ) { Text("Run script") }
+        TextField(
+            value = script, onValueChange = { script = it },
+            label = { Text("Script editor") },
+            modifier = Modifier.fillMaxWidth().testTag("diagnostics-script-input"),
+            minLines = 6,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = !running,
+                onClick = {
+                    keepGoing.set(true); running = true; output = "Running..."
+                    job = scope.launch {
+                        val r = withContext(Dispatchers.Default) {
+                            DiagnosticsScriptRunner.run(script, events) { keepGoing.get() }
+                        }
+                        output = when {
+                            r.ran -> r.output
+                            r.reason == "stopped" -> "Stopped.\n" + r.output
+                            else -> "Not run: " + r.reason
+                        }
+                        running = false
+                    }
+                },
+                modifier = Modifier.testTag("diagnostics-script-run"),
+            ) { Text("Run") }
+            OutlinedButton(
+                enabled = running,
+                onClick = { keepGoing.set(false) },
+                modifier = Modifier.testTag("diagnostics-script-stop"),
+            ) { Text("Stop") }
+            OutlinedButton(
+                onClick = {
+                    val next = DiagnosticsScriptStore.upsert(saved, name, script)
+                    if (next == null) output = "Not saved: name 1-40 letters/numbers, script not empty/too big."
+                    else { persist(next); output = "Saved: " + name.trim() }
+                },
+                modifier = Modifier.testTag("diagnostics-script-save"),
+            ) { Text("Save") }
+        }
+        if (saved.isNotEmpty()) {
+            Text("Saved scripts", style = MaterialTheme.typography.bodyMedium)
+            saved.forEach { item ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { name = item.name; script = item.script }) { Text(item.name) }
+                    TextButton(onClick = { persist(saved.filterNot { it.name == item.name }) }) { Text("Delete") }
+                }
+            }
+        }
         if (output.isNotEmpty()) {
             Text(
                 output,
@@ -540,87 +598,6 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.testTag("diagnostics-script-output"),
             )
-        }
-    }
-}
-
-
-/**
- * Full-screen host debug testing (27 Dec 2026): one row per known host
- * (proven 18 + testing 5) built live from redacted diagnostics events.
- * Run all / run one rebuild the report from the current snapshot; real
- * Play/Download taps feed new events. No catalog link, URL, or token is
- * shown or copied. Unknown fields stay "not known yet".
- */
-@Composable
-private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
-    var selected by remember { mutableStateOf<String?>(null) }
-    var runStamp by remember { mutableStateOf(0L) }
-    val clipboard = LocalClipboardManager.current
-    val rows = remember(events, selected, runStamp) {
-        HostDebugTesting.build(events, selected)
-    }
-    val report = remember(rows) { HostDebugTesting.report(rows) }
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .testTag("diagnostics-host-test"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            "Host debug test: mint, stream, bytes, speed, buffered, player, " +
-                "icon, seekbar, error, geo, download, fault. Play or download " +
-                "a title, then run again. No links are shown.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { selected = null; runStamp = System.currentTimeMillis() },
-                modifier = Modifier.testTag("diagnostics-host-test-run-all"),
-            ) { Text("Run all hosts") }
-            OutlinedButton(
-                onClick = { clipboard.setText(AnnotatedString(report)) },
-                modifier = Modifier.testTag("diagnostics-host-test-copy"),
-            ) { Text("Copy report") }
-        }
-        Text(
-            if (selected == null) "Showing all ${rows.size} hosts" else "Showing one host: $selected",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        for (host in HostDebugTesting.KNOWN_HOSTS) {
-            OutlinedButton(
-                onClick = { selected = host; runStamp = System.currentTimeMillis() },
-                modifier = Modifier.fillMaxWidth().testTag("diagnostics-host-test-run-$host"),
-            ) { Text("Run one: $host") }
-        }
-        for (row in rows) {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .testTag("diagnostics-host-test-row-${row.host}"),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    "${row.host} · ${row.fault}",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    "title=${row.title} · mint=${row.mintState} · mintTime=${row.mintTime} · stream=${row.streamType}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "bytes=${row.bytes} · speed=${row.speed} · buffered=${row.buffered} · download=${row.downloadBytes}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "player=${row.playerState} · icon=${row.icon} · seekbar=${row.seekbar}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "error=${row.errorCode} · geo=${row.geo} · events=${row.events}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }

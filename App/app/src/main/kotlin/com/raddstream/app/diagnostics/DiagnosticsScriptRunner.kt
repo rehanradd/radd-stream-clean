@@ -19,6 +19,10 @@ package com.raddstream.app.diagnostics
  *   slowest [n]             slowest n events with a duration
  *   hosts                   event count per host name
  *   outcomes                event count per API outcome
+ *   host <name>             events/problems for one host variable
+ *   title <words>           events/problems matching title text
+ *   help                    list safe commands
+ *   sleep <ms>              wait, max 5000, so Stop can cancel
  *
  * Caps: 4 KB script, 32 commands, 16 KB output. Anything else is
  * refused whole, never partially run.
@@ -38,7 +42,7 @@ object DiagnosticsScriptRunner {
         text.replace(urlLike, "[url]").replace(tokenLike, "$1=[redacted]")
             .replace(Regex("""\s+"""), " ").trim().take(200)
 
-    fun run(script: String, events: List<DiagnosticsEvent>): Outcome {
+    fun run(script: String, events: List<DiagnosticsEvent>, shouldContinue: () -> Boolean = { true }): Outcome {
         if (script.toByteArray(Charsets.UTF_8).size > MAX_SCRIPT_BYTES) {
             return Outcome(false, "too_big")
         }
@@ -50,6 +54,7 @@ object DiagnosticsScriptRunner {
 
         val out = StringBuilder()
         for (command in commands) {
+            if (!shouldContinue()) return Outcome(false, "stopped", out.toString().trimEnd())
             val parts = command.lowercase().split(Regex("""\s+"""))
             when (parts[0]) {
                 "summary" -> {
@@ -106,6 +111,30 @@ object DiagnosticsScriptRunner {
                         .entries.sortedByDescending { it.value }.take(MAX_ROWS)
                     if (counts.isEmpty()) out.appendLine("none")
                     counts.forEach { out.appendLine("${it.key}=${it.value}") }
+                }
+                "help" -> {
+                    if (parts.size != 1) return Outcome(false, "unknown_command")
+                    out.appendLine("summary count problems slowest hosts outcomes host title sleep help")
+                }
+                "sleep" -> {
+                    val ms = parts.getOrNull(1)?.toLongOrNull()
+                    if (parts.size != 2 || ms == null || ms !in 0..5000) return Outcome(false, "unknown_command")
+                    var waited = 0L
+                    while (waited < ms) {
+                        if (!shouldContinue()) return Outcome(false, "stopped", out.toString().trimEnd())
+                        val step = minOf(50L, ms - waited)
+                        Thread.sleep(step); waited += step
+                    }
+                    out.appendLine("slept=${ms}ms")
+                }
+                "host", "title" -> {
+                    if (parts.size < 2) return Outcome(false, "unknown_command")
+                    val needle = parts.drop(1).joinToString(" ")
+                    val matched = events.filter { e ->
+                        if (parts[0] == "host") e.host?.lowercase() == needle
+                        else (e.title ?: e.summary).lowercase().contains(needle)
+                    }
+                    out.appendLine("${parts[0]}=${clean(needle)} events=${matched.size} problems=${matched.count { it.isProblem }}")
                 }
                 else -> return Outcome(false, "unknown_command")
             }
