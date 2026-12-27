@@ -137,10 +137,24 @@ object PowerfulDebugDiagnostics {
             hashes.distinct().size == 1 -> "yes"
             else -> "no"
         }
-        val playerFailed = scoped.any { doorName(it) == "player" && it.severity == DiagnosticsSeverity.ERROR } ||
-            player.status.startsWith("4") || player.status.startsWith("5")
+        // D3: latest play outcome decides (a recovered play clears
+        // an older error); status alone is only the fallback when
+        // no outcome row exists. Zero download bytes never prove a
+        // player fault, whatever the download status says.
+        val latestOutcome = scoped.asReversed().firstOrNull { e ->
+            if (doorName(e) != "player") return@firstOrNull false
+            val t = (e.summary + " " + (e.detail ?: "")).lowercase()
+            e.severity == DiagnosticsSeverity.ERROR ||
+                (e.severity == DiagnosticsSeverity.INFO &&
+                    ("started" in t || "playing" in t || "first-frame" in t))
+        }
+        val playerFailed = when {
+            latestOutcome != null ->
+                latestOutcome.severity == DiagnosticsSeverity.ERROR
+            else -> player.status.startsWith("4") || player.status.startsWith("5")
+        }
         val downloadBytes = download.bytes.filter { it.isDigit() }.toLongOrNull() ?: 0L
-        val downloadOk = downloadBytes > 0 || download.status in setOf("200", "206")
+        val downloadOk = downloadBytes > 0
         val mintFailed = scoped.any { doorName(it) == "mint" && it.severity == DiagnosticsSeverity.ERROR }
         val fault = when {
             scoped.isEmpty() -> "not tested yet"

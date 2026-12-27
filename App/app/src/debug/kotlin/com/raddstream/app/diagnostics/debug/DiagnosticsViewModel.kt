@@ -432,13 +432,21 @@ class DiagnosticsViewModel @Inject constructor(
                     "id=${id ?: "unknown"} bytes=${text.length}",
                 )
             }.onFailure { error ->
-                val status = "Send failed: ${error::class.java.simpleName}. Copy timeline still works."
+                // D11: keep the HTTP code in the visible status and
+                // the recorded row; the exception class alone hid
+                // whether the server refused (4xx/5xx) or never answered.
+                val httpCode = Regex("(?i)http[= ]+(\\d{3})")
+                    .find(error.message.orEmpty())?.groupValues?.get(1)
+                val status = "Send failed: " +
+                    (httpCode?.let { "http $it " } ?: "") +
+                    "${error::class.java.simpleName}. Copy timeline still works."
                 _uiState.update {
                     it.copy(sendingReport = false, sentReportStatus = status, notice = status)
                 }
                 DiagnosticsBus.recordAction(
                     DiagnosticsType.APP, "action debug-report-send-failed",
-                    "error=${error::class.java.simpleName}",
+                    "error=${error::class.java.simpleName}" +
+                        (httpCode?.let { " http=$it" } ?: ""),
                     severity = DiagnosticsSeverity.ERROR,
                 )
             }

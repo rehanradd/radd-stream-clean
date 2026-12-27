@@ -297,7 +297,7 @@ class DiagnosticsViewModelTest {
     fun `sendReportToServer failure status stays visible`() {
         Dispatchers.setMain(Dispatchers.Default)
         val fresh = DiagnosticsViewModel(context, settings, DebugDiagnostics)
-        fresh.reportSenderForTest = { throw IllegalStateException("boom") }
+        fresh.reportSenderForTest = { throw IllegalStateException("http 503") }
         fresh.sendReportToServer(sampleEvents())
         val done = runBlocking {
             withTimeout(10_000) {
@@ -307,6 +307,8 @@ class DiagnosticsViewModelTest {
             }
         }
         assertTrue(done.sentReportStatus!!.contains("IllegalStateException"))
+        // D11: the HTTP code survives into the visible status.
+        assertTrue(done.sentReportStatus!!.contains("http 503"))
         assertEquals(done.sentReportStatus, done.notice)
     }
 

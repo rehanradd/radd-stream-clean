@@ -636,7 +636,12 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
 @Composable
 private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
     var host by remember { mutableStateOf("") }
-    var output by remember { mutableStateOf(HostDebugTesting.report(HostDebugTesting.build(events), events)) }
+    // D11: recompute from the LATEST events whenever they change;
+    // Run only fixes which host filter is applied.
+    var runHost by remember { mutableStateOf<String?>(null) }
+    val output = remember(events, runHost) {
+        HostDebugTesting.report(HostDebugTesting.build(events, runHost), events)
+    }
     val clipboard = LocalClipboardManager.current
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -654,12 +659,7 @@ private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = {
-                    output = HostDebugTesting.report(
-                        HostDebugTesting.build(events, host.trim().ifBlank { null }),
-                        events,
-                    )
-                },
+                onClick = { runHost = host.trim().ifBlank { null } },
                 modifier = Modifier.testTag("diagnostics-host-test-run"),
             ) { Text("Run") }
             OutlinedButton(
