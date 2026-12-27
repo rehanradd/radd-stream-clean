@@ -583,6 +583,17 @@ data class PlayerUiState(
     // unseekable prints - they never reached VM hop branch.
     val seekEnabled: Boolean get() = !locked // live DVR seeks; VM refuses unseekable live
 
+    /** Seekbar identity: this title/episode only, so drag/clock state never crosses titles. */
+    val seekbarIdentityKey: String
+        get() = listOf(
+            bundle?.target?.kind.orEmpty(),
+            (bundle?.target?.id ?: 0).toString(),
+            bundle?.target?.workKey.orEmpty(),
+            (bundle?.target?.season ?: currentSeason).toString(),
+            (bundle?.target?.episode ?: currentEpisode).toString(),
+            pendingResumeKey.orEmpty(),
+        ).joinToString("|")
+
     /** Seekbar/time truth: learned Media3 duration, else catalog, else 0 (--:--). */
     val displayDurationMs: Long get() = PlayerAuditPolicy.displayDurationMs(durationMs, catalogDurationMs, positionMs)
 

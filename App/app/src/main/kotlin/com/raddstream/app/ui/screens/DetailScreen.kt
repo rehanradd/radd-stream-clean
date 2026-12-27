@@ -32,7 +32,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -4458,6 +4461,10 @@ private fun DetailInlineTitlePlayer(
     var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(startPositionMs) }
     var durationMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
+    // Seekbar own truth (27 Dec 2026): buffered edge + drag target
+    // belong to this title/episode only, reset on identity change.
+    var bufferedMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableLongStateOf(0L) }
+    var draggingTargetMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf<Long?>(null) }
     var playbackState by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
     var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
@@ -4592,6 +4599,7 @@ private fun DetailInlineTitlePlayer(
                 previousPositionMs = positionMs,
             )
             durationMs = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
+            bufferedMs = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false
@@ -4813,6 +4821,8 @@ private fun DetailInlineTitlePlayer(
                     firstFrameRendered = false
                     positionMs = startPositionMs
                     durationMs = previewNow.durationMs.coerceAtLeast(0L)
+                    bufferedMs = 0L
+                    draggingTargetMs = null
                     playing = true
                     retryTick++
                 },
@@ -4837,24 +4847,70 @@ private fun DetailInlineTitlePlayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = detailDurationLabel(positionMs, durationMs),
+                text = detailDurationLabel(
+                    seekbarDisplayPositionMs(draggingTargetMs ?: positionMs, durationMs),
+                    durationMs,
+                ),
                 color = Color.White, style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 modifier = Modifier.testTag("detail-inline-time"),
             )
+            val seekPlayerNow by rememberUpdatedState(player)
+            val seekDurationNow by rememberUpdatedState(durationMs)
             Box(
                 modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 10.dp) // token-exempt: seek 48dp touch, same baseline
-                    .pointerInput(durationMs) { detectTapGestures { offset ->
-                        if (durationMs > 0L && size.width > 0) {
-                            val target = (durationMs * (offset.x / size.width).coerceIn(0f, 1f)).toLong()
-                            player?.seekTo(target); positionMs = target; userStarted = true
-                        } } }
+                    // Drag exact (27 Dec 2026): tap AND drag map x to
+                    // this title's own duration, preview while
+                    // dragging, commit the exact target on release.
+                    // Stable pointerInput: duration/player read via
+                    // rememberUpdatedState, never restart mid-drag.
+                    .pointerInput(identityKey, preview.url) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val dur = seekDurationNow
+                            if (dur <= 0L || size.width <= 0) return@awaitEachGesture
+                            down.consume()
+                            fun targetFor(x: Float): Long = scrubberDragTargetMs(
+                                xPx = x,
+                                downXPx = down.position.x,
+                                trackWidthPx = size.width.toFloat(),
+                                durationMs = seekDurationNow,
+                                startPositionMs = positionMs,
+                            )
+                            var latestTarget = targetFor(down.position.x)
+                            draggingTargetMs = latestTarget
+                            var released = false
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    latestTarget = targetFor(change.position.x)
+                                    change.consume()
+                                    if (!change.pressed) { released = true; break }
+                                    draggingTargetMs = latestTarget
+                                }
+                            } finally {
+                                draggingTargetMs = null
+                                if (released) {
+                                    seekPlayerNow?.seekTo(latestTarget)
+                                    positionMs = latestTarget
+                                    userStarted = true
+                                }
+                            }
+                        }
+                    }
                     .testTag("detail-inline-seek"),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val ownPositionMs = seekbarDisplayPositionMs(draggingTargetMs ?: positionMs, durationMs)
+                val fraction = scrubberFraction(ownPositionMs, durationMs)
+                val bufferedFraction = scrubberFraction(
+                    seekbarDisplayBufferedMs(bufferedMs, ownPositionMs, durationMs),
+                    durationMs,
+                )
                 Box(Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
-                Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(3.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.CenterEnd) { // token-exempt: jade seek
+                Box(Modifier.fillMaxWidth(bufferedFraction).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line
+                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.CenterEnd) { // token-exempt: jade seek
                     Box(Modifier.size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
                 }
             }

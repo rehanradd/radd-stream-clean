@@ -151,9 +151,11 @@ object PlayerAuditPolicy {
 
     fun displayDurationMs(mediaMs: Long, catalogMs: Long, positionMs: Long): Long = when {
         mediaMs > 0L -> mediaMs
-        // 3745 far seek: position past catalog runtime must not blank
-        // remaining to --:--; catalog stays, remaining coerces to 0.
-        catalogMs > 0L -> maxOf(catalogMs, positionMs)
+        // Own duration only (27 Dec 2026): a stale/shared position
+        // past this title's catalog runtime must not stretch its
+        // duration to the previous title's clock. Remaining and
+        // the seekbar clamp the position instead.
+        catalogMs > 0L -> catalogMs
         else -> 0L
     }
 

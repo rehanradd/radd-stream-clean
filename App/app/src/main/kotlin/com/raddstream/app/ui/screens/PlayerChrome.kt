@@ -850,7 +850,7 @@ internal fun BottomControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        state.positionMs.formatTime(), color = PlayerOnVideo.text,
+                        seekbarDisplayPositionMs(state.positionMs, state.displayDurationMs).formatTime(), color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         // Reserved time width: 9:59 -> 10:00 must not
@@ -862,6 +862,7 @@ internal fun BottomControls(
                         chrome = chrome,
                         positionMs = state.positionMs,
                         bufferedMs = state.bufferedMs,
+                        identityKey = state.seekbarIdentityKey,
                         durationMs = state.displayDurationMs,
                         enabled = state.seekEnabled,
                         onSeek = { onSeekTo(it) },
@@ -1162,7 +1163,7 @@ internal fun HorizontalPlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = state.positionMs.formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
+                    text = seekbarDisplayPositionMs(state.positionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 )
                 Scrubber(
@@ -1170,6 +1171,7 @@ internal fun HorizontalPlayerControls(
                     chrome = com.raddstream.app.ui.theme.PlayerChromeTheme.Default,
                     positionMs = state.positionMs,
                     bufferedMs = state.bufferedMs,
+                    identityKey = state.seekbarIdentityKey,
                     durationMs = state.displayDurationMs,
                     enabled = state.displayDurationMs > 0L,
                     onSeek = onSeekTo,

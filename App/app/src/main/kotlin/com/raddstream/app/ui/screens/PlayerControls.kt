@@ -185,6 +185,27 @@ internal fun scrubberFraction(valueMs: Long, durationMs: Long): Float =
     if (durationMs <= 0L) 0f else (valueMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
 /**
+ * Seekbar own-clock truth (27 Dec 2026): the line, thumb and time
+ * label paint THIS title only. A stale/shared position past this
+ * title's own duration clamps to its end, never stretches the
+ * duration or paints the previous title's place; a fresh title at
+ * 0:00 paints an empty line. Unknown duration keeps the raw
+ * position for the label and an empty fraction (above).
+ */
+internal fun seekbarDisplayPositionMs(positionMs: Long, durationMs: Long): Long =
+    if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
+
+/**
+ * Buffered line truth: never behind the played line (a seek can
+ * leave bufferedPosition behind the playhead), never past this
+ * title's own duration, never a previous title's buffered edge.
+ */
+internal fun seekbarDisplayBufferedMs(bufferedMs: Long, positionMs: Long, durationMs: Long): Long {
+    val own = maxOf(bufferedMs, seekbarDisplayPositionMs(positionMs, durationMs))
+    return if (durationMs > 0L) own.coerceIn(0L, durationMs) else own.coerceAtLeast(0L)
+}
+
+/**
  * 3669: a scrub drag must still seek when duration is unknown — the old
  * pointer lane was only installed for durationMs > 0, so the drag was
  * dead on exactly the prints that showed 0:00. Known duration maps x to
@@ -202,7 +223,7 @@ internal fun scrubberDragTargetMs(
 ): Long {
     val width = trackWidthPx.coerceAtLeast(1f)
     return if (durationMs > 0L) {
-        ((xPx / width).coerceIn(0f, 1f) * durationMs).toLong().coerceAtLeast(0L)
+        ((xPx / width).coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
     } else {
         (startPositionMs + ((xPx - downXPx) / width * 180_000f).toLong()).coerceAtLeast(0L)
     }
@@ -221,9 +242,13 @@ internal fun Scrubber(
     onScrubPreview: (Long) -> Unit = {},
     onScrubCommit: (Long) -> Unit = onSeek,
     onActivity: () -> Unit,
+    // Title/episode identity: a drag target from the previous title
+    // must never paint on the next title's line (27 Dec 2026).
+    identityKey: String = "",
 ) {
-    var draggingTargetMs by remember { mutableStateOf<Long?>(null) }
-    val displayPositionMs = draggingTargetMs ?: positionMs
+    var draggingTargetMs by remember(identityKey) { mutableStateOf<Long?>(null) }
+    val displayPositionMs = seekbarDisplayPositionMs(draggingTargetMs ?: positionMs, durationMs)
+    val displayBufferedMs = seekbarDisplayBufferedMs(bufferedMs, displayPositionMs, durationMs)
     val seekDescription = stringResource(
         R.string.player_seek,
         displayPositionMs.formatTime(),
@@ -274,11 +299,14 @@ internal fun Scrubber(
                 contentDescription = seekDescription
                 if (enabled && durationMs > 0) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
-                        current = displayPositionMs.toFloat() / durationMs.coerceAtLeast(1L),
+                        current = scrubberFraction(displayPositionMs, durationMs),
                         range = 0f..1f,
                     )
                     setProgress { value ->
-                        onSeek((value.coerceIn(0f, 1f) * durationMs).toLong())
+                        onScrubCommit(
+                            (value.coerceIn(0f, 1f) * durationMs).toLong()
+                                .coerceIn(0L, durationMs),
+                        )
                         true
                     }
                 }
@@ -287,7 +315,7 @@ internal fun Scrubber(
         val trackWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val latestTrackWidthPx by rememberUpdatedState(trackWidthPx)
         val posFraction = scrubberFraction(displayPositionMs, durationMs)
-        val bufFraction = scrubberFraction(bufferedMs, durationMs)
+        val bufFraction = scrubberFraction(displayBufferedMs, durationMs)
 
         // Seekbar visibility fix: dark backing + brighter track so the bar
         // reads on bright/white video frames, not only on dark scenes.

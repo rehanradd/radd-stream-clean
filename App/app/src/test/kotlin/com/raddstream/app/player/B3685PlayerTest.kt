@@ -24,9 +24,9 @@ class B3685PlayerTest {
         assertEquals(0L, PlayerAuditPolicy.catalogDurationMs(null, packed = false))
         assertEquals(0L, PlayerAuditPolicy.catalogDurationMs(0, packed = false))
         assertEquals(0L, PlayerAuditPolicy.catalogDurationMs(10_000, packed = false))
-        // Position past catalog runtime: runtime was wrong, --:-- not fake.
-        // 3745 far seek past catalog: stable, never --:--
-        assertEquals(catalog + 1, PlayerAuditPolicy.displayDurationMs(0L, catalog, catalog + 1))
+        // Position past catalog runtime (stale/shared clock): own
+        // catalog duration stays, seekbar clamps position (27 Dec).
+        assertEquals(catalog, PlayerAuditPolicy.displayDurationMs(0L, catalog, catalog + 1))
         assertEquals(0L, PlayerAuditPolicy.displayDurationMs(0L, 0L, 60_000L))
         // UiState wiring.
         val state = PlayerUiState(positionMs = 60_000L, catalogDurationMs = catalog)
