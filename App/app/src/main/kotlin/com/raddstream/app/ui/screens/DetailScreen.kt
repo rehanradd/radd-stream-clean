@@ -4403,7 +4403,7 @@ private fun DetailInlineTitlePlayer(
     var capped by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var userStarted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     var transferred by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(0L) }
+    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(startPositionMs) }
     var durationMs by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
     var playbackState by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.

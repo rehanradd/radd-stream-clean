@@ -7302,9 +7302,9 @@ class DetailViewModel @Inject constructor(
             // Team B (APK4480): prepare verifies EVERY band. Keep the
             // all-bands search so the sheet can offer every verified
             // quality; one request gets 16 s and the full bounded
-            // pinned/unpinned/season-or-movie chain gets 52 s, leaving
-            // a small scheduling margin after three full request budgets.
-            val verdict = withTimeoutOrNull(52_000L) {
+            // pinned/unpinned/season-or-movie chain gets 20 s total
+            // (27 Dec: 52 s silent grey rejected; visible None after cap).
+            val verdict = withTimeoutOrNull(20_000L) {
                 suspend fun prepare(releaseId: Int, guideUnitId: Int?, copyId: Long? = null) =
                     withTimeoutOrNull(16_000L) {
                         catalogRepository.prepareDownload(
