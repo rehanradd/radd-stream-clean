@@ -549,6 +549,18 @@ internal fun detailInlineDurationMs(
 internal fun resumeLookupStillCurrent(capturedPostId: Int?, currentPostId: Int?): Boolean =
     capturedPostId != null && capturedPostId == currentPostId
 
+/**
+ * New-title start point (27 Dec 2026): a load for a different title
+ * must clear the previous title clock at load START, not only when
+ * the new detail lands. The optimistic header paints the new title
+ * while state still held the previous resume/inline preview, so the
+ * fresh title opened at the old shared position/duration/frame.
+ * Same-title reload (return from player) keeps its clock.
+ */
+internal fun detailClockIdentityChanged(currentPostId: Int?, requestedPostId: Int): Boolean =
+    currentPostId != null && currentPostId != 0 && requestedPostId != 0 &&
+        currentPostId != requestedPostId
+
 internal fun detailPosterDurationMs(
     bankedDurationMs: Long,
     previewDurationMs: Long?,
@@ -4654,9 +4666,17 @@ class DetailViewModel @Inject constructor(
             ?.let(::optimisticDetailFromPost)
             ?.takeIf { knownKids == false || KidsLock.isKidAppropriate(it) }
         _uiState.update {
+            val clockChanged = detailClockIdentityChanged(it.post?.id, postId) ||
+                detailClockIdentityChanged(it.optimisticDetail?.id, postId)
             it.copy(
                 playStarting = false, playProgress = null, playStage = null, qualitySheet = null,
-                optimisticDetail = syncOptimistic ?: it.optimisticDetail,
+                optimisticDetail = syncOptimistic
+                    ?: it.optimisticDetail?.takeUnless { clockChanged },
+                resume = if (clockChanged) null else it.resume,
+                resumePlayable = if (clockChanged) false else it.resumePlayable,
+                resumeLoaded = if (clockChanged) false else it.resumeLoaded,
+                episodeProgress = if (clockChanged) emptyMap() else it.episodeProgress,
+                inlinePreview = if (clockChanged) null else it.inlinePreview,
                 isLoading = true,
             )
         }
@@ -4695,7 +4715,9 @@ class DetailViewModel @Inject constructor(
                 it.copy(
                     isLoading = true, error = null, fallbackPost = null,
                     // Never erase a painted header with a cache miss.
-                    optimisticDetail = optimistic ?: it.optimisticDetail,
+                    optimisticDetail = optimistic ?: it.optimisticDetail?.takeUnless {
+                        detailClockIdentityChanged(it.id, postId)
+                    },
                     // MX #7: a reload after the mode turned off clears the
                     // block — the title is loading again, not still refused.
                     kidsBlocked = false,

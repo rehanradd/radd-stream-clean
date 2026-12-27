@@ -319,7 +319,7 @@ fun DetailScreen(
     // 27 Dec shared-position: one-player surface belongs to THIS
     // title only; a new Detail must not inherit started/expanded
     // (and the shared player position) from the previous title.
-    val detailPostKey = state.post?.id ?: state.optimisticDetail?.id ?: 0
+    val detailPostKey = detailPlayerIdentityKey(state.post?.id, state.optimisticDetail?.id, state.isLoading)
     var playerStarted by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerIntentExpanded by rememberSaveable { mutableStateOf(false) }
@@ -3739,6 +3739,9 @@ private fun DetailHeroSection(
                     onChangeQuality = onOpenPlayerSettings,
                 )
                 showInline && inline != null -> DetailInlineTitlePlayer(
+                    identityKey = detailPlayerIdentityKey(post.id, null, false).toString() +
+                        ":" + (post.workRef ?: "") + ":" + (selectedSeasonNumber ?: inline.season ?: 0) +
+                        ":" + (selectedEpisodeNumber ?: inline.episode ?: 0),
                     preview = inline,
                     posterUrl = posterUrl,
                     title = detailDisplayTitle(post),
@@ -4162,6 +4165,25 @@ internal fun detailInlineClockPositionMs(
     if (firstFrameRendered) currentPositionMs.coerceAtLeast(0L)
     else previousPositionMs.coerceAtLeast(0L)
 
+/**
+ * Player identity for one Detail title: while a new title loads,
+ * its optimistic header is the identity, never the previous post
+ * still in state — otherwise started/expanded and the shared
+ * clock survive onto the fresh title (27 Dec 2026).
+ */
+internal fun detailPlayerIdentityKey(postId: Int?, optimisticId: Int?, isLoading: Boolean): Int =
+    if (isLoading && optimisticId != null && optimisticId != 0) optimisticId
+    else postId ?: optimisticId ?: 0
+
+/** Inline duration truth: player duration only after its first frame; before that the preview/catalog duration, never a previous item total. */
+internal fun detailInlineClockDurationMs(
+    playerDurationMs: Long,
+    previewDurationMs: Long,
+    firstFrameRendered: Boolean,
+): Long =
+    if (firstFrameRendered && playerDurationMs > 0L) playerDurationMs
+    else previewDurationMs.coerceAtLeast(0L)
+
 internal fun detailInlineCapReached(positionMs: Long): Boolean =
     positionMs >= DETAIL_INLINE_PREVIEW_CAP_MS
 
@@ -4376,6 +4398,7 @@ private fun DetailOnePlayerSurface(
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun DetailInlineTitlePlayer(
+    identityKey: String = "",
     preview: DetailInlinePreview,
     posterUrl: String?,
     title: String,
@@ -4396,23 +4419,23 @@ private fun DetailInlineTitlePlayer(
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
     // unmuted, and never preview-capped (userStarted).
-    var started by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var muted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var subtitlesOn by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var playing by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var capped by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var userStarted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var transferred by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(startPositionMs) }
-    var durationMs by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
-    var playbackState by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
+    var started by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var muted by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var subtitlesOn by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var playing by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var capped by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var userStarted by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(startPositionMs) }
+    var durationMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
+    var playbackState by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
-    var firstFrameRendered by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var inlineError by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var retryTick by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
+    var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url) { currentHeaders = preview.headers }
-    val player = remember(preview.releaseId, preview.season, preview.episode, preview.url, started) {
+    val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, started) {
         if (!started) {
             null
         } else {
@@ -4538,7 +4561,7 @@ private fun DetailInlineTitlePlayer(
                 firstFrameRendered = firstFrameRendered,
                 previousPositionMs = positionMs,
             )
-            durationMs = player.duration.takeIf { it > 0L } ?: previewNow.durationMs.coerceAtLeast(0L)
+            durationMs = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false
@@ -4560,7 +4583,7 @@ private fun DetailInlineTitlePlayer(
             } else {
                 0L
             }
-            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs.takeIf { it > 0L } ?: previewNow.durationMs
+            val liveDur = detailInlineClockDurationMs(player?.duration ?: 0L, previewNow.durationMs, firstFrameRendered)
             positionMs = livePos
             onFullscreenNow(livePos, liveDur)
         }
@@ -4576,7 +4599,7 @@ private fun DetailInlineTitlePlayer(
         )
     // Centre/bottom controls clear while playing; tap shows them
     // first instead of pausing (Build 4977 overlay flaw).
-    var controlsRequested by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var controlsRequested by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     LaunchedEffect(playing, firstFrameRendered, controlsRequested) {
         if (playing && firstFrameRendered && controlsRequested) {
             delay(2_500L)
@@ -4756,6 +4779,8 @@ private fun DetailInlineTitlePlayer(
                 onClick = {
                     inlineError = false
                     firstFrameRendered = false
+                    positionMs = startPositionMs
+                    durationMs = previewNow.durationMs.coerceAtLeast(0L)
                     playing = true
                     retryTick++
                 },
