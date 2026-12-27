@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import com.raddstream.app.ui.theme.RaddTokens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -1126,7 +1127,7 @@ internal fun HorizontalPlayerControls(
             }
             IconButton(
                 onClick = onTogglePlayPause,
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = when (centreIcon) {
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = when (centreIcon) {
                         HorizontalCentreIcon.LOADING -> "Loading"
                         HorizontalCentreIcon.PAUSE -> "Pause"
                         HorizontalCentreIcon.PLAY -> "Play"
@@ -1134,9 +1135,9 @@ internal fun HorizontalPlayerControls(
             ) {
                 if (centreIcon == HorizontalCentreIcon.LOADING) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(com.raddstream.app.ui.theme.RaddTokens.Spinner.Append).testTag("horizontal-player-loading"),
+                        modifier = Modifier.size(RaddTokens.Spinner.Append).testTag("horizontal-player-loading"),
                         color = Color.White,
-                        strokeWidth = com.raddstream.app.ui.theme.RaddTokens.Spinner.StrokeLarge,
+                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                     )
                 } else {
                     Icon(painterResource(if (centreIcon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
