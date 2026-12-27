@@ -791,6 +791,7 @@ private fun AspectToast(mode: AspectMode?) {
     }
 }
 
+@Composable
 internal fun BottomControls(
     state: PlayerUiState,
     onSeekTo: (Long) -> Unit,
