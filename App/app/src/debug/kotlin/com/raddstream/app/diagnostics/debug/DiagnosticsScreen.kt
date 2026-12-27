@@ -103,6 +103,7 @@ fun DiagnosticsScreen(
         onExport = { viewModel.exportResults(events) },
         onCopy = { viewModel.copyResultsJsonl(events) },
         onCopyTimeline = { viewModel.copyTimelineReport(events) },
+        onSendReport = { viewModel.sendReportToServer(events) },
         onCopyCrashTrace = viewModel::copyCrashTrace,
     )
 }
@@ -127,6 +128,7 @@ fun DiagnosticsContent(
     onCopy: () -> Unit,
     onCopyCrashTrace: () -> Unit,
     onCopyTimeline: () -> Unit = {},
+    onSendReport: () -> Unit = {},
 ) {
     var tab by remember { mutableIntStateOf(0) }
     val counts = remember(events) { countEvents(events) }
@@ -278,6 +280,12 @@ fun DiagnosticsContent(
                         modifier = Modifier.fillMaxWidth()
                             .testTag("diagnostics-copy-timeline"),
                     ) { Text("Copy timeline report") }
+                    Button(
+                        onClick = onSendReport,
+                        enabled = events.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("diagnostics-send-report-server"),
+                    ) { Text("Send report to server") }
                     DiagnosticsEventList(
                         events = timelineVisible,
                         emptyText = stringResource(R.string.diagnostics_empty_timeline),

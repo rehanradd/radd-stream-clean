@@ -48,6 +48,8 @@ object DiagnosticsExport {
         events: List<DiagnosticsEvent>,
         postHealth: Map<String, PostHealthStats> = emptyMap(),
         lastCrashTrace: String? = null,
+        crashReportFiles: List<String> = emptyList(),
+        breadcrumbs: String? = null,
     ): String {
         val counts = countEvents(events)
         val problems = rankProblems(events)
@@ -96,6 +98,33 @@ object DiagnosticsExport {
             out.append("```\n")
             out.append(lastCrashTrace.trim())
             out.append("\n```\n")
+        }
+        // Crash where/why + why-expected-did-not-happen (27 Dec 2026):
+        // the reader (server download, no screenshot) must see the
+        // fault place, the cause chain and the missing next step
+        // without guessing from a raw trace alone.
+        out.append("\n## Crash where / why\n\n")
+        out.append(crashWhereWhy(lastCrashTrace, crashReportFiles, events))
+        out.append("\n## Why expected thing did not happen\n\n")
+        val missing = missingSteps(events)
+        if (missing.isEmpty()) {
+            out.append("No missing step found: every tap/state in the timeline has its expected next row.\n")
+        } else {
+            for (line in missing) out.append("- $line\n")
+        }
+        out.append("\n## Crash files (${crashReportFiles.size})\n\n")
+        if (crashReportFiles.isEmpty()) {
+            out.append("None on device. A vanish with no crash file was not an uncaught JVM exception (OOM/system kill/native).\n")
+        } else {
+            for (file in crashReportFiles) {
+                out.append("```\n"); out.append(file.trim()); out.append("\n```\n")
+            }
+        }
+        out.append("\n## Breadcrumbs (last actions, survive death)\n\n")
+        if (breadcrumbs.isNullOrBlank()) {
+            out.append("None recorded.\n")
+        } else {
+            out.append("```\n"); out.append(breadcrumbs.trim()); out.append("\n```\n")
         }
         out.append("\n## Timeline (${events.size})\n\n")
         if (events.isEmpty()) {
@@ -216,6 +245,95 @@ object DiagnosticsExport {
             append(" \"last_failure_ms\": ${stats.lastFailureMs}")
             append("}")
         }
+    }
+
+
+    /**
+     * Crash where/why, parsed from the trace itself: exception + message
+     * (why), cause chain, top app frame file:line (where), thread/time
+     * when the crash file carries them, and the last timeline rows
+     * before the end (what the app was doing). No trace = say exactly
+     * what that proves, never invent a cause.
+     */
+    fun crashWhereWhy(
+        lastCrashTrace: String?,
+        crashReportFiles: List<String> = emptyList(),
+        events: List<DiagnosticsEvent> = emptyList(),
+    ): String {
+        val trace = lastCrashTrace?.takeIf { it.isNotBlank() }
+            ?: crashReportFiles.firstOrNull { it.isNotBlank() }
+        if (trace.isNullOrBlank()) {
+            return "No crash trace on device. If the app vanished, it was not an " +
+                "uncaught JVM exception: OOM, system kill, or native crash. " +
+                "Breadcrumbs below are the last proof.\n"
+        }
+        val lines = trace.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val out = StringBuilder()
+        lines.firstOrNull { it.startsWith("time=") }?.let { out.append("- When: ${it.removePrefix("time=")}\n") }
+        lines.firstOrNull { it.startsWith("thread=") }?.let { out.append("- Thread: ${it.removePrefix("thread=")}\n") }
+        val exceptionLine = lines.firstOrNull {
+            it.contains("Exception") || it.contains("Error") && !it.startsWith("at ")
+        }
+        if (exceptionLine != null) out.append("- Why (exception): $exceptionLine\n")
+        for (cause in lines.filter { it.startsWith("Caused by:") }.take(5)) {
+            out.append("- Cause: ${cause.removePrefix("Caused by:").trim()}\n")
+        }
+        val frames = lines.filter { it.startsWith("at ") }
+        val appFrame = frames.firstOrNull { it.contains("com.raddstream") } ?: frames.firstOrNull()
+        if (appFrame != null) out.append("- Where (top app frame): ${appFrame.removePrefix("at ").trim()}\n")
+        frames.drop(1).take(4).forEach { out.append("- Called from: ${it.removePrefix("at ").trim()}\n") }
+        val tail = events.sortedWith(compareBy({ it.timestampMs }, { it.id })).takeLast(8)
+        if (tail.isNotEmpty()) {
+            out.append("- Last timeline rows before end:\n")
+            for (event in tail) out.append("  - ${eventLine(event)}\n")
+        }
+        return out.toString()
+    }
+
+    /**
+     * Why-not-happen checks: a tap/state row exists but its expected
+     * next row never arrived. Each line names the trigger row, the
+     * missing step, and the place work stopped. Deterministic over
+     * the timeline only — no guessing beyond the rows present.
+     */
+    fun missingSteps(events: List<DiagnosticsEvent>): List<String> {
+        val sorted = events.sortedWith(compareBy({ it.timestampMs }, { it.id }))
+        fun text(e: DiagnosticsEvent) = (e.summary + " " + (e.detail ?: "")).lowercase()
+        fun lastIndexOf(needle: String) = sorted.indexOfLast { text(it).contains(needle) }
+        fun anyAfter(index: Int, vararg needles: String) =
+            index >= 0 && sorted.drop(index + 1).any { e -> needles.any { text(e).contains(it) } }
+        val out = mutableListOf<String>()
+        val playTap = lastIndexOf("action play-tap")
+        if (playTap >= 0 && !anyAfter(playTap, "[mint]", "[media]", "first-frame", "player error", "inline error")) {
+            out += "Play tap #${sorted[playTap].id} but no mint/media/first-frame/error row after it: " +
+                "work stopped between tap and mint (prepare/copy pick/guard), player never got a source."
+        } else if (playTap >= 0 && anyAfter(playTap, "[mint]", "[media]") &&
+            !anyAfter(playTap, "first-frame", "player error", "inline error")
+        ) {
+            out += "Play tap #${sorted[playTap].id} minted/requested but no first-frame and no player error: " +
+                "bytes/requests happened, frame never rendered (decode/codec/surface/buffering stall)."
+        }
+        val downloadTap = lastIndexOf("action download-tap")
+        if (downloadTap >= 0 && !anyAfter(downloadTap, "download-start", "download bytes", "download failed", "download complete")) {
+            out += "Download tap #${sorted[downloadTap].id} but no download-start/bytes/fail row after it: " +
+                "work stopped in prepare/sheet/copy pick, transfer never started."
+        }
+        val downloadStart = lastIndexOf("action download-start")
+        if (downloadStart >= 0 && !anyAfter(downloadStart, "download bytes", "download complete", "download failed", "download-pause", "download-cancel")) {
+            out += "Download started #${sorted[downloadStart].id} but no bytes/complete/fail row after it: " +
+                "transfer never moved (request/headers/range stall or worker died)."
+        }
+        val transfer = lastIndexOf("action fullscreen-transfer")
+        if (transfer >= 0 && !anyAfter(transfer, "player state", "player isplaying", "inline state", "first-frame")) {
+            out += "Fullscreen transfer #${sorted[transfer].id} but no player state/first-frame row after it: " +
+                "same-player switch broke before the landscape surface reported state."
+        }
+        val retry = lastIndexOf("action retry")
+        if (retry >= 0 && !anyAfter(retry, "[mint]", "[media]", "first-frame", "player error", "inline error")) {
+            out += "Retry #${sorted[retry].id} but no mint/media/first-frame/error row after it: " +
+                "retry never re-ran mint/play, same copy/state reused."
+        }
+        return out
     }
 
     /**

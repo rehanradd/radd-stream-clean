@@ -29,6 +29,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * The diagnostics screen's ViewModel (APP-13, debug-only). Lives in
@@ -73,6 +77,12 @@ class DiagnosticsViewModel @Inject constructor(
          * answer: the death was not an uncaught JVM exception.
          */
         val lastCrashTrace: String? = null,
+        /** CrashRecorder files (newest first) + breadcrumb trail: the
+         *  death proof Telemetry's single last-crash.txt cannot give. */
+        val crashReportFiles: List<String> = emptyList(),
+        val breadcrumbs: String? = null,
+        /** Server download path of the last sent report, when sent. */
+        val sentReportPath: String? = null,
     )
 
     /** The live event stream, newest last. */
@@ -99,7 +109,13 @@ class DiagnosticsViewModel @Inject constructor(
             // once, when this screen opens. The file is written by a
             // previous process, so it cannot change while this screen is
             // open — no refresh needed.
-            _uiState.update { it.copy(lastCrashTrace = Telemetry.readLastCrashTrace(appContext)) }
+            _uiState.update {
+                it.copy(
+                    lastCrashTrace = Telemetry.readLastCrashTrace(appContext),
+                    crashReportFiles = readCrashReportFiles(appContext),
+                    breadcrumbs = readBreadcrumbs(appContext),
+                )
+            }
             // Chunk 2 (D-GAP-2): the crash also becomes an event — the
             // same trace, read once above, joins the timeline, the
             // Problems ranking and the export. The recorder dedupes by
@@ -231,6 +247,8 @@ class DiagnosticsViewModel @Inject constructor(
             events,
             postHealth = diagnostics.postHealth.value,
             lastCrashTrace = _uiState.value.lastCrashTrace,
+            crashReportFiles = _uiState.value.crashReportFiles,
+            breadcrumbs = _uiState.value.breadcrumbs,
         )
     }
 
@@ -330,5 +348,88 @@ class DiagnosticsViewModel @Inject constructor(
         } catch (_: Exception) {
             _uiState.update { it.copy(notice = appContext.getString(R.string.diagnostics_export_failed)) }
         }
+    }
+
+    /**
+     * Send the full report straight to the server (27 Dec 2026):
+     * POST text to /api/v2/debug/report, server stores it under an
+     * unguessable id and answers the download path. The reader
+     * downloads and reads the file — no screenshot, no clipboard,
+     * no share sheet. Debug build only (this whole source set);
+     * the report text is already redacted by the export second pass.
+     */
+    fun sendReportToServer(events: List<DiagnosticsEvent>) {
+        if (events.isEmpty()) return
+        val text = buildExportText(events)
+        viewModelScope.launch {
+            _uiState.update { it.copy(notice = "Sending report to server…") }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val base = settings.serverUrl.first()?.trimEnd('/')
+                        ?: error("no server url")
+                    val conn = URL("$base/api/v2/debug/report")
+                        .openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 30_000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+                    conn.setRequestProperty("X-Radd-Debug-Report", "1")
+                    val bytes = text.toByteArray(Charsets.UTF_8)
+                    conn.setFixedLengthStreamingMode(bytes.size)
+                    conn.outputStream.use { it.write(bytes) }
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader()?.readText().orEmpty()
+                    conn.disconnect()
+                    check(code in 200..299) { "http $code" }
+                    body
+                }
+            }
+            result.onSuccess { body ->
+                val path = Regex("\"download_path\"\\s*:\\s*\"([^\"]+)\"")
+                    .find(body)?.groupValues?.get(1)
+                val id = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"")
+                    .find(body)?.groupValues?.get(1)
+                _uiState.update {
+                    it.copy(
+                        sentReportPath = path,
+                        notice = "Report sent. ID: ${id ?: "?"} Download: ${path ?: body.take(120)}",
+                    )
+                }
+                DiagnosticsBus.recordAction(
+                    DiagnosticsType.APP, "action debug-report-sent",
+                    "id=${id ?: "unknown"} bytes=${text.length}",
+                )
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(notice = "Send failed: ${error::class.java.simpleName}. Copy timeline still works.")
+                }
+                DiagnosticsBus.recordAction(
+                    DiagnosticsType.APP, "action debug-report-send-failed",
+                    "error=${error::class.java.simpleName}",
+                    severity = DiagnosticsSeverity.ERROR,
+                )
+            }
+        }
+    }
+
+    companion object {
+        /** Newest 3 CrashRecorder files, capped — death proof. */
+        fun readCrashReportFiles(context: Context): List<String> = runCatching {
+            val dir = File(context.filesDir, "crashes")
+            dir.listFiles { f -> f.name.startsWith("crash-") && f.name.endsWith(".txt") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(3)
+                ?.map { it.readText().take(20_000) }
+                ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        /** Breadcrumb trail tail: survives OOM/system kill. */
+        fun readBreadcrumbs(context: Context): String? = runCatching {
+            val file = File(File(context.filesDir, "crashes"), "breadcrumbs.txt")
+            if (!file.exists()) null
+            else file.readLines().takeLast(50).joinToString("\n").ifBlank { null }
+        }.getOrNull()
     }
 }

@@ -215,4 +215,58 @@ class DiagnosticsExportTest {
         assertTrue(headerLine.contains("\"post_health\": []"))
         assertTrue(headerLine.contains("\"last_crash_trace\": null"))
     }
+
+    // Debug export to server (27 Dec 2026): crash where/why parsed,
+    // missing-step named, crash files + breadcrumbs ride along.
+    @Test
+    fun `buildText crash where why and missing step and breadcrumbs`() {
+        val events = listOf(
+            DiagnosticsEvent(
+                id = 7L, timestampMs = 1_700_000_002_000L,
+                type = DiagnosticsType.PLAYBACK, severity = DiagnosticsSeverity.INFO,
+                summary = "action play-tap", sessionId = "fake-session-id-1",
+            ),
+        )
+        val trace = "time=1700000003000\nthread=main\n" +
+            "java.lang.IllegalStateException: player gone\n" +
+            "Caused by: java.io.IOException: socket closed\n" +
+            "\tat com.raddstream.app.viewmodel.PlayerViewModel.play(PlayerViewModel.kt:123)\n" +
+            "\tat com.raddstream.app.ui.DetailScreenKt.Detail(DetailScreen.kt:45)"
+        val text = DiagnosticsExport.buildText(
+            header, events,
+            lastCrashTrace = trace,
+            crashReportFiles = listOf(trace),
+            breadcrumbs = "23:00 launch: onCreate\n23:01 play tap",
+        )
+        assertTrue(text.contains("## Crash where / why"))
+        assertTrue(text.contains("Why (exception): java.lang.IllegalStateException: player gone"))
+        assertTrue(text.contains("Cause: java.io.IOException: socket closed"))
+        assertTrue(text.contains("Where (top app frame): com.raddstream.app.viewmodel.PlayerViewModel.play(PlayerViewModel.kt:123)"))
+        assertTrue(text.contains("Thread: main"))
+        assertTrue(text.contains("## Why expected thing did not happen"))
+        assertTrue(text.contains("Play tap #7 but no mint/media/first-frame/error"))
+        assertTrue(text.contains("## Crash files (1)"))
+        assertTrue(text.contains("## Breadcrumbs"))
+        assertTrue(text.contains("23:01 play tap"))
+    }
+
+    @Test
+    fun `missingSteps empty when play reaches first frame`() {
+        val events = listOf(
+            DiagnosticsEvent(
+                id = 1L, timestampMs = 1L, type = DiagnosticsType.PLAYBACK,
+                severity = DiagnosticsSeverity.INFO, summary = "action play-tap",
+                sessionId = "fake-session-id-1",
+            ),
+            DiagnosticsEvent(
+                id = 2L, timestampMs = 2L, type = DiagnosticsType.PLAYBACK,
+                severity = DiagnosticsSeverity.INFO, summary = "player first-frame",
+                sessionId = "fake-session-id-1",
+            ),
+        )
+        assertTrue(DiagnosticsExport.missingSteps(events).isEmpty())
+        assertTrue(
+            DiagnosticsExport.crashWhereWhy(null).contains("not an uncaught JVM exception"),
+        )
+    }
 }
