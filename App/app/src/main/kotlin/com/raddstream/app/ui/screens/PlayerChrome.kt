@@ -249,7 +249,10 @@ internal fun TopBar(
             )
         }
         Spacer(Modifier.width(6.dp))
-        Column(Modifier.widthIn(max = 320.dp)) { // Gemini: buffering seat sits next to title
+        // Gemini exact seats, logic only: title flexes (max 320dp) so
+        // buffering + music/CC/film/PiP/720P/dots never clip off the
+        // right edge on narrower landscape widths.
+        Column(Modifier.weight(1f, fill = false).widthIn(max = 320.dp)) {
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -333,7 +336,7 @@ internal fun TopBar(
         // always-132dp reserve squeezed the quality pill to a clipped
         // "720P" (AUTO hidden) and its tap landed on neighbours.
         val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
-        Box(Modifier.width(if (!bufferingNow) 0.dp else 190.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.widthIn(max = if (!bufferingNow) 0.dp else 190.dp), contentAlignment = Alignment.CenterStart) {
             if (bufferingNow) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(12.dp))
@@ -370,7 +373,10 @@ internal fun TopBar(
         if (showToolIcons) IconButton(onClick = { onActivity(); onShowQueueSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_action_film), stringResource(R.string.player_queue), Modifier.size(22.dp))
         }
-        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode)) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
+        // Gemini seat: PiP always present in landscape chrome; the
+        // flexible title/buffering seats above absorb narrow widths
+        // instead of this seat vanishing.
+        if (showToolIcons) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
         }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
