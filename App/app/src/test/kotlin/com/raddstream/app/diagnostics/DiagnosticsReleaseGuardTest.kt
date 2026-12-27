@@ -337,7 +337,7 @@ class DiagnosticsReleaseGuardTest {
     }
 
     @Test
-    fun () {
+    fun debugOnlyFilesStayOutOfMain() {
         // Rehan order 27 Dec 2026: debug screen/script/host-test code must
         // not exist in a normal (release) build at all.
         val names = listOf(
@@ -348,12 +348,12 @@ class DiagnosticsReleaseGuardTest {
         )
         for (name in names) {
             assertTrue(
-                "missing debug-only file: ",
-                debugFile("kotlin/com/raddstream/app/diagnostics/").isFile,
+                "missing debug-only file: " + name,
+                debugFile("kotlin/com/raddstream/app/diagnostics/" + name).isFile,
             )
             assertFalse(
-                "src/main must not contain debug-only file: ",
-                File(repoRoot, "App/app/src/main/kotlin/com/raddstream/app/diagnostics/").isFile,
+                "src/main must not contain debug-only file: " + name,
+                File(repoRoot, "App/app/src/main/kotlin/com/raddstream/app/diagnostics/" + name).isFile,
             )
         }
         val navGraph = mainText("kotlin/com/raddstream/app/ui/navigation/NavGraph.kt")
