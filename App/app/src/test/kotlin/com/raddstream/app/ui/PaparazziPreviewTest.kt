@@ -1595,6 +1595,7 @@ class PaparazziPreviewTest {
         connected = true,
         isPlaying = isPlaying,
         positionMs = positionMs,
+        firstFrameRendered = true,
         bufferedMs = 3_000_000L,
         durationMs = durationMs,
         userVolume = 0.8f,

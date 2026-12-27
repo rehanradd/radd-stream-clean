@@ -120,7 +120,7 @@ object HostDebugTesting {
         val bytes = find(events, Regex("""(?i)(?:bytes|loaded|received)[=: ]+(\d[\d,.]*\s*(?:B|KB|MB|GB)?)"""))
             ?: downloadBytes
         val speed = find(events, Regex("""(?i)(\d[\d,.]*\s*(?:B|KB|MB|GB)/s)""")) ?: UNKNOWN
-        val buffered = find(events, Regex("""(?i)buffered[=: ]+\+?(\d+(?:\.\d+)?\s*(?:s|ms|%))"""))
+        val buffered = find(events, Regex("""(?i)buffered[=: ]+(\+?\d+(?:\.\d+)?\s*(?:s|ms|%))"""))
             ?: find(events, Regex("""\+(\d+)s\b"""))?.let { "+${it}s" }
             ?: UNKNOWN
         val lastPlay = latest(events, DiagnosticsType.PLAYBACK)

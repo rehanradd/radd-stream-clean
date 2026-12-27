@@ -923,19 +923,15 @@ internal fun BottomControls(
                     AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
                 }
             } else {
+                // Live bottom: LIVE mark + FIT only. Live play/pause is
+                // centre-only, so no duplicate bottom transport here.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(start = bottomRail, end = bottomRail, bottom = 8.dp),
                 ) {
-                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
-                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(28.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (state.isLive) {
-                        LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
-                        Spacer(Modifier.weight(1f))
-                        AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
-                    } else Text(state.displayPositionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
+                    LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
+                    Spacer(Modifier.weight(1f))
+                    AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
                 }
             }
         }

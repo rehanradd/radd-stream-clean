@@ -188,6 +188,7 @@ class PlayerReviewFixesTest {
         connected = true,
         isPlaying = isPlaying,
         positionMs = 2_730_000L,
+        firstFrameRendered = true,
         bufferedMs = 3_000_000L,
         durationMs = 9_540_000L,
         userVolume = 0.8f,
@@ -299,9 +300,11 @@ class PlayerReviewFixesTest {
         setBottom(vodBase())
         compose.onNodeWithText("45:30").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_more)).assertDoesNotExist()
-        // Transport is centre-only; bottom ends in fullscreen.
-        compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertIsDisplayed()
+        // Restored Gemini landscape bottom: prev/play/next, times, seek,
+        // -remaining, FIT. No duplicate more/fullscreen control in row.
+        compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertIsDisplayed()
+        compose.onNodeWithText("FIT").assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertDoesNotExist()
     }
 
     @Test
@@ -327,9 +330,10 @@ class PlayerReviewFixesTest {
                 BottomControls(state = liveBase(isPlaying = false), onSeekTo = {}, onActivity = {}, onScrubCommit = {})
             }
         }
-        // Live play/pause is centre-only; bottom is mark + fullscreen.
+        // Live play/pause is centre-only; bottom is LIVE mark + FIT.
         compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertIsDisplayed()
+        compose.onNodeWithText("LIVE").assertIsDisplayed()
+        compose.onNodeWithText("FIT").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertDoesNotExist()
     }

@@ -68,6 +68,7 @@ class PlayerMockupTest {
         connected = true,
         isPlaying = isPlaying,
         positionMs = 2_730_000L,
+        firstFrameRendered = true,
         bufferedMs = 3_000_000L,
         durationMs = 9_540_000L,
         userVolume = 0.8f,

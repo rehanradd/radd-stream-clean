@@ -47,7 +47,7 @@ class TeamCNextStepDownTest {
     }
 
     @Test
-    fun `gear never clipped narrow, no secondary top tools`() {
+    fun `more dots never clipped narrow, no secondary top tools`() {
         assertFalse(
             PlayerAuditPolicy.topBarSecondaryToolsVisible(
                 PlayerAuditPolicy.TopBarChromeMode.MINIMAL,
@@ -66,10 +66,12 @@ class TeamCNextStepDownTest {
         val chrome = source(
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
         )
-        // Decided layout: no secondary top tools at any width;
-        // CC + gear only, gear never gated by width.
+        // Restored Gemini landscape layout (27 Dec 2026): no secondary
+        // top tools at any width; dots (more sheet) never gated by width,
+        // and no gear icon in the player top bar.
         assertFalse(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
-        assertTrue(chrome.contains("ic_tab_settings"))
+        assertTrue(chrome.contains("ic_player_more"))
+        assertFalse(chrome.contains("ic_tab_settings"))
         assertTrue(chrome.contains("onShowMoreSheet()"))
     }
 
