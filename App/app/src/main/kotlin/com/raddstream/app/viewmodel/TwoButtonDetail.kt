@@ -358,16 +358,31 @@ data class QualitySheetRow(
     // 3889 simple UX: size only — hosts are background work, never
     // shown. Any future server recipe host joins invisibly.
     val detailLine: String
-        get() = listOfNotNull(
-            // Honest size only when known; unknown is omitted, never
-            // a "Size unknown" row repeated on every rung (Limrun).
-            sizeLine?.let { "\u2248 $it" },
-            // Detail lane: this row IS a language copy choice — name
-            // THIS copy's audio (never another copy's), so
-            // Hindi/Urdu/English copies are choosable before Play.
-            option?.let { copyAudioSubtitleLine(it) },
-            downloadNote,
-        ).joinToString(" \u00b7 ")
+        get() {
+            // DOWNLOAD: the vidraft identity line IS the detail —
+            // true quality · language · size, each named once.
+            // Stacking size + Audio + identity repeated the size,
+            // repeated the title's quality, and contradicted
+            // itself ("Audio: Original" beside "Language not
+            // named yet"). The Auto row's title already names its
+            // band, so its line drops the quality segment. A
+            // preflight reason stands alone as the whole line.
+            downloadNote?.let { note ->
+                if (!isAuto) return note
+                return note.replaceFirst(
+                    Regex("^(\\d+p|Quality not named yet) \\u00b7 "), "",
+                )
+            }
+            return listOfNotNull(
+                // Honest size only when known; unknown is omitted,
+                // never a "Size unknown" row on every rung (Limrun).
+                sizeLine?.let { "\u2248 $it" },
+                // Detail lane: this row IS a language copy choice —
+                // name THIS copy's audio (never another copy's), so
+                // Hindi/Urdu/English copies are choosable before Play.
+                option?.let { copyAudioSubtitleLine(it) },
+            ).joinToString(" \u00b7 ")
+        }
 }
 
 /**

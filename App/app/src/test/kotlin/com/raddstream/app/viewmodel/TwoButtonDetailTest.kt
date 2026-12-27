@@ -169,20 +169,26 @@ class TwoButtonDetailTest {
             val rows = sheetRowsFor(hosted, mode, premiumAccess = true, freeQualityCap = "720p")
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
-            // DOWNLOAD alone appends the true identity line
-            // (quality · language · size) before Start.
-            val suffix = if (mode == QualitySheetMode.DOWNLOAD) {
-                mapOf(
-                    "1080p" to " · 1080p · Language not named yet · 1.1 GB",
-                    "720p" to " · 720p · Language not named yet · Size shown while saving",
-                    "480p" to " · 480p · Language not named yet · 400 MB",
+            if (mode == QualitySheetMode.DOWNLOAD) {
+                // Vidraft identity truth, each fact once — never
+                // size + Audio stacked over quality·language·size.
+                assertEquals(
+                    "1080p · Language not named yet · 1.1 GB",
+                    rows.first { it.band == "1080p" && !it.isAuto }.detailLine,
+                )
+                assertEquals(
+                    "720p · Language not named yet · Size shown while saving",
+                    rows.first { it.band == "720p" && !it.isAuto }.detailLine,
+                )
+                assertEquals(
+                    "480p · Language not named yet · 400 MB",
+                    rows.first { it.band == "480p" && !it.isAuto }.detailLine,
                 )
             } else {
-                mapOf("1080p" to "", "720p" to "", "480p" to "")
+                assertEquals("≈ 1.1 GB · Audio: Original", rows.first { it.band == "1080p" }.detailLine)
+                assertEquals("Audio: Original", rows.first { it.band == "720p" }.detailLine)
+                assertEquals("≈ 400 MB · Audio: Original", rows.first { it.band == "480p" }.detailLine)
             }
-            assertEquals("≈ 1.1 GB · Audio: Original" + suffix.getValue("1080p"), rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("Audio: Original" + suffix.getValue("720p"), rows.first { it.band == "720p" }.detailLine)
-            assertEquals("≈ 400 MB · Audio: Original" + suffix.getValue("480p"), rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
@@ -206,7 +212,7 @@ class TwoButtonDetailTest {
             .first { it.band == "720p" }
         assertNull(row.sizeLine)
         assertEquals(
-            "Audio: Original · 720p · Language not named yet · Size shown while saving",
+            "720p · Language not named yet · Size shown while saving",
             row.detailLine,
         )
         assertFalse(row.detailLine.contains("700 MB"))
@@ -230,8 +236,9 @@ class TwoButtonDetailTest {
             .filter { it.band == "720p" && !it.isAuto }
         assertEquals(2, rows.size)
         assertEquals(setOf("hindi", "urdu"), rows.map { it.option?.streamId }.toSet())
-        assertTrue(rows.any { it.detailLine.contains("Audio: Hindi") })
-        assertTrue(rows.any { it.detailLine.contains("Audio: Urdu") })
+        // Download identity names each copy's language once.
+        assertTrue(rows.any { it.detailLine.contains("· Hindi ·") })
+        assertTrue(rows.any { it.detailLine.contains("· Urdu ·") })
         // Exactly one Recommended row in the whole sheet still.
         val all = sheetRowsFor(twins, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p", selectedBand = "720p")
         assertEquals(1, all.count { it.isRecommended })

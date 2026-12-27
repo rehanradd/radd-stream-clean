@@ -40,23 +40,32 @@ class LaneB3864Test {
         assertEquals(listOf("1080p", "720p", "480p"), unified.options.map { it.band })
         val browse = sheetRowsFor(unified, QualitySheetMode.BROWSE, true, "2160p")
         val download = sheetRowsFor(unified, QualitySheetMode.DOWNLOAD, true, "2160p")
-        // Same bands/size/copy in both sheets (Auto only in browse);
-        // the download sheet alone appends the true identity line
-        // (quality · language · size, vidraft root prevention).
+        // Same bands/size/copy in both sheets; each sheet names
+        // the facts once in its own truth: browse = size + audio,
+        // download = vidraft identity (quality · language · size).
+        // No duplicated quality/language/size in either line.
         val browseRows = browse.filter { !it.isAuto }
         val downloadRows = download.filter { !it.isAuto }
         assertEquals(
             browseRows.map { it.band to it.sizeLine },
             downloadRows.map { it.band to it.sizeLine },
         )
-        for ((browseRow, downloadRow) in browseRows.zip(downloadRows)) {
-            assertTrue(
-                downloadRow.detailLine.startsWith(
-                    browseRow.detailLine + " · " + downloadRow.band + " · ",
-                ),
-            )
-            assertTrue(downloadRow.detailLine.endsWith("800 MB"))
-        }
+        assertEquals(
+            listOf(
+                "1080p" to "≈ 800 MB · Audio: Original",
+                "720p" to "≈ 800 MB · Audio: Original",
+                "480p" to "≈ 800 MB · Audio: Original",
+            ),
+            browseRows.map { it.band to it.detailLine },
+        )
+        assertEquals(
+            listOf(
+                "1080p" to "1080p · Language not named yet · 800 MB",
+                "720p" to "720p · Language not named yet · 800 MB",
+                "480p" to "480p · Language not named yet · 800 MB",
+            ),
+            downloadRows.map { it.band to it.detailLine },
+        )
         assertTrue(browse.all { "vidout" !in it.detailLine })
         assertTrue(download.all { "vidout" !in it.detailLine })
     }
@@ -106,8 +115,12 @@ class LaneB3864Test {
         )
         val rows = sheetRowsFor(verified, QualitySheetMode.DOWNLOAD, true, "2160p")
         assertTrue(rows.all { !it.detailLine.contains("vidout") })
-        // Team B: dead honest rows carry no size; live rows do.
-        assertTrue(rows.filter { !it.isDead }.all { it.detailLine.contains("≈") })
+        // Identity line names the estimate size once; dead honest
+        // rows carry no size.
+        assertTrue(
+            rows.filter { !it.isDead && !it.isAuto }
+                .all { it.detailLine == "720p · Language not named yet · 700 MB" },
+        )
     }
 
     @Test

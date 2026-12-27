@@ -8464,7 +8464,11 @@ private fun DetailQualityRowView(
                 // 3856: host + honest size on every row (unknown named,
                 // never faked); dead rows keep their no-link line.
                 val details = if (row.isDead) {
-                    stringResource(R.string.detail_sheet_no_working_link)
+                    // Vidraft preflight reason (unsaveable copy) is
+                    // the dead row's own truth; only a copy-less
+                    // dead band reads the generic no-link line.
+                    row.downloadNote?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.detail_sheet_no_working_link)
                 } else {
                     // Measured size/audio first (unchanged words), then
                     // the plain data note. Unknown size stays unsaid —

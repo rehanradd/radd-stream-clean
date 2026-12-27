@@ -65,7 +65,7 @@ class DebugCaptureMegaBatch20261228Test {
         assertTrue(mainSrc("ui/screens/SettingsScreen.kt").contains("\"settings\", \"wifi-only-downloads\""))
         val downloads = mainSrc("ui/screens/DownloadsScreen.kt")
         assertTrue(downloads.contains("\"downloads\", \"play-tap\""))
-        assertTrue(downloads.contains("\"downloads\", \"resume-tap\""))
+        assertTrue(downloads.contains("\"downloads\", \"continue-tap\""))
         assertTrue(downloads.contains("\"downloads\", \"delete-confirm\""))
     }
 
