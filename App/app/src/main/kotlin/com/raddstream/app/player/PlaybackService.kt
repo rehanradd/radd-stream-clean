@@ -1969,18 +1969,27 @@ class PlaybackService : MediaSessionService() {
     private fun beginBeaconFor(rendition: PlaybackRendition, isLocalCopy: Boolean) {
         val streamId = if (isLocalCopy) null
             else rendition.playback.streamId?.takeIf { it.isNotBlank() }
-        val band = streamId?.let { bandOfRendition(rendition) }
-        val finished = if (streamId != null && band != null) {
+        // Unknown band is still a rankable load: beaconBandFor
+        // maps it to "unspecified" (bitrate 0) instead of dropping
+        // the session, so unknown-quality play/fail is learned.
+        val band = beaconBandFor(bandOfRendition(rendition))
+        val finished = if (streamId != null) {
             beaconRecorder.start(
                 streamId,
                 band,
-                AdaptiveQualitySwitcher.nominalBitrateFor(band),
+                beaconBitrateFor(band),
                 beaconNetFor(ConnectivityProbe.current(applicationContext)),
             )
         } else {
             beaconRecorder.finishCurrent()
         }
-        finished?.let { PlaybackBeacons.record(it) }
+        finished?.let { recordBeacon(it) }
+    }
+
+    /** Record one finished beacon + its log-safe diagnostic line. */
+    private fun recordBeacon(beacon: com.raddstream.app.data.PlaybackBeacon) {
+        runCatching { Log.i("RaddBeacon", beacon.diagnosticSummary()) }
+        PlaybackBeacons.record(beacon)
     }
 
     /**
@@ -2824,6 +2833,10 @@ class PlaybackService : MediaSessionService() {
             // the service is destroyed — the failover machine may still hop,
             // and a hop is a new session, not the end of this one.
             beaconRecorder.noteError(beaconErrorCode(error), httpStatusOf(error))
+            // Log before every early return (cast/subtitle/no-bundle):
+            // the raw Media3 code is logcat-only diagnosis and a
+            // silent black start must never lose it.
+            Log.d("PlaybackService", "player error: ${summarize(error)}")
             // Tracking A: a network failure while buffering is a buffer
             // failure; anything else (decode, renderer) is a playback error.
             // The split is the one the server's per-class report reads, and
@@ -2918,7 +2931,6 @@ class PlaybackService : MediaSessionService() {
             // nowhere else — the failover machine translates it to human words before
             // any user-visible surface shows it, so diagnosis loses nothing.
             val rawSummary = summarize(error)
-            Log.d("PlaybackService", "player error: $rawSummary")
             // Session 155 (S2): whether a first frame has landed decides
             // the failover shape (see FailoverStateMachine.onFailure) and
             // whether this error is a start error. The exact Media3 error
@@ -3164,7 +3176,7 @@ class PlaybackService : MediaSessionService() {
             -> {
                 // The bundle ends here; the next episode is a new load with
                 // a new beacon. This session played: a first frame landed.
-                beaconRecorder.finishCurrent()?.let { PlaybackBeacons.record(it) }
+                beaconRecorder.finishCurrent()?.let { recordBeacon(it) }
                 store.awaitNextEpisode(action)
             }
 
@@ -3174,7 +3186,7 @@ class PlaybackService : MediaSessionService() {
                 resumeGuardMs = 0L
                 pendingResumeMs = null
                 lastKnownPositionMs = 0L
-                beaconRecorder.finishCurrent()?.let { PlaybackBeacons.record(it) }
+                beaconRecorder.finishCurrent()?.let { recordBeacon(it) }
             }
         }
     }
@@ -3200,7 +3212,7 @@ class PlaybackService : MediaSessionService() {
         // The session ends with the service: played if a frame landed,
         // failed if an error was recorded, abandoned otherwise. Anything
         // still pending rides the next progress write from the store.
-        beaconRecorder.finishCurrent()?.let { PlaybackBeacons.record(it) }
+        beaconRecorder.finishCurrent()?.let { recordBeacon(it) }
         cancelPendingHop()
         scope.cancel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

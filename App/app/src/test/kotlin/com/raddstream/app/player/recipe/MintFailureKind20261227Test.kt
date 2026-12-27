@@ -30,6 +30,15 @@ class MintFailureKind20261227Test {
         assertEquals("rate_limited", downloadErrorKindForMintFailures(
             listOf(f(RecipeErrorClass.HTTP_STATUS, 429), f(RecipeErrorClass.HTTP_STATUS, 429))))
     }
+    @Test fun allFailedLineCarriesCountAndClassesOnly() {
+        val s = mintFailureDiagnosticLine(listOf(
+            f(RecipeErrorClass.HTTP_STATUS, 403), f(RecipeErrorClass.TIMEOUT)))
+        assertEquals(
+            "failures=2 class=http_status step=2 http=403 mintedOk=false;" +
+                "class=timeout step=2 http=0 mintedOk=false", s)
+        assertFalse(s.contains("secret"))
+        assertEquals("failures=0", mintFailureDiagnosticLine(emptyList()))
+    }
     @Test fun summaryNeverCarriesDetail() {
         val s = f(RecipeErrorClass.HTTP_STATUS, 403).diagnosticSummary()
         assertEquals("class=http_status step=2 http=403 mintedOk=false", s)

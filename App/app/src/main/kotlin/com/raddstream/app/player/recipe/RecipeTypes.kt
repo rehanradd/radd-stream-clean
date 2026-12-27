@@ -90,6 +90,18 @@ fun RecipeFailure.diagnosticSummary(): String =
         " http=" + httpStatus + " mintedOk=" + mintedOk
 
 /**
+ * Log-safe all-failed mint line: count + each failure summary.
+ * Host, recipe id, detail and URL stay out; the per-recipe
+ * DiagnosticsBus event already carries the host for the panel.
+ * Play and Download log this same line so a silent all-host
+ * failure is classifiable from logcat alone.
+ */
+fun mintFailureDiagnosticLine(failures: List<RecipeFailure>): String =
+    "failures=" + failures.size +
+        if (failures.isEmpty()) "" else
+            " " + failures.joinToString(";") { it.diagnosticSummary() }
+
+/**
  * Download error kind for an all-failed mint walk, from the actual
  * failure classes — never blanket host_refused. A timeout/network
  * walk is a prepare failure (retry re-mints), 429 is rate-limited,

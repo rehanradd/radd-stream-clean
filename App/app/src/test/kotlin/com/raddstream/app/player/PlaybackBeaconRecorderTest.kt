@@ -4,6 +4,7 @@ import com.raddstream.app.data.PlaybackBeaconErrors
 import com.raddstream.app.data.PlaybackBeaconNetworks
 import com.raddstream.app.data.PlaybackBeaconOutcomes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -155,6 +156,43 @@ class PlaybackBeaconRecorderTest {
         recorder.noteFirstFrame()
         recorder.noteError(PlaybackBeaconErrors.NETWORK)
         assertNull(recorder.finishCurrent())
+    }
+
+    @Test
+    fun `unknown band beacons as unspecified with no bitrate claim`() {
+        assertEquals("unspecified", beaconBandFor(null))
+        assertEquals("unspecified", beaconBandFor(""))
+        assertEquals("unspecified", beaconBandFor("Auto"))
+        assertEquals("unspecified", beaconBandFor("Standard"))
+        assertEquals("unspecified", beaconBandFor("unknown"))
+        assertEquals(0L, beaconBitrateFor(null))
+        assertEquals(0L, beaconBitrateFor("Standard"))
+    }
+
+    @Test
+    fun `known band spellings normalise to beacon vocabulary`() {
+        assertEquals("720p", beaconBandFor(" 720P "))
+        assertEquals("1080p", beaconBandFor("1080"))
+        assertEquals("540p", beaconBandFor("540p"))
+        assertEquals("fhd", beaconBandFor("fullhd"))
+        assertEquals("full hd", beaconBandFor("Full HD"))
+        assertEquals(3_000_000L, beaconBitrateFor("720p"))
+    }
+
+    @Test
+    fun `beacon diagnostic line never carries ids`() {
+        val clock = Clock()
+        val recorder = recorder(clock)
+        recorder.start("handle-secret", "unspecified", 0L, PlaybackBeaconNetworks.WIFI)
+        recorder.noteError(PlaybackBeaconErrors.HTTP_STATUS, 403)
+        val line = recorder.finishCurrent()!!.diagnosticSummary()
+        assertEquals(
+            "outcome=failed band=unspecified error=http_status http=403 " +
+                "firstFrameMs=-1 stalls=0 rebufferMs=0 bytes=0 loadMs=0 net=wifi",
+            line,
+        )
+        assertFalse(line.contains("handle-secret"))
+        assertFalse(line.contains("sid-"))
     }
 
     @Test

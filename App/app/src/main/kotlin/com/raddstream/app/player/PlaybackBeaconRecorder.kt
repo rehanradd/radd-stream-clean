@@ -168,6 +168,43 @@ class PlaybackBeaconRecorder(
     }
 }
 
+/**
+ * Beacon band truth: a known band spelling normalises to the
+ * closed beacon vocabulary; anything else (blank, Auto, Standard,
+ * unknown-quality copy) is "unspecified", never a reason to drop
+ * the session. Unknown-quality copies are exactly the ones whose
+ * play/fail outcome ranking most needs to learn.
+ */
+fun beaconBandFor(rawBand: String?): String {
+    val key = rawBand?.trim()?.lowercase().orEmpty()
+    return when {
+        key in setOf("sd", "hd", "fhd", "full hd", "4k", "uhd", "unspecified") -> key
+        key == "fullhd" -> "fhd"
+        Regex("""^(\d{3,4})p$""").matches(key) -> key
+        Regex("""^(\d{3,4})$""").matches(key) -> key + "p"
+        else -> "unspecified"
+    }
+}
+
+/** Nominal bitrate for a beacon band; unknown band claims none. */
+fun beaconBitrateFor(rawBand: String?): Long {
+    val band = beaconBandFor(rawBand)
+    return if (band == "unspecified") 0L
+        else AdaptiveQualitySwitcher.nominalBitrateFor(band)
+}
+
+/**
+ * Log-safe beacon line: outcome/band/error/http/timing only.
+ * Session id and stream handle stay out of logcat.
+ */
+fun PlaybackBeacon.diagnosticSummary(): String =
+    "outcome=" + outcome + " band=" + band +
+        " error=" + (error ?: "none") + " http=" + httpStatus +
+        " firstFrameMs=" + (firstFrameMs ?: -1L) +
+        " stalls=" + stalls + " rebufferMs=" + rebufferMs +
+        " bytes=" + bytesTotal + " loadMs=" + loadMsTotal +
+        " net=" + net
+
 /** The beacon's network class for a probe answer. Metered roaming is cellular. */
 fun beaconNetFor(networkClass: com.raddstream.app.data.cache.NetworkClass): String = when (networkClass) {
     com.raddstream.app.data.cache.NetworkClass.WIFI -> PlaybackBeaconNetworks.WIFI

@@ -506,7 +506,7 @@ class RecipeRunner(
                     detail = "ready=" + ready.map { it.first.band } +
                         " graceMs=" + AutoRacePolicy.HIGHER_BAND_GRACE_MS,
                     host = winner.first.recipe.host))
-                runCatching { android.util.Log.i("RaddWinner", "winner host=" + winner.first.recipe.host + " band=" + winner.first.band) }
+                logWinner(winner.second, "auto")
                 MintAttempt.Minted(winner.second)
             } else if (deadlineHit) {
                 // Slow-but-alive batch + more waves server-side:
@@ -528,6 +528,28 @@ class RecipeRunner(
             } else {
                 MintAttempt.AllFailed(failures)
             }
+        }
+    }
+
+    /**
+     * One winner line for every crown path (Auto race, plain
+     * play race, manual, download): host/band/protocol/range/
+     * duration only, never the minted URL or headers. Before
+     * this only the Auto race logged, so most winners were
+     * invisible in logcat and checker proof could not name
+     * the copy that actually played/downloaded.
+     */
+    private fun logWinner(minted: MintedRecipe, mode: String) {
+        runCatching {
+            android.util.Log.i(
+                "RaddWinner",
+                "winner mode=" + mode +
+                    " host=" + (minted.recipe.host ?: "?") +
+                    " band=" + (minted.band ?: minted.recipe.band ?: "?") +
+                    " protocol=" + (minted.recipe.protocol ?: "?") +
+                    " range=" + (minted.rangeSupported?.toString() ?: "?") +
+                    " durationS=" + (minted.recipe.durationS ?: -1),
+            )
         }
     }
 
@@ -705,7 +727,10 @@ class RecipeRunner(
             }
         }
         raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge)
-            ?.let { return MintAttempt.Minted(it) }
+            ?.let {
+                logWinner(it, "race")
+                return MintAttempt.Minted(it)
+            }
         // Report stale skips only when nothing could play at all.
         for (recipe in activeRecipes) {
             if (recipe.isStale(serverTime) &&
@@ -714,8 +739,14 @@ class RecipeRunner(
             }
         }
         val order = activeRecipes.mapIndexed { i, r -> r.recipeId to i }.toMap()
-        return MintAttempt.AllFailed(
-            failures.sortedBy { order[it.recipeId] ?: Int.MAX_VALUE })
+        val sorted = failures.sortedBy { order[it.recipeId] ?: Int.MAX_VALUE }
+        runCatching {
+            android.util.Log.w(
+                "RaddMintFailure",
+                mintFailureDiagnosticLine(sorted.map { it.failure }),
+            )
+        }
+        return MintAttempt.AllFailed(sorted)
     }
 
     /**

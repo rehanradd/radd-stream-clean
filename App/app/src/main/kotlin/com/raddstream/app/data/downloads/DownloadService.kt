@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -43,6 +44,7 @@ import com.raddstream.app.network.diagnosticsTimingInterceptor
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.diagnosticSummary
+import com.raddstream.app.player.recipe.mintFailureDiagnosticLine
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import java.io.FileOutputStream
@@ -714,14 +716,23 @@ class DownloadService : Service() {
                             return@withContext
                         }
                     }
+                    val mintKind = com.raddstream.app.player.recipe
+                        .downloadErrorKindForMintFailures(
+                            attempt.failures.map { it.failure })
+                    runCatching {
+                        Log.w(
+                            "RaddDownload",
+                            "mint failed kind=" + mintKind + " " +
+                                mintFailureDiagnosticLine(
+                                    attempt.failures.map { it.failure }),
+                        )
+                    }
                     repo.markFailed(id, entry.bytesDownloaded, entry.bytesTotal,
                         "Couldn't prepare this download. Please try again. (" +
                             attempt.failures.joinToString(";") {
                                 it.failure.diagnosticSummary()
                             } + ")",
-                        errorKind = com.raddstream.app.player.recipe
-                            .downloadErrorKindForMintFailures(
-                                attempt.failures.map { it.failure }))
+                        errorKind = mintKind)
                     return@withContext
                 }
             }
@@ -1066,15 +1077,24 @@ class DownloadService : Service() {
                                 return@withContext
                             }
                         }
+                        val mintKind = com.raddstream.app.player.recipe
+                            .downloadErrorKindForMintFailures(
+                                attempt.failures.map { it.failure })
+                        runCatching {
+                            Log.w(
+                                "RaddDownload",
+                                "mint failed kind=" + mintKind + " " +
+                                    mintFailureDiagnosticLine(
+                                        attempt.failures.map { it.failure }),
+                            )
+                        }
                         repo.markFailed(
                             id, written, 0L,
                             "Couldn't prepare this download. Please try again. (" +
                                 attempt.failures.joinToString(";") {
                                     it.failure.diagnosticSummary()
                                 } + ")",
-                            errorKind = com.raddstream.app.player.recipe
-                                .downloadErrorKindForMintFailures(
-                                    attempt.failures.map { it.failure }),
+                            errorKind = mintKind,
                         )
                         repo.entity(id)?.let { notifyFailed(it, written, 0L) }
                         return@withContext
