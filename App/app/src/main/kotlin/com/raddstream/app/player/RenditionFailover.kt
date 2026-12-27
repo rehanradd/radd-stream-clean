@@ -525,10 +525,27 @@ internal fun humanizeErrorSummary(raw: String): String {
         // not the generic "playback failed". (The ERROR_CODE_DECODER branch
         // below does not match it: "DECODING_FAILED" holds no "DECODER"
         // substring, so without this branch it fell to the generic message.)
-        trimmed.contains("ERROR_CODE_DECODING_FAILED") ->
+        // Every decoder/render code reads as a device problem, not the
+        // generic stop: DECODING_FORMAT_* and AUDIO_TRACK_* hold no
+        // "DECODER" substring, so they fell through before.
+        trimmed.contains("ERROR_CODE_DECODING") ||
+            trimmed.contains("ERROR_CODE_DECODER") ||
+            trimmed.contains("ERROR_CODE_AUDIO_TRACK") ->
             "This phone could not play this video."
-        trimmed.contains("ERROR_CODE_DECODER") ->
-            "This phone could not play this video."
+        trimmed.contains("ERROR_CODE_PARSING") ->
+            "This couldn't be played. Try another quality."
+        trimmed.contains("ERROR_CODE_DRM") ->
+            "This couldn't be played. Try another quality."
+        // The generic loader timeout (no IO_ infix) is slow internet
+        // truth, same words as the IO timeout above it.
+        trimmed.contains("ERROR_CODE_TIMEOUT") ->
+            "Internet is slow. Check your internet and try again."
+        // A refused range/seek is the copy refusing, not the viewer's
+        // internet — it must not fall into the IO_ internet branch.
+        trimmed.contains("ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE") ->
+            "This couldn't be played. Please try again."
+        trimmed.contains("ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED") ->
+            "This couldn't be played. Please try again."
         trimmed.contains("ERROR_CODE_IO_") ->
             "The video could not load. Check your internet and try again."
         else -> "Video stopped. Try again, or choose another quality."
@@ -1093,6 +1110,9 @@ object BandFallbackPolicy {
         val text = band?.trim()?.lowercase().orEmpty()
         return when (text) {
             "2160p", "4k", "uhd" -> 2160
+            // Same 1440 truth AdaptiveQuality/RecipeEngine already use:
+            // a 2k/qhd rung stepped down as unknown=720p before.
+            "1440p", "2k", "qhd" -> 1440
             "1080p", "fullhd", "fhd", "full hd" -> 1080
             "720p", "hd" -> 720
             "480p" -> 480
@@ -1111,5 +1131,7 @@ object BandFallbackPolicy {
             .maxByOrNull { it.second }?.first
     }
 
-    fun isRefusedStatus(status: Int): Boolean = status in setOf(402, 403, 404, 410)
+    // 401 joins the refusal family (download classifier, Build 4998):
+    // an auth refusal of this band will not heal by re-pressing it.
+    fun isRefusedStatus(status: Int): Boolean = status in setOf(401, 402, 403, 404, 410)
 }

@@ -727,11 +727,13 @@ class AutoQualityDirector(
      * (or the band is unknown), so the caller falls back to the failover plan.
      */
     fun lowerRungThan(band: String?): LadderRung? {
-        // 3856: by height, so 540p sits between 720p and 480p
-        // (nominal-bitrate table called 540p "unspecified"=720p).
-        // Unknown band word = 720p nominal (switcher contract); null = none.
-        val known = setOf("2160p","4k","uhd","1080p","fullhd","fhd","full hd","720p","hd","480p","540p","sd")
-        val effective = if (band != null && band.trim().lowercase() !in known) "720p" else band
+        // 3856: by height, so 540p sits between 720p and 480p. Lane10
+        // made nominal bitrate read real heights, so any band with a
+        // real height (1440p/360p/240p/2k...) is known here too: the
+        // old fixed word list treated 1440p as 720p (stepping past
+        // 1080p) and 360p as 720p (stepping UP to 480p on a refusal).
+        // Only a truly unknown word = 720p nominal; null = none.
+        val effective = if (band != null && BandFallbackPolicy.heightOf(band) == null) "720p" else band
         val lower = BandFallbackPolicy.nextLowerBand(effective, rungBands(), emptySet())
             ?: return null
         return rungFor(lower)

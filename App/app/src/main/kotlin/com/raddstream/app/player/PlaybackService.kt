@@ -1684,9 +1684,10 @@ class PlaybackService : MediaSessionService() {
                 // only burned the fallback budget band by band. Go to
                 // the next recipe (incl. lower-band rescue) instead.
                 // HLS keeps the max-size pin: ABR honours it for real.
-                val isHlsCopy = active.playback.protocol?.equals("hls", true) == true ||
-                    active.playback.mimeType?.contains("mpegurl", true) == true ||
-                    active.playback.playUrl?.contains(".m3u8", true) == true
+                // One shape truth (Build 5000): alias protocol/container/
+                // mime and master.txt count, a ".m3u8" query token on a
+                // progressive copy does not.
+                val isHlsCopy = active.playback.isHls()
                 if (override == null && !isHlsCopy) {
                     return tryNextRecipe(bundle, active, index, handle, fromBand, rawSummary)
                 }
@@ -1801,11 +1802,10 @@ class PlaybackService : MediaSessionService() {
         // bypass the Auto/manual lock (only onPlayerError gated before).
         val activeForLock = store.activeRendition()
         val lockKey = activeForLock?.playback?.streamId ?: bundle.target.workKey
-        val isHls = activeForLock?.playback?.let {
-            it.protocol?.equals("hls", true) == true ||
-                it.mimeType?.contains("mpegurl", true) == true ||
-                it.playUrl?.contains(".m3u8", true) == true
-        } ?: false
+        // Same shape truth as every other door: an alias-HLS copy keeps
+        // its native-ABR lock exemption, a progressive copy whose query
+        // token merely contains ".m3u8" never gains one.
+        val isHls = activeForLock?.playback?.isHls() ?: false
         val decision = lockedCopyDecision(
             rawDecision,
             locked = store.autoQuality.isLocked,

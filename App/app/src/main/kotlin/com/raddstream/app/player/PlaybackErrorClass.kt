@@ -29,9 +29,17 @@ object PlaybackErrorClass {
         -> NETWORK
         // Range/seek refused by the copy: host-owned, status rides along.
         PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE -> HTTP_STATUS
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> TIMEOUT
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        // The generic start/loader timeout the fallback door already
+        // treats as a timeout (shouldTryNextRecipeHost) — it reported
+        // "unknown" here, so ranking never saw the slow-copy shape.
+        PlaybackException.ERROR_CODE_TIMEOUT,
+        -> TIMEOUT
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+        // A permission refusal is host-owned like a 403 (the download
+        // classifier files 401 with the refusal family), never unknown.
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
         -> HTTP_STATUS
         PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
@@ -44,6 +52,9 @@ object PlaybackErrorClass {
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        // The audio sink could not start on this phone: a device
+        // decode/render failure, not a dead copy or a network blip.
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
         -> DECODE
         PlaybackException.ERROR_CODE_DRM_UNSPECIFIED,
         PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED,

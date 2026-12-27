@@ -495,13 +495,14 @@ class PlayerPolicyBridgeTest {
 
     @Test
     fun `lowerRungThan treats an unknown band as 720p`() {
-        // AdaptiveQualitySwitcher.nominalBitrateFor maps an unknown band to the
-        // 720p bitrate, so the rung below it is 480p — the same contract the
-        // throughput ladder already relies on.
+        // AdaptiveQualitySwitcher.nominalBitrateFor maps a truly unknown
+        // band word to the 720p bitrate, so the rung below it is 480p.
+        // A real height is known (Lane10): 360p must never step UP.
         val director = AutoQualityDirector()
         director.configure(fiveRungs, "2160p", auto = true)
 
-        assertEquals("480p", director.lowerRungThan("360p")?.band)
+        assertEquals("480p", director.lowerRungThan("unspecified")?.band)
+        assertNull(director.lowerRungThan("360p"))
     }
 
     @Test
