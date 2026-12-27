@@ -2413,7 +2413,7 @@ internal fun DetailContent(
                     )
                     TextButton(
                         onClick = onRetrySimilar,
-                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48),
+                        modifier = Modifier.heightIn(min = 48.dp) // token-exempt: touch-target floor literal pinned by DetailTouchTargetTest,
                     ) {
                         Text(stringResource(R.string.detail_try_again))
                     }
@@ -3535,7 +3535,7 @@ private fun ComingSoonBanner(
         if (onToggleFavorite != null) {
             TextButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
+                modifier = Modifier.heightIn(min = 48.dp) // token-exempt: touch-target floor literal pinned by DetailTouchTargetTest
                     .semantics { contentDescription = if (isFavorite) "Saved" else "Save" },
             ) {
                 Text(if (isFavorite) "Saved" else "Save", color = MaterialTheme.colorScheme.primary)
@@ -4301,13 +4301,13 @@ private fun DetailOnePlayerSurface(
                 Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                     TextButton(
                         onClick = onChangeQuality,
-                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
+                        modifier = Modifier.heightIn(min = 48.dp) // token-exempt: touch-target floor literal pinned by DetailTouchTargetTest
                             .testTag("detail-player-change-quality")
                             .semantics { contentDescription = "Change quality" },
                     ) { Text("Change quality", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     TextButton(
                         onClick = { stalled = false; playerViewModel.retryCurrentCandidates() },
-                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
+                        modifier = Modifier.heightIn(min = 48.dp) // token-exempt: touch-target floor literal pinned by DetailTouchTargetTest
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
                             .testTag("detail-player-retry")
                             .semantics { contentDescription = "Retry" },
