@@ -541,10 +541,19 @@ fun HeroCarousel(
                     .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
                     .distinct(),
                 onArtFailed = {
+                    // Bundled seed art ships in the APK: a decode
+                    // failure there is not a dead remote slide, and
+                    // dropping it only swaps the hero title for the
+                    // next bundled slide. Keep it; the fallback frame
+                    // paints under the title/play overlay.
+                    val bundledOnly = heroArtCandidates(post)
+                        .all { isBundledHeroArtUrl(it) }
                     // 3963 atomic keep-one: simultaneous failures must
                     // never drop every slide (hero+overlay vanished).
                     val key = heroSlideKey(post)
-                    if ((failedSlideIds + key).size < usablePosts.size) {
+                    if (!bundledOnly &&
+                        (failedSlideIds + key).size < usablePosts.size
+                    ) {
                         failedSlideIds = failedSlideIds + key
                     }
                 },
