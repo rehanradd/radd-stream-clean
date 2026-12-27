@@ -51,7 +51,7 @@ class PrintDownloadClassification20261227Test {
         assertTrue(copy.hasPlayableCopy)
         assertTrue(copy.hasDownloadCopy)
         assertEquals("recipe-42", copy.effectiveHandle)
-        val ladder = LadderForScope(listOf(copy), autoBand = "720p")
+        val ladder = LadderForScope(listOf(copy), autoBand = "720p", downloadOnlyBands = emptyList())
         assertEquals(copy, firstTapOption(ladder))
         assertEquals(
             copy,
@@ -64,7 +64,7 @@ class PrintDownloadClassification20261227Test {
         val copy = option(playsHere = false, downloadOnly = true)
         assertFalse(copy.hasPlayableCopy)
         assertTrue(copy.hasDownloadCopy)
-        val ladder = LadderForScope(listOf(copy), autoBand = "720p")
+        val ladder = LadderForScope(listOf(copy), autoBand = "720p", downloadOnlyBands = emptyList())
         assertEquals(null, firstTapOption(ladder))
         assertEquals(
             copy,
