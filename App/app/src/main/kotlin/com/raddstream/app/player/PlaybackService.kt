@@ -2744,8 +2744,8 @@ class PlaybackService : MediaSessionService() {
                         runCatching { it.duration }.getOrDefault(0L)
                     } ?: 0L
                     if (seekTarget != null && readyDuration > 0L &&
-                        seekTarget >= readyDuration - 1_000L && readyPosition < seekTarget - 5_000L
-                    ) {
+                        seekTarget >= readyDuration - 10_000L
+                    ) { // end/shared seed: restart own title at 0 even if end seek landed
                         resumeGuardMs = 0L
                         lastKnownPositionMs = 0L
                         seekTarget = null

@@ -135,6 +135,11 @@ internal fun driftItemIsSameWork(currentMediaId: String?, bundleMediaId: String?
     val bun = bundleMediaId?.split(":") ?: return false
     if (cur.size < 8 || bun.size < 8) return false
     if (cur[0] != bun[0] || cur[1] != bun[1] || cur[4] != bun[4]) return false
+    // Identity collapse guard: direct/unstaged 0 + blank/null workKey
+    // is NO identity — never "same work" for any other title.
+    val idKnown = (cur[1].toLongOrNull() ?: 0L) > 0L
+    val workKnown = cur[4].isNotBlank() && cur[4] != "null"
+    if (!idKnown && !workKnown) return false
     val curEp = cur[3].toIntOrNull() ?: 0
     val bunEp = bun[3].toIntOrNull() ?: 0
     if (curEp > 0 && bunEp > 0 && curEp != bunEp) return cur[5] == bun[5]
