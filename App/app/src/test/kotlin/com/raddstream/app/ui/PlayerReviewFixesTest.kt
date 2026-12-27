@@ -330,9 +330,9 @@ class PlayerReviewFixesTest {
                 BottomControls(state = liveBase(isPlaying = false), onSeekTo = {}, onActivity = {}, onScrubCommit = {})
             }
         }
-        // Live play/pause is centre-only; bottom is LIVE mark + FIT.
+        // Live play/pause is centre-only; bottom is paused mark + FIT.
         compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertDoesNotExist()
-        compose.onNodeWithText("LIVE").assertIsDisplayed()
+        compose.onNodeWithText("PAUSED").assertIsDisplayed()
         compose.onNodeWithText("FIT").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertDoesNotExist()

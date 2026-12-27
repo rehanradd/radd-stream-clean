@@ -66,10 +66,10 @@ class TeamCNextStepDownTest {
         val chrome = source(
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
         )
-        // Restored Gemini landscape layout (27 Dec 2026): no secondary
-        // top tools at any width; dots (more sheet) never gated by width,
-        // and no gear icon in the player top bar.
-        assertFalse(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
+        // Restored Gemini landscape layout (27 Dec 2026): secondary PiP
+        // tool is width-gated so narrow never clips; dots (more sheet)
+        // never gated by width, and no gear icon in the player top bar.
+        assertTrue(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
         assertTrue(chrome.contains("ic_player_more"))
         assertFalse(chrome.contains("ic_tab_settings"))
         assertTrue(chrome.contains("onShowMoreSheet()"))

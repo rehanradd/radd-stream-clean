@@ -32,7 +32,7 @@ class LoaderScriptEntry20261227Test {
             "App/app/src/debug/kotlin/com/raddstream/app/diagnostics/debug/DiagnosticsScreen.kt",
         )
         assertTrue(profile.contains("Script runner"))
-        assertTrue(nav.contains("showScriptRunner = DiagnosticsBus.isEnabled()"))
+        assertTrue(nav.contains("showScriptRunner = BuildConfig.DEBUG && DiagnosticsBus.isEnabled()"))
         assertTrue(diag.contains("diagnostics-script-run"))
         assertTrue(diag.contains("DiagnosticsScriptRunner.run"))
     }

@@ -371,7 +371,7 @@ internal fun TopBar(
         if (showToolIcons) IconButton(onClick = { onActivity(); onShowQueueSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_action_film), stringResource(R.string.player_queue), Modifier.size(22.dp))
         }
-        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode)) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
+        if (showToolIcons) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
         }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
