@@ -955,6 +955,44 @@ fun RaddStreamNavGraph(
     val panelContext = LocalContext.current
     // F1: scope for the pasted-link Download tap (Search row).
     val directDownloadScope = rememberCoroutineScope()
+    // One pasted-link door pair for Search and Downloads (27 Dec
+    // 2026): the address is staged/enqueued privately — never a
+    // route, never a log line, never shown back. Kids Lock refuses.
+    val downloadDirectUrl: (String, String) -> Unit = downloadDirect@{ url, title ->
+        if (kidsMode) return@downloadDirect
+        val appContext = context.applicationContext
+        directDownloadScope.launch {
+            val outcome = runCatching {
+                EntryPointAccessors.fromApplication(
+                    appContext,
+                    DeviceDownloadsEntryPoint::class.java,
+                ).deviceDownloadsRepository()
+                    .enqueueDirectUrl(url, title)
+            }.getOrNull()
+            val message = when (outcome) {
+                is DeviceDownloadResult.Enqueued ->
+                    if (outcome.download.state == DeviceDownloadState.READY) {
+                        "Already saved — plays without internet"
+                    } else {
+                        "Downloading — see Downloads"
+                    }
+                is DeviceDownloadResult.NeedsPermission ->
+                    "Allow phone space to save this download."
+                is DeviceDownloadResult.Refused -> outcome.message
+                null -> "Couldn't start this download — try again."
+            }
+            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val playDirectUrl: (String, String) -> Unit = playDirect@{ url, title ->
+        if (kidsMode) return@playDirect
+        val key = PlayerSessionStore.Instance.stageDirectUrl(url)
+        navController.navigate(Screen.Player.createRoute(key, title)) {
+            // A double-tap on Play must not stack two identical
+            // players (Session 114).
+            launchSingleTop = true
+        }
+    }
     var shownToast by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(design.toastText, kidsMode) {
         val text = design.toastText.trim()
@@ -1626,51 +1664,8 @@ fun RaddStreamNavGraph(
                     // Search's posters animate into Detail's hero on this key.
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
-                    onDownloadDirectUrl = { url, title ->
-                        // Kids Lock: a pasted address is unvetted content.
-                        if (kidsMode) return@SearchScreen
-                        // F1 direct door: the address goes straight to
-                        // the private download ledger — never a route,
-                        // never a log line, never shown back.
-                        val appContext = context.applicationContext
-                        directDownloadScope.launch {
-                            val outcome = runCatching {
-                                EntryPointAccessors.fromApplication(
-                                    appContext,
-                                    DeviceDownloadsEntryPoint::class.java,
-                                ).deviceDownloadsRepository()
-                                    .enqueueDirectUrl(url, title)
-                            }.getOrNull()
-                            val message = when (outcome) {
-                                is DeviceDownloadResult.Enqueued ->
-                                    if (outcome.download.state == DeviceDownloadState.READY) {
-                                        "Already saved — plays without internet"
-                                    } else {
-                                        "Downloading — see Downloads"
-                                    }
-                                is DeviceDownloadResult.NeedsPermission ->
-                                    "Allow phone space to save this download."
-                                is DeviceDownloadResult.Refused -> outcome.message
-                                null -> "Couldn't start this download — try again."
-                            }
-                            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onPlayDirectUrl = { url, title ->
-                        // Kids Lock: a pasted address is unvetted content.
-                        if (kidsMode) return@SearchScreen
-                        // The address is staged, never routed: the player
-                        // opens the opaque key and reads the address from
-                        // the store (see PlayerSessionStore).
-                        val key = PlayerSessionStore.Instance.stageDirectUrl(url)
-                        navController.navigate(Screen.Player.createRoute(key, title)) {
-                            // A double-tap on Play must not stack two identical
-                            // players: one Back would then land on the same
-                            // player again and look like Back doing nothing
-                            // (Session 114).
-                            launchSingleTop = true
-                        }
-                    },
+                    onDownloadDirectUrl = downloadDirectUrl,
+                    onPlayDirectUrl = playDirectUrl,
                 )
             }
 
@@ -1990,6 +1985,9 @@ fun RaddStreamNavGraph(
                     // VIP upgrade; the empty state's action goes to Search.
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onBrowseClick = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
+                    kidsMode = kidsMode,
+                    onPlayDirectUrl = playDirectUrl,
+                    onDownloadDirectUrl = downloadDirectUrl,
                 )
             }
 

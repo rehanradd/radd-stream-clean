@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -73,7 +75,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.R
 import androidx.compose.ui.platform.testTag
@@ -87,6 +91,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -197,6 +203,12 @@ fun DownloadsScreen(
     // Phase 4 (Downloads #14): the empty state's action goes to browsable
     // content (Search), not back to wherever the viewer came from.
     onBrowseClick: () -> Unit = onBackClick,
+    // 27 Dec 2026: the paste-a-link door lives here too, not only in
+    // Search — a checker on Downloads found Local files/storage but
+    // no way to paste a direct video link to play or save.
+    kidsMode: Boolean = false,
+    onPlayDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
+    onDownloadDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
     onHeaderSearch: () -> Unit = {},
     onHeaderTab: (HomeFilter) -> Unit = {},
     onHeaderLive: () -> Unit = {},
@@ -392,6 +404,18 @@ fun DownloadsScreen(
             // the 16dp outer gutter stays, the rows sit closer together.
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
+            // Paste-a-link first: always visible (empty, loading, or
+            // full list), so Play/Download of a direct video link is
+            // one paste away. Kids Lock hides it — a pasted address
+            // is unvetted content (NavGraph also refuses both doors).
+            if (!kidsMode) {
+                item(key = "downloadsPasteLink") {
+                    DownloadsPasteLinkEntry(
+                        onPlay = onPlayDirectUrl,
+                        onDownload = onDownloadDirectUrl,
+                    )
+                }
+            }
             // Lane3 Netflix pattern: Smart Downloads first, then the
             // downloads themselves. Storage / local files / ad sit
             // below the content, not above it.
@@ -818,6 +842,82 @@ fun DownloadsScreen(
  * can never drift apart. A device row is its download id, a keep its item
  * id; the prefix keeps the two kinds distinct.
  */
+/**
+ * What the Downloads paste field offers for [raw] text: the same
+ * classification Search uses, so both doors agree — only a direct
+ * video file (.mp4/.m3u8 over http(s)) gets Play/Download.
+ */
+internal fun downloadsPasteDoor(raw: String): PastedText = classifyPastedText(raw)
+
+/**
+ * Paste a direct video link, then Play it now or Download it for
+ * offline. The field holds the address only until a door is tapped;
+ * the row never shows the address back, only the file name.
+ */
+@Composable
+private fun DownloadsPasteLinkEntry(
+    onPlay: (url: String, title: String) -> Unit,
+    onDownload: (url: String, title: String) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    val pasted = downloadsPasteDoor(text)
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkEntry"),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Paste a video link") },
+            placeholder = { Text("https://…/video.m3u8") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkField"),
+        )
+        when (pasted) {
+            is PastedText.DirectVideo -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+            ) {
+                Text(
+                    text = pasted.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = { onDownload(pasted.url, pasted.title) },
+                    shape = RaddTokens.Shape.Pill,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPasteDownload"),
+                ) { Text("Download", style = MaterialTheme.typography.labelMedium) }
+                Button(
+                    onClick = { onPlay(pasted.url, pasted.title) },
+                    shape = RaddTokens.Shape.Pill,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPastePlay"),
+                ) { Text("Play", style = MaterialTheme.typography.labelMedium) }
+            }
+            PastedText.YouTube, is PastedText.PageLink -> Text(
+                text = "That can't play here — paste a direct video file link instead.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PastedText.NotAUrl -> if (text.isNotBlank()) {
+                Text(
+                    text = "Paste a full video link, starting with https://",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /**
  * Lane C: the empty screen's extra cards (storage, local files)
  * show only when the screen is truly empty and loaded -- never
