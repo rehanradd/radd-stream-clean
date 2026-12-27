@@ -250,6 +250,8 @@ data class PlayerUiState(
      */
     val playWhenReady: Boolean = false,
     val isBuffering: Boolean = false,
+    /** True only after this attempt rendered a frame (or audio-only/cast proven start); READY/isPlaying alone can be black. */
+    val firstFrameRendered: Boolean = false,
     val isBufferingPaused: Boolean = false,
     /** P12 (round 2): a mid-playback rebuffer that has lasted 5 s. */
     val stuckBuffering: Boolean = false,

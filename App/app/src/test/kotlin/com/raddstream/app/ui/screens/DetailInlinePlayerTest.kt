@@ -188,6 +188,14 @@ class DetailInlinePlayerTest {
         assertFalse(detailPlayerStallEligible(playWhenReady = true, isPlaying = true, isEnded = false))
         assertFalse(detailPlayerStallEligible(playWhenReady = false, isPlaying = false, isEnded = false))
         assertFalse(detailPlayerStallEligible(playWhenReady = true, isPlaying = false, isEnded = true))
+        // Black READY/isPlaying with no frame: poster+loader, then error, never silent black.
+        assertTrue(detailPlayerStallEligible(playWhenReady = true, isPlaying = true, isEnded = false, firstFrameRendered = false))
+        assertFalse(detailPlayerStallEligible(playWhenReady = true, isPlaying = true, isEnded = false, firstFrameRendered = true))
+        assertEquals(DetailHorizontalPlayVisual.POSTER_LOADING, detailHorizontalPlayVisual(false, true, true, false, false, false))
+        assertEquals(DetailHorizontalPlayVisual.ERROR, detailHorizontalPlayVisual(false, true, true, false, false, true))
+        assertEquals(DetailHorizontalPlayVisual.POSTER_PAUSED, detailHorizontalPlayVisual(false, false, false, false, false, false))
+        assertEquals(DetailHorizontalPlayVisual.VIDEO, detailHorizontalPlayVisual(true, true, true, false, false, false))
+        assertEquals(DetailHorizontalPlayVisual.VIDEO, detailHorizontalPlayVisual(true, true, true, true, false, true))
         assertEquals("0:00 / --:--", detailDurationLabel(0L, 0L))
         assertEquals("1:02 / 43:51", detailDurationLabel(62_000L, 2_631_000L))
     }

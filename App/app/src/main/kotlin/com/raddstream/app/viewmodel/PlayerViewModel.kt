@@ -616,6 +616,7 @@ class PlayerViewModel @Inject constructor(
         awaitingNewItem = true
         tickerGateArmedForLoad = true
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         tickerGateBlockedSinceMs = 0L
         tickerGateAcceptedMediaId = null
         tickerGateBundleFresh = false
@@ -1118,6 +1119,7 @@ class PlayerViewModel @Inject constructor(
             val held = controller
             if (held != null && !controllerItemIsCurrent(held)) return
             renderedFirstFrameThisAttempt = true
+            _ui.update { it.copy(firstFrameRendered = true) }
             renderedFirstFrameAtMs = SystemClock.elapsedRealtime()
             // The frame is the proof: only now may the staged recipe
             // `played` report leave the phone (mint alone never does).
@@ -2152,6 +2154,7 @@ class PlayerViewModel @Inject constructor(
                                         it.firstFrameWindowMs
                                     },
                                     deadlineGiveUp = false,
+                                    firstFrameRendered = true,
                                 )
                             }
                             // The link played: one `played` report per handle (Session
@@ -2770,6 +2773,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         armManualQualityStepDown(manualVideoBand)
         failedReportAttemptAtMs = null
@@ -3958,6 +3962,7 @@ class PlayerViewModel @Inject constructor(
         // clock is already spent (startAttemptAtMs == null), so
         // this only re-arms frame truth for the new band.
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         val active = _ui.value.activeRendition
         // Screenshot pass 4 (1 Dec 2026): the switch position comes from
@@ -4642,6 +4647,7 @@ class PlayerViewModel @Inject constructor(
             startAttemptAtMs = null
             startClockPending = true
             renderedFirstFrameThisAttempt = false
+            _ui.update { it.copy(firstFrameRendered = false) }
             renderedFirstFrameAtMs = null
         }
         playedReportHandle = null // a new attempt may play a handle that already failed
@@ -5809,6 +5815,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         playedReportHandle = null // a new attempt may play a handle that already failed
         // Session 155: a retry is a new attempt — the old start error must
@@ -6117,6 +6124,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         playedReportHandle = null // a new attempt may play a handle that already failed
         // P-3: same reset as the stage clock — the notice's elapsed line
@@ -9155,6 +9163,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         _ui.update {
             it.copy(giveUp = null, deadlineGiveUp = false, connectionError = null,

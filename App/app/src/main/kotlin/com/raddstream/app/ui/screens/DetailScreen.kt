@@ -4309,7 +4309,26 @@ internal fun detailPlayerStallEligible(
     playWhenReady: Boolean,
     isPlaying: Boolean,
     isEnded: Boolean,
-): Boolean = playWhenReady && !isPlaying && !isEnded
+    firstFrameRendered: Boolean = true,
+): Boolean = playWhenReady && !isEnded && (!isPlaying || !firstFrameRendered)
+
+/** Horizontal play visual truth: black READY/isPlaying is not video. Pure. */
+internal enum class DetailHorizontalPlayVisual { POSTER_LOADING, POSTER_PAUSED, VIDEO, ERROR }
+
+internal fun detailHorizontalPlayVisual(
+    firstFrameRendered: Boolean,
+    playWhenReady: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    startPhaseActive: Boolean,
+    hasError: Boolean,
+): DetailHorizontalPlayVisual = when {
+    hasError && (!firstFrameRendered || !isPlaying) -> DetailHorizontalPlayVisual.ERROR
+    !firstFrameRendered && (playWhenReady || isBuffering || startPhaseActive) ->
+        DetailHorizontalPlayVisual.POSTER_LOADING
+    !firstFrameRendered -> DetailHorizontalPlayVisual.POSTER_PAUSED
+    else -> DetailHorizontalPlayVisual.VIDEO
+}
 
 /** One player: horizontal surface binds the same controller as landscape overlay. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -4329,17 +4348,25 @@ private fun DetailOnePlayerSurface(
     var stalled by remember(state.positionMs, state.playWhenReady) { mutableStateOf(false) }
     LaunchedEffect(state.playWhenReady, state.isPlaying, state.isBuffering, state.positionMs) {
         stalled = false
-        if (detailPlayerStallEligible(state.playWhenReady, state.isPlaying, state.isEnded)) {
+        if (detailPlayerStallEligible(state.playWhenReady, state.isPlaying, state.isEnded, state.firstFrameRendered)) {
             delay(15_000L)
             stalled = true
         }
     }
     val errorMessage = detailPlayerErrorMessage(state, stalled)
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("detail-one-player")) {
+    val visual = detailHorizontalPlayVisual(
+        firstFrameRendered = state.firstFrameRendered,
+        playWhenReady = state.playWhenReady,
+        isPlaying = state.isPlaying,
+        isBuffering = state.isBuffering,
+        startPhaseActive = state.startPhase != com.raddstream.app.player.StartPhase.NONE,
+        hasError = errorMessage != null,
+    )
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).testTag("detail-one-player")) {
         CatalogImage(url = posterUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, surface = ImageSurface.Hero, fallbackLabel = null, fallbackTone = FallbackTone.Hero)
         if (controller != null) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(true); player = controller } },
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(true); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
                 update = { it.player = controller },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -4351,7 +4378,7 @@ private fun DetailOnePlayerSurface(
             onSeekTo = { playerViewModel.seekTo(it, immediate = true) },
             onFullscreen = onExpand,
         )
-        if (errorMessage != null && !state.isPlaying) {
+        if (errorMessage != null && visual == DetailHorizontalPlayVisual.ERROR) {
             Column(
                 Modifier.align(Alignment.Center)
                     .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Card)
@@ -4376,7 +4403,7 @@ private fun DetailOnePlayerSurface(
                     ) { Text(stringResource(R.string.detail_try_again), color = Color.White, fontWeight = FontWeight.SemiBold) }
                 }
             }
-        } else if (state.isBuffering || state.startPhase != com.raddstream.app.player.StartPhase.NONE) {
+        } else if (visual == DetailHorizontalPlayVisual.POSTER_LOADING) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(modifier = Modifier.size(RaddTokens.Spinner.Page), color = MaterialTheme.colorScheme.primary, strokeWidth = RaddTokens.Spinner.StrokeLarge)
                 Text("Loading", color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.SemiBold)
@@ -4635,6 +4662,8 @@ private fun DetailInlineTitlePlayer(
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         setKeepContentOnPlayerReset(true)
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         this.player = player
                     }
                 },
