@@ -4,9 +4,11 @@ package com.raddstream.app.diagnostics
  * Safe diagnostics script runner (27 Dec 2026, expanded same day).
  *
  * Read-only scripts over the already-redacted diagnostics snapshot.
- * Fixed whitelist only: no arbitrary code/Python, no network, no file
- * access, no catalog/recipe/mint call, no personal data, no mutation
- * of app state. The whole script is validated before anything runs,
+ * Fixed whitelist only: no arbitrary code/Python, no file access, no
+ * catalog/recipe/mint call, no personal data, no mutation of app
+ * state. The one network door is `probe`: fixed Radd-owned fixture/
+ * server allowlist only (DebugNetworkProbe), never a user URL and
+ * never a catalog link. The whole script is validated before anything runs,
  * so an unknown command refuses the script whole (even a `sleep`
  * before it never executes). Output is counts/lines with URLs and
  * token-shaped text stripped again as a second guard.
@@ -34,6 +36,9 @@ package com.raddstream.app.diagnostics
  *                           host episode seek fullscreen search home
  *                           detail live background network debug
  *   compare [host]          mint/player/download redacted compare
+ *   probe owned|server|all  owned fixture playlist+segment Range and
+ *                           server country/IP echo; header names,
+ *                           status, country, masked IP only
  *   sleep <ms>              wait, max 5000, so Stop can cancel
  *   help                    list safe commands
  *
@@ -165,6 +170,7 @@ object DiagnosticsScriptRunner {
             Check("request doors seen", { ev -> ev.filter { doorLike.containsMatchIn(haystack(it)) } }),
             Check("http status seen", { ev -> ev.filter { httpLike.containsMatchIn(haystack(it)) } }),
             Check("headers facts seen", kw("reqheaders", "referer=")),
+            Check("owned probe seen", kw("door=probe")),
         ),
         "debug" to listOf(
             Check("app-start seen", kw("action app-start")),
@@ -207,6 +213,7 @@ object DiagnosticsScriptRunner {
             "problems", "errors", "warnings", "slowest", "timeline" -> !nArg()
             "host", "title", "find", "expect", "expect-none" -> parts.size < 2
             "compare" -> parts.size > 2
+            "probe" -> parts.size != 2 || parts[1] !in setOf("owned", "server", "all")
             "sleep" -> parts.size != 2 || parts[1].toLongOrNull()?.let { it !in 0..5000 } ?: true
             "window" -> parts.size != 2 ||
                 (parts[1] != "reset" && parts[1].toLongOrNull()?.let { it !in 1..86400 } ?: true)
@@ -311,7 +318,8 @@ object DiagnosticsScriptRunner {
                 }
                 "help" -> out.appendLine(
                     "summary count problems errors warnings timeline slowest hosts outcomes doors kinds " +
-                        "screens qualities http host title find expect expect-none window scenario compare sleep help; " +
+                        "screens qualities http host title find expect expect-none window scenario compare " +
+                        "probe owned|server|all sleep help; " +
                         "scenarios: all " + scenarios.keys.joinToString(" ")
                 )
                 "sleep" -> {
@@ -370,6 +378,8 @@ object DiagnosticsScriptRunner {
                     }
                 }
                 "scenario" -> scenarioLines(parts[1], scoped).forEach { out.appendLine(it) }
+                "probe" -> DebugNetworkProbe.run(parts[1], shouldContinue = shouldContinue)
+                    .forEach { out.appendLine(it) }
                 "compare" -> out.appendLine(
                     PowerfulDebugDiagnostics.report(
                         PowerfulDebugDiagnostics.compare(scoped, parts.getOrNull(1))

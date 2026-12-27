@@ -549,7 +549,7 @@ private fun DiagnosticsSessionRow(label: String, value: String) {
 private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("diagnostics_scripts", 0) }
-    var script by remember { mutableStateOf("scenario all\ntimeline 20\ndoors\nhttp\nproblems 10") }
+    var script by remember { mutableStateOf("probe all\nscenario all\ntimeline 20\ndoors\nhttp\nproblems 10") }
     var name by remember { mutableStateOf("my check") }
     var output by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
@@ -566,7 +566,7 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
     ) {
         Text(
             "Safe whitelist only: summary, count, problems, slowest, hosts, outcomes, " +
-                "host <name>, title <words>, sleep <ms>, help. No network, links, files, or personal data.",
+                "host <name>, title <words>, probe owned|server|all, sleep <ms>, help. Probe is Radd-owned fixture/server only; no catalog links, files, or personal data.",
             style = MaterialTheme.typography.bodyMedium,
         )
         TextField(

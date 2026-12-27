@@ -896,6 +896,7 @@ tasks.register("checkDebugOnly") {
             "DiagnosticsFilters",
             "DiagnosticsSessionInfo",
             "DiagnosticsScriptRunner",
+            "DebugNetworkProbe",
             "DiagnosticsScriptStore",
             "HostDebugTesting",
             "PowerfulDebugDiagnostics",
