@@ -718,6 +718,13 @@ fun DetailScreen(
                     sharedElementKey = viewModel.sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    playerViewModel = playerViewModel,
+                    playerStarted = playerStarted,
+                    playerExpanded = playerExpanded,
+                    playerState = playerState,
+                    playerContent = detailPlayerContent,
+                    onPlayIntent = { expanded -> playerIntentExpanded = expanded },
+                    onHeroBack = onBackClick,
                 )
                 Spacer(Modifier.height(RaddTokens.Space.Lg))
                 // Team A (APK4430 Naruto >12s skeleton, no Play): Play

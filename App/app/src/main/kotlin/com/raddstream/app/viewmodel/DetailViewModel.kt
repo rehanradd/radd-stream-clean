@@ -2463,7 +2463,7 @@ class DetailViewModel @Inject constructor(
                         episodeHasKeepable(layout, next.first, next.second)
                     )
             }
-            else -> state.ladder.options.any { it.hasDownloadCopy } ||
+            else -> state.ladder.options.any { it.hasDownloadCopy } || bestPrint != null ||
                 state.deadEndKeepPrint != null
         }
         val legacyDownloadHint = when {
