@@ -124,7 +124,12 @@ class DiagnosticsScriptRunnerTest {
         val empty = DiagnosticsScriptRunner.run("scenario all", emptyList())
         assertTrue(empty.ran)
         assertTrue(empty.output.contains("UNKNOWN"))
-        assertFalse(empty.output.contains("PASS"))
+        // Only the static 23-host-row truth PASSes on an empty
+        // timeline (pinned by hostScenarioTruthPassesOnEmptyTimeline);
+        // every evidence check stays UNKNOWN, never fake PASS.
+        assertTrue(empty.output.contains(
+            "23 host rows truth (proven18 testing5): PASS"))
+        assertEquals(1, empty.output.split(": PASS").size - 1)
         assertEquals("unknown_command",
             DiagnosticsScriptRunner.run("scenario bogus", rich).reason)
     }

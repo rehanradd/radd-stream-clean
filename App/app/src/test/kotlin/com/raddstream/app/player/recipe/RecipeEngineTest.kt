@@ -143,7 +143,7 @@ class RecipeEngineTest {
     }
 
     @Test
-    fun `minted headers are output_headers only, recipe and step headers stay mint-scoped`() = runBlocking {
+    fun `minted headers are output_headers plus derived Origin, recipe and step headers stay mint-scoped`() = runBlocking {
         val transport = FakeTransport(
             mapOf("https://example.invalid/bridge" to ok("https://files.example.invalid/v.mp4")),
         )
@@ -163,7 +163,16 @@ class RecipeEngineTest {
             outputHeaders = mapOf("Referer" to "https://files.example.invalid/"),
         )
         val minted = (RecipeEngine().mint(base, transport) as RecipeOutcome.Minted).minted
-        assertEquals(listOf("https://files.example.invalid/"), minted.headers.values.toList())
+        // Output Referer wins over the mint-scoped recipe Referer and
+        // the step X-Custom never leaks; Origin is derived from the
+        // output Referer (browser media identity beside Referer).
+        assertEquals(
+            mapOf(
+                "Referer" to "https://files.example.invalid/",
+                "Origin" to "https://files.example.invalid",
+            ),
+            minted.headers,
+        )
     }
 
     @Test
