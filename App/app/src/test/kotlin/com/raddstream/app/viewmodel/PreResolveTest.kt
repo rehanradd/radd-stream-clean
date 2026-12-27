@@ -44,6 +44,20 @@ class PreResolveTest {
         assertNull(bestPrintOf(null))
     }
 
+    @Test
+    fun `guide unit ids use the legacy release namespace independently of work id`() {
+        assertTrue(releaseIdUsesLegacyNamespace(workId = 351, guideUnitId = 34548))
+        assertTrue(releaseIdUsesLegacyNamespace(workId = -351, guideUnitId = null))
+        assertFalse(releaseIdUsesLegacyNamespace(workId = 351, guideUnitId = null))
+    }
+
+    @Test
+    fun `inline resume progress needs a positive position and known duration`() {
+        assertFalse(inlineResumeProgressValid(positionMs = 0L, durationMs = 90_000L))
+        assertFalse(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 0L))
+        assertTrue(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 90_000L))
+    }
+
     // ── Salaar (2026-11-13): Auto respects VIP status ─────────────────────
 
     @Test

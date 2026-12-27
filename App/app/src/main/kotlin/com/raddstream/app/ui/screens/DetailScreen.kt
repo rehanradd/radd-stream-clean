@@ -111,14 +111,17 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.MidPlayStallWatchdog
 import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.StartDeadline
 import com.raddstream.app.player.preloadLoadControl
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -961,10 +964,12 @@ fun DetailScreen(
                 onToggleFollow = viewModel::toggleFollow,
                 onRestart = viewModel::removeProgress,
                 showRestart = state.resume != null && state.resumePlayable,
-                onFullscreenInline = { _, _ ->
+                onFullscreenInline = { positionMs, durationMs ->
                     playerIntentExpanded = true
                     if (playerStarted && playerViewModel != null) playerExpanded = true
-                    else guardPremiumPrimary(viewModel::playPrimary)
+                    else guardPremiumPrimary {
+                        viewModel.playPrimaryFromInline(positionMs, durationMs)
+                    }
                 },
                 playerViewModel = playerViewModel,
                 playerStarted = playerStarted,
@@ -4151,6 +4156,14 @@ internal fun detailInlineTapAction(started: Boolean, playing: Boolean): DetailIn
 /** Muted preview cap: reading the page must not download the whole title. */
 internal const val DETAIL_INLINE_PREVIEW_CAP_MS: Long = 90_000L
 
+internal fun detailInlineClockPositionMs(
+    currentPositionMs: Long,
+    firstFrameRendered: Boolean,
+    previousPositionMs: Long,
+): Long =
+    if (firstFrameRendered) currentPositionMs.coerceAtLeast(0L)
+    else previousPositionMs.coerceAtLeast(0L)
+
 internal fun detailInlineCapReached(positionMs: Long): Boolean =
     positionMs >= DETAIL_INLINE_PREVIEW_CAP_MS
 
@@ -4392,7 +4405,7 @@ private fun DetailInlineTitlePlayer(
     var capped by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var userStarted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     var transferred by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableStateOf(startPositionMs.coerceAtLeast(0L)) }
+    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(0L) }
     var durationMs by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
     var playbackState by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
@@ -4424,6 +4437,7 @@ private fun DetailInlineTitlePlayer(
     val playingNow by rememberUpdatedState(playing)
     val cappedNow by rememberUpdatedState(capped)
     val pausedNow by rememberUpdatedState(paused)
+    val onFullscreenNow by rememberUpdatedState(onFullscreen)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(player, lifecycleOwner) {
         if (player == null) return@DisposableEffect onDispose { }
@@ -4521,7 +4535,11 @@ private fun DetailInlineTitlePlayer(
         if (player == null) return@LaunchedEffect
         while (true) {
             delay(500L)
-            positionMs = player.currentPosition.coerceAtLeast(0L)
+            positionMs = detailInlineClockPositionMs(
+                currentPositionMs = player.currentPosition,
+                firstFrameRendered = firstFrameRendered,
+                previousPositionMs = positionMs,
+            )
             durationMs = player.duration.takeIf { it > 0L } ?: previewNow.durationMs.coerceAtLeast(0L)
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
@@ -4539,10 +4557,45 @@ private fun DetailInlineTitlePlayer(
             transferred = true
             playing = false
             player?.playWhenReady = false
-            val livePos = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
-            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs.takeIf { it > 0L } ?: preview.durationMs
+            val livePos = if (firstFrameRendered) {
+                player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
+            } else {
+                0L
+            }
+            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs.takeIf { it > 0L } ?: previewNow.durationMs
             positionMs = livePos
-            onFullscreen(livePos, liveDur)
+            onFullscreenNow(livePos, liveDur)
+        }
+    }
+    LaunchedEffect(player, firstFrameRendered, playing, paused, capped, fullscreenEnabled) {
+        if (player == null || !playing || paused || capped || !fullscreenEnabled) return@LaunchedEffect
+        val watchdog = MidPlayStallWatchdog()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(250L)
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!firstFrameRendered) {
+                if (!inlineError && now - startedAt >= StartDeadline.START_WATCHDOG_MS) {
+                    transferToFullscreen()
+                    return@LaunchedEffect
+                }
+                continue
+            }
+            if (inlineError) {
+                watchdog.notePaused(now)
+                continue
+            }
+            val active = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+            if (active) {
+                watchdog.noteResumed(now)
+                watchdog.noteProgress(player.currentPosition.coerceAtLeast(0L), now)
+                if (watchdog.isStalled(now)) {
+                    transferToFullscreen()
+                    return@LaunchedEffect
+                }
+            } else {
+                watchdog.notePaused(now)
+            }
         }
     }
     LaunchedEffect(playing) { if (playing) transferred = false }

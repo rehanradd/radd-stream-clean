@@ -21,6 +21,23 @@ import org.junit.Test
  */
 class UniversalRecipeFrameTest {
 
+    private val reportedHostInventory = setOf(
+        "vixsrc", "cineverse", "vstream", "vidara", "vidout", "vidrift",
+        "vsembed", "gd_mirror", "earnvids", "insertunit", "streamhg",
+        "ultramod", "mxdrop", "filesunny", "todayfiles", "videst",
+        "vidraft", "vidrock_dl",
+    )
+
+    private val recipeFixtureHosts = setOf(
+        "cineverse", "earnvids", "filesunny", "gd_mirror", "streamhg",
+        "todayfiles", "ultramod", "vidara", "vidout", "vidraft",
+        "vidrift", "vsembed", "vstream",
+    )
+
+    private val hostsWithoutRecipeFixtures = setOf(
+        "vixsrc", "insertunit", "mxdrop", "videst", "vidrock_dl",
+    )
+
     private fun fixture(): Map<String, com.google.gson.JsonObject> {
         val text = javaClass.getResourceAsStream(
             "/universal-recipe-frame-20261224.json")!!
@@ -29,9 +46,20 @@ class UniversalRecipeFrameTest {
         return root.entrySet().associate { it.key to it.value.asJsonObject }
     }
 
+    private fun com.google.gson.JsonObject.stringOrNull(key: String): String? =
+        get(key)?.takeUnless { it.isJsonNull }?.asString
+
+    private fun com.google.gson.JsonObject.longOrNull(key: String): Long? =
+        get(key)?.takeUnless { it.isJsonNull }?.asLong
+
+    private fun com.google.gson.JsonObject.booleanOrNull(key: String): Boolean? =
+        get(key)?.takeUnless { it.isJsonNull }?.asBoolean
+
     @Test
     fun `every serving host sample parses with one identical shape`() {
         val byHost = fixture()
+        assertEquals(recipeFixtureHosts, byHost.keys)
+        assertEquals(reportedHostInventory, recipeFixtureHosts + hostsWithoutRecipeFixtures)
         assertTrue("hosts: ${byHost.keys}", byHost.size >= 12)
         val shapes = byHost.values.map { it.keySet().toSet() }.toSet()
         assertEquals("one shape all hosts", 1, shapes.size)
@@ -44,6 +72,18 @@ class UniversalRecipeFrameTest {
             assertEquals("$host link_proven", true, recipe.linkProven)
             assertEquals("$host host_proven", true, recipe.hostProven)
             assertEquals("$host serving", "proven", recipe.servingStatus)
+            assertTrue("$host protocol", !recipe.protocol.isNullOrBlank())
+            assertEquals("$host protocol wire", obj.stringOrNull("protocol"), recipe.protocol)
+            assertTrue("$host mint ttl", (recipe.mintTtlSeconds ?: 0L) > 0L)
+            assertTrue("$host recipe ttl", (recipe.recipeTtlSeconds ?: 0L) > 0L)
+            assertEquals("$host download-only", false, recipe.downloadOnly)
+            assertNotNull("$host expiry refresh hint", recipe.expiryRefreshHint)
+            val expiry = obj.getAsJsonObject("expiry_refresh_hint")
+            assertEquals(expiry.get("mint_ttl_seconds").asLong, recipe.expiryRefreshHint?.mintTtlSeconds)
+            assertEquals(expiry.get("refresh_after_seconds").asLong, recipe.expiryRefreshHint?.refreshAfterSeconds)
+            assertEquals(obj.stringOrNull("container"), recipe.container)
+            assertEquals(obj.stringOrNull("format"), recipe.format)
+            assertEquals(obj.longOrNull("duration_s"), recipe.durationS)
             assertNotNull("$host size_truth", recipe.sizeTruth)
             val out = recipe.outputHeaders.orEmpty()
             assertTrue("$host output UA",
@@ -63,6 +103,20 @@ class UniversalRecipeFrameTest {
             for (option in recipe.qualityOptions.orEmpty()) {
                 assertNotNull("$host option size_truth", option.sizeTruth)
                 assertNotNull("$host option audio_truth", option.audioTruth)
+            }
+            val rawOptions = obj.getAsJsonArray("quality_options")
+            assertEquals("$host quality option count", rawOptions.size(), recipe.qualityOptions.size)
+            for (index in 0 until rawOptions.size()) {
+                val raw = rawOptions[index].asJsonObject
+                val parsed = recipe.qualityOptions[index]
+                assertEquals("$host quality protocol", raw.stringOrNull("protocol"), parsed.protocol)
+                assertEquals("$host quality container", raw.stringOrNull("container"), parsed.container)
+                assertEquals("$host quality codec", raw.stringOrNull("video_codec"), parsed.videoCodec)
+                assertEquals("$host quality duration", raw.longOrNull("duration_s"), parsed.durationS)
+                assertEquals("$host quality seekable", raw.booleanOrNull("seekable"), parsed.seekable)
+                assertEquals("$host quality resumable", raw.booleanOrNull("resumable"), parsed.resumable)
+                assertEquals("$host quality audio truth", raw.stringOrNull("audio_truth"), parsed.audioTruth)
+                assertEquals("$host quality subtitle truth", raw.stringOrNull("subtitle_truth"), parsed.subtitleTruth)
             }
             // Strict wire validation passes when proof time is known;
             // proven_at null (filesunny/todayfiles/streamhg) is honest
