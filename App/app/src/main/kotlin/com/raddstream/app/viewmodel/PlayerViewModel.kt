@@ -30,6 +30,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.ResumeIdentityPurge
 import com.raddstream.app.player.AbRepeat
 import com.raddstream.app.player.SeekArm
 import com.raddstream.app.player.SeekPath
@@ -256,6 +257,8 @@ class PlayerViewModel @Inject constructor(
     private val smartDownloads: SmartDownloadsRunner,
     private val cacheRepository: CacheRepository,
     private val deviceDownloads: DeviceDownloadsRepository,
+    // Null in hand-built tests; Hilt supplies the real purge.
+    private val resumeIdentityPurge: ResumeIdentityPurge? = null,
 ) : ViewModel() {
 
     private val store: PlayerSessionStore = PlayerSessionStore.Instance
@@ -702,6 +705,8 @@ class PlayerViewModel @Inject constructor(
     private var customSubtitleFromBundle: Boolean = false
 
     init {
+        // Drop pre-identity-gate resume clocks before any seed read.
+        viewModelScope.launch { resumeIdentityPurge?.ensure() }
         connectController()
         observeStore()
         observeSettings()
@@ -2940,6 +2945,8 @@ class PlayerViewModel @Inject constructor(
      */
     private suspend fun seedResumeFromStoredPositions(resumeKey: String, explicitStartMs: Long?, syncTimeoutMs: Long = 5_000) {
         if (explicitStartMs != null) return
+        // A poisoned pre-fix clock must never seed this load.
+        resumeIdentityPurge?.ensure()
         val scope = store.peekWorkRef(resumeKey)
         val mapKey = resumeMapKey(resumeKey, scope, scope?.season ?: 0, scope?.episode ?: 0)
         val identity = resumeIdentity(scope, scope?.season ?: 0, scope?.episode ?: 0)

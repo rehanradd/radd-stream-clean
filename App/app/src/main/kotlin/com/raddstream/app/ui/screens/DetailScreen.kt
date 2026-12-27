@@ -255,6 +255,7 @@ import com.raddstream.app.viewmodel.bandDisplayName
 import com.raddstream.app.viewmodel.copyAudioSubtitleLine
 import com.raddstream.app.viewmodel.selectedCopyOption
 import com.raddstream.app.viewmodel.formatRuntimeMinutes
+import com.raddstream.app.viewmodel.detailPosterDurationMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -1968,6 +1969,8 @@ internal fun DetailContent(
                         (it.season == 0 && it.episode == 0) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.durationMs ?: 0L,
+                    selectedSeasonNumber = detailSelectedSeason?.number,
+                    selectedEpisodeNumber = selectedEpisodeState,
                     inlineMatchesSelection = selectedEpisodeState == null ||
                         (inlinePreview?.season == detailSelectedSeason?.number &&
                             inlinePreview?.episode == selectedEpisodeState),
@@ -3585,6 +3588,8 @@ private fun DetailHeroSection(
     onNextEpisode: (() -> Unit)? = null,
     inlineStartPositionMs: Long = 0L,
     inlineBankedDurationMs: Long = 0L,
+    selectedSeasonNumber: Int? = null,
+    selectedEpisodeNumber: Int? = null,
     playerViewModel: PlayerViewModel? = null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
@@ -3926,13 +3931,15 @@ private fun DetailHeroSection(
                     Text(
                         text = detailDurationLabel(
                             inlineStartPositionMs,
-                            inlineBankedDurationMs.takeIf { it > 0 }
-                                ?: inlinePreview?.durationMs?.takeIf { it > 0 }
-                                ?: post.episodeGuide.firstOrNull {
-                                    it.season == inlinePreview?.season &&
-                                        it.episode == inlinePreview?.episode
-                                }?.runtimeMinutes?.takeIf { it in 3..600 }?.times(60_000L)
-                                ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
+                            detailPosterDurationMs(
+                                inlineBankedDurationMs,
+                                inlinePreview?.durationMs,
+                                post.episodeGuide.firstOrNull {
+                                    it.season == (selectedSeasonNumber ?: inlinePreview?.season) &&
+                                        it.episode == (selectedEpisodeNumber ?: inlinePreview?.episode)
+                                }?.runtimeMinutes,
+                                post.runtimeMinutes,
+                            ),
                         ),
                         color = Color.White,
                         fontSize = brandSp(11),
@@ -3951,13 +3958,15 @@ private fun DetailHeroSection(
                             Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
-                        val posterDurationMs = inlineBankedDurationMs.takeIf { it > 0 }
-                            ?: inlinePreview?.durationMs?.takeIf { it > 0 }
-                            ?: post.episodeGuide.firstOrNull {
-                                it.season == inlinePreview?.season &&
-                                    it.episode == inlinePreview?.episode
-                            }?.runtimeMinutes?.takeIf { it in 3..600 }?.times(60_000L)
-                            ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L)
+                        val posterDurationMs = detailPosterDurationMs(
+                            inlineBankedDurationMs,
+                            inlinePreview?.durationMs,
+                            post.episodeGuide.firstOrNull {
+                                it.season == (selectedSeasonNumber ?: inlinePreview?.season) &&
+                                    it.episode == (selectedEpisodeNumber ?: inlinePreview?.episode)
+                            }?.runtimeMinutes,
+                            post.runtimeMinutes,
+                        )
                         val posterFraction = if (posterDurationMs > 0) {
                             (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)
                         } else 0f
@@ -4480,12 +4489,15 @@ private fun DetailInlineTitlePlayer(
     LaunchedEffect(player, paused, playing, capped) {
         player?.playWhenReady = playing && !paused && !capped
     }
+    // Probe may publish duration after the player starts; the
+    // ticker must read the latest preview, not its first capture.
+    val previewNow by rememberUpdatedState(preview)
     LaunchedEffect(player) {
         if (player == null) return@LaunchedEffect
         while (true) {
             delay(500L)
             positionMs = player.currentPosition.coerceAtLeast(0L)
-            durationMs = player.duration.takeIf { it > 0L } ?: preview.durationMs.coerceAtLeast(0L)
+            durationMs = player.duration.takeIf { it > 0L } ?: previewNow.durationMs.coerceAtLeast(0L)
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false

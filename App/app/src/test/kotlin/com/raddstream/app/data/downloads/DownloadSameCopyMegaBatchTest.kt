@@ -158,6 +158,34 @@ class DownloadSameCopyMegaBatchTest {
     }
 
     @Test
+    fun prepareAndRateLimitFailureWaveToUntriedCopyOnRetry() {
+        // Owned-fixture copies: prepare/rate-limit failure at 0 bytes
+        // must exclude the pinned copy so Retry mints the next one,
+        // not the same failing copy forever.
+        for (kind in listOf(
+            DeviceDownloadErrorKind.PREPARE_FAILED,
+            DeviceDownloadErrorKind.RATE_LIMITED,
+        )) {
+            val row = entity(errorKind = kind)
+            val (recipes, copies) = failedWaveIds(row, kind, 0L)
+            assertEquals(kind, listOf("r-a"), recipes)
+            assertEquals(kind, listOf(11L), copies)
+            assertTrue(kind, hasUntriedDownloadWave(row))
+            assertEquals(kind, listOf("r-a"), waveExclusionForResume(row)!!.first)
+        }
+        // Only copy: never excluded, Retry still tries it.
+        val only = entity(errorKind = DeviceDownloadErrorKind.PREPARE_FAILED).copy(
+            recipePlanJson = RecipePlanCodec.encode(
+                plan().copy(recipes = listOf(recipe("r-a", 11L, 1))),
+            ),
+        )
+        assertTrue(
+            failedWaveIds(only, DeviceDownloadErrorKind.PREPARE_FAILED, 0L)
+                .first.isEmpty(),
+        )
+    }
+
+    @Test
     fun saveFailureAndOnlyCopyNeverExclude() {
         val (recipes, _) = failedWaveIds(
             entity(), DeviceDownloadErrorKind.SAVE_FAILED, 0L,

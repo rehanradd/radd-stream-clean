@@ -142,4 +142,13 @@ class LocalResumeRepository @Inject constructor(
             preferences.remove(stringPreferencesKey(scopedLocalResumeKey(uri, identity)))
         }
     }
+
+    /** One-time identity purge: drop every stored local resume clock. */
+    suspend fun clearAllPositions() {
+        dataStore.edit { preferences ->
+            preferences.asMap().keys
+                .filter { it.name.startsWith("local_resume_") }
+                .forEach { preferences.remove(stringPreferencesKey(it.name)) }
+        }
+    }
 }

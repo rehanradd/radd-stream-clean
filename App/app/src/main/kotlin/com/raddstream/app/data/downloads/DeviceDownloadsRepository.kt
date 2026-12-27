@@ -3146,6 +3146,11 @@ internal fun failedWaveIds(
             DeviceDownloadErrorKind.TRANSFER_FAILED,
             DeviceDownloadErrorKind.HOST_REFUSED,
             DeviceDownloadErrorKind.LINK_EXPIRED,
+            // Prepare/rate-limit failures are copy failures too:
+            // Retry re-minting the same pinned copy failed forever
+            // while an untried copy sat in the plan.
+            DeviceDownloadErrorKind.PREPARE_FAILED,
+            DeviceDownloadErrorKind.RATE_LIMITED,
         )
     ) return recipes to copies
     if (downloaded - entity.bytesAtLastAttempt >= ATTEMPT_PROGRESS_RESET_BYTES) {

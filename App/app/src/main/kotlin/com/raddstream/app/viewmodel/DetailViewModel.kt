@@ -17,6 +17,7 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.PreferredPrintStore
+import com.raddstream.app.data.ResumeIdentityPurge
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.data.cache.CacheCoordinator
@@ -524,10 +525,30 @@ internal fun detailInlineDurationMs(
     if (recipeDurationTier != 2) {
         recipeDurationS?.takeIf { it > 0 }?.let { return it * 1000L }
     }
-    recipeExpectedRuntimeS?.takeIf { it > 0 }?.let { return it * 1000L }
-    guideRuntimeMinutes?.takeIf { it > 0 }?.let { return it * 60_000L }
-    postRuntimeMinutes?.takeIf { it > 0 }?.let { return it * 60_000L }
+    recipeExpectedRuntimeS?.takeIf { it in 180..36_000 }?.let { return it * 1000L }
+    // Guide/title runtime is catalog metadata: absurd values
+    // (1 min, 9999 min) are unknown, never a painted total.
+    guideRuntimeMinutes?.takeIf { it in 3..600 }?.let { return it * 60_000L }
+    postRuntimeMinutes?.takeIf { it in 3..600 }?.let { return it * 60_000L }
     return 0L
+}
+
+/**
+ * Before-play poster total: banked duration, then inline copy,
+ * then exact selected-episode guide runtime, then title runtime.
+ * The guide lookup must name the SELECTED episode — keying it by
+ * the inline preview alone painted --:-- for every series whose
+ * preview had not resolved (or had failed) yet.
+ */
+internal fun detailPosterDurationMs(
+    bankedDurationMs: Long,
+    previewDurationMs: Long?,
+    guideRuntimeMinutes: Int?,
+    postRuntimeMinutes: Int?,
+): Long {
+    bankedDurationMs.takeIf { it > 0L }?.let { return it }
+    previewDurationMs?.takeIf { it > 0L }?.let { return it }
+    return detailInlineDurationMs(null, null, 1, guideRuntimeMinutes, postRuntimeMinutes)
 }
 
 /**
@@ -1180,6 +1201,8 @@ class DetailViewModel @Inject constructor(
     private val mintWarmStarter: MintWarmStarter? = null,
     /** Download ad triggers; null in hand-built tests. Fire-and-forget only. */
     private val downloadAdTriggers: DownloadAdTriggers? = null,
+    // Null in hand-built tests; Hilt supplies the real purge.
+    private val resumeIdentityPurge: ResumeIdentityPurge? = null,
 ) : ViewModel() {
 
     /**
@@ -2016,6 +2039,8 @@ class DetailViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            // Poisoned pre-fix clocks never paint as this title's resume.
+            resumeIdentityPurge?.ensure()
             val rows = runCatching { watchHistoryDao.findWork(workRef) }.getOrNull()
             if (rows == null) {
                 _uiState.update { it.copy(resumeLoaded = true) }

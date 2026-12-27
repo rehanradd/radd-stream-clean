@@ -91,6 +91,14 @@ interface WatchHistoryDao {
         updatedAt: Long,
     )
 
+    /**
+     * One-time identity purge (27 Dec 2026): positions banked before
+     * identity-gated banking may belong to another title. Rows and
+     * art stay; only the untrusted clock is dropped.
+     */
+    @Query("UPDATE watch_history SET positionMs = 0, durationMs = 0 WHERE positionMs > 0")
+    suspend fun clearAllPositions()
+
     @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<WatchHistoryEntity>>
 
