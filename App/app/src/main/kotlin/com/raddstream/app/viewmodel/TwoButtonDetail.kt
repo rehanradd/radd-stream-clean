@@ -828,11 +828,13 @@ fun videoQualityTextFor(
     if (playable.isEmpty()) return null
     val picked = selectedBand?.takeIf { it != LadderForScope.AUTO }
         ?.let { band -> playable.firstOrNull { sameBand(it.band, band) } }
-    if (picked != null) return picked.band
+    // 27 Dec: never paint wire jargon ("unspecified") as quality.
+    if (picked != null) return shortBandLabel(picked.band)
     val best = ladder.effectiveAutoBand ?: playable.first().band
     // Team B: Auto paint caps at 720, never "up to 1080p/2160p".
     val capped = AutoLabelTruth.capBandLabel(best) ?: best
-    return if (dataSaverCapped) "Auto · starts at 480p" else "Auto · up to $capped"
+    return if (dataSaverCapped) "Auto · starts at 480p"
+    else "Auto · up to ${shortBandLabel(capped)}"
 }
 
 /**
@@ -853,7 +855,7 @@ fun downloadLabelFor(
     return buildString {
         append("Download")
         if (season != null && episode != null) append(" S$season E$episode")
-        if (band != null) append(" · $band")
+        if (band != null) append(" · ${shortBandLabel(band)}")
         if (sizeLine != null) append(" · $sizeLine")
     }
 }

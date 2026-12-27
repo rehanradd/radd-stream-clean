@@ -2306,6 +2306,16 @@ class PlayerViewModel @Inject constructor(
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
         awaitingNewItem = true
+        // 27 Dec shared-position: a new title must not paint the
+        // previous title's position/duration while its bundle
+        // loads (or fails). Quality switch keeps the scene.
+        if (!isQualitySwitch && activeResumeKey != streamId) {
+            resumeGuardMs = 0L
+            lastPlayingPositionMs = 0L
+            _ui.update {
+                it.copy(positionMs = 0L, durationMs = 0L, isPlaying = false)
+            }
+        }
         // Resume memory is scope-keyed: another episode/work reusing this
         // handle reads its own entry and cannot inherit this one's position.
         // The title is known at the tap: publish it before the seed await,
@@ -2504,6 +2514,13 @@ class PlayerViewModel @Inject constructor(
         val clean = uri.trim()
         if (clean.isEmpty()) return
         awaitingNewItem = true
+        if (activeResumeKey != clean) {
+            resumeGuardMs = 0L
+            lastPlayingPositionMs = 0L
+            _ui.update {
+                it.copy(positionMs = 0L, durationMs = 0L, isPlaying = false)
+            }
+        }
         if (title.isNotBlank()) _ui.update { it.copy(pendingTitle = title) }
         // Same reopen rule as streams: a downloaded file reopened after
         // exit still has its bundle installed, but this ViewModel never

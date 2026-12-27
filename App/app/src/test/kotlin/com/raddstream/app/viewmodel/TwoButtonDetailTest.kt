@@ -693,6 +693,22 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun videoQualityTextNeverPaintsUnspecified() {
+        // 27 Dec: sole unspecified copy reads Standard, never wire word.
+        val sole = LadderForScope(
+            options = listOf(option("unspecified", "Standard quality")),
+            autoBand = "unspecified",
+            downloadOnlyBands = emptyList(),
+        )
+        assertEquals("Standard", videoQualityTextFor(sole, "unspecified"))
+        assertEquals("Auto · up to Standard", videoQualityTextFor(sole, null))
+        assertEquals(
+            "Download · Standard",
+            downloadLabelFor(band = "unspecified", sizeLine = null, season = null, episode = null, downloaded = false),
+        )
+    }
+
+    @Test
     fun videoQualityTextFallsBackWhenThePickIsStale() {
         assertEquals("Auto · up to 720p", videoQualityTextFor(ladder(), "2160p"))
     }

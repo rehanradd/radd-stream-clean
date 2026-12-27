@@ -313,8 +313,12 @@ fun DetailScreen(
     onPlayerHomeClick: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
-    var playerStarted by rememberSaveable { mutableStateOf(false) }
-    var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    // 27 Dec shared-position: one-player surface belongs to THIS
+    // title only; a new Detail must not inherit started/expanded
+    // (and the shared player position) from the previous title.
+    val detailPostKey = state.post?.id ?: state.optimisticDetail?.id ?: 0
+    var playerStarted by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    var playerExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerIntentExpanded by rememberSaveable { mutableStateOf(false) }
     var suppressRotateExpand by rememberSaveable { mutableStateOf(false) }
     val playerState = playerViewModel?.uiState?.collectAsState()?.value
@@ -6535,6 +6539,8 @@ internal fun DetailQualitySelector(
 internal fun upgradeBandShortName(band: String): String = when (band.trim().lowercase()) {
     "2160p", "4k", "uhd" -> "4K"
     "fullhd", "fhd" -> "1080p"
+    // 27 Dec: selector pill never paints wire jargon.
+    "unspecified", "unknown", "standard", "" -> "Standard"
     else -> band.trim()
 }
 

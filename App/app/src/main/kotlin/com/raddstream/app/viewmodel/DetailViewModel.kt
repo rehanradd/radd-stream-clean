@@ -627,6 +627,8 @@ data class PendingKeep(
     /** Same copy Detail=Play=Download: prepare copy_id/recipe_id, never re-derived. */
     val copyId: Long? = null,
     val recipeId: String? = null,
+    /** 27 Dec: display metadata rides to enqueue, not only preparing row. */
+    val metadata: DownloadMetadataSnapshot? = null,
 )
 
 /**
@@ -2249,7 +2251,13 @@ class DetailViewModel @Inject constructor(
         // newly-locked band falls back to Auto instead of labelling a
         // button with a quality the tap cannot play.
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
-        val resolvedBand = resolveSelectedBand(chips, state.selectedBand)
+        // 27 Dec: chips empty while ladder/prepare reloads must not
+        // erase a manual pick back to Auto (Sacred 1080p -> Auto).
+        val resolvedBand = if (chips.isEmpty()) {
+            state.selectedBand ?: LadderForScope.AUTO
+        } else {
+            resolveSelectedBand(chips, state.selectedBand)
+        }
         val allPrints = layout?.let {
             if (picked != null) {
                 it.seasons.filter { season -> season.number == picked }
@@ -2311,7 +2319,7 @@ class DetailViewModel @Inject constructor(
                     // the button looks like a lie. An Auto tap reads
                     // without a band, like the HLS branch below it.
                     val band = selectedRungFor(episodeLadder, resolvedBand)?.band
-                    playLabel = if (band != null) "Play S$season E$episode · $band" else "Play S$season E$episode"
+                    playLabel = if (band != null) "Play S$season E$episode · ${shortBandLabel(band)}" else "Play S$season E$episode"
                 }
             }
             state.ladder.options.any { isHlsOption(it) && it.playsHere && it.streamId.isNotBlank() } -> {
@@ -2329,7 +2337,7 @@ class DetailViewModel @Inject constructor(
                 // 480P against a 1080p promise. An Auto tap reads plain
                 // "Play", like the HLS branch above it.
                 val band = selectedRungFor(state.ladder, resolvedBand)?.band
-                playLabel = if (band != null) "Play · $band" else "Play"
+                playLabel = if (band != null) "Play · ${shortBandLabel(band)}" else "Play"
             }
         }
         if (providerOnly) {
@@ -2376,7 +2384,7 @@ class DetailViewModel @Inject constructor(
             // Frame-audit D1: the size is the plausible one only.
             val size = picked?.option?.sizeBytes
                 ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
-            "Download · $resolvedBand$size"
+            "Download · ${shortBandLabel(resolvedBand)}$size"
         } else {
             // Auto download names its actual band: Detail may show
             // 1080p max while Auto/Data-Saver saves 480p (APK4397
@@ -2385,7 +2393,7 @@ class DetailViewModel @Inject constructor(
                 videoLadder, state.selectedBand, premiumAccess, freeQualityCap,
                 dataSaver, onWifi, panelDownloadDefaultQuality,
             )
-            if (direct != null) "Download · ${direct.band}" else "Download"
+            if (direct != null) "Download · ${shortBandLabel(direct.band)}" else "Download"
         }
         val legacyDownloadEnabled = when {
             state.kidsMode -> false
@@ -3137,10 +3145,12 @@ class DetailViewModel @Inject constructor(
         // is category twin — match by category, persist category.
         val chip = chips.firstOrNull { sameBand(it.band, band) }
         if (chip == null) {
-            _uiState.update { it.copy(selectedBand = LadderForScope.AUTO) }
-            publishPrimaryActions()
-            preresolveTopLink()
-            prepareDownloadForDetail()
+            // 27 Dec: a sheet row the selector cannot honour must
+            // say so and keep the current pick, never silently
+            // reset the selector to Auto.
+            _uiState.update {
+                it.copy(actionMessage = "That quality isn't available right now.")
+            }
             return
         }
         if (chip.isLocked) {
@@ -5077,6 +5087,7 @@ class DetailViewModel @Inject constructor(
             httpHeaders = option.headers,
             copyId = option.copyId,
             recipeId = option.recipeId,
+            metadataOption = option,
         )
     }
 
@@ -5149,6 +5160,9 @@ class DetailViewModel @Inject constructor(
         httpHeaders: Map<String, String> = emptyMap(),
         copyId: Long? = null,
         recipeId: String? = null,
+        // 27 Dec: rung track truth for the metadata snapshot;
+        // single keep used to pass option=null and lose it.
+        metadataOption: QualityOption? = null,
     ) {
         lastDownload = handle to printLabel
         // A download owns the bandwidth: stop mint-warm speculation.
@@ -5183,6 +5197,8 @@ class DetailViewModel @Inject constructor(
         // adopts, removes, or fails this same row. A duplicate row
         // already covering the tap answers null (it is the visible
         // one); a ledger failure must never crash the tap.
+        val metadataSnapshot =
+            downloadMetadataSnapshot(_uiState.value.post, metadataOption)
         val preparingId = runCatching {
             deviceDownloads.beginPreparingDownload(
                 handle = handle,
@@ -5198,7 +5214,7 @@ class DetailViewModel @Inject constructor(
                 recipeId = recipeId,
                 recipePlan = recipePlan,
                 protocol = protocol,
-                metadata = downloadMetadataSnapshot(_uiState.value.post, null),
+                metadata = metadataSnapshot,
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -5261,6 +5277,7 @@ class DetailViewModel @Inject constructor(
                         protocol = recipeProtocol,
                         copyId = copyId,
                         recipeId = recipeId,
+                        metadata = metadataSnapshot,
                     ),
                 )
                 return@launch
@@ -5298,6 +5315,7 @@ class DetailViewModel @Inject constructor(
                         protocol = recipeProtocol,
                         copyId = copyId,
                         recipeId = recipeId,
+                        metadata = metadataSnapshot,
                     ),
                 )
                 return@launch
@@ -5333,6 +5351,7 @@ class DetailViewModel @Inject constructor(
                         protocol = protocol?.takeIf { playingChoice.handle == handle },
                         copyId = copyId?.takeIf { playingChoice.handle == handle },
                         recipeId = recipeId?.takeIf { playingChoice.handle == handle },
+                        metadata = metadataSnapshot,
                     ),
                 )
                 return@launch
@@ -5395,6 +5414,7 @@ class DetailViewModel @Inject constructor(
                     // Substituted runner-up is a different copy: drop identity.
                     copyId = copyId?.takeIf { choice.handle == handle },
                     recipeId = recipeId?.takeIf { choice.handle == handle },
+                    metadata = metadataSnapshot,
                 ),
             )
           } catch (cancelled: CancellationException) {
@@ -5627,6 +5647,7 @@ class DetailViewModel @Inject constructor(
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
+                    metadata = pending.metadata,
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -5653,6 +5674,7 @@ class DetailViewModel @Inject constructor(
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
+                    metadata = pending.metadata,
                 )
             }
             when (outcome) {
