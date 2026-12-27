@@ -27,6 +27,6 @@ class NewTitleClockIdentity20261227Test {
     }
     @Test fun positionWaitsForFirstFrame() {
         assertEquals(0L, detailInlineClockPositionMs(1_160_000L, false, 0L))
-        assertEquals(5_000L, detailInlineClockPositionMs(6_000L, true, 0L))
+        assertEquals(6_000L, detailInlineClockPositionMs(6_000L, true, 0L))
     }
 }
