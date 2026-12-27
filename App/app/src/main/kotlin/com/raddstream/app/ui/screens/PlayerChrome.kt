@@ -163,7 +163,7 @@ internal fun TopBar(
     // every pane width >= 600dp; compact targets only below
     // 600dp. The budget reads the ACTUAL pane width (cutout /
     // safe-insets / multi-window included), never the raw screen
-    // width — screenWidthDp chose FULL for a narrower row and the
+    // width — raw screen width chose FULL for a narrower row and the
     // buffering label then pushed PiP/dots off the right edge.
     // Title + buffering are the only flexible seats; their caps
     // shrink first (PlayerAuditPolicy.topBarSeatBudget).
