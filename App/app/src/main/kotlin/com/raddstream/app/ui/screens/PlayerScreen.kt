@@ -1094,25 +1094,7 @@ internal fun PlayerScreenContent(
                         )
                     }
                 }
-                // Decided layout: centre -10/play/+10/next rides
-                // the same chrome visibility as the bottom row,
-                // never over a start card (startPhase gate).
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = bottomChromeVisible && !inPip && !state.dialogBlocking &&
-                        state.startPhase == StartPhase.NONE,
-                    enter = chromeEnter,
-                    exit = chromeExit,
-                ) {
-                    CenterTransport(
-                        state = state,
-                        onTogglePlayPause = {
-                            if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause()
-                        },
-                        onSeekBy = { vm.seekBy(it) },
-                        onNextEpisode = { vm.requestNextEpisode() },
-                        onActivity = { interactTick = System.nanoTime() },
-                    )
-                }
+                // Gemini landscape mockup: centre clear, transport is bottom row only.
                 androidx.compose.animation.AnimatedVisibility(
                     visible = bottomChromeVisible && !inPip && !state.dialogBlocking,
                     enter = chromeEnter,
