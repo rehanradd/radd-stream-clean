@@ -1031,11 +1031,11 @@ fun downloadButtonState(
         // while a scope is still preparing.
         DownloadPrepareState.NotStarted ->
             if (isSeriesLike && nextEpisode != null) {
-                Triple("Download", false, null)
+                Triple("Download", legacyEnabled, null)
             } else {
                 Triple(legacyLabel, legacyEnabled, legacyHint)
             }
-        DownloadPrepareState.Loading -> Triple("Download", false, null)
+        DownloadPrepareState.Loading -> Triple("Download", legacyEnabled, null)
         is DownloadPrepareState.Ready -> Triple(
             // Team D3: the verified band wins over the legacy ladder
             // guess — the legacy label could name 1080p while the

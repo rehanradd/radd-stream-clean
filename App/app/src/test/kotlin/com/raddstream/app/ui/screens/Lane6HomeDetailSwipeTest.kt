@@ -138,7 +138,7 @@ class Lane6HomeDetailSwipeTest {
             "Download", true, null, isSeriesLike = false,
         )
         assertEquals("Download", loading.first)
-        assertFalse(loading.second)
+        assertTrue(loading.second) // grey fix: tappable while preparing
         val notStarted = downloadButtonState(
             null, false, DownloadPrepareState.NotStarted,
             "Download", false, "Nothing to save for this title.",

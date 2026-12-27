@@ -333,7 +333,7 @@ internal fun TopBar(
         // always-132dp reserve squeezed the quality pill to a clipped
         // "720P" (AUTO hidden) and its tap landed on neighbours.
         val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
-        Box(Modifier.width(if (!bufferingNow) 0.dp else 300.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(if (!bufferingNow) 0.dp else 190.dp), contentAlignment = Alignment.CenterStart) {
             if (bufferingNow) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(12.dp))
@@ -341,7 +341,7 @@ internal fun TopBar(
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
                     Spacer(Modifier.width(8.dp))
-                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, modifier = Modifier.testTag("player-loader-bytes"))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
                 }
             }
         }
@@ -395,7 +395,7 @@ internal fun TopBar(
             if (qualityLabel != null) {
                 Text(
                     // b3753 exact-copy: rung only ("720P"); Auto stays in sheet/description.
-                    qualityLabel.uppercase(), // b3765 truth: Auto · 720P visible, not rung only
+                    qualityLabel.substringAfter("·").trim().uppercase(), // Gemini mockup pill: rung only 720P
                     color = PlayerOnVideo.text,
                     fontSize = brandSp(11),
                     fontWeight = FontWeight.SemiBold,

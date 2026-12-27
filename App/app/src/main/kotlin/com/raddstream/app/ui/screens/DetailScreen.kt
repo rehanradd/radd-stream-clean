@@ -2011,11 +2011,11 @@ internal fun DetailContent(
                     onPlayIntent = onPlayIntent,
                     onHeroBack = onHeroBack,
                     inlineStartPositionMs = resume?.takeIf {
-                        (it.season == 0 && it.episode == 0) ||
+                        (it.season == 0 && it.episode == 0 && inlinePreview?.season == null && inlinePreview?.episode == null) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.positionMs ?: 0L,
                     inlineBankedDurationMs = resume?.takeIf {
-                        (it.season == 0 && it.episode == 0) ||
+                        (it.season == 0 && it.episode == 0 && inlinePreview?.season == null && inlinePreview?.episode == null) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.durationMs ?: 0L,
                     selectedSeasonNumber = detailSelectedSeason?.number,
