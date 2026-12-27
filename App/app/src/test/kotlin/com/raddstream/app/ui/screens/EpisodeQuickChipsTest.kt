@@ -63,6 +63,96 @@ class EpisodeQuickChipsTest {
         assertEquals(null, nextDetailEpisodeTarget(seasons, 2, 2))
     }
 
+    @Test fun episodeTapWhilePlayingSwitchesPlayerInstantly() {
+        // E1 in the player, tap E3: player changes at once.
+        assertEquals(
+            DetailEpisodeTapAction.SWITCH_PLAYER_NOW,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 1,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = false, playEnabled = true,
+            ),
+        )
+        // Cross-season: S1 playing, season dropdown to S2, tap E1.
+        assertEquals(
+            DetailEpisodeTapAction.SWITCH_PLAYER_NOW,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 8,
+                tappedSeason = 2, tappedEpisode = 1,
+                playStarting = false, playEnabled = true,
+            ),
+        )
+        // Unknown playing identity still obeys the explicit tap.
+        assertEquals(
+            DetailEpisodeTapAction.SWITCH_PLAYER_NOW,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 0, playingEpisode = 0,
+                tappedSeason = 1, tappedEpisode = 4,
+                playStarting = false, playEnabled = true,
+            ),
+        )
+    }
+
+    @Test fun episodeTapSelectOnlyCases() {
+        // Poster state: pick only, never auto-play.
+        assertEquals(
+            DetailEpisodeTapAction.SELECT_ONLY,
+            detailEpisodeTapAction(
+                playerStarted = false, playingSeason = 0, playingEpisode = 0,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = false, playEnabled = true,
+            ),
+        )
+        // Tapping the episode already in the player: no restart.
+        assertEquals(
+            DetailEpisodeTapAction.SELECT_ONLY,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 3,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = false, playEnabled = true,
+            ),
+        )
+        // Nothing playable: pick only, no dead resolve.
+        assertEquals(
+            DetailEpisodeTapAction.SELECT_ONLY,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 1,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = false, playEnabled = false,
+            ),
+        )
+    }
+
+    @Test fun episodeTapDuringResolveQueuesLatest() {
+        // Rapid E3 then E4 while E3 resolves: E4 queues, not drops.
+        assertEquals(
+            DetailEpisodeTapAction.QUEUE_SWITCH,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 1,
+                tappedSeason = 1, tappedEpisode = 4,
+                playStarting = true, playEnabled = true,
+            ),
+        )
+        // Play pressed from poster, then E3 tapped while loading.
+        assertEquals(
+            DetailEpisodeTapAction.QUEUE_SWITCH,
+            detailEpisodeTapAction(
+                playerStarted = false, playingSeason = 0, playingEpisode = 0,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = true, playEnabled = true,
+            ),
+        )
+        // Same episode as playing during a resolve: no queue.
+        assertEquals(
+            DetailEpisodeTapAction.SELECT_ONLY,
+            detailEpisodeTapAction(
+                playerStarted = true, playingSeason = 1, playingEpisode = 3,
+                tappedSeason = 1, tappedEpisode = 3,
+                playStarting = true, playEnabled = true,
+            ),
+        )
+    }
+
     @Test fun storylineSlotIsPerTitle() {
         assertEquals(
             "detail-synopsis-42-work-7",

@@ -1902,9 +1902,47 @@ internal fun DetailContent(
     // Episode boxes select; Play Now / hero Play / More-sheet Play
     // play the selection. No explicit tap keeps the existing
     // resume/next primary (warm link untouched behind the poster).
+    // Owner 27 Dec: while an episode is already in the player,
+    // tapping a different episode (E3/E4, any season) changes the
+    // player to that episode at once — selection alone left the
+    // old episode playing under the new pick. Poster state stays
+    // select-only: Detail never auto-plays on a pick.
     var selectedEpisodeState by rememberSaveable(
         post.id, post.workRef, detailSelectedSeason?.number,
     ) { mutableStateOf<Int?>(null) }
+    // Latest episode tap made while a Play resolve is still in
+    // flight: the ViewModel guard drops a second resolve, so the
+    // tap queues here and fires the moment the guard clears —
+    // rapid E3 then E4 lands E4, never the dropped tap's E3.
+    var pendingEpisodeSwitch by remember(post.id, post.workRef) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    // Episode a switch resolve is already fetching: tapping it
+    // again while it loads must not queue a restart of itself.
+    var episodeSwitchInFlight by remember(post.id, post.workRef) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    val detailScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(
+        playStarting, playerStarted,
+        playerState?.currentSeason, playerState?.currentEpisode,
+        pendingEpisodeSwitch,
+    ) {
+        val target = pendingEpisodeSwitch
+        if (!playStarting && target != null) {
+            pendingEpisodeSwitch = null
+            val alreadyPlaying = playerStarted &&
+                playerState?.currentSeason == target.first &&
+                playerState?.currentEpisode == target.second
+            if (!alreadyPlaying) {
+                episodeSwitchInFlight = target
+                onPlayEpisode(target.first, target.second)
+            }
+        }
+    }
+    LaunchedEffect(playStarting) {
+        if (!playStarting) episodeSwitchInFlight = null
+    }
     val seasonEpisodeNumbers =
         detailSelectedSeason?.episodes.orEmpty().map { it.numberWithinSeason }
     val selectedEpisode = detailSelectedEpisode(
@@ -2207,7 +2245,70 @@ internal fun DetailContent(
                                 episodes = seasonEpisodeNumbers,
                                 nextEpisode = selectedEpisode,
                                 onPlayEpisode = { episode ->
+                                    val tappedTarget = selectedSeason.number to episode
+                                    // Already on its way: this exact
+                                    // episode is resolving (switch tap
+                                    // or Play Now on the selection).
+                                    // Re-tapping it only cancels a
+                                    // queued different episode; it
+                                    // never queues its own restart.
+                                    val alreadyOnItsWay = playStarting &&
+                                        pendingEpisodeSwitch != tappedTarget &&
+                                        (episodeSwitchInFlight == tappedTarget ||
+                                            (selectedEpisode == episode &&
+                                                detailSelectedSeason?.number ==
+                                                selectedSeason.number))
                                     selectedEpisodeState = episode
+                                    if (alreadyOnItsWay) {
+                                        pendingEpisodeSwitch = null
+                                    } else {
+                                    val tappedLocked = PremiumLockPolicy.episodeLocked(
+                                        design.premiumEnabled,
+                                        adViewer.isPremium || adViewer.isTrial,
+                                        design.premiumForAll,
+                                        design.premiumRules(),
+                                        post.id,
+                                        selectedSeason.number,
+                                        episode,
+                                    )
+                                    when (detailEpisodeTapAction(
+                                        playerStarted = playerStarted,
+                                        playingSeason = playerState?.currentSeason ?: 0,
+                                        playingEpisode = playerState?.currentEpisode ?: 0,
+                                        tappedSeason = selectedSeason.number,
+                                        tappedEpisode = episode,
+                                        playStarting = playStarting,
+                                        playEnabled = playEnabled,
+                                    )) {
+                                        DetailEpisodeTapAction.SELECT_ONLY ->
+                                            pendingEpisodeSwitch = null
+                                        DetailEpisodeTapAction.SWITCH_PLAYER_NOW -> {
+                                            pendingEpisodeSwitch = null
+                                            episodeSwitchInFlight = tappedTarget
+                                            onPlayEpisode(selectedSeason.number, episode)
+                                            if (!tappedLocked) {
+                                                // Show the change: hero
+                                                // player back in view.
+                                                val heroIndex =
+                                                    if (reloadError != null) 1 else 0
+                                                detailScope.launch {
+                                                    detailListState.scrollToItem(heroIndex, 0)
+                                                }
+                                            }
+                                        }
+                                        DetailEpisodeTapAction.QUEUE_SWITCH -> {
+                                            pendingEpisodeSwitch =
+                                                selectedSeason.number to episode
+                                            if (!tappedLocked) {
+                                                val heroIndex =
+                                                    if (reloadError != null) 1 else 0
+                                                detailScope.launch {
+                                                    detailListState.scrollToItem(heroIndex, 0)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    }
                                 },
                                 showHeader = false,
                                 seasonNumber = selectedSeason.number,
@@ -3272,6 +3373,43 @@ internal fun detailSelectedEpisode(
     return explicit?.takeIf { it in numbers }
         ?: nextEpisode?.takeIf { it in numbers }
         ?: numbers.firstOrNull()
+}
+
+/**
+ * What an episode-box tap does. Pure.
+ *
+ * Poster state (nothing in the player, no Play resolve running):
+ * select only — Detail never auto-plays on a pick. Player already
+ * open on a different episode: switch the player to the tapped
+ * episode at once (owner 27 Dec, E3/E4 while E1 plays). Tapping
+ * the episode already in the player never restarts it. A tap made
+ * while a Play resolve is in flight queues as the latest intent,
+ * because the ViewModel guard drops a second resolve outright.
+ * Unknown playing identity (0/0) with the player open still
+ * switches: the explicit tap outranks a missing label.
+ */
+internal enum class DetailEpisodeTapAction {
+    SELECT_ONLY, SWITCH_PLAYER_NOW, QUEUE_SWITCH,
+}
+
+internal fun detailEpisodeTapAction(
+    playerStarted: Boolean,
+    playingSeason: Int,
+    playingEpisode: Int,
+    tappedSeason: Int,
+    tappedEpisode: Int,
+    playStarting: Boolean,
+    playEnabled: Boolean,
+): DetailEpisodeTapAction {
+    if (!playEnabled) return DetailEpisodeTapAction.SELECT_ONLY
+    if (playerStarted && playingSeason == tappedSeason &&
+        playingEpisode == tappedEpisode
+    ) {
+        return DetailEpisodeTapAction.SELECT_ONLY
+    }
+    if (playStarting) return DetailEpisodeTapAction.QUEUE_SWITCH
+    if (!playerStarted) return DetailEpisodeTapAction.SELECT_ONLY
+    return DetailEpisodeTapAction.SWITCH_PLAYER_NOW
 }
 
 /**
