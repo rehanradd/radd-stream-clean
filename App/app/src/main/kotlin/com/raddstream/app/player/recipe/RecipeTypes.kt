@@ -186,16 +186,27 @@ data class MintedRecipe(
     /** Total size from Content-Range when the probe proved it. */
     val probeTotalBytes: Long? = null,
 ) {
-    /** True when the minted URL is older than the recipe's mint TTL. */
-    fun isExpired(nowMs: Long): Boolean {
-        // Unknown mint TTL gets a sane default, not instant expiry
-        // (which caused a re-mint loop on incomplete-info copies).
-        val ttlSeconds = recipe.mintTtlSeconds?.takeIf { it > 0 } ?: DEFAULT_MINT_TTL_SECONDS
-        return nowMs - mintedAtMs > ttlSeconds * 1000L
+    /** True when the server's refresh point or mint TTL has elapsed. */
+    fun requiresRefresh(nowMs: Long): Boolean {
+        val mintTtlSeconds = recipe.mintTtlSeconds?.takeIf { it > 0 }
+        val refreshBeforeExpirySeconds =
+            recipe.expiryRefreshHint?.refreshBeforeExpirySeconds?.takeIf { it > 0 }
+        val refreshBeforeExpiryAt = mintTtlSeconds
+            ?.minus(refreshBeforeExpirySeconds ?: 0L)
+            ?.takeIf { it > 0L }
+        val ttlSeconds = listOfNotNull(
+            recipe.expiryRefreshHint?.refreshAfterSeconds?.takeIf { it > 0L },
+            recipe.refreshAfterSeconds?.takeIf { it > 0L },
+            refreshBeforeExpiryAt,
+            mintTtlSeconds,
+        ).minOrNull()?.coerceAtMost(MAX_MINT_TTL_SECONDS)
+            ?: DEFAULT_MINT_TTL_SECONDS
+        return nowMs >= mintedAtMs && nowMs - mintedAtMs >= ttlSeconds * 1000L
     }
 
     companion object {
         const val DEFAULT_MINT_TTL_SECONDS: Long = 300L
+        private const val MAX_MINT_TTL_SECONDS: Long = 86_400L
     }
 }
 

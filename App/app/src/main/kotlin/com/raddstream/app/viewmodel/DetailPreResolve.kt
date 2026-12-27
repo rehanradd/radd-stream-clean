@@ -54,6 +54,12 @@ internal fun detailWarmAudio(region: String, openAudio: String?): String? =
  */
 internal const val PRERESOLVE_FRESH_MS: Long = 120_000L
 
+internal fun releaseIdUsesLegacyNamespace(workId: Int, guideUnitId: Int?): Boolean =
+    workId < 0 || guideUnitId != null
+
+internal fun inlineResumeProgressValid(positionMs: Long, durationMs: Long): Boolean =
+    positionMs > 0L && durationMs > 0L
+
 /** Completed Detail bundle dedupe window, aligned with the
  *  repository recipe-plan cache: sequential asks for the same
  *  print/prefer/universe/quality category inside 45 s are one

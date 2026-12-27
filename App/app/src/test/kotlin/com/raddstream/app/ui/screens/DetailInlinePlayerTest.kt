@@ -145,6 +145,34 @@ class DetailInlinePlayerTest {
     }
 
     @Test
+    fun inlineClockWaitsForAConfirmedFrameAndClampsInvalidPositions() {
+        assertEquals(
+            0L,
+            detailInlineClockPositionMs(
+                currentPositionMs = 78_000L,
+                firstFrameRendered = false,
+                previousPositionMs = 0L,
+            ),
+        )
+        assertEquals(
+            42_000L,
+            detailInlineClockPositionMs(
+                currentPositionMs = 42_000L,
+                firstFrameRendered = true,
+                previousPositionMs = 0L,
+            ),
+        )
+        assertEquals(
+            0L,
+            detailInlineClockPositionMs(
+                currentPositionMs = -1L,
+                firstFrameRendered = true,
+                previousPositionMs = 0L,
+            ),
+        )
+    }
+
+    @Test
     fun controlsClearWhilePlayingAndErrorsAreVisible() {
         assertTrue(horizontalControlsVisible(isPlaying = false, userRequested = false, autoHideElapsed = true))
         assertTrue(horizontalControlsVisible(isPlaying = true, userRequested = true, autoHideElapsed = false))

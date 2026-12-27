@@ -48,6 +48,46 @@ class DetailPlayLoaderTest {
     }
 
     @Test
+    fun `inline fullscreen forwards live progress and stalled inline playback hands off`() {
+        val detail = source(
+            "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+        )
+        val viewModel = source(
+            "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
+        )
+        assertTrue(detail.contains("onFullscreenInline = { positionMs, durationMs ->"))
+        assertTrue(detail.contains("viewModel.playPrimaryFromInline(positionMs, durationMs)"))
+        assertTrue(detail.contains("StartDeadline.START_WATCHDOG_MS"))
+        assertTrue(detail.contains("MidPlayStallWatchdog()"))
+        assertTrue(detail.contains("rememberUpdatedState(onFullscreen)"))
+        assertTrue(detail.contains("firstFrameRendered = firstFrameRendered"))
+        assertTrue(viewModel.contains("fun playPrimaryFromInline(positionMs: Long, durationMs: Long)"))
+        assertTrue(viewModel.contains("inlineResumeProgressValid(positionMs, durationMs)"))
+    }
+
+    @Test
+    fun `guide unit ids use legacy namespace on background recipe and download requests`() {
+        val viewModel = source(
+            "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
+        )
+        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, preparePrint.guideUnitId)"))
+        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, probePrint.guideUnitId)"))
+        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, print.guideUnitId)"))
+        assertTrue(viewModel.contains("releaseIdUsesLegacyNamespace(workId, print?.guideUnitId)"))
+        assertFalse(viewModel.contains("legacyReleaseId = workId < 0"))
+    }
+
+    @Test
+    fun `download prepare retries have independent request budgets`() {
+        val viewModel = source(
+            "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
+        )
+        assertTrue(viewModel.contains("withTimeoutOrNull(52_000L)"))
+        assertTrue(viewModel.contains("withTimeoutOrNull(16_000L)"))
+        assertTrue(viewModel.contains("prepare(print.releaseId, print.guideUnitId)"))
+    }
+
+    @Test
     fun `future title never plays from any door`() {
         val detail = source(
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",

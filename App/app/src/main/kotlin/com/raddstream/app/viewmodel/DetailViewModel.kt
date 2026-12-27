@@ -2731,14 +2731,15 @@ class DetailViewModel @Inject constructor(
         val scope = print?.let {
             (it.season ?: 0) to (it.episodeFrom ?: 0)
         } ?: primaryScope(layout, state) ?: (0 to 0)
+        val hasConfirmedProgress = inlineResumeProgressValid(positionMs, durationMs)
         _uiState.update {
             it.copy(
                 resume = ResumePoint(scope.first, scope.second, positionMs, durationMs),
-                resumePlayable = true,
+                resumePlayable = hasConfirmedProgress,
             )
         }
         viewModelScope.launch {
-            runCatching {
+            if (hasConfirmedProgress) runCatching {
                 watchHistoryDao.insertIfAbsent(
                     WatchHistoryEntity(
                         workRef = ref,
@@ -4049,7 +4050,7 @@ class DetailViewModel @Inject constructor(
                     val qualities = withTimeoutOrNull(DOWNLOAD_PREPARE_TIMEOUT_MS) {
                         catalogRepository.prepareDownload(
                             preparePrint.releaseId,
-                            legacyReleaseId = workId < 0 || preparePrint.guideUnitId != null,
+                            legacyReleaseId = releaseIdUsesLegacyNamespace(workId, preparePrint.guideUnitId),
                             quality = episodeBand,
                             // Same copy Detail/Play show for this episode.
                             copyId = opt.copyId,
@@ -6392,7 +6393,7 @@ class DetailViewModel @Inject constructor(
         // Salaar (2026-11-12): a v2 detail's best print is a cat id —
         // warming the wrong title's bundle would cache it for Play to
         // reuse, so the universe rides along exactly as at Play time.
-        val legacyReleaseId = workId < 0 || print.guideUnitId != null
+        val legacyReleaseId = releaseIdUsesLegacyNamespace(workId, print.guideUnitId)
         val generationAtStart = CacheGeneration.current
         val inFlightKey = detailBundleKey(
             releaseId = print.releaseId,
@@ -6687,7 +6688,7 @@ class DetailViewModel @Inject constructor(
             // Still this title's current race, still fresh, not
             // kids-blocked: a stale winner never previews.
             if (prewarmMint?.key != raceKey) return@launch
-            if (minted.isExpired(System.currentTimeMillis())) return@launch
+            if (minted.requiresRefresh(System.currentTimeMillis())) return@launch
             val protocol = minted.recipe.protocol ?: result.protocol
             if (!detailInlinePreviewAllowed(
                     kidsBlocked = _uiState.value.kidsBlocked,
@@ -7283,9 +7284,9 @@ class DetailViewModel @Inject constructor(
         _uiState.update { it.copy(downloadPrepare = DownloadPrepareState.Loading) }
         publishPrimaryActions()
         downloadPrepareJob = viewModelScope.launch {
-            // Exact pick: server hunts one band (6 s), 12 s ceiling
-            // fits. Auto: server all-bands deadline is 15 s, so the
-            // client must wait past it or cold titles false-None.
+            // Exact pick: server hunts one band (6 s). Auto can take
+            // 15 s; bound every request separately so a slow pinned
+            // copy cannot consume the retry/fallback budget.
             // Same copy Detail=Play=Download: ask prepare for the
             // exact copy the selector/Play would take at the
             // remembered quality (title 1: copy_id 1), not any
@@ -7298,23 +7299,34 @@ class DetailViewModel @Inject constructor(
                 it != LadderForScope.AUTO && it.isNotBlank() &&
                     it.lowercase() !in setOf("unspecified", "unknown", "standard")
             }
-            // Team B (APK4480): prepare verifies EVERY band.
-            // Hunting only the remembered band narrowed the
-            // download choice to that band alone (1080p start,
-            // no 480p row); remembered quality now only
-            // pre-selects the sheet's Auto/Recommended row and
-            // names the button. All-bands server deadline is
-            // 15 s, so the client ceiling is 16 s always.
-            val verdict = withTimeoutOrNull(16_000L) {
-                val first = if (print == null) emptyList() else catalogRepository.prepareDownload(
-                    print.releaseId,
-                    // Salaar (2026-11-12): a v2 detail's print id is a cat
-                    // id, a v1 detail's a legacy id — the universe rides
-                    // along here exactly as it does at Play-press time.
-                    legacyReleaseId = workId < 0,
-                    quality = null,
-                    copyId = selectedCopyId,
-                )?.takeIf { it.ok }?.qualities.orEmpty()
+            // Team B (APK4480): prepare verifies EVERY band. Keep the
+            // all-bands search so the sheet can offer every verified
+            // quality; one request gets 16 s and the full bounded
+            // pinned/unpinned/season-or-movie chain gets 52 s, leaving
+            // a small scheduling margin after three full request budgets.
+            val verdict = withTimeoutOrNull(52_000L) {
+                suspend fun prepare(releaseId: Int, guideUnitId: Int?, copyId: Long? = null) =
+                    withTimeoutOrNull(16_000L) {
+                        catalogRepository.prepareDownload(
+                            releaseId,
+                            // Guide unit IDs belong to the legacy namespace
+                            // even when the enclosing work has a catalog ID.
+                            legacyReleaseId = releaseIdUsesLegacyNamespace(workId, guideUnitId),
+                            quality = null,
+                            copyId = copyId,
+                        )?.takeIf { it.ok }?.qualities.orEmpty()
+                    }.also {
+                        if (it == null) {
+                            android.util.Log.w(
+                                "DetailDownload",
+                                "prepare request timed out releaseId=$releaseId",
+                            )
+                        }
+                    }.orEmpty()
+
+                val first = if (print == null) emptyList() else {
+                    prepare(print.releaseId, print.guideUnitId, selectedCopyId)
+                }
                 val firstFiltered = filterPreparedQualitiesForBand(first, null)
                 if (firstFiltered.isNotEmpty()) {
                     return@withTimeoutOrNull DownloadPrepareState.Ready(
@@ -7333,17 +7345,10 @@ class DetailViewModel @Inject constructor(
                 // entirely — Download greyed forever while a
                 // downloadable copy of the same print/episode was
                 // never asked about. Retry the SAME print once
-                // unpinned (the shape fallback probes already use
-                // on other prints, so same-print is strictly
-                // closer to the Play copy) before falling back.
+                // unpinned before falling back.
                 if (print != null && selectedCopyId != null) {
                     val unpinned = filterPreparedQualitiesForBand(
-                        catalogRepository.prepareDownload(
-                            print.releaseId,
-                            legacyReleaseId = workId < 0,
-                            quality = null,
-                            copyId = null,
-                        )?.takeIf { it.ok }?.qualities.orEmpty(),
+                        prepare(print.releaseId, print.guideUnitId),
                         null,
                     )
                     if (unpinned.isNotEmpty()) {
@@ -7381,11 +7386,7 @@ class DetailViewModel @Inject constructor(
                                     episode,
                                     probePrint.releaseId,
                                     filterPreparedQualitiesForBand(
-                                        catalogRepository.prepareDownload(
-                                            probePrint.releaseId,
-                                            legacyReleaseId = workId < 0,
-                                            quality = null,
-                                        )?.takeIf { it.ok }?.qualities.orEmpty(),
+                                        prepare(probePrint.releaseId, probePrint.guideUnitId),
                                         null,
                                     ),
                                 )
@@ -7418,11 +7419,7 @@ class DetailViewModel @Inject constructor(
                     ).map { probePrint ->
                         async {
                             probePrint.releaseId to filterPreparedQualitiesForBand(
-                                catalogRepository.prepareDownload(
-                                    probePrint.releaseId,
-                                    legacyReleaseId = workId < 0,
-                                    quality = null,
-                                )?.takeIf { it.ok }?.qualities.orEmpty(),
+                                prepare(probePrint.releaseId, probePrint.guideUnitId),
                                 null,
                             )
                         }
@@ -7441,7 +7438,10 @@ class DetailViewModel @Inject constructor(
                     }
                 }
                 DownloadPrepareState.None
-            } ?: DownloadPrepareState.None
+            } ?: run {
+                android.util.Log.w("DetailDownload", "prepare chain timed out")
+                DownloadPrepareState.None
+            }
             val currentState = _uiState.value
             val currentPrint = currentState.layout?.let {
                 downloadPreparePrint(it, currentState.nextEpisode, premiumAccess, freeQualityCap, band = currentState.selectedBand)
@@ -8576,7 +8576,7 @@ class DetailViewModel @Inject constructor(
                             catalogRepository.playV2(
                                 print.releaseId,
                                 prefer = DataSaver.playPrefer(dataSaver, onWifi),
-                                legacyReleaseId = workId < 0,
+                                legacyReleaseId = releaseIdUsesLegacyNamespace(workId, print.guideUnitId),
                                 quality = racePlan.band ?: initialPlayBand(print),
                                 excludeRecipeIds = excludeIds,
                                 batchLimit = RecipeWavePolicy.BATCH_LIMIT,
