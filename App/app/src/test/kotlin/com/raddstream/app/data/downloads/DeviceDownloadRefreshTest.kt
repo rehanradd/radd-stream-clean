@@ -349,6 +349,14 @@ class DeviceDownloadRefreshTest {
         // No seventh resolve, no seventh service start.
         assertEquals(callsBefore, provider.resolveCalls)
         assertNull(shadowOf(app).nextStartedService)
+
+        // Explicit manual Retry re-arms the same row/copy instead of
+        // forcing remove-and-redownload.
+        val manual = repo.requestResume(id, manualRetry = true)
+        assertEquals(DeviceResumeOutcome.Started, manual)
+        assertEquals(DeviceDownloadState.QUEUED, repo.entity(id)!!.state)
+        assertEquals("handle-1", repo.entity(id)!!.handle)
+        assertEquals(1, repo.entity(id)!!.attempts)
     }
 
     @Test

@@ -3402,7 +3402,7 @@ class DetailViewModel @Inject constructor(
                 }
                 return@launch
             }
-            when (deviceDownloads.requestResume(progress.id)) {
+            when (deviceDownloads.requestResume(progress.id, manualRetry = true)) {
                 DeviceResumeOutcome.Exhausted ->
                     _uiState.update {
                         it.copy(actionMessage = "No tries left — remove this download and try again.")

@@ -53,10 +53,16 @@ internal fun isLocalOnlyWorkRef(workRef: String?): Boolean =
 /** Composite begun identity: same handle, different episode is a new begin. */
 internal fun begunIdentity(resumeKey: String, season: Int, episode: Int): String = "$resumeKey|$season:$episode"
 
-/** Ticker may publish controller facts only for the current bundle item. */
+/**
+ * Ticker may publish controller facts only for the current bundle item.
+ * A matching item publishes even while [awaitingNewItem] is still set:
+ * that match is the proof the awaited item arrived. An empty bundle
+ * proves nothing about a non-null controller item — that item can be
+ * the previous title still held by the process-singleton service.
+ */
 internal fun tickerMayPublish(awaitingNewItem: Boolean, currentMediaId: String?, bundleMediaIds: Set<String>): Boolean {
-    if (awaitingNewItem) return false
-    if (bundleMediaIds.isEmpty() || currentMediaId in bundleMediaIds) return true
+    if (currentMediaId in bundleMediaIds) return true
+    if (awaitingNewItem || bundleMediaIds.isEmpty()) return currentMediaId == null
     // 3710 pack retarget: same file, bundle S:E moved, item S:E old.
     fun norm(id: String?): String? = id?.split(":")?.let {
         if (it.size >= 4) it.toMutableList().apply { this[2] = "*"; this[3] = "*" }.joinToString(":") else id
@@ -65,9 +71,24 @@ internal fun tickerMayPublish(awaitingNewItem: Boolean, currentMediaId: String?,
 }
 
 /**
- * 3710: id mismatch (mint/hash/target drift) blocked ticker forever —
- * time stuck 0:00 while playing, awaiting never cleared. After 3s the
- * playing item IS current; publish rather than freeze.
+ * 3710 id-drift escape, identity-safe (27 Dec 2026): after 3 s a
+ * mismatched item may publish only when it is provably not the item
+ * that was current before this load was requested. The old blanket
+ * expiry accepted the previous title after 3 s whenever the new load
+ * was slow or failed, repainting its frozen position/duration on the
+ * new title. Unknown baseline never expires: no proof, no publish.
  */
+internal fun tickerGateMayExpire(
+    blockedSinceMs: Long,
+    nowMs: Long,
+    baselineKnown: Boolean,
+    baselineMediaId: String?,
+    currentMediaId: String?,
+): Boolean =
+    blockedSinceMs > 0L && nowMs - blockedSinceMs >= 3_000L &&
+        baselineKnown && !currentMediaId.isNullOrBlank() &&
+        currentMediaId != baselineMediaId
+
+/** Kept for the pure timing rule; production uses [tickerGateMayExpire]. */
 internal fun tickerGateExpired(blockedSinceMs: Long, nowMs: Long): Boolean =
     blockedSinceMs > 0L && nowMs - blockedSinceMs >= 3_000L

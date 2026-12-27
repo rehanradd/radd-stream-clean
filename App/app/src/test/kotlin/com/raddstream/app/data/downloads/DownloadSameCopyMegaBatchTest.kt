@@ -127,6 +127,27 @@ class DownloadSameCopyMegaBatchTest {
     }
 
     @Test
+    fun manualRetryRearmsExhaustedSameCopyAutomaticDoesNot() {
+        // Owned-fixture copy: every wave tried, cap reached, bytes kept.
+        val exhausted = entity(attempts = 6, downloaded = 123_456L).copy(
+            failedRecipeIds = listOf("r-a", "r-b"),
+            failedCopyIds = listOf(11L, 22L),
+        )
+        assertTrue(manualRetryRearmsExhausted(exhausted, manualRetry = true))
+        assertFalse(manualRetryRearmsExhausted(exhausted, manualRetry = false))
+        // Untried wave remains: wave-2 owns retry, no same-copy re-arm.
+        val waveLeft = entity(attempts = 6)
+        assertFalse(manualRetryRearmsExhausted(waveLeft, manualRetry = true))
+        // Not exhausted / not failed: ordinary resume rules stand.
+        assertFalse(manualRetryRearmsExhausted(entity(attempts = 2), true))
+        assertFalse(
+            manualRetryRearmsExhausted(
+                exhausted.copy(state = DeviceDownloadState.PAUSED), true,
+            ),
+        )
+    }
+
+    @Test
     fun saveFailureAndOnlyCopyNeverExclude() {
         val (recipes, _) = failedWaveIds(
             entity(), DeviceDownloadErrorKind.SAVE_FAILED, 0L,

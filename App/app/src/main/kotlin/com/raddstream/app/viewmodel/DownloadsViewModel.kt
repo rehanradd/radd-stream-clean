@@ -1189,7 +1189,7 @@ class DownloadsViewModel @Inject constructor(
                 }
                 return@launch
             }
-            when (deviceDownloads.requestResume(item.id)) {
+            when (deviceDownloads.requestResume(item.id, manualRetry = true)) {
                 DeviceResumeOutcome.Exhausted ->
                     _uiState.update { s ->
                         s.copy(statusMessage = "No tries left — remove this download and try again.")

@@ -583,6 +583,21 @@ class PlayerViewModel @Inject constructor(
     private var awaitingNewItem: Boolean = false
     private var tickerGateBlockedSinceMs: Long = 0L
     private var tickerGateAcceptedMediaId: String? = null
+    // Identity of the controller item before the current load was
+    // requested. The ticker's id-drift escape may accept a mismatched
+    // item only when it differs from this baseline; otherwise it is
+    // the previous title and its clock must never paint here.
+    private var tickerGateBaselineKnown: Boolean = false
+    private var tickerGateBaselineMediaId: String? = null
+
+    private fun armTickerGateForNewItem() {
+        awaitingNewItem = true
+        tickerGateBlockedSinceMs = 0L
+        tickerGateAcceptedMediaId = null
+        val c = controller
+        tickerGateBaselineKnown = c != null
+        tickerGateBaselineMediaId = c?.currentMediaItem?.mediaId
+    }
 
     /**
      * Whether the bundle now playing is a staged live channel. Set in
@@ -943,6 +958,10 @@ class PlayerViewModel @Inject constructor(
                 val c = future.get()
                 controller = c
                 _player.value = c
+                if (awaitingNewItem && !tickerGateBaselineKnown) {
+                    tickerGateBaselineKnown = true
+                    tickerGateBaselineMediaId = c.currentMediaItem?.mediaId
+                }
                 // The service is a process singleton and may still hold a previous screen's
                 // sync; a fresh ViewModel starts at 0, so publish that before playback starts.
                 store.subtitleOffsetMs = _ui.value.subtitle.delayMs
@@ -1049,7 +1068,20 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            awaitingNewItem = false
+            val bundle = _ui.value.bundle
+            val bundleIds = bundle?.renditions.orEmpty().flatMap { r ->
+                (listOf(r.playback.streamId) + r.playback.backupStreamIds).map { h ->
+                    PlaybackMediaItemFactory.mediaItemId(
+                        bundle!!.target,
+                        r.copy(playback = r.playback.copy(streamId = h)),
+                    )
+                }
+            }.toSet()
+            if (tickerMayPublish(false, mediaItem?.mediaId, bundleIds) &&
+                mediaItem?.mediaId != null
+            ) {
+                awaitingNewItem = false
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1609,9 +1641,14 @@ class PlayerViewModel @Inject constructor(
                             )
                         }
                     }.toSet()
-                    if (!store.castIsCasting.value && !tickerMayPublish(awaitingNewItem, c.currentMediaItem?.mediaId, bundleMediaIds) &&
-                        c.currentMediaItem?.mediaId != tickerGateAcceptedMediaId &&
-                        !tickerGateExpired(tickerGateBlockedSinceMs, now)
+                    val currentMediaId = c.currentMediaItem?.mediaId
+                    if (!tickerMayPublish(awaitingNewItem, currentMediaId, bundleMediaIds) &&
+                        currentMediaId != tickerGateAcceptedMediaId &&
+                        !tickerGateMayExpire(
+                            tickerGateBlockedSinceMs, now,
+                            tickerGateBaselineKnown, tickerGateBaselineMediaId,
+                            currentMediaId,
+                        )
                     ) {
                         if (tickerGateBlockedSinceMs == 0L) tickerGateBlockedSinceMs = now
                         if (_ui.value.sleep.mode == SleepMode.COUNTDOWN) applySleep(sleepTimer.onTick(now - lastSleepTick))
@@ -1619,8 +1656,13 @@ class PlayerViewModel @Inject constructor(
                         delay(200)
                         continue
                     }
-                    if (tickerGateExpired(tickerGateBlockedSinceMs, now)) {
-                        tickerGateAcceptedMediaId = c.currentMediaItem?.mediaId
+                    if (tickerGateMayExpire(
+                            tickerGateBlockedSinceMs, now,
+                            tickerGateBaselineKnown, tickerGateBaselineMediaId,
+                            currentMediaId,
+                        )
+                    ) {
+                        tickerGateAcceptedMediaId = currentMediaId
                     }
                     tickerGateBlockedSinceMs = 0L
                     awaitingNewItem = false
@@ -2305,7 +2347,7 @@ class PlayerViewModel @Inject constructor(
      * came from a scraper, and never one that names where the file lives.
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
-        awaitingNewItem = true
+        if (!isQualitySwitch) armTickerGateForNewItem() else awaitingNewItem = true
         // 27 Dec shared-position: a new title must not paint the
         // previous title's position/duration while its bundle
         // loads (or fails). Quality switch keeps the scene.
@@ -2513,7 +2555,7 @@ class PlayerViewModel @Inject constructor(
     fun startLocalUri(uri: String, title: String, startMs: Long = 0L) {
         val clean = uri.trim()
         if (clean.isEmpty()) return
-        awaitingNewItem = true
+        armTickerGateForNewItem()
         if (activeResumeKey != clean) {
             resumeGuardMs = 0L
             lastPlayingPositionMs = 0L
@@ -4313,6 +4355,7 @@ class PlayerViewModel @Inject constructor(
         // address's target identity degraded (0/0) — it must not reset
         // Next/position identity as if a new file had started.
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
+            armTickerGateForNewItem()
             // New title/episode starts Fill width (no large side
             // bars on widescreen; narrow sources fit whole in the
             // surface policy); prior Crop/Stretch and pan never

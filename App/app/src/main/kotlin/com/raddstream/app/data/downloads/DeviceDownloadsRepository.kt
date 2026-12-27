@@ -841,7 +841,7 @@ class DeviceDownloadsRepository @Inject constructor(
             DeviceDownloadState.DOWNLOADING, DeviceDownloadState.READY ->
                 DeviceDownloadResult.Enqueued(entity(existing.id)?.toUi() ?: existing.toUi(), alreadyExisting = true)
             DeviceDownloadState.PAUSED, DeviceDownloadState.PARTIAL, DeviceDownloadState.FAILED ->
-                when (requestResume(existing.id)) {
+                when (requestResume(existing.id, manualRetry = true)) {
                     DeviceResumeOutcome.Started ->
                         DeviceDownloadResult.Enqueued(entity(existing.id)?.toUi() ?: existing.toUi(), alreadyExisting = true)
                     DeviceResumeOutcome.Exhausted -> DeviceDownloadResult.Refused(
@@ -1747,7 +1747,10 @@ class DeviceDownloadsRepository @Inject constructor(
      * with no visible answer and the row sitting unchanged. (Offline is
      * answered by the caller's own check before it calls here.)
      */
-    suspend fun requestResume(id: String): DeviceResumeOutcome {
+    suspend fun requestResume(
+        id: String,
+        manualRetry: Boolean = false,
+    ): DeviceResumeOutcome {
         val current = load().firstOrNull { it.id == id } ?: return DeviceResumeOutcome.NotResumable
         // A double-tap on Resume while the row is already queued/moving
         // has started nothing new, but it is not a failure either: the
@@ -1763,10 +1766,12 @@ class DeviceDownloadsRepository @Inject constructor(
         ) {
             return DeviceResumeOutcome.NotResumable
         }
+        val manualRearm = manualRetryRearmsExhausted(current, manualRetry)
         if ((current.state == DeviceDownloadState.FAILED ||
                 current.state == DeviceDownloadState.PARTIAL) &&
             RetryPolicy.isExhausted(current.attempts) &&
-            !hasUntriedDownloadWave(current)
+            !hasUntriedDownloadWave(current) &&
+            !manualRearm
         ) {
             return DeviceResumeOutcome.Exhausted
         }
@@ -1783,7 +1788,7 @@ class DeviceDownloadsRepository @Inject constructor(
             // never a server resolve, redirector rewrite or recipe
             // placeholder for a handle the server never issued. The
             // stored offset and the attempt cap above stand unchanged.
-            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
         }
@@ -1796,8 +1801,8 @@ class DeviceDownloadsRepository @Inject constructor(
             // attempt-6 rows) when another copy remains; the new copy
             // starts a fresh attempt count, bytes restart only when
             // its mint actually wins (service copy-lock).
-            val wave = waveExclusionForResume(current)
-            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = wave?.second ?: it.failedCopyIds.orEmpty()) }
+            val wave = if (manualRearm) null else waveExclusionForResume(current)
+            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null || manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = if (manualRearm) emptyList() else wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = if (manualRearm) emptyList() else wave?.second ?: it.failedCopyIds.orEmpty()) }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
         }
@@ -1812,6 +1817,7 @@ class DeviceDownloadsRepository @Inject constructor(
             val started = reResolveAndRequeue(
                 id, current.handle, current.backupHandles, current.band,
                 keepOffsetWhenSameFile = true,
+                resetAttempts = manualRearm,
             )
             return if (started) {
                 DeviceResumeOutcome.Started
@@ -1822,15 +1828,15 @@ class DeviceDownloadsRepository @Inject constructor(
         if (current.errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED) {
             val nextHandle = current.backupHandles.firstOrNull()
             val started = if (nextHandle != null) {
-                reResolveAndRequeue(id, nextHandle, current.backupHandles.drop(1), current.band)
+                reResolveAndRequeue(id, nextHandle, current.backupHandles.drop(1), current.band, resetAttempts = manualRearm)
             } else {
-                reResolveAndRequeue(id, current.handle, current.backupHandles, current.band)
+                reResolveAndRequeue(id, current.handle, current.backupHandles, current.band, resetAttempts = manualRearm)
             }
             return if (started) DeviceResumeOutcome.Started else DeviceResumeOutcome.ResolveFailed
         }
         // D12/3956: resuming a failed row counts as an attempt; a
         // user pause/resume does not (attemptsForResume).
-        update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+        update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
         runCatching { DownloadService.start(context, id) }
         return DeviceResumeOutcome.Started
     }
@@ -1948,6 +1954,7 @@ class DeviceDownloadsRepository @Inject constructor(
         remainingBackups: List<String>,
         band: String? = null,
         keepOffsetWhenSameFile: Boolean = false,
+        resetAttempts: Boolean = false,
     ): Boolean {
         val current = load().firstOrNull { it.id == id }
         // F1 defense: a direct row never re-resolves (requestResume
@@ -2029,7 +2036,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 errorKind = null,
                 pauseKind = null,
                 // D12: a re-resolved retry is a fresh start — and a counted one.
-                attempts = RetryPolicy.nextAttempt(it.attempts),
+                attempts = if (resetAttempts) 1 else RetryPolicy.nextAttempt(it.attempts),
                 bytesAtLastAttempt = maxOf(
                     it.bytesAtLastAttempt,
                     current?.bytesDownloaded ?: 0L,
@@ -3200,6 +3207,23 @@ internal fun waveExclusionForResume(
         hasUntriedDownloadWave(entity)
     return if (changed || exhaustedWave) next else null
 }
+
+/**
+ * Manual Retry after the automatic cap (27 Dec 2026): the viewer
+ * explicitly asks again, so the same row/copy re-arms instead of
+ * forcing remove-and-redownload (which loses bytes and copy identity).
+ * Automatic resumes never re-arm. When an untried wave copy remains,
+ * the wave path owns the retry and this stays false.
+ */
+internal fun manualRetryRearmsExhausted(
+    entity: DeviceDownloadEntity,
+    manualRetry: Boolean,
+): Boolean =
+    manualRetry &&
+        (entity.state == DeviceDownloadState.FAILED ||
+            entity.state == DeviceDownloadState.PARTIAL) &&
+        RetryPolicy.isExhausted(entity.attempts) &&
+        !hasUntriedDownloadWave(entity)
 
 /** Plan with failed wave copies removed; null when none remain. */
 internal fun downloadPlanExcludingFailed(
