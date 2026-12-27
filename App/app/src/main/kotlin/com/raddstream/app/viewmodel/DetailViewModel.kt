@@ -6154,7 +6154,9 @@ class DetailViewModel @Inject constructor(
                     val size = QualityOption.plausibleSizeLine(sizeBytes)?.let { " · $it" } ?: ""
                     _uiState.update {
                         it.copy(
-                            actionMessage = "Downloading $printLabel$size",
+                            // Stored is not bytes yet: Preparing,
+                            // never a Downloading toast before bytes.
+                            actionMessage = "Preparing $printLabel$size — progress shows under the buttons.",
                             snackbarActionLabel = "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
