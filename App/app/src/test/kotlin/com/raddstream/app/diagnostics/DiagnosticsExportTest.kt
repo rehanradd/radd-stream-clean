@@ -269,4 +269,27 @@ class DiagnosticsExportTest {
             DiagnosticsExport.crashWhereWhy(null).contains("not an uncaught JVM exception"),
         )
     }
+
+    @Test
+    fun `buildJsonLines header carries host truth recomputed latest`() {
+        // D11: JSONL header has the same 23 host rows as text,
+        // client IP masked, waiting/queue present.
+        val events = sampleEvents() + DiagnosticsEvent(
+            id = 3L, timestampMs = 1_700_000_002_000L,
+            type = DiagnosticsType.DOWNLOAD, severity = DiagnosticsSeverity.INFO,
+            summary = "download waiting", host = "mxdrop",
+            detail = "waitingReason=slot_busy queuePosition=2 " +
+                "clientCountry=PK clientIp=203.0.113.77",
+            sessionId = "fake-session-id-1",
+        )
+        val jsonl = DiagnosticsExport.buildJsonLines(header, events)
+        val headerLine = jsonl.trim().split("\n")[0]
+        assertTrue(headerLine.contains("\"host_header\": \"hosts=23 proven=18 testing=5"))
+        assertTrue(headerLine.contains("\"host_truth\""))
+        assertTrue(headerLine.contains("\"host\": \"mxdrop\""))
+        assertTrue(headerLine.contains("\"waiting\": \"slot_busy\""))
+        assertTrue(headerLine.contains("\"queue\": \"2\""))
+        assertTrue(headerLine.contains("203.0.113.0/24"))
+        assertFalse(headerLine.contains("203.0.113.77"))
+    }
 }

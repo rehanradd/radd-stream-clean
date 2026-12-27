@@ -103,8 +103,16 @@ class HostDebugTestingTest {
             "insertunit",
         ).single()
         assertTrue(rowFor("class=http_status http=451").reason.contains("geo/legal"))
-        assertTrue(rowFor("class=http_status http=403 respCountry=PK")
-            .reason.contains("geo block likely (403, country=PK)"))
+        // D2: a respCountry echo alone never proves geo.
+        val echo = rowFor("class=http_status http=403 respCountry=PK")
+        assertTrue(echo.reason.contains("not separated yet"))
+        assertEquals("PK", echo.country)
+        assertFalse(echo.geo.startsWith("geo"))
+        // D2: explicit block marker on the failing event does.
+        val explicit = rowFor(
+            "class=http_status http=403 respCountry=PK not available in your country")
+        assertTrue(explicit.reason.contains("geo block likely (403, explicit block marker"))
+        assertTrue(explicit.reason.contains("respCountry=PK"))
         val bare = rowFor("class=http_status http=403")
         assertTrue(bare.reason.contains("not separated yet"))
         assertEquals("not separated yet (403 alone)", bare.geo)
@@ -166,5 +174,99 @@ class HostDebugTestingTest {
         assertFalse(report.contains("example.invalid"))
         assertFalse(report.contains("abc123"))
         assertTrue(report.contains("vidout"))
+    }
+
+    @Test
+    fun longDetailBeyond160CharsStillParsesStatusGeoIp() {
+        // D1: facts after the old 160-char cut must classify.
+        val filler = "step detail ".repeat(30)
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "Recipe failed", host = "insertunit",
+                detail = filler +
+                    "class=http_status http=451 status=451 respCountry=PK " +
+                    "clientCountry=PK clientIp=203.0.113.77 serverIp=198.51.100.9"),
+        )
+        val row = HostDebugTesting.build(events, "insertunit").single()
+        assertEquals("451", row.httpStatus)
+        assertEquals("PK", row.country)
+        assertEquals("PK", row.clientCountry)
+        assertEquals("203.0.113.77", row.clientIp)
+        assertEquals("198.51.100.9", row.serverIp)
+        assertTrue(row.reason.contains("geo/legal"))
+    }
+
+    @Test
+    fun clientCountrySeparateAndCountryNoneUnknown() {
+        // D2: clientCountry is the phone, never host geo proof;
+        // country=none is unknown, not a country named none.
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "Recipe failed", host = "insertunit",
+                detail = "class=http_status http=403 country=none clientCountry=PK"),
+        )
+        val row = HostDebugTesting.build(events, "insertunit").single()
+        assertEquals(HostDebugTesting.UNKNOWN, row.country)
+        assertEquals("PK", row.clientCountry)
+        assertTrue(row.reason.contains("not separated yet"))
+        assertFalse(row.geo.startsWith("geo"))
+        assertFalse(row.fault.startsWith("geo"))
+    }
+
+    @Test
+    fun zeroOfTotalDownloadNeverProvesPlayerFault() {
+        // D3: 0 of a big total is zero proof, however big the total.
+        val events = listOf(
+            event(1, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.ERROR,
+                "Playback failed http 403", host = "cineverse", error = "http 403"),
+            event(2, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.INFO,
+                "Download progress", host = "cineverse",
+                detail = "0 of 900000000 bytes"),
+        )
+        val row = HostDebugTesting.build(events, "cineverse").single()
+        assertEquals("0 of 900000000 bytes", row.downloadBytes)
+        assertFalse(row.fault.startsWith("app player"))
+        assertTrue(row.fault.contains("zero bytes downloaded"))
+    }
+
+    @Test
+    fun latestPlayOutcomeDecidesFault() {
+        // D3: recovered play clears the older failure...
+        val recovered = listOf(
+            event(1, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.ERROR,
+                "Playback failed http 403", host = "cineverse", error = "http 403"),
+            event(2, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.INFO,
+                "Download progress", host = "cineverse",
+                detail = "5000000 of 900000000 bytes"),
+            event(3, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+                "player first-frame playing", host = "cineverse"),
+        )
+        val rowOk = HostDebugTesting.build(recovered, "cineverse").single()
+        assertEquals("none seen yet", rowOk.fault)
+        // ...and a fresh failure after an older success is the truth.
+        val relapsed = recovered + event(4, DiagnosticsType.PLAYBACK,
+            DiagnosticsSeverity.ERROR, "Playback failed http 403",
+            host = "cineverse", error = "http 403")
+        val rowBad = HostDebugTesting.build(relapsed, "cineverse").single()
+        assertTrue(rowBad.fault.startsWith("app player"))
+    }
+
+    @Test
+    fun waitingReasonEnumAndQueueNumberParsed() {
+        // D9 debug slice: enum reason + queue number in the row;
+        // later progress clears the stale waiting state.
+        val waiting = listOf(
+            event(1, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.INFO,
+                "download waiting", host = "mxdrop",
+                detail = "waitingReason=wifi_deferred queuePosition=3"),
+        )
+        val row = HostDebugTesting.build(waiting, "mxdrop").single()
+        assertEquals("wifi_deferred", row.waitingReason)
+        assertEquals("3", row.queuePosition)
+        val moved = waiting + event(2, DiagnosticsType.DOWNLOAD,
+            DiagnosticsSeverity.INFO, "Download progress", host = "mxdrop",
+            detail = "1000 of 9000 bytes")
+        val rowMoved = HostDebugTesting.build(moved, "mxdrop").single()
+        assertEquals("not waiting", rowMoved.waitingReason)
     }
 }

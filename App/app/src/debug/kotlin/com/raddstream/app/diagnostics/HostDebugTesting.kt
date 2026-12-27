@@ -9,11 +9,24 @@ package com.raddstream.app.diagnostics
  * DOMAIN stamped on an event never creates a row, it is counted in the
  * header as other-domain evidence. A race-start `hosts=a,b,c` listing
  * is "candidate seen", never "tested" — tested means a host-stamped
- * mint/play/download attempt. Geo is never guessed: reason separates
- * 451, 403+country, and bare 403 (geo/token/referer not separated).
+ * mint/play/download attempt. Geo is never guessed (D2, 28 Dec):
+ * only 451 or an explicit block marker on the failing event claims
+ * geo; respCountry/clientCountry echoes alone never do, and
+ * country=none is unknown. Parsing reads the FULL redacted detail
+ * (D1): the 160-char cut is display-only, so status/geo/IP facts at
+ * the end of a long detail still classify. A zero-of-total download
+ * never proves a player fault (D3) and the LATEST play outcome
+ * decides, so a recovered play clears an older failure.
  */
 object HostDebugTesting {
     const val UNKNOWN = "not known yet"
+
+    /** D9 waiting-reason enum the debug row accepts verbatim. */
+    val WAITING_REASONS = setOf(
+        "waiting_wifi", "wifi_deferred", "slot_busy", "queue_full",
+        "concurrency_limit", "waiting_network", "paused", "preparing",
+        "resolving", "retry_backoff", "storage", "panel_disabled",
+    )
 
     /** Proven 18 first, then testing 5. Row status reads this split. */
     val KNOWN_HOSTS = listOf(
@@ -50,6 +63,8 @@ object HostDebugTesting {
         val reason: String,
         val nextFallback: String,
         val downloadBytes: String,
+        val waitingReason: String,
+        val queuePosition: String,
         val fault: String,
         val events: Int,
         val lastEventMs: Long,
@@ -58,12 +73,16 @@ object HostDebugTesting {
     private val urlLike = Regex("""https?://\S+""")
     private val tokenLike = Regex("""(?i)\b(token|key|auth|secret|password|signature)=\S+""")
 
-    private fun clean(text: String?): String =
+    /** Full redacted text for PARSING (D1: never length-cut). */
+    private fun redact(text: String?): String =
         (text ?: "").replace(urlLike, "[url]").replace(tokenLike, "$1=[redacted]")
-            .replace(Regex("""\s+"""), " ").trim().take(160)
+            .replace(Regex("""\s+"""), " ").trim()
+
+    /** Display text only: redacted, then cut for the row. */
+    private fun clean(text: String?): String = redact(text).take(160)
 
     private fun textOf(e: DiagnosticsEvent): String =
-        clean(listOfNotNull(e.summary, e.detail, e.quality, e.error, e.outcome).joinToString(" "))
+        redact(listOfNotNull(e.summary, e.detail, e.quality, e.error, e.outcome).joinToString(" "))
 
     /** Hosts named by a race-start listing (`hosts=a,b,c`), if any. */
     private fun listedHosts(e: DiagnosticsEvent): List<String> {
@@ -137,14 +156,21 @@ object HostDebugTesting {
         val cls = find(listOf(error), Regex("""(?i)class=([a-z_]+)"""))?.lowercase()
         val step = find(listOf(error), Regex("""(?i)step=(\d+)"""))
         val mintedOk = find(listOf(error), Regex("""(?i)mintedOk=(true|false)"""))
-        val country = find(events, Regex("""(?i)(?:respCountry|clientCountry|country)=([A-Za-z]{2})\b"""))
+        // D2: geo evidence comes from the FAILING event only, and
+        // only as 451 or an explicit block marker. respCountry is a
+        // server echo and clientCountry is the phone's own country:
+        // neither proves the host blocked by geography.
+        val respCountry = find(listOf(error), Regex("""(?i)respCountry=([A-Za-z]{2})\b"""))
             ?.uppercase()
-        val blockMarker = Regex("""(?i)geo|region|not available in your|country""")
-            .containsMatchIn(text)
+        val explicitBlock = Regex(
+            """(?i)\b(geo|region|country)[_ \-]?(block|blocked|restricted|restriction)\b""" +
+                """|(not available|unavailable|blocked) in your (country|region)""",
+        ).containsMatchIn(text)
         return when {
             http == 451 -> "geo/legal block (451)" to "next copy/host"
-            http == 403 && (country != null || blockMarker) ->
-                "geo block likely (403, country=${country ?: UNKNOWN})" to "next copy/host"
+            http == 403 && explicitBlock ->
+                "geo block likely (403, explicit block marker" +
+                    (respCountry?.let { ", respCountry=$it" } ?: "") + ")" to "next copy/host"
             http == 403 ->
                 "forbidden 403: geo/token/referer not separated yet" to "next copy/host"
             http == 401 -> "token/auth refused (401)" to "re-mint"
@@ -215,13 +241,19 @@ object HostDebugTesting {
                 "mkv" in allText || "matroska" in allText -> "mkv"
                 else -> UNKNOWN
             }
-        val downloadBytes = find(download, Regex("""(\d[\d,]*)\s+of\s+(\d[\d,]*)\s+bytes"""))
-            ?.let { done ->
-                val total = find(download, Regex("""\d[\d,]*\s+of\s+(\d[\d,]*)\s+bytes"""))
-                if (total != null) "$done of $total bytes" else "$done bytes"
-            }
-            ?: find(download, Regex("""(?i)(?:bytes|downloaded)[=: ]+(\d[\d,]*)"""))?.let { "$it bytes" }
-            ?: UNKNOWN
+        // Done/total come from the SAME latest event (D3): pairing a
+        // fresh "0 of ..." with an older total invented proof.
+        val pair = download.asReversed().firstNotNullOfOrNull { e ->
+            Regex("""(\d[\d,]*)\s+of\s+(\d[\d,]*)\s+bytes""").find(textOf(e))
+        }
+        val downloadDoneBytes: Long? = pair?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+            ?: find(download, Regex("""(?i)(?:bytes|downloaded)[=: ]+(\d[\d,]*)"""))
+                ?.replace(",", "")?.toLongOrNull()
+        val downloadBytes = when {
+            pair != null -> "${pair.groupValues[1]} of ${pair.groupValues[2]} bytes"
+            downloadDoneBytes != null -> "$downloadDoneBytes bytes"
+            else -> UNKNOWN
+        }
         val bytes = find(events, Regex("""(?i)(?:bytes|loaded|received)[=: ]+(\d[\d,.]*\s*(?:B|KB|MB|GB)?)"""))
             ?: downloadBytes
         val speed = find(events, Regex("""(?i)(\d[\d,.]*\s*(?:B|KB|MB|GB)/s)""")) ?: UNKNOWN
@@ -246,8 +278,12 @@ object HostDebugTesting {
             ?: UNKNOWN
         // Country/IP: row facts first, then last server echo anywhere
         // this session (client identity is the phone, not the host).
+        // Server-echo country only (D2): respCountry, else a plain
+        // country= code. clientCountry stays its own field below;
+        // country=none/unknown/null never matches the 2-letter code
+        // shape, so it reads UNKNOWN instead of a fake country.
         val country = find(events, Regex("""(?i)respCountry=([A-Za-z]{2})\b"""))?.uppercase()
-            ?: find(events, Regex("""(?i)(?:geo|country|region)[=: ]+([A-Za-z][A-Za-z _\-]{1,30})"""))
+            ?: find(events, Regex("""(?i)(?<!client)(?<!resp)country=([A-Za-z]{2})\b"""))?.uppercase()
             ?: UNKNOWN
         val clientCountry = find(events, Regex("""(?i)clientCountry=([A-Za-z]{2})\b"""))?.uppercase()
             ?: find(allEvents, Regex("""(?i)clientCountry=([A-Za-z]{2})\b"""))?.uppercase()
@@ -260,26 +296,69 @@ object HostDebugTesting {
         val geo = when {
             reason.startsWith("geo/legal") || reason.startsWith("geo block") -> reason
             reason.startsWith("forbidden 403") -> "not separated yet (403 alone)"
-            country != UNKNOWN -> country
             else -> UNKNOWN
         }
-        val downloadOk = downloadBytes != UNKNOWN &&
-            (downloadBytes.filter { it.isDigit() }.toLongOrNull() ?: 0L) > 0L
-        val playFailed = playback.any { it.severity == DiagnosticsSeverity.ERROR }
-        val playOk = playback.any {
-            it.severity == DiagnosticsSeverity.INFO &&
-                ("started" in textOf(it).lowercase() || "playing" in textOf(it).lowercase())
+        // D3: only real downloaded bytes > 0 prove the link; a
+        // zero-of-total row proves nothing about the player.
+        val downloadOk = (downloadDoneBytes ?: 0L) > 0L
+        // D3: the LATEST play outcome decides. An older failure
+        // cleared by a later started/playing/first-frame is history,
+        // and a fresh failure after an older success is the truth.
+        val latestOutcome = playback.asReversed().firstOrNull { e ->
+            val t = textOf(e).lowercase()
+            e.severity == DiagnosticsSeverity.ERROR ||
+                (e.severity == DiagnosticsSeverity.INFO &&
+                    ("started" in t || "playing" in t || "first-frame" in t))
         }
+        val playFailed = latestOutcome?.severity == DiagnosticsSeverity.ERROR
+        val playOk = latestOutcome != null && !playFailed
         val fault = when {
             !tested -> "not tested yet"
             geo.startsWith("geo") -> "geo: $reason"
             downloadOk && playFailed -> "app player/understanding (download bytes proved link)"
             mintState == "failed" -> "recipe/host mint: $reason"
-            playFailed && !downloadOk -> "not known yet: play failed, download bytes not proved; $reason"
+            playFailed && !downloadOk ->
+                "not known yet: latest play failed, download bytes not proved" +
+                    (if (downloadDoneBytes == 0L) " (zero bytes downloaded)" else "") +
+                    "; $reason"
             playOk && downloadOk -> "none seen yet"
             playOk -> "none seen yet for play; download not proved"
             else -> "not known yet"
         }
+        // D9 (debug slice): waiting reason enum + queue number from
+        // download events when the pump records them; a later
+        // progress/complete row clears a stale waiting state.
+        val waitingIdx = download.indexOfLast {
+            Regex("""(?i)waitingReason[=: ]|waiting for wi-?fi|waiting[=: ]""")
+                .containsMatchIn(textOf(it))
+        }
+        val progressIdx = download.indexOfLast { e ->
+            val t = textOf(e).lowercase()
+            "complete" in t || (Regex("""(\d[\d,]*)\s+of\s+\d[\d,]*\s+bytes""")
+                .find(t)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull() ?: 0L) > 0L
+        }
+        val waitingEvent = download.getOrNull(waitingIdx)
+            ?.takeIf { waitingIdx > progressIdx }
+        val waitingReason = when {
+            waitingEvent == null && download.isEmpty() -> UNKNOWN
+            waitingEvent == null -> "not waiting"
+            else -> {
+                val raw = find(listOf(waitingEvent),
+                    Regex("""(?i)waitingReason[=: ]+([a-z][a-z_\-]*)"""))?.lowercase()
+                    ?.replace('-', '_')
+                when {
+                    raw != null && raw in WAITING_REASONS -> raw
+                    raw != null -> "unknown ($raw)"
+                    "wi-fi" in textOf(waitingEvent).lowercase() ||
+                        "wifi" in textOf(waitingEvent).lowercase() -> "waiting_wifi"
+                    else -> "unknown"
+                }
+            }
+        }
+        val queuePosition = waitingEvent?.let { e ->
+            find(listOf(e), Regex("""(?i)(?:queuePosition|queue)[=: #]+(\d+)"""))
+                ?: find(listOf(e), Regex("""(?i)number (\d+) in (?:the )?queue"""))
+        } ?: UNKNOWN
         return Row(
             host = host,
             status = status,
@@ -305,6 +384,8 @@ object HostDebugTesting {
             reason = reason,
             nextFallback = nextFallback,
             downloadBytes = downloadBytes,
+            waitingReason = waitingReason,
+            queuePosition = queuePosition,
             fault = fault,
             events = events.size,
             lastEventMs = events.maxOfOrNull { it.timestampMs } ?: 0L,
@@ -335,7 +416,8 @@ object HostDebugTesting {
                     " | country=${r.country} | clientCountry=${r.clientCountry}" +
                     " | clientIp=${maskIp(r.clientIp)} | serverIp=${r.serverIp}" +
                     " | geo=${r.geo} | reason=${r.reason} | nextFallback=${r.nextFallback}" +
-                    " | download=${r.downloadBytes} | fault=${r.fault} | events=${r.events}"
+                    " | download=${r.downloadBytes} | waiting=${r.waitingReason}" +
+                    " | queue=${r.queuePosition} | fault=${r.fault} | events=${r.events}"
             )
         }
         return cleanReport(out.toString())

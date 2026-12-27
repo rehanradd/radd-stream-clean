@@ -226,6 +226,15 @@ object DiagnosticsExport {
                 .joinToString(", ") { postHealthJson(it) },
         )
         out.append("],")
+        // D11: JSONL carries the same host truth as the text export,
+        // recomputed from the latest events at export time (23 rows,
+        // client IP masked to /24, waiting/queue included).
+        val hostRows = HostDebugTesting.build(events)
+        out.append(
+            " \"host_header\": \"${jsonEscape(HostDebugTesting.header(events, hostRows))}\"," +
+                " \"host_truth\": [" +
+                hostRows.joinToString(", ") { hostRowJson(it) } + "],",
+        )
         out.append(
             " \"last_crash_trace\": " +
                 (lastCrashTrace?.let { "\"${jsonEscape(it)}\"" } ?: "null"),
@@ -236,6 +245,25 @@ object DiagnosticsExport {
             out.append("\n")
         }
         return DiagnosticsRedactor.redactText(out.toString())
+    }
+
+    /** One host-truth row as a single JSON object (D11, IP masked). */
+    fun hostRowJson(r: HostDebugTesting.Row): String {
+        fun f(name: String, value: String) = "\"$name\": \"${jsonEscape(value)}\""
+        return "{" + listOf(
+            f("host", r.host), f("status", r.status), f("session", r.session),
+            f("title", r.title), f("mint", r.mintState), f("mint_time", r.mintTime),
+            f("stream", r.streamType), f("bytes", r.bytes), f("speed", r.speed),
+            f("buffered", r.buffered), f("player", r.playerState), f("icon", r.icon),
+            f("seekbar", r.seekbar), f("error", r.errorCode),
+            f("http_status", r.httpStatus), f("country", r.country),
+            f("client_country", r.clientCountry),
+            f("client_ip", HostDebugTesting.maskIp(r.clientIp)),
+            f("server_ip", r.serverIp), f("geo", r.geo), f("reason", r.reason),
+            f("next_fallback", r.nextFallback), f("download", r.downloadBytes),
+            f("waiting", r.waitingReason), f("queue", r.queuePosition),
+            f("fault", r.fault),
+        ).joinToString(", ") + ", \"events\": ${r.events}}"
     }
 
     /** One post-health row as a single JSON object (inside the header line). */

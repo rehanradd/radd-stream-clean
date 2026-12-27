@@ -47,4 +47,22 @@ class PowerfulDebugDiagnosticsTest {
         assertEquals(PowerfulDebugDiagnostics.UNKNOWN, c.player.status)
         assertEquals(PowerfulDebugDiagnostics.UNKNOWN, c.sameLink)
     }
+
+    @Test
+    fun zeroByteDownloadStatusNeverProvesPlayerFaultAndLatestPlayWins() {
+        // D3: download status=206 with bytes=0 is zero proof.
+        val zero = listOf(
+            event(1, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.ERROR,
+                "door=player status=403 referer=no"),
+            event(2, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.INFO,
+                "door=download status=206 bytes=0 referer=yes"),
+        )
+        val cZero = PowerfulDebugDiagnostics.compare(zero, "cineverse")
+        assertFalse(cZero.fault.startsWith("app player"))
+        // Latest play outcome recovered: older error is history.
+        val recovered = zero + event(3, DiagnosticsType.PLAYBACK,
+            DiagnosticsSeverity.INFO, "door=player first-frame playing status=206")
+        val cOk = PowerfulDebugDiagnostics.compare(recovered, "cineverse")
+        assertEquals("none seen yet", cOk.fault)
+    }
 }
