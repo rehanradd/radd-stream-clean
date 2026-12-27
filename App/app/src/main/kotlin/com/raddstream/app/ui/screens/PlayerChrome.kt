@@ -168,10 +168,13 @@ internal fun TopBar(
     // LIMRUN: audio/CC/PiP must never vanish narrow — always show,
     // smaller targets instead of hiding in More.
     val showToolIcons = true
+    // Narrow widths keep every Gemini seat by shrinking tool targets
+    // only below FULL; landscape (FULL) stays exact 48dp. All-48 in
+    // MINIMAL left the flexible title 0dp wide (CI1058 title gone).
     val targetSize = when (chromeMode) {
         com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL -> 48.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 48.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 48.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 40.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 36.dp
     }
     // MINIMAL (<480dp): tighter side pad so the title keeps real
     // width beside the always-on 48dp tools; wide chrome unchanged.
@@ -252,7 +255,7 @@ internal fun TopBar(
         // Gemini exact seats, logic only: title flexes (max 320dp) so
         // buffering + music/CC/film/PiP/720P/dots never clip off the
         // right edge on narrower landscape widths.
-        Column(Modifier.weight(1f, fill = false).widthIn(max = 320.dp)) {
+        Column(Modifier.weight(3f, fill = false).widthIn(max = 320.dp)) {
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -348,7 +351,8 @@ internal fun TopBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        // Narrow: no weighted spacer stealing the title's last width.
+        if (wideChrome) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(4.dp))
         // Gemini landscape mockup (Rehan confirmed 27 Dec 2026,
         // restored from pre-c9f7359d git history): top right =
         // music audio / CC / film queue / PiP / quality pill / dots.
