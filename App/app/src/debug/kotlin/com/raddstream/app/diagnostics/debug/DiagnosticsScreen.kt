@@ -601,3 +601,45 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
         }
     }
 }
+
+@Composable
+private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
+    var host by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf(HostDebugTesting.report(HostDebugTesting.build(events))) }
+    val clipboard = LocalClipboardManager.current
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Host test report from recorded diagnostics only. Play or Download a title first, " +
+                "then Run. Missing fields say not known yet. No links or tokens shown.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextField(
+            value = host, onValueChange = { host = it }, singleLine = true,
+            label = { Text("One host (blank = all hosts)") },
+            modifier = Modifier.fillMaxWidth().testTag("diagnostics-host-test-input"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    output = HostDebugTesting.report(
+                        HostDebugTesting.build(events, host.trim().ifBlank { null }),
+                    )
+                },
+                modifier = Modifier.testTag("diagnostics-host-test-run"),
+            ) { Text("Run") }
+            OutlinedButton(
+                onClick = { clipboard.setText(AnnotatedString(output)) },
+                modifier = Modifier.testTag("diagnostics-host-test-copy"),
+            ) { Text("Copy report") }
+        }
+        Text(
+            output,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.testTag("diagnostics-host-test-output"),
+        )
+    }
+}
