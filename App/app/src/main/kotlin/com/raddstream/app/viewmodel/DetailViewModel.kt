@@ -3548,7 +3548,11 @@ class DetailViewModel @Inject constructor(
             }
             DownloadTapAction.REPREPARE -> {
                 _uiState.update { it.copy(actionMessage = DOWNLOAD_TAP_REPREPARE_MESSAGE) }
-                prepareDownloadForDetail()
+                // Loading tap must not cancel/restart in-flight prepare
+                // (repeated taps starved it forever); NotStarted fires it.
+                if (state.downloadPrepare !is DownloadPrepareState.Loading) {
+                    prepareDownloadForDetail()
+                }
                 return
             }
         }
@@ -5269,6 +5273,9 @@ class DetailViewModel @Inject constructor(
         // single keep used to pass option=null and lose it.
         metadataOption: QualityOption? = null,
     ) {
+        // Unknown band truth: unknown/standard is no band, never a
+        // wanted height 0 that refuses every substituted copy.
+        val band = com.raddstream.app.data.QualityCategory.wireQualityOrNull(band)
         val handle = run { handle.ifBlank {
             if (recipePlan?.recipes?.isNotEmpty() == true) {
                 "recipe-" + (copyId?.toString() ?: recipeId ?: band ?: "copy")
