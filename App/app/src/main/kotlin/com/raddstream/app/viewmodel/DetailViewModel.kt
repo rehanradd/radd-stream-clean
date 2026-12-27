@@ -1000,11 +1000,11 @@ fun seasonBatchSummary(
         started > 0 && deferring ->
             "$started of $total episodes waiting — will save on Wi-Fi."
         started > 0 && notStarted == 0 && alreadyDownloaded == 0 ->
-            "Download started for $total episode${if (total == 1) "" else "s"}."
+            "Saving $total episode${if (total == 1) "" else "s"} — progress in Downloads."
         started > 0 && alreadyDownloaded > 0 && notStarted == 0 ->
             "$started started, $alreadyDownloaded already downloaded."
         started > 0 ->
-            "$started of $total episodes started downloading."
+            "$started of $total episodes saving — progress in Downloads."
         alreadyDownloaded == total ->
             "Already downloaded — find them in Downloads."
         alreadyDownloaded > 0 ->
@@ -1616,7 +1616,7 @@ class DetailViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 downloadBanner = DownloadBannerState(
-                    text = "Downloading $printLabel…",
+                    text = "Preparing $printLabel…",
                     progress = null,
                     isComplete = false,
                     handle = handle,
@@ -1629,7 +1629,7 @@ class DetailViewModel @Inject constructor(
                 // feedback; only fill the snackbar when it is empty.
                 actionMessage = it.actionMessage
                     ?.takeUnless { msg -> msg == "Preparing download…" }
-                    ?: "Download started — progress shows under the buttons.",
+                    ?: "Preparing download — progress shows under the buttons.",
                 snackbarActionLabel = it.snackbarActionLabel ?: "See downloads",
                 snackbarAction = it.snackbarAction ?: SnackbarAction.SEE_DOWNLOADS,
             )
@@ -3334,6 +3334,15 @@ class DetailViewModel @Inject constructor(
     fun downloadSheetOption(option: QualityOption) {
         if (futurePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet
+        // Preflight before Start (28 Dec): unsaveable copy answers
+        // on the sheet, sheet stays open for another quality —
+        // never close + "started" + stopped card.
+        if (sheet?.batchEpisodes == null) {
+            downloadPreflight(option).reason?.let { reason ->
+                _uiState.update { it.copy(actionMessage = reason) }
+                return
+            }
+        }
         _uiState.update { it.copy(qualitySheet = null) }
         // Team B: a batch sheet row is a band choice for every
         // ticked episode, never a single-episode keep.
@@ -5285,6 +5294,10 @@ class DetailViewModel @Inject constructor(
         }
         if (option.isProviderPage) {
             _uiState.update { it.copy(actionMessage = PAGE_NOT_A_FILE) }
+            return
+        }
+        downloadPreflight(option).reason?.let { reason ->
+            _uiState.update { it.copy(actionMessage = reason) }
             return
         }
         // Launch fix (13 Dec 2026): a DOWNLOAD quality pick must not

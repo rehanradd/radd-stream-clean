@@ -102,6 +102,76 @@ fun isHlsOption(option: QualityOption): Boolean =
     option.streamCategory?.kind == StreamCategory.Kind.INSTANT_STREAM
 
 /**
+ * Vidraft root prevention (28 Dec 2026): same-copy preflight BEFORE
+ * Start. A copy the saver cannot save (page, no handle/recipe, DASH
+ * shape — the downloader saves HLS/progressive only) must say so on
+ * the sheet / at the tap, never "Download started" then a stopped
+ * card. Pure: sheet rows, direct pick and keep all read this one
+ * verdict, so no door can start what another door refused.
+ */
+data class DownloadPreflight(val canSave: Boolean, val reason: String? = null)
+
+fun downloadPreflight(option: QualityOption): DownloadPreflight {
+    if (option.isProviderPage) {
+        return DownloadPreflight(false, "This copy is a page, not a file — it cannot be saved. Try another quality.")
+    }
+    if (!option.hasDownloadCopy) {
+        return DownloadPreflight(false, "No copy to save at this quality yet — try another quality.")
+    }
+    val protocols = listOfNotNull(
+        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(option.protocol),
+        option.recipePlan?.protocol?.let {
+            com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it)
+        },
+    ) + option.recipePlan?.recipes.orEmpty().mapNotNull {
+        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it.protocol)
+    }
+    // DASH-only shape: no save path exists, refuse before Start.
+    // A mixed plan with any HLS/progressive recipe can still save.
+    if (protocols.isNotEmpty() && protocols.all { it == "dash" }) {
+        return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
+    }
+    return DownloadPreflight(true)
+}
+
+/** Prepare-answer twin of [downloadPreflight]: Ready never stands on an unsaveable copy. */
+fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean {
+    if (!quality.canDownload) return false
+    val hasCopy = !quality.streamId.isNullOrBlank() || quality.recipes.isNotEmpty()
+    if (!hasCopy) return false
+    val protocols = listOfNotNull(
+        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(quality.protocol),
+    ) + quality.recipes.mapNotNull {
+        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it.protocol)
+    }
+    return protocols.isEmpty() || protocols.any { it != "dash" }
+}
+
+/**
+ * True quality / language / size for the download sheet, before
+ * Start: proven words only — an unnamed band/language/size says so
+ * honestly instead of painting "Standard" as a quality claim.
+ */
+fun downloadIdentityLine(option: QualityOption): String {
+    val quality = if (isUnspecifiedBand(option.band)) {
+        "Quality not named yet"
+    } else {
+        shortBandLabel(option.band)
+    }
+    val languages = knownTrackLanguages(
+        option.audioTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { option.audioLanguages },
+    ).distinct()
+    val language = if (languages.isEmpty()) {
+        "Language not named yet"
+    } else {
+        languages.joinToString(" + ") { it.replaceFirstChar { c -> c.uppercase() } }
+    }
+    val size = option.sizeLine ?: "Size shown while saving"
+    return "$quality · $language · $size"
+}
+
+/**
  * Exact-band rule (14 Dec 2026): two band words name the same quality
  * when their heights match ("720p" = "HD", "2160p" = "4K"), or the
  * words match exactly for a band with no height. A different height
@@ -462,14 +532,19 @@ fun sheetRowsFor(
                 },
             isLocked = locked,
             isDead = if (mode == QualitySheetMode.DOWNLOAD) {
-                !option.hasDownloadCopy
+                // Preflight before Start: unsaveable shape is a dead
+                // row with its reason, never a started-then-stopped tap.
+                !downloadPreflight(option).canSave
             } else {
                 !option.hasPlayableCopy && !option.hasDownloadCopy
             },
             isHls = hls,
             isProviderPage = option.isProviderPage,
-            downloadNote = if (hls && mode == QualitySheetMode.DOWNLOAD) {
-                "Saves in app for offline"
+            downloadNote = if (mode == QualitySheetMode.DOWNLOAD) {
+                // True quality/language/size before Start; the
+                // preflight reason replaces it when unsaveable.
+                downloadPreflight(option).reason ?: downloadIdentityLine(option) +
+                    if (hls) " · Saves in app for offline" else ""
             } else {
                 null
             },
@@ -544,7 +619,7 @@ fun sheetRowsFor(
  */
 fun keepableDownloadCategories(ladder: LadderForScope): List<String> =
     ladder.options
-        .filter { it.hasDownloadCopy }
+        .filter { downloadPreflight(it).canSave }
         .map {
             QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()
         }
@@ -956,7 +1031,7 @@ fun filterPreparedQualitiesForBand(
     // A can_download=false copy is play-only: it must not make the
     // Download button Ready, and fallback probes must keep looking
     // for a copy that can actually land offline.
-    val downloadable = qualities.filter { it.canDownload }
+    val downloadable = qualities.filter { verifiedQualityCanSave(it) }
     val wanted = preparedCategoryOf(pickedBand) ?: return downloadable
     // 3956: quality labels are CATEGORIES (540 and SD read 480p;
     // 360p is its own category, QualityCategoryTest). Exact-height
@@ -1177,7 +1252,7 @@ fun verifiedDownloadOptions(
     // count, not a video file) is no size at all, never "513 B".
     val byBand = LinkedHashMap<String, QualityOption>()
     for (quality in qualities) {
-        if (!quality.canDownload) continue
+        if (!verifiedQualityCanSave(quality)) continue
         val band = verifiedActualBand(quality) ?: "unknown"
         val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() }
             ?: quality.recipes.takeIf { it.isNotEmpty() }?.let {
@@ -1418,7 +1493,7 @@ fun directDownloadOption(
     panelDefaultBand: String? = null,
 ): QualityOption? {
     val keepable = ladder.options.filter { option ->
-        option.hasDownloadCopy &&
+        downloadPreflight(option).canSave &&
             VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) &&
             (premiumAccess || !VipQualityGate.isPremiumLabel(option.title, freeQualityCap))
     }

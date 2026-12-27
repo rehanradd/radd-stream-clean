@@ -78,11 +78,11 @@ class Lane9bDownloadsTest {
     fun seasonSummaryCountsWholeSeasonHonestly() {
         // 8 of 10 started: the 2 with no copy are not hidden.
         assertEquals(
-            "8 of 10 episodes started downloading.",
+            "8 of 10 episodes saving — progress in Downloads.",
             seasonBatchSummary(started = 8, alreadyDownloaded = 0, total = 10, deferring = false),
         )
         assertEquals(
-            "Download started for 10 episodes.",
+            "Saving 10 episodes — progress in Downloads.",
             seasonBatchSummary(started = 10, alreadyDownloaded = 0, total = 10, deferring = false),
         )
         assertEquals(

@@ -330,7 +330,7 @@ class TwoButtonDetailTest {
         assertTrue(hls.isHls)
         // HLS honesty: the row says where the save lands, in plain
         // words, instead of pretending to be a file download.
-        assertEquals("Saves in app for offline", hls.downloadNote)
+        assertTrue(hls.downloadNote!!.endsWith("Saves in app for offline"))
         // 3864: proven/estimated size shown honestly in every sheet.
         assertEquals("800 MB", hls.sizeLine)
     }

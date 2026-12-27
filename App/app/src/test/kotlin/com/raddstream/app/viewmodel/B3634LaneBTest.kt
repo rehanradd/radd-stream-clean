@@ -132,7 +132,7 @@ class B3634LaneBTest {
             premiumAccess = true,
             freeQualityCap = "720p",
         )
-        assertEquals("Saves in app for offline", rows.first().downloadNote)
+        assertTrue(rows.first().downloadNote!!.endsWith("Saves in app for offline"))
         assertNull(rows.first().sizeLine)
     }
 
