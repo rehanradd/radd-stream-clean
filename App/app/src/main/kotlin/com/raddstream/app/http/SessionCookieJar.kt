@@ -36,6 +36,7 @@ class SessionCookieJar(
                 expiresAtMillis = cookie.expiresAt,
                 secure = cookie.secure,
                 hostOnly = cookie.hostOnly,
+                path = cookie.path,
             )
         }
     }

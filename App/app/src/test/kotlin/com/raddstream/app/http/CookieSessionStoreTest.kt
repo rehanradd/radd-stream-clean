@@ -97,6 +97,83 @@ class CookieSessionStoreTest {
     }
 
     @Test
+    fun `refuses a Domain naming a public suffix`() {
+        val store = CookieSessionStore(nowMillis = { 1_000L })
+        store.storeFromSetCookie(
+            "https://sub.example.com/",
+            listOf("a=1; Domain=.com; Max-Age=3600"),
+        )
+        store.storeFromSetCookie(
+            "https://sub.example.co.uk/",
+            listOf("b=2; Domain=.co.uk; Max-Age=3600"),
+        )
+        store.storeFromSetCookie(
+            "https://sub.github.io/",
+            listOf("c=3; Domain=.github.io; Max-Age=3600"),
+        )
+        assertEquals(0, store.size())
+        assertNull(store.cookiesFor("https://other.com/"))
+        assertNull(store.cookiesFor("https://other.co.uk/"))
+        // A real registrable domain still works.
+        store.storeFromSetCookie(
+            "https://sub.example.co.uk/",
+            listOf("d=4; Domain=.example.co.uk; Max-Age=3600"),
+        )
+        assertEquals("d=4", store.cookiesFor("https://other.example.co.uk/"))
+        // storeParsed (OkHttp jar half) refuses it too, host-only exempt.
+        store.storeParsed("e", "5", "co.uk", Long.MAX_VALUE, false, hostOnly = false)
+        assertNull(store.cookiesFor("https://other.co.uk/")?.takeIf { "e=5" in it })
+    }
+
+    @Test
+    fun `cookie path scopes where the cookie is sent`() {
+        val store = CookieSessionStore(nowMillis = { 1_000L })
+        store.storeFromSetCookie(
+            "https://host.example/admin/login",
+            listOf(
+                "scoped=1; Path=/admin; Max-Age=3600",
+                "root=2; Path=/; Max-Age=3600",
+            ),
+        )
+        assertEquals(
+            setOf("scoped=1", "root=2"),
+            store.cookiesFor("https://host.example/admin/panel")
+                ?.split("; ")?.toSet(),
+        )
+        assertEquals("root=2", store.cookiesFor("https://host.example/watch"))
+        // /administrator is not under /admin.
+        assertEquals("root=2", store.cookiesFor("https://host.example/administrator"))
+        assertEquals(
+            setOf("scoped=1", "root=2"),
+            store.cookiesFor("https://host.example/admin")?.split("; ")?.toSet(),
+        )
+    }
+
+    @Test
+    fun `no Path attribute uses the request default path`() {
+        val store = CookieSessionStore(nowMillis = { 1_000L })
+        store.storeFromSetCookie(
+            "https://host.example/a/b/file.mp4",
+            listOf("deep=1; Max-Age=3600"),
+        )
+        assertEquals("deep=1", store.cookiesFor("https://host.example/a/b/other.mp4"))
+        assertNull(store.cookiesFor("https://host.example/a/other.mp4"))
+        assertNull(store.cookiesFor("https://host.example/"))
+        // storeParsed path (jar half) is honoured the same way.
+        store.storeParsed(
+            "jar", "9", "host.example", Long.MAX_VALUE, false,
+            hostOnly = true, path = "/a",
+        )
+        assertTrue(
+            "jar=9" in (store.cookiesFor("https://host.example/a/x") ?: ""),
+        )
+        assertNull(
+            store.cookiesFor("https://host.example/b/x")
+                ?.takeIf { "jar=9" in it },
+        )
+    }
+
+    @Test
     fun `applyPerItemHeaders leaves session cookie to the jar, own cookie wins`() {
         val store = CookieSessionStore(nowMillis = { 1_000L })
         store.storeFromSetCookie("https://host.example/", listOf("sess=abc; Max-Age=3600"))

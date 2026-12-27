@@ -65,6 +65,34 @@ class HomeCacheTest {
     }
 
     @Test
+    fun `null shapes inside the payload decode to null, never crash`() {
+        // Gson writes JSON nulls past Kotlin non-null types; every
+        // null shape must reject the payload, not NPE on restore.
+        val v = HOME_CACHE_VERSION
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":null}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":[null]}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":" +
+                "[{\"key\":null,\"title\":\"T\",\"items\":[]}]}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":" +
+                "[{\"key\":\"k\",\"title\":null,\"items\":[]}]}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":" +
+                "[{\"key\":\"k\",\"title\":\"T\",\"items\":null}]}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":" +
+                "[{\"key\":\"k\",\"title\":\"T\",\"items\":[null]}]}"))
+        assertNull(decodeHomeCache(
+            "{\"updatedAtMs\":1,\"version\":$v,\"sections\":" +
+                "[{\"key\":\"k\",\"title\":\"T\",\"items\":" +
+                "[{\"id\":1,\"title\":null}]}]}"))
+        assertNull(decodeHomeCache("null"))
+    }
+
+    @Test
     fun `empty sections decode to null`() {
         assertNull(decodeHomeCache(encodeHomeCache(emptyList(), updatedAtMs = 1_000L)))
     }

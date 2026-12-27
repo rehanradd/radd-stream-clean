@@ -166,6 +166,16 @@ class CacheControlNetworkInterceptor : Interceptor {
                 .removeHeader("Expires")
                 .build()
         }
+        // Only 2xx may be stored: forcing max-age onto a 404/500
+        // (or honouring a cache header on one) served the error
+        // from disk for the whole stale window after the server
+        // recovered. Non-2xx is forced no-store.
+        if (response.code !in 200..299) {
+            return response.newBuilder()
+                .header("Cache-Control", "no-store")
+                .removeHeader("Expires")
+                .build()
+        }
         if (response.header("Cache-Control") != null || response.header("Expires") != null) {
             return response
         }

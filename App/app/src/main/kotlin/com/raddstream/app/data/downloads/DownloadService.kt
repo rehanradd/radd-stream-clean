@@ -90,6 +90,18 @@ internal class DownloadHttpException(val code: Int) : IOException("HTTP $code")
 internal fun isTransientHttpCode(code: Int): Boolean = code == 429 || code in 500..599
 
 /**
+ * Progressive download identity: the headers persisted on the entry
+ * (minted with this exact URL, surviving process death) win; the
+ * in-memory registry is only the fallback for rows persisted before
+ * headers were stored. Registry-only reads lost Referer/Cookie after
+ * a restart and the resumed file request 403'd.
+ */
+internal fun progressiveDownloadHeaders(
+    persisted: Map<String, String>,
+    registryHeaders: Map<String, String>,
+): Map<String, String> = persisted.ifEmpty { registryHeaders }
+
+/**
  * 7 Dec 2026 (flaky failed-load retry): the single connection's first
  * request, retried on a transient failure. The download's first request
  * used to get no retry at all — one dropped connection failed the whole
@@ -827,7 +839,10 @@ class DownloadService : Service() {
                     OkHttpSegmentFetcher(
                         client,
                         callTracker = { call, active -> trackCall(id, call, active) },
-                        headers = UrlHeaderRegistry.shared.resolve(entry.url),
+                        headers = progressiveDownloadHeaders(
+                            entry.httpHeaders,
+                            UrlHeaderRegistry.shared.resolve(entry.url),
+                        ),
                     ).probe(entry.url)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -2008,7 +2023,10 @@ class DownloadService : Service() {
             OkHttpSegmentFetcher(
                 client,
                 callTracker = { call, active -> trackCall(id, call, active) },
-                headers = UrlHeaderRegistry.shared.resolve(entry.url),
+                headers = progressiveDownloadHeaders(
+                    entry.httpHeaders,
+                    UrlHeaderRegistry.shared.resolve(entry.url),
+                ),
             ),
             maxWorkers = partsBudget(),
         )
@@ -2368,7 +2386,13 @@ class DownloadService : Service() {
                 // them across the redirector's 302). After the brand UA,
                 // so a per-item User-Agent wins for this request only; the
                 // resume Range below is set after, owned by the downloader.
-                .applyPerItemHeaders(UrlHeaderRegistry.shared.resolve(entry.url), entry.url)
+                .applyPerItemHeaders(
+                    progressiveDownloadHeaders(
+                        entry.httpHeaders,
+                        UrlHeaderRegistry.shared.resolve(entry.url),
+                    ),
+                    entry.url,
+                )
             if (downloaded > 0) builder.header("Range", "bytes=$downloaded-")
             // 3 Dec 2026: the call is tracked for the whole fetch — the
             // pause handler cancels it, so a blocked read aborts at once

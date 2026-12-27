@@ -396,6 +396,80 @@ class MintWarmStoreTest {
         Unit
     }
 
+    private fun slowRunner() = RecipeRunner(
+        transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/bridge-a" to
+                    """<a href="https://files.example.invalid/one.mp4">""",
+            ),
+            delayMs = 5_000L,
+        ),
+    )
+
+    @Test
+    fun `detail race is adopted from birth and peek adopt marks it`() {
+        val detail = MintWarmStore.startOrJoin(
+            7201, plan(releaseId = 7201L), MintWarmSource.DETAIL, slowRunner(),
+        )!!
+        assertTrue(detail.adopted)
+        val home = MintWarmStore.startOrJoin(
+            7202, plan(releaseId = 7202L), MintWarmSource.HOME, slowRunner(),
+        )!!
+        assertFalse(home.adopted)
+        // Plain peek never adopts; adopt peek (Detail join) does.
+        assertSame(home, MintWarmStore.peek(7202))
+        assertFalse(home.adopted)
+        assertSame(home, MintWarmStore.peek(7202, adopt = true))
+        assertTrue(home.adopted)
+    }
+
+    @Test
+    fun `adopted race survives offscreen and source cancels`() {
+        val adopted = MintWarmStore.startOrJoin(
+            7203, plan(releaseId = 7203L), MintWarmSource.DETAIL, slowRunner(),
+        )!!
+        val plain = MintWarmStore.startOrJoin(
+            7204, plan(releaseId = 7204L), MintWarmSource.SEARCH, slowRunner(),
+        )!!
+        MintWarmStore.cancelSource(
+            MintWarmSource.DETAIL, reason = "query-change",
+        )
+        MintWarmStore.cancelExcept(emptyList(), reason = "offscreen")
+        assertSame(adopted, MintWarmStore.peek(7203))
+        assertFalse(adopted.deferred.isCancelled)
+        assertNull(MintWarmStore.peek(7204))
+        assertTrue(plain.deferred.isCancelled)
+    }
+
+    @Test
+    fun `queue surface cannot replace an adopted race with another band`() {
+        val adopted = MintWarmStore.startOrJoin(
+            7205, plan("480p", 7205L), MintWarmSource.DETAIL, slowRunner(),
+        )!!
+        val joined = MintWarmStore.startOrJoin(
+            7205, plan("720p", 7205L), MintWarmSource.HOME, slowRunner(),
+        )!!
+        assertSame(adopted, joined)
+        assertFalse(adopted.deferred.isCancelled)
+    }
+
+    @Test
+    fun `prune never cancels an adopted race for shelf room`() {
+        val adopted = MintWarmStore.startOrJoin(
+            7206, plan(releaseId = 7206L), MintWarmSource.DETAIL, slowRunner(),
+        )!!
+        // Fill the shelf past the cap with plain in-flight races;
+        // pruning must evict plain races, never the adopted one.
+        for (id in 7210 until 7210 + MINT_WARM_MAX_ENTRIES + 2) {
+            MintWarmStore.startOrJoin(
+                id, plan(releaseId = id.toLong()), MintWarmSource.HOME,
+                slowRunner(),
+            )
+        }
+        assertSame(adopted, MintWarmStore.peek(7206))
+        assertFalse(adopted.deferred.isCancelled)
+    }
+
     @Test
     fun `pre flip winner never peeks after generation flip`() = runBlocking {
         com.raddstream.app.data.CacheGeneration.current = "gen-a"

@@ -594,7 +594,11 @@ class MintWarmStarter @Inject constructor(
         val print = playStartPrint(layout, best, premium, freeCap) ?: return null
         // Already fresh on the shelf: joining costs nothing, and a
         // second race for the same print would only re-spend hosts.
-        MintWarmStore.peek(print.releaseId)?.let { return it }
+        MintWarmStore.peek(
+            print.releaseId,
+            adopt = source == MintWarmSource.DETAIL ||
+                source == MintWarmSource.PRESS,
+        )?.let { return it }
         val defaultSet = runCatching {
             settingsRepository.defaultQualitySet.first()
         }.getOrDefault(false)

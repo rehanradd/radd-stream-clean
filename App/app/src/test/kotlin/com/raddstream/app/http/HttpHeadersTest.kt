@@ -38,6 +38,40 @@ class HttpHeadersTest {
     }
 
     @Test
+    fun `sanitize dedupes case-insensitively, last wins`() {
+        val out = HttpHeaders.sanitize(
+            linkedMapOf(
+                "Referer" to "https://stale.example/",
+                "Origin" to "https://example.com",
+                "referer" to "https://fresh.example/",
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "Origin" to "https://example.com",
+                "referer" to "https://fresh.example/",
+            ),
+            out,
+        )
+    }
+
+    @Test
+    fun `sanitize drops encoding content-type and conditional headers`() {
+        val out = HttpHeaders.sanitize(
+            mapOf(
+                "Accept-Encoding" to "gzip",
+                "Content-Encoding" to "gzip",
+                "Content-Type" to "video/mp4",
+                "If-None-Match" to "\"etag\"",
+                "if-modified-since" to "Wed, 09 Jun 2021 10:18:14 GMT",
+                "If-Range" to "\"etag\"",
+                "Referer" to "https://example.com/",
+            ),
+        )
+        assertEquals(mapOf("Referer" to "https://example.com/"), out)
+    }
+
+    @Test
     fun `merge lets a later layer win case-insensitively and keeps its casing`() {
         val out = HttpHeaders.merge(
             mapOf("Referer" to "https://first.example/"),

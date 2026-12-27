@@ -139,6 +139,35 @@ class HttpCacheTest {
     }
 
     @Test
+    fun `network interceptor caches only 2xx responses`() {
+        // Errors/redirects are forced no-store, even when the
+        // server annotated them cacheable: a stored 404/500 would
+        // serve from disk for the whole stale window.
+        for (code in listOf(301, 404, 429, 500)) {
+            val chain = FakeChain(
+                "https://api.example.test/api/v1/posts",
+                responseHeaders = mapOf(
+                    "Cache-Control" to "public, max-age=300",
+                    "Expires" to "Wed, 09 Jun 2027 10:18:14 GMT",
+                ),
+                responseCode = code,
+            )
+            val response = CacheControlNetworkInterceptor().intercept(chain)
+            assertEquals("code $code", "no-store", response.header("Cache-Control"))
+            assertNull("code $code", response.header("Expires"))
+        }
+        val created = FakeChain(
+            "https://api.example.test/api/v1/posts",
+            responseCode = 201,
+        )
+        assertEquals(
+            "public, max-age=300",
+            CacheControlNetworkInterceptor().intercept(created)
+                .header("Cache-Control"),
+        )
+    }
+
+    @Test
     fun `network interceptor leaves posts and panel calls alone`() {
         val play = FakeChain("https://api.example.test/api/v2/play", method = "POST")
         assertNull(CacheControlNetworkInterceptor().intercept(play).header("Cache-Control"))
@@ -226,6 +255,7 @@ class HttpCacheTest {
         private val method: String = "GET",
         private val responseHeaders: Map<String, String> = emptyMap(),
         private val requestHeaders: Map<String, String> = emptyMap(),
+        private val responseCode: Int = 200,
     ) : Interceptor.Chain {
 
         private val request = Request.Builder().url(url).apply {
@@ -242,8 +272,8 @@ class HttpCacheTest {
             return Response.Builder()
                 .request(request)
                 .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
+                .code(responseCode)
+                .message("Status $responseCode")
                 .body("{}".toResponseBody("application/json".toMediaType()))
                 .apply { responseHeaders.forEach { (name, value) -> header(name, value) } }
                 .build()

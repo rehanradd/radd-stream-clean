@@ -274,7 +274,13 @@ object MintWarmStore {
     // startOrJoin may call peek under it.
     private val lock = Any()
 
-    fun peek(releaseId: Int): Entry? = synchronized(lock) {
+    /**
+     * Shelf look-up. [adopt] marks the entry Detail/Play-adopted:
+     * the Detail join peeks then awaits, and that race must survive
+     * scroll/query supersede and shelf pruning until it lands.
+     * Plain peeks (queue dedupe, tests) never adopt.
+     */
+    fun peek(releaseId: Int, adopt: Boolean = false): Entry? = synchronized(lock) {
         val entry = entries[releaseId] ?: return null
         // Logical invalidation: a pre-flip race/winner never
         // joins, even before the physical purge cancels it.
@@ -300,6 +306,7 @@ object MintWarmStore {
             entries.remove(releaseId, entry)
             return null
         }
+        if (adopt) entry.adopted = true
         entry
     }
 
@@ -312,10 +319,16 @@ object MintWarmStore {
             ) entries.remove(releaseId, entry)
         }
         while (entries.size >= MINT_WARM_MAX_ENTRIES) {
+            // Adopted (Detail/Play) races are never pruned: killing
+            // the race a screen is awaiting forced a duplicate mint
+            // at the Play tap. Shelf may exceed the cap briefly
+            // rather than cancel an adopted race.
             val oldest = entries.values
-                .filter { !it.deferred.isCompleted }
+                .filter { !it.adopted && !it.deferred.isCompleted }
                 .minByOrNull { it.startedAtMs }
-                ?: entries.values.minByOrNull { it.startedAtMs }
+                ?: entries.values
+                    .filter { !it.adopted }
+                    .minByOrNull { it.startedAtMs }
                 ?: break
             oldest.deferred.cancel()
             entries.remove(oldest.releaseId, oldest)
@@ -347,7 +360,14 @@ object MintWarmStore {
                     existing.band == AUTO_RACE_BAND, autoRace,
                 )
             if (bandOk) {
-                existing.adopted = true
+                // Only a user-intent surface adopts. A Home/Search
+                // queue re-joining its own race must stay cancellable
+                // by the next scroll/query supersede.
+                if (source == MintWarmSource.DETAIL ||
+                    source == MintWarmSource.PRESS
+                ) {
+                    existing.adopted = true
+                }
                 // Detail/Play adoption ends speculation: lazy
                 // secondary bands release at once (full race).
                 if (source == MintWarmSource.DETAIL) {
@@ -358,6 +378,13 @@ object MintWarmStore {
                     "joinExisting no=" + joinNo + " source=" + source +
                         " release=" + releaseId + " existingSource=" + existing.source,
                 )
+                return existing
+            }
+            // An adopted race is only replaced by Detail itself
+            // (manual band change on the same screen). A queue
+            // surface asking another band joins the adopted race
+            // as-is instead of cancelling the screen's mint.
+            if (existing.adopted && source != MintWarmSource.DETAIL) {
                 return existing
             }
             DetailApiCount.mintRaceReplacements.incrementAndGet()
@@ -403,6 +430,13 @@ object MintWarmStore {
             key, releaseId, if (autoRace) AUTO_RACE_BAND else racePlan.band, recipeIds, source,
             autoMaxHeight, startedAtMs, runner, deferred, mintedAtRef,
         )
+        // A race Detail/Press starts is adopted from birth, not
+        // only when a later join finds it.
+        if (source == MintWarmSource.DETAIL ||
+            source == MintWarmSource.PRESS
+        ) {
+            holder.adopted = true
+        }
         entries[releaseId] = holder
         val startNo = DetailApiCount.mintRaceStarts.incrementAndGet()
         logWarm(
@@ -432,7 +466,7 @@ object MintWarmStore {
         var cancelled = 0
         synchronized(lock) {
             for ((releaseId, entry) in entries) {
-                if (releaseId in keep) continue
+                if (releaseId in keep || entry.adopted) continue
                 if (!entry.deferred.isCompleted) {
                     entry.deferred.cancel()
                     entries.remove(releaseId, entry)
@@ -475,7 +509,9 @@ object MintWarmStore {
         var cancelled = 0
         synchronized(lock) {
             for ((releaseId, entry) in entries) {
-                if (entry.source != source || releaseId in exceptReleaseIds) continue
+                if (entry.source != source || releaseId in exceptReleaseIds ||
+                    entry.adopted
+                ) continue
                 if (!entry.deferred.isCompleted) {
                     entry.deferred.cancel()
                     entries.remove(releaseId, entry)

@@ -39,6 +39,16 @@ object HttpHeaders {
         // clobber the resume offset (or a seek) on the request that
         // carries it.
         "range",
+        // Transport owns content negotiation/framing on a bodyless
+        // GET: a replayed Accept-Encoding defeats OkHttp transparent
+        // gzip (and Range math on encoded bytes), Content-Encoding /
+        // Content-Type describe a request body that does not exist,
+        // and stale validators (If-None-Match / If-Modified-Since /
+        // If-Range, dropped by prefix below) answer 304 with no bytes
+        // for a player/downloader that never cached the body.
+        "accept-encoding",
+        "content-encoding",
+        "content-type",
     )
 
     /**
@@ -50,11 +60,18 @@ object HttpHeaders {
     fun sanitize(headers: Map<String, String>): Map<String, String> {
         if (headers.isEmpty()) return emptyMap()
         val out = LinkedHashMap<String, String>(headers.size)
+        val seenLower = HashMap<String, String>()
         for ((name, value) in headers) {
             val cleanName = name.trim()
             val cleanValue = value.trim()
             if (cleanName.isEmpty() || cleanValue.isEmpty()) continue
-            if (cleanName.lowercase() in FORBIDDEN_NAMES) continue
+            val lower = cleanName.lowercase()
+            if (lower in FORBIDDEN_NAMES || lower.startsWith("if-")) continue
+            // Case-insensitive dedupe, last wins (same rule as merge):
+            // a map carrying both Referer and referer sent both, and
+            // hosts that read the first got the stale identity.
+            seenLower[lower]?.let { out.remove(it) }
+            seenLower[lower] = cleanName
             out[cleanName] = cleanValue
         }
         return out

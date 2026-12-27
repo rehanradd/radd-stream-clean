@@ -40,9 +40,11 @@ class CookieSessionStore(
         val createdAtMillis: Long,
         /** True when the cookie named no Domain: exact host only. */
         val hostOnly: Boolean = false,
+        /** RFC 6265 path scope; only matching request paths receive it. */
+        val path: String = "/",
     )
 
-    /** Keyed `domain + "\u0000" + name`: one value per (domain, name). */
+    /** Keyed `domain + "\u0000" + name + "\u0000" + path` (RFC 6265 identity). */
     private val cookies = ConcurrentHashMap<String, StoredCookie>()
 
     /** The `Cookie` header value for [url], or null when nothing matches. Expired pruned first. */
@@ -58,12 +60,18 @@ class CookieSessionStore(
         val uri = parseUri(url) ?: return emptyList()
         val host = uri.host?.lowercase().orEmpty().ifEmpty { return emptyList() }
         val isHttps = uri.scheme?.lowercase() == "https"
+        val requestPath = uri.path?.takeIf { it.isNotEmpty() } ?: "/"
         return cookies.values
             .filter {
                 (if (it.hostOnly) host == it.domain else it.domainMatches(host)) &&
-                    (!it.secure || isHttps)
+                    (!it.secure || isHttps) &&
+                    pathMatches(requestPath, it.path)
             }
-            .sortedBy { it.createdAtMillis }
+            // Longer (more specific) paths first, then oldest first.
+            .sortedWith(
+                compareByDescending<StoredCookie> { it.path.length }
+                    .thenBy { it.createdAtMillis },
+            )
             .map { it.name to it.value }
     }
 
@@ -75,10 +83,16 @@ class CookieSessionStore(
         expiresAtMillis: Long,
         secure: Boolean,
         hostOnly: Boolean,
+        path: String = "/",
     ) {
-        val cleanDomain = domain.lowercase().removePrefix(".")
+        val cleanDomain = domain.lowercase().removePrefix(".").removeSuffix(".")
         if (name.isBlank() || cleanDomain.isBlank()) return
-        val key = "$cleanDomain\u0000$name"
+        // A Domain naming a public suffix (com, co.uk, github.io)
+        // would leak the cookie to every site under it. Host-only
+        // cookies stay exact-host, so they are exempt.
+        if (!hostOnly && isPublicSuffix(cleanDomain)) return
+        val cleanPath = path.takeIf { it.startsWith("/") } ?: "/"
+        val key = "$cleanDomain\u0000$name\u0000$cleanPath"
         if (expiresAtMillis <= nowMillis()) {
             cookies.remove(key)
             return
@@ -91,6 +105,7 @@ class CookieSessionStore(
             secure = secure,
             createdAtMillis = nowMillis(),
             hostOnly = hostOnly,
+            path = cleanPath,
         )
         enforceCap()
         pruneExpired()
@@ -109,9 +124,13 @@ class CookieSessionStore(
         val now = nowMillis()
         for (raw in setCookieValues) {
             val parsed = parseSetCookie(raw, now) ?: continue
-            val domain = (parsed.domain ?: host).lowercase().removePrefix(".")
+            val domain = (parsed.domain ?: host).lowercase()
+                .removePrefix(".").removeSuffix(".")
             if (!domainMatches(host, domain)) continue
-            val key = "$domain\u0000${parsed.name}"
+            // Public-suffix Domain: refuse, never widen to all sites.
+            if (parsed.domain != null && isPublicSuffix(domain)) continue
+            val cookiePath = parsed.path ?: defaultPath(uri.path)
+            val key = "$domain\u0000${parsed.name}\u0000$cookiePath"
             if (parsed.expiresAtMillis <= now) {
                 cookies.remove(key)
                 continue
@@ -124,6 +143,7 @@ class CookieSessionStore(
                 secure = parsed.secure,
                 createdAtMillis = now,
                 hostOnly = parsed.domain == null,
+                path = cookiePath,
             )
             enforceCap()
         }
@@ -163,6 +183,7 @@ class CookieSessionStore(
         val domain: String?,
         val expiresAtMillis: Long,
         val secure: Boolean,
+        val path: String?,
     )
 
     private fun parseSetCookie(raw: String, now: Long): ParsedCookie? {
@@ -174,6 +195,7 @@ class CookieSessionStore(
         val value = first.substring(eq + 1).trim()
         if (name.isEmpty()) return null
         var domain: String? = null
+        var path: String? = null
         var expiresAtMillis = Long.MAX_VALUE
         var maxAgeSeconds: Long? = null
         var secure = false
@@ -190,6 +212,9 @@ class CookieSessionStore(
                     parseHttpDate(attrValue)?.let { expiresAtMillis = it }
                 }
                 "secure" -> secure = true
+                // RFC 6265: a Path not starting with / is ignored
+                // (the default-path of the request URI applies).
+                "path" -> path = attrValue.takeIf { it.startsWith("/") }
             }
         }
         // Max-Age wins over Expires (RFC 6265 §5.3); a non-positive Max-Age
@@ -198,7 +223,7 @@ class CookieSessionStore(
             maxAgeSeconds != null -> if (maxAgeSeconds <= 0) 0L else now + maxAgeSeconds * 1000L
             else -> expiresAtMillis
         }
-        return ParsedCookie(name, value, domain, resolvedExpiry, secure)
+        return ParsedCookie(name, value, domain, resolvedExpiry, secure, path)
     }
 
     private fun parseHttpDate(value: String): Long? {
@@ -227,5 +252,47 @@ class CookieSessionStore(
 
         private fun domainMatches(host: String, domain: String): Boolean =
             host == domain || host.endsWith(".$domain")
+
+        /** RFC 6265 §5.1.4 path-match. */
+        internal fun pathMatches(requestPath: String, cookiePath: String): Boolean =
+            requestPath == cookiePath ||
+                (requestPath.startsWith(cookiePath) &&
+                    (cookiePath.endsWith("/") ||
+                        requestPath.getOrNull(cookiePath.length) == '/'))
+
+        /** RFC 6265 §5.1.4 default-path: request path up to its last /. */
+        internal fun defaultPath(requestPath: String?): String {
+            val path = requestPath.orEmpty()
+            if (!path.startsWith("/") || path.count { it == '/' } <= 1) return "/"
+            return path.substring(0, path.lastIndexOf('/'))
+        }
+
+        /**
+         * Public suffixes a Domain attribute must never name: every
+         * single label (a TLD), the common two-level registry
+         * suffixes, and shared-hosting suffixes. A cookie scoped to
+         * one of these would be sent to every unrelated site under
+         * it. (No PSL dependency in the app; this covers the
+         * suffixes real hosts in this catalog sit under.)
+         */
+        private val PUBLIC_SUFFIXES = setOf(
+            "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+            "com.au", "net.au", "org.au", "edu.au", "gov.au",
+            "co.nz", "org.nz", "net.nz", "ac.nz",
+            "com.br", "com.cn", "com.tw", "com.hk", "com.sg",
+            "com.my", "com.pk", "org.pk", "net.pk", "gov.pk", "edu.pk",
+            "co.in", "com.in", "net.in", "org.in", "gen.in", "ind.in",
+            "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp",
+            "co.kr", "or.kr", "ne.kr", "com.mx", "com.ar", "com.co",
+            "com.pe", "com.ve", "com.eg", "com.sa", "com.ae", "co.ae",
+            "com.tr", "com.pl", "com.bd", "com.np", "com.lk",
+            "github.io", "gitlab.io", "herokuapp.com", "appspot.com",
+            "s3.amazonaws.com", "blogspot.com", "wordpress.com",
+            "netlify.app", "vercel.app", "duckdns.org", "pages.dev",
+            "workers.dev", "firebaseapp.com", "web.app",
+        )
+
+        internal fun isPublicSuffix(domain: String): Boolean =
+            !domain.contains('.') || domain in PUBLIC_SUFFIXES
     }
 }

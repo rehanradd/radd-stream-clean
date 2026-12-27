@@ -122,7 +122,24 @@ internal fun encodeHomeCache(
 internal fun decodeHomeCache(json: String): CachedHomePayload? =
     runCatching {
         homeCacheGson.fromJson(json, CachedHomePayload::class.java)
-    }.getOrNull()?.takeIf { it.version == HOME_CACHE_VERSION && it.sections.isNotEmpty() }
+    }.getOrNull()?.takeIf { payload ->
+        // Gson writes nulls straight past Kotlin non-null types: a
+        // payload with null sections / section / key / title / items /
+        // post / post-title decoded "fine" and NPE'd on restore,
+        // blanking Home instead of degrading to the network load.
+        // Any null shape rejects the whole payload.
+        if (payload.version != HOME_CACHE_VERSION) return@takeIf false
+        val sections = payload.sections as List<CachedHomeSection?>?
+            ?: return@takeIf false
+        sections.isNotEmpty() && sections.all { section ->
+            section != null &&
+                (section.key as String?)?.isNotBlank() == true &&
+                (section.title as String?)?.isNotBlank() == true &&
+                (section.items as List<Post?>?)?.all { post ->
+                    post != null && (post.title as String?) != null
+                } == true
+        }
+    }
 
 internal fun restoreHomeSections(payload: CachedHomePayload): List<HomeSection> =
     payload.sections.map { cached ->

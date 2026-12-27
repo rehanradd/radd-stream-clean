@@ -107,6 +107,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -6894,7 +6896,9 @@ class DetailViewModel @Inject constructor(
         inlineTransfer: Boolean = false,
         exactRecipeId: String? = null,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
-        val holder = prewarmMint ?: MintWarmStore.peek(print.releaseId)?.let { entry ->
+        val holder = prewarmMint ?: MintWarmStore.peek(
+            print.releaseId, adopt = true,
+        )?.let { entry ->
             PrewarmMint(
                 key = entry.key,
                 releaseId = entry.releaseId,
@@ -6929,8 +6933,25 @@ class DetailViewModel @Inject constructor(
         val attempt = try {
             holder.deferred.await()
         } catch (cancelled: CancellationException) {
+            // External cancellation (the warm itself was pruned /
+            // purged / superseded) is a join miss, not Play dying:
+            // only rethrow when THIS caller is cancelled. MintWarm
+            // queue await already follows this rule; Play did not.
+            if (currentCoroutineContext().isActive) {
+                MintWarmStore.recordJoin(hit = false)
+                Log.i("DetailMintRace", "join miss warmCancelled freshRace=1")
+                return null
+            }
             throw cancelled
         } catch (_: Exception) {
+            return null
+        }
+        // Generation recheck: a flip landing while Play awaited
+        // must not crown the pre-flip mint (pre-await check alone
+        // raced the purge).
+        if (holder.generation != CacheGeneration.current) {
+            MintWarmStore.recordJoin(hit = false)
+            Log.i("DetailMintRace", "join miss generationFlip freshRace=1")
             return null
         }
         // All-failed best+2 / TTL-expired mint: return null so Play

@@ -148,4 +148,18 @@ class DownloadFirstFetchRetryTest {
         assertTrue(!isTransientHttpCode(404))
         assertTrue(!isTransientHttpCode(410))
     }
+
+    @Test
+    fun `progressive headers use persisted entry headers, registry only as fallback`() {
+        val persisted = mapOf("Referer" to "https://host.example/", "Cookie" to "s=1")
+        val registry = mapOf("Referer" to "https://other.example/")
+        // Persisted (survives process death) wins over the registry.
+        assertEquals(persisted, progressiveDownloadHeaders(persisted, registry))
+        // Rows persisted before headers were stored fall back.
+        assertEquals(registry, progressiveDownloadHeaders(emptyMap(), registry))
+        assertEquals(
+            emptyMap<String, String>(),
+            progressiveDownloadHeaders(emptyMap(), emptyMap()),
+        )
+    }
 }
