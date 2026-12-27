@@ -56,12 +56,12 @@ class DebugNetworkProbeTest {
     }
 
     @Test fun bare403NeverGuessedGeoAndFailureClassShown() {
-        val bare = DebugNetworkProbe.run("server") { _, _, _ -> answer(403) }
+        val bare = DebugNetworkProbe.run("server", DebugNetworkProbe.Fetcher { _, _, _ -> answer(403) })
         assertTrue(bare[0].contains("reason=forbidden_not_separated"))
         assertTrue(bare[0].contains("country=not_sent_by_server"))
-        val down = DebugNetworkProbe.run("server") { _, _, _ ->
+        val down = DebugNetworkProbe.run("server", DebugNetworkProbe.Fetcher { _, _, _ ->
             answer(null, failure = "SocketTimeoutException")
-        }
+        })
         assertTrue(down[0].contains("status=none"))
         assertTrue(down[0].contains("reason=network_SocketTimeoutException"))
     }
