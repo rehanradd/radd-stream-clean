@@ -600,14 +600,21 @@ data class PlayerUiState(
     val displayDurationMs: Long get() = PlayerAuditPolicy.displayDurationMs(durationMs, catalogDurationMs, displayPositionMs)
 
     /**
-     * Seekbar own-start truth (27 Dec 2026): before this load's first
-     * frame the line/thumb/label paint this load's own start (0:00 or
-     * its saved resume), never the previous title's shared position.
-     * After a frame (or a quality switch that already had one) the
-     * live position owns the line. Same value horizontal + landscape.
+     * Seekbar own-start truth (27 Dec 2026, tightened 28 Dec Build
+     * 5059): before THIS load's first rendered frame the
+     * line/thumb/label paint this load's own start (0:00 or its
+     * saved resume), never the previous title's shared position and
+     * never a live clock moving over poster/black. Only
+     * [firstFrameRendered] opens the live clock:
+     * [lastFirstFrameMs] is a start-timing stamp (a quality switch
+     * keeps it, the ticker stamps it without a picture on some
+     * paths) and live-ness is not a frame either. A quality switch
+     * keeps the scene because ownStart is banked at the scene
+     * position when the switch load begins. Same value horizontal
+     * + landscape.
      */
     val displayPositionMs: Long
-        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+        get() = if (firstFrameRendered) {
             positionMs.coerceAtLeast(0L)
         } else {
             (resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
@@ -615,7 +622,7 @@ data class PlayerUiState(
 
     /** Buffered line before first frame: no previous title's edge. */
     val displayBufferedMs: Long
-        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+        get() = if (firstFrameRendered) {
             bufferedMs.coerceAtLeast(0L)
         } else {
             displayPositionMs

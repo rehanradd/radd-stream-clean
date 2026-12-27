@@ -109,8 +109,26 @@ object ResumeGuard {
      * seek. Unseekable media keeps the guard for the next reload
      * instead of spending it on a no-op seek.
      */
-    fun shouldSeekOnReady(positionMs: Long, guardMs: Long, seekable: Boolean): Boolean =
-        seekable && isPending(positionMs, guardMs)
+    fun shouldSeekOnReady(
+        positionMs: Long,
+        guardMs: Long,
+        seekable: Boolean,
+        firstFrameRendered: Boolean = false,
+    ): Boolean =
+        // 28 Dec 2026 start-jump rule: the guard seek lands before
+        // the first frame or not at all. A READY that arrives after
+        // a picture already showed must never visibly jump it.
+        !firstFrameRendered && seekable && isPending(positionMs, guardMs)
+
+    /**
+     * Guard once a frame has actually rendered (28 Dec 2026): the
+     * picture on screen is the scene now. A still-pending guard is
+     * spent, never enforced by a post-frame seek/hop that jumps
+     * the viewer from the shown place to the banked one. A guard
+     * the frame already satisfied clears the same way.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun guardAfterFirstFrame(guardMs: Long, positionMs: Long): Long = 0L
 
     /**
      * The guard after a position discontinuity. An explicit seek
