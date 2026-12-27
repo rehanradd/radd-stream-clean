@@ -703,13 +703,10 @@ object PlayerAuditPolicy {
             // Buffering-first starved the title to 138dp at 800dp
             // (fixed 382 + 280 + 138); now 800dp seats title 200
             // beside buffering 218, and 280 arrives at 862dp+.
-            minOf(
-                280,
-                maxOf(
-                    minOf(190, (remaining - titleFloor).coerceAtLeast(0)),
-                    remaining - 200,
-                ),
-            ).coerceAtLeast(0)
+            minOf(280, maxOf(
+                minOf(190, (remaining - titleFloor).coerceAtLeast(0)),
+                remaining - 200,
+            )).coerceAtLeast(0)
         }
         val titleMax = minOf(320, (remaining - bufferingMax).coerceAtLeast(0))
         return TopBarSeatBudget(
