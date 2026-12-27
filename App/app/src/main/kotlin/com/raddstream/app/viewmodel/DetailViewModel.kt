@@ -7655,6 +7655,7 @@ class DetailViewModel @Inject constructor(
                         headers = minted.headers +
                             ("Range" to "bytes=0-${cap - 1}"),
                         maxBodyBytes = cap,
+                        diagnosticsHost = minted.recipe.host,
                     ),
                 )
             } catch (cancelled: CancellationException) {

@@ -54,6 +54,7 @@ object NoOpDiagnostics : Diagnostics {
         emptyBody: Boolean,
         detail: String?,
         door: String,
+        recipeHost: String?,
     ) = Unit
 
     override fun recordNavigation(route: String?) = Unit

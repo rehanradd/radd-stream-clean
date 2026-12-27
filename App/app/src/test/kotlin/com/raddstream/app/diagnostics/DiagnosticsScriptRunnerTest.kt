@@ -40,14 +40,17 @@ class DiagnosticsScriptRunnerTest {
         val out = DiagnosticsScriptRunner.run("slowest 1\nhosts\noutcomes", events)
         assertTrue(out.ran)
         assertTrue(out.output.contains("9000ms"))
-        assertTrue(out.output.contains("example.invalid=2"))
+        assertTrue(out.output.contains("hosts=23 proven=18 testing=5"))
+        assertTrue(out.output.contains("otherDomainEvents=2"))
+        assertTrue(out.output.contains("vixsrc status=proven session=not tested this session"))
         assertTrue(out.output.contains("TIMEOUT=1"))
     }
 
     @Test fun hostTitleHelpAndStop() {
         val out = DiagnosticsScriptRunner.run("host example.invalid\ntitle play failed\nhelp", events)
         assertTrue(out.ran)
-        assertTrue(out.output.contains("host=example.invalid events=2 problems=1"))
+        assertTrue(out.output.contains("host=example.invalid status=unknown host"))
+        assertTrue(out.output.contains("events=2 problems=1"))
         assertTrue(out.output.contains("events=1 problems=1"))
         val stopped = DiagnosticsScriptRunner.run("summary\nsleep 5000", events) { false }
         assertEquals("stopped", stopped.reason)

@@ -30,6 +30,8 @@ object PowerfulDebugDiagnostics {
         val codec: String, val container: String, val tracks: String,
         val seekbar: String, val icon: String, val fullscreen: String,
         val linkHash: String, val events: Int,
+        val country: String, val clientCountry: String, val clientIp: String,
+        val serverIp: String, val reason: String, val nextFallback: String,
     )
 
     data class Compare(
@@ -108,6 +110,17 @@ object PowerfulDebugDiagnostics {
             linkHash = last(events, "linkhash", "link_hash", "copyhash").lowercase()
                 .takeIf { it.matches(Regex("""[a-f0-9]{6,64}""")) } ?: UNKNOWN,
             events = events.size,
+            country = last(events, "respcountry", "country").uppercase()
+                .takeIf { it.matches(Regex("[A-Z]{2}")) } ?: UNKNOWN,
+            clientCountry = last(events, "clientcountry").uppercase()
+                .takeIf { it.matches(Regex("[A-Z]{2}")) } ?: "not sent by server",
+            clientIp = HostDebugTesting.maskIp(
+                last(events, "clientip").takeIf { it != UNKNOWN && it != "none" }
+                    ?: "not sent by server"
+            ),
+            serverIp = last(events, "serverip").takeIf { it != "none" } ?: UNKNOWN,
+            reason = HostDebugTesting.reasonOf(events).first,
+            nextFallback = HostDebugTesting.reasonOf(events).second,
         )
     }
 
@@ -137,7 +150,7 @@ object PowerfulDebugDiagnostics {
                 "app player/understanding: same link bytes proved, play failed"
             downloadOk && playerFailed ->
                 "app player/understanding likely: download bytes proved, play failed; same-link not proved"
-            mintFailed && !downloadOk -> "recipe/host mint"
+            mintFailed && !downloadOk -> "recipe/host mint: ${mint.reason}"
             playerFailed && download.status == player.status && player.status != UNKNOWN ->
                 "host/geo/token likely: player and download same HTTP ${player.status}"
             playerFailed -> "not known yet: play failed, download not proved"
@@ -156,7 +169,9 @@ object PowerfulDebugDiagnostics {
             " token=${d.token} expiry=${d.expiry} status=${d.status} redirects=${d.redirects}" +
             " range=${d.range} contentType=${d.contentType} bytes=${d.bytes} codec=${d.codec}" +
             " container=${d.container} tracks=${d.tracks} seekbar=${d.seekbar} icon=${d.icon}" +
-            " fullscreen=${d.fullscreen} linkHash=${d.linkHash} events=${d.events}"
+            " fullscreen=${d.fullscreen} linkHash=${d.linkHash} events=${d.events}" +
+            " country=${d.country} clientCountry=${d.clientCountry} clientIp=${d.clientIp}" +
+            " serverIp=${d.serverIp} reason=${d.reason} nextFallback=${d.nextFallback}"
 
     /** Clean copyable report. No URL, token, cookie, or header value. */
     fun report(c: Compare): String = cleanReport(

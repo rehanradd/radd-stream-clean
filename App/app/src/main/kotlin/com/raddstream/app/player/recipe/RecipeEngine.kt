@@ -65,6 +65,9 @@ data class RecipeHttpRequest(
      *  (#EXTM3U / <MPD) still reads to [maxBodyBytes] because
      *  its variant/audio/subtitle legs live in the body. */
     val earlyExitBytes: Int? = null,
+    /** Debug host truth: recipe host name for diagnostics stamping
+     *  only; never sent on the wire, never logged as a URL. */
+    val diagnosticsHost: String? = null,
 )
 
 /** One response the engine saw. Bodies are capped (see [MAX_BODY_BYTES]). */
@@ -106,6 +109,12 @@ class OkHttpRecipeTransport(
 
     override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
         val builder = Request.Builder().url(request.url)
+        request.diagnosticsHost?.takeIf { it.isNotBlank() }?.let {
+            builder.tag(
+                com.raddstream.app.network.DiagnosticsHostTag::class.java,
+                com.raddstream.app.network.DiagnosticsHostTag(it),
+            )
+        }
         // One UA truth: mint and Media3 playback send the same Brand UA
         // unless the recipe explicitly names its own. The old transport
         // silently sent OkHttp's default UA while playback sent Brand's —
@@ -874,6 +883,7 @@ class RecipeEngine(
                                 transport = transport,
                                 allowErrorBody = out !in FILE_URL_ALIASES,
                                 maxBodyBytes = fetchCap,
+                                diagnosticsHost = recipe.host,
                             )
                             // Lane5: honour server retries hint (clamped
                             // 0..3) for transient step failures only.
@@ -1779,6 +1789,7 @@ class RecipeEngine(
         transport: RecipeTransport,
         allowErrorBody: Boolean = true,
         maxBodyBytes: Int? = null,
+        diagnosticsHost: String? = null,
     ): StepResult {
         var currentUrl = url
         var currentMethod = method
@@ -1821,6 +1832,7 @@ class RecipeEngine(
                         rawBody = currentRawBody,
                         rawContentType = rawContentType,
                         maxBodyBytes = maxBodyBytes,
+                        diagnosticsHost = diagnosticsHost,
                     ),
                 )
             } catch (e: RecipeTimeoutException) {

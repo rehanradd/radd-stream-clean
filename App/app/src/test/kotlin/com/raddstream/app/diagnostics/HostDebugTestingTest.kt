@@ -51,6 +51,83 @@ class HostDebugTestingTest {
     }
 
     @Test
+    fun domainEventsNeverCreateRowsAndListingIsNotTested() {
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+                "[mint] GET /x status=200", host = "cdn.example.invalid",
+                detail = "door=mint kind=html"),
+            event(2, DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+                "Auto race start", detail = "hosts=vixsrc,insertunit"),
+            event(3, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO, "playing"),
+        )
+        val rows = HostDebugTesting.build(events)
+        assertEquals(23, rows.size)
+        val header = HostDebugTesting.header(events, rows)
+        assertTrue(header.contains("hosts=23 proven=18 testing=5"))
+        assertTrue(header.contains("testedThisSession=0"))
+        assertTrue(header.contains("candidateSeen=2"))
+        assertTrue(header.contains("otherDomainEvents=1"))
+        assertTrue(header.contains("unattributedEvents=1"))
+        val vixsrc = rows.first { it.host == "vixsrc" }
+        assertEquals("proven", vixsrc.status)
+        assertEquals("candidate seen", vixsrc.session)
+    }
+
+    @Test
+    fun vixsrcZeroEventsProvenNotTested() {
+        val row = HostDebugTesting.build(emptyList(), "vixsrc").single()
+        assertEquals("proven", row.status)
+        assertEquals("not tested this session", row.session)
+        assertEquals("not sent by server", row.clientCountry)
+    }
+
+    @Test
+    fun insertunitExtractFailReasonExactGeoNotClaimed() {
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "Recipe failed: insertunit", host = "insertunit",
+                detail = "class=extract_failed step=2 http=0 mintedOk=false"),
+        )
+        val row = HostDebugTesting.build(events, "insertunit").single()
+        assertEquals("tested", row.session)
+        assertTrue(row.reason.contains("extract_failed step=2"))
+        assertFalse(row.reason.contains("geo"))
+        assertEquals("next copy/host", row.nextFallback)
+    }
+
+    @Test
+    fun geoClassificationNeverGuessed() {
+        fun rowFor(detail: String) = HostDebugTesting.build(
+            listOf(event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "Recipe failed", host = "insertunit", detail = detail)),
+            "insertunit",
+        ).single()
+        assertTrue(rowFor("class=http_status http=451").reason.contains("geo/legal"))
+        assertTrue(rowFor("class=http_status http=403 respCountry=PK")
+            .reason.contains("geo block likely (403, country=PK)"))
+        val bare = rowFor("class=http_status http=403")
+        assertTrue(bare.reason.contains("not separated yet"))
+        assertEquals("not separated yet (403 alone)", bare.geo)
+    }
+
+    @Test
+    fun reportMasksClientIpAndShowsReason() {
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "Recipe failed", host = "insertunit",
+                detail = "class=http_status http=403 respCountry=PK " +
+                    "clientCountry=PK clientIp=203.0.113.77 serverIp=198.51.100.9 status=403"),
+        )
+        val report = HostDebugTesting.report(
+            HostDebugTesting.build(events, "insertunit"), events)
+        assertTrue(report.contains("clientIp=203.0.113.0/24"))
+        assertFalse(report.contains("203.0.113.77"))
+        assertTrue(report.contains("country=PK"))
+        assertTrue(report.contains("httpStatus=403"))
+        assertTrue(report.contains("nextFallback=next copy/host"))
+    }
+
+    @Test
     fun reportHasNoUrlOrToken() {
         val events = listOf(
             event(1, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.ERROR,

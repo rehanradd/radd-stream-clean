@@ -2,6 +2,7 @@ package com.raddstream.app.diagnostics.debug
 
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.diagnostics.DiagnosticsEvent
+import com.raddstream.app.diagnostics.HostDebugTesting
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.diagnostics.PostHealthStats
@@ -74,6 +75,12 @@ object DiagnosticsExport {
                 "${it.name.lowercase()}=${counts.byType[it] ?: 0}"
             } + "\n",
         )
+        // Host truth (28 Dec 2026): recorded counts + exactly 23
+        // host rows with geo/reason/next-fallback in every export;
+        // header names ride in timeline detail, values masked/absent.
+        out.append("\n## Host truth (recorded counts + geo exact)\n\n")
+        out.append(HostDebugTesting.report(HostDebugTesting.build(events), events))
+        out.append("\n")
         out.append("\n## Problems (${problems.size})\n\n")
         if (problems.isEmpty()) {
             out.append("None.\n")

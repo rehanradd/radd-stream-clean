@@ -2412,6 +2412,14 @@ class DownloadService : Service() {
 
             val builder = Request.Builder()
                 .url(entry.url)
+                .apply {
+                    entry.hostName?.takeIf { it.isNotBlank() }?.let {
+                        tag(
+                            com.raddstream.app.network.DiagnosticsHostTag::class.java,
+                            com.raddstream.app.network.DiagnosticsHostTag(it),
+                        )
+                    }
+                }
                 .header("User-Agent", Brand.userAgent)
                 // G1 (9 Dec 2026): the per-URL headers the server served
                 // for this link, registered at enqueue time against this

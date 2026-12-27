@@ -101,6 +101,7 @@ interface Diagnostics {
         emptyBody: Boolean = false,
         detail: String? = null,
         door: String = "api",
+        recipeHost: String? = null,
     )
 
     /** Record a navigation: the destination route, query stripped. */

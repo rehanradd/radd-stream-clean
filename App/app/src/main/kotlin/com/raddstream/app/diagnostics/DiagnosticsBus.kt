@@ -110,9 +110,10 @@ object DiagnosticsBus {
         emptyBody: Boolean = false,
         detail: String? = null,
         door: String = "api",
+        recipeHost: String? = null,
     ) = instance.recordApi(
         method, url, status, durationMs, failure, dateHeader, outcome, cause,
-        emptyBody, detail, door,
+        emptyBody, detail, door, recipeHost,
     )
 
     fun recordNavigation(route: String?) = instance.recordNavigation(route)

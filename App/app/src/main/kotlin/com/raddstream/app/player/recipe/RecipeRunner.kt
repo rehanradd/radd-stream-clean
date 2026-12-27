@@ -1136,6 +1136,7 @@ class RecipeRunner(
                     // Lane B: progressive verdict at head bytes;
                     // manifests still read full (legs in body).
                     earlyExitBytes = PROBE_EARLY_EXIT_BYTES,
+                    diagnosticsHost = minted.recipe.host,
                 ))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -1362,7 +1363,8 @@ class RecipeRunner(
                     // leg at head bytes; a playlist leg still
                     // reads full (its legs live in the body),
                     // exactly like the first probe fetch.
-                    earlyExitBytes = PROBE_EARLY_EXIT_BYTES))
+                    earlyExitBytes = PROBE_EARLY_EXIT_BYTES,
+                    diagnosticsHost = minted.recipe.host))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return null to RecipeFailure(

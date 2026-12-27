@@ -623,7 +623,7 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
 @Composable
 private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
     var host by remember { mutableStateOf("") }
-    var output by remember { mutableStateOf(HostDebugTesting.report(HostDebugTesting.build(events))) }
+    var output by remember { mutableStateOf(HostDebugTesting.report(HostDebugTesting.build(events), events)) }
     val clipboard = LocalClipboardManager.current
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -644,6 +644,7 @@ private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
                 onClick = {
                     output = HostDebugTesting.report(
                         HostDebugTesting.build(events, host.trim().ifBlank { null }),
+                        events,
                     )
                 },
                 modifier = Modifier.testTag("diagnostics-host-test-run"),

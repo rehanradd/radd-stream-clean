@@ -236,11 +236,17 @@ object DebugDiagnostics : Diagnostics {
         emptyBody: Boolean,
         detail: String?,
         door: String,
+        recipeHost: String?,
     ) {
         if (dateHeader != null) noteDateHeader(dateHeader)
         val redacted = DiagnosticsRedactor.redactUrl(url)
-        val host = if (redacted == DiagnosticsRedactor.REDACTED) null
+        val domain = if (redacted == DiagnosticsRedactor.REDACTED) null
         else runCatching { URI(redacted).host }.getOrNull()
+        // Host truth (28 Dec 2026): mint/media/download events carry
+        // the RECIPE host name (insertunit), never the request domain
+        // — domains became fake extra hosts (33 rows). Domain stays
+        // visible in detail only.
+        val host = recipeHost?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: domain
         val path = displayPathOf(redacted)
         val endpoint = apiEndpointName(method, path)
         val resolvedOutcome = outcome
@@ -296,7 +302,11 @@ object DebugDiagnostics : Diagnostics {
             type = type,
             severity = severity,
             summary = summary,
-            detail = listOfNotNull(failure?.let { "failure=$it" }, detail)
+            detail = listOfNotNull(
+                failure?.let { "failure=$it" },
+                if (recipeHost != null && domain != null) "domain=$domain" else null,
+                detail,
+            )
                 .joinToString(" ").ifBlank { null },
             host = host,
             error = resolvedCause,

@@ -90,6 +90,12 @@ object DiagnosticsScriptRunner {
             Check("download events seen", typed(DiagnosticsType.DOWNLOAD)),
         ),
         "host" to listOf(
+            Check("23 host rows truth (proven18 testing5)", { ev ->
+                val rows = HostDebugTesting.build(ev)
+                if (rows.size == 23 &&
+                    HostDebugTesting.header(ev, rows).startsWith("hosts=23 proven=18 testing=5")
+                ) ev.take(1).ifEmpty { listOf() } else emptyList()
+            }),
             Check("host named in events", { ev -> ev.filter { !it.host.isNullOrBlank() } }),
             Check("mint door seen", kw("door=mint", "[mint]")),
             Check("media/download door seen", kw("door=media", "door=download")),
@@ -243,9 +249,21 @@ object DiagnosticsScriptRunner {
                     if (rows.isEmpty()) out.appendLine("none")
                     rows.forEach { out.appendLine(row(it, withDetail = parts[0] == "timeline")) }
                 }
-                "hosts", "outcomes", "doors", "kinds", "screens", "qualities", "http" -> {
+                "hosts" -> {
+                    val rows = HostDebugTesting.build(scoped)
+                    out.appendLine(HostDebugTesting.header(scoped, rows))
+                    rows.forEach { r ->
+                        out.appendLine(
+                            "${r.host} status=${r.status} session=${r.session}" +
+                                " mint=${r.mintState} httpStatus=${r.httpStatus}" +
+                                " country=${r.country} clientCountry=${r.clientCountry}" +
+                                " clientIp=${HostDebugTesting.maskIp(r.clientIp)}" +
+                                " reason=${r.reason} nextFallback=${r.nextFallback} events=${r.events}"
+                        )
+                    }
+                }
+                "outcomes", "doors", "kinds", "screens", "qualities", "http" -> {
                     val keys: (DiagnosticsEvent) -> String? = when (parts[0]) {
-                        "hosts" -> ({ it.host })
                         "outcomes" -> ({ it.outcome })
                         "screens" -> ({ it.screen })
                         "qualities" -> ({ it.quality })
@@ -258,7 +276,7 @@ object DiagnosticsScriptRunner {
                         .groupingBy { it }.eachCount()
                         .entries.sortedByDescending { it.value }.take(MAX_ROWS)
                     if (counts.isEmpty()) out.appendLine("none")
-                    counts.forEach { out.appendLine(if (parts[0] in setOf("hosts", "outcomes")) "${it.key}=${it.value}" else "${mapOf("doors" to "door", "kinds" to "kind", "screens" to "screen", "qualities" to "quality", "http" to "http").getValue(parts[0])}.${it.key}=${it.value}") }
+                    counts.forEach { out.appendLine(if (parts[0] == "outcomes") "${it.key}=${it.value}" else "${mapOf("doors" to "door", "kinds" to "kind", "screens" to "screen", "qualities" to "quality", "http" to "http").getValue(parts[0])}.${it.key}=${it.value}") }
                 }
                 "help" -> out.appendLine(
                     "summary count problems errors warnings timeline slowest hosts outcomes doors kinds " +
@@ -301,6 +319,19 @@ object DiagnosticsScriptRunner {
                         "find" -> {
                             out.appendLine("find=${clean(needle)} events=${matched.size} problems=${matched.count { it.isProblem }}")
                             matched.takeLast(10).reversed().forEach { out.appendLine(row(it)) }
+                        }
+                        "host" -> {
+                            val r = HostDebugTesting.build(scoped, needle).single()
+                            out.appendLine(
+                                "host=${r.host} status=${r.status} session=${r.session}" +
+                                    " title=${r.title} mint=${r.mintState}" +
+                                    " httpStatus=${r.httpStatus} country=${r.country}" +
+                                    " clientCountry=${r.clientCountry}" +
+                                    " clientIp=${HostDebugTesting.maskIp(r.clientIp)}" +
+                                    " serverIp=${r.serverIp} geo=${r.geo}" +
+                                    " reason=${r.reason} nextFallback=${r.nextFallback}" +
+                                    " events=${matched.size} problems=${matched.count { it.isProblem }}"
+                            )
                         }
                         else -> out.appendLine(
                             "${parts[0]}=${clean(needle)} events=${matched.size} problems=${matched.count { it.isProblem }}"
