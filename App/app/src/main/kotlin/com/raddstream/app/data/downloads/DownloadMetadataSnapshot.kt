@@ -15,6 +15,7 @@ data class DownloadMetadataSnapshot(
     val subtitleLanguages: List<String> = emptyList(),
     val castNames: List<String> = emptyList(),
     val synopsis: String? = null,
+    val qualityBand: String? = null,
 ) {
     fun sanitized(): DownloadMetadataSnapshot? {
         fun clean(v: String?, cap: Int) = v?.trim()?.takeIf { it.isNotEmpty() }?.take(cap)
@@ -31,12 +32,13 @@ data class DownloadMetadataSnapshot(
             subtitleLanguages = cleanList(subtitleLanguages, 4),
             castNames = cleanList(castNames, 3),
             synopsis = clean(synopsis, 240),
+            qualityBand = clean(qualityBand, 24),
         )
         val empty = out.year == null && out.runtimeMinutes == null &&
             out.genre == null && out.rating == null && out.typeLabel == null &&
             out.originalLanguage == null && out.audioLanguages.isEmpty() &&
             out.subtitleLanguages.isEmpty() && out.castNames.isEmpty() &&
-            out.synopsis == null
+            out.synopsis == null && out.qualityBand == null
         return if (empty) null else out
     }
 
@@ -56,6 +58,7 @@ data class DownloadMetadataSnapshot(
             subtitleLanguages = base.subtitleLanguages.ifEmpty { n.subtitleLanguages },
             castNames = base.castNames.ifEmpty { n.castNames },
             synopsis = base.synopsis ?: n.synopsis,
+            qualityBand = base.qualityBand ?: n.qualityBand,
         ).sanitized()
     }
 

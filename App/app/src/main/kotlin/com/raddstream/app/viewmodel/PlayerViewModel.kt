@@ -4317,7 +4317,17 @@ class PlayerViewModel @Inject constructor(
             // bars on widescreen; narrow sources fit whole in the
             // surface policy); prior Crop/Stretch and pan never
             // carry across. Quality switch same scope keeps aspect.
-            _ui.update { it.copy(abRepeat = AbRepeat(), aspect = AspectMode.FIXED_WIDTH, videoPan = Offset.Zero, hasNextEpisode = null) }
+            _ui.update {
+                it.copy(
+                    abRepeat = AbRepeat(), aspect = AspectMode.FIXED_WIDTH,
+                    videoPan = Offset.Zero, hasNextEpisode = null,
+                    // Shared-position flaw: a new title/episode must
+                    // never paint the previous scope's clock/duration.
+                    positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = 0L, isPlaying = false, playWhenReady = false,
+                    isBuffering = false, isEnded = false,
+                )
+            }
             lastAbLoopAtMs = null
             abRepeatScopeKey = scopeKey
             // PL-16: a new file starts at 0 — the old file's last played
@@ -4368,6 +4378,7 @@ class PlayerViewModel @Inject constructor(
                 castNames = meta?.castNames.orEmpty(),
                 catalogDurationMs = if (stagedLiveChannel) 0L else
                     activeResumeMapKey?.let { key -> learnedDurationByScope[key] }?.takeIf { d -> d > 0L }
+                        ?: meta?.durationMs?.takeIf { d -> d > 0L && !packed }
                         ?: PlayerAuditPolicy.catalogDurationMs(meta?.runtimeMinutes, packed),
                 isSeriesScope = EpisodeProgression.seriesLikeWorkType(bundle.target.workType) ||
                     bundle.target.episode > 0,

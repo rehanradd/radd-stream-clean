@@ -155,6 +155,8 @@ class DetailInlinePlayerTest {
         assertTrue(detailPlayerErrorMessage(base.copy(deadlineGiveUp = true))!!.contains("change quality"))
         assertTrue(detailPlayerErrorMessage(base, stalled = true)!!.contains("Try again"))
         assertTrue(detailPlayerErrorMessage(base.copy(isOffline = true))!!.contains("No connection"))
+        assertEquals("0:00 / --:--", detailDurationLabel(0L, 0L))
+        assertEquals("1:02 / 43:51", detailDurationLabel(62_000L, 2_631_000L))
     }
 
     @Test

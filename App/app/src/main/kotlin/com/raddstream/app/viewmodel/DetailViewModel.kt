@@ -3930,7 +3930,7 @@ class DetailViewModel @Inject constructor(
                         recipeId = option.recipeId,
                         recipePlan = option.recipePlan,
                         protocol = option.protocol,
-                        metadata = downloadMetadataSnapshot(_uiState.value.post, option),
+                        metadata = downloadMetadataSnapshot(_uiState.value.post, option, target.season, target.episode),
                     )
                 }.getOrNull()
             }
@@ -3989,7 +3989,7 @@ class DetailViewModel @Inject constructor(
                         recipeId = opt.recipeId,
                         recipePlan = opt.recipePlan,
                         protocol = opt.protocol,
-                        metadata = downloadMetadataSnapshot(_uiState.value.post, opt),
+                        metadata = downloadMetadataSnapshot(_uiState.value.post, opt, target.season, target.episode),
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -5206,8 +5206,10 @@ class DetailViewModel @Inject constructor(
         // adopts, removes, or fails this same row. A duplicate row
         // already covering the tap answers null (it is the visible
         // one); a ledger failure must never crash the tap.
-        val metadataSnapshot =
-            downloadMetadataSnapshot(_uiState.value.post, metadataOption)
+        val metadataSnapshot = downloadMetadataSnapshot(
+            _uiState.value.post, metadataOption,
+            scope.season.takeIf { it > 0 }, scope.episode.takeIf { it > 0 },
+        )
         val preparingId = runCatching {
             deviceDownloads.beginPreparingDownload(
                 handle = handle,
@@ -8013,11 +8015,25 @@ class DetailViewModel @Inject constructor(
         // the poster behind its loading state instead of a black void. The poster is
         // the detail's own posterUrl; the cast is parsed the same way the detail
         // screen parses it (parseCastNames, cap 12).
+        val guide = post?.episodeGuide?.firstOrNull {
+            it.season == (season ?: 0) && it.episode == (episode ?: 0)
+        }
+        val inline = _uiState.value.inlinePreview?.takeIf {
+            it.season == season && it.episode == episode
+        }
         val meta = PlayerSessionStore.TitleMeta(
             posterUrl = post?.posterUrl,
             year = post?.year,
             castNames = parseCastNames(post?.castNames),
-            runtimeMinutes = post?.runtimeMinutes,
+            // Korean/series truth: exact episode runtime first,
+            // title runtime only as fallback (00:00 flaw).
+            runtimeMinutes = guide?.runtimeMinutes?.takeIf { it > 0 }
+                ?: post?.runtimeMinutes,
+            durationMs = inline?.durationMs?.takeIf { it > 0L } ?: 0L,
+            qualityBand = inline?.band?.takeIf { it.isNotBlank() }
+                ?: _uiState.value.selectedBand?.takeIf {
+                    it.isNotBlank() && it != LadderForScope.AUTO
+                },
         )
         PlayerSessionStore.Instance.stageTitleMeta(streamId = streamId, meta = meta)
         backupHandles.forEach { PlayerSessionStore.Instance.stageTitleMeta(it, meta) }
@@ -9152,9 +9168,13 @@ internal fun keepTargetFor(
 internal fun downloadMetadataSnapshot(
     post: PostDetail?,
     option: com.raddstream.app.player.QualityOption?,
+    season: Int? = null,
+    episode: Int? = null,
 ): DownloadMetadataSnapshot? = DownloadMetadataSnapshot(
     year = post?.year,
-    runtimeMinutes = post?.runtimeMinutes,
+    runtimeMinutes = post?.episodeGuide?.firstOrNull {
+        it.season == (season ?: 0) && it.episode == (episode ?: 0)
+    }?.runtimeMinutes?.takeIf { it > 0 } ?: post?.runtimeMinutes,
     genre = post?.genres?.split(",")?.firstOrNull()?.trim(),
     rating = post?.imdbRating,
     typeLabel = post?.contentType,
@@ -9163,6 +9183,7 @@ internal fun downloadMetadataSnapshot(
     subtitleLanguages = option?.subtitleLanguages.orEmpty(),
     castNames = post?.castNames?.split(",")?.map { it.trim() }.orEmpty(),
     synopsis = post?.synopsis,
+    qualityBand = option?.band?.takeIf { it.isNotBlank() },
 ).sanitized()
 
 internal fun downloadWorkTitle(post: Post?): String =

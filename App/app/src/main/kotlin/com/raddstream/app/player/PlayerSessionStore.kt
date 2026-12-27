@@ -1232,6 +1232,10 @@ class PlayerSessionStore(
         val castNames: List<String>,
         /** Catalog runtime minutes for the duration fallback; null = unknown. */
         val runtimeMinutes: Int? = null,
+        /** Exact known duration (recipe/guide/inline), ms; 0 = unknown. */
+        val durationMs: Long = 0L,
+        /** Quality band chosen for this scope; null = Auto/unknown. */
+        val qualityBand: String? = null,
     )
 
     /**

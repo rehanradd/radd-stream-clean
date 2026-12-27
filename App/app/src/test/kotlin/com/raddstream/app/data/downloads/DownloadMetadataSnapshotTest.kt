@@ -11,11 +11,12 @@ class DownloadMetadataSnapshotTest {
             year = 2026, runtimeMinutes = 130, genre = "Action",
             audioLanguages = listOf("Hindi", "English", "Hindi"),
             castNames = listOf("A", "B", "C", "D"),
-            synopsis = "x".repeat(300),
+            synopsis = "x".repeat(300), qualityBand = "1080p",
         ).sanitized()!!
         assertEquals(listOf("Hindi", "English"), snap.audioLanguages)
         assertEquals(3, snap.castNames.size)
         assertEquals(240, snap.synopsis!!.length)
+        assertEquals("1080p", snap.qualityBand)
         assertEquals("2026 · Action · 2h 10m", snap.metaLine())
         assertEquals(snap, DownloadMetadataSnapshotCodec.decode(
             DownloadMetadataSnapshotCodec.encode(snap)))

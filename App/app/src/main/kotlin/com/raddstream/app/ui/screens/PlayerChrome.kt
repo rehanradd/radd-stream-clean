@@ -1097,7 +1097,7 @@ internal fun HorizontalPlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = state.positionMs.formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "00:00",
+                    text = state.positionMs.formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 )
                 Scrubber(

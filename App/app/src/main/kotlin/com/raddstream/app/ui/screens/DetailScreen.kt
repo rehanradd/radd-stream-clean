@@ -3924,12 +3924,16 @@ private fun DetailHeroSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = detailInlineTimeLabel(inlineStartPositionMs) + " / " +
-                            detailInlineTimeLabel(
-                                inlineBankedDurationMs.takeIf { it > 0 }
-                                    ?: inlinePreview?.durationMs?.takeIf { it > 0 }
-                                    ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
-                            ),
+                        text = detailDurationLabel(
+                            inlineStartPositionMs,
+                            inlineBankedDurationMs.takeIf { it > 0 }
+                                ?: inlinePreview?.durationMs?.takeIf { it > 0 }
+                                ?: post.episodeGuide.firstOrNull {
+                                    it.season == inlinePreview?.season &&
+                                        it.episode == inlinePreview?.episode
+                                }?.runtimeMinutes?.takeIf { it > 0 }?.times(60_000L)
+                                ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
+                        ),
                         color = Color.White,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(12),
@@ -3949,6 +3953,10 @@ private fun DetailHeroSection(
                         )
                         val posterDurationMs = inlineBankedDurationMs.takeIf { it > 0 }
                             ?: inlinePreview?.durationMs?.takeIf { it > 0 }
+                            ?: post.episodeGuide.firstOrNull {
+                                it.season == inlinePreview?.season &&
+                                    it.episode == inlinePreview?.episode
+                            }?.runtimeMinutes?.takeIf { it > 0 }?.times(60_000L)
                             ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L)
                         val posterFraction = if (posterDurationMs > 0) {
                             (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -4148,6 +4156,11 @@ internal fun detailInlineTimeLabel(ms: Long): String {
     else "%d:%02d".format(minutes, seconds)
 }
 
+/** Unknown duration is --:--, never a fake 00:00 total. Pure. */
+internal fun detailDurationLabel(positionMs: Long, durationMs: Long): String =
+    detailInlineTimeLabel(positionMs) + " / " +
+        if (durationMs > 0L) detailInlineTimeLabel(durationMs) else "--:--"
+
 /**
  * Exact layout top-right chrome (screenshot 26 Dec): CC + settings
  * on the first row, share + vertical dots under them at the right
@@ -4346,20 +4359,20 @@ private fun DetailInlineTitlePlayer(
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
     // unmuted, and never preview-capped (userStarted).
-    var started by remember(preview.url) { mutableStateOf(true) }
-    var muted by remember(preview.url) { mutableStateOf(false) }
-    var subtitlesOn by remember(preview.url) { mutableStateOf(true) }
-    var playing by remember(preview.url) { mutableStateOf(true) }
-    var capped by remember(preview.url) { mutableStateOf(false) }
-    var userStarted by remember(preview.url) { mutableStateOf(true) }
-    var transferred by remember(preview.url) { mutableStateOf(false) }
+    var started by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var muted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var subtitlesOn by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var playing by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var capped by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var userStarted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var transferred by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var positionMs by remember(preview.url, startPositionMs) { mutableStateOf(startPositionMs.coerceAtLeast(0L)) }
-    var durationMs by remember(preview.url) { mutableStateOf(0L) }
-    var playbackState by remember(preview.url) { mutableStateOf(Player.STATE_IDLE) }
+    var durationMs by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
+    var playbackState by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
-    var firstFrameRendered by remember(preview.url) { mutableStateOf(false) }
-    var inlineError by remember(preview.url) { mutableStateOf(false) }
-    var retryTick by remember(preview.url) { mutableIntStateOf(0) }
+    var firstFrameRendered by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var inlineError by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var retryTick by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url) { currentHeaders = preview.headers }
     val player = remember(preview.url, started) {
@@ -4472,7 +4485,7 @@ private fun DetailInlineTitlePlayer(
         while (true) {
             delay(500L)
             positionMs = player.currentPosition.coerceAtLeast(0L)
-            durationMs = player.duration.takeIf { it > 0L } ?: 0L
+            durationMs = player.duration.takeIf { it > 0L } ?: preview.durationMs.coerceAtLeast(0L)
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false
@@ -4490,7 +4503,7 @@ private fun DetailInlineTitlePlayer(
             playing = false
             player?.playWhenReady = false
             val livePos = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
-            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs
+            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs.takeIf { it > 0L } ?: preview.durationMs
             positionMs = livePos
             onFullscreen(livePos, liveDur)
         }
@@ -4506,7 +4519,7 @@ private fun DetailInlineTitlePlayer(
         )
     // Centre/bottom controls clear while playing; tap shows them
     // first instead of pausing (Build 4977 overlay flaw).
-    var controlsRequested by remember(preview.url) { mutableStateOf(true) }
+    var controlsRequested by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     LaunchedEffect(playing, firstFrameRendered, controlsRequested) {
         if (playing && firstFrameRendered && controlsRequested) {
             delay(2_500L)
@@ -4710,7 +4723,7 @@ private fun DetailInlineTitlePlayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (durationMs > 0L) "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}" else "${detailInlineTimeLabel(positionMs)} / 00:00",
+                text = detailDurationLabel(positionMs, durationMs),
                 color = Color.White, style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 modifier = Modifier.testTag("detail-inline-time"),
