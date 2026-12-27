@@ -619,7 +619,7 @@ fun DownloadsScreen(
                                 } ?: viewModel.reportUnplayable()
                             },
                             onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
-                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "resume-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
+                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "continue-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
                             onDownloadNow = { DiagnosticsBus.recordScreenAction("downloads", "download-now-tap"); viewModel.downloadNow(row.download) },
                             onRemove = {
                                 requestRemoval(
@@ -712,7 +712,7 @@ fun DownloadsScreen(
                                 } ?: viewModel.reportUnplayable()
                             },
                             onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
-                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "resume-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
+                            onResume = { DiagnosticsBus.recordScreenAction("downloads", "continue-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
                             onDownloadNow = { DiagnosticsBus.recordScreenAction("downloads", "download-now-tap"); viewModel.downloadNow(row.download) },
                             onRemove = {
                                 requestRemoval(

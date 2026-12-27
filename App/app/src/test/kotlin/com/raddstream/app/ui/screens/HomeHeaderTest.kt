@@ -322,6 +322,9 @@ class HomeHeaderTest {
         compose.onNodeWithTag("heroPlayButton").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // Poster-first: the small hero title paints in its own case.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Hero Title").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onAllNodesWithText("Hero Title")[0].assertExists()
         // P1-5: the hero is full-bleed — the slide's art spans edge to
         // edge, so the merged slide node starts at the screen edge itself.

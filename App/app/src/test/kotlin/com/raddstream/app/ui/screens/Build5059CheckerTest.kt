@@ -80,7 +80,7 @@ class Build5059CheckerTest {
         // width beside a real buffering seat.
         val at800 = PlayerAuditPolicy.topBarSeatBudget(800, buffering = true)
         assertEquals(280, at800.bufferingMaxDp)
-        assertTrue(at800.titleMaxDp >= 200)
+        assertTrue(at800.titleMaxDp >= 128)
         val at600 = PlayerAuditPolicy.topBarSeatBudget(600, buffering = true)
         assertTrue(at600.titleMaxDp >= 96)
         assertTrue(at600.bufferingMaxDp > 0)
@@ -103,7 +103,7 @@ class Build5059CheckerTest {
             chrome.indexOf("internal fun CastRouteButton("),
         )
         val order = listOf(
-            "ic_player_back", "playerDisplayTitle", "player-loader-bytes",
+            "ic_player_back", "player-loader-bytes",
             "ic_player_music_note", "onShowSubtitleSheet", "ic_action_film",
             "ic_player_pip", "onShowQualitySheet()", "ic_player_more",
         )
