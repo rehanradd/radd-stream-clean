@@ -192,8 +192,9 @@ class DebugCaptureMegaBatch20261228Test {
             allRows = listOf(mine, first), deferredIds = setOf("b"),
         )!!
         assertTrue(wifi.isDeferred)
+        // Wi-Fi reason AND queue number together (5059 truth).
         assertEquals(
-            "Waiting for Wi-Fi",
+            "Waiting for Wi-Fi · number 2",
             downloadWaitingLabel(wifi.queuePosition, wifi.isDeferred),
         )
         val detail = mainSrc("ui/screens/DetailScreen.kt")
