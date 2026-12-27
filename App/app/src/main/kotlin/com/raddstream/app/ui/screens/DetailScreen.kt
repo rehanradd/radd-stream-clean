@@ -1074,15 +1074,13 @@ fun DetailScreen(
         }
     }
 
+    // Inline Play stays horizontal (28 Dec 2026): device rotation
+    // alone never expands — only fullscreen tap / double-tap does.
+    // Auto-expand bounced landscape -> portrait and stopped play.
     val detailOrientation = LocalConfiguration.current.orientation
-    LaunchedEffect(detailOrientation, playerStarted, playerState?.isPlaying) {
+    LaunchedEffect(detailOrientation) {
         if (detailOrientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
             suppressRotateExpand = false
-        } else if (playerStarted && playerState?.isPlaying == true && !suppressRotateExpand) {
-            // Rotate = shape only, same movable player/clock.
-            playerViewModel?.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
-            playerViewModel?.setFullscreen(true)
-            playerExpanded = true
         }
     }
     if (playerExpanded && playerStarted && playerViewModel != null && playerState != null) {
@@ -3985,7 +3983,7 @@ private fun DetailHeroSection(
                     },
                     paused = inlinePaused,
                     startPositionMs = inlineStartPositionMs,
-                    rotateToFullscreen = heroLandscape,
+                    rotateToFullscreen = false,
                     onShare = onShare,
                     onMore = onMore,
                     onOpenPlayerSettings = onOpenPlayerSettings,
@@ -4189,7 +4187,7 @@ private fun DetailHeroSection(
                         maxLines = 1,
                         modifier = Modifier.testTag("detail-before-play-time"),
                     )
-                    Box(
+                    BoxWithConstraints(
                         Modifier.weight(1f).height(48.dp)
                             .padding(horizontal = 10.dp) // token-exempt: seek same baseline
                             .testTag("detail-before-play-seek"),
@@ -4217,8 +4215,10 @@ private fun DetailHeroSection(
                                     .background(MaterialTheme.colorScheme.primary),
                             )
                         }
+                        // Knob centre = fraction point, same clamped
+                        // helper as landscape (was half-knob left).
                         Box(
-                            Modifier.fillMaxWidth(posterFraction).wrapContentWidth(Alignment.End)
+                            Modifier.offset(x = scrubberThumbOffset(maxWidth, posterFraction, 11.dp))
                                 .size(11.dp) // token-exempt: seek thumb mockup
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
@@ -5105,7 +5105,7 @@ private fun DetailInlineTitlePlayer(
             )
             val seekPlayerNow by rememberUpdatedState(player)
             val seekDurationNow by rememberUpdatedState(durationMs)
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 10.dp) // token-exempt: seek 48dp touch, same baseline
                     // Drag exact (27 Dec 2026): tap AND drag map x to
                     // this title's own duration, preview while
@@ -5158,9 +5158,11 @@ private fun DetailInlineTitlePlayer(
                 )
                 Box(Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line
                 Box(Modifier.fillMaxWidth(bufferedFraction).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line
-                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.CenterEnd) { // token-exempt: jade seek
-                    Box(Modifier.size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
-                }
+                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(MaterialTheme.colorScheme.primary)) // token-exempt: jade seek
+                // Knob sibling, centre on the fraction point via the
+                // same clamped helper landscape uses — as a child of
+                // the fill it sat half a knob left of the fill end.
+                Box(Modifier.offset(x = scrubberThumbOffset(maxWidth, fraction, 11.dp)).size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
             }
             IconButton(onClick = { transferToFullscreen() }, enabled = fullscreenEnabled, modifier = Modifier.size(48.dp).testTag("detail-inline-fullscreen").semantics { contentDescription = "Fullscreen" }) {
                 Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
@@ -5954,7 +5956,7 @@ private fun DetailDownloadProgressRow(
             progress.bytesDownloaded <= 0 -> "Preparing…"
             else -> "${formatMiB(progress.bytesDownloaded)} downloaded"
         }
-        DeviceDownloadState.QUEUED -> "Waiting to start"
+        DeviceDownloadState.QUEUED -> "Waiting · slot busy"
         // 3714: preparing is not paused-with-bytes — no "0 B saved".
         DeviceDownloadState.PAUSED -> if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
             // 3960: shown before any tap this session (stale row) —

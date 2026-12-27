@@ -194,6 +194,7 @@ class DownloadService : Service() {
      * this lock; queue mutations take it too.
      */
     private val pumpLock = Any()
+    @Volatile private var lastQueuedDebugId: String? = null
     // Lane3: up to parallelLimit titles at once (panel, default 2).
     // activeIds is the claim set (a claimed row is still QUEUED in the
     // ledger until its drive marks it running, so the pump must exclude
@@ -588,7 +589,18 @@ class DownloadService : Service() {
                 // Shared gate: device + keep titles together stay at
                 // the panel limit (default 2). Full = stay QUEUED; the
                 // finishing title wakes this pump through the gate.
-                if (!SharedDownloadGate.tryClaim("device", next, parallelLimit)) return
+                if (!SharedDownloadGate.tryClaim("device", next, parallelLimit)) {
+                    // Debug timeline: queued reason + gate count,
+                    // once per waiting title (pump repeats often).
+                    if (lastQueuedDebugId != next) {
+                        lastQueuedDebugId = next
+                        DiagnosticsBus.recordAction(
+                            DiagnosticsType.DOWNLOAD, "download queued",
+                            "reason=gate-full active=${SharedDownloadGate.activeCount()} limit=$parallelLimit",
+                        )
+                    }
+                    return
+                }
                 queue.remove(next)
                 activeIds += next
             }

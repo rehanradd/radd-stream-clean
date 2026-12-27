@@ -1550,11 +1550,7 @@ internal fun DeviceDownloadRow(
                     }
                     DeviceDownloadState.QUEUED -> {
                         BigPercentLine(
-                            big = when {
-                                isDeferred -> "Waiting for Wi-Fi"
-                                queuePosition != null && queuePosition > 1 -> "Waiting · number $queuePosition"
-                                else -> "Waiting"
-                            },
+                            big = downloadWaitingLabel(queuePosition, isDeferred),
                             side = item.percent?.takeIf { it > 0 }?.let { simplePercentText(it) },
                         )
                     }
@@ -1901,11 +1897,7 @@ internal fun KeptItemRow(
                     }
                     KeepState.QUEUED -> {
                         BigPercentLine(
-                            big = if (queuePosition != null && queuePosition > 1) {
-                                "Waiting · number $queuePosition"
-                            } else {
-                                "Waiting"
-                            },
+                            big = downloadWaitingLabel(queuePosition, isDeferred = false),
                             side = item.percent?.takeIf { it > 0 }?.let { simplePercentText(it) },
                         )
                     }
@@ -2857,4 +2849,16 @@ internal fun downloadRemoveConfirmBody(actionLabel: String, title: String): Stri
     } else {
         "$name will stop and be removed from Downloads."
     }
+}
+
+/**
+ * Queued download label (28 Dec 2026): never bare "Waiting" —
+ * the row says why: Wi-Fi deferred, next in line, or its queue
+ * number. Unknown position still names the slot wait. Pure.
+ */
+internal fun downloadWaitingLabel(queuePosition: Int?, isDeferred: Boolean): String = when {
+    isDeferred -> "Waiting for Wi-Fi"
+    queuePosition == 1 -> "Waiting · next"
+    queuePosition != null && queuePosition > 1 -> "Waiting · number $queuePosition"
+    else -> "Waiting · slot busy"
 }

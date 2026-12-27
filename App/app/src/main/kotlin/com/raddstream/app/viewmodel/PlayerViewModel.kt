@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.ResumeIdentityPurge
 import com.raddstream.app.player.AbRepeat
+import com.raddstream.app.player.seekResetForNewEpisode
 import com.raddstream.app.player.ResumeIdentity
 import com.raddstream.app.player.SeekArm
 import com.raddstream.app.player.SeekPath
@@ -2535,7 +2536,8 @@ class PlayerViewModel @Inject constructor(
             _ui.update {
                 it.copy(
                     positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
-                    bufferedMs = 0L, isPlaying = false,
+                    bufferedMs = 0L, isPlaying = false, playWhenReady = true,
+                    firstFrameRendered = false,
                     deadlineGiveUp = false, lastFirstFrameMs = null,
                 )
             }
@@ -4562,6 +4564,13 @@ class PlayerViewModel @Inject constructor(
         // 3902: a quality switch is the same episode even when the new
         // address's target identity degraded (0/0) — it must not reset
         // Next/position identity as if a new file had started.
+        if (!isQualitySwitch) {
+            // E1 130s -> E4: knob/line/clock reset to E4 own start
+            // even when bundle identity degraded to same scopeKey.
+            _ui.update { seekResetForNewEpisode(it, 0L) }
+            resumeGuardMs = 0L
+            lastPlayingPositionMs = 0L
+        }
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
             armTickerGateForNewItem()
             // New title/episode starts Fill width (no large side
@@ -4702,8 +4711,13 @@ class PlayerViewModel @Inject constructor(
             resumePositionMs = resumePosition,
             startOverrideMs = override,
             // Batch6: quality switch while paused stays paused.
-            playWhenReady = if (isQualitySwitch) controller?.playWhenReady ?: true else true,
+            // An explicit episode/title switch always plays: it
+            // must never inherit the previous episode's pause.
+            playWhenReady = loadPlayWhenReady(isQualitySwitch, controller?.playWhenReady),
         )
+        _ui.update {
+            it.copy(playWhenReady = loadPlayWhenReady(isQualitySwitch, controller?.playWhenReady))
+        }
         // PL-10 (player polish): a mid-play quality switch is a new address
         // for the same scene, not a new start — the start phase and the
         // deadline clock stay where they were (the ticker already keeps
@@ -9579,3 +9593,12 @@ private const val NEXT_UNAVAILABLE = "The next episode isn't available."
  * PlayerScreen clears the ripple on.
  */
 internal const val RIPPLE_ACCUMULATION_WINDOW_NS = 900_000_000L
+
+/**
+ * Load play intent (28 Dec 2026): only a same-episode quality
+ * switch keeps the viewer's paused state. Every explicit new
+ * title/episode load plays, even if the previous episode was
+ * paused or still loading. Pure.
+ */
+internal fun loadPlayWhenReady(isQualitySwitch: Boolean, controllerPlayWhenReady: Boolean?): Boolean =
+    if (isQualitySwitch) controllerPlayWhenReady ?: true else true

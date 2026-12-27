@@ -913,3 +913,24 @@ fun playerDisplayTitle(title: String?, season: Int, episode: Int): String? {
     val already = Regex("""(?i)\bS0*$season\s*E0*$episode\b|\bSeason\s*0*$season\b.*\bEpisode\s*0*$episode\b""")
     return if (already.containsMatchIn(clean)) clean else "$clean · $tag"
 }
+
+/**
+ * Episode/title switch seek truth (28 Dec 2026): knob, line and
+ * clock reset to the new episode's own start (0 or its own saved
+ * resume) — E1 at 130s must never paint on E4, and returning to
+ * E1 paints E1's own resume again. Pure.
+ */
+internal fun seekResetForNewEpisode(state: PlayerUiState, ownStartMs: Long): PlayerUiState =
+    state.copy(
+        positionMs = ownStartMs.coerceAtLeast(0L),
+        ownStartPositionMs = ownStartMs.coerceAtLeast(0L),
+        bufferedMs = ownStartMs.coerceAtLeast(0L),
+        durationMs = 0L,
+        catalogDurationMs = 0L,
+        firstFrameRendered = false,
+        lastFirstFrameMs = null,
+        isPlaying = false,
+        isBuffering = false,
+        isEnded = false,
+        playWhenReady = true,
+    )

@@ -2967,7 +2967,18 @@ class DetailViewModel @Inject constructor(
      */
     fun playEpisodeAtPreferredBand(season: Int, episode: Int) {
         // Double tap off + future no play, every episode door.
-        if (_uiState.value.playStarting || futurePlayBlocked()) return
+        // A different-episode tap during a resolve supersedes:
+        // queue latest, re-fire when the guard clears — never
+        // silently drop the tap (Sacred E3 sat loading).
+        if (_uiState.value.playStarting) {
+            pendingEpisodePlay = season to episode
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK,
+                "action episode-switch-queued season=$season episode=$episode",
+            )
+            return
+        }
+        if (futurePlayBlocked()) return
         val ladder = ladderForEpisode(season, episode)
         val playable = ladder.options.filter { it.hasPlayableCopy }
         // Stream exact: an explicit episode/work pick plays that
@@ -4427,7 +4438,13 @@ class DetailViewModel @Inject constructor(
      */
     private fun endPlayResolve() {
         _uiState.update { it.copy(playStarting = false, playProgress = null, playStage = null) }
+        val queued = pendingEpisodePlay
+        pendingEpisodePlay = null
+        if (queued != null) playEpisodeAtPreferredBand(queued.first, queued.second)
     }
+
+    /** Latest episode tap made while a Play resolve was in flight. */
+    private var pendingEpisodePlay: Pair<Int, Int>? = null
 
     /**
      * DT-3: the episode row's season — a chip tap overrides the default
