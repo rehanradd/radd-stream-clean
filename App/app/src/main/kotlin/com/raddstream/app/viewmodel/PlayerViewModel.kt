@@ -1690,7 +1690,7 @@ class PlayerViewModel @Inject constructor(
                         !tickerGateMayExpire(
                             tickerGateBlockedSinceMs, now,
                             tickerGateBaselineKnown, tickerGateBaselineMediaId,
-                            currentMediaId,
+                            currentMediaId, bundleMediaIds,
                         )
                     ) {
                         if (tickerGateBlockedSinceMs == 0L) tickerGateBlockedSinceMs = now
@@ -1732,7 +1732,7 @@ class PlayerViewModel @Inject constructor(
                     if (tickerGateMayExpire(
                             tickerGateBlockedSinceMs, now,
                             tickerGateBaselineKnown, tickerGateBaselineMediaId,
-                            currentMediaId,
+                            currentMediaId, bundleMediaIds,
                         )
                     ) {
                         tickerGateAcceptedMediaId = currentMediaId
@@ -2436,7 +2436,8 @@ class PlayerViewModel @Inject constructor(
             loadRequestedAtMs = SystemClock.elapsedRealtime()
             _ui.update {
                 it.copy(
-                    positionMs = 0L, durationMs = 0L, isPlaying = false,
+                    positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = 0L, isPlaying = false,
                     deadlineGiveUp = false, lastFirstFrameMs = null,
                 )
             }
@@ -2644,7 +2645,8 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime()
         _ui.update {
             it.copy(
-                positionMs = 0L, durationMs = 0L, isPlaying = false,
+                positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = 0L, isPlaying = false,
                 deadlineGiveUp = false, lastFirstFrameMs = null,
             )
         }

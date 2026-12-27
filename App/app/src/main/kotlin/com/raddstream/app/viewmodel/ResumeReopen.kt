@@ -112,10 +112,34 @@ internal fun tickerGateMayExpire(
     baselineKnown: Boolean,
     baselineMediaId: String?,
     currentMediaId: String?,
+    bundleMediaIds: Set<String> = emptySet(),
 ): Boolean =
     blockedSinceMs > 0L && nowMs - blockedSinceMs >= 3_000L &&
-        baselineKnown && !currentMediaId.isNullOrBlank() &&
-        currentMediaId != baselineMediaId
+        baselineKnown && !baselineMediaId.isNullOrBlank() &&
+        !currentMediaId.isNullOrBlank() &&
+        currentMediaId != baselineMediaId &&
+        bundleMediaIds.any { driftItemIsSameWork(currentMediaId, it) }
+
+/**
+ * Drift proof (27 Dec 2026, Build 4994 shared clock still painting):
+ * media ids are kind:id:season:episode:workKey:handle:release:rank.
+ * A drifted item may publish only when it is the SAME work as a
+ * bundle item — same kind/id/workKey. A different title's item
+ * (failover/preload/service leftover) never expires into this
+ * title, however long it sits there. Same work, different episode
+ * counts only when the handle is the same file (season pack
+ * retarget); a different episode's own file is a different clock.
+ */
+internal fun driftItemIsSameWork(currentMediaId: String?, bundleMediaId: String?): Boolean {
+    val cur = currentMediaId?.split(":") ?: return false
+    val bun = bundleMediaId?.split(":") ?: return false
+    if (cur.size < 8 || bun.size < 8) return false
+    if (cur[0] != bun[0] || cur[1] != bun[1] || cur[4] != bun[4]) return false
+    val curEp = cur[3].toIntOrNull() ?: 0
+    val bunEp = bun[3].toIntOrNull() ?: 0
+    if (curEp > 0 && bunEp > 0 && curEp != bunEp) return cur[5] == bun[5]
+    return true
+}
 
 /** Resume guard for one load: a fresh load naming no resume starts at 0, never at the previous title's guard. */
 internal fun resumeGuardForLoad(

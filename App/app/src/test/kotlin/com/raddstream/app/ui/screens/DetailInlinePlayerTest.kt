@@ -155,6 +155,11 @@ class DetailInlinePlayerTest {
         assertTrue(detailPlayerErrorMessage(base.copy(deadlineGiveUp = true))!!.contains("change quality"))
         assertTrue(detailPlayerErrorMessage(base, stalled = true)!!.contains("Try again"))
         assertTrue(detailPlayerErrorMessage(base.copy(isOffline = true))!!.contains("No connection"))
+        // Frozen start: buffering/start-phase no longer hide the stall card.
+        assertTrue(detailPlayerStallEligible(playWhenReady = true, isPlaying = false, isEnded = false))
+        assertFalse(detailPlayerStallEligible(playWhenReady = true, isPlaying = true, isEnded = false))
+        assertFalse(detailPlayerStallEligible(playWhenReady = false, isPlaying = false, isEnded = false))
+        assertFalse(detailPlayerStallEligible(playWhenReady = true, isPlaying = false, isEnded = true))
         assertEquals("0:00 / --:--", detailDurationLabel(0L, 0L))
         assertEquals("1:02 / 43:51", detailDurationLabel(62_000L, 2_631_000L))
     }

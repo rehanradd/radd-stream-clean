@@ -502,9 +502,10 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /**
-     * One-time purge of resume clocks banked before identity-gated
-     * banking (27 Dec 2026). True once the purge has run; positions
-     * banked after it are identity-proved and never purged again.
+     * One-time purge v2 of resume clocks banked up to Build 4994
+     * (27 Dec 2026): shared clocks still painted on 4994, so rows
+     * banked between the v1 purge and the drift-accept hardening
+     * may belong to another title. True once v2 has run.
      */
     val resumeIdentityPurgeDone: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[RESUME_IDENTITY_PURGE_DONE_KEY] ?: false
@@ -2080,7 +2081,7 @@ class ServerSettingsRepository @Inject constructor(
         private val HOME_CACHE_JSON_KEY = stringPreferencesKey("home_cache_json")
         private val FIRST_BROWSE_DONE_KEY = booleanPreferencesKey("first_browse_done")
         private val RESUME_IDENTITY_PURGE_DONE_KEY =
-            booleanPreferencesKey("resume_identity_purge_v1_done")
+            booleanPreferencesKey("resume_identity_purge_v2_done")
         private val AUTOPLAY_NEXT_KEY = booleanPreferencesKey("player_autoplay_next")
         private val AUTO_PIP_KEY = booleanPreferencesKey("player_auto_pip")
         private val AUTOPLAY_PREVIEWS_KEY = booleanPreferencesKey("player_autoplay_previews")

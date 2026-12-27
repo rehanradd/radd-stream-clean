@@ -4260,6 +4260,20 @@ internal fun detailPlayerErrorMessage(
     else -> null
 }
 
+/**
+ * Frozen-start truth (27 Dec 2026): play intent, no frame and a
+ * position that has not moved for the watchdog window is a stall
+ * even while buffering / in a start phase — those flags hid the
+ * card and series sat frozen on poster/Loading with no Retry.
+ * Position movement re-arms the watchdog in the caller, so a
+ * slow-but-advancing copy never trips it.
+ */
+internal fun detailPlayerStallEligible(
+    playWhenReady: Boolean,
+    isPlaying: Boolean,
+    isEnded: Boolean,
+): Boolean = playWhenReady && !isPlaying && !isEnded
+
 /** One player: horizontal surface binds the same controller as landscape overlay. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -4278,10 +4292,7 @@ private fun DetailOnePlayerSurface(
     var stalled by remember(state.positionMs, state.playWhenReady) { mutableStateOf(false) }
     LaunchedEffect(state.playWhenReady, state.isPlaying, state.isBuffering, state.positionMs) {
         stalled = false
-        if (state.playWhenReady && !state.isPlaying && !state.isBuffering &&
-            state.startPhase == com.raddstream.app.player.StartPhase.NONE &&
-            !state.isEnded
-        ) {
+        if (detailPlayerStallEligible(state.playWhenReady, state.isPlaying, state.isEnded)) {
             delay(15_000L)
             stalled = true
         }

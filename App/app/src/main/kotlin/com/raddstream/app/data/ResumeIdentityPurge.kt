@@ -25,14 +25,15 @@ internal suspend fun runResumeIdentityPurgeOnce(
 }
 
 /**
- * Resume clocks banked before identity-gated banking (Build 4987)
- * may belong to a different title: opening title B while title A
- * sat in the singleton service banked A's clock under B, and B
- * then resumed/paused at A's position forever. No read-side rule
- * can tell a poisoned 26:10 from a real one, so the first launch
- * of the fixed build drops every stored resume clock once —
- * history rows, art and downloads stay; only positions reset.
- * Positions banked after the purge are identity-proved.
+ * Resume clocks banked up to Build 4994 may belong to a different
+ * title: opening title B while title A sat in the singleton
+ * service banked A's clock under B, and B then resumed/paused at
+ * A's position forever. The v1 purge (Build 4988) cleared older
+ * rows, but shared clocks still painted on 4994 — rows banked
+ * since v1, before the same-work drift-accept hardening, cannot
+ * be told from real ones. First launch of this build drops every
+ * stored resume clock once more (v2) — history rows, art and
+ * downloads stay; only positions reset.
  */
 @Singleton
 class ResumeIdentityPurge @Inject constructor(
