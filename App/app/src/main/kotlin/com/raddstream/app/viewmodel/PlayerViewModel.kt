@@ -6478,7 +6478,7 @@ class PlayerViewModel @Inject constructor(
         val backups = (result.bundle.renditions.drop(1).mapNotNull { it.streamId } +
             recipes.drop(1).mapNotNull { it.copyId?.toString() })
             .distinct().filter { it != handle }
-        val bands = (row?.qualityOptions.orEmpty() +
+        val bands = (row?.qualityOptions.orEmpty().filterNotNull() +
             listOfNotNull(result.band) +
             recipes.mapNotNull { it.band })
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()

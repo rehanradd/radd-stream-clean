@@ -3931,7 +3931,7 @@ private fun DetailHeroSection(
                                 ?: post.episodeGuide.firstOrNull {
                                     it.season == inlinePreview?.season &&
                                         it.episode == inlinePreview?.episode
-                                }?.runtimeMinutes?.takeIf { it > 0 }?.times(60_000L)
+                                }?.runtimeMinutes?.takeIf { it in 3..600 }?.times(60_000L)
                                 ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L),
                         ),
                         color = Color.White,
@@ -3956,7 +3956,7 @@ private fun DetailHeroSection(
                             ?: post.episodeGuide.firstOrNull {
                                 it.season == inlinePreview?.season &&
                                     it.episode == inlinePreview?.episode
-                            }?.runtimeMinutes?.takeIf { it > 0 }?.times(60_000L)
+                            }?.runtimeMinutes?.takeIf { it in 3..600 }?.times(60_000L)
                             ?: ((post.runtimeMinutes?.takeIf { it > 0 } ?: 0) * 60_000L)
                         val posterFraction = if (posterDurationMs > 0) {
                             (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)

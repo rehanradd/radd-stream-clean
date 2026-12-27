@@ -756,6 +756,28 @@ class ReleaseLayoutBuilderTest {
     }
 
     @Test
+    fun `guide unknown quality null never breaks episode bands`() {
+        // Backend unknown-height copy once sent quality_options=[null];
+        // Gson puts a real null in List<String>. Bands must drop it,
+        // keep known bands, and a guide-only episode stays listed.
+        @Suppress("UNCHECKED_CAST")
+        val opts = listOf(null, " 720p ", "720p", "") as List<String>
+        val layout = ReleaseLayoutBuilder.build(
+            contentType = "series",
+            releases = emptyList(),
+            episodeGuide = listOf(
+                EpisodeGuideEntry(
+                    season = 1, episode = 1, episodeCount = 1,
+                    unitId = 42, runtimeMinutes = 44, qualityOptions = opts,
+                ),
+            ),
+        )
+        val ep = layout.seasons.first { it.number == 1 }.episodes.single()
+        assertEquals(listOf("720p"), ep.guideBands)
+        assertEquals(42, ep.guideUnitId)
+    }
+
+    @Test
     fun `a guide never turns a movie into a series`() {
         val layout = ReleaseLayoutBuilder.build(
             contentType = "movie",

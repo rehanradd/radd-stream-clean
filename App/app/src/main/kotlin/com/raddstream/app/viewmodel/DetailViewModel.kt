@@ -8027,7 +8027,7 @@ class DetailViewModel @Inject constructor(
             castNames = parseCastNames(post?.castNames),
             // Korean/series truth: exact episode runtime first,
             // title runtime only as fallback (00:00 flaw).
-            runtimeMinutes = guide?.runtimeMinutes?.takeIf { it > 0 }
+            runtimeMinutes = guide?.runtimeMinutes?.takeIf { it in 3..600 }
                 ?: post?.runtimeMinutes,
             durationMs = inline?.durationMs?.takeIf { it > 0L } ?: 0L,
             qualityBand = inline?.band?.takeIf { it.isNotBlank() }
@@ -9174,7 +9174,7 @@ internal fun downloadMetadataSnapshot(
     year = post?.year,
     runtimeMinutes = post?.episodeGuide?.firstOrNull {
         it.season == (season ?: 0) && it.episode == (episode ?: 0)
-    }?.runtimeMinutes?.takeIf { it > 0 } ?: post?.runtimeMinutes,
+    }?.runtimeMinutes?.takeIf { it in 3..600 } ?: post?.runtimeMinutes,
     genre = post?.genres?.split(",")?.firstOrNull()?.trim(),
     rating = post?.imdbRating,
     typeLabel = post?.contentType,

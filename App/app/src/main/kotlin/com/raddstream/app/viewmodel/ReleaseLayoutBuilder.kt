@@ -569,7 +569,7 @@ object ReleaseLayoutBuilder {
                     ),
                     stillUrl = publishedStills[seasonNum to num] ?: guide?.stillUrl,
                     guideUnitId = guide?.unitId,
-                    guideBands = guide?.qualityOptions.orEmpty()
+                    guideBands = guide?.qualityOptions.orEmpty().filterNotNull()
                         .map { it.trim() }.filter { it.isNotBlank() }.distinct(),
                     guideAudioLanguages = guide?.audioLanguages.orEmpty()
                         .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct(),
@@ -681,7 +681,7 @@ object ReleaseLayoutBuilder {
      */
     private fun guidePrintFor(guide: EpisodeGuideEntry): RankedPrint? {
         val unitId = guide.unitId?.takeIf { it > 0 } ?: return null
-        val bands = guide.qualityOptions.orEmpty()
+        val bands = guide.qualityOptions.orEmpty().filterNotNull()
             .map { it.trim() }.filter { it.isNotBlank() }
         val bestBand = bands.maxByOrNull {
             it.filter(Char::isDigit).toIntOrNull() ?: 0

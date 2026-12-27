@@ -870,8 +870,9 @@ data class WireWorkDetailResponse(
                     unitId = entry.unitId,
                     title = entry.title,
                     stillUrl = entry.stillUrl,
-                    runtimeMinutes = entry.runtimeMinutes,
-                    qualityOptions = entry.qualityOptions,
+                    runtimeMinutes = entry.runtimeMinutes?.takeIf { it in 3..600 },
+                    qualityOptions = entry.qualityOptions?.filterNotNull()
+                        ?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct(),
                     audioLanguages = entry.audioLanguages,
                     subtitleLanguages = entry.subtitleLanguages,
                     audioTruth = entry.audioTruth,
