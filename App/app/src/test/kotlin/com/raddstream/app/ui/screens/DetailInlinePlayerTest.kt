@@ -196,6 +196,15 @@ class DetailInlinePlayerTest {
         assertEquals(DetailHorizontalPlayVisual.POSTER_PAUSED, detailHorizontalPlayVisual(false, false, false, false, false, false))
         assertEquals(DetailHorizontalPlayVisual.VIDEO, detailHorizontalPlayVisual(true, true, true, false, false, false))
         assertEquals(DetailHorizontalPlayVisual.VIDEO, detailHorizontalPlayVisual(true, true, true, true, false, true))
+        // Centre icon truth: black/buffering is Loading, never Pause.
+        assertEquals(HorizontalCentreIcon.LOADING, horizontalCentreIcon(true, true, false, false, false, false))
+        assertEquals(HorizontalCentreIcon.LOADING, horizontalCentreIcon(true, true, true, true, false, false))
+        assertEquals(HorizontalCentreIcon.LOADING, horizontalCentreIcon(false, true, false, false, true, false))
+        assertEquals(HorizontalCentreIcon.PAUSE, horizontalCentreIcon(true, true, true, false, false, false))
+        assertEquals(HorizontalCentreIcon.PLAY, horizontalCentreIcon(false, false, true, false, false, false))
+        assertEquals(HorizontalCentreIcon.PLAY, horizontalCentreIcon(true, true, true, false, false, true))
+        assertFalse(horizontalActuallyPlaying(true, true, false, false, false, false))
+        assertTrue(horizontalActuallyPlaying(true, true, true, false, false, false))
         assertEquals("0:00 / --:--", detailDurationLabel(0L, 0L))
         assertEquals("1:02 / 43:51", detailDurationLabel(62_000L, 2_631_000L))
     }

@@ -1045,6 +1045,35 @@ internal fun horizontalControlsVisible(
     autoHideElapsed: Boolean,
 ): Boolean = !isPlaying || userRequested && !autoHideElapsed
 
+/** Horizontal centre-icon truth: Pause only for rendered, moving video. Pure. */
+internal enum class HorizontalCentreIcon { PLAY, PAUSE, LOADING }
+
+internal fun horizontalCentreIcon(
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+    firstFrameRendered: Boolean,
+    isBuffering: Boolean,
+    startPhaseActive: Boolean,
+    isEnded: Boolean,
+): HorizontalCentreIcon = when {
+    isEnded -> HorizontalCentreIcon.PLAY
+    playWhenReady && (!firstFrameRendered || isBuffering || startPhaseActive) ->
+        HorizontalCentreIcon.LOADING
+    isPlaying && firstFrameRendered -> HorizontalCentreIcon.PAUSE
+    else -> HorizontalCentreIcon.PLAY
+}
+
+internal fun horizontalActuallyPlaying(
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+    firstFrameRendered: Boolean,
+    isBuffering: Boolean,
+    startPhaseActive: Boolean,
+    isEnded: Boolean,
+): Boolean = horizontalCentreIcon(
+    isPlaying, playWhenReady, firstFrameRendered, isBuffering, startPhaseActive, isEnded,
+) == HorizontalCentreIcon.PAUSE
+
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only. */
 @Composable
 internal fun HorizontalPlayerControls(
@@ -1056,25 +1085,34 @@ internal fun HorizontalPlayerControls(
 ) {
     var userRequested by remember { mutableStateOf(true) }
     var autoHideElapsed by remember { mutableStateOf(false) }
-    LaunchedEffect(state.isPlaying, userRequested) {
+    val centreIcon = horizontalCentreIcon(
+        isPlaying = state.isPlaying,
+        playWhenReady = state.playWhenReady,
+        firstFrameRendered = state.firstFrameRendered,
+        isBuffering = state.isBuffering,
+        startPhaseActive = state.startPhase != StartPhase.NONE,
+        isEnded = state.isEnded,
+    )
+    val actuallyPlaying = centreIcon == HorizontalCentreIcon.PAUSE
+    LaunchedEffect(actuallyPlaying, userRequested) {
         autoHideElapsed = false
-        if (state.isPlaying && userRequested) {
+        if (actuallyPlaying && userRequested) {
             delay(2_500L)
             autoHideElapsed = true
             userRequested = false
         }
     }
     val controlsVisible = horizontalControlsVisible(
-        isPlaying = state.isPlaying,
+        isPlaying = actuallyPlaying,
         userRequested = userRequested,
         autoHideElapsed = autoHideElapsed,
     )
     Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")) {
-        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, state.isPlaying) {
+        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying) {
             detectTapGestures(
                 onDoubleTap = { onFullscreen() },
                 onTap = {
-                    if (state.isPlaying && !controlsVisible) {
+                    if (actuallyPlaying && !controlsVisible) {
                         userRequested = true
                     } else {
                         onTogglePlayPause()
@@ -1088,9 +1126,21 @@ internal fun HorizontalPlayerControls(
             }
             IconButton(
                 onClick = onTogglePlayPause,
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = when (centreIcon) {
+                        HorizontalCentreIcon.LOADING -> "Loading"
+                        HorizontalCentreIcon.PAUSE -> "Pause"
+                        HorizontalCentreIcon.PLAY -> "Play"
+                    } },
             ) {
-                Icon(painterResource(if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                if (centreIcon == HorizontalCentreIcon.LOADING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(32.dp).testTag("horizontal-player-loading"),
+                        color = Color.White,
+                        strokeWidth = com.raddstream.app.ui.theme.RaddTokens.Spinner.StrokeLarge,
+                    )
+                } else {
+                    Icon(painterResource(if (centreIcon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                }
             }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
