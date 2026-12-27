@@ -45,6 +45,10 @@ class SimpleWordsBatch2Test {
                 continue
             }
             if (s.startsWith("//") || s.startsWith("*")) continue
+            // Diagnostics action ids (e.g. "resume-tap", pinned by the
+            // diagnostics test) are never painted; the painted label
+            // beside them is the simple word ("Continue").
+            if ("DiagnosticsBus.record" in line) continue
             Regex(""""((?:[^"\\]|\\.)*)"""").findAll(line).forEach { out += it.groupValues[1] }
         }
         return out
