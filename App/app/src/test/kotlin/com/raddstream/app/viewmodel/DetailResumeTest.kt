@@ -33,6 +33,14 @@ class DetailResumeTest {
     )
 
     @Test
+    fun `resume lookup for previous title never paints on new title`() {
+        assertTrue(resumeLookupStillCurrent(101, 101))
+        assertFalse(resumeLookupStillCurrent(101, 202))
+        assertFalse(resumeLookupStillCurrent(null, 202))
+        assertFalse(resumeLookupStillCurrent(101, null))
+    }
+
+    @Test
     fun `newest resumable row is the resume point`() {
         val rows = listOf(
             row(episode = 4, positionMs = 900_000L),

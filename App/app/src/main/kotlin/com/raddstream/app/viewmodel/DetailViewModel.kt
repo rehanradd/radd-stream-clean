@@ -540,6 +540,15 @@ internal fun detailInlineDurationMs(
  * the inline preview alone painted --:-- for every series whose
  * preview had not resolved (or had failed) yet.
  */
+/**
+ * A resume lookup may paint only on the title it was started for.
+ * Detail reuses its state across a title/season swap, so a slow
+ * answer for the previous title would otherwise seed the new
+ * title's poster/inline clock (shared position, 27 Dec 2026).
+ */
+internal fun resumeLookupStillCurrent(capturedPostId: Int?, currentPostId: Int?): Boolean =
+    capturedPostId != null && capturedPostId == currentPostId
+
 internal fun detailPosterDurationMs(
     bankedDurationMs: Long,
     previewDurationMs: Long?,
@@ -2029,6 +2038,10 @@ class DetailViewModel @Inject constructor(
      */
     private fun loadResume() {
         val post = _uiState.value.post
+        // Identity of the title this lookup belongs to: a slow
+        // answer for title A must never paint its clock on title B
+        // (shared 3:19 on a fresh series, 27 Dec 2026).
+        val resumePostId = post?.id
         val workRef = post?.workRef?.takeIf { it.isNotBlank() }
             ?: localOnlyWorkRef(post?.id ?: 0, workId)
         if (workRef == null) {
@@ -2042,6 +2055,7 @@ class DetailViewModel @Inject constructor(
             // Poisoned pre-fix clocks never paint as this title's resume.
             resumeIdentityPurge?.ensure()
             val rows = runCatching { watchHistoryDao.findWork(workRef) }.getOrNull()
+            if (!resumeLookupStillCurrent(resumePostId, _uiState.value.post?.id)) return@launch
             if (rows == null) {
                 _uiState.update { it.copy(resumeLoaded = true) }
                 publishPrimaryActions()
@@ -4745,9 +4759,20 @@ class DetailViewModel @Inject constructor(
                     )
                     rawDetail = detail
                     detailGeneration = generationAtStart
+                    val titleChanged = _uiState.value.post?.id != detail.id
                     _uiState.update {
                         it.copy(
                             post = detail,
+                            // A new title/season starts with no clock:
+                            // the previous title's resume, episode
+                            // marks and inline preview must never
+                            // paint here while this title's own
+                            // lookup is still in flight.
+                            resume = if (titleChanged) null else it.resume,
+                            resumePlayable = if (titleChanged) false else it.resumePlayable,
+                            resumeLoaded = if (titleChanged) false else it.resumeLoaded,
+                            episodeProgress = if (titleChanged) emptyMap() else it.episodeProgress,
+                            inlinePreview = if (titleChanged) null else it.inlinePreview,
                             isLoading = false,
                             // The real detail is on screen now; the
                             // optimistic header has done its job.

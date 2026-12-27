@@ -165,6 +165,8 @@ class DownloadSameCopyMegaBatchTest {
         for (kind in listOf(
             DeviceDownloadErrorKind.PREPARE_FAILED,
             DeviceDownloadErrorKind.RATE_LIMITED,
+            DeviceDownloadErrorKind.INCOMPLETE_FILE,
+            DeviceDownloadErrorKind.NOT_VOD,
         )) {
             val row = entity(errorKind = kind)
             val (recipes, copies) = failedWaveIds(row, kind, 0L)

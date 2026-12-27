@@ -1970,7 +1970,11 @@ internal fun DetailContent(
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.durationMs ?: 0L,
                     selectedSeasonNumber = detailSelectedSeason?.number,
-                    selectedEpisodeNumber = selectedEpisodeState,
+                    // Derived pick (resume/next/first), not only an
+                    // explicit tap: with no tap the explicit state
+                    // is null and the poster guide lookup missed,
+                    // painting --:-- for a known episode runtime.
+                    selectedEpisodeNumber = selectedEpisode,
                     inlineMatchesSelection = selectedEpisodeState == null ||
                         (inlinePreview?.season == detailSelectedSeason?.number &&
                             inlinePreview?.episode == selectedEpisodeState),
@@ -4375,7 +4379,7 @@ private fun DetailInlineTitlePlayer(
     var capped by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var userStarted by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     var transferred by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var positionMs by remember(preview.url, startPositionMs) { mutableStateOf(startPositionMs.coerceAtLeast(0L)) }
+    var positionMs by remember(preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableStateOf(startPositionMs.coerceAtLeast(0L)) }
     var durationMs by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
     var playbackState by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
@@ -4384,7 +4388,7 @@ private fun DetailInlineTitlePlayer(
     var retryTick by remember(preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url) { currentHeaders = preview.headers }
-    val player = remember(preview.url, started) {
+    val player = remember(preview.releaseId, preview.season, preview.episode, preview.url, started) {
         if (!started) {
             null
         } else {

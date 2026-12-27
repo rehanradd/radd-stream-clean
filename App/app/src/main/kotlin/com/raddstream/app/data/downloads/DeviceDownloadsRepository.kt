@@ -3151,6 +3151,12 @@ internal fun failedWaveIds(
             // while an untried copy sat in the plan.
             DeviceDownloadErrorKind.PREPARE_FAILED,
             DeviceDownloadErrorKind.RATE_LIMITED,
+            // Incomplete / not-VOD bytes are this copy's fault:
+            // Retry must wave to an untried copy, not re-mint the
+            // same broken copy forever (progress guards above
+            // still protect a large same-copy partial).
+            DeviceDownloadErrorKind.INCOMPLETE_FILE,
+            DeviceDownloadErrorKind.NOT_VOD,
         )
     ) return recipes to copies
     if (downloaded - entity.bytesAtLastAttempt >= ATTEMPT_PROGRESS_RESET_BYTES) {
