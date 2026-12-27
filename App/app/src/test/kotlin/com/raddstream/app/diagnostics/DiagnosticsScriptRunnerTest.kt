@@ -71,4 +71,69 @@ class DiagnosticsScriptRunnerTest {
             DiagnosticsScriptRunner.run(List(33) { "summary" }.joinToString("\n"), events).reason)
         assertEquals("empty", DiagnosticsScriptRunner.run("# only a comment", events).reason)
     }
+
+    private val rich = listOf(
+        DiagnosticsEvent(1, 1000, DiagnosticsType.APP, DiagnosticsSeverity.INFO,
+            "action app-start", detail = "door=api kind=json referer=yes"),
+        DiagnosticsEvent(2, 2000, DiagnosticsType.API, DiagnosticsSeverity.INFO,
+            "[mint] GET http 200", detail = "door=mint kind=json reqHeaders=referer,user-agent referer=yes",
+            host = "example.invalid", outcome = "OK", durationMs = 300),
+        DiagnosticsEvent(3, 3000, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+            "action play first-frame player bytes buffered seek fullscreen episode season",
+            detail = "door=media kind=manifest position=0", screen = "detail/1", quality = "720p"),
+        DiagnosticsEvent(4, 4000, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.ERROR,
+            "action download-start download bytes http 403",
+            detail = "door=download kind=segment", host = "example.invalid"),
+        DiagnosticsEvent(5, 5000, DiagnosticsType.APP, DiagnosticsSeverity.INFO,
+            "background sync ok search home live channel detail"),
+    )
+
+    @Test fun timelineDoorsKindsHttpScreens() {
+        val out = DiagnosticsScriptRunner.run(
+            "timeline 2\ndoors\nkinds\nhttp\nscreens\nqualities\nerrors 5\nwarnings 5", rich)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains("#4 download error"))
+        assertTrue(out.output.contains("door.mint=1"))
+        assertTrue(out.output.contains("kind.manifest=1"))
+        assertTrue(out.output.contains("http.403=1"))
+        assertTrue(out.output.contains("screen.detail/1=1"))
+        assertTrue(out.output.contains("quality.720p=1"))
+    }
+
+    @Test fun findExpectWindow() {
+        val out = DiagnosticsScriptRunner.run(
+            "find door=media first-frame\nexpect first-frame\nexpect-none http 500\n" +
+                "window 1\ncount\nwindow reset\ncount", rich)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains("events=1 problems=0"))
+        assertTrue(out.output.contains("expect first-frame: PASS"))
+        assertTrue(out.output.contains("expect-none http 500: PASS"))
+        assertTrue(out.output.contains("window=1 events=2"))
+        assertTrue(out.output.contains("count=5"))
+    }
+
+    @Test fun scenariosPassFailUnknownNeverFake() {
+        val player = DiagnosticsScriptRunner.run("scenario player", rich)
+        assertTrue(player.ran)
+        assertTrue(player.output.contains("scenario.player total"))
+        val download = DiagnosticsScriptRunner.run("scenario download", rich)
+        assertTrue(download.output.contains("FAIL"))
+        val empty = DiagnosticsScriptRunner.run("scenario all", emptyList())
+        assertTrue(empty.ran)
+        assertTrue(empty.output.contains("UNKNOWN"))
+        assertFalse(empty.output.contains("PASS"))
+        assertEquals("unknown_command",
+            DiagnosticsScriptRunner.run("scenario bogus", rich).reason)
+    }
+
+    @Test fun wholeScriptValidatedBeforeSleep() {
+        val started = System.currentTimeMillis()
+        val out = DiagnosticsScriptRunner.run("sleep 5000\nfetch x", rich)
+        assertEquals("unknown_command", out.reason)
+        assertTrue(System.currentTimeMillis() - started < 2000)
+        assertEquals("unknown_command",
+            DiagnosticsScriptRunner.run("window 0", rich).reason)
+        assertEquals("unknown_command",
+            DiagnosticsScriptRunner.run("timeline 0", rich).reason)
+    }
 }

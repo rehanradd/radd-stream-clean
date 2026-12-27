@@ -528,7 +528,7 @@ private fun DiagnosticsSessionRow(label: String, value: String) {
 private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("diagnostics_scripts", 0) }
-    var script by remember { mutableStateOf("summary\nproblems 10\nhosts\noutcomes") }
+    var script by remember { mutableStateOf("scenario all\ntimeline 20\ndoors\nhttp\nproblems 10") }
     var name by remember { mutableStateOf("my check") }
     var output by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
