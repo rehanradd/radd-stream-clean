@@ -114,23 +114,30 @@ fun mintFailureDiagnosticLine(failures: List<RecipeFailure>): String =
 
 /**
  * Download error kind for an all-failed mint walk, from the actual
- * failure classes — never blanket host_refused. A timeout/network
- * walk is a prepare failure (retry re-mints), 429 is rate-limited,
- * 403/404/410/5xx http is host-refused, extract/invalid/expired is
- * prepare-failed (recipe/print truth, not a host refusal claim).
- * Empty failures (no recipe in plan) is prepare-failed.
+ * failure classes — never blanket host_refused. Refusal http
+ * (401/403/404/410) is host-refused and wins over every other
+ * class. An all-expired walk is link-expired (the copy is gone,
+ * not a prepare hiccup). Any 429 with no refusal is rate-limited,
+ * even mixed with timeout/network — the viewer must wait, not
+ * retry at once. 5xx is transient gateway truth, so 5xx-only,
+ * timeout, network, extract and invalid are prepare-failed
+ * (retry re-mints / waves to an untried copy). Empty failures
+ * (no recipe in plan) is prepare-failed.
  * Returns a DeviceDownloadErrorKind spelling; kept as a plain
  * string here so the recipe layer stays download-agnostic.
  */
 fun downloadErrorKindForMintFailures(failures: List<RecipeFailure>): String {
     if (failures.isEmpty()) return "prepare_failed"
-    if (failures.all { it.errorClass == RecipeErrorClass.HTTP_STATUS && it.httpStatus == 429 }) {
-        return "rate_limited"
-    }
     if (failures.any {
             it.errorClass == RecipeErrorClass.HTTP_STATUS &&
-                (it.httpStatus in setOf(403, 404, 410) || it.httpStatus in 500..599)
+                it.httpStatus in setOf(401, 403, 404, 410)
         }) return "host_refused"
+    if (failures.all { it.errorClass == RecipeErrorClass.EXPIRED }) {
+        return "link_expired"
+    }
+    if (failures.any {
+            it.errorClass == RecipeErrorClass.HTTP_STATUS && it.httpStatus == 429
+        }) return "rate_limited"
     return "prepare_failed"
 }
 

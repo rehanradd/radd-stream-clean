@@ -14,7 +14,9 @@ class MintFailureKind20261227Test {
         assertEquals("host_refused", downloadErrorKindForMintFailures(
             listOf(f(RecipeErrorClass.HTTP_STATUS, 403))))
         assertEquals("host_refused", downloadErrorKindForMintFailures(
-            listOf(f(RecipeErrorClass.TIMEOUT), f(RecipeErrorClass.HTTP_STATUS, 503))))
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 401))))
+        assertEquals("host_refused", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 429), f(RecipeErrorClass.HTTP_STATUS, 403))))
     }
     @Test fun timeoutExtractInvalidArePrepareFailed() {
         assertEquals("prepare_failed", downloadErrorKindForMintFailures(
@@ -29,6 +31,22 @@ class MintFailureKind20261227Test {
     @Test fun all429IsRateLimited() {
         assertEquals("rate_limited", downloadErrorKindForMintFailures(
             listOf(f(RecipeErrorClass.HTTP_STATUS, 429), f(RecipeErrorClass.HTTP_STATUS, 429))))
+        // Mixed throttle + timeout keeps the wait-a-minute truth.
+        assertEquals("rate_limited", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 429), f(RecipeErrorClass.TIMEOUT))))
+    }
+    @Test fun allExpiredIsLinkExpired() {
+        assertEquals("link_expired", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.EXPIRED), f(RecipeErrorClass.EXPIRED))))
+        // Expired mixed with a transient class is not a gone copy.
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.EXPIRED), f(RecipeErrorClass.TIMEOUT))))
+    }
+    @Test fun gateway5xxIsPrepareFailedNotRefusal() {
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.HTTP_STATUS, 503))))
+        assertEquals("prepare_failed", downloadErrorKindForMintFailures(
+            listOf(f(RecipeErrorClass.TIMEOUT), f(RecipeErrorClass.HTTP_STATUS, 503))))
     }
     @Test fun allFailedLineCarriesCountAndClassesOnly() {
         val s = mintFailureDiagnosticLine(listOf(
