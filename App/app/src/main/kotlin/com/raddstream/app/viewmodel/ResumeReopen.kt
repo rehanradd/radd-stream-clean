@@ -60,7 +60,18 @@ internal fun begunIdentity(resumeKey: String, season: Int, episode: Int): String
  * proves nothing about a non-null controller item — that item can be
  * the previous title still held by the process-singleton service.
  */
-internal fun tickerMayPublish(awaitingNewItem: Boolean, currentMediaId: String?, bundleMediaIds: Set<String>): Boolean {
+internal fun tickerMayPublish(
+    awaitingNewItem: Boolean,
+    currentMediaId: String?,
+    bundleMediaIds: Set<String>,
+    bundleFreshForGate: Boolean = true,
+): Boolean {
+    // While a new title loads, the installed bundle is still the
+    // PREVIOUS title until beginBundle installs the new one. A
+    // match against that stale bundle is the old title matching
+    // itself — never proof the new item arrived (shared 2:35
+    // repainted on every fresh title, 27 Dec 2026).
+    if (awaitingNewItem && !bundleFreshForGate) return currentMediaId == null
     if (currentMediaId in bundleMediaIds) return true
     if (awaitingNewItem || bundleMediaIds.isEmpty()) return currentMediaId == null
     // 3710 pack retarget: same file, bundle S:E moved, item S:E old.
@@ -105,6 +116,31 @@ internal fun tickerGateMayExpire(
     blockedSinceMs > 0L && nowMs - blockedSinceMs >= 3_000L &&
         baselineKnown && !currentMediaId.isNullOrBlank() &&
         currentMediaId != baselineMediaId
+
+/** Resume guard for one load: a fresh load naming no resume starts at 0, never at the previous title's guard. */
+internal fun resumeGuardForLoad(
+    overrideMs: Long?,
+    resumePositionMs: Long,
+    currentGuardMs: Long,
+    isQualitySwitch: Boolean,
+): Long = when {
+    overrideMs != null -> overrideMs.coerceAtLeast(0L)
+    resumePositionMs > 0L -> resumePositionMs
+    isQualitySwitch -> currentGuardMs
+    else -> 0L
+}
+
+/** Blocked-ticker deadline: a load whose item never arrives still gives up on schedule. */
+internal fun tickerGateDeadlineDue(
+    loadRequestedAtMs: Long?,
+    nowElapsedMs: Long,
+    giveUpAfterMs: Long,
+): Boolean =
+    loadRequestedAtMs != null && nowElapsedMs - loadRequestedAtMs >= giveUpAfterMs
+
+/** Gate diagnostic line: event class only, never an id/title/address. */
+internal fun tickerGateDiagnosticLine(event: String): String =
+    "gate event=$event"
 
 /** Kept for the pure timing rule; production uses [tickerGateMayExpire]. */
 internal fun tickerGateExpired(blockedSinceMs: Long, nowMs: Long): Boolean =

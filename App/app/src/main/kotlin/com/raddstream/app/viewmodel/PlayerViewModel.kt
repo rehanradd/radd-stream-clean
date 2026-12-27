@@ -592,6 +592,11 @@ class PlayerViewModel @Inject constructor(
     // the previous title and its clock must never paint here.
     private var tickerGateBaselineKnown: Boolean = false
     private var tickerGateBaselineMediaId: String? = null
+    // False from arm until beginBundle installs the new bundle:
+    // matches against the still-installed previous bundle prove
+    // nothing about the new title.
+    private var tickerGateBundleFresh: Boolean = true
+    private var tickerGateBlockedLogged: Boolean = false
 
     private fun armTickerGateForNewItem() {
         // Bank the outgoing title under ITS scope first, then pause
@@ -602,6 +607,8 @@ class PlayerViewModel @Inject constructor(
         awaitingNewItem = true
         tickerGateBlockedSinceMs = 0L
         tickerGateAcceptedMediaId = null
+        tickerGateBundleFresh = false
+        tickerGateBlockedLogged = false
         val c = controller
         tickerGateBaselineKnown = c != null
         tickerGateBaselineMediaId = c?.currentMediaItem?.mediaId
@@ -1102,8 +1109,10 @@ class PlayerViewModel @Inject constructor(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val bundleIds = bundleMediaIds()
-            if (tickerMayPublish(false, mediaItem?.mediaId, bundleIds) &&
-                mediaItem?.mediaId != null
+            if (tickerMayPublish(
+                    awaitingNewItem, mediaItem?.mediaId, bundleIds,
+                    tickerGateBundleFresh,
+                ) && mediaItem?.mediaId != null
             ) {
                 awaitingNewItem = false
             }
@@ -1515,7 +1524,10 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             store.giveUp.collect { pair ->
-                if (pair != null) awaitingNewItem = false
+                // Give-up is not proof the new item arrived: clearing
+                // the gate here repainted the previous title's clock
+                // over the error card. Retry re-begins the bundle,
+                // which is the proof that reopens the gate.
                 // 3902: give-up settles track inventory as unavailable
                 // (known-empty), so audio/CC sheets stop Checking.
                 val willAutoWave = pair != null &&
@@ -1670,7 +1682,10 @@ class PlayerViewModel @Inject constructor(
                     // 3710 backup hop: item carries backup handle.
                     val bundleMediaIds = bundleMediaIds()
                     val currentMediaId = c.currentMediaItem?.mediaId
-                    if (!tickerMayPublish(awaitingNewItem, currentMediaId, bundleMediaIds) &&
+                    if (!tickerMayPublish(
+                            awaitingNewItem, currentMediaId, bundleMediaIds,
+                            tickerGateBundleFresh,
+                        ) &&
                         currentMediaId != tickerGateAcceptedMediaId &&
                         !tickerGateMayExpire(
                             tickerGateBlockedSinceMs, now,
@@ -1679,6 +1694,36 @@ class PlayerViewModel @Inject constructor(
                         )
                     ) {
                         if (tickerGateBlockedSinceMs == 0L) tickerGateBlockedSinceMs = now
+                        if (!tickerGateBlockedLogged) {
+                            tickerGateBlockedLogged = true
+                            runCatching {
+                                Log.i("RaddPlayer", tickerGateDiagnosticLine("blocked_stale_item"))
+                            }
+                        }
+                        // A load whose item never arrives (mint/load
+                        // failure keeps the old item in the service)
+                        // must still reach the give-up card: the
+                        // deadline below sits after this gate, so a
+                        // blocked ticker froze on Loading forever.
+                        val requestedAt = loadRequestedAtMs
+                        if (tickerGateDeadlineDue(
+                                requestedAt, SystemClock.elapsedRealtime(),
+                                StartDeadline.GIVE_UP_AFTER_MS,
+                            ) && !_ui.value.deadlineGiveUp
+                        ) {
+                            runCatching {
+                                Log.i("RaddPlayer", tickerGateDiagnosticLine("deadline_no_item"))
+                            }
+                            _ui.update {
+                                it.copy(
+                                    deadlineGiveUp = true,
+                                    tracksKnown = true,
+                                    startRequestElapsedMs =
+                                        (SystemClock.elapsedRealtime() - (requestedAt ?: 0L))
+                                            .coerceAtLeast(0L),
+                                )
+                            }
+                        }
                         if (_ui.value.sleep.mode == SleepMode.COUNTDOWN) applySleep(sleepTimer.onTick(now - lastSleepTick))
                         lastSleepTick = now
                         delay(200)
@@ -1691,6 +1736,9 @@ class PlayerViewModel @Inject constructor(
                         )
                     ) {
                         tickerGateAcceptedMediaId = currentMediaId
+                        runCatching {
+                            Log.i("RaddPlayer", tickerGateDiagnosticLine("accepted_new_item"))
+                        }
                     }
                     tickerGateBlockedSinceMs = 0L
                     awaitingNewItem = false
@@ -2379,11 +2427,18 @@ class PlayerViewModel @Inject constructor(
         // 27 Dec shared-position: a new title must not paint the
         // previous title's position/duration while its bundle
         // loads (or fails). Quality switch keeps the scene.
-        if (!isQualitySwitch && activeResumeKey != streamId) {
+        if (!isQualitySwitch) {
+            // Same handle, different title/episode is still a new
+            // title: its clock starts at its own resume (seeded in
+            // beginBundle), never the previous title's position.
             resumeGuardMs = 0L
             lastPlayingPositionMs = 0L
+            loadRequestedAtMs = SystemClock.elapsedRealtime()
             _ui.update {
-                it.copy(positionMs = 0L, durationMs = 0L, isPlaying = false)
+                it.copy(
+                    positionMs = 0L, durationMs = 0L, isPlaying = false,
+                    deadlineGiveUp = false, lastFirstFrameMs = null,
+                )
             }
         }
         // Resume memory is scope-keyed: another episode/work reusing this
@@ -2409,7 +2464,7 @@ class PlayerViewModel @Inject constructor(
                     store.activeRendition()?.playback?.streamId == streamId &&
                         (scope == null || (currentBundle?.target?.season == scope.season && currentBundle?.target?.episode == scope.episode)),
                 )
-            ) { awaitingNewItem = false; return@launch }
+            ) { awaitingNewItem = false; tickerGateBundleFresh = true; return@launch }
             // A pasted direct link, staged under its opaque key by the search
             // screen: no redirector, no server round-trip, no resume history —
             // the address itself is the whole ladder, one rung.
@@ -2584,12 +2639,14 @@ class PlayerViewModel @Inject constructor(
         val clean = uri.trim()
         if (clean.isEmpty()) return
         armTickerGateForNewItem()
-        if (activeResumeKey != clean) {
-            resumeGuardMs = 0L
-            lastPlayingPositionMs = 0L
-            _ui.update {
-                it.copy(positionMs = 0L, durationMs = 0L, isPlaying = false)
-            }
+        resumeGuardMs = 0L
+        lastPlayingPositionMs = 0L
+        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        _ui.update {
+            it.copy(
+                positionMs = 0L, durationMs = 0L, isPlaying = false,
+                deadlineGiveUp = false, lastFirstFrameMs = null,
+            )
         }
         if (title.isNotBlank()) _ui.update { it.copy(pendingTitle = title) }
         // Same reopen rule as streams: a downloaded file reopened after
@@ -2604,7 +2661,7 @@ class PlayerViewModel @Inject constructor(
                     (_ui.value.bundle?.target?.season ?: 0) == (localScope?.season ?: 0) &&
                     (_ui.value.bundle?.target?.episode ?: 0) == (localScope?.episode ?: 0),
             )
-        ) { awaitingNewItem = false; return }
+        ) { awaitingNewItem = false; tickerGateBundleFresh = true; return }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
         val (localProtocol, mime) = localPlaybackProtocolMime(clean)
@@ -4413,6 +4470,9 @@ class PlayerViewModel @Inject constructor(
             seekHopCount = 0
         }
         store.installBundle(bundle)
+        // The installed bundle is now this load's own: matches
+        // against it are proof the awaited item arrived.
+        tickerGateBundleFresh = true
         activeResumeKey = resumeKey
         val stagedScope = store.peekWorkRef(resumeKey)
         activeResumeIdentity = resumeIdentity(stagedScope, bundle.target.season, bundle.target.episode)
@@ -4509,11 +4569,9 @@ class PlayerViewModel @Inject constructor(
         // 3487: arm the guard from the exact start this load names.
         // Override 0 (Start over / Play-from-0) clears it; a named
         // resume/override replaces it; an unnamed load keeps it.
-        resumeGuardMs = when {
-            override != null -> override.coerceAtLeast(0L)
-            resumePosition > 0L -> resumePosition
-            else -> resumeGuardMs
-        }
+        resumeGuardMs = resumeGuardForLoad(
+            override, resumePosition, resumeGuardMs, isQualitySwitch,
+        )
         if (resumeGuardMs > 0L) lastPlayingPositionMs = resumeGuardMs
         // Batch8: Start over (override 0) clears the bank too, or the
         // ticker collapse guard would seek back to the old resume.
