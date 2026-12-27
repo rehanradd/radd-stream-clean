@@ -20,10 +20,15 @@ import com.raddstream.app.network.models.WireRecipe
  *    - Unknown protocol: same, for the same reason (a redirector
  *      handle hides the shape until the 302 lands).
  *    - Progressive: range reopens address the original play URL, so
- *      same-host requests carry identity; subtitle legs on another
- *      host still carry it (they belong to this copy); media-shaped
- *      requests on another host do NOT — that is another copy or a
- *      Live channel, and this copy's Referer would refuse it.
+ *      same-host requests carry every active header; subtitle legs on
+ *      another host still carry every active header (they belong to
+ *      this copy); media-shaped requests on another host carry only
+ *      Referer/User-Agent/Origin. A progressive redirect commonly
+ *      lands on a different media host, and dropping that identity
+ *      made Play 403 while Download (explicit minted headers on
+ *      every request) passed the same copy. Cookie/Authorization and
+ *      other copy-bound headers still never leak cross-host; a
+ *      registered next/Live copy still wins above before this gate.
  *
  * Pure Kotlin so every shape is pinned by a unit test.
  */
@@ -33,6 +38,10 @@ object MediaHeaderResolver {
         ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts",
         ".m2ts", ".m4s", ".m4v", ".avi", ".flv", ".wmv", ".mpg",
         ".mpeg", ".3gp", ".ogv", ".mp3", ".m4a", ".aac", ".opus",
+    )
+
+    private val CROSS_HOST_IDENTITY = setOf(
+        "referer", "referrer", "user-agent", "origin",
     )
 
     fun resolve(
@@ -67,7 +76,12 @@ object MediaHeaderResolver {
         if (uriHost != null && uriHost == playHost) return activeHeaders
         val uriPath = uri.substringBefore('#').substringBefore('?').lowercase()
         val mediaShaped = MEDIA_SUFFIXES.any { uriPath.endsWith(it) }
-        return if (mediaShaped) emptyMap() else activeHeaders
+        if (!mediaShaped) return activeHeaders
+        // Identity only cross-host: enough for a redirect target that
+        // checks Referer/UA/Origin, without leaking Cookie/Auth.
+        return activeHeaders.filterKeys {
+            it.trim().lowercase() in CROSS_HOST_IDENTITY
+        }
     }
 
     private fun hostOf(url: String): String? =

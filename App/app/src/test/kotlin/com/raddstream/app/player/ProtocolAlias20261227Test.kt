@@ -89,8 +89,8 @@ class ProtocolAlias20261227Test {
             )
             assertEquals(alias, headers, resolved)
         }
-        // Progressive truth unchanged: another host's media leg
-        // never wears this copy's identity.
+        // Progressive redirect target on another host wears identity
+        // only (Referer here), same as Download's minted headers.
         val progressive = MediaHeaderResolver.resolve(
             uri = "https://segments.example.invalid/movie.mp4",
             activePlayUrl = "https://cdn.example.invalid/play/abc123",
@@ -98,6 +98,6 @@ class ProtocolAlias20261227Test {
             activeHeaders = headers,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(emptyMap<String, String>(), progressive)
+        assertEquals(headers, progressive)
     }
 }

@@ -166,18 +166,32 @@ class HeaderRegistryLaneTest {
     }
 
     @Test
-    fun `media resolver progressive identity never leaks to another media host`() {
-        // Live/next-item media on a different host while a progressive
-        // copy is the stale active rendition: its Referer would 403 the
-        // new copy. Subtitle legs still carry it (they belong to the copy).
-        val leaked = MediaHeaderResolver.resolve(
+    fun `media resolver progressive cross host media carries identity only`() {
+        // Progressive redirect target on another media host needs the
+        // same Referer/UA/Origin Download sends, or Play 403s while
+        // Download passes. Cookie/Auth must still never leak.
+        val identity = mapOf(
+            "Referer" to "https://bridge.example/",
+            "user-agent" to "Mozilla/5.0 Chrome/126",
+            "Origin" to "https://bridge.example",
+            "Cookie" to "sess=example",
+            "Authorization" to "Bearer example",
+        )
+        val resolved = MediaHeaderResolver.resolve(
             uri = "https://live.other.example/channel/index.m3u8",
             activePlayUrl = "https://api.example/api/v1/stream?id=h1",
             activeProtocol = "progressive",
-            activeHeaders = ref,
+            activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertTrue(leaked.isEmpty())
+        assertEquals(
+            mapOf(
+                "Referer" to "https://bridge.example/",
+                "user-agent" to "Mozilla/5.0 Chrome/126",
+                "Origin" to "https://bridge.example",
+            ),
+            resolved,
+        )
         val subtitle = MediaHeaderResolver.resolve(
             uri = "https://subs.other.example/en.vtt",
             activePlayUrl = "https://api.example/api/v1/stream?id=h1",

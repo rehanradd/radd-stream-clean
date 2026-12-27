@@ -88,9 +88,10 @@ class HeaderProtocolContainerCodec20261227Test {
                 ),
             )
         }
-        // Explicit progressive still gates another host's media leg.
+        // Explicit progressive cross-host media leg carries identity
+        // only (Referer here); Cookie/Auth stay gated in lane test.
         assertEquals(
-            emptyMap<String, String>(),
+            headers,
             MediaHeaderResolver.resolve(
                 uri = "https://segments.example.invalid/movie.m2ts",
                 activePlayUrl = "https://cdn.example.invalid/play/abc",
