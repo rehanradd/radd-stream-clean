@@ -1667,7 +1667,8 @@ class TwoButtonDetailTest {
             isSeriesLike = true, nextEpisode = 2 to 1,
         )
         assertEquals("Download", label)
-        assertFalse(enabled)
+        // Grey fix: NotStarted with a scope is tappable, never dead-grey.
+        assertTrue(enabled)
         assertNull(hint)
         // No scope to prepare: legacy nothing stands.
         val (deadLabel, deadEnabled, deadHint) = downloadButtonState(

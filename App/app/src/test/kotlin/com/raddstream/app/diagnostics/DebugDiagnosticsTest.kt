@@ -237,7 +237,7 @@ class DebugDiagnosticsTest {
         val event = DebugDiagnostics.snapshot().single()
         assertEquals("TIMEOUT", event.outcome)
         assertEquals(DiagnosticsSeverity.ERROR, event.severity)
-        assertEquals("SocketTimeoutException", event.detail)
+        assertEquals("failure=SocketTimeoutException", event.detail)
         assertTrue(event.error!!, event.error.contains("timed out"))
         assertTrue(event.summary.contains("no response"))
         assertTrue(event.summary.contains("timeout"))

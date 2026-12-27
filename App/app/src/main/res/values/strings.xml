@@ -98,6 +98,11 @@
     <string name="player_more_to_watch">More to watch</string>
     <string name="player_sleep_timer">Stop after…</string>
     <string name="player_aspect_label">Picture size: %1$s</string>
+    <string name="player_aspect_fit">FIT</string>
+    <string name="player_aspect_crop">CROP</string>
+    <string name="player_aspect_stretch">STRETCH</string>
+    <string name="player_aspect_fill_w">FILL W</string>
+    <string name="player_aspect_fill_h">FILL H</string>
     <!-- Round 2 (P10): the zoom-reset chip — the visible way back to Fit
          while zoomed; pinch alone is not discoverable. -->
     <string name="player_zoom_reset">Fit video to screen</string>

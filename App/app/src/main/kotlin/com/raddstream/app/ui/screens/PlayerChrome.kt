@@ -764,12 +764,12 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
     AspectMode.FIXED_HEIGHT -> R.drawable.ic_player_aspect_fill_height
 }
 
-internal fun aspectSeatLabel(mode: AspectMode): String = when (mode) {
-    AspectMode.FIT -> "FIT"
-    AspectMode.ZOOM -> "CROP"
-    AspectMode.FILL -> "STRETCH"
-    AspectMode.FIXED_WIDTH -> "FILL W"
-    AspectMode.FIXED_HEIGHT -> "FILL H"
+internal fun aspectSeatLabelRes(mode: AspectMode): Int = when (mode) {
+    AspectMode.FIT -> R.string.player_aspect_fit
+    AspectMode.ZOOM -> R.string.player_aspect_crop
+    AspectMode.FILL -> R.string.player_aspect_stretch
+    AspectMode.FIXED_WIDTH -> R.string.player_aspect_fill_w
+    AspectMode.FIXED_HEIGHT -> R.string.player_aspect_fill_h
 }
 
 @Composable
@@ -782,7 +782,7 @@ private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     ) {
         MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
-        Text(aspectSeatLabel(mode), color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(stringResource(aspectSeatLabelRes(mode)), color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
