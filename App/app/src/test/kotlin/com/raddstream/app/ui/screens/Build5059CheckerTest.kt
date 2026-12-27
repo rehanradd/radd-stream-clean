@@ -102,9 +102,12 @@ class Build5059CheckerTest {
             chrome.indexOf("internal fun TopBar("),
             chrome.indexOf("internal fun CastRouteButton("),
         )
+        // Seat call sites, not parameter names: the bare
+        // onShowSubtitleSheet also names the TopBar parameter,
+        // which sits before every seat and faked a moved back seat.
         val order = listOf(
-            "ic_player_back", "player-loader-bytes",
-            "ic_player_music_note", "onShowSubtitleSheet", "ic_action_film",
+            "ic_player_back", "playerDisplayTitle", "player-loader-bytes",
+            "ic_player_music_note", "onShowSubtitleSheet()", "ic_action_film",
             "ic_player_pip", "onShowQualitySheet()", "ic_player_more",
         )
         val positions = order.map { top.indexOf(it) }
