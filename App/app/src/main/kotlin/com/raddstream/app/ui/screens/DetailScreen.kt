@@ -261,7 +261,11 @@ import com.raddstream.app.viewmodel.bandDisplayName
 import com.raddstream.app.viewmodel.copyAudioSubtitleLine
 import com.raddstream.app.viewmodel.selectedCopyOption
 import com.raddstream.app.viewmodel.formatRuntimeMinutes
+import com.raddstream.app.viewmodel.detailClockMatchesSelection
+import com.raddstream.app.viewmodel.FullscreenIntent
 import com.raddstream.app.viewmodel.detailPosterDurationMs
+import com.raddstream.app.viewmodel.fullscreenIntentClearsOnResolveEnd
+import com.raddstream.app.viewmodel.fullscreenIntentMatchesResolve
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -327,6 +331,48 @@ fun DetailScreen(
     var playerStarted by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerIntentExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    // Lane P6: fullscreen intent bound to ONE resolve identity
+    // (post + selected episode + generation). A failed resolve
+    // clears it; the next Play never expands by surprise, and
+    // acceptance latches landscape orientation + fullscreen
+    // (checker 5085: fullscreen stayed portrait).
+    var fullscreenIntent by remember(detailPostKey) { mutableStateOf<FullscreenIntent?>(null) }
+    var fullscreenIntentGeneration by remember(detailPostKey) { mutableLongStateOf(0L) }
+    fun bindFullscreenIntent(expanded: Boolean, season: Int?, episode: Int?) {
+        fullscreenIntentGeneration += 1
+        playerIntentExpanded = expanded
+        fullscreenIntent = if (expanded) {
+            FullscreenIntent(detailPostKey, season, episode, fullscreenIntentGeneration)
+        } else {
+            null
+        }
+    }
+    fun consumeFullscreenIntent(): Boolean {
+        val intent = fullscreenIntent
+        val expand = playerIntentExpanded && fullscreenIntentMatchesResolve(
+            intent, detailPostKey, intent?.season, intent?.episode,
+            fullscreenIntentGeneration,
+        )
+        fullscreenIntent = null
+        playerIntentExpanded = false
+        if (expand && playerViewModel != null) {
+            playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
+            playerViewModel.setFullscreen(true)
+        }
+        return expand
+    }
+    var wasPlayResolving by remember(detailPostKey) { mutableStateOf(false) }
+    LaunchedEffect(state.playStarting, state.playPending, playerStarted) {
+        val resolving = state.playStarting || state.playPending
+        if (fullscreenIntentClearsOnResolveEnd(
+                fullscreenIntent, wasPlayResolving, resolving, playerStarted,
+            )
+        ) {
+            fullscreenIntent = null
+            playerIntentExpanded = false
+        }
+        wasPlayResolving = resolving
+    }
     var suppressRotateExpand by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     val playerState = playerViewModel?.uiState?.collectAsState()?.value
     DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
@@ -358,6 +404,7 @@ fun DetailScreen(
                 onHorizontalChange = { horizontal ->
                     playerExpanded = !horizontal
                     playerIntentExpanded = false
+                    fullscreenIntent = null
                     if (horizontal) suppressRotateExpand = true
                 },
             )
@@ -540,8 +587,7 @@ fun DetailScreen(
                         playerViewModel.applyDetailAudioPick(event.audioLanguage)
                         playerViewModel.startStreamHandle(event.streamId, event.title)
                         playerStarted = true
-                        playerExpanded = playerIntentExpanded
-                        playerIntentExpanded = false
+                        playerExpanded = consumeFullscreenIntent()
                     } else {
                         onPlayStream(event.streamId, event.title, event.audioLanguage)
                     }
@@ -554,8 +600,7 @@ fun DetailScreen(
                 is DetailNavigationEvent.PlayLocal -> if (playerViewModel != null) {
                         playerViewModel.startLocalUri(event.uri, event.title, event.startMs)
                         playerStarted = true
-                        playerExpanded = playerIntentExpanded
-                        playerIntentExpanded = false
+                        playerExpanded = consumeFullscreenIntent()
                     } else onPlayLocal(event.uri, event.title, event.startMs)
                 is DetailNavigationEvent.OpenDownloads -> onOpenDownloads()
                 is DetailNavigationEvent.DownloadNeedsPermission ->
@@ -723,7 +768,7 @@ fun DetailScreen(
                     playerExpanded = playerExpanded,
                     playerState = playerState,
                     playerContent = detailPlayerContent,
-                    onPlayIntent = { expanded -> playerIntentExpanded = expanded },
+                    onPlayIntent = { expanded, season, episode -> bindFullscreenIntent(expanded, season, episode) },
                     onHeroBack = onBackClick,
                 )
                 Spacer(Modifier.height(RaddTokens.Space.Lg))
@@ -1009,10 +1054,12 @@ fun DetailScreen(
                 onRestart = viewModel::removeProgress,
                 showRestart = state.resume != null && state.resumePlayable,
                 onFullscreenInline = { positionMs, durationMs ->
-                    playerIntentExpanded = true
+                    bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
                     if (playerStarted && playerViewModel != null) {
                         playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
                         playerViewModel.setFullscreen(true)
+                        fullscreenIntent = null
+                        playerIntentExpanded = false
                         playerExpanded = true
                     }
                     else guardPremiumPrimary {
@@ -1025,14 +1072,16 @@ fun DetailScreen(
                 playerState = playerState,
                 playerContent = detailPlayerContent,
                 onExpandPlayer = {
-                    playerIntentExpanded = true
+                    bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
                     if (playerStarted && playerViewModel != null) {
                         playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
                         playerViewModel.setFullscreen(true)
+                        fullscreenIntent = null
+                        playerIntentExpanded = false
                         playerExpanded = true
                     } else guardPremiumPrimary(viewModel::playPrimary)
                 },
-                onPlayIntent = { expanded -> playerIntentExpanded = expanded },
+                onPlayIntent = { expanded, season, episode -> bindFullscreenIntent(expanded, season, episode) },
                 onHeroBack = onBackClick,
                 onResolveInline = { season, episode ->
                     if (season != null && episode != null) {
@@ -1772,7 +1821,7 @@ internal fun DetailContent(
     playerState: com.raddstream.app.player.PlayerUiState? = null,
     playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
-    onPlayIntent: (Boolean) -> Unit = {},
+    onPlayIntent: (Boolean, Int?, Int?) -> Unit = { _, _, _ -> },
     onHeroBack: () -> Unit = {},
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
@@ -2069,10 +2118,21 @@ internal fun DetailContent(
                         (it.season == 0 && it.episode == 0 && inlinePreview?.season == null && inlinePreview?.episode == null) ||
                             (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
                     }?.positionMs ?: 0L,
-                    inlineBankedDurationMs = resume?.takeIf {
-                        (it.season == 0 && it.episode == 0 && inlinePreview?.season == null && inlinePreview?.episode == null) ||
-                            (it.season == inlinePreview?.season && it.episode == inlinePreview?.episode)
-                    }?.durationMs ?: 0L,
+                    // Lane P1: poster clock is SELECTED-episode
+                    // identity, not preview identity. Banked
+                    // duration rides raw with its own S/E so the
+                    // hero can refuse another episode's total;
+                    // poster start is the resume only when it
+                    // names the selected episode (movie 0/0).
+                    inlineBankedDurationMs = resume?.durationMs ?: 0L,
+                    bankedSeasonNumber = resume?.season,
+                    bankedEpisodeNumber = resume?.episode,
+                    posterStartPositionMs = resume?.takeIf {
+                        detailClockMatchesSelection(
+                            it.season, it.episode,
+                            detailSelectedSeason?.number, selectedEpisode,
+                        )
+                    }?.positionMs ?: 0L,
                     selectedSeasonNumber = detailSelectedSeason?.number,
                     // Derived pick (resume/next/first), not only an
                     // explicit tap: with no tap the explicit state
@@ -2083,10 +2143,13 @@ internal fun DetailContent(
                         (inlinePreview?.season == detailSelectedSeason?.number &&
                             inlinePreview?.episode == selectedEpisodeState),
                     onResolveInlineSelection = {
+                        // Derived selected episode, not only an
+                        // explicit tap: autoplay/resolve must name
+                        // the episode on screen.
                         if (isSeries && detailSelectedSeason != null &&
-                            selectedEpisodeState != null
+                            selectedEpisode != null
                         ) {
-                            onResolveInline(detailSelectedSeason.number, selectedEpisodeState)
+                            onResolveInline(detailSelectedSeason.number, selectedEpisode)
                         } else {
                             onResolveInline(null, null)
                         }
@@ -3809,6 +3872,9 @@ private fun DetailHeroSection(
     onNextEpisode: (() -> Unit)? = null,
     inlineStartPositionMs: Long = 0L,
     inlineBankedDurationMs: Long = 0L,
+    bankedSeasonNumber: Int? = null,
+    bankedEpisodeNumber: Int? = null,
+    posterStartPositionMs: Long? = null,
     selectedSeasonNumber: Int? = null,
     selectedEpisodeNumber: Int? = null,
     playerViewModel: PlayerViewModel? = null,
@@ -3817,7 +3883,7 @@ private fun DetailHeroSection(
     playerState: com.raddstream.app.player.PlayerUiState? = null,
     playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
-    onPlayIntent: (Boolean) -> Unit = {},
+    onPlayIntent: (Boolean, Int?, Int?) -> Unit = { _, _, _ -> },
     onHeroBack: () -> Unit = {},
 ) {
     val heroSharedElement = heroSharedElementModifier(
@@ -3924,7 +3990,29 @@ private fun DetailHeroSection(
         }
     }
     // Selecting another episode stops the wrong inline copy at
-    // once; hero returns to poster for the new pick.
+    // once. Checker 5085 episode-no-autoplay: if the inline
+    // player was already playing, the new pick must autoplay
+    // inline once its copy resolves — returning to a dead
+    // poster read as "episode does not play". Poster state
+    // (never started) stays select-only, no autoplay on open.
+    var inlineWasStarted by remember(post.id, post.workRef) { mutableStateOf(false) }
+    LaunchedEffect(inlineStarted) {
+        if (inlineStarted) inlineWasStarted = true
+    }
+    var lastInlineSelection by remember(post.id, post.workRef) {
+        mutableStateOf(selectedSeasonNumber to selectedEpisodeNumber)
+    }
+    LaunchedEffect(selectedSeasonNumber, selectedEpisodeNumber) {
+        val selection = selectedSeasonNumber to selectedEpisodeNumber
+        if (selection != lastInlineSelection) {
+            lastInlineSelection = selection
+            if (inlineWasStarted && heroPlayEnabled) {
+                pendingInlineStart = true
+                tapLoading = true
+                onResolveInlineSelection()
+            }
+        }
+    }
     LaunchedEffect(inlineMatchesSelection) {
         if (!inlineMatchesSelection) inlineStarted = false
     }
@@ -4086,7 +4174,7 @@ private fun DetailHeroSection(
                         if (!heroLoading && heroPlayEnabled) {
                             tapLoading = true
                             if (playerViewModel != null) {
-                                onPlayIntent(false)
+                                onPlayIntent(false, selectedSeasonNumber, selectedEpisodeNumber)
                                 onPlayPrimary()
                             } else if (inline != null && !inlineFailed && inlineMatchesSelection) {
                                 inlineStarted = true
@@ -4169,18 +4257,28 @@ private fun DetailHeroSection(
                         .testTag("detail-before-play-bar"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Lane P1: one poster clock, selected-episode
+                    // identity for start + banked + preview.
+                    val posterClockStartMs = posterStartPositionMs ?: inlineStartPositionMs
+                    val posterClockDurationMs = detailPosterDurationMs(
+                        inlineBankedDurationMs,
+                        inlinePreview?.durationMs,
+                        post.episodeGuide.firstOrNull {
+                            it.season == (selectedSeasonNumber ?: inlinePreview?.season) &&
+                                it.episode == (selectedEpisodeNumber ?: inlinePreview?.episode)
+                        }?.runtimeMinutes,
+                        post.runtimeMinutes,
+                        selectedSeason = selectedSeasonNumber,
+                        selectedEpisode = selectedEpisodeNumber,
+                        bankedSeason = bankedSeasonNumber,
+                        bankedEpisode = bankedEpisodeNumber,
+                        previewSeason = inlinePreview?.season,
+                        previewEpisode = inlinePreview?.episode,
+                    )
                     Text(
                         text = detailDurationLabel(
-                            inlineStartPositionMs,
-                            detailPosterDurationMs(
-                                inlineBankedDurationMs,
-                                inlinePreview?.durationMs,
-                                post.episodeGuide.firstOrNull {
-                                    it.season == (selectedSeasonNumber ?: inlinePreview?.season) &&
-                                        it.episode == (selectedEpisodeNumber ?: inlinePreview?.episode)
-                                }?.runtimeMinutes,
-                                post.runtimeMinutes,
-                            ),
+                            posterClockStartMs,
+                            posterClockDurationMs,
                         ),
                         color = Color.White,
                         fontSize = brandSp(11),
@@ -4201,17 +4299,8 @@ private fun DetailHeroSection(
                                 .height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
-                        val posterDurationMs = detailPosterDurationMs(
-                            inlineBankedDurationMs,
-                            inlinePreview?.durationMs,
-                            post.episodeGuide.firstOrNull {
-                                it.season == (selectedSeasonNumber ?: inlinePreview?.season) &&
-                                    it.episode == (selectedEpisodeNumber ?: inlinePreview?.episode)
-                            }?.runtimeMinutes,
-                            post.runtimeMinutes,
-                        )
-                        val posterFraction = if (posterDurationMs > 0) {
-                            (inlineStartPositionMs.toFloat() / posterDurationMs.toFloat()).coerceIn(0f, 1f)
+                        val posterFraction = if (posterClockDurationMs > 0) {
+                            (posterClockStartMs.toFloat() / posterClockDurationMs.toFloat()).coerceIn(0f, 1f)
                         } else 0f
                         if (posterFraction > 0f) {
                             Box(
@@ -4253,7 +4342,7 @@ private fun DetailHeroSection(
                             // in-flight resolve lands.
                             if (heroPlayEnabled) {
                                 tapLoading = true
-                                onPlayIntent(true)
+                                onPlayIntent(true, selectedSeasonNumber, selectedEpisodeNumber)
                                 onPlayPrimary()
                             }
                         },
@@ -4702,29 +4791,29 @@ private fun DetailInlineTitlePlayer(
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
     // unmuted, and never preview-capped (userStarted).
-    var started by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var muted by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var subtitlesOn by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var playing by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var capped by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var userStarted by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
-    var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
+    var started by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var muted by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    var subtitlesOn by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var playing by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var capped by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    var userStarted by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     // startPositionMs is a seed, not identity: a late resume lookup
     // landing must not reset a playing clock to the seed.
-    var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableLongStateOf(startPositionMs) }
-    var durationMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
+    var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableLongStateOf(startPositionMs) }
+    var durationMs by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
     // Seekbar own truth (27 Dec 2026): buffered edge + drag target
     // belong to this title/episode only, reset on identity change.
-    var bufferedMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableLongStateOf(0L) }
-    var draggingTargetMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf<Long?>(null) }
-    var playbackState by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(Player.STATE_IDLE) }
+    var bufferedMs by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableLongStateOf(0L) }
+    var draggingTargetMs by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf<Long?>(null) }
+    var playbackState by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(Player.STATE_IDLE) }
     // Loader stops on first rendered frame, not STATE_READY.
-    var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
+    var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
-    val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, started) {
+    val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, started) {
         if (!started) {
             null
         } else {
@@ -4849,7 +4938,9 @@ private fun DetailInlineTitlePlayer(
                     preferredSubtitleLanguage = preview.subtitleLanguage,
                 ),
             )
-            if (startPositionMs > 0L) player.seekTo(startPositionMs)
+            // Banked clock wins over the seed on a re-mint/retry:
+            // seeking back to the resume seed was the seek offset.
+            if (positionMs > 0L) player.seekTo(positionMs)
             player.prepare()
             player.playWhenReady = playing
         }
@@ -4921,7 +5012,7 @@ private fun DetailInlineTitlePlayer(
         )
     // Centre/bottom controls clear while playing; tap shows them
     // first instead of pausing (Build 4977 overlay flaw).
-    var controlsRequested by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
+    var controlsRequested by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
     LaunchedEffect(playing, firstFrameRendered, controlsRequested) {
         if (playing && firstFrameRendered && controlsRequested) {
             delay(2_500L)
@@ -5151,7 +5242,7 @@ private fun DetailInlineTitlePlayer(
                     // dragging, commit the exact target on release.
                     // Stable pointerInput: duration/player read via
                     // rememberUpdatedState, never restart mid-drag.
-                    .pointerInput(identityKey, preview.url) {
+                    .pointerInput(identityKey) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val dur = seekDurationNow

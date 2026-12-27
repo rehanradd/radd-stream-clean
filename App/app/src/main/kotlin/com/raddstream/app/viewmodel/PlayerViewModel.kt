@@ -1816,14 +1816,37 @@ class PlayerViewModel @Inject constructor(
     private var preFrameSeekSeason: Int = 0
     private var preFrameSeekEpisode: Int = 0
     private var preFrameSeekTitle: String? = null
+    private var preFrameSeekWorkKey: String? = null
+    private var preFrameSeekLoadToken: Long = 0L
     private var preFrameSeekAppliedAtMs: Long = 0L
+
+    // Lane P2/P3: latest load intent wins. Every startStreamHandle
+    // / startLocalUri / beginBundle bumps this; a seed await that
+    // lands for an older token is dropped, never begun over the
+    // newer title/episode/quality. The pending identity names
+    // the load in flight so a seek tapped while minting binds to
+    // THAT work/episode, not the previous bundle still installed.
+    private var latestLoadToken: Long = 0L
+    private var pendingLoadWorkKey: String? = null
+    private var pendingLoadSeason: Int = 0
+    private var pendingLoadEpisode: Int = 0
+    private var pendingLoadTitle: String? = null
+
+    private fun nextLoadToken(): Long = ++latestLoadToken
 
     private fun bankPreFrameSeek(targetMs: Long) {
         preFrameSeekMs = targetMs
         preFrameSeekAppliedAtMs = 0L
-        preFrameSeekSeason = _ui.value.currentSeason
-        preFrameSeekEpisode = _ui.value.currentEpisode
-        preFrameSeekTitle = _ui.value.pendingTitle
+        // Pending load identity first: while a new episode mints,
+        // the installed bundle/UI still name the previous one.
+        val bundleTarget = store.bundle.value?.target
+        preFrameSeekWorkKey = pendingLoadWorkKey ?: bundleTarget?.workKey
+        preFrameSeekSeason = if (pendingLoadEpisode > 0) pendingLoadSeason
+            else bundleTarget?.season?.takeIf { it > 0 } ?: _ui.value.currentSeason
+        preFrameSeekEpisode = if (pendingLoadEpisode > 0) pendingLoadEpisode
+            else bundleTarget?.episode?.takeIf { it > 0 } ?: _ui.value.currentEpisode
+        preFrameSeekTitle = pendingLoadTitle ?: _ui.value.pendingTitle
+        preFrameSeekLoadToken = if (latestLoadToken > 0L) latestLoadToken else nextLoadToken()
         pendingSeekTargetMs = targetMs
         pendingSeekSinceMs = System.currentTimeMillis()
         if (targetMs > 0L) resumeGuardMs = targetMs
@@ -1846,12 +1869,45 @@ class PlayerViewModel @Inject constructor(
     private fun clearPreFrameSeek() {
         if (preFrameSeekMs == null && _ui.value.pendingSeekMs == null) return
         preFrameSeekMs = null
+        preFrameSeekWorkKey = null
+        preFrameSeekLoadToken = 0L
         preFrameSeekAppliedAtMs = 0L
         _ui.update { it.copy(pendingSeekMs = null) }
     }
 
+    private fun preFrameSeekIdentity(): PreFrameSeekIdentity? =
+        preFrameSeekMs?.let {
+            PreFrameSeekIdentity(
+                workKey = preFrameSeekWorkKey,
+                title = preFrameSeekTitle,
+                season = preFrameSeekSeason,
+                episode = preFrameSeekEpisode,
+                loadToken = preFrameSeekLoadToken,
+            )
+        }
+
+    /** Bank retry/dismiss position BEFORE firstFrameRendered clears (Lane P4). */
+    private fun bankRetryPosition(positionMs: Long) {
+        val banked = positionMs.coerceAtLeast(0L)
+        if (banked > 0L) {
+            resumeGuardMs = maxOf(resumeGuardMs, banked)
+            lastPlayingPositionMs = banked
+        }
+        _ui.update {
+            it.copy(positionMs = banked, ownStartPositionMs = banked)
+        }
+    }
+
     /** Apply the banked seek at READY; clear once landed. */
     private fun applyPendingSeekOnReady(c: Player) {
+        // Lane P2 generation gate: a seek from a superseded load
+        // never applies on the newer title/episode.
+        if (preFrameSeekMs != null &&
+            !preFrameSeekGenerationCurrent(preFrameSeekLoadToken, latestLoadToken)
+        ) {
+            clearPreFrameSeek()
+            return
+        }
         when (ResumeGuard.pendingSeekAction(
             preFrameSeekMs,
             c.playbackState == Player.STATE_READY,
@@ -2783,6 +2839,20 @@ class PlayerViewModel @Inject constructor(
      * came from a scraper, and never one that names where the file lives.
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
+        // Lane P3: latest-wins load token + own-start seed BEFORE
+        // any await. A slower seed for an older tap must never
+        // begin over this one; the clock paints this load's own
+        // start (override, else known scope resume) at once.
+        val loadToken = nextLoadToken()
+        val stagedScope = store.peekWorkRef(streamId)
+        pendingLoadWorkKey = stagedScope?.workRef
+        pendingLoadSeason = stagedScope?.season ?: 0
+        pendingLoadEpisode = stagedScope?.episode ?: 0
+        pendingLoadTitle = title.takeIf { it.isNotBlank() }
+        val knownResumeMs = resumeByTarget[
+            resumeMapKey(streamId, stagedScope, stagedScope?.season ?: 0, stagedScope?.episode ?: 0)
+        ]
+        val ownStartSeedMs = streamHandleOwnStartSeedMs(startOverrideMs, knownResumeMs)
         if (!isQualitySwitch) armTickerGateForNewItem() else { awaitingNewItem = true; tickerGateArmedForLoad = true }
         // 27 Dec shared-position: a new title must not paint the
         // previous title's position/duration while its bundle
@@ -2791,17 +2861,22 @@ class PlayerViewModel @Inject constructor(
             // Same handle, different title/episode is still a new
             // title: its clock starts at its own resume (seeded in
             // beginBundle), never the previous title's position.
-            resumeGuardMs = 0L
-            lastPlayingPositionMs = 0L
+            resumeGuardMs = ownStartSeedMs
+            lastPlayingPositionMs = ownStartSeedMs
             loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
             _ui.update {
                 it.copy(
-                    positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
-                    bufferedMs = 0L, isPlaying = false, playWhenReady = true,
+                    positionMs = ownStartSeedMs, ownStartPositionMs = ownStartSeedMs,
+                    durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = ownStartSeedMs, isPlaying = false, playWhenReady = true,
                     firstFrameRendered = false,
                     deadlineGiveUp = false, lastFirstFrameMs = null,
                 )
             }
+        } else if (startOverrideMs != null) {
+            // Quality switch: seed own-start at the switch place
+            // synchronously, before the seed await / first frame.
+            bankRetryPosition(ownStartSeedMs)
         }
         // Resume memory is scope-keyed: another episode/work reusing this
         // handle reads its own entry and cannot inherit this one's position.
@@ -2818,9 +2893,15 @@ class PlayerViewModel @Inject constructor(
             // nicety, and five seconds without an answer means playing from
             // the start instead of waiting on a row.
             seedResumeFromStoredPositions(streamId, startOverrideMs, syncTimeoutMs = 5_000)
+            if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
             val scope = store.peekWorkRef(streamId)
             val currentBundle = _ui.value.bundle
-            if (shouldSkipBeginBundle(
+            // A failed attempt never skips: Play again on the same
+            // handle after give-up/error must reload, not sit on
+            // the dead item (checker 5085 play-fail class).
+            val attemptFailed = _ui.value.giveUp != null || _ui.value.deadlineGiveUp ||
+                _ui.value.connectionError != null || _ui.value.isOffline
+            if (!attemptFailed && shouldSkipBeginBundle(
                     begunResumeKey,
                     begunIdentity(streamId, scope?.season ?: currentBundle?.target?.season ?: 0, scope?.episode ?: currentBundle?.target?.episode ?: 0),
                     store.activeRendition()?.playback?.streamId == streamId &&
@@ -3000,14 +3081,25 @@ class PlayerViewModel @Inject constructor(
     fun startLocalUri(uri: String, title: String, startMs: Long = 0L) {
         val clean = uri.trim()
         if (clean.isEmpty()) return
+        val loadToken = nextLoadToken()
+        val earlyScope = store.peekWorkRef(clean)
+        pendingLoadWorkKey = earlyScope?.workRef
+        pendingLoadSeason = earlyScope?.season ?: 0
+        pendingLoadEpisode = earlyScope?.episode ?: 0
+        pendingLoadTitle = title.takeIf { it.isNotBlank() }
+        val ownStartSeedMs = streamHandleOwnStartSeedMs(
+            startMs.takeIf { it > 0L },
+            resumeByTarget[resumeMapKey(clean, earlyScope, earlyScope?.season ?: 0, earlyScope?.episode ?: 0)],
+        )
         armTickerGateForNewItem()
-        resumeGuardMs = 0L
-        lastPlayingPositionMs = 0L
+        resumeGuardMs = ownStartSeedMs
+        lastPlayingPositionMs = ownStartSeedMs
         loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         _ui.update {
             it.copy(
-                positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
-                    bufferedMs = 0L, isPlaying = false,
+                positionMs = ownStartSeedMs, ownStartPositionMs = ownStartSeedMs,
+                durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = ownStartSeedMs, isPlaying = false,
                 deadlineGiveUp = false, lastFirstFrameMs = null,
             )
         }
@@ -3068,6 +3160,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             val seedStartedAt = SystemClock.elapsedRealtime()
             seedResumeFromStoredPositions(clean, null, syncTimeoutMs = PlayerAuditPolicy.LOCAL_SEED_TIMEOUT_MS)
+            if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
             // Local-start timing pin: seed vs load split for the next
             // device run (airplane mode separates network from local).
             Log.d("PlayerViewModel", "local-start seedMs=${SystemClock.elapsedRealtime() - seedStartedAt} scheme=${clean.substringBefore(':')}")
@@ -4303,14 +4396,13 @@ class PlayerViewModel @Inject constructor(
         // sat black until the ~30 s deadline. Mid-play the start
         // clock is already spent (startAttemptAtMs == null), so
         // this only re-arms frame truth for the new band.
+        // Bank the switch place BEFORE the frame clear (P4 class).
+        val positionMs = switchPositionMs()
+        bankRetryPosition(positionMs)
         renderedFirstFrameThisAttempt = false
         _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         val active = _ui.value.activeRendition
-        // Screenshot pass 4 (1 Dec 2026): the switch position comes from
-        // switchPositionMs, not the controller alone — a stalled resume
-        // load reports 0 from the controller and would restart at 0:00.
-        val positionMs = switchPositionMs()
         stageQualityPick(plan, rung, auto)
         store.stageFailover(rung.streamId, rung.backupHandles)
         // 3872: manual quality switch keeps its recipe hosts — the
@@ -4805,6 +4897,10 @@ class PlayerViewModel @Inject constructor(
         // the start phase or the deadline clock (see [loadNow]).
         isQualitySwitch: Boolean = false,
     ) {
+        // Lane P3: installing a bundle is the newest intent; any
+        // startStreamHandle seed still awaiting for an older tap
+        // is stale from here and must not begin over this bundle.
+        nextLoadToken()
         clearSeekTimingForLoad(overrideMs)
         // A new bundle is a newer intent than any staging in flight
         // (the staged commit clears its own staging before it gets
@@ -4832,37 +4928,42 @@ class PlayerViewModel @Inject constructor(
         // 3902: a quality switch is the same episode even when the new
         // address's target identity degraded (0/0) — it must not reset
         // Next/position identity as if a new file had started.
+        // Lane P2: banked pre-frame seek identity+generation.
+        // Effective bundle identity falls back to the pending
+        // load identity only where the bundle target degraded
+        // (no work key / 0 episode); a known different work or
+        // episode kills the seek, UI pendingSeekMs included.
+        val effectiveWorkKey = bundle.target.workKey?.takeIf { it.isNotBlank() }
+            ?: pendingLoadWorkKey
+        val effectiveSeason = bundle.target.season.takeIf { it > 0 } ?: pendingLoadSeason
+        val effectiveEpisode = bundle.target.episode.takeIf { it > 0 } ?: pendingLoadEpisode
+        val bankedSeek = preFrameSeekMs
+        val bankedIdentity = preFrameSeekIdentity()
+        val bankedSeekForBundle = bankedSeek?.takeIf {
+            bankedIdentity != null && preFrameSeekMatchesBundle(
+                bankedIdentity, effectiveWorkKey, title,
+                effectiveSeason, effectiveEpisode,
+            )
+        }
+        if (bankedSeek != null && bankedSeekForBundle == null) {
+            clearPreFrameSeek()
+        } else if (bankedSeekForBundle != null) {
+            // Re-bind to this bundle's generation: READY applies
+            // it on this load, a newer tap supersedes it.
+            preFrameSeekLoadToken = latestLoadToken
+        }
+        pendingLoadWorkKey = effectiveWorkKey
+        pendingLoadSeason = effectiveSeason
+        pendingLoadEpisode = effectiveEpisode
+        pendingLoadTitle = title.takeIf { it.isNotBlank() }
         if (!isQualitySwitch) {
             // E1 130s -> E4: knob/line/clock reset to E4 own start
             // even when bundle identity degraded to same scopeKey.
-            _ui.update { seekResetForNewEpisode(it, 0L) }
-            resumeGuardMs = 0L
-            lastPlayingPositionMs = 0L
-            // 5059: a seek banked on THIS load (tapped while
-            // minting) survives bundle install and applies at
-            // READY; a seek banked on a different title/episode
-            // dies with that identity.
-            val banked = preFrameSeekMs
-            val sameIdentity = banked != null && when {
-                preFrameSeekEpisode > 0 && bundle.target.episode > 0 ->
-                    preFrameSeekSeason == bundle.target.season &&
-                        preFrameSeekEpisode == bundle.target.episode
-                preFrameSeekTitle != null && title.isNotBlank() ->
-                    preFrameSeekTitle == title
-                else -> true
-            }
-            if (banked != null && sameIdentity) {
-                resumeGuardMs = banked
-                lastPlayingPositionMs = banked
-                _ui.update {
-                    it.copy(
-                        positionMs = banked,
-                        ownStartPositionMs = banked,
-                        pendingSeekMs = banked,
-                    )
-                }
-            } else if (banked != null) {
-                preFrameSeekMs = null
+            _ui.update { seekResetForNewEpisode(it, bankedSeekForBundle ?: 0L) }
+            resumeGuardMs = bankedSeekForBundle ?: 0L
+            lastPlayingPositionMs = bankedSeekForBundle ?: 0L
+            if (bankedSeekForBundle != null) {
+                _ui.update { it.copy(pendingSeekMs = bankedSeekForBundle) }
             }
         }
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
@@ -4877,8 +4978,11 @@ class PlayerViewModel @Inject constructor(
                     videoPan = Offset.Zero, hasNextEpisode = null,
                     // Shared-position flaw: a new title/episode must
                     // never paint the previous scope's clock/duration.
-                    positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
-                    bufferedMs = 0L, isPlaying = false, playWhenReady = false,
+                    positionMs = bankedSeekForBundle ?: 0L,
+                    ownStartPositionMs = bankedSeekForBundle ?: 0L,
+                    durationMs = 0L, catalogDurationMs = 0L,
+                    bufferedMs = bankedSeekForBundle ?: 0L,
+                    isPlaying = false, playWhenReady = false,
                     isBuffering = false, isEnded = false,
                 )
             }
@@ -4886,11 +4990,16 @@ class PlayerViewModel @Inject constructor(
             abRepeatScopeKey = scopeKey
             // PL-16: a new file starts at 0 — the old file's last played
             // position must not ride into a switch or a retry on it.
-            lastPlayingPositionMs = 0L
-            resumeGuardMs = 0L
+            // A seek banked on THIS bundle is its own start, kept.
+            lastPlayingPositionMs = bankedSeekForBundle ?: 0L
+            resumeGuardMs = bankedSeekForBundle ?: 0L
             guardPendingSinceMs = 0L
-            pendingSeekTargetMs = 0L
-            pendingSeekSinceMs = 0L
+            pendingSeekTargetMs = bankedSeekForBundle ?: 0L
+            pendingSeekSinceMs = if (bankedSeekForBundle != null) {
+                System.currentTimeMillis()
+            } else {
+                0L
+            }
             seekHopCount = 0
         }
         // Host stamp (28 Dec 2026): this load is a play attempt on
@@ -5049,11 +5158,27 @@ class PlayerViewModel @Inject constructor(
             // The old scene's bank/pending seek must not re-arm
             // the guard the identity reset just cleared (ticker
             // collapse rule) or hop this title to an old target.
+            // A seek banked on THIS bundle (validated in
+            // beginBundle, generation re-bound) survives.
+            val bankedIdentity = preFrameSeekIdentity()
+            val bankedForThisLoad = bankedIdentity != null &&
+                preFrameSeekMatchesBundle(
+                    bankedIdentity,
+                    loadTarget?.workKey?.takeIf { it.isNotBlank() } ?: pendingLoadWorkKey,
+                    title,
+                    loadTarget?.season?.takeIf { it > 0 } ?: pendingLoadSeason,
+                    loadTarget?.episode?.takeIf { it > 0 } ?: pendingLoadEpisode,
+                )
+            if (!bankedForThisLoad) clearPreFrameSeek()
             if (resumeGuardMs <= 0L) lastPlayingPositionMs = 0L
             guardPendingSinceMs = 0L
-            pendingSeekTargetMs = 0L
-            pendingSeekSinceMs = 0L
+            if (!bankedForThisLoad) {
+                pendingSeekTargetMs = 0L
+                pendingSeekSinceMs = 0L
+            }
         }
+        // Start over is a decision: a banked seek never revives it.
+        if (override == 0L) clearPreFrameSeek()
         if (resumeGuardMs > 0L) lastPlayingPositionMs = resumeGuardMs
         // Batch8: Start over (override 0) clears the bank too, or the
         // ticker collapse guard would seek back to the old resume.
@@ -6300,21 +6425,27 @@ class PlayerViewModel @Inject constructor(
         // 3926: Retry on a downloaded copy reloads THAT copy. The
         // recipe-refresh below replaced it with a network stream, so
         // airplane-mode Retry could only fail ("Can't play this copy").
+        // Lane P4: bank the retry position BEFORE
+        // firstFrameRendered clears anywhere below — after the
+        // clear the display clock freezes at own-start and the
+        // live place (seek offset / restart) is lost.
+        val seekIntentMs = stagedSeekTargetMs
+            ?: pendingSeekTargetMs.takeIf { it > 0L }
+            ?: preFrameSeekMs
+        val retryPositionMs = retryBankPositionMs(seekIntentMs, switchPositionMs())
+        bankRetryPosition(retryPositionMs)
         if (store.activeRendition()?.playback?.streamId == "local") {
             store.clearGaveUp()
             _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, isOffline = false, connectionError = null) }
             noFrameWatchdogArmed = true
             store.requestLoad(
                 title = _ui.value.pendingTitle ?: Brand.name,
-                resumePositionMs = switchPositionMs(),
+                resumePositionMs = retryPositionMs,
                 retryActive = true,
                 freshAttempt = true,
             )
             return
         }
-        // 3726: capture seek intent BEFORE cancelling staged switch.
-        val seekIntentMs = stagedSeekTargetMs
-            ?: pendingSeekTargetMs.takeIf { it > 0L }
         cancelStagedSwitch()
         armQualityChoices()
         // PL-14: a manual Retry takes over from the pending automatic
@@ -6343,12 +6474,7 @@ class PlayerViewModel @Inject constructor(
         // P-3: same reset as the stage clock — the notice's elapsed line
         // counts from the new request, not the attempt being retried.
         _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, startElapsedMs = 0, startRequestElapsedMs = 0) }
-        // Screenshot pass 4 (1 Dec 2026): the retry resumes where the
-        // viewer stopped, not where the ticker last read — during a
-        // stalled resume load the ticker reads 0 and the old code
-        // restarted at 0:00 (see switchPositionMs).
-        val retryPositionMs = seekIntentMs ?: switchPositionMs()
-        if (retryPositionMs > 0L) resumeGuardMs = maxOf(resumeGuardMs, retryPositionMs)
+        // retryPositionMs banked above, before the frame clear.
         // 3892 server-side fix: Retry refreshes recipe plan from
         // server (unlimited ranked future hosts, no APK update),
         // bypassing episode cache. Fallback old retry if no scope.
@@ -6639,6 +6765,14 @@ class PlayerViewModel @Inject constructor(
      * but a viewer who is still willing to wait should not be nagged every tick.
      */
     fun dismissDeadlineGiveUp() {
+        // Lane P4: bank the place BEFORE clearing the frame flag,
+        // or the frozen clock falls back to own-start.
+        bankRetryPosition(
+            retryBankPositionMs(
+                stagedSeekTargetMs ?: pendingSeekTargetMs.takeIf { it > 0L } ?: preFrameSeekMs,
+                switchPositionMs(),
+            ),
+        )
         // Salaar (2026-11-13): same clock rule as [loadNow] — the fresh
         // thirty seconds arm when Media3 holds a URL, not at the dismiss.
         loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L

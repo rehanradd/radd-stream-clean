@@ -720,6 +720,23 @@ internal fun PlayerScreenContent(
         }
     }
 
+    // Checker 5085 fullscreen-no-landscape: the movable player
+    // changes shape horizontal<->landscape WITHOUT recomposing
+    // this content, so the entry DisposableEffect never re-ran
+    // and orientation stayed portrait. Shape change itself
+    // asserts orientation/fullscreen, both ways.
+    LaunchedEffect(horizontal) {
+        if (horizontal) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            vm.setOrientation(PlayerOrientation.PORTRAIT)
+            vm.setFullscreen(false)
+        } else {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            vm.setOrientation(PlayerOrientation.LANDSCAPE)
+            vm.setFullscreen(true)
+        }
+    }
+
     // Manual orientation (rotate button). configChanges on MainActivity keeps playback alive.
     // Video-audit #18 (27 Nov 2026): the entry effect above already forced
     // LANDSCAPE, so the first composition applies it; later flips are the
