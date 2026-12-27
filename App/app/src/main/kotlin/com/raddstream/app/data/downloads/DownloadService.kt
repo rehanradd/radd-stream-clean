@@ -396,6 +396,7 @@ class DownloadService : Service() {
                     targets.forEach { tid ->
                         cancelActiveCalls(tid)
                         synchronized(pumpLock) { activeJobs[tid] }?.cancel()
+                        releaseGateSlot(tid, "pause-all")
                     }
                     // Lane9c: Pause-all used to end with the foreground
                     // notification removed and no way back except opening
@@ -449,6 +450,7 @@ class DownloadService : Service() {
                     // the read throws at once, then cancel the job.
                     cancelActiveCalls(id)
                     synchronized(pumpLock) { activeJobs[id] }?.cancel()
+                    releaseGateSlot(id, "pause")
                     finishIfIdle()
                 }
             }
@@ -488,6 +490,10 @@ class DownloadService : Service() {
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
                     repo.removeEntry(id)
+                    // Release after the row is gone: the wake pump
+                    // must never re-pick the cancelled title. Still
+                    // frees now, without waiting for job wind-down.
+                    releaseGateSlot(id, "cancel")
                     // Data Saver mode (Dec 2026): a cancelled download stops
                     // being deferred — a stale id would wake the service for
                     // nothing on the next Wi-Fi arrival.
@@ -511,8 +517,32 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        // 5059: every terminal path frees its gate slot — destroy
+        // included, or the process-wide gate leaks slots forever.
+        synchronized(pumpLock) {
+            activeJobs.clear()
+            activeIds.clear()
+            queue.clear()
+        }
+        SharedDownloadGate.releaseAll("device", reason = "destroy")
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * 5059 terminal gate release (pause / pause-all / cancel): free
+     * the slot NOW, not whenever the cancelled job winds down — a
+     * job stuck in a non-cancellable mint held its slot and every
+     * later download sat Waiting with no bytes. The old job's
+     * finally releases by token, so it cannot steal a re-claim.
+     */
+    private fun releaseGateSlot(id: String, reason: String) {
+        synchronized(pumpLock) {
+            activeJobs.remove(id)
+            activeIds.remove(id)
+            queue.remove(id)
+        }
+        SharedDownloadGate.release("device", id, reason = reason)
     }
 
     /**
@@ -580,6 +610,7 @@ class DownloadService : Service() {
         // pick because their ledger rows still read QUEUED.
         while (true) {
             val next: String
+            var claimToken = 0L
             synchronized(pumpLock) {
                 if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) return
                 next = nextStartableQueued(activeIds.toSet())?.id ?: run {
@@ -589,7 +620,8 @@ class DownloadService : Service() {
                 // Shared gate: device + keep titles together stay at
                 // the panel limit (default 2). Full = stay QUEUED; the
                 // finishing title wakes this pump through the gate.
-                if (!SharedDownloadGate.tryClaim("device", next, parallelLimit)) {
+                val token = SharedDownloadGate.tryClaimToken("device", next, parallelLimit)
+                if (token == null) {
                     // Debug timeline: queued reason + gate count,
                     // once per waiting title (pump repeats often).
                     if (lastQueuedDebugId != next) {
@@ -601,6 +633,7 @@ class DownloadService : Service() {
                     }
                     return
                 }
+                claimToken = token
                 queue.remove(next)
                 activeIds += next
             }
@@ -608,29 +641,35 @@ class DownloadService : Service() {
                 try {
                     download(next)
                 } finally {
-                    var releasedClaim = false
+                    // Complete / fail / cancel / pause all land here:
+                    // release THIS drive's token only. A pause/cancel
+                    // already freed the slot (and a resume may have
+                    // re-claimed it under a fresh token) — the token
+                    // check stops this old drive stealing that claim
+                    // or removing the new drive's active registration.
+                    val releasedClaim = SharedDownloadGate.releaseToken(
+                        "device", next, claimToken, reason = "drive-end",
+                    )
                     synchronized(pumpLock) {
-                        // Identity check: a restart may have registered
-                        // a newer job for this id already; a null entry
-                        // means this job finished before registration
-                        // landed and must still release its slot.
-                        if (DownloadConcurrency.finishingJobReleasesClaim(
-                                activeJobs[next], coroutineContext[Job],
-                            )
-                        ) {
+                        if (releasedClaim || activeJobs[next] == coroutineContext[Job]) {
                             activeJobs.remove(next)
                             activeIds.remove(next)
-                            releasedClaim = true
                         }
                     }
-                    if (releasedClaim) SharedDownloadGate.release("device", next)
                     pump()
                 }
             }
             synchronized(pumpLock) {
                 // A pause/cancel may have dropped the claim before this
-                // assignment; only register while still claimed.
-                if (next in activeIds) activeJobs[next] = launched else launched.cancel()
+                // assignment; only register while THIS token still
+                // owns the slot.
+                if (next in activeIds &&
+                    SharedDownloadGate.claimToken("device", next) == claimToken
+                ) {
+                    activeJobs[next] = launched
+                } else {
+                    launched.cancel()
+                }
             }
         }
     }

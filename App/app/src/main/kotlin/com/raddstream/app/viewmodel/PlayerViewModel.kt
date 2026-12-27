@@ -547,6 +547,26 @@ class PlayerViewModel @Inject constructor(
     private var prevBoundaryLookupInFlight = false
 
     /**
+     * 5059 episode resolve identity token: every Next/Prev/Retry
+     * tap bumps it; a lookup/mint finishing for an older token is
+     * stale and dropped at the crown door, never opened briefly
+     * before the latest tap's episode. Latest tap only.
+     */
+    private var episodeResolveToken: Long = 0L
+
+    private fun dropStaleEpisodeResolve(token: Long, season: Int, episode: Int, door: String): Boolean {
+        if (token == episodeResolveToken) return false
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action episode-resolve-stale-dropped",
+            "door=$door staleSeason=$season staleEpisode=$episode " +
+                "token=$token latestToken=$episodeResolveToken",
+            title = _ui.value.pendingTitle,
+        )
+        return true
+    }
+
+    /**
      * The key the current bundle was opened under — the stream-id handle (or the local file
      * address for an on-device print). Every read of [resumeByTarget] uses it, and
      * [seedResumeFromStoredPositions] resolves the work scope through it (`peekWorkRef` maps
@@ -1248,6 +1268,9 @@ class PlayerViewModel @Inject constructor(
             // the ticker's provenStart audio-only/cast exception.
             if (playbackState == Player.STATE_READY) {
                 sawReadyThisLoad = true
+                // 5059: banked pre-frame seek applies at READY,
+                // before the picture settles at the wrong place.
+                controller?.let { applyPendingSeekOnReady(it) }
                 controller?.let { checkSeekLanding(it, "ready") }
             }
             if (playbackState == Player.STATE_ENDED) {
@@ -1727,6 +1750,83 @@ class PlayerViewModel @Inject constructor(
     private var pendingSeekTargetMs: Long = 0L
     private var pendingSeekSinceMs: Long = 0L
 
+    /**
+     * 5059 seek-before-frame: a seek tapped while minting/loading
+     * (no controller, no frame, unseekable-yet item) banks here
+     * with its identity, paints on the seekbar at once
+     * (PlayerUiState.pendingSeekMs), and applies at READY.
+     * Identity change (new title/episode) clears it; the load it
+     * was tapped on keeps it across bundle install.
+     */
+    private var preFrameSeekMs: Long? = null
+    private var preFrameSeekSeason: Int = 0
+    private var preFrameSeekEpisode: Int = 0
+    private var preFrameSeekTitle: String? = null
+    private var preFrameSeekAppliedAtMs: Long = 0L
+
+    private fun bankPreFrameSeek(targetMs: Long) {
+        preFrameSeekMs = targetMs
+        preFrameSeekAppliedAtMs = 0L
+        preFrameSeekSeason = _ui.value.currentSeason
+        preFrameSeekEpisode = _ui.value.currentEpisode
+        preFrameSeekTitle = _ui.value.pendingTitle
+        pendingSeekTargetMs = targetMs
+        pendingSeekSinceMs = System.currentTimeMillis()
+        if (targetMs > 0L) resumeGuardMs = targetMs
+        lastPlayingPositionMs = targetMs
+        _ui.update {
+            it.copy(
+                positionMs = targetMs,
+                ownStartPositionMs = targetMs,
+                pendingSeekMs = targetMs,
+            )
+        }
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action seek-pending-banked",
+            "targetMs=$targetMs season=$preFrameSeekSeason episode=$preFrameSeekEpisode",
+            title = _ui.value.pendingTitle,
+        )
+    }
+
+    private fun clearPreFrameSeek() {
+        if (preFrameSeekMs == null && _ui.value.pendingSeekMs == null) return
+        preFrameSeekMs = null
+        preFrameSeekAppliedAtMs = 0L
+        _ui.update { it.copy(pendingSeekMs = null) }
+    }
+
+    /** Apply the banked seek at READY; clear once landed. */
+    private fun applyPendingSeekOnReady(c: Player) {
+        when (ResumeGuard.pendingSeekAction(
+            preFrameSeekMs,
+            c.playbackState == Player.STATE_READY,
+            c.currentPosition,
+        )) {
+            ResumeGuard.PendingSeekAction.WAIT -> Unit
+            ResumeGuard.PendingSeekAction.CLEAR -> clearPreFrameSeek()
+            ResumeGuard.PendingSeekAction.APPLY -> {
+                val target = preFrameSeekMs ?: return
+                // Throttle re-apply: READY listener + ticker both
+                // visit, and an unseekable item must reach the
+                // recovery hop — refreshing the pending clock on
+                // every visit would starve it forever.
+                val now = System.currentTimeMillis()
+                if (now - preFrameSeekAppliedAtMs < 2_500L) return
+                preFrameSeekAppliedAtMs = now
+                DiagnosticsBus.recordAction(
+                    DiagnosticsType.PLAYBACK,
+                    "action seek-pending-applied-ready",
+                    "targetMs=$target fromMs=${c.currentPosition}",
+                    title = _ui.value.pendingTitle,
+                )
+                pendingSeekTargetMs = target
+                if (pendingSeekSinceMs <= 0L) pendingSeekSinceMs = now
+                c.seekTo(target)
+            }
+        }
+    }
+
     // Seek timing (27 Dec 2026, observation only): one armed user
     // seek at a time on the monotonic clock, superseded by the next
     // tap, landed by READY/discontinuity/ticker, timed out at 30 s.
@@ -1894,6 +1994,7 @@ class PlayerViewModel @Inject constructor(
                     // seekableLatch) — once this item has reported seekable,
                     // a seek issued while it buffers still goes through.
                     if (c.isCurrentMediaItemSeekable) seekableLatch = true
+                    applyPendingSeekOnReady(c)
                     // 3502 field bug (resume FAIL 4th): the one-shot
                     // READY seek in the service can fire while the
                     // item still reports unseekable (or before the
@@ -1948,6 +2049,7 @@ class PlayerViewModel @Inject constructor(
                         if ((guardHop || scrubHop) && !seekProxyActive &&
                             seekReload(if (scrubHop) pendingSeekTargetMs else resumeGuardMs)
                         ) {
+                            clearPreFrameSeek()
                             guardPendingSinceMs = 0L
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
@@ -1963,11 +2065,13 @@ class PlayerViewModel @Inject constructor(
                             pendingSeekSinceMs = 0L
                             lastGuardSeekAtMs = 0L
                             seekableLatch = false
+                            clearPreFrameSeek()
                             tryNextPrint()
                         } else if (guardHop || scrubHop) {
                             // No remedy left (proxy already active, no
                             // next print / hops spent): stop re-firing;
                             // watchdog/give-up owns a truly dead load.
+                            clearPreFrameSeek()
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
                             guardPendingSinceMs = 0L
@@ -4570,6 +4674,32 @@ class PlayerViewModel @Inject constructor(
             _ui.update { seekResetForNewEpisode(it, 0L) }
             resumeGuardMs = 0L
             lastPlayingPositionMs = 0L
+            // 5059: a seek banked on THIS load (tapped while
+            // minting) survives bundle install and applies at
+            // READY; a seek banked on a different title/episode
+            // dies with that identity.
+            val banked = preFrameSeekMs
+            val sameIdentity = banked != null && when {
+                preFrameSeekEpisode > 0 && bundle.target.episode > 0 ->
+                    preFrameSeekSeason == bundle.target.season &&
+                        preFrameSeekEpisode == bundle.target.episode
+                preFrameSeekTitle != null && title.isNotBlank() ->
+                    preFrameSeekTitle == title
+                else -> true
+            }
+            if (banked != null && sameIdentity) {
+                resumeGuardMs = banked
+                lastPlayingPositionMs = banked
+                _ui.update {
+                    it.copy(
+                        positionMs = banked,
+                        ownStartPositionMs = banked,
+                        pendingSeekMs = banked,
+                    )
+                }
+            } else if (banked != null) {
+                preFrameSeekMs = null
+            }
         }
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
             armTickerGateForNewItem()
@@ -5216,10 +5346,15 @@ class PlayerViewModel @Inject constructor(
      * unseekable, or the lock is on.
      */
     fun seekBy(deltaMs: Long): Boolean {
-        val c = controller ?: return false
         // Locked and live still refuse; seekability itself uses the latch.
         val s = _ui.value
         if (!PlayerAuditPolicy.canSeek(s.isLive, stagedLiveChannel, s.locked)) return false
+        val c = controller ?: run {
+            // 5059: no controller yet (minting) — bank the seek
+            // from the pending/own-start base, apply at READY.
+            val base = preFrameSeekMs ?: s.pendingSeekMs ?: s.displayPositionMs
+            return seekTo((base + deltaMs).coerceAtLeast(0L))
+        }
         // 3505: no seekable gate here — seekTo hops print when this
         // one cannot seek, instead of the tap dying silently.
         // Media3 1.3.1's Player has no seekBy(); an absolute relative-position seek is equivalent.
@@ -5310,13 +5445,26 @@ class PlayerViewModel @Inject constructor(
             "targetMs=$positionMs fromMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L}",
             title = _ui.value.pendingTitle,
         )
-        val c = controller ?: return false
         val s = _ui.value
         // Live guard before ANY resume/seek state mutates. Pack seeks are
         // internal episode navigation in a VOD file, never a live scrub.
         if (s.locked) return false
         if (!internalPackSeek && (s.isLive || stagedLiveChannel)) return false
         val targetMs = positionMs.coerceAtLeast(0)
+        val c = controller ?: run {
+            // 5059: seek before the player exists (mint/load) is
+            // banked, painted on the seekbar, applied at READY —
+            // never dropped.
+            bankPreFrameSeek(targetMs)
+            if (bankDurable) bankSeekDurable(targetMs)
+            return true
+        }
+        // 5059: seek before this load's first frame banks as
+        // pendingSeekMs (seekbar paints target now, READY applies
+        // it) even when a direct seek is also issued below.
+        if (!s.firstFrameRendered && !internalPackSeek) {
+            bankPreFrameSeek(targetMs)
+        }
         // Observation only, after every guard and before the paths
         // diverge: one arm per user seek, raw buffered edge (the
         // masked bufferedOf fallback would fake a zero buffer).
@@ -5332,7 +5480,13 @@ class PlayerViewModel @Inject constructor(
         // failed landing for the next quality/retry switch.
         lastPlayingPositionMs = targetMs
         // b3765 seek reset: optimistic position, thumb never falls back stale.
-        _ui.update { it.copy(positionMs = targetMs, ownStartPositionMs = targetMs) }
+        _ui.update {
+            it.copy(
+                positionMs = targetMs,
+                ownStartPositionMs = targetMs,
+                pendingSeekMs = if (s.firstFrameRendered) it.pendingSeekMs else targetMs,
+            )
+        }
         if (!c.isCurrentMediaItemSeekable && !seekableLatch) {
             if (s.isLive) { // live unseekable: no print hop
                 if (seekTimingArm?.seq == timingArm?.seq) seekTimingArm = null
@@ -5348,12 +5502,18 @@ class PlayerViewModel @Inject constructor(
                 c.seekTo(targetMs)
                 return true
             }
-            if (seekReload(targetMs, bankDurable)) return true
+            if (seekReload(targetMs, bankDurable)) {
+                clearPreFrameSeek()
+                return true
+            }
             if (s.nextPrintHandle == null || seekHopCount >= ResumeGuard.MAX_SEEK_HOPS) {
-                // The seek never applied: its timing ends silently
-                // rather than timing out against a later position.
-                if (seekTimingArm?.seq == timingArm?.seq) seekTimingArm = null
-                return false
+                // 5059: no remedy yet is not a dropped seek — bank
+                // it as pendingSeekMs; READY applies it when the
+                // item reports seekable, recovery hops if it cannot
+                // land. Seekbar already paints the target.
+                bankPreFrameSeek(targetMs)
+                if (bankDurable) bankSeekDurable(targetMs)
+                return true
             }
             resumeGuardMs = targetMs
             if (bankDurable) bankSeekDurable(targetMs)
@@ -5363,6 +5523,7 @@ class PlayerViewModel @Inject constructor(
             pendingSeekSinceMs = 0L
             seekableLatch = false
             stampSeekTimingPath(SeekPath.PRINT_HOP, targetMs)
+            clearPreFrameSeek()
             tryNextPrint()
             return true
         }
@@ -5400,6 +5561,7 @@ class PlayerViewModel @Inject constructor(
             targetMs > bufferedOf(c) + 1_000L &&
             seekReload(targetMs, bankDurable, proactive = true)
         ) {
+            clearPreFrameSeek()
             return true
         }
         val active = s.activeRendition
@@ -5978,12 +6140,14 @@ class PlayerViewModel @Inject constructor(
             if (preparedNextEpisode?.season == season &&
                 preparedNextEpisode?.episode == episode
             ) preparedNextEpisode = null
+            val resolveToken = ++episodeResolveToken
             viewModelScope.launch {
                 if (!openNextEpisode(
                         season, episode, postId,
                         startOverrideMs = retryPositionMs,
                         exactOnly = true,
                         waveExcludeIds = waveExcludeIds,
+                        resolveToken = resolveToken,
                     )
                 ) {
                     store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
@@ -6273,6 +6437,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun requestPreviousEpisode() {
+        val resolveToken = ++episodeResolveToken
         // Lane C2: panel prewarm_next_enabled gates prewarming only,
         // never a manual Prev tap (that was a silent dead button).
         if (_ui.value.isLive || stagedLiveChannel) return
@@ -6318,7 +6483,7 @@ class PlayerViewModel @Inject constructor(
                     )
                 }
                 if (last == null ||
-                    !openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L, exactOnly = true)
+                    !openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L, exactOnly = true, resolveToken = resolveToken)
                 ) {
                     _events.emit(PlayerEvent.Message("No previous episode"))
                 }
@@ -6346,7 +6511,7 @@ class PlayerViewModel @Inject constructor(
             val fallbackPostId = target.id.takeIf { it > 0 } ?: scope?.postId?.takeIf { it > 0 }
             // 3892 Prev gap: E7 -> E6 missing -> E5, label skipped.
             for (candidate in PlayerAuditPolicy.prevProbeEpisodes(prev + 1)) {
-                if (openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L, exactOnly = true)) {
+                if (openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L, exactOnly = true, resolveToken = resolveToken)) {
                     if (candidate < prev) {
                         _events.emit(PlayerEvent.Message("E${prev} unavailable — playing E$candidate"))
                     }
@@ -6359,6 +6524,7 @@ class PlayerViewModel @Inject constructor(
 
     /** Manual "next episode" button — same event path as auto-advance at media end. */
     fun requestNextEpisode() {
+        val resolveToken = ++episodeResolveToken
         if (_ui.value.isLive || stagedLiveChannel) return
         // A manual Next while the countdown is running replaces it: the viewer
         // already chose, so the held advance is dropped, never fired twice.
@@ -6408,7 +6574,7 @@ class PlayerViewModel @Inject constructor(
             val fallbackPostId = target.id.takeIf { it > 0 } ?: scopeForNext?.postId?.takeIf { it > 0 }
             // Skip notice fires in openNextEpisode once the real
             // successor is known — never before, never twice.
-            if (openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true)) return@launch
+            if (openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true, resolveToken = resolveToken)) return@launch
             _events.emit(
                 PlayerEvent.PlayNextEpisode(
                     workKey = target.workKey,
@@ -7045,7 +7211,7 @@ class PlayerViewModel @Inject constructor(
      * False means no playable rung exists, and the caller falls back to the app's event
      * route rather than pretending the episode advanced.
      */
-    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, exactOnly: Boolean = false, waveExcludeIds: List<String> = emptyList()): Boolean {
+    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, exactOnly: Boolean = false, waveExcludeIds: List<String> = emptyList(), resolveToken: Long = episodeResolveToken): Boolean {
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
         // Lane C final: Prev/Retry are exact — the probe-up lookup
         // reopened the episode already playing (Prev E7->E6 missing
@@ -7072,6 +7238,10 @@ class PlayerViewModel @Inject constructor(
                 )
             }
             ?: return false
+        // Lookup finished after a newer tap: stale identity dropped.
+        if (dropStaleEpisodeResolve(resolveToken, prepared.season, prepared.episode, "openNextEpisode")) {
+            return true
+        }
         if (!exactOnly) {
             PlayerAuditPolicy.episodeSkipNotice(season, episode, prepared.season, prepared.episode)
                 ?.let { _events.emit(PlayerEvent.Message(it)) }
@@ -7082,11 +7252,11 @@ class PlayerViewModel @Inject constructor(
             prepared, SystemClock.elapsedRealtime(),
             generation = prepared.generation,
         )
-        openPrepared(prepared, startOverrideMs, waveExcludeIds)
+        openPrepared(prepared, startOverrideMs, waveExcludeIds, resolveToken)
         return true
     }
 
-    private suspend fun openPrepared(prepared: PreparedNextEpisode, startOverrideMs: Long? = null, waveExcludeIds: List<String> = emptyList()) {
+    private suspend fun openPrepared(prepared: PreparedNextEpisode, startOverrideMs: Long? = null, waveExcludeIds: List<String> = emptyList(), resolveToken: Long = episodeResolveToken) {
         rememberResume()
         // Manual quality carries at OPEN time (prepared may predate the pick):
         // exact band, else highest at/below it, never silently above it. If
@@ -7310,6 +7480,10 @@ class PlayerViewModel @Inject constructor(
                         key, finalPlan, minted.recipe, mintedBand = minted.band,
                         generation = prepared.generation,
                     )
+                    if (dropStaleEpisodeResolve(
+                            resolveToken, prepared.season, prepared.episode, "openPrepared-mint",
+                        )
+                    ) return
                     startStreamHandle(key, prepared.title, startOverrideMs = startOverrideMs)
                     return
                 }
@@ -7335,6 +7509,10 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+        if (dropStaleEpisodeResolve(
+                resolveToken, prepared.season, prepared.episode, "openPrepared",
+            )
+        ) return
         startStreamHandle(openHandle, prepared.title, startOverrideMs = startOverrideMs)
     }
 

@@ -289,6 +289,12 @@ data class PlayerUiState(
     val positionMs: Long = 0,
     /** Own start for this load (0 or this title's saved resume); seekbar paints this before first frame, never a shared clock. */
     val ownStartPositionMs: Long = 0,
+    /**
+     * Seek banked before first frame (5059): seekbar/time paint
+     * this target immediately; it applies at READY and clears on
+     * landing or identity change. Null = no pending seek.
+     */
+    val pendingSeekMs: Long? = null,
     /** Panel seek step (app_tuning seek_seconds / control seek_step_s). */
     val seekStepMs: Long = 10_000L,
     val bufferedMs: Long = 0,
@@ -610,7 +616,7 @@ data class PlayerUiState(
         get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
             positionMs.coerceAtLeast(0L)
         } else {
-            (resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
+            (pendingSeekMs ?: resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
         }
 
     /** Buffered line before first frame: no previous title's edge. */
@@ -924,6 +930,7 @@ internal fun seekResetForNewEpisode(state: PlayerUiState, ownStartMs: Long): Pla
     state.copy(
         positionMs = ownStartMs.coerceAtLeast(0L),
         ownStartPositionMs = ownStartMs.coerceAtLeast(0L),
+        pendingSeekMs = null,
         bufferedMs = ownStartMs.coerceAtLeast(0L),
         durationMs = 0L,
         catalogDurationMs = 0L,

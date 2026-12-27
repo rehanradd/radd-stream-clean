@@ -203,6 +203,28 @@ object ResumeGuard {
         return positionMs
     }
 
+    /** What a banked pre-frame seek does when the player reports. */
+    enum class PendingSeekAction { WAIT, APPLY, CLEAR }
+
+    /**
+     * Seek before first frame (5059 checker): the target banks as
+     * pendingSeekMs and applies at READY, before the picture can
+     * settle at the wrong place. Not READY yet = wait (never drop);
+     * READY far from target = apply once per READY; READY at the
+     * target (sync-frame tolerance) = landed, clear. Pure.
+     */
+    fun pendingSeekAction(
+        pendingSeekMs: Long?,
+        ready: Boolean,
+        positionMs: Long,
+    ): PendingSeekAction = when {
+        pendingSeekMs == null -> PendingSeekAction.CLEAR
+        !ready -> PendingSeekAction.WAIT
+        kotlin.math.abs(positionMs - pendingSeekMs) <= TOLERANCE_MS ->
+            PendingSeekAction.CLEAR
+        else -> PendingSeekAction.APPLY
+    }
+
     fun guardAfterDiscontinuity(guardMs: Long, newPositionMs: Long, explicitSeek: Boolean): Long = when {
         guardMs <= 0L -> 0L
         // 3502: a SEEK discontinuity reports the REQUESTED position,
