@@ -588,6 +588,7 @@ class PlaybackService : MediaSessionService() {
             ) {
                 if (bytesTransferred > 0) {
                     mediaBytesTransferred.addAndGet(bytesTransferred.toLong())
+                    store.loaderBytesTransferred.addAndGet(bytesTransferred.toLong())
                 }
                 dataUsageListener?.onBytesTransferred(
                     source, dataSpec, isNetwork, bytesTransferred,

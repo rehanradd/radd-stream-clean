@@ -38,6 +38,10 @@ class PlayerSessionStore(
     val learnedOffsets: LearnedOffsetStore = LearnedOffsetStore(),
 ) {
 
+    /** Measured transferred bytes for the truthful loader line. */
+    val loaderBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
+    fun resetLoaderBytes() { loaderBytesTransferred.set(0L) }
+
     /** Viewer speed survives title/quality/VM changes in this session. */
     private val _playbackSpeed = MutableStateFlow(1f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()

@@ -445,6 +445,9 @@ data class PlayerUiState(
     // route-open → first-frame time, for the print sheet; and the latched 60 s give-up,
     // cleared by a retry, a dismiss, or a first frame.
     val startElapsedMs: Long = 0,
+    /** Measured loader bytes/speed; 0/null = unmeasured, never shown. */
+    val loaderBytes: Long = 0,
+    val loaderSpeedBps: Long? = null,
     // P-3: milliseconds since the current load was requested (Play press), published by
     // the ticker on every tick — the start notice's elapsed line counts from here, so the
     // resolve wait is counted too. Distinct from [startElapsedMs], which starts only once

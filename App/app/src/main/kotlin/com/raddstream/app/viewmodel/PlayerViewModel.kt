@@ -363,6 +363,8 @@ class PlayerViewModel @Inject constructor(
      * still fires on the normal path instead of waiting forever.
      */
     private var loadRequestedAtMs: Long? = null
+    private var loaderPrevBytes = 0L
+    private var loaderPrevAtMs = 0L
 
     /** True while the start clock is still waiting for Media3 to hold a URL. */
     private var startClockPending: Boolean = false
@@ -1966,6 +1968,16 @@ class PlayerViewModel @Inject constructor(
                             isBufferingPaused = c.playbackState == Player.STATE_BUFFERING &&
                                 !c.playWhenReady,
                             startElapsedMs = if (c.isPlaying) 0 else it.startElapsedMs,
+                            loaderBytes = store.loaderBytesTransferred.get(),
+                            loaderSpeedBps = com.raddstream.app.player.loaderSpeedBps(
+                                loaderPrevBytes, loaderPrevAtMs,
+                                store.loaderBytesTransferred.get(), now,
+                            ).also {
+                                if (now - loaderPrevAtMs >= 1_000L) {
+                                    loaderPrevBytes = store.loaderBytesTransferred.get()
+                                    loaderPrevAtMs = now
+                                }
+                            } ?: it.loaderSpeedBps.takeIf { now - loaderPrevAtMs < 3_000L },
                             deadlineGiveUp = if (c.isPlaying) false else it.deadlineGiveUp,
                             positionMs = ResumeGuard.displayPositionMs(
                                 position, pendingSeekTargetMs, pendingSeekSinceMs, now,
@@ -2478,7 +2490,7 @@ class PlayerViewModel @Inject constructor(
             // beginBundle), never the previous title's position.
             resumeGuardMs = 0L
             lastPlayingPositionMs = 0L
-            loadRequestedAtMs = SystemClock.elapsedRealtime()
+            loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
             _ui.update {
                 it.copy(
                     positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
@@ -2687,7 +2699,7 @@ class PlayerViewModel @Inject constructor(
         armTickerGateForNewItem()
         resumeGuardMs = 0L
         lastPlayingPositionMs = 0L
-        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         _ui.update {
             it.copy(
                 positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
@@ -2769,7 +2781,7 @@ class PlayerViewModel @Inject constructor(
      */
     private fun beginHostAttempt() {
         store.clearGaveUp()
-        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
@@ -4643,7 +4655,7 @@ class PlayerViewModel @Inject constructor(
             // Media3 holds a URL, not here — the tap is not the load. Record
             // the request time only, so a load that never reaches Media3 still
             // gives up at thirty seconds (see the ticker's fallback).
-            loadRequestedAtMs = SystemClock.elapsedRealtime()
+            loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
             startAttemptAtMs = null
             startClockPending = true
             renderedFirstFrameThisAttempt = false
@@ -5811,7 +5823,7 @@ class PlayerViewModel @Inject constructor(
         store.clearGaveUp()
         // Salaar (2026-11-13): same clock rule as [loadNow] — the retry's
         // clock arms when Media3 holds the retried URL, not at the tap.
-        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
@@ -6120,7 +6132,7 @@ class PlayerViewModel @Inject constructor(
     fun dismissDeadlineGiveUp() {
         // Salaar (2026-11-13): same clock rule as [loadNow] — the fresh
         // thirty seconds arm when Media3 holds a URL, not at the dismiss.
-        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
@@ -9159,7 +9171,7 @@ class PlayerViewModel @Inject constructor(
         rateLimitRetryJob?.cancel()
         rateLimitRetryJob = null
         store.clearGaveUp()
-        loadRequestedAtMs = SystemClock.elapsedRealtime()
+        loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
