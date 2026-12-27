@@ -287,6 +287,8 @@ data class PlayerUiState(
     /** The A-B repeat segment (plan §5 step 14): the playhead loops back to A when it reaches B. Empty = no segment. */
     val abRepeat: AbRepeat = AbRepeat(),
     val positionMs: Long = 0,
+    /** Own start for this load (0 or this title's saved resume); seekbar paints this before first frame, never a shared clock. */
+    val ownStartPositionMs: Long = 0,
     /** Panel seek step (app_tuning seek_seconds / control seek_step_s). */
     val seekStepMs: Long = 10_000L,
     val bufferedMs: Long = 0,
@@ -595,7 +597,29 @@ data class PlayerUiState(
         ).joinToString("|")
 
     /** Seekbar/time truth: learned Media3 duration, else catalog, else 0 (--:--). */
-    val displayDurationMs: Long get() = PlayerAuditPolicy.displayDurationMs(durationMs, catalogDurationMs, positionMs)
+    val displayDurationMs: Long get() = PlayerAuditPolicy.displayDurationMs(durationMs, catalogDurationMs, displayPositionMs)
+
+    /**
+     * Seekbar own-start truth (27 Dec 2026): before this load's first
+     * frame the line/thumb/label paint this load's own start (0:00 or
+     * its saved resume), never the previous title's shared position.
+     * After a frame (or a quality switch that already had one) the
+     * live position owns the line. Same value horizontal + landscape.
+     */
+    val displayPositionMs: Long
+        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+            positionMs.coerceAtLeast(0L)
+        } else {
+            (resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
+        }
+
+    /** Buffered line before first frame: no previous title's edge. */
+    val displayBufferedMs: Long
+        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+            bufferedMs.coerceAtLeast(0L)
+        } else {
+            displayPositionMs
+        }
 
     /**
      * Ghost mode. Every chrome decision in the screen asks this one question instead of

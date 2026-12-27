@@ -4,6 +4,9 @@ import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.PlayerUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -48,6 +51,57 @@ class SeekbarOwnClock20261227Test {
         assertEquals(3_240_000L, scrubberDragTargetMs(2_000f, 0f, 1080f, 3_240_000L, 0L))
         // Quarter track of 24:00 episode = 6:00 exactly.
         assertEquals(360_000L, scrubberDragTargetMs(270f, 0f, 1080f, 1_440_000L, 0L))
+    }
+
+    @Test
+    fun newTitleSeekbarStartsOwnZeroOrOwnResumeNeverSharedClock() {
+        // Shared previous clock 20:37 in position/buffered, fresh
+        // load own start 0: line paints 0:00 empty before first frame.
+        val fresh = PlayerUiState(
+            positionMs = 1_237_000L, bufferedMs = 1_300_000L,
+            ownStartPositionMs = 0L, catalogDurationMs = 3_240_000L,
+            firstFrameRendered = false,
+        )
+        assertEquals(0L, fresh.displayPositionMs)
+        assertEquals(0L, fresh.displayBufferedMs)
+        assertEquals(0f, scrubberFraction(fresh.displayPositionMs, fresh.displayDurationMs))
+        // Own saved resume 12:34 paints exactly there, not shared.
+        val resumed = fresh.copy(ownStartPositionMs = 754_000L)
+        assertEquals(754_000L, resumed.displayPositionMs)
+        assertEquals(754_000L, resumed.displayBufferedMs)
+        // Resume offer is own truth too.
+        assertEquals(754_000L, fresh.copy(resumeOfferMs = 754_000L).displayPositionMs)
+        // After first frame the live own position owns the line.
+        val playing = fresh.copy(firstFrameRendered = true, positionMs = 61_000L, bufferedMs = 90_000L)
+        assertEquals(61_000L, playing.displayPositionMs)
+        assertEquals(90_000L, playing.displayBufferedMs)
+        // Quality switch (frame already had) keeps the scene clock.
+        val switching = fresh.copy(lastFirstFrameMs = 900L, positionMs = 754_000L, bufferedMs = 800_000L)
+        assertEquals(754_000L, switching.displayPositionMs)
+        assertEquals(800_000L, switching.displayBufferedMs)
+    }
+
+    @Test
+    fun horizontalLandscapeSameMovablePlayerShapeOnly() {
+        fun source(path: String): String = listOf(
+            File(path), File("app/$path"), File("../$path"),
+        ).firstOrNull { it.exists() }?.readText() ?: error("missing $path")
+        val detail = source("src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
+        val player = source("src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt")
+        val chrome = source("src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt")
+        // One movable PlayerScreenContent: hero horizontal + landscape.
+        assertTrue(detail.contains("movableContentOf<com.raddstream.app.player.PlayerUiState, Boolean>"))
+        assertTrue(detail.contains("externalHorizontal = !expanded"))
+        assertTrue(detail.contains("embeddedHorizontal = !expanded"))
+        assertTrue(detail.contains("playerContent(playerState, false)"))
+        assertTrue(detail.contains("detailPlayerContent(playerState, true)"))
+        // Shape only: expand never guard-seeks/reloads/pauses.
+        assertFalse(player.contains("vm.guardExpandPosition()"))
+        assertTrue(player.contains("setHorizontal(false)"))
+        assertTrue(player.contains("testTag(\"same-player-box\")"))
+        // Both seekbars paint own-start display truth, locked layout.
+        assertEquals(2, chrome.split("positionMs = state.displayPositionMs,").size - 1)
+        assertEquals(2, chrome.split("bufferedMs = state.displayBufferedMs,").size - 1)
     }
 
     @Test

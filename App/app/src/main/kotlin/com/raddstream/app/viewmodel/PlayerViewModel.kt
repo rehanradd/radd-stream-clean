@@ -2493,7 +2493,7 @@ class PlayerViewModel @Inject constructor(
             loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
             _ui.update {
                 it.copy(
-                    positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                    positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
                     bufferedMs = 0L, isPlaying = false,
                     deadlineGiveUp = false, lastFirstFrameMs = null,
                 )
@@ -2702,7 +2702,7 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         _ui.update {
             it.copy(
-                positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
                     bufferedMs = 0L, isPlaying = false,
                 deadlineGiveUp = false, lastFirstFrameMs = null,
             )
@@ -4514,7 +4514,7 @@ class PlayerViewModel @Inject constructor(
                     videoPan = Offset.Zero, hasNextEpisode = null,
                     // Shared-position flaw: a new title/episode must
                     // never paint the previous scope's clock/duration.
-                    positionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
+                    positionMs = 0L, ownStartPositionMs = 0L, durationMs = 0L, catalogDurationMs = 0L,
                     bufferedMs = 0L, isPlaying = false, playWhenReady = false,
                     isBuffering = false, isEnded = false,
                 )
@@ -4694,6 +4694,7 @@ class PlayerViewModel @Inject constructor(
                 // new rendition reports its own (was unknown/--:--).
                 durationMs = if (isQualitySwitch) it.durationMs else 0L,
                 positionMs = resumeGuardMs,
+                ownStartPositionMs = resumeGuardMs,
                 pendingResumeKey = null,
                 giveUp = null,
                 pendingTitle = title,
@@ -5234,7 +5235,7 @@ class PlayerViewModel @Inject constructor(
         // failed landing for the next quality/retry switch.
         lastPlayingPositionMs = targetMs
         // b3765 seek reset: optimistic position, thumb never falls back stale.
-        _ui.update { it.copy(positionMs = targetMs) }
+        _ui.update { it.copy(positionMs = targetMs, ownStartPositionMs = targetMs) }
         if (!c.isCurrentMediaItemSeekable && !seekableLatch) {
             if (s.isLive) { // live unseekable: no print hop
                 if (seekTimingArm?.seq == timingArm?.seq) seekTimingArm = null

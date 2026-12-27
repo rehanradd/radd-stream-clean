@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -254,8 +255,25 @@ internal fun PlayerScreenContent(
     kidsLockViewModel: KidsLockViewModel = hiltViewModel(),
     startHorizontal: Boolean = false,
     onCollapseHorizontal: (() -> Unit)? = null,
+    /**
+     * One-player Detail host (27 Dec 2026): the caller owns the
+     * horizontal/landscape shape so the SAME PlayerScreenContent
+     * (same PlayerView surface, same controller, same clock) can
+     * move between the Detail hero slot and the landscape overlay
+     * via movableContentOf. Shape change only — never a reload,
+     * seek, pause or second player.
+     */
+    externalHorizontal: Boolean? = null,
+    /** Horizontal shape sits inside the Detail hero slot (no below-video sheet, no status padding). */
+    embeddedHorizontal: Boolean = false,
+    onHorizontalChange: ((Boolean) -> Unit)? = null,
 ) {
-    var horizontal by remember(startHorizontal) { mutableStateOf(startHorizontal) }
+    var horizontalState by remember(startHorizontal) { mutableStateOf(startHorizontal) }
+    val horizontal = externalHorizontal ?: horizontalState
+    fun setHorizontal(value: Boolean) {
+        horizontalState = value
+        onHorizontalChange?.invoke(value)
+    }
     val context = LocalContext.current
     // Library bump 2026-11-23 (Compose 1.9 lint LocalContextGetResourceValueCall):
     // these two strings are read inside the PIN-pad callback below, where
@@ -294,8 +312,9 @@ internal fun PlayerScreenContent(
     // APK4915: landscape entered from horizontal collapses back to
     // horizontal (same player/position); only horizontal Back exits.
     val collapseBack: () -> Unit = {
-        if (startHorizontal && !horizontal) {
-            horizontal = true
+        if ((startHorizontal || externalHorizontal != null) && !horizontal) {
+            setHorizontal(true)
+            onCollapseHorizontal?.invoke()
             vm.setFullscreen(false)
             vm.setOrientation(PlayerOrientation.PORTRAIT)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -811,14 +830,23 @@ internal fun PlayerScreenContent(
     // (112dp), low seat when hidden (72dp) — both subtitle paths.
     val subtitleClearanceDp = if (controlsVisible && !state.locked) 56f else 40f // b3753 pill bottom ~47dp, above seek
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (horizontal) MaterialTheme.colorScheme.background else chrome.background),
+        modifier = if (horizontal && embeddedHorizontal) {
+            // Detail hero slot already owns the 16:9 box; fill it
+            // exactly so horizontal look/layout does not move.
+            Modifier.fillMaxSize().background(Color.Black)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .background(if (horizontal) MaterialTheme.colorScheme.background else chrome.background)
+        },
     ) {
       Column(Modifier.fillMaxSize()) {
        Box(
-        modifier = if (horizontal) Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(com.raddstream.app.ui.layout.CardGeometry.DETAIL_PLAYER_ASPECT).background(Color.Black)
-            else Modifier.fillMaxSize(),
+        modifier = when {
+            horizontal && embeddedHorizontal -> Modifier.fillMaxSize().background(Color.Black)
+            horizontal -> Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(com.raddstream.app.ui.layout.CardGeometry.DETAIL_PLAYER_ASPECT).background(Color.Black)
+            else -> Modifier.fillMaxSize()
+        }.testTag("same-player-box"),
        ) {
         // 1 — video surface or audio-only placeholder
         if (state.audioOnly) {
@@ -1116,7 +1144,12 @@ internal fun PlayerScreenContent(
                         onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                         onPreviousEpisode = { vm.requestPreviousEpisode() },
                         onNextEpisode = { vm.requestNextEpisode() },
-                        onToggleFullscreen = { vm.toggleFullscreen() },
+                        onToggleFullscreen = {
+                            // Detail one-player: fullscreen-exit collapses
+                            // to horizontal, same surface/clock (YouTube).
+                            if (externalHorizontal != null && !horizontal) collapseBack()
+                            else vm.toggleFullscreen()
+                        },
                     )
                 }
             }
@@ -1477,15 +1510,16 @@ internal fun PlayerScreenContent(
                 onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                 onSeekTo = { vm.seekTo(it, immediate = true) },
                 onFullscreen = {
-                    vm.guardExpandPosition()
-                    horizontal = false
+                    // Same player, shape only: no guard seek, no
+                    // reload, no pause — position/time continue.
+                    setHorizontal(false)
                     vm.setOrientation(PlayerOrientation.LANDSCAPE)
                     vm.setFullscreen(true)
                 },
             )
         }
        }
-       if (horizontal) {
+       if (horizontal && !embeddedHorizontal) {
            // Below-video sheet fills the remaining height: title/
            // meta on a surface, never a black void (APK4922).
            Column(

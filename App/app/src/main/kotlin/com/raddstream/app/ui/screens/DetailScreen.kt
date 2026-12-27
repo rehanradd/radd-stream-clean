@@ -125,6 +125,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -329,6 +330,39 @@ fun DetailScreen(
     var suppressRotateExpand by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     val playerState = playerViewModel?.uiState?.collectAsState()?.value
     DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
+    // One player, shape only (27 Dec 2026, YouTube rule): the SAME
+    // PlayerScreenContent — same PlayerView surface, controller,
+    // clock, seekbar and locked chrome — moves between the Detail
+    // hero slot (horizontal look) and the landscape overlay via
+    // movableContentOf. Expanding/collapsing never remounts the
+    // surface, reloads, seeks, pauses or starts a second player.
+    val latestDetailBack by rememberUpdatedState(onBackClick)
+    val latestPlayerNext by rememberUpdatedState(onPlayerNextEpisode)
+    val latestPlayerOpenPost by rememberUpdatedState(onPlayerOpenPost)
+    val latestPlayerActor by rememberUpdatedState(onPlayerActorClick)
+    val latestPlayerHome by rememberUpdatedState(onPlayerHomeClick)
+    val detailPlayerContent = remember(playerViewModel, detailPostKey) {
+        movableContentOf<com.raddstream.app.player.PlayerUiState, Boolean> { pState, expanded ->
+            val vm = playerViewModel ?: return@movableContentOf
+            PlayerScreenContent(
+                state = pState,
+                vm = vm,
+                onBackClick = { latestDetailBack() },
+                onPlayNextEpisode = { a, b, c, d -> latestPlayerNext(a, b, c, d) },
+                onActorClick = { latestPlayerActor(it) },
+                onHomeClick = latestPlayerHome,
+                onOpenPost = { latestPlayerOpenPost(it) },
+                startHorizontal = true,
+                externalHorizontal = !expanded,
+                embeddedHorizontal = !expanded,
+                onHorizontalChange = { horizontal ->
+                    playerExpanded = !horizontal
+                    playerIntentExpanded = false
+                    if (horizontal) suppressRotateExpand = true
+                },
+            )
+        }
+    }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Premium locks (24 Dec): master OFF = no badge/sheet, all
     // free. ON: locked taps answer with the sheet (free options
@@ -969,7 +1003,11 @@ fun DetailScreen(
                 showRestart = state.resume != null && state.resumePlayable,
                 onFullscreenInline = { positionMs, durationMs ->
                     playerIntentExpanded = true
-                    if (playerStarted && playerViewModel != null) playerExpanded = true
+                    if (playerStarted && playerViewModel != null) {
+                        playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
+                        playerViewModel.setFullscreen(true)
+                        playerExpanded = true
+                    }
                     else guardPremiumPrimary {
                         viewModel.playPrimaryFromInline(positionMs, durationMs)
                     }
@@ -977,10 +1015,15 @@ fun DetailScreen(
                 playerViewModel = playerViewModel,
                 playerStarted = playerStarted,
                 playerExpanded = playerExpanded,
+                playerState = playerState,
+                playerContent = detailPlayerContent,
                 onExpandPlayer = {
                     playerIntentExpanded = true
-                    if (playerStarted && playerViewModel != null) playerExpanded = true
-                    else guardPremiumPrimary(viewModel::playPrimary)
+                    if (playerStarted && playerViewModel != null) {
+                        playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
+                        playerViewModel.setFullscreen(true)
+                        playerExpanded = true
+                    } else guardPremiumPrimary(viewModel::playPrimary)
                 },
                 onPlayIntent = { expanded -> playerIntentExpanded = expanded },
                 onHeroBack = onBackClick,
@@ -1029,23 +1072,15 @@ fun DetailScreen(
         if (detailOrientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
             suppressRotateExpand = false
         } else if (playerStarted && playerState?.isPlaying == true && !suppressRotateExpand) {
+            // Rotate = shape only, same movable player/clock.
+            playerViewModel?.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
+            playerViewModel?.setFullscreen(true)
             playerExpanded = true
         }
     }
     if (playerExpanded && playerStarted && playerViewModel != null && playerState != null) {
-        PlayerScreenContent(
-            state = playerState,
-            vm = playerViewModel,
-            onBackClick = {
-                playerExpanded = false
-                playerIntentExpanded = false
-                suppressRotateExpand = true
-            },
-            onPlayNextEpisode = onPlayerNextEpisode,
-            onActorClick = onPlayerActorClick,
-            onHomeClick = onPlayerHomeClick,
-            onOpenPost = onPlayerOpenPost,
-        )
+        // Same movable player as the hero slot, landscape shape.
+        detailPlayerContent(playerState, true)
     }
 
     if (showReportDialog) {
@@ -1729,6 +1764,8 @@ internal fun DetailContent(
     playerViewModel: PlayerViewModel? = null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
+    playerState: com.raddstream.app.player.PlayerUiState? = null,
+    playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
     onPlayIntent: (Boolean) -> Unit = {},
     onHeroBack: () -> Unit = {},
@@ -1968,6 +2005,8 @@ internal fun DetailContent(
                     playerViewModel = playerViewModel,
                     playerStarted = playerStarted,
                     playerExpanded = playerExpanded,
+                    playerState = playerState,
+                    playerContent = playerContent,
                     onExpandPlayer = onExpandPlayer,
                     onPlayIntent = onPlayIntent,
                     onHeroBack = onHeroBack,
@@ -3608,6 +3647,8 @@ private fun DetailHeroSection(
     playerViewModel: PlayerViewModel? = null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
+    playerState: com.raddstream.app.player.PlayerUiState? = null,
+    playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
     onPlayIntent: (Boolean) -> Unit = {},
     onHeroBack: () -> Unit = {},
@@ -3736,6 +3777,17 @@ private fun DetailHeroSection(
             contentAlignment = Alignment.Center,
         ) {
             when {
+                // One player: horizontal shape of the same movable
+                // PlayerScreenContent that expands to landscape.
+                playerStarted && playerViewModel != null && playerContent != null && playerState != null ->
+                    if (!playerExpanded) {
+                        playerContent(playerState, false)
+                    } else {
+                        // Landscape overlay owns the player now; keep
+                        // the hero slot's exact box so layout/scroll
+                        // do not jump under it.
+                        Box(Modifier.fillMaxSize().background(Color.Black).testTag("detail-player-expanded-slot"))
+                    }
                 playerStarted && playerViewModel != null && !playerExpanded -> DetailOnePlayerSurface(
                     playerViewModel = playerViewModel,
                     posterUrl = posterUrl,

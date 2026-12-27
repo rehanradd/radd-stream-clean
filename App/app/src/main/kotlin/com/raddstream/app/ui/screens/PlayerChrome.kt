@@ -341,7 +341,7 @@ internal fun TopBar(
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
                     Spacer(Modifier.width(8.dp))
-                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.bufferedMs, state.positionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, modifier = Modifier.testTag("player-loader-bytes"))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, modifier = Modifier.testTag("player-loader-bytes"))
                 }
             }
         }
@@ -608,7 +608,7 @@ internal fun EdgeHud(
     onLock: () -> Unit,
 ) {
     val played = if (state.durationMs > 0) {
-        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+        (state.displayPositionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -708,11 +708,11 @@ internal fun EdgeHud(
                 } else if (!state.isLive) { // seekbar always visible VOD, even duration unknown/buffering
                     stringResource(
                         R.string.player_time_of,
-                        state.positionMs.formatTime(),
+                        state.displayPositionMs.formatTime(),
                         if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     )
                 } else {
-                    state.positionMs.formatTime()
+                    state.displayPositionMs.formatTime()
                 },
                 color = PlayerOnVideo.mutedText,
                 // P2-6 (audit B-24): 12sp — the Ghost-mode time is a player
@@ -889,7 +889,7 @@ internal fun BottomControls(
                     }
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))
                     Text(
-                        seekbarDisplayPositionMs(state.positionMs, state.displayDurationMs).formatTime(), color = PlayerOnVideo.text,
+                        seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime(), color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         // Reserved time width: 9:59 -> 10:00 must not
@@ -899,8 +899,8 @@ internal fun BottomControls(
                     Scrubber(
                         modifier = Modifier.weight(1f).padding(horizontal = if (compactBottom) 8.dp else 12.dp),
                         chrome = chrome,
-                        positionMs = state.positionMs,
-                        bufferedMs = state.bufferedMs,
+                        positionMs = state.displayPositionMs,
+                        bufferedMs = state.displayBufferedMs,
                         identityKey = state.seekbarIdentityKey,
                         durationMs = state.displayDurationMs,
                         enabled = state.seekEnabled,
@@ -910,7 +910,7 @@ internal fun BottomControls(
                         onActivity = onActivity,
                     )
                     Text(
-                        if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, state.positionMs).formatTime() else "--:--",
+                        if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, state.displayPositionMs).formatTime() else "--:--",
                         color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,
@@ -1161,7 +1161,7 @@ internal fun HorizontalPlayerControls(
                         stringResource(R.string.player_buffering),
                         com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying),
                         state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps,
-                        state.bufferedMs, state.positionMs,
+                        state.displayBufferedMs, state.displayPositionMs,
                     ),
                     color = Color.White, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
@@ -1176,14 +1176,14 @@ internal fun HorizontalPlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = seekbarDisplayPositionMs(state.positionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
+                    text = seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 )
                 Scrubber(
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     chrome = com.raddstream.app.ui.theme.PlayerChromeTheme.Default,
-                    positionMs = state.positionMs,
-                    bufferedMs = state.bufferedMs,
+                    positionMs = state.displayPositionMs,
+                    bufferedMs = state.displayBufferedMs,
                     identityKey = state.seekbarIdentityKey,
                     durationMs = state.displayDurationMs,
                     enabled = state.displayDurationMs > 0L,
