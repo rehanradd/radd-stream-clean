@@ -919,6 +919,22 @@ class TwoButtonDetailTest {
         assertEquals("auto", resolveSelectedBand(emptyList(), "720p"))
     }
 
+    @Test
+    fun manualBandSurvivesPublishAndStandardIsRememberedPerTitle() {
+        // Build 4977: chips briefly omitting 1080p reset the pick to Auto.
+        assertEquals("1080p", detailSelectedBandAfterPublish("1080p", "auto"))
+        assertEquals("unspecified", detailSelectedBandAfterPublish("unspecified", "auto"))
+        assertEquals("auto", detailSelectedBandAfterPublish("auto", "auto"))
+        assertEquals("720p", detailSelectedBandAfterPublish(null, "720p"))
+        DetailManualBandMemory.clearForTest()
+        val key = DetailManualBandMemory.key(postId = 42, workId = -1L)
+        DetailManualBandMemory.remember(key, "unspecified")
+        assertEquals("unspecified", DetailManualBandMemory.recall(key))
+        DetailManualBandMemory.remember(key, "auto")
+        assertEquals(null, DetailManualBandMemory.recall(key))
+        DetailManualBandMemory.clearForTest()
+    }
+
     // ── Verified-only downloads (Dec 2026) ──────────────────────────
     //
     // The Download button is the prepare verdict, never the ladder's

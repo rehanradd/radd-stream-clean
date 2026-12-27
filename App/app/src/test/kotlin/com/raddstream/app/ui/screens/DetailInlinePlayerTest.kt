@@ -145,6 +145,19 @@ class DetailInlinePlayerTest {
     }
 
     @Test
+    fun controlsClearWhilePlayingAndErrorsAreVisible() {
+        assertTrue(horizontalControlsVisible(isPlaying = false, userRequested = false, autoHideElapsed = true))
+        assertTrue(horizontalControlsVisible(isPlaying = true, userRequested = true, autoHideElapsed = false))
+        assertFalse(horizontalControlsVisible(isPlaying = true, userRequested = true, autoHideElapsed = true))
+        assertFalse(horizontalControlsVisible(isPlaying = true, userRequested = false, autoHideElapsed = false))
+        val base = com.raddstream.app.player.PlayerUiState()
+        assertEquals(null, detailPlayerErrorMessage(base))
+        assertTrue(detailPlayerErrorMessage(base.copy(deadlineGiveUp = true))!!.contains("change quality"))
+        assertTrue(detailPlayerErrorMessage(base, stalled = true)!!.contains("Try again"))
+        assertTrue(detailPlayerErrorMessage(base.copy(isOffline = true))!!.contains("No connection"))
+    }
+
+    @Test
     fun inlineGateRefusesKidsPageAndDrm() {
         assertTrue(detailInlinePreviewAllowed(false, "https://cdn.invalid/a.m3u8", "hls", false))
         assertFalse(detailInlinePreviewAllowed(true, "https://cdn.invalid/a.m3u8", "hls", false))

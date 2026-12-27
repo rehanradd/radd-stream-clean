@@ -1267,6 +1267,9 @@ class DetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         DetailUiState(
+            selectedBand = DetailManualBandMemory.recall(
+                DetailManualBandMemory.key(postId, workId),
+            ) ?: LadderForScope.AUTO,
             episodeRowSeason = requestedOpenSeason,
             seasonIdentity = requestedOpenSeason,
             openAudioLanguage = requestedOpenAudio,
@@ -2504,7 +2507,7 @@ class DetailViewModel @Inject constructor(
                 // inputs, so the chips and the buttons can never disagree.
                 qualityOptions = chips.map { chip -> chip.option },
                 lockedQualityBands = chips.filter { chip -> chip.isLocked }.map { chip -> chip.band }.toSet(),
-                selectedBand = resolvedBand,
+                selectedBand = detailSelectedBandAfterPublish(state.selectedBand, resolvedBand),
             )
         }
         // Spacious progress lane: the handles change when the layout
@@ -3133,6 +3136,9 @@ class DetailViewModel @Inject constructor(
         if (band == LadderForScope.AUTO) {
             if (_uiState.value.selectedBand == LadderForScope.AUTO) return // no-op, warm stays
             _uiState.update { it.copy(selectedBand = LadderForScope.AUTO) }
+            DetailManualBandMemory.remember(
+                DetailManualBandMemory.key(postId, workId), LadderForScope.AUTO,
+            )
             viewModelScope.launch { settingsRepository.saveDefaultQuality("auto") }
             publishPrimaryActions()
             // Owner 22:35: selection change races/warms the new
@@ -3160,6 +3166,9 @@ class DetailViewModel @Inject constructor(
         val category = com.raddstream.app.data.QualityCategory.labelOf(band) ?: band
         if (sameBand(_uiState.value.selectedBand, category)) return // no-op, warm stays
         _uiState.update { it.copy(selectedBand = category) }
+        DetailManualBandMemory.remember(
+            DetailManualBandMemory.key(postId, workId), category,
+        )
         // 3892 remembered choice default next title/episode.
         viewModelScope.launch { settingsRepository.saveDefaultQuality(category) }
         publishPrimaryActions()

@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1037,6 +1038,13 @@ internal fun ZoomResetChip(
 }
 
 
+/** Controls clear while playing; a tap brings them back, never pauses. Pure. */
+internal fun horizontalControlsVisible(
+    isPlaying: Boolean,
+    userRequested: Boolean,
+    autoHideElapsed: Boolean,
+): Boolean = !isPlaying || userRequested && !autoHideElapsed
+
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only. */
 @Composable
 internal fun HorizontalPlayerControls(
@@ -1046,39 +1054,65 @@ internal fun HorizontalPlayerControls(
     onSeekTo: (Long) -> Unit,
     onFullscreen: () -> Unit,
 ) {
+    var userRequested by remember { mutableStateOf(true) }
+    var autoHideElapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isPlaying, userRequested) {
+        autoHideElapsed = false
+        if (state.isPlaying && userRequested) {
+            delay(2_500L)
+            autoHideElapsed = true
+            userRequested = false
+        }
+    }
+    val controlsVisible = horizontalControlsVisible(
+        isPlaying = state.isPlaying,
+        userRequested = userRequested,
+        autoHideElapsed = autoHideElapsed,
+    )
     Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")) {
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(onDoubleTap = { onFullscreen() }, onTap = { onTogglePlayPause() })
+        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, state.isPlaying) {
+            detectTapGestures(
+                onDoubleTap = { onFullscreen() },
+                onTap = {
+                    if (state.isPlaying && !controlsVisible) {
+                        userRequested = true
+                    } else {
+                        onTogglePlayPause()
+                    }
+                },
+            )
         })
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
-            Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
-        }
-        IconButton(
-            onClick = onTogglePlayPause,
-            modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
-        ) {
-            Icon(painterResource(if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-        }
-        Row(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = state.positionMs.formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "00:00",
-                color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            )
-            Scrubber(
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                chrome = com.raddstream.app.ui.theme.PlayerChromeTheme.Default,
-                positionMs = state.positionMs,
-                bufferedMs = state.bufferedMs,
-                durationMs = state.displayDurationMs,
-                enabled = state.displayDurationMs > 0L,
-                onSeek = onSeekTo,
-                onActivity = {},
-            )
-            IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
-                Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+        if (controlsVisible) {
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
+                Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
+            }
+            IconButton(
+                onClick = onTogglePlayPause,
+                modifier = Modifier.align(Alignment.Center).size(64.dp).border(com.raddstream.app.ui.theme.RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
+            ) {
+                Icon(painterResource(if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.positionMs.formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "00:00",
+                    color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                )
+                Scrubber(
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    chrome = com.raddstream.app.ui.theme.PlayerChromeTheme.Default,
+                    positionMs = state.positionMs,
+                    bufferedMs = state.bufferedMs,
+                    durationMs = state.displayDurationMs,
+                    enabled = state.displayDurationMs > 0L,
+                    onSeek = onSeekTo,
+                    onActivity = { userRequested = true },
+                )
+                IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
+                    Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+                }
             }
         }
     }

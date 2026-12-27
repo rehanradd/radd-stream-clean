@@ -1898,6 +1898,36 @@ fun resolveSelectedBand(chips: List<QualityChip>, band: String?): String {
 }
 
 /**
+ * A manual pick survives republishes. Chips can briefly omit the
+ * picked band while prepare/ladder reloads (1080p read as Auto on
+ * Build 4977); only an explicit Auto tap clears the pick. The
+ * resolved band still drives labels/fallbacks for that publish.
+ */
+fun detailSelectedBandAfterPublish(current: String?, resolved: String): String =
+    current?.takeIf { it.isNotBlank() && !it.equals(LadderForScope.AUTO, ignoreCase = true) }
+        ?: resolved
+
+/** Per-title manual band for this process, incl. Standard/unspecified. */
+object DetailManualBandMemory {
+    private val bands = mutableMapOf<String, String>()
+    fun key(postId: Int, workId: Long): String = when {
+        workId >= 0 -> "work:$workId"
+        postId > 0 -> "post:$postId"
+        else -> ""
+    }
+    @Synchronized fun remember(key: String, band: String?) {
+        if (key.isBlank()) return
+        if (band.isNullOrBlank() || band.equals(LadderForScope.AUTO, ignoreCase = true)) {
+            bands.remove(key)
+        } else {
+            bands[key] = band
+        }
+    }
+    @Synchronized fun recall(key: String): String? = bands[key]
+    @Synchronized fun clearForTest() = bands.clear()
+}
+
+/**
  * The next episode to watch: the first playable, unwatched episode in
  * season/episode order. When every episode is watched, the first
  * playable episode (a re-watch from the start). Null when nothing in

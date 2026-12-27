@@ -3722,6 +3722,7 @@ private fun DetailHeroSection(
                     title = detailDisplayTitle(post),
                     onBack = onHeroBack,
                     onExpand = onExpandPlayer,
+                    onChangeQuality = onOpenPlayerSettings,
                 )
                 showInline && inline != null -> DetailInlineTitlePlayer(
                     preview = inline,
@@ -4219,6 +4220,19 @@ private fun DetailPlayerTopRightChrome(
 }
 
 
+/** Silent-failure truth for the horizontal one-player. Pure. */
+internal fun detailPlayerErrorMessage(
+    state: com.raddstream.app.player.PlayerUiState,
+    stalled: Boolean = false,
+): String? = when {
+    state.isOffline -> "No connection. Check your internet and try again."
+    state.connectionError != null -> state.connectionError
+    state.giveUp != null || state.deadlineGiveUp ->
+        "Couldn't play this copy. Try again or change quality."
+    stalled -> "Couldn't play this copy. Try again or change quality."
+    else -> null
+}
+
 /** One player: horizontal surface binds the same controller as landscape overlay. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -4228,9 +4242,24 @@ private fun DetailOnePlayerSurface(
     title: String,
     onBack: () -> Unit,
     onExpand: () -> Unit,
+    onChangeQuality: () -> Unit = {},
 ) {
     val state by playerViewModel.uiState.collectAsState()
     val controller by playerViewModel.player.collectAsState()
+    // Watchdog: play intent with no frame, no buffering and no
+    // start phase for 15s is a silent failure, never a frozen poster.
+    var stalled by remember(state.positionMs, state.playWhenReady) { mutableStateOf(false) }
+    LaunchedEffect(state.playWhenReady, state.isPlaying, state.isBuffering, state.positionMs) {
+        stalled = false
+        if (state.playWhenReady && !state.isPlaying && !state.isBuffering &&
+            state.startPhase == com.raddstream.app.player.StartPhase.NONE &&
+            !state.isEnded
+        ) {
+            delay(15_000L)
+            stalled = true
+        }
+    }
+    val errorMessage = detailPlayerErrorMessage(state, stalled)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("detail-one-player")) {
         CatalogImage(url = posterUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, surface = ImageSurface.Hero, fallbackLabel = null, fallbackTone = FallbackTone.Hero)
         if (controller != null) {
@@ -4247,7 +4276,32 @@ private fun DetailOnePlayerSurface(
             onSeekTo = { playerViewModel.seekTo(it, immediate = true) },
             onFullscreen = onExpand,
         )
-        if (state.isBuffering || state.startPhase != com.raddstream.app.player.StartPhase.NONE) {
+        if (errorMessage != null && !state.isPlaying) {
+            Column(
+                Modifier.align(Alignment.Center)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("detail-player-error"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(errorMessage, color = Color.White, fontSize = brandSp(13), fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                    TextButton(
+                        onClick = onChangeQuality,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .testTag("detail-player-change-quality")
+                            .semantics { contentDescription = "Change quality" },
+                    ) { Text("Change quality", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    TextButton(
+                        onClick = { stalled = false; playerViewModel.retryCurrentCandidates() },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
+                            .testTag("detail-player-retry")
+                            .semantics { contentDescription = "Retry" },
+                    ) { Text(stringResource(R.string.detail_try_again), color = Color.White, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        } else if (state.isBuffering || state.startPhase != com.raddstream.app.player.StartPhase.NONE) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(modifier = Modifier.size(RaddTokens.Spinner.Page), color = MaterialTheme.colorScheme.primary, strokeWidth = RaddTokens.Spinner.StrokeLarge)
                 Text("Loading", color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.SemiBold)
@@ -4356,11 +4410,13 @@ private fun DetailInlineTitlePlayer(
         player.addListener(listener)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> player.playWhenReady = false
-                Lifecycle.Event.ON_RESUME ->
-                    if (playingNow && !cappedNow && !pausedNow) {
-                        player.playWhenReady = true
-                    }
+                Lifecycle.Event.ON_PAUSE -> {
+                    player.playWhenReady = false
+                    playing = false
+                }
+                // Return never autoplays: the viewer's next tap is
+                // Play, not a surprise Pause (Build 4977 flaw).
+                Lifecycle.Event.ON_RESUME -> Unit
                 else -> Unit
             }
         }
@@ -4448,6 +4504,16 @@ private fun DetailInlineTitlePlayer(
     val centreLoading = !inlineError && (
             playLoading || (started && playing && !firstFrameRendered)
         )
+    // Centre/bottom controls clear while playing; tap shows them
+    // first instead of pausing (Build 4977 overlay flaw).
+    var controlsRequested by remember(preview.url) { mutableStateOf(true) }
+    LaunchedEffect(playing, firstFrameRendered, controlsRequested) {
+        if (playing && firstFrameRendered && controlsRequested) {
+            delay(2_500L)
+            controlsRequested = false
+        }
+    }
+    val inlineControlsVisible = !playing || centreLoading || inlineError || controlsRequested
     // Buffering shows through the one centre loader above.
     Box(
         Modifier.fillMaxSize()
@@ -4483,10 +4549,12 @@ private fun DetailInlineTitlePlayer(
         // Surface tap: start/pause INLINE only, never fullscreen.
         Box(
             modifier = Modifier.fillMaxSize()
-                .pointerInput(firstFrameRendered, centreLoading, inlineError) {
+                .pointerInput(firstFrameRendered, centreLoading, inlineError, inlineControlsVisible) {
                     detectTapGestures(
                         onDoubleTap = { if (firstFrameRendered && !centreLoading && !inlineError) transferToFullscreen() },
-                        onTap = { if (firstFrameRendered && !centreLoading && !inlineError) {
+                        onTap = { if (playing && !inlineControlsVisible) {
+                            controlsRequested = true
+                        } else if (firstFrameRendered && !centreLoading && !inlineError) {
                     when (detailInlineTapAction(started, playing)) {
                         DetailInlineTapAction.START_INLINE -> {
                             started = true
@@ -4528,7 +4596,7 @@ private fun DetailInlineTitlePlayer(
         // Exact player layout (screenshot 26 Dec): top-right
         // CC/settings/share/dots, centre -10/play/+10/next,
         // bottom time/seek/fullscreen. Back stays top-left.
-        Box(
+        if (inlineControlsVisible) Box(
             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                 .testTag("detail-player-centre-row"),
             contentAlignment = Alignment.Center,
@@ -4587,6 +4655,17 @@ private fun DetailInlineTitlePlayer(
             }
         }
         if (inlineError) {
+          Text(
+            text = "Couldn't play this copy. Try again or change quality.",
+            color = Color.White,
+            fontSize = brandSp(13),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = 116.dp) // token-exempt: above retry row
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("detail-inline-error"),
+          )
           Row(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .padding(bottom = 62.dp), // token-exempt: coming-soon above bottom row
@@ -4624,7 +4703,7 @@ private fun DetailInlineTitlePlayer(
             }
           }
         }
-        Row(
+        if (inlineControlsVisible) Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: 48dp row + 6dp bottom, one baseline
                 .testTag("detail-player-bottom-row"),
