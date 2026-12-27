@@ -574,14 +574,26 @@ fun mergeGuideBands(
     val existing = ladder.options.map {
         QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()
     }.toSet()
-    val added = guideBands.map { it.trim() }.filter { it.isNotBlank() }
+    // Unknown-quality episode copy: guide names a proven unit but
+    // no band (quality_options [null] filtered). The unit itself is
+    // the copy — offer it as Standard/unknown instead of reading
+    // "Nothing playable on S1 E1 / Nothing to save" with an empty
+    // ladder. Only when no rung exists, so a known-band ladder
+    // never gains a duplicate unknown twin of the same copy.
+    val bands = guideBands.map { it.trim() }.filter { it.isNotBlank() }
+        .ifEmpty { if (ladder.options.isEmpty()) listOf("unknown") else emptyList() }
+    val added = bands
         .distinctBy { QualityCategory.labelOf(it) ?: it.lowercase() }
         .filter { (QualityCategory.labelOf(it) ?: it.lowercase()) !in existing }
         .map { band ->
-            val label = if (band.endsWith("p", ignoreCase = true)) band else "${band}p"
+            val label = when {
+                band.lowercase() in setOf("unknown", "unspecified") -> "unknown"
+                band.endsWith("p", ignoreCase = true) -> band
+                else -> "${band}p"
+            }
             QualityOption(
                 band = label,
-                title = label,
+                title = bandDisplayName(label),
                 streamId = unitId.toString(),
                 playUrl = "/api/v1/stream?id=$unitId",
                 sizeBytes = null,
@@ -1123,10 +1135,11 @@ fun downloadTapAction(prepare: DownloadPrepareState, hasLoadError: Boolean): Dow
 
 /**
  * Verified-only downloads (Dec 2026): the prepare answer as picker rows,
- * in the server's best-first order. An entry without a quality or without
- * a handle is dropped — a row with no handle cannot download, and a row
- * with no band has no name — so the sheet can never offer a quality the
- * prepare did not return. The filename rides along verbatim for the
+ * in the server's best-first order. An entry with no copy at all is
+ * dropped; unknown quality reads Standard and a recipe-only copy
+ * downloads from its plan under a local recipe identity, so a proven
+ * copy never reads "No download yet" for a missing label/handle.
+ * The filename rides along verbatim for the
  * download; the size is the server's own, omitted when it named none.
  *
  * Lane 3 (7 Dec 2026): the rung's runner-ups ride along per band
@@ -1161,8 +1174,12 @@ fun verifiedDownloadOptions(
     val byBand = LinkedHashMap<String, QualityOption>()
     for (quality in qualities) {
         if (!quality.canDownload) continue
-        val band = verifiedActualBand(quality) ?: continue
-        val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        val band = verifiedActualBand(quality) ?: "unknown"
+        val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: quality.recipes.takeIf { it.isNotEmpty() }?.let {
+                "recipe-" + (quality.copyId?.toString() ?: quality.recipeId
+                    ?: it.firstOrNull()?.recipeId ?: "copy")
+            } ?: continue
         // Category key: 540p and 480p are one 480 class row.
         val key = QualityCategory.labelOf(band) ?: band.lowercase()
         val existing = byBand[key]

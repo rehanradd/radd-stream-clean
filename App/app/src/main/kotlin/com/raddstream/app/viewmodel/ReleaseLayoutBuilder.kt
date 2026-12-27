@@ -563,7 +563,17 @@ object ReleaseLayoutBuilder {
                         ?: covering.firstNotNullOfOrNull { it.rawTitle?.takeIf(String::isNotBlank) },
                     prints = orderPrints(
                         covering + packed + listOfNotNull(
-                            guidePrint?.takeIf { covering.isEmpty() },
+                            // Guide unit is the proven copy: keep it
+                            // when covering prints exist on paper but
+                            // none can play, open, or be kept — else
+                            // the episode reads "Nothing playable"
+                            // while its proven unit was dropped.
+                            guidePrint?.takeIf {
+                                covering.none { print ->
+                                    print.playableHere || print.opensProviderPage ||
+                                        print.links.any { link -> link.keepable }
+                                }
+                            },
                         ),
                         region,
                     ),

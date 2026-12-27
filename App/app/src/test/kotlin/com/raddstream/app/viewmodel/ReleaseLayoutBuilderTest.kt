@@ -778,6 +778,30 @@ class ReleaseLayoutBuilderTest {
     }
 
     @Test
+    fun `guide unit survives covering print that cannot start`() {
+        // Covering print on paper, no link that can play/open/keep:
+        // proven guide unit must not be dropped (Nothing playable).
+        val layout = ReleaseLayoutBuilder.build(
+            contentType = "series",
+            releases = listOf(
+                release(
+                    id = 1, releaseTitle = "Show S01E01", season = "S01", episode = "E01",
+                    sources = emptyList(),
+                ),
+            ),
+            episodeGuide = listOf(
+                EpisodeGuideEntry(
+                    season = 1, episode = 1, episodeCount = 1,
+                    unitId = 4242, runtimeMinutes = 44,
+                    qualityOptions = emptyList(),
+                ),
+            ),
+        )
+        val ep = layout.seasons.first { it.number == 1 }.episodes.single()
+        assertTrue(ep.prints.any { it.guideUnitId == 4242 && it.playableHere })
+    }
+
+    @Test
     fun `a guide never turns a movie into a series`() {
         val layout = ReleaseLayoutBuilder.build(
             contentType = "movie",

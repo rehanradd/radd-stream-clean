@@ -3230,7 +3230,8 @@ internal fun nextDetailEpisodeTarget(
     season: Int,
     episode: Int,
 ): Pair<Int, Int>? {
-    fun playable(ep: EpisodeGroup) = ep.prints.isNotEmpty() || ep.guideBands.isNotEmpty()
+    fun playable(ep: EpisodeGroup) =
+        ep.prints.isNotEmpty() || ep.guideBands.isNotEmpty() || ep.guideUnitId != null
     seasons.firstOrNull { it.number == season }
         ?.episodes
         ?.filter { it.numberWithinSeason > episode && playable(it) }
