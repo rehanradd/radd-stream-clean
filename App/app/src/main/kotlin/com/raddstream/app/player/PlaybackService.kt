@@ -606,6 +606,8 @@ class PlaybackService : MediaSessionService() {
                                 "positionMs=${runCatching { player?.currentPosition }.getOrNull() ?: -1} " +
                                 "bufferedMs=${runCatching { player?.bufferedPosition }.getOrNull() ?: -1} " +
                                 "durationMs=${runCatching { player?.duration }.getOrNull() ?: -1}",
+                            host = store.bundle.value?.recipePlan?.hostName()
+                                ?: store.activeRendition()?.playback?.host,
                         )
                     }
                 }
@@ -1343,6 +1345,7 @@ class PlaybackService : MediaSessionService() {
                 quality = rendition.displayLabel(),
                 detail = "rank ${rendition.rank} · release ${rendition.releaseId}" +
                     if (isLocalCopy) " · local copy" else "",
+                host = bundle.recipePlan?.hostName() ?: rendition.playback.host,
             )
         }
         // Gap A3: the bundle's subtitle tracks ride the rendition, so a
@@ -2877,6 +2880,8 @@ class PlaybackService : MediaSessionService() {
                 quality = store.activeRendition()?.displayLabel(),
                 error = summarize(error),
                 durationMs = attemptDurationMs,
+                host = store.bundle.value?.recipePlan?.hostName()
+                    ?: store.activeRendition()?.playback?.host,
             )
             // Chunk 2 (2026-11-29, D-GAP-1): the failed play also
             // aggregates by post, so the Problems view can rank the

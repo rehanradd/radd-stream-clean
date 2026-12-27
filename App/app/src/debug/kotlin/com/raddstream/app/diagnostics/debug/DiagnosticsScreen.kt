@@ -83,7 +83,7 @@ fun DiagnosticsScreen(
     val context = LocalContext.current
     LaunchedEffect(uiState.notice) {
         uiState.notice?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.clearNotice()
         }
     }
@@ -282,10 +282,23 @@ fun DiagnosticsContent(
                     ) { Text("Copy timeline report") }
                     Button(
                         onClick = onSendReport,
-                        enabled = events.isNotEmpty(),
+                        enabled = !uiState.sendingReport,
                         modifier = Modifier.fillMaxWidth()
                             .testTag("diagnostics-send-report-server"),
-                    ) { Text("Send report to server") }
+                    ) {
+                        Text(
+                            if (uiState.sendingReport) "Sending…"
+                            else "Send report to server",
+                        )
+                    }
+                    uiState.sentReportStatus?.let { status ->
+                        Text(
+                            status,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("diagnostics-send-report-status"),
+                        )
+                    }
                     DiagnosticsEventList(
                         events = timelineVisible,
                         emptyText = stringResource(R.string.diagnostics_empty_timeline),

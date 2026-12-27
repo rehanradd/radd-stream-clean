@@ -67,6 +67,10 @@ object DiagnosticsBus {
         title: String? = null,
         quality: String? = null,
         severity: DiagnosticsSeverity = DiagnosticsSeverity.INFO,
+        /** Copy host name when the call site knows it (28 Dec 2026):
+         *  a stamped play/download action is what the host-test
+         *  report counts as tested. Null = not known, never guessed. */
+        host: String? = null,
     ) = record(
         DiagnosticsEvent(
             id = 0,
@@ -77,6 +81,7 @@ object DiagnosticsBus {
             detail = detail,
             title = title,
             quality = quality,
+            host = host,
             timestampNs = System.nanoTime(),
         ),
     )
@@ -126,7 +131,8 @@ object DiagnosticsBus {
         detail: String? = null,
         error: String? = null,
         durationMs: Long? = null,
-    ) = instance.recordPlayback(severity, summary, title, quality, detail, error, durationMs)
+        host: String? = null,
+    ) = instance.recordPlayback(severity, summary, title, quality, detail, error, durationMs, host)
 
     fun recordDownload(
         severity: DiagnosticsSeverity,
@@ -135,7 +141,8 @@ object DiagnosticsBus {
         quality: String? = null,
         detail: String? = null,
         error: String? = null,
-    ) = instance.recordDownload(severity, summary, title, quality, detail, error)
+        host: String? = null,
+    ) = instance.recordDownload(severity, summary, title, quality, detail, error, host)
 
     fun recordPostHealth(
         postId: String,

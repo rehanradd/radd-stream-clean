@@ -83,6 +83,14 @@ class DiagnosticsViewModel @Inject constructor(
         val breadcrumbs: String? = null,
         /** Server download path of the last sent report, when sent. */
         val sentReportPath: String? = null,
+        /** True while a report send is in flight: button disabled,
+         *  label "Sending…", double tap cannot double-send. */
+        val sendingReport: Boolean = false,
+        /** Persistent send status under the button (28 Dec 2026):
+         *  a short toast alone was missed/truncated and an identical
+         *  notice never re-fired, so the checker saw no feedback.
+         *  This stays on screen with the report ID for a screenshot. */
+        val sentReportStatus: String? = null,
     )
 
     /** The live event stream, newest last. */
@@ -358,13 +366,32 @@ class DiagnosticsViewModel @Inject constructor(
      * no share sheet. Debug build only (this whole source set);
      * the report text is already redacted by the export second pass.
      */
+    /** Test seam: replaces the HTTP send. Null in the app. */
+    internal var reportSenderForTest: (suspend (String) -> String)? = null
+
     fun sendReportToServer(events: List<DiagnosticsEvent>) {
-        if (events.isEmpty()) return
-        val text = buildExportText(events)
+        if (_uiState.value.sendingReport) return
+        if (events.isEmpty()) {
+            _uiState.update {
+                it.copy(notice = "Nothing to send yet", sentReportStatus = "Nothing to send yet")
+            }
+            return
+        }
+        // In-flight state first, synchronously on the tap: the button
+        // disables and the status line shows before any export work.
+        _uiState.update {
+            it.copy(
+                sendingReport = true,
+                sentReportStatus = "Sending report to server…",
+                notice = "Sending report to server…",
+            )
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(notice = "Sending report to server…") }
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
+            // Export build off the main thread: with hundreds of
+            // events it made the tap look dead for seconds.
+            val text = withContext(Dispatchers.Default) { buildExportText(events) }
+            val result = runCatching {
+                reportSenderForTest?.invoke(text) ?: withContext(Dispatchers.IO) {
                     val base = settings.serverUrl.first()?.trimEnd('/')
                         ?: error("no server url")
                     val conn = URL("$base/api/v2/debug/report")
@@ -391,10 +418,13 @@ class DiagnosticsViewModel @Inject constructor(
                     .find(body)?.groupValues?.get(1)
                 val id = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"")
                     .find(body)?.groupValues?.get(1)
+                val status = "Report sent. ID: ${id ?: "?"} Download: ${path ?: body.take(120)}"
                 _uiState.update {
                     it.copy(
+                        sendingReport = false,
                         sentReportPath = path,
-                        notice = "Report sent. ID: ${id ?: "?"} Download: ${path ?: body.take(120)}",
+                        sentReportStatus = status,
+                        notice = status,
                     )
                 }
                 DiagnosticsBus.recordAction(
@@ -402,8 +432,9 @@ class DiagnosticsViewModel @Inject constructor(
                     "id=${id ?: "unknown"} bytes=${text.length}",
                 )
             }.onFailure { error ->
+                val status = "Send failed: ${error::class.java.simpleName}. Copy timeline still works."
                 _uiState.update {
-                    it.copy(notice = "Send failed: ${error::class.java.simpleName}. Copy timeline still works.")
+                    it.copy(sendingReport = false, sentReportStatus = status, notice = status)
                 }
                 DiagnosticsBus.recordAction(
                     DiagnosticsType.APP, "action debug-report-send-failed",

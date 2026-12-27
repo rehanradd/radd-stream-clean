@@ -261,6 +261,55 @@ class DiagnosticsViewModelTest {
         assertEquals(null, viewModel.uiState.value.notice)
     }
 
+    // 28 Dec 2026 send-report feedback: empty says so, in-flight
+    // state is visible at once, success/failure land in the
+    // persistent status (with the report ID), never toast-only.
+    @Test
+    fun `sendReportToServer with no events shows nothing-to-send`() {
+        viewModel.sendReportToServer(emptyList())
+        assertEquals("Nothing to send yet", viewModel.uiState.value.notice)
+        assertEquals("Nothing to send yet", viewModel.uiState.value.sentReportStatus)
+        assertFalse(viewModel.uiState.value.sendingReport)
+    }
+
+    @Test
+    fun `sendReportToServer sending flag toggles and success status carries id`() {
+        Dispatchers.setMain(Dispatchers.Default)
+        val fresh = DiagnosticsViewModel(context, settings, DebugDiagnostics)
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        fresh.reportSenderForTest = { gate.await() }
+        fresh.sendReportToServer(sampleEvents())
+        assertTrue(fresh.uiState.value.sendingReport)
+        assertEquals("Sending report to server…", fresh.uiState.value.sentReportStatus)
+        // Double tap while in flight is ignored, not a second send.
+        fresh.sendReportToServer(sampleEvents())
+        gate.complete("{\"id\":\"abc123\",\"download_path\":\"/api/v2/debug/report/abc123\"}")
+        val done = runBlocking {
+            withTimeout(10_000) {
+                fresh.uiState.first { !it.sendingReport && it.sentReportStatus?.contains("abc123") == true }
+            }
+        }
+        assertTrue(done.sentReportStatus!!.contains("Report sent. ID: abc123"))
+        assertEquals("/api/v2/debug/report/abc123", done.sentReportPath)
+    }
+
+    @Test
+    fun `sendReportToServer failure status stays visible`() {
+        Dispatchers.setMain(Dispatchers.Default)
+        val fresh = DiagnosticsViewModel(context, settings, DebugDiagnostics)
+        fresh.reportSenderForTest = { throw IllegalStateException("boom") }
+        fresh.sendReportToServer(sampleEvents())
+        val done = runBlocking {
+            withTimeout(10_000) {
+                fresh.uiState.first {
+                    !it.sendingReport && it.sentReportStatus?.startsWith("Send failed") == true
+                }
+            }
+        }
+        assertTrue(done.sentReportStatus!!.contains("IllegalStateException"))
+        assertEquals(done.sentReportStatus, done.notice)
+    }
+
     @Test
     fun `clearEvents empties the recorder`() {
         DebugDiagnostics.record(

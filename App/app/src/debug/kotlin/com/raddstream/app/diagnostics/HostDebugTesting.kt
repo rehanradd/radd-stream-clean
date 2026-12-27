@@ -91,11 +91,18 @@ object HostDebugTesting {
             stampedHost(e) == null && listedHosts(e).isEmpty() &&
                 (e.type == DiagnosticsType.PLAYBACK || e.type == DiagnosticsType.DOWNLOAD)
         }
+        // Distinct titles with a known-host stamp: the checker
+        // cross-checks tested hosts against titles actually tried.
+        val attemptedTitles = events
+            .filter { stampedHost(it) in KNOWN_HOSTS }
+            .mapNotNull { it.title?.trim()?.takeIf { t -> t.isNotBlank() } }
+            .distinct().size
         return "hosts=${KNOWN_HOSTS.size} proven=${PROVEN_HOSTS.size} testing=${TESTING_HOSTS.size}" +
             " testedThisSession=${rows.count { it.session == "tested" }}" +
             " candidateSeen=${rows.count { it.session == "candidate seen" }}" +
             " notTested=${rows.count { it.session == "not tested this session" }}" +
-            " otherDomainEvents=$otherDomain unattributedEvents=$unattributed"
+            " otherDomainEvents=$otherDomain unattributedEvents=$unattributed" +
+            " attemptedTitles=$attemptedTitles"
     }
 
     fun build(events: List<DiagnosticsEvent>, selectedHost: String? = null): List<Row> {

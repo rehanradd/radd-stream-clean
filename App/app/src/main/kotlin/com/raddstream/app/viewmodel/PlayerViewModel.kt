@@ -1141,6 +1141,7 @@ class PlayerViewModel @Inject constructor(
                 DiagnosticsType.PLAYBACK, "player first-frame",
                 "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L}",
                 title = _ui.value.pendingTitle,
+                host = _ui.value.hostName,
             )
             // Audit F5: a previous/preload item's frame must never
             // clear this load's deadline or report this copy played.
@@ -1219,6 +1220,7 @@ class PlayerViewModel @Inject constructor(
                 DiagnosticsType.PLAYBACK, "player state=$playbackState",
                 "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} playWhenReady=${controller?.playWhenReady}",
                 title = _ui.value.pendingTitle,
+                host = _ui.value.hostName,
             )
             // Video-audit #23 (27 Nov 2026): isBuffering means "trying to
             // play but stalled", not "the pipeline is loading while
@@ -1283,6 +1285,7 @@ class PlayerViewModel @Inject constructor(
                 "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L}",
                 title = _ui.value.pendingTitle,
                 severity = DiagnosticsSeverity.ERROR,
+                host = _ui.value.hostName,
             )
             // Observation only: a failed load ends any seek timing;
             // failover and recovery own what happens next. Log the
@@ -4599,6 +4602,19 @@ class PlayerViewModel @Inject constructor(
             pendingSeekSinceMs = 0L
             seekHopCount = 0
         }
+        // Host stamp (28 Dec 2026): this load is a play attempt on
+        // the bundle rendition's host, so the host-test report can
+        // count it tested even before a winner row lands.
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "player load",
+            "renditions=${bundle.renditions.size}",
+            title = title,
+            host = bundle.recipePlan?.hostName()
+                ?: bundle.renditions.firstNotNullOfOrNull {
+                    com.raddstream.app.player.recipe.RecipePlan
+                        .cleanHostName(it.playback.host)
+                },
+        )
         store.installBundle(bundle)
         // The installed bundle is now this load's own: matches
         // against it are proof the awaited item arrived.

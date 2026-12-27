@@ -111,6 +111,35 @@ class HostDebugTestingTest {
     }
 
     @Test
+    fun stampedPlayAndDownloadActionsCountTestedAndTitles() {
+        // 28 Dec 2026: Detail/Player/Download rows now stamp host;
+        // a stamped play action tests its host, a stamped download
+        // tests a second, and attemptedTitles counts distinct
+        // stamped titles (same title twice = one).
+        val events = listOf(
+            event(1, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+                "action play-tap", host = "todayfiles", title = "Dalimb"),
+            event(2, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+                "player first-frame", host = "todayfiles", title = "Dalimb"),
+            event(3, DiagnosticsType.DOWNLOAD, DiagnosticsSeverity.INFO,
+                "download bytes", host = "mxdrop", title = "Grey",
+                detail = "kind=progressive bytes=100 total=200"),
+            event(4, DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+                "Auto race start", detail = "hosts=vixsrc,insertunit"),
+            event(5, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+                "player bytes", host = "cdn.example.invalid", title = "Other"),
+        )
+        val rows = HostDebugTesting.build(events)
+        assertEquals("tested", rows.first { it.host == "todayfiles" }.session)
+        assertEquals("tested", rows.first { it.host == "mxdrop" }.session)
+        assertEquals("candidate seen", rows.first { it.host == "vixsrc" }.session)
+        val header = HostDebugTesting.header(events, rows)
+        assertTrue(header.contains("testedThisSession=2"))
+        assertTrue(header.contains("attemptedTitles=2"))
+        assertTrue(header.contains("otherDomainEvents=1"))
+    }
+
+    @Test
     fun reportMasksClientIpAndShowsReason() {
         val events = listOf(
             event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,

@@ -186,6 +186,21 @@ class DebugDiagnosticsTest {
     }
 
     @Test
+    fun `recordPlayback and recordDownload stamp the copy host`() {
+        DebugDiagnostics.recordPlayback(
+            DiagnosticsSeverity.INFO, "Playback started: 720p",
+            title = "Dalimb", host = "todayfiles",
+        )
+        DebugDiagnostics.recordDownload(
+            DiagnosticsSeverity.INFO, "Download complete: Grey",
+            title = "Grey", host = "mxdrop",
+        )
+        val events = DebugDiagnostics.snapshot()
+        assertEquals("todayfiles", events[0].host)
+        assertEquals("mxdrop", events[1].host)
+    }
+
+    @Test
     fun `recordCounter increments the totals map and records an event`() {
         DebugDiagnostics.recordCounter("playback_attempts")
         DebugDiagnostics.recordCounter("playback_attempts")

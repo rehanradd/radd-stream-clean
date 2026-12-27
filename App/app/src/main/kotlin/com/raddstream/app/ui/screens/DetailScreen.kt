@@ -4732,6 +4732,7 @@ private fun DetailInlineTitlePlayer(
                     "inline state=$state",
                     "positionMs=${player.currentPosition} durationMs=${player.duration} playWhenReady=${player.playWhenReady} firstFrame=$firstFrameRendered",
                     title = title,
+                    host = preview.host,
                 )
             }
 
@@ -4741,6 +4742,7 @@ private fun DetailInlineTitlePlayer(
                     "inline first-frame",
                     "positionMs=${player.currentPosition} durationMs=${player.duration}",
                     title = title,
+                    host = preview.host,
                 )
                 firstFrameRendered = true
                 inlineError = false
@@ -4765,6 +4767,7 @@ private fun DetailInlineTitlePlayer(
                     "code=${error.errorCode} positionMs=${player.currentPosition} durationMs=${player.duration}",
                     title = title,
                     severity = com.raddstream.app.diagnostics.DiagnosticsSeverity.ERROR,
+                    host = preview.host,
                 )
                 inlineError = true
                 playbackState = Player.STATE_IDLE

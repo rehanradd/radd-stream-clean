@@ -510,6 +510,9 @@ data class DetailInlinePreview(
     val season: Int? = null,
     val episode: Int? = null,
     val durationMs: Long = 0L,
+    /** Copy host name when known (28 Dec 2026): inline play rows
+     *  stamp it so the host-test report counts this host tested. */
+    val host: String? = null,
 )
 
 /**
@@ -2735,6 +2738,7 @@ class DetailViewModel @Inject constructor(
             "action fullscreen-transfer",
             "positionMs=$positionMs durationMs=$durationMs valid=${inlineResumeProgressValid(positionMs, durationMs)}",
             title = _uiState.value.post?.title,
+            host = _uiState.value.inlinePreview?.host ?: diagnosticsSelectedHost(),
         )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
@@ -2796,11 +2800,28 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Host of the copy this page would play/download now, for the
+     * diagnostics stamp only (28 Dec 2026): inline winner first,
+     * then the selected ladder rung. Null = not known yet; the
+     * host-test report then honestly leaves the host untested
+     * until a stamped mint/play/download row lands.
+     */
+    private fun diagnosticsSelectedHost(): String? {
+        val state = _uiState.value
+        state.inlinePreview?.host?.takeIf { it.isNotBlank() }?.let { return it }
+        return runCatching {
+            val ladder = selectorLadder()
+            (selectedRungFor(ladder, state.selectedBand) ?: firstTapOption(ladder))?.hostName
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     fun playPrimary() {
         DiagnosticsBus.recordAction(
             DiagnosticsType.PLAYBACK, "action play-tap",
             "playStarting=${_uiState.value.playStarting} resumeMs=${_uiState.value.resume?.positionMs ?: 0L}",
             title = _uiState.value.post?.title,
+            host = diagnosticsSelectedHost(),
         )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
@@ -3412,6 +3433,7 @@ class DetailViewModel @Inject constructor(
             DiagnosticsType.DOWNLOAD, "action download-tap",
             "prepare=${_uiState.value.downloadPrepare::class.simpleName} enabled=${_uiState.value.downloadEnabled} hint=${_uiState.value.downloadHint}",
             title = _uiState.value.post?.title,
+            host = diagnosticsSelectedHost(),
         )
         if (futurePlayBlocked()) return
         val state = _uiState.value
@@ -6785,6 +6807,7 @@ class DetailViewModel @Inject constructor(
                         ),
                         audioLanguage = effectiveDetailAudioPick(),
                         recipeId = minted.recipe.recipeId,
+                        host = minted.recipe.host,
                         band = minted.band,
                         season = print.season,
                         episode = print.episodeFrom,
@@ -6910,6 +6933,7 @@ class DetailViewModel @Inject constructor(
                     audioLanguage = effectiveDetailAudioPick(),
                     season = print.season,
                     episode = print.episodeFrom,
+                    host = rendition.host,
                     durationMs = detailInlineDurationMs(
                         null, null, 1,
                         _uiState.value.post?.episodeGuide?.firstOrNull {

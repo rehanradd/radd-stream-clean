@@ -380,6 +380,7 @@ object DebugDiagnostics : Diagnostics {
         detail: String?,
         error: String?,
         durationMs: Long?,
+        host: String?,
     ) {
         record(
             type = DiagnosticsType.PLAYBACK,
@@ -389,6 +390,7 @@ object DebugDiagnostics : Diagnostics {
             screen = "player",
             title = title,
             quality = quality,
+            host = host,
             error = error,
             durationMs = durationMs,
         )
@@ -402,6 +404,7 @@ object DebugDiagnostics : Diagnostics {
         quality: String?,
         detail: String?,
         error: String?,
+        host: String?,
     ) {
         record(
             type = DiagnosticsType.DOWNLOAD,
@@ -411,6 +414,7 @@ object DebugDiagnostics : Diagnostics {
             screen = "downloads",
             title = title,
             quality = quality,
+            host = host,
             error = error,
         )
     }

@@ -667,6 +667,14 @@ class DownloadService : Service() {
     ): Unit = withContext(Dispatchers.IO) {
         val first = repo.entity(id) ?: return@withContext
         if (first.state != DeviceDownloadState.QUEUED) return@withContext
+        // Host stamp (28 Dec 2026): a started download is a tested
+        // attempt on the row's host in the host-test report.
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.DOWNLOAD, "download start",
+            "bytes=${first.bytesDownloaded} total=${first.bytesTotal}",
+            title = first.title,
+            host = first.hostName,
+        )
 
         // Smart downloader (8 Dec 2026): adopt bytes the viewer already
         // watched before any network fetch — a fresh download reuses the
@@ -1285,6 +1293,7 @@ class DownloadService : Service() {
                                     "inFlight=${progress.inFlightBytes} " +
                                     "segment=${progress.nextSegmentIndex}",
                                 title = entry.title,
+                                host = entry.hostName,
                             )
                         }
                     }
@@ -1378,7 +1387,7 @@ class DownloadService : Service() {
                     repo.clearHlsFileCheckpoint(id)
                     dataUsageTracker.flush()
                     serverSettingsRepository.clearDownloadDeferral(id)
-                    notifyCompleted(entry.title)
+                    notifyCompleted(entry)
                 }
                 HlsFileOutcome.StaleResume -> {
                     if (allowRestart) {
@@ -2077,6 +2086,7 @@ class DownloadService : Service() {
                         DiagnosticsType.DOWNLOAD, "download bytes",
                         "kind=progressive bytes=$done total=$total",
                         title = entry.title,
+                        host = entry.hostName,
                     )
                 }
             }
@@ -2275,7 +2285,7 @@ class DownloadService : Service() {
         repo.markReady(id, total, total, finalUri.toString())
         tempFile.delete()
         repo.clearSegmentJournal(id, durable = true)
-        notifyCompleted(entry.title)
+        notifyCompleted(entry)
     }
 
     /**
@@ -2402,7 +2412,7 @@ class DownloadService : Service() {
                 repo.markReady(id, downloaded, total, finalUri.toString())
                 dataUsageTracker.flush()
                 serverSettingsRepository.clearDownloadDeferral(id)
-                notifyCompleted(entry.title)
+                notifyCompleted(entry)
                 return@withContext
             }
             if (downloaded > 0 && resumeNeedsRestart(downloaded, total, outputLength(target))) {
@@ -2643,7 +2653,7 @@ class DownloadService : Service() {
             }
             dataUsageTracker.flush()
             serverSettingsRepository.clearDownloadDeferral(id)
-            notifyCompleted(entry.title)
+            notifyCompleted(entry)
         } catch (cancelled: CancellationException) {
             closeQuietly(output)
             // The coroutine owns the exact byte count it wrote, so its pause offset is the only
@@ -3114,6 +3124,7 @@ class DownloadService : Service() {
             quality = entry.printLabel.takeIf { it.isNotBlank() },
             detail = "$downloaded of $total bytes",
             error = reason ?: entry.error,
+            host = entry.hostName,
         )
         notifications.notify(
             terminalNotificationId(entry.id),
@@ -3130,13 +3141,14 @@ class DownloadService : Service() {
         }
     }
 
-    private fun notifyCompleted(title: String) {
+    private fun notifyCompleted(entry: DeviceDownloadEntity) {
         // APP-13: the completed download joins the timeline (INFO — the
         // Problems tab never shows it, the Timeline does).
         DiagnosticsBus.recordDownload(
             severity = DiagnosticsSeverity.INFO,
-            summary = "Download complete: $title",
-            title = title,
+            summary = "Download complete: ${entry.title}",
+            title = entry.title,
+            host = entry.hostName,
         )
         notifications.notify(COMPLETE_NOTIFICATION_ID, completedNotification(title))
     }
