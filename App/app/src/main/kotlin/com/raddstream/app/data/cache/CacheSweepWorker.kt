@@ -27,12 +27,21 @@ class CacheSweepWorker @AssistedInject constructor(
     private val clock: UptimeClock,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result = runCatching {
-        CacheSweeper(sweepStore, clock).sweep()
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { Result.success() },
-    )
+    override suspend fun doWork(): Result {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "start", detail = "attempt=$runAttemptCount")
+        return runCatching {
+            CacheSweeper(sweepStore, clock).sweep()
+        }.fold(
+            onSuccess = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "ok")
+                Result.success()
+            },
+            onFailure = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "error", it)
+                Result.success()
+            },
+        )
+    }
 
     companion object {
         const val UNIQUE_NAME = "cache-sweep"

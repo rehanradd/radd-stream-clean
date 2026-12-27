@@ -102,6 +102,7 @@ fun DiagnosticsScreen(
         onClearEvents = viewModel::clearEvents,
         onExport = { viewModel.exportResults(events) },
         onCopy = { viewModel.copyResultsJsonl(events) },
+        onCopyTimeline = { viewModel.copyTimelineReport(events) },
         onCopyCrashTrace = viewModel::copyCrashTrace,
     )
 }
@@ -125,6 +126,7 @@ fun DiagnosticsContent(
     onExport: () -> Unit,
     onCopy: () -> Unit,
     onCopyCrashTrace: () -> Unit,
+    onCopyTimeline: () -> Unit = {},
 ) {
     var tab by remember { mutableIntStateOf(0) }
     val counts = remember(events) { countEvents(events) }
@@ -269,10 +271,18 @@ fun DiagnosticsContent(
                 )
             }
             when (tab) {
-                0 -> DiagnosticsEventList(
-                    events = timelineVisible,
-                    emptyText = stringResource(R.string.diagnostics_empty_timeline),
-                )
+                0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onCopyTimeline,
+                        enabled = events.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("diagnostics-copy-timeline"),
+                    ) { Text("Copy timeline report") }
+                    DiagnosticsEventList(
+                        events = timelineVisible,
+                        emptyText = stringResource(R.string.diagnostics_empty_timeline),
+                    )
+                }
                 1 -> DiagnosticsEventList(
                     events = problemsVisible,
                     emptyText = stringResource(R.string.diagnostics_empty_problems),
@@ -326,7 +336,7 @@ private fun DiagnosticsEventRow(event: DiagnosticsEvent) {
             text = "[${DiagnosticsExport.eventTime(event.timestampMs)}] " +
                 "${event.severity.name} ${event.type.name}: ${event.summary}",
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 3,
+            maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
         if (context.isNotEmpty()) {
@@ -343,7 +353,7 @@ private fun DiagnosticsEventRow(event: DiagnosticsEvent) {
                 text = detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 8,
                 overflow = TextOverflow.Ellipsis,
             )
         }

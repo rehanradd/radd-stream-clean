@@ -40,16 +40,25 @@ class FollowSeriesWorker @AssistedInject constructor(
     private val catalog: FollowSeriesCatalog,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result = runCatching {
-        checkFollowedSeries(
-            dao = followedDao,
-            catalog = catalog,
-            onNewEpisode = { series, scope -> notifyNewEpisode(series, scope) },
+    override suspend fun doWork(): Result {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "start", detail = "attempt=$runAttemptCount")
+        return runCatching {
+            checkFollowedSeries(
+                dao = followedDao,
+                catalog = catalog,
+                onNewEpisode = { series, scope -> notifyNewEpisode(series, scope) },
+            )
+        }.fold(
+            onSuccess = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "ok")
+                Result.success()
+            },
+            onFailure = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "error", it)
+                Result.success()
+            },
         )
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { Result.success() },
-    )
+    }
 
     private fun notifyNewEpisode(series: FollowedSeries, scope: EpisodeScope) {
         val notifications =
@@ -123,6 +132,10 @@ suspend fun checkFollowedSeries(
         // `runCatching`'s inline lambda is an experimental feature: a
         // plain `return` here is the same shape without the flag.
         runCatching { checkOneSeries(series, dao, catalog, onNewEpisode) }
+            .onFailure {
+                com.raddstream.app.diagnostics.DiagnosticsBus
+                    .recordBackground("followed-series-one", "error", it)
+            }
     }
 }
 

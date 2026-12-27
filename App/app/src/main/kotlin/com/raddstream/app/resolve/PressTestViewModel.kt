@@ -109,6 +109,10 @@ class PressTestViewModel @Inject constructor(
 
     /** No-follow client for the 302 probe only — the player follows redirects itself. */
     private val probeClient = OkHttpClient.Builder()
+        .apply {
+            com.raddstream.app.network.diagnosticsTimingInterceptor("probe")
+                ?.let { addInterceptor(it) }
+        }
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)

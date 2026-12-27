@@ -53,6 +53,7 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-index-sync", "start", detail = "attempt=$runAttemptCount")
         try {
             // Verified catalog-index door first; legacy FTS loop stays until
             // Search reads catalog_cards, so offline search never regresses.
@@ -71,13 +72,20 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
                     android.util.Log.i("CatalogIndexSync", "ftsRebuilt=${cards.size}")
                 }
                 runCatching { prefetchPosterArt(applicationContext, cardDaoProvider.get().topPosterUrls(100)) }
+                    .onFailure {
+                        com.raddstream.app.diagnostics.DiagnosticsBus
+                            .recordBackground("catalog-index-posters", "error", it)
+                    }
             }
             syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             // No retry storm: tomorrow's run covers it.
+            com.raddstream.app.diagnostics.DiagnosticsBus
+                .recordBackground("catalog-index-sync", "error", e)
         }
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-index-sync", "finish")
         return Result.success()
     }
 

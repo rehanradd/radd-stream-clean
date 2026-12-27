@@ -52,6 +52,8 @@ object NoOpDiagnostics : Diagnostics {
         outcome: ApiOutcome?,
         cause: String?,
         emptyBody: Boolean,
+        detail: String?,
+        door: String,
     ) = Unit
 
     override fun recordNavigation(route: String?) = Unit

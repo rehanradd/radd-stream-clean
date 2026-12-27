@@ -8510,7 +8510,7 @@ class PlayerViewModel @Inject constructor(
     private val subtitleClient: okhttp3.OkHttpClient by lazy {
         okhttp3.OkHttpClient.Builder()
             .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
-            .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
+            .apply { diagnosticsTimingInterceptor("subtitle")?.let { addInterceptor(it) } }
             .build()
     }
 

@@ -67,6 +67,11 @@ object DiagnosticsExport {
             "- Events: ${counts.total} total · ${counts.errors} errors · " +
                 "${counts.warnings} warnings\n",
         )
+        out.append(
+            "- By type: " + DiagnosticsType.entries.joinToString(" · ") {
+                "${it.name.lowercase()}=${counts.byType[it] ?: 0}"
+            } + "\n",
+        )
         out.append("\n## Problems (${problems.size})\n\n")
         if (problems.isEmpty()) {
             out.append("None.\n")
@@ -96,7 +101,9 @@ object DiagnosticsExport {
         if (events.isEmpty()) {
             out.append("No events recorded yet.\n")
         } else {
-            for (event in events.asReversed()) {
+            // Chronological: tap -> mint -> request -> frame/error
+            // reads top to bottom as it happened.
+            for (event in events.sortedWith(compareBy({ it.timestampMs }, { it.id }))) {
                 out.append("- ${eventLine(event)}\n")
             }
         }
@@ -117,7 +124,8 @@ object DiagnosticsExport {
         val detail = event.detail?.takeIf { it.isNotBlank() }
         return buildString {
             append("[${eventTime(event.timestampMs)}]")
-            append(" ${event.severity.name} ${event.type.name}: ${event.summary}")
+            append(" #${event.id} ${event.severity.name} ${event.type.name}: ${event.summary}")
+            event.outcome?.let { append(" outcome=$it") }
             if (context.isNotEmpty()) append(" ($context)")
             if (detail != null) append(" — $detail")
             event.durationMs?.let { append(" [${it}ms]") }

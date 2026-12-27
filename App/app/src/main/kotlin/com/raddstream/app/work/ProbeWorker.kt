@@ -36,12 +36,21 @@ class ProbeWorker @AssistedInject constructor(
     private val coordinator: ProbeCoordinator,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result = runCatching {
-        coordinator.runBackgroundSlice()
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { Result.success() },
-    )
+    override suspend fun doWork(): Result {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "start", detail = "attempt=$runAttemptCount")
+        return runCatching {
+            coordinator.runBackgroundSlice()
+        }.fold(
+            onSuccess = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "ok")
+                Result.success()
+            },
+            onFailure = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "error", it)
+                Result.success()
+            },
+        )
+    }
 
     companion object {
         const val UNIQUE_NAME = "device-probe"

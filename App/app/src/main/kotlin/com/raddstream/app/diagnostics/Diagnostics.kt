@@ -99,6 +99,8 @@ interface Diagnostics {
         outcome: ApiOutcome? = null,
         cause: String? = null,
         emptyBody: Boolean = false,
+        detail: String? = null,
+        door: String = "api",
     )
 
     /** Record a navigation: the destination route, query stripped. */

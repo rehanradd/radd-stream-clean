@@ -62,6 +62,9 @@ object DebugDiagnostics : Diagnostics {
     /** Ring-buffer cap (review R-1: ~5,000 events ≈ 2 MB). */
     const val MAX_EVENTS: Int = 5_000
 
+    /** Detail carries header/byte facts; 200 chars cut the proof off. */
+    const val MAX_DETAIL_CHARS: Int = 1_200
+
     /** Private persisted buffer, written only on graceful shutdown (R-1). */
     const val PERSIST_FILE_NAME: String = "diagnostics.log.gz"
 
@@ -147,8 +150,11 @@ object DebugDiagnostics : Diagnostics {
             timestampNs = if (event.timestampNs != 0L) event.timestampNs else System.nanoTime(),
             sessionId = sessionId,
             summary = sanitize(event.summary),
-            detail = event.detail?.let { sanitize(it) },
+            detail = event.detail?.let { sanitize(it, MAX_DETAIL_CHARS) },
+            screen = event.screen?.let { sanitize(it) },
             title = event.title?.let { sanitize(it) },
+            quality = event.quality?.let { sanitize(it) },
+            host = event.host?.let { sanitize(it) },
             error = event.error?.let { sanitize(it) },
         )
         synchronized(lock) {
@@ -228,6 +234,8 @@ object DebugDiagnostics : Diagnostics {
         outcome: ApiOutcome?,
         cause: String?,
         emptyBody: Boolean,
+        detail: String?,
+        door: String,
     ) {
         if (dateHeader != null) noteDateHeader(dateHeader)
         val redacted = DiagnosticsRedactor.redactUrl(url)
@@ -242,7 +250,28 @@ object DebugDiagnostics : Diagnostics {
         val isResolveCall = path.startsWith("/api/v2/play") ||
             path.startsWith("/api/v2/resolve") ||
             path.startsWith("/api/v1/stream")
-        val type = if (isResolveCall) DiagnosticsType.RESOLVER else DiagnosticsType.API
+        // Every-door capture (27 Dec 2026): mint/media/download/etc.
+        // requests land in the timeline under their own type so the
+        // host-test/compare doors can read them; only catalog API
+        // calls feed per-endpoint stats (external paths are not
+        // endpoints and would explode the stats map).
+        val type = when (door) {
+            "mint", "probe" -> DiagnosticsType.RESOLVER
+            "media", "subtitle" -> DiagnosticsType.PLAYBACK
+            "download", "cache", "mega" -> DiagnosticsType.DOWNLOAD
+            "image", "background" -> DiagnosticsType.APP
+            else -> if (isResolveCall) DiagnosticsType.RESOLVER else DiagnosticsType.API
+        }
+        // External path segments can carry file ids/tokens: fold to
+        // segment count + extension. Catalog API paths stay readable.
+        val displayPath = if (door == "api" || redacted == DiagnosticsRedactor.REDACTED) {
+            path
+        } else {
+            val segments = path.split('/').filter { it.isNotBlank() }
+            val ext = segments.lastOrNull()?.substringAfterLast('.', "")
+                ?.takeIf { it.length in 1..8 && it.all { c -> c.isLetterOrDigit() } }
+            "/…/" + segments.size + "seg" + (ext?.let { ".$it" } ?: "")
+        }
         val severity = when (resolvedOutcome) {
             ApiOutcome.TIMEOUT, ApiOutcome.NETWORK_ERROR, ApiOutcome.SERVER_ERROR ->
                 DiagnosticsSeverity.ERROR
@@ -250,9 +279,10 @@ object DebugDiagnostics : Diagnostics {
             ApiOutcome.OK -> DiagnosticsSeverity.INFO
         }
         val summary = buildString {
+            if (door != "api") append("[$door] ")
             append(method)
             append(' ')
-            append(path)
+            append(displayPath)
             append(" → ")
             append(status?.toString() ?: "no response")
             append(" in ")
@@ -266,13 +296,16 @@ object DebugDiagnostics : Diagnostics {
             type = type,
             severity = severity,
             summary = summary,
-            detail = failure,
+            detail = listOfNotNull(failure?.let { "failure=$it" }, detail)
+                .joinToString(" ").ifBlank { null },
             host = host,
             error = resolvedCause,
             durationMs = durationMs,
             outcome = resolvedOutcome,
         )
-        recordApiStats(endpoint, resolvedOutcome, durationMs, resolvedCause)
+        if (door == "api") {
+            recordApiStats(endpoint, resolvedOutcome, durationMs, resolvedCause)
+        }
     }
 
     /** One cheap per-endpoint counter update, under the buffer lock. */
@@ -607,8 +640,8 @@ object DebugDiagnostics : Diagnostics {
         clockOffsetMs = serverMs - System.currentTimeMillis()
     }
 
-    private fun sanitize(field: String): String {
-        val truncated = DiagnosticsRedactor.truncate(field)
+    private fun sanitize(field: String, maxChars: Int = DiagnosticsRedactor.MAX_FIELD_CHARS): String {
+        val truncated = DiagnosticsRedactor.truncate(field, maxChars)
         val redacted = DiagnosticsRedactor.redactText(truncated)
         return if (DiagnosticsRedactor.isSafe(redacted)) redacted
         else DiagnosticsRedactor.REDACTED_UNSAFE

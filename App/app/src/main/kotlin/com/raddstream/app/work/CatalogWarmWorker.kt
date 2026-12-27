@@ -37,12 +37,21 @@ class CatalogWarmWorker @AssistedInject constructor(
     private val catalog: CatalogPreloadCatalog,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result = runCatching {
-        warmCatalog(catalog) { urls -> prefetchPosterArt(applicationContext, urls) }
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { Result.success() },
-    )
+    override suspend fun doWork(): Result {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "start", detail = "attempt=$runAttemptCount")
+        return runCatching {
+            warmCatalog(catalog) { urls -> prefetchPosterArt(applicationContext, urls) }
+        }.fold(
+            onSuccess = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "ok", detail = "warmed=$it")
+                Result.success()
+            },
+            onFailure = {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "error", it)
+                Result.success()
+            },
+        )
+    }
 
     companion object {
         const val UNIQUE_NAME = "catalog-warm"
@@ -74,7 +83,11 @@ suspend fun warmCatalog(
     val warmedSections = mutableListOf<HomeSection>()
     for (section in warmableSections()) {
         currentCoroutineContext().ensureActive()
-        val items = runCatching { catalog.railFirstPage(section) }.getOrNull() ?: continue
+        val items = runCatching { catalog.railFirstPage(section) }
+            .onFailure {
+                com.raddstream.app.diagnostics.DiagnosticsBus
+                    .recordBackground("catalog-warm-rail", "error", it, "section=${section.key}")
+            }.getOrNull() ?: continue
         if (items.isEmpty()) continue
         warmed += items.size
         warmedSections += section.copy(items = items)

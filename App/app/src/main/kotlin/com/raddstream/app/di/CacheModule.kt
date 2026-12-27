@@ -78,7 +78,7 @@ object CacheModule {
         // redacts media URLs before storing anything, so this is not a
         // logging interceptor in the sense above, and a stalled range
         // pull is exactly what diagnostics needs to see.
-        .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
+        .apply { diagnosticsTimingInterceptor("cache")?.let { addInterceptor(it) } }
         .build()
 
     @Provides

@@ -133,7 +133,7 @@ class OkHttpResolveTransport : ResolveHttpTransport {
         // too — the same debug-only timing interceptor as the catalog
         // client, so a dead or slow hoster is visible in diagnostics
         // instead of invisible. Null (release) adds nothing.
-        .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
+        .apply { diagnosticsTimingInterceptor("probe")?.let { addInterceptor(it) } }
         .build()
 
     override suspend fun postJson(url: String, jsonBody: String, headers: Map<String, String>): TransportResponse {

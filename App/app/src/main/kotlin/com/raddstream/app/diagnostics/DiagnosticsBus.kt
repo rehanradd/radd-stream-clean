@@ -81,6 +81,23 @@ object DiagnosticsBus {
         ),
     )
 
+    /**
+     * Background capture (27 Dec 2026): workers/services that swallow
+     * failures for retry policy must still leave a timeline row.
+     * Error class only — never a raw message (can carry a URL/token).
+     */
+    fun recordBackground(name: String, phase: String, error: Throwable? = null, detail: String? = null) =
+        recordAction(
+            DiagnosticsType.APP,
+            "background $name $phase",
+            listOfNotNull(
+                detail,
+                error?.let { "error=${it::class.java.simpleName}" },
+                error?.cause?.let { "cause=${it::class.java.simpleName}" },
+            ).joinToString(" ").ifBlank { null },
+            severity = if (error != null) DiagnosticsSeverity.ERROR else DiagnosticsSeverity.INFO,
+        )
+
     fun recordApi(
         method: String,
         url: String,
@@ -91,7 +108,12 @@ object DiagnosticsBus {
         outcome: ApiOutcome? = null,
         cause: String? = null,
         emptyBody: Boolean = false,
-    ) = instance.recordApi(method, url, status, durationMs, failure, dateHeader, outcome, cause, emptyBody)
+        detail: String? = null,
+        door: String = "api",
+    ) = instance.recordApi(
+        method, url, status, durationMs, failure, dateHeader, outcome, cause,
+        emptyBody, detail, door,
+    )
 
     fun recordNavigation(route: String?) = instance.recordNavigation(route)
 

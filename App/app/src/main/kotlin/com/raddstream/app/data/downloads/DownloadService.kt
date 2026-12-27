@@ -250,7 +250,7 @@ class DownloadService : Service() {
         // Chunk 2 (2026-11-29, D-GAP-3): the download pull is a network
         // call like any other — the same debug-only timing interceptor
         // as the catalog client. Null (release) adds nothing.
-        .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
+        .apply { diagnosticsTimingInterceptor("download")?.let { addInterceptor(it) } }
         .build()
 
     private val notifications by lazy {
@@ -1190,6 +1190,7 @@ class DownloadService : Service() {
             // changed); paint at most every NOTIFY_INTERVAL_MS, like
             // the single/segmented paths already do.
             var lastProgressPaintMs = 0L
+            var lastDebugProgressMs = 0L
             var lastCheckpointIndex = -1
             var lastCheckpointBytes = -1L
             val outcome = downloader.download(
@@ -1264,6 +1265,16 @@ class DownloadService : Service() {
                             totalExact = progress.totalExact,
                         )
                         notifyProgress(id, entry, durable, total)
+                        if (nowMs - lastDebugProgressMs >= 5_000L) {
+                            lastDebugProgressMs = nowMs
+                            DiagnosticsBus.recordAction(
+                                DiagnosticsType.DOWNLOAD, "download bytes",
+                                "kind=hls bytes=$durable total=$total " +
+                                    "inFlight=${progress.inFlightBytes} " +
+                                    "segment=${progress.nextSegmentIndex}",
+                                title = entry.title,
+                            )
+                        }
                     }
                 },
             )
@@ -2010,6 +2021,7 @@ class DownloadService : Service() {
         }
         var downloaded = latestJournal.bytesDownloaded()
         var lastPersist = 0L
+        var lastDebugProgressMs = 0L
         // Data Saver mode (Dec 2026): count only the bytes this run
         // actually fetches. lastRecorded starts at the journal's
         // already-downloaded bytes, so a resume never counts old bytes twice.
@@ -2046,6 +2058,14 @@ class DownloadService : Service() {
                     repo.saveSegmentJournal(id, snapshot.withCopy(entry.copyId))
                     repo.markProgress(id, done, total)
                     notifyProgress(id, entry, done, total)
+                }
+                if (now - lastDebugProgressMs >= 5_000L) {
+                    lastDebugProgressMs = now
+                    DiagnosticsBus.recordAction(
+                        DiagnosticsType.DOWNLOAD, "download bytes",
+                        "kind=progressive bytes=$done total=$total",
+                        title = entry.title,
+                    )
                 }
             }
         } catch (cancelled: CancellationException) {

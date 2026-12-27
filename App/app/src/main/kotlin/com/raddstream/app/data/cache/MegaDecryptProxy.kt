@@ -295,7 +295,7 @@ class MegaDecryptProxy(
             // network call like any other — the same debug-only timing
             // interceptor as the catalog client. Null (release) adds
             // nothing. (MegaProxyHolder reuses this client.)
-            .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
+            .apply { diagnosticsTimingInterceptor("mega")?.let { addInterceptor(it) } }
             .build()
     }
 }

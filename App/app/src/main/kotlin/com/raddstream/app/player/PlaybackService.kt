@@ -214,6 +214,7 @@ class PlaybackService : MediaSessionService() {
      * every copy at 6-9 s. See [StartDeadline.isProgressing].
      */
     private val mediaBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lastBytesDebugMs = java.util.concurrent.atomic.AtomicLong(0L)
 
     /**
      * A delayed failover hop (3 Dec 2026, inventory 1-5): hops wait — the
@@ -587,8 +588,26 @@ class PlaybackService : MediaSessionService() {
                 isNetwork: Boolean, bytesTransferred: Int,
             ) {
                 if (bytesTransferred > 0) {
-                    mediaBytesTransferred.addAndGet(bytesTransferred.toLong())
+                    val totalBytes = mediaBytesTransferred.addAndGet(bytesTransferred.toLong())
                     store.loaderBytesTransferred.addAndGet(bytesTransferred.toLong())
+                    // Bytes truth in Timeline, throttled 5s: proves the
+                    // link really mints/loads, cache vs network named.
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    val lastMs = lastBytesDebugMs.get()
+                    if (nowMs - lastMs >= 5_000L &&
+                        lastBytesDebugMs.compareAndSet(lastMs, nowMs)
+                    ) {
+                        val ext = dataSpec.uri.pathSegments.lastOrNull()
+                            ?.substringAfterLast('.', "")?.take(8) ?: "none"
+                        DiagnosticsBus.recordAction(
+                            com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
+                            "player bytes",
+                            "bytesTotal=$totalBytes network=$isNetwork ext=$ext " +
+                                "positionMs=${runCatching { player?.currentPosition }.getOrNull() ?: -1} " +
+                                "bufferedMs=${runCatching { player?.bufferedPosition }.getOrNull() ?: -1} " +
+                                "durationMs=${runCatching { player?.duration }.getOrNull() ?: -1}",
+                        )
+                    }
                 }
                 dataUsageListener?.onBytesTransferred(
                     source, dataSpec, isNetwork, bytesTransferred,

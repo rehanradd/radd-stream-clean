@@ -7,6 +7,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import java.util.concurrent.TimeUnit
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import com.raddstream.app.network.diagnosticsTimingInterceptor
 
 /**
  * Lane B (24 Dec 2026, APK4423): the player's HTTP stack is OkHttp — the
@@ -44,6 +45,9 @@ object MediaHttpDataSource {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // Every-door debug capture: player manifest/segment/
+            // progressive requests were invisible before this.
+            .apply { diagnosticsTimingInterceptor("media")?.let { addInterceptor(it) } }
             .dispatcher(
                 Dispatcher().apply {
                     maxRequests = 64
@@ -69,6 +73,11 @@ object MediaHttpDataSource {
      */
     private val recipeClient: OkHttpClient by lazy {
         client.newBuilder()
+            // Mint steps are their own door, not player media.
+            .apply {
+                interceptors().clear()
+                diagnosticsTimingInterceptor("mint")?.let { addInterceptor(it) }
+            }
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)

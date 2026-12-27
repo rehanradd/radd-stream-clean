@@ -58,6 +58,10 @@ class DiagnosticsExportTest {
         // Problems come before the timeline in the document.
         assertTrue(text.indexOf("## Problems") < text.indexOf("## Timeline"))
         assertTrue(text.contains("Playback failed: ERROR_CODE_IO"))
+        assertTrue(text.contains("- By type:"))
+        // Timeline chronological: API row (earlier) before playback row.
+        val timeline = text.substringAfter("## Timeline")
+        assertTrue(timeline.indexOf("GET /api/v1/posts") < timeline.indexOf("Playback failed"))
     }
 
     @Test

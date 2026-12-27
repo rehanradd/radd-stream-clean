@@ -167,6 +167,7 @@ object DiagnosticsRedactor {
             .joinToString("") { it.toInt().and(0xFF).toString(16).padStart(2, '0') }
     }
 
-    /** Truncate a free-text field to [MAX_FIELD_CHARS] (B-1). */
-    fun truncate(field: String): String = field.take(MAX_FIELD_CHARS)
+    /** Truncate a free-text field (B-1); detail may carry more proof. */
+    fun truncate(field: String, maxChars: Int = MAX_FIELD_CHARS): String =
+        field.take(maxChars)
 }

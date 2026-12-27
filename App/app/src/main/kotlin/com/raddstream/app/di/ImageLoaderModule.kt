@@ -141,6 +141,10 @@ object ImageLoaderModule {
                 // app's own UA on image fetches.
                 add(OkHttpNetworkFetcherFactory(callFactory = {
                     OkHttpClient.Builder()
+                        .apply {
+                            com.raddstream.app.network.diagnosticsTimingInterceptor("image")
+                                ?.let { addInterceptor(it) }
+                        }
                         .addInterceptor { chain ->
                             chain.proceed(
                                 chain.request().newBuilder()

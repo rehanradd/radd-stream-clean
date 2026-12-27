@@ -306,6 +306,20 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
+    /** Copies the full human timeline report (problems + chronological). */
+    fun copyTimelineReport(events: List<DiagnosticsEvent>) {
+        if (events.isEmpty()) return
+        try {
+            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(
+                ClipData.newPlainText("diagnostics-timeline", buildExportText(events)),
+            )
+            _uiState.update { it.copy(notice = appContext.getString(R.string.diagnostics_copied)) }
+        } catch (_: Exception) {
+            _uiState.update { it.copy(notice = appContext.getString(R.string.diagnostics_export_failed)) }
+        }
+    }
+
     /** Copies the last crash's stack trace to the clipboard. */
     fun copyCrashTrace() {
         val trace = _uiState.value.lastCrashTrace ?: return

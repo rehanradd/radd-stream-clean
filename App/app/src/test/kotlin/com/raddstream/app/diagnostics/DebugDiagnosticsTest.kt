@@ -72,6 +72,20 @@ class DebugDiagnosticsTest {
     }
 
     @Test
+    fun `recordApi media door types PLAYBACK folds path and keeps detail`() {
+        DebugDiagnostics.recordApi(
+            "GET", "https://cdn.example.com/a/b/seg123.ts", 206, 90,
+            detail = "door=media kind=segment referer=yes cookie=no",
+            door = "media",
+        )
+        val event = DebugDiagnostics.snapshot().single()
+        assertEquals(DiagnosticsType.PLAYBACK, event.type)
+        assertTrue(event.summary.contains("[media]"))
+        assertTrue(event.summary.contains(".ts"))
+        assertFalse(event.summary.contains("seg123"))
+        assertTrue(event.detail!!.contains("kind=segment"))
+    }
+
     fun `recordApi types a 5xx as ERROR`() {
         DebugDiagnostics.recordApi("GET", "https://catalog.example.com/api/v1/posts", 503, 90)
         assertEquals(DiagnosticsSeverity.ERROR, DebugDiagnostics.snapshot().single().severity)
