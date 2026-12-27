@@ -7326,6 +7326,37 @@ class DetailViewModel @Inject constructor(
                         targetEpisode = state.nextEpisode,
                     )
                 }
+                // Play-only Play copy (27 Dec 2026): the pinned
+                // probe asked for the exact Play copy; when that
+                // copy is can_download=false the answer filters
+                // empty, and the fallbacks below skip this print
+                // entirely — Download greyed forever while a
+                // downloadable copy of the same print/episode was
+                // never asked about. Retry the SAME print once
+                // unpinned (the shape fallback probes already use
+                // on other prints, so same-print is strictly
+                // closer to the Play copy) before falling back.
+                if (print != null && selectedCopyId != null) {
+                    val unpinned = filterPreparedQualitiesForBand(
+                        catalogRepository.prepareDownload(
+                            print.releaseId,
+                            legacyReleaseId = workId < 0,
+                            quality = null,
+                            copyId = null,
+                        )?.takeIf { it.ok }?.qualities.orEmpty(),
+                        null,
+                    )
+                    if (unpinned.isNotEmpty()) {
+                        return@withTimeoutOrNull DownloadPrepareState.Ready(
+                            qualities = unpinned,
+                            verifiedEpisode = state.nextEpisode,
+                            seasonVerified = layout.isSeriesLike,
+                            releaseId = print.releaseId,
+                            requestedBand = pickedBand,
+                            targetEpisode = state.nextEpisode,
+                        )
+                    }
+                }
                 // Season-scope prepare: the next episode has no verified
                 // copy, so probe the season's other episodes in order
                 // until one verifies. The first hit ends the probe —

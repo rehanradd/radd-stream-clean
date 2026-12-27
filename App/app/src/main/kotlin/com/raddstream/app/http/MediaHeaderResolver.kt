@@ -1,5 +1,7 @@
 package com.raddstream.app.http
 
+import com.raddstream.app.network.models.WireRecipe
+
 /**
  * Header lane (24 Dec 2026): which identity rides one player request.
  *
@@ -44,7 +46,12 @@ object MediaHeaderResolver {
         if (activeHeaders.isEmpty()) return emptyMap()
         val protocol = activeProtocol?.trim()?.lowercase().orEmpty()
         val playPath = activePlayUrl.orEmpty().substringBefore('?').lowercase()
-        val adaptive = protocol == "hls" || protocol == "dash" ||
+        // Alias spellings (m3u8/manifest/apple_hls/mpd) are the
+        // same adaptive truth — raw-word compare treated them
+        // as progressive and cross-host segment/key legs lost
+        // the copy identity headers (27 Dec 2026).
+        val shape = WireRecipe.normalizeProtocol(activeProtocol)
+        val adaptive = shape == "hls" || shape == "dash" ||
             playPath.endsWith(".m3u8") || playPath.endsWith(".mpd")
         if (adaptive || protocol.isEmpty()) return activeHeaders
         // Progressive (or html/other named non-adaptive shape).

@@ -9,6 +9,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaMetadata as CastMediaMetadata
+import com.raddstream.app.network.models.WireRecipe
 
 /** An external subtitle the user picked (SAF file or bundle-provided URL). */
 data class ExternalSubtitle(
@@ -351,7 +352,23 @@ object PlaybackMediaItemFactory {
         preferredSubtitleLanguage: String? = null,
     ): MediaItem {
         val builder = MediaItem.Builder().setUri(url)
-        when (protocol?.lowercase()?.trim()) {
+        // Protocol aliases (27 Dec 2026): the wire legitimately
+        // carries m3u8/manifest/apple_hls/mpd spellings — the
+        // fullscreen player and download paths normalise them,
+        // inline compared the raw word only, so an alias copy
+        // with an extensionless minted address got no manifest
+        // MIME, met the progressive reader and froze on the
+        // poster while Download passed. Normalise first; an
+        // explicit progressive word outvotes address noise,
+        // unknown falls back to the address shape like isHls().
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        val shape = WireRecipe.normalizeProtocol(protocol) ?: when {
+            path.endsWith(".m3u8") || path.endsWith("/master.txt") ||
+                path.endsWith("/playlist.txt") -> "hls"
+            path.endsWith(".mpd") -> "dash"
+            else -> null
+        }
+        when (shape) {
             "hls" -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             "dash" -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
         }
