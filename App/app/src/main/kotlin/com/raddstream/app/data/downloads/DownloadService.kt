@@ -595,7 +595,7 @@ class DownloadService : Service() {
                     if (lastQueuedDebugId != next) {
                         lastQueuedDebugId = next
                         DiagnosticsBus.recordAction(
-                            DiagnosticsType.DOWNLOAD, "download queued",
+                            DiagnosticsType.DOWNLOAD, "download waiting",
                             "reason=gate-full active=${SharedDownloadGate.activeCount()} limit=$parallelLimit",
                         )
                     }

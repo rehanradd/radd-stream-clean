@@ -4218,7 +4218,7 @@ private fun DetailHeroSection(
                         // Knob centre = fraction point, same clamped
                         // helper as landscape (was half-knob left).
                         Box(
-                            Modifier.offset(x = scrubberThumbOffset(maxWidth, posterFraction, 11.dp))
+                            Modifier.offset(x = scrubberThumbOffset(maxWidth, posterFraction, 11.dp)) // token-exempt: seek thumb mockup
                                 .size(11.dp) // token-exempt: seek thumb mockup
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
