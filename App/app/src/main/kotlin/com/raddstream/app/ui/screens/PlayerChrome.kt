@@ -1134,7 +1134,7 @@ internal fun HorizontalPlayerControls(
             ) {
                 if (centreIcon == HorizontalCentreIcon.LOADING) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(32.dp).testTag("horizontal-player-loading"),
+                        modifier = Modifier.size(com.raddstream.app.ui.theme.RaddTokens.Spinner.Append).testTag("horizontal-player-loading"),
                         color = Color.White,
                         strokeWidth = com.raddstream.app.ui.theme.RaddTokens.Spinner.StrokeLarge,
                     )
