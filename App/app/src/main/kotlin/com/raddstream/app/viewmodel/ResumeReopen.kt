@@ -169,3 +169,21 @@ internal fun tickerGateDiagnosticLine(event: String): String =
 /** Kept for the pure timing rule; production uses [tickerGateMayExpire]. */
 internal fun tickerGateExpired(blockedSinceMs: Long, nowMs: Long): Boolean =
     blockedSinceMs > 0L && nowMs - blockedSinceMs >= 3_000L
+
+/**
+ * Pause-on-connect (27 Dec 2026 audit F2): a load armed before the
+ * controller connected never paused the outgoing item, so the
+ * previous title kept playing behind the new Detail. On connect,
+ * pause only when a load is armed and the held item is not provably
+ * this load's fresh-bundle item. A fresh ViewModel that armed
+ * nothing (same-title reopen) never pauses here.
+ */
+internal fun shouldPauseOutgoingOnConnect(
+    awaitingNewItem: Boolean,
+    armedForLoad: Boolean,
+    currentMediaId: String?,
+    bundleFreshForGate: Boolean,
+    bundleMediaIds: Set<String>,
+): Boolean =
+    awaitingNewItem && armedForLoad && !currentMediaId.isNullOrBlank() &&
+        !(bundleFreshForGate && tickerMayPublish(false, currentMediaId, bundleMediaIds))

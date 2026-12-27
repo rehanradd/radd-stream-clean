@@ -934,8 +934,8 @@ class DeviceDownloadsRepository @Inject constructor(
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
             recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
             recipePlanJson = RecipePlanCodec.encode(recipePlan),
-            hlsFile = protocol?.lowercase() == "hls" ||
-                recipePlan?.protocol?.lowercase() == "hls",
+            hlsFile = com.raddstream.app.network.models.WireRecipe.normalizeProtocol(protocol) == "hls" ||
+                com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan?.protocol) == "hls",
             httpHeaders = recipePlan?.recommendedRecipe()?.headers.orEmpty(),
             metadataJson = DownloadMetadataSnapshotCodec.encode(metadata),
         )
@@ -1072,7 +1072,7 @@ class DeviceDownloadsRepository @Inject constructor(
         metadata: DownloadMetadataSnapshot? = null,
     ): DeviceDownloadResult {
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
-        if (recipePlan != null && (protocol == "hls" || recipePlan.protocol == "hls")) {
+        if (recipePlan != null && (com.raddstream.app.network.models.WireRecipe.normalizeProtocol(protocol) == "hls" || com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan.protocol) == "hls")) {
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,

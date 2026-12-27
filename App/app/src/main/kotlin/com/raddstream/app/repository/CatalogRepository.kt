@@ -41,6 +41,7 @@ import com.raddstream.app.network.models.DownloadPrepareRequest
 import com.raddstream.app.network.models.PrewarmBatchRequest
 import com.raddstream.app.network.models.PrewarmBatchResponse
 import com.raddstream.app.network.models.DownloadPrepareResponse
+import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.network.models.EpisodeOffsetRequest
 import com.raddstream.app.network.models.LinkReportRequest
 import com.raddstream.app.network.models.WirePlayRequest
@@ -1850,34 +1851,51 @@ open class CatalogRepository @Inject constructor(
                         })
                             .distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
                             .sortedBy { it.rank ?: Int.MAX_VALUE },
-                        protocol = q.protocol ?: response.protocol
-                            ?: q.recipes.firstOrNull()?.protocol
-                            ?: response.recipes.firstOrNull()?.protocol,
-                        mintMode = q.mintMode ?: response.mintMode,
+                        // Audit P0-3: top-level protocol/mint/verdict
+                        // name ONE copy; they ride only that copy (or
+                        // a sole quality), never every sibling. A
+                        // play-only verdict copied onto all qualities
+                        // emptied the download list (greyed forever).
+                        protocol = q.protocol
+                            ?: response.protocol?.takeIf { prepareTopLevelIsSameCopy(q, response) }
+                            ?: q.recipes.firstOrNull()?.protocol,
+                        mintMode = q.mintMode
+                            ?: response.mintMode?.takeIf { prepareTopLevelIsSameCopy(q, response) },
                         releaseId = q.releaseId ?: response.releaseId ?: releaseId,
                         serverTime = q.serverTime ?: response.serverTime,
                         recommendedRecipeId = q.recommendedRecipeId
-                            ?: response.recommendedRecipeId ?: q.recipeId,
+                            ?: response.recommendedRecipeId
+                                ?.takeIf { prepareTopLevelIsSameCopy(q, response) }
+                            ?: q.recipeId,
                         reportEndpoint = q.reportEndpoint ?: response.reportEndpoint,
                         // Same-copy top-level truth: identity, size and
                         // the can_download verdict the server named once
                         // must survive Ready(qualities). Size/copy only
                         // ride a quality of that same copy (or one that
                         // named no copy); another copy never borrows it.
-                        copyId = q.copyId ?: response.copyId,
+                        copyId = q.copyId ?: response.copyId
+                            ?.takeIf { prepareTopLevelIsSameCopy(q, response) },
                         sizeBytes = q.sizeBytes ?: response.sizeBytes
                             ?.takeIf { q.copyId == null || q.copyId == response.copyId },
                         copySizeBytes = q.copySizeBytes ?: response.copySizeBytes
                             ?.takeIf { q.copyId == null || q.copyId == response.copyId },
-                        canDownloadWire = q.canDownloadWire ?: response.canDownload,
+                        canDownloadWire = q.canDownloadWire ?: response.canDownload
+                            ?.takeIf { prepareTopLevelIsSameCopy(q, response) },
                         canDownloadProven = q.canDownloadProven
-                            ?: response.canDownloadProven,
+                            ?: response.canDownloadProven
+                                ?.takeIf { prepareTopLevelIsSameCopy(q, response) },
                     )
                 },
             )
         } catch (_: HttpException) {
             null
         } catch (_: IOException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Audit P1-5: a parse/other failure must verdict None,
+            // never strand the Download button grey in Loading.
             null
         }
     }
@@ -2216,4 +2234,19 @@ internal suspend fun fetchAllLiveTvPages(
         hasMore = false,
         nextOffset = null,
     )
+}
+
+/**
+ * Audit P0-3 (27 Dec 2026): top-level prepare fields name one copy.
+ * They may ride a quality only when it is that copy (copyId/linkId
+ * match) or the sole quality in the answer. A quality naming no
+ * copy among siblings is NOT proof it is the named copy.
+ */
+internal fun prepareTopLevelIsSameCopy(
+    quality: VerifiedDownloadQuality,
+    response: DownloadPrepareResponse,
+): Boolean {
+    val topCopy = response.copyId ?: return response.qualities.size <= 1
+    return quality.copyId == topCopy || quality.linkId == topCopy ||
+        response.qualities.size <= 1
 }

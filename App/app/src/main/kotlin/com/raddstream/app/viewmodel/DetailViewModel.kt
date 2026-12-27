@@ -4079,7 +4079,7 @@ class DetailViewModel @Inject constructor(
                     refused++
                     continue
                 }
-                if (verified.recipePlan != null && verified.protocol == "hls") {
+                if (verified.recipePlan != null && com.raddstream.app.network.models.WireRecipe.normalizeProtocol(verified.protocol) == "hls") {
                     // Same copy, same landing as a single tap: HLS
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
@@ -5350,7 +5350,7 @@ class DetailViewModel @Inject constructor(
                 )
                 return@launch
             }
-            if (recipePlan != null && recipeProtocol == "hls") {
+            if (recipePlan != null && com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipeProtocol) == "hls") {
                 startKeep(
                     PendingKeep(
                         handle = handle,

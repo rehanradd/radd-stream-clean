@@ -373,7 +373,7 @@ class SmartDownloadsRunner @Inject constructor(
                 mintedRecipeId=q.recipeId,
                 protocol=q.protocol)
         }
-        if (recipePlan != null && (recipePlan.protocol == "hls" || quality?.protocol == "hls")) {
+        if (recipePlan != null && (com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan.protocol) == "hls" || com.raddstream.app.network.models.WireRecipe.normalizeProtocol(quality?.protocol) == "hls")) {
             return when (val outcome = cacheRepository.keepAuto(
                 handle = quality?.streamId?.takeIf { it.isNotBlank() } ?: candidate.handle,
                 title = rowTitle, sizeBytes = quality?.sizeBytes

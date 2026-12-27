@@ -583,7 +583,13 @@ class PlayerViewModel @Inject constructor(
      * title stays generic, the surface stays black and Play restarts at 0.
      */
     private var begunResumeKey: String? = null
-    private var awaitingNewItem: Boolean = false
+    // Fresh VM starts gated (27 Dec 2026 audit F1): the singleton
+    // store still holds the previous title's bundle/item, and an
+    // ungated ticker painted its advancing clock on the new Detail
+    // before any Play tap armed the gate. A legitimate start
+    // clears this via beginBundle or the reopen-skip path.
+    private var awaitingNewItem: Boolean = true
+    private var tickerGateArmedForLoad: Boolean = false
     private var tickerGateBlockedSinceMs: Long = 0L
     private var tickerGateAcceptedMediaId: String? = null
     // Identity of the controller item before the current load was
@@ -595,7 +601,7 @@ class PlayerViewModel @Inject constructor(
     // False from arm until beginBundle installs the new bundle:
     // matches against the still-installed previous bundle prove
     // nothing about the new title.
-    private var tickerGateBundleFresh: Boolean = true
+    private var tickerGateBundleFresh: Boolean = false
     private var tickerGateBlockedLogged: Boolean = false
 
     private fun armTickerGateForNewItem() {
@@ -603,8 +609,13 @@ class PlayerViewModel @Inject constructor(
         // its item: a new title load must never leave the previous
         // title playing (clock moving, audio leaking) behind the
         // new Detail while its own copy mints or fails.
-        if (!awaitingNewItem) rememberResume()
+        // Always bank: rememberResume is identity-gated, and a
+        // fresh VM starts awaiting, so the old conditional skipped
+        // banking the outgoing title on the first arm.
+        rememberResume()
         awaitingNewItem = true
+        tickerGateArmedForLoad = true
+        renderedFirstFrameThisAttempt = false
         tickerGateBlockedSinceMs = 0L
         tickerGateAcceptedMediaId = null
         tickerGateBundleFresh = false
@@ -1002,6 +1013,16 @@ class PlayerViewModel @Inject constructor(
                     tickerGateBaselineKnown = true
                     tickerGateBaselineMediaId = c.currentMediaItem?.mediaId
                 }
+                // Audit F2: arm-before-connect missed the outgoing
+                // pause; apply it now, before publishing isPlaying.
+                if (shouldPauseOutgoingOnConnect(
+                        awaitingNewItem, tickerGateArmedForLoad,
+                        c.currentMediaItem?.mediaId, tickerGateBundleFresh,
+                        bundleMediaIds(),
+                    ) && (c.isPlaying || c.playWhenReady)
+                ) {
+                    runCatching { c.pause() }
+                }
                 // The service is a process singleton and may still hold a previous screen's
                 // sync; a fresh ViewModel starts at 0, so publish that before playback starts.
                 store.subtitleOffsetMs = _ui.value.subtitle.delayMs
@@ -1018,7 +1039,16 @@ class PlayerViewModel @Inject constructor(
                 // service never stopped (local reopen-skip) fires no
                 // onIsPlayingChanged, so auto-PiP never armed and the
                 // chrome read paused over playing video.
-                _ui.update { it.copy(isPlaying = c.isPlaying, playWhenReady = c.playWhenReady) }
+                val mayPublishHeldItem = tickerMayPublish(
+                    awaitingNewItem, c.currentMediaItem?.mediaId,
+                    bundleMediaIds(), tickerGateBundleFresh,
+                )
+                _ui.update {
+                    it.copy(
+                        isPlaying = mayPublishHeldItem && c.isPlaying,
+                        playWhenReady = mayPublishHeldItem && c.playWhenReady,
+                    )
+                }
                 // P-1: the service is a process singleton and never resets
                 // speed, so a fresh ViewModel can inherit a previous
                 // screen's 2x from the service player. A new player session
@@ -1083,6 +1113,10 @@ class PlayerViewModel @Inject constructor(
 
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            // Audit F5: a previous/preload item's frame must never
+            // clear this load's deadline or report this copy played.
+            val held = controller
+            if (held != null && !controllerItemIsCurrent(held)) return
             renderedFirstFrameThisAttempt = true
             renderedFirstFrameAtMs = SystemClock.elapsedRealtime()
             // The frame is the proof: only now may the staged recipe
@@ -1115,10 +1149,17 @@ class PlayerViewModel @Inject constructor(
                 ) && mediaItem?.mediaId != null
             ) {
                 awaitingNewItem = false
+                tickerGateArmedForLoad = false
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val held = controller
+            if (held != null && !tickerMayPublish(
+                    awaitingNewItem, held.currentMediaItem?.mediaId,
+                    bundleMediaIds(), tickerGateBundleFresh,
+                )
+            ) return
             // PL-3: a first frame playing is the proof the network is back — the
             // offline card clears itself, no retry tap needed.
             _ui.update { it.copy(isPlaying = isPlaying, isOffline = if (isPlaying) false else it.isOffline) }
@@ -1742,6 +1783,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     tickerGateBlockedSinceMs = 0L
                     awaitingNewItem = false
+                    tickerGateArmedForLoad = false
                     lastPlaybackState = c.playbackState
                     lastPlayWhenReady = c.playWhenReady
                     val wasStarting = _ui.value.startPhase != StartPhase.NONE
@@ -2423,7 +2465,7 @@ class PlayerViewModel @Inject constructor(
      * came from a scraper, and never one that names where the file lives.
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
-        if (!isQualitySwitch) armTickerGateForNewItem() else awaitingNewItem = true
+        if (!isQualitySwitch) armTickerGateForNewItem() else { awaitingNewItem = true; tickerGateArmedForLoad = true }
         // 27 Dec shared-position: a new title must not paint the
         // previous title's position/duration while its bundle
         // loads (or fails). Quality switch keeps the scene.
@@ -2465,7 +2507,7 @@ class PlayerViewModel @Inject constructor(
                     store.activeRendition()?.playback?.streamId == streamId &&
                         (scope == null || (currentBundle?.target?.season == scope.season && currentBundle?.target?.episode == scope.episode)),
                 )
-            ) { awaitingNewItem = false; tickerGateBundleFresh = true; return@launch }
+            ) { awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true; return@launch }
             // A pasted direct link, staged under its opaque key by the search
             // screen: no redirector, no server round-trip, no resume history —
             // the address itself is the whole ladder, one rung.
@@ -2663,7 +2705,7 @@ class PlayerViewModel @Inject constructor(
                     (_ui.value.bundle?.target?.season ?: 0) == (localScope?.season ?: 0) &&
                     (_ui.value.bundle?.target?.episode ?: 0) == (localScope?.episode ?: 0),
             )
-        ) { awaitingNewItem = false; tickerGateBundleFresh = true; return }
+        ) { awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true; return }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
         val (localProtocol, mime) = localPlaybackProtocolMime(clean)
