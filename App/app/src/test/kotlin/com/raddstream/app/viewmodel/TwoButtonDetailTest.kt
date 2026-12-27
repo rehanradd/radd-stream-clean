@@ -1679,7 +1679,8 @@ class TwoButtonDetailTest {
             isSeriesLike = true, nextEpisode = null,
         )
         assertEquals("Download", deadLabel)
-        assertFalse(deadEnabled)
+        // Grey fix: even no-scope stays tappable to explain/retry.
+        assertTrue(deadEnabled)
         assertEquals("Nothing to save for this title.", deadHint)
     }
 
