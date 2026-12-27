@@ -163,4 +163,14 @@ class EpisodeQuickChipsTest {
                 detailStorylineItemKey(43, "work-8"),
         )
     }
+
+    @Test fun downloadFollowsExplicitEpisodePick() {
+        // E2 selected: sheet target is E2, never primary S1E1.
+        assertEquals(1 to 2, detailDownloadTarget(true, 1, 2))
+        assertEquals(2 to 3, detailDownloadTarget(true, 2, 3))
+        // No explicit pick / movie: primary door unchanged.
+        assertEquals(null, detailDownloadTarget(true, 1, null))
+        assertEquals(null, detailDownloadTarget(false, null, null))
+        assertEquals(null, detailDownloadTarget(true, null, 2))
+    }
 }

@@ -1970,6 +1970,18 @@ internal fun DetailContent(
             onPlayPrimary()
         }
     }
+    // Download follows the same explicit episode pick as Play:
+    // E2 selected must open E2's sheet, never primary S1E1
+    // (checker 27 Dec: E2 selected, sheet said S1E1 stopped).
+    val downloadSelected: () -> Unit = {
+        val target = detailDownloadTarget(
+            isSeries = isSeries,
+            season = detailSelectedSeason?.number,
+            explicitEpisode = selectedEpisodeState,
+        )
+        if (target != null) onDownloadEpisode(target.first, target.second)
+        else onDownloadPrimary()
+    }
     // Episode proof, not title fallback: for a series the
     // dropdown names only audio proven for the selected episode
     // (its guide primary copy, else its best print). The
@@ -2134,7 +2146,7 @@ internal fun DetailContent(
                     downloadLabel = downloadLabel,
                     downloadEnabled = downloadEnabled,
                     downloadProgress = downloadProgress,
-                    onDownloadPrimary = onDownloadPrimary,
+                    onDownloadPrimary = downloadSelected,
                     playHint = playHint,
                     downloadHint = downloadHint,
                     onTryAgain = onTryAgain,
@@ -3388,6 +3400,18 @@ internal fun detailSelectedEpisode(
  * Unknown playing identity (0/0) with the player open still
  * switches: the explicit tap outranks a missing label.
  */
+/** Explicit episode pick owns Download identity; no pick = primary. Pure. */
+internal fun detailDownloadTarget(
+    isSeries: Boolean,
+    season: Int?,
+    explicitEpisode: Int?,
+): Pair<Int, Int>? =
+    if (isSeries && season != null && explicitEpisode != null) {
+        season to explicitEpisode
+    } else {
+        null
+    }
+
 internal enum class DetailEpisodeTapAction {
     SELECT_ONLY, SWITCH_PLAYER_NOW, QUEUE_SWITCH,
 }
