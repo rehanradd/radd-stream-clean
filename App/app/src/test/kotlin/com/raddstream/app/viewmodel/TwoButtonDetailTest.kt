@@ -169,9 +169,20 @@ class TwoButtonDetailTest {
             val rows = sheetRowsFor(hosted, mode, premiumAccess = true, freeQualityCap = "720p")
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
-            assertEquals("≈ 1.1 GB · Audio: Original", rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("Audio: Original", rows.first { it.band == "720p" }.detailLine)
-            assertEquals("≈ 400 MB · Audio: Original", rows.first { it.band == "480p" }.detailLine)
+            // DOWNLOAD alone appends the true identity line
+            // (quality · language · size) before Start.
+            val suffix = if (mode == QualitySheetMode.DOWNLOAD) {
+                mapOf(
+                    "1080p" to " · 1080p · Language not named yet · 1.1 GB",
+                    "720p" to " · 720p · Language not named yet · Size shown while saving",
+                    "480p" to " · 480p · Language not named yet · 400 MB",
+                )
+            } else {
+                mapOf("1080p" to "", "720p" to "", "480p" to "")
+            }
+            assertEquals("≈ 1.1 GB · Audio: Original" + suffix.getValue("1080p"), rows.first { it.band == "1080p" }.detailLine)
+            assertEquals("Audio: Original" + suffix.getValue("720p"), rows.first { it.band == "720p" }.detailLine)
+            assertEquals("≈ 400 MB · Audio: Original" + suffix.getValue("480p"), rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
@@ -194,7 +205,11 @@ class TwoButtonDetailTest {
         val row = sheetRowsFor(twins, QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p")
             .first { it.band == "720p" }
         assertNull(row.sizeLine)
-        assertEquals("Audio: Original", row.detailLine)
+        assertEquals(
+            "Audio: Original · 720p · Language not named yet · Size shown while saving",
+            row.detailLine,
+        )
+        assertFalse(row.detailLine.contains("700 MB"))
     }
 
     @Test
