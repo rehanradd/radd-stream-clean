@@ -40,12 +40,25 @@ class LaneB3864Test {
         assertEquals(listOf("1080p", "720p", "480p"), unified.options.map { it.band })
         val browse = sheetRowsFor(unified, QualitySheetMode.BROWSE, true, "2160p")
         val download = sheetRowsFor(unified, QualitySheetMode.DOWNLOAD, true, "2160p")
-        // Same bands/host/size/copy in both sheets (Auto only in browse).
+        // Same bands/size/copy in both sheets (Auto only in browse);
+        // the download sheet alone appends the true identity line
+        // (quality · language · size, vidraft root prevention).
+        val browseRows = browse.filter { !it.isAuto }
+        val downloadRows = download.filter { !it.isAuto }
         assertEquals(
-            download.filter { !it.isAuto }.map { it.band to it.detailLine },
-            browse.filter { !it.isAuto }.map { it.band to it.detailLine },
+            browseRows.map { it.band to it.sizeLine },
+            downloadRows.map { it.band to it.sizeLine },
         )
+        for ((browseRow, downloadRow) in browseRows.zip(downloadRows)) {
+            assertTrue(
+                downloadRow.detailLine.startsWith(
+                    browseRow.detailLine + " · " + downloadRow.band + " · ",
+                ),
+            )
+            assertTrue(downloadRow.detailLine.endsWith("800 MB"))
+        }
         assertTrue(browse.all { "vidout" !in it.detailLine })
+        assertTrue(download.all { "vidout" !in it.detailLine })
     }
 
     @Test
