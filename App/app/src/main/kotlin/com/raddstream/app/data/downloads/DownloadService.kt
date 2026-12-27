@@ -628,7 +628,7 @@ class DownloadService : Service() {
                     val waiting = "reason=" + when {
                         network == NetworkClass.NONE -> "no-network"
                         deferredIds.isNotEmpty() -> "wifi-deferred"
-                        else -> "queued"
+                        else -> "waiting"
                     } + " network=$network deferred=${deferredIds.size} active=${activeIds.size}"
                     if (lastWaitingDebug != waiting) {
                         lastWaitingDebug = waiting
