@@ -20,6 +20,7 @@ package com.raddstream.app.diagnostics
  *   hosts                   event count per host name
  *   outcomes                event count per API outcome
  *   host <name>             events/problems for one host variable
+ *   compare [host]          mint/player/download redacted compare
  *   title <words>           events/problems matching title text
  *   help                    list safe commands
  *   sleep <ms>              wait, max 5000, so Stop can cancel
@@ -114,7 +115,7 @@ object DiagnosticsScriptRunner {
                 }
                 "help" -> {
                     if (parts.size != 1) return Outcome(false, "unknown_command")
-                    out.appendLine("summary count problems slowest hosts outcomes host title sleep help")
+                    out.appendLine("summary count problems slowest hosts outcomes host title compare sleep help")
                 }
                 "sleep" -> {
                     val ms = parts.getOrNull(1)?.toLongOrNull()
@@ -135,6 +136,11 @@ object DiagnosticsScriptRunner {
                         else (e.title ?: e.summary).lowercase().contains(needle)
                     }
                     out.appendLine("${parts[0]}=${clean(needle)} events=${matched.size} problems=${matched.count { it.isProblem }}")
+                }
+                "compare" -> {
+                    if (parts.size > 2) return Outcome(false, "unknown_command")
+                    out.appendLine(PowerfulDebugDiagnostics.report(
+                        PowerfulDebugDiagnostics.compare(events, parts.getOrNull(1))))
                 }
                 else -> return Outcome(false, "unknown_command")
             }
