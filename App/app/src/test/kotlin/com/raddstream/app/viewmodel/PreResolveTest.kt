@@ -46,9 +46,9 @@ class PreResolveTest {
 
     @Test
     fun `guide unit ids use the legacy release namespace independently of work id`() {
-        assertTrue(releaseIdUsesLegacyNamespace(workId = 351, guideUnitId = 34548))
-        assertTrue(releaseIdUsesLegacyNamespace(workId = -351, guideUnitId = null))
-        assertFalse(releaseIdUsesLegacyNamespace(workId = 351, guideUnitId = null))
+        assertTrue(releaseIdUsesLegacyNamespace(workId = 351L, guideUnitId = 34548))
+        assertTrue(releaseIdUsesLegacyNamespace(workId = -351L, guideUnitId = null))
+        assertFalse(releaseIdUsesLegacyNamespace(workId = 351L, guideUnitId = null))
     }
 
     @Test

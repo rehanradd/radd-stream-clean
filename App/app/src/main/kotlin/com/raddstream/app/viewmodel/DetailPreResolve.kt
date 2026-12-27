@@ -54,7 +54,7 @@ internal fun detailWarmAudio(region: String, openAudio: String?): String? =
  */
 internal const val PRERESOLVE_FRESH_MS: Long = 120_000L
 
-internal fun releaseIdUsesLegacyNamespace(workId: Int, guideUnitId: Int?): Boolean =
+internal fun releaseIdUsesLegacyNamespace(workId: Long, guideUnitId: Int?): Boolean =
     workId < 0 || guideUnitId != null
 
 internal fun inlineResumeProgressValid(positionMs: Long, durationMs: Long): Boolean =
