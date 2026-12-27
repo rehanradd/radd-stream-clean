@@ -1399,6 +1399,13 @@ class DownloadService : Service() {
                     // The checkpoint is the resume proof: the bytes and the journal stay
                     // exactly where they are, so a Resume continues from the next segment.
                     val savedBytes = savedBytes0
+                    runCatching {
+                        Log.w(
+                            "RaddDownload",
+                            "hls file failed kind=" + outcome.errorKind +
+                                " bytes=" + savedBytes,
+                        )
+                    }
                     repo.markFailed(id, savedBytes, 0L, outcome.reason, errorKind = outcome.errorKind)
                     repo.entity(id)?.let { notifyFailed(it, savedBytes, 0L) }
                 }
@@ -1415,6 +1422,14 @@ class DownloadService : Service() {
             closeQuietly(output)
             val now = repo.entity(id)
             if (now != null && now.state != DeviceDownloadState.PAUSED) {
+                runCatching {
+                    Log.w(
+                        "RaddDownload",
+                        "hls file transfer failed " +
+                            downloadFailureDiagnosticLine(failure) +
+                            " bytes=" + written,
+                    )
+                }
                 val reason = failure.message?.takeIf { it.isNotBlank() }
                     ?: "Download stopped before it finished."
                 repo.markFailed(
@@ -3254,6 +3269,22 @@ class DownloadService : Service() {
             }
             else -> DeviceDownloadErrorKind.TRANSFER_FAILED
         }
+
+        /**
+         * Log-safe transfer-failure line: closed kind + HTTP status
+         * (own code or cause-chain refusal) + exception simple name
+         * only. Message stays out — it can carry a signed address.
+         * A stopped download must classify from logcat alone:
+         * refused vs rate-limited vs expired vs save vs transfer.
+         */
+        internal fun downloadFailureDiagnosticLine(failure: Throwable): String {
+            val http = (failure as? DownloadHttpException)?.code
+                ?: com.raddstream.app.player.PlaybackErrorClass.httpStatusOf(failure)
+            return "kind=" + downloadFailureKind(failure) +
+                " http=" + http +
+                " cause=" + (failure.javaClass.simpleName ?: "unknown")
+        }
+
 
         /**
          * 9 Dec 2026 (re-mint, G2): may this failure be an expired mint

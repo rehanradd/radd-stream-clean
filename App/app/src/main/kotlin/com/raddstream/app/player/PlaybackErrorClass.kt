@@ -64,13 +64,24 @@ object PlaybackErrorClass {
         if (httpStatus in 100..599) "$errorClass $httpStatus" else errorClass
 
     /** HTTP status buried in the cause chain, 0 when none arrived. */
-    fun httpStatusOf(error: PlaybackException): Int {
-        var cause: Throwable? = error.cause
-        while (cause != null) {
+    fun httpStatusOf(error: PlaybackException): Int = httpStatusOf(error as Throwable)
+
+    /**
+     * Same walk for any failure shape (download manager, transfer):
+     * Media3 wraps the HTTP refusal one or more causes deep, and a
+     * top-level-only cast misclassifies a wrapped 403/404/410/429 as
+     * a generic transient failure that retries forever. Self first,
+     * then causes, depth-capped so a cyclic chain cannot spin.
+     */
+    fun httpStatusOf(error: Throwable?): Int {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 16) {
             if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
                 return cause.responseCode
             }
             cause = cause.cause
+            depth++
         }
         return 0
     }

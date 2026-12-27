@@ -1,16 +1,17 @@
 package com.raddstream.app.data.cache
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.GATE_REFUSED_HTTP_STATUS
+import com.raddstream.app.player.PlaybackErrorClass
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -370,13 +371,21 @@ class HlsKeepDownloader(private val context: Context) {
      * exist); 404/410/403 is a rotted URL; anything else is transient.
      */
     private fun classifyFailure(id: String, download: Download): HlsKeepDriveOutcome {
-        val code = (lastErrors[id] as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        return when {
-            code == GATE_REFUSED_HTTP_STATUS && download.bytesDownloaded == 0L ->
-                HlsKeepDriveOutcome.Gated
-            code == 404 || code == 410 || code == 403 -> HlsKeepDriveOutcome.SourceDead
-            else -> HlsKeepDriveOutcome.Failed("hls_failed")
+        // Cause-chain walk, not a top-level cast: the download
+        // manager wraps the HTTP refusal, and the old cast lost
+        // 403/404/410/gate truth into generic hls_failed retries.
+        val code = PlaybackErrorClass.httpStatusOf(lastErrors[id])
+        val outcome = hlsKeepFailureOutcome(code, download.bytesDownloaded)
+        // Log-safe: outcome class + http + bytes only, never the
+        // manifest address, source key or exception message.
+        runCatching {
+            Log.w(
+                "RaddDownload",
+                "hls keep failed outcome=" + outcome.javaClass.simpleName +
+                    " http=" + code + " bytes=" + download.bytesDownloaded,
+            )
         }
+        return outcome
     }
 
     companion object {
@@ -428,3 +437,22 @@ class HlsKeepDownloader(private val context: Context) {
         }
     }
 }
+
+/**
+ * Pure HLS-keep failure classification from the HTTP status that
+ * actually arrived (0 = none): gate refusal before bytes is Gated,
+ * 403/404/410 is a rotted manifest (SourceDead, re-resolve), 429 and
+ * 5xx keep their own reason spelling so the log/panel can tell a
+ * rate limit or server error from a generic transient failure.
+ * Every Failed still maps to retry-later in the coordinator.
+ */
+internal fun hlsKeepFailureOutcome(httpStatus: Int, bytesDownloaded: Long): HlsKeepDriveOutcome =
+    when {
+        httpStatus == GATE_REFUSED_HTTP_STATUS && bytesDownloaded == 0L ->
+            HlsKeepDriveOutcome.Gated
+        httpStatus == 404 || httpStatus == 410 || httpStatus == 403 ->
+            HlsKeepDriveOutcome.SourceDead
+        httpStatus == 429 -> HlsKeepDriveOutcome.Failed("hls_rate_limited")
+        httpStatus in 500..599 -> HlsKeepDriveOutcome.Failed("hls_http_5xx")
+        else -> HlsKeepDriveOutcome.Failed("hls_failed")
+    }

@@ -1189,7 +1189,17 @@ class PlayerViewModel @Inject constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             // Observation only: a failed load ends any seek timing;
-            // failover and recovery own what happens next.
+            // failover and recovery own what happens next. Log the
+            // closed class under the RaddPlayer tag like every other
+            // surface — the main player was the one silent surface
+            // in a Radd* logcat read (service logs its own tag).
+            runCatching {
+                Log.e(
+                    "RaddPlayer",
+                    "main error " +
+                        com.raddstream.app.player.PlaybackErrorClass.diagnosticLine(error),
+                )
+            }
             seekTimingArm = null
         }
 
