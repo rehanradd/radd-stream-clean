@@ -2413,7 +2413,7 @@ internal fun DetailContent(
                     )
                     TextButton(
                         onClick = onRetrySimilar,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48),
                     ) {
                         Text(stringResource(R.string.detail_try_again))
                     }
@@ -3535,7 +3535,7 @@ private fun ComingSoonBanner(
         if (onToggleFavorite != null) {
             TextButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
                     .semantics { contentDescription = if (isFavorite) "Saved" else "Save" },
             ) {
                 Text(if (isFavorite) "Saved" else "Save", color = MaterialTheme.colorScheme.primary)
@@ -4292,22 +4292,22 @@ private fun DetailOnePlayerSurface(
         if (errorMessage != null && !state.isPlaying) {
             Column(
                 Modifier.align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Card)
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
                     .testTag("detail-player-error"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(errorMessage, color = Color.White, fontSize = brandSp(13), fontWeight = FontWeight.SemiBold)
+                Text(errorMessage, color = Color.White, fontSize = brandSp(14), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                     TextButton(
                         onClick = onChangeQuality,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
                             .testTag("detail-player-change-quality")
                             .semantics { contentDescription = "Change quality" },
                     ) { Text("Change quality", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     TextButton(
                         onClick = { stalled = false; playerViewModel.retryCurrentCandidates() },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = RaddTokens.Space.Step48)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape)
                             .testTag("detail-player-retry")
                             .semantics { contentDescription = "Retry" },
@@ -4671,12 +4671,12 @@ private fun DetailInlineTitlePlayer(
           Text(
             text = "Couldn't play this copy. Try again or change quality.",
             color = Color.White,
-            fontSize = brandSp(13),
+            fontSize = brandSp(14),
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomCenter)
                 .padding(bottom = 116.dp) // token-exempt: above retry row
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Card)
+                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)
                 .testTag("detail-inline-error"),
           )
           Row(

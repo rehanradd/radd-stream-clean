@@ -926,13 +926,13 @@ class TwoButtonDetailTest {
         assertEquals("unspecified", detailSelectedBandAfterPublish("unspecified", "auto"))
         assertEquals("auto", detailSelectedBandAfterPublish("auto", "auto"))
         assertEquals("720p", detailSelectedBandAfterPublish(null, "720p"))
-        DetailManualBandMemory.clearForTest()
+        DetailManualBandMemory.clearAll()
         val key = DetailManualBandMemory.key(postId = 42, workId = -1L)
         DetailManualBandMemory.remember(key, "unspecified")
         assertEquals("unspecified", DetailManualBandMemory.recall(key))
         DetailManualBandMemory.remember(key, "auto")
         assertEquals(null, DetailManualBandMemory.recall(key))
-        DetailManualBandMemory.clearForTest()
+        DetailManualBandMemory.clearAll()
     }
 
     // ── Verified-only downloads (Dec 2026) ──────────────────────────

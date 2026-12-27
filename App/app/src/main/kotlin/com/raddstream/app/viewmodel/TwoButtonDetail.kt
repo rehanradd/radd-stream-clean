@@ -1924,7 +1924,7 @@ object DetailManualBandMemory {
         }
     }
     @Synchronized fun recall(key: String): String? = bands[key]
-    @Synchronized fun clearForTest() = bands.clear()
+    @Synchronized fun clearAll() = bands.clear()
 }
 
 /**
