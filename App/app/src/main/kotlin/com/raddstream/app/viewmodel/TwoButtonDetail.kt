@@ -119,7 +119,7 @@ fun sameBand(a: String?, b: String?): Boolean =
  * recipe path, never the redirector handle directly.
  */
 fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>): LadderForScope {
-    val winner = ladder.options.firstOrNull { isHlsOption(it) && it.playsHere && it.streamId.isNotBlank() }
+    val winner = ladder.options.firstOrNull { isHlsOption(it) && it.hasPlayableCopy }
         ?: return ladder
     val existing = ladder.options.map { it.band }
     val added = provenBands.map { it.trim().lowercase() }
@@ -343,7 +343,7 @@ fun sheetRowsFor(
     val effectiveAutoOption = ladder.autoOption?.let { auto ->
         if (carriesAutoWanted(auto) || wantedAutoAudio == null) auto
         else ladder.options
-            .filter { it.playsHere && it.streamId.isNotBlank() && carriesAutoWanted(it) }
+            .filter { it.hasPlayableCopy && carriesAutoWanted(it) }
             .sortedBy { kotlin.math.abs(bandHeight(it.band) - 720) }
             .firstOrNull() ?: auto
     }
@@ -422,13 +422,13 @@ fun sheetRowsFor(
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
             compareByDescending<QualityOption> {
-                mode != QualitySheetMode.DOWNLOAD && it.playsHere &&
-                    it.streamId.isNotBlank() && carriesWanted(it)
+                mode != QualitySheetMode.DOWNLOAD && it.hasPlayableCopy &&
+                    carriesWanted(it)
             }
-                .thenByDescending { it.playsHere && it.streamId.isNotBlank() }
+                .thenByDescending { it.hasPlayableCopy }
                 .thenByDescending { mode != QualitySheetMode.DOWNLOAD && carriesWanted(it) }
                 .thenByDescending { it.playsHere }
-                .thenByDescending { it.streamId.isNotBlank() }
+                .thenByDescending { it.hasDownloadCopy }
                 .thenByDescending { it.recipePlan != null }
                 .thenByDescending { bandHeight(it.band) },
         ).first().let { rep ->
@@ -461,7 +461,11 @@ fun sheetRowsFor(
                     if (sameBand(option.band, recommended)) recommendedClaimed = true
                 },
             isLocked = locked,
-            isDead = option.streamId.isBlank(),
+            isDead = if (mode == QualitySheetMode.DOWNLOAD) {
+                !option.hasDownloadCopy
+            } else {
+                !option.hasPlayableCopy && !option.hasDownloadCopy
+            },
             isHls = hls,
             isProviderPage = option.isProviderPage,
             downloadNote = if (hls && mode == QualitySheetMode.DOWNLOAD) {
@@ -540,7 +544,7 @@ fun sheetRowsFor(
  */
 fun keepableDownloadCategories(ladder: LadderForScope): List<String> =
     ladder.options
-        .filter { !it.isProviderPage && it.streamId.isNotBlank() }
+        .filter { it.hasDownloadCopy }
         .map {
             QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()
         }
@@ -632,7 +636,7 @@ fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
     }.toMutableSet()
     val added = mutableListOf<QualityOption>()
     for (option in ladder.options) {
-        if (option.isProviderPage || option.streamId.isBlank()) continue
+        if (!option.hasDownloadCopy) continue
         val plan = option.recipePlan ?: continue
         // Tier height -> proven size for that tier, when named.
         val tierSizes = LinkedHashMap<Int, Long?>()
@@ -824,7 +828,7 @@ fun videoQualityTextFor(
     selectedBand: String?,
     dataSaverCapped: Boolean = false,
 ): String? {
-    val playable = ladder.options.filter { it.playsHere && it.streamId.isNotBlank() && !it.isProviderPage }
+    val playable = ladder.options.filter { it.hasPlayableCopy }
     if (playable.isEmpty()) return null
     val picked = selectedBand?.takeIf { it != LadderForScope.AUTO }
         ?.let { band -> playable.firstOrNull { sameBand(it.band, band) } }
@@ -1393,7 +1397,7 @@ fun directDownloadOption(
     panelDefaultBand: String? = null,
 ): QualityOption? {
     val keepable = ladder.options.filter { option ->
-        !option.isProviderPage && option.streamId.isNotBlank() &&
+        option.hasDownloadCopy &&
             VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) &&
             (premiumAccess || !VipQualityGate.isPremiumLabel(option.title, freeQualityCap))
     }
@@ -1500,7 +1504,7 @@ fun firstTapOption(ladder: LadderForScope): QualityOption? {
     // One default resolver: same band Download/batch choose. Within
     // that band, resumable/seekable first, more copies first.
     val playable = ladder.options.filter {
-        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+        it.hasPlayableCopy
     }
     if (playable.isEmpty()) return null
     val band = QualityDefaultResolver.resolveBand(null, playable.map { it.band })
@@ -1522,7 +1526,7 @@ fun selectedRungFor(ladder: LadderForScope, band: String?): QualityOption? {
     // Auto/null is not a pick: instant-start rung, never server-best 2160p.
     if (band == null || band == LadderForScope.AUTO) return firstTapOption(ladder)
     val option = ladder.optionFor(band) ?: return null
-    return option.takeIf { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    return option.takeIf { it.hasPlayableCopy }
 }
 
 /**
@@ -1537,7 +1541,7 @@ fun selectedCopyOption(
     lockedBands: Set<String> = emptySet(),
 ): QualityOption? {
     val playable = options.filter {
-        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() &&
+        it.hasPlayableCopy &&
             lockedBands.none { locked -> sameBand(locked, it.band) }
     }
     if (playable.isEmpty()) return null
@@ -1624,7 +1628,7 @@ fun resolveEpisodePlayBand(
     dataSaver: Boolean,
     onWifi: Boolean,
 ): String? {
-    val playable = ladder.options.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    val playable = ladder.options.filter { it.hasPlayableCopy }
     if (playable.isEmpty()) return null
     val bands = playable.map { it.band }
     val pick = listOf(episodeBand, selectedBand).firstNotNullOfOrNull { band ->
@@ -1870,7 +1874,7 @@ fun qualityChipsFor(
     premiumAccess: Boolean,
     freeQualityCap: String?,
 ): List<QualityChip> = ladder.options
-    .filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    .filter { it.hasPlayableCopy }
     .distinctBy { QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase() }
     .map { option ->
         val cap = freeQualityCap ?: "480p"

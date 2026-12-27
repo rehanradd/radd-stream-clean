@@ -2364,7 +2364,7 @@ class DetailViewModel @Inject constructor(
                     playLabel = if (band != null) "Play S$season E$episode · ${shortBandLabel(band)}" else "Play S$season E$episode"
                 }
             }
-            state.ladder.options.any { isHlsOption(it) && it.playsHere && it.streamId.isNotBlank() } -> {
+            state.ladder.options.any { isHlsOption(it) && it.hasPlayableCopy } -> {
                 // HLS available: the tap starts Auto — the quality
                 // changes in-player.
                 playLabel = "Play"
@@ -2408,7 +2408,7 @@ class DetailViewModel @Inject constructor(
             state.selectedBand,
             dataSaverCapped = resolvedBand == LadderForScope.AUTO && run {
                 val best = videoLadder.effectiveAutoBand
-                    ?: videoLadder.options.firstOrNull { it.playsHere && it.streamId.isNotBlank() && !it.isProviderPage }?.band
+                    ?: videoLadder.options.firstOrNull { it.hasPlayableCopy }?.band
                 best != null &&
                     DataSaver.capBand(best, videoLadder.options.map { it.band }, dataSaver, onWifi) != best
             },
@@ -2444,12 +2444,12 @@ class DetailViewModel @Inject constructor(
                 val next = publishedNext
                 next != null && (
                     ladderForEpisode(next.first, next.second).options
-                        .any { it.streamId.isNotBlank() && !it.isProviderPage } ||
+                        .any { it.hasDownloadCopy } ||
                         guideEpisode(next.first, next.second)?.guideUnitId != null ||
                         episodeHasKeepable(layout, next.first, next.second)
                     )
             }
-            else -> state.ladder.options.any { it.streamId.isNotBlank() && !it.isProviderPage } ||
+            else -> state.ladder.options.any { it.hasDownloadCopy } ||
                 state.deadEndKeepPrint != null
         }
         val legacyDownloadHint = when {
@@ -2819,7 +2819,7 @@ class DetailViewModel @Inject constructor(
             val picked = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
                 ?.let { band ->
                     resumeLadder.options.firstOrNull {
-                        it.band == band && it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+                        it.band == band && it.hasPlayableCopy
                     }
                 }
             beginPlayResolve()
@@ -2857,7 +2857,7 @@ class DetailViewModel @Inject constructor(
             return
         }
         val ladder = state.ladder
-        val playable = ladder.options.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+        val playable = ladder.options.filter { it.hasPlayableCopy }
         if (playable.isNotEmpty()) {
             // Audit Detail #1: an explicit Video-row pick plays at
             // once — the pick outranks Auto, the same precedence the
@@ -2938,7 +2938,7 @@ class DetailViewModel @Inject constructor(
         // Double tap off + future no play, every episode door.
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val ladder = ladderForEpisode(season, episode)
-        val playable = ladder.options.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+        val playable = ladder.options.filter { it.hasPlayableCopy }
         // Stream exact: an explicit episode/work pick plays that
         // rung even when another rung is HLS — the HLS shortcut to
         // the print path (Auto) used to swallow the pick whole.
@@ -3012,7 +3012,7 @@ class DetailViewModel @Inject constructor(
     fun episodeHasDownloadCopy(season: Int, episode: Int): Boolean {
         if (guideEpisode(season, episode)?.guideUnitId != null) return true
         val ladder = ladderForEpisode(season, episode)
-        return ladder.options.any { !it.isProviderPage && it.streamId.isNotBlank() }
+        return ladder.options.any { it.hasDownloadCopy }
     }
 
     /**
@@ -3055,7 +3055,7 @@ class DetailViewModel @Inject constructor(
     fun openEpisodePlaySheet(season: Int, episode: Int) {
         if (futurePlayBlocked()) return
         val ladder = episodeSheetLadder(season, episode)
-        if (ladder.options.none { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }) {
+        if (ladder.options.none { it.hasPlayableCopy }) {
             _uiState.update { it.copy(actionMessage = noCopyMessage(season, episode, forDownload = false)) }
             return
         }
@@ -3104,8 +3104,8 @@ class DetailViewModel @Inject constructor(
     private fun noCopyMessage(season: Int, episode: Int, forDownload: Boolean): String {
         val next = nextEpisodeWithCopy(_uiState.value.layout, season, episode) { s, e ->
             ladderForEpisode(s, e).options.any {
-                if (forDownload) !it.isProviderPage && it.streamId.isNotBlank()
-                else it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+                if (forDownload) it.hasDownloadCopy
+                else it.hasPlayableCopy
             }
         }
         val verb = if (forDownload) "Nothing to save for" else "Nothing playable on"
@@ -3662,7 +3662,7 @@ class DetailViewModel @Inject constructor(
             val seasonEpisodeBandSizes = season.episodes.associate { episode ->
                 // Lane B: unified Detail/Play ladder, not episode-only.
                 val options = downloadLadderForEpisode(season.number, episode.numberWithinSeason)
-                    .options.filter { it.streamId.isNotBlank() && !it.isProviderPage }
+                    .options.filter { it.hasDownloadCopy }
                 episode.numberWithinSeason to options.map { it.band }.distinct()
                     .associateWith { band -> exactBandOption(options, band)?.honestPerBandSizeBytes }
             }
@@ -3701,7 +3701,7 @@ class DetailViewModel @Inject constructor(
         val ladder = expandProvenTierBands(
             unifyProvenLadder(selectorLadder(), verifiedLadder),
         )
-        val keepable = ladder.options.filter { !it.isProviderPage && it.streamId.isNotBlank() }
+        val keepable = ladder.options.filter { it.hasDownloadCopy }
         if (keepable.isEmpty()) {
             // Unreachable by construction — Ready always carries at least
             // one verified quality, and every verified option is
@@ -3806,7 +3806,7 @@ class DetailViewModel @Inject constructor(
         val ladders = targets.map { downloadLadderForEpisode(it.season, it.episode) }
         val (bands, bandIsCap) = batchOfferedBands(ladders.map { ladder ->
             ladder.options
-                .filter { it.streamId.isNotBlank() && !it.isProviderPage }
+                .filter { it.hasDownloadCopy }
                 .map { it.band.trim().lowercase() }.toSet()
         })
         if (bands.isEmpty()) {
@@ -3955,7 +3955,7 @@ class DetailViewModel @Inject constructor(
                 if (option == null || isLocked(option) || option.isProviderPage) continue
                 upfrontPreparingIds[target] = runCatching {
                     deviceDownloads.beginPreparingDownload(
-                        handle = option.streamId,
+                        handle = option.effectiveHandle,
                         title = downloadWorkTitle(_uiState.value.post),
                         printLabel = option.title,
                         posterUrl = _uiState.value.post?.posterUrl,
@@ -5119,7 +5119,7 @@ class DetailViewModel @Inject constructor(
         // ("Play · 720p") and re-pointed the next Play tap at the
         // download's band. The keep carries its own band below.
         keep(
-            handle = option.streamId,
+            handle = option.effectiveHandle,
             printLabel = option.title,
             // 1-21: the rung's runner-ups, so a playlist winner can be
             // substituted with the first runner-up that resolves to a file.
@@ -5223,6 +5223,13 @@ class DetailViewModel @Inject constructor(
         // single keep used to pass option=null and lose it.
         metadataOption: QualityOption? = null,
     ) {
+        val handle = run { handle.ifBlank {
+            if (recipePlan?.recipes?.isNotEmpty() == true) {
+                "recipe-" + (copyId?.toString() ?: recipeId ?: band ?: "copy")
+            } else {
+                ""
+            }
+        } }
         lastDownload = handle to printLabel
         // A download owns the bandwidth: stop mint-warm speculation.
         MintWarmStore.cancelInFlight(reason = "download")
@@ -5831,7 +5838,7 @@ class DetailViewModel @Inject constructor(
             .filter { !it.onlyPacked }
             .filter { episode ->
                 ladderForEpisode(season.number, episode.numberWithinSeason).options.any {
-                    it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+                    it.hasPlayableCopy
                 }
             }
             .map { BatchEpisodeTarget(season.number, it.numberWithinSeason) }
@@ -7679,7 +7686,7 @@ class DetailViewModel @Inject constructor(
         // rung can play. A tap on 4K that would 402 at press time starts the
         // best free picture instead of burning the player's whole start
         // budget on copies that cannot play.
-        val effective = if (isLocked(option)) {
+        val gated = if (isLocked(option)) {
             // Review RISK-d: the step-down still plays the best free
             // rung instead of blocking (Salaar, 2026-11-12), but it is
             // no longer silent — the viewer is told which rung actually
@@ -7699,6 +7706,13 @@ class DetailViewModel @Inject constructor(
             option
         }
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
+        // Recipe-only rung: no winner handle, real copy. Stage it
+        // under its local recipe handle; the plan mints on phone.
+        val effective = if (gated.streamId.isBlank() && gated.hasRecipeCopy) {
+            gated.copy(streamId = gated.effectiveHandle)
+        } else {
+            gated
+        }
         if (effective.streamId.isBlank()) {
             _uiState.update { it.copy(actionMessage = "Nothing playable on this rung yet.") }
             endPlayResolve()
@@ -7917,11 +7931,11 @@ class DetailViewModel @Inject constructor(
             ladder.options + option
         }
         val builtRungs = ladderOptions
-            .filter { it.playsHere && it.streamId.isNotBlank() && it.band.isNotBlank() }
+            .filter { it.hasPlayableCopy && it.band.isNotBlank() }
             .map {
                 LadderRung(
                     band = it.band,
-                    streamId = it.streamId,
+                    streamId = it.effectiveHandle,
                     backupHandles = it.backupHandles,
                     label = it.title,
                     // 2-button detail (Nov 2026): the in-player quality

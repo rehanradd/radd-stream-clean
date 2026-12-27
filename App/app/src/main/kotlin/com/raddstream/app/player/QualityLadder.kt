@@ -101,6 +101,40 @@ data class QualityOption(
     val downloadOnly: Boolean get() = !playsHere && !isProviderPage
 
     /**
+     * One classification owner (27 Dec 2026): a recipe-only rung may
+     * carry no winner/stream handle yet still be a real copy — the
+     * phone mints it from [recipePlan]. Every Play/Download gate
+     * that asked only `streamId.isNotBlank()` called such a copy
+     * "Nothing playable / Nothing to download" while the sheet
+     * showed its band. Download-only recipes are the mirror truth:
+     * they can be kept, never claimed playable.
+     */
+    val hasRecipeCopy: Boolean
+        get() = recipePlan?.recipes?.isNotEmpty() == true
+    val hasPlayableRecipeCopy: Boolean
+        get() = recipePlan?.recipes?.any { it.downloadOnly != true } == true
+    val hasPlayableCopy: Boolean
+        get() = !isProviderPage && playsHere &&
+            (streamId.isNotBlank() || hasPlayableRecipeCopy)
+    val hasDownloadCopy: Boolean
+        get() = !isProviderPage && (streamId.isNotBlank() || hasRecipeCopy)
+
+    /**
+     * Local staging/download identity for a recipe-only rung.
+     * Never sent as a server handle: Play stages the recipe plan
+     * under it and Download mints from the plan; a rung with no
+     * copy at all stays blank and honestly dead.
+     */
+    val effectiveHandle: String
+        get() = streamId.ifBlank {
+            if (!hasRecipeCopy) "" else "recipe-" + (
+                copyId?.toString() ?: recipeId
+                    ?: recipePlan?.recommendedRecipe()?.recipeId
+                    ?: band.trim().lowercase().ifBlank { "copy" }
+                )
+        }
+
+    /**
      * Netflix-style size hint, "≈ 1.4 GB"; null when the server never measured a size.
      * Session 121 (P-8): also null when the probe measured something implausibly small
      * for a video file (a redirect or landing page, not the file — a 3.05 GB film once
@@ -659,7 +693,7 @@ object QualityLadder {
             backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
             playsHere = (playable && winner?.playable == true &&
                 winner?.isDead != true) ||
-                ((tierRecipes.isNotEmpty() || winnerRecipes.isNotEmpty()) &&
+                ((tierRecipes + winnerRecipes).any { it.downloadOnly != true } &&
                     winner?.isDead != true),
             resumable = winner?.isResumableLink == true,
             copies = copies,
