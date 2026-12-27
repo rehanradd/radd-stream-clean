@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.ResumeIdentityPurge
 import com.raddstream.app.player.AbRepeat
+import com.raddstream.app.player.ResumeIdentity
 import com.raddstream.app.player.SeekArm
 import com.raddstream.app.player.SeekPath
 import com.raddstream.app.player.bufferAheadMs
@@ -559,18 +560,36 @@ class PlayerViewModel @Inject constructor(
     private var activeResumeMapKey: String? = null
     private var activeResumeIdentity: String? = null
 
+    // 27 Dec 2026 history separation: the opened episode wins over a
+    // stale staged scope, and a scoped key is identity-only so a
+    // re-mint keeps its own resume (see ResumeIdentity + tests).
     private fun resumeIdentity(scope: PlayerSessionStore.SyncScope?, season: Int, episode: Int): String =
-        if (scope != null) {
-            "${scope.workRef}|${scope.postId}|${scope.workId}|${scope.season}:${scope.episode}"
-        } else {
-            "unscoped|$season:$episode"
-        }
+        ResumeIdentity.identity(
+            scope?.workRef, scope?.postId ?: 0, scope?.workId ?: 0L,
+            scope?.season ?: 0, scope?.episode ?: 0, season, episode,
+        )
 
     private fun resumeMapKey(key: String, scope: PlayerSessionStore.SyncScope?, season: Int, episode: Int): String =
-        "$key|${resumeIdentity(scope, season, episode)}"
+        ResumeIdentity.mapKey(key, resumeIdentity(scope, season, episode))
+
+    /**
+     * Scope for [key] without borrowing the previous title's: the staged
+     * scope for this handle, or — only when the handle belongs to the
+     * bundle now playing (failover hop / quality rung never staged) —
+     * the current playback scope. An unstaged new title gets no scope,
+     * so its clock starts at its own zero, never the last title's.
+     */
+    private fun scopeForKey(key: String?): PlayerSessionStore.SyncScope? {
+        store.peekWorkRef(key)?.let { return it }
+        val clean = key?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val inCurrentBundle = store.bundle.value?.renditions?.any { rendition ->
+            rendition.playback.streamId == clean || clean in rendition.playback.backupStreamIds
+        } == true
+        return if (inCurrentBundle) store.currentSyncScope() else null
+    }
 
     private fun currentResumeMapKey(key: String): String {
-        val scope = store.peekWorkRef(key) ?: store.currentSyncScope()
+        val scope = scopeForKey(key)
         val target = store.bundle.value?.target
         return resumeMapKey(key, scope, target?.season ?: 0, target?.episode ?: 0)
     }
@@ -3096,9 +3115,27 @@ class PlayerViewModel @Inject constructor(
         if (explicitStartMs != null) return
         // A poisoned pre-fix clock must never seed this load.
         resumeIdentityPurge?.ensure()
-        val scope = store.peekWorkRef(resumeKey)
-        val mapKey = resumeMapKey(resumeKey, scope, scope?.season ?: 0, scope?.episode ?: 0)
-        val identity = resumeIdentity(scope, scope?.season ?: 0, scope?.episode ?: 0)
+        val stagedScope = store.peekWorkRef(resumeKey)
+        // Bundle target is episode truth only when this bundle owns the
+        // handle being seeded; before install the bundle may still be
+        // the previous title, whose episode must never seed this one.
+        val bundle = store.bundle.value
+        val bundleOwnsKey = bundle?.renditions?.any { rendition ->
+            rendition.playback.streamId == resumeKey ||
+                resumeKey in rendition.playback.backupStreamIds
+        } == true
+        val (seedSeason, seedEpisode) = ResumeIdentity.resolveSeasonEpisode(
+            stagedScope?.season ?: 0, stagedScope?.episode ?: 0,
+            if (bundleOwnsKey) bundle?.target?.season ?: 0 else 0,
+            if (bundleOwnsKey) bundle?.target?.episode ?: 0 else 0,
+        )
+        val scope = stagedScope?.let {
+            if (it.season == seedSeason && it.episode == seedEpisode) it
+            else it.copy(season = seedSeason, episode = seedEpisode)
+                .also { corrected -> store.stageWorkRef(resumeKey, corrected) }
+        }
+        val mapKey = resumeMapKey(resumeKey, scope, seedSeason, seedEpisode)
+        val identity = resumeIdentity(scope, seedSeason, seedEpisode)
         val existing = resumeByTarget[mapKey]
         if (scope == null) {
             // A local file has no work ref for Room or the sync account to hang a
@@ -3121,7 +3158,7 @@ class PlayerViewModel @Inject constructor(
         // Local reads first and APPLY first (below); only the sync
         // account read is capped. A downloaded file staged with a
         // scope has BOTH records: take the later fact (max).
-        val history = watchHistoryDao.findScope(scope.workRef, scope.season, scope.episode)
+        val history = watchHistoryDao.findScope(scope.workRef, seedSeason, seedEpisode)
         val historyMs = history?.let { ResumeGuard.resumablePositionMs(it.positionMs, it.durationMs) }
         val localFileMs = if (isLocalResumeUri(resumeKey)) {
             localResumeRepository.positionFor(resumeKey, identity)
@@ -3143,7 +3180,7 @@ class PlayerViewModel @Inject constructor(
         }
         if (!syncSignedIn || scope.localOnly) return
         val syncedMs = withTimeoutOrNull(syncTimeoutMs) {
-            syncAccountRepository.resumePositionMs(scope.workRef, scope.season, scope.episode)
+            syncAccountRepository.resumePositionMs(scope.workRef, seedSeason, seedEpisode)
         } ?: return
         // Enrich only if the map still holds what we applied — a
         // position measured while sync ran outranks the synced row.
@@ -3293,6 +3330,7 @@ class PlayerViewModel @Inject constructor(
         if (positionMs <= 0L) return
         resumeGuardMs = positionMs
         newHandle?.let { resumeByTarget[currentResumeMapKey(it)] = positionMs }
+        activeResumeMapKey?.let { resumeByTarget[it] = positionMs }
         _ui.value.activeRendition?.playback?.streamId?.let {
             resumeByTarget[currentResumeMapKey(it)] = positionMs
         }
@@ -4755,7 +4793,7 @@ class PlayerViewModel @Inject constructor(
         val mapKey = currentResumeMapKey(resumeKey)
         activeResumeMapKey = mapKey
         activeResumeIdentity = resumeIdentity(
-            store.peekWorkRef(resumeKey) ?: store.currentSyncScope(),
+            scopeForKey(resumeKey),
             store.bundle.value?.target?.season ?: 0,
             store.bundle.value?.target?.episode ?: 0,
         )
@@ -4951,7 +4989,20 @@ class PlayerViewModel @Inject constructor(
         if (!controllerItemIsCurrent(c)) return
         // A downloaded file's rendition streamId is the literal "local";
         // its scope is staged under the file URI (the resume key) instead.
-        val scope = store.currentSyncScope() ?: store.peekWorkRef(activeResumeKey) ?: return
+        val stagedScope = store.peekWorkRef(activeResumeKey) ?: store.currentSyncScope() ?: return
+        // History write names the episode actually playing: bundle
+        // target wins over a stale staged scope (E1 scope, E3 playing
+        // must bank under E3, never overwrite E1's row).
+        val target = store.bundle.value?.target
+        val (writeSeason, writeEpisode) = ResumeIdentity.resolveSeasonEpisode(
+            stagedScope.season, stagedScope.episode,
+            target?.season ?: 0, target?.episode ?: 0,
+        )
+        val scope = if (stagedScope.season == writeSeason && stagedScope.episode == writeEpisode) {
+            stagedScope
+        } else {
+            stagedScope.copy(season = writeSeason, episode = writeEpisode)
+        }
         // 3487: never report the lost position over the stored resume.
         val bankedMs = ResumeGuard.bankedPositionMs(resumeGuardMs, positionMs) ?: return
         if (bankedMs <= 0L) return
