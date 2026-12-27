@@ -92,7 +92,7 @@ class Build5059CheckerTest {
         )
         // Actual pane width, never raw screen width.
         assertFalse(chrome.contains("screenWidthDp"))
-        assertTrue(chrome.contains("topBarSeatBudget(maxWidth.value.toInt(), bufferingNow)"))
+        assertTrue(chrome.contains(".topBarSeatBudget(maxWidth.value.toInt(), bufferingNow)"))
         assertTrue(chrome.contains("widthIn(max = seatBudget.titleMaxDp.dp)"))
         assertTrue(chrome.contains("widthIn(max = seatBudget.bufferingMaxDp.dp)"))
         // Quality pill is a full target in FULL, not a 40dp seat.
