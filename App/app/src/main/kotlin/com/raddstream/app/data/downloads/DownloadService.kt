@@ -3189,7 +3189,7 @@ class DownloadService : Service() {
             title = entry.title,
             host = entry.hostName,
         )
-        notifications.notify(COMPLETE_NOTIFICATION_ID, completedNotification(title))
+        notifications.notify(COMPLETE_NOTIFICATION_ID, completedNotification(entry.title))
     }
 
     private fun buildNotification(
