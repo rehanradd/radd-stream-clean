@@ -50,6 +50,10 @@ class DiagnosticsReleaseGuardTest {
         "DiagnosticsExport",
         "DiagnosticsFilters",
         "DiagnosticsSessionInfo",
+            "DiagnosticsScriptRunner",
+            "DiagnosticsScriptStore",
+            "HostDebugTesting",
+            "PowerfulDebugDiagnostics",
     )
 
     private val repoRoot: File by lazy {
@@ -329,6 +333,33 @@ class DiagnosticsReleaseGuardTest {
         assertTrue(
             "Screen.Diagnostics route must exist in main (a route string is not implementation)",
             screen.contains("object Diagnostics : Screen(\"diagnostics\")"),
+        )
+    }
+
+    @Test
+    fun () {
+        // Rehan order 27 Dec 2026: debug screen/script/host-test code must
+        // not exist in a normal (release) build at all.
+        val names = listOf(
+            "DiagnosticsScriptRunner.kt",
+            "DiagnosticsScriptStore.kt",
+            "HostDebugTesting.kt",
+            "PowerfulDebugDiagnostics.kt",
+        )
+        for (name in names) {
+            assertTrue(
+                "missing debug-only file: ",
+                debugFile("kotlin/com/raddstream/app/diagnostics/").isFile,
+            )
+            assertFalse(
+                "src/main must not contain debug-only file: ",
+                File(repoRoot, "App/app/src/main/kotlin/com/raddstream/app/diagnostics/").isFile,
+            )
+        }
+        val navGraph = mainText("kotlin/com/raddstream/app/ui/navigation/NavGraph.kt")
+        assertTrue(
+            "Profile script-runner row must be DEBUG-gated so release strips it",
+            navGraph.contains("showScriptRunner = BuildConfig.DEBUG && DiagnosticsBus.isEnabled()"),
         )
     }
 }

@@ -895,6 +895,10 @@ tasks.register("checkDebugOnly") {
             "DiagnosticsExport",
             "DiagnosticsFilters",
             "DiagnosticsSessionInfo",
+            "DiagnosticsScriptRunner",
+            "DiagnosticsScriptStore",
+            "HostDebugTesting",
+            "PowerfulDebugDiagnostics",
         )
         fun stripStringLiterals(text: String): String {
             val out = StringBuilder(text.length)
