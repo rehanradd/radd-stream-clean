@@ -31,7 +31,8 @@ object MediaHeaderResolver {
 
     private val MEDIA_SUFFIXES = listOf(
         ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts",
-        ".m4s", ".m4v", ".avi", ".flv", ".mp3", ".m4a", ".aac",
+        ".m2ts", ".m4s", ".m4v", ".avi", ".flv", ".wmv", ".mpg",
+        ".mpeg", ".3gp", ".ogv", ".mp3", ".m4a", ".aac", ".opus",
     )
 
     fun resolve(
@@ -44,21 +45,27 @@ object MediaHeaderResolver {
         val registered = registry.resolve(uri)
         if (registered.isNotEmpty()) return registered
         if (activeHeaders.isEmpty()) return emptyMap()
-        val protocol = activeProtocol?.trim()?.lowercase().orEmpty()
-        val playPath = activePlayUrl.orEmpty().substringBefore('?').lowercase()
+        val playPath = activePlayUrl.orEmpty()
+            .substringBefore('#').substringBefore('?').lowercase()
         // Alias spellings (m3u8/manifest/apple_hls/mpd) are the
         // same adaptive truth — raw-word compare treated them
         // as progressive and cross-host segment/key legs lost
         // the copy identity headers (27 Dec 2026).
         val shape = WireRecipe.normalizeProtocol(activeProtocol)
         val adaptive = shape == "hls" || shape == "dash" ||
-            playPath.endsWith(".m3u8") || playPath.endsWith(".mpd")
-        if (adaptive || protocol.isEmpty()) return activeHeaders
+            playPath.endsWith(".m3u8") || playPath.endsWith(".mpd") ||
+            playPath.endsWith("/master.txt") || playPath.endsWith("/playlist.txt")
+        // Unknown protocol is not proven-progressive (27 Dec
+        // 2026): a named-but-unread word fell into the
+        // progressive branch and cross-host segment/key legs
+        // lost identity. Only an explicit progressive word
+        // gates cross-host media legs.
+        if (adaptive || shape == null) return activeHeaders
         // Progressive (or html/other named non-adaptive shape).
         val uriHost = hostOf(uri)
         val playHost = activePlayUrl?.let { hostOf(it) }
         if (uriHost != null && uriHost == playHost) return activeHeaders
-        val uriPath = uri.substringBefore('?').lowercase()
+        val uriPath = uri.substringBefore('#').substringBefore('?').lowercase()
         val mediaShaped = MEDIA_SUFFIXES.any { uriPath.endsWith(it) }
         return if (mediaShaped) emptyMap() else activeHeaders
     }

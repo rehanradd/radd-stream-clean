@@ -1372,9 +1372,20 @@ class RecipeEngine(
             else -> height * 16 / 9
         }
         val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
-        val container = (recipe.qualityOptions.orEmpty().filterNotNull()
+        val containerWord = (recipe.qualityOptions.orEmpty().filterNotNull()
             .firstOrNull()?.container ?: recipe.container ?: recipe.format)
-            ?.trim()?.lowercase()?.takeIf { it in KNOWN_CONTAINERS }
+            ?.trim()?.lowercase()?.substringBefore(';')?.trim()?.removePrefix(".")
+        // Container aliases seed the same extension (27 Dec
+        // 2026): matroska/video-x-matroska seeded mp4 before.
+        val container = when (containerWord) {
+            "matroska", "video/x-matroska", "video/matroska" -> "mkv"
+            "video/mp4", "m4v" -> "mp4"
+            "quicktime", "video/quicktime" -> "mov"
+            "m2ts", "mpegts", "video/mp2t" -> "ts"
+            "video/webm" -> "webm"
+            "video/x-msvideo" -> "avi"
+            else -> containerWord
+        }?.takeIf { it in KNOWN_CONTAINERS }
         val ext = when (protocol) {
             "hls" -> "m3u8"; "dash" -> "mpd"
             else -> container ?: "mp4"
@@ -2098,7 +2109,7 @@ class RecipeEngine(
         val KNOWN_METHODS: Set<String> =
             setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         val KNOWN_CONTAINERS: Set<String> =
-            setOf("mp4", "mkv", "webm", "mov", "ts", "m3u8", "mpd")
+            setOf("mp4", "mkv", "webm", "mov", "ts", "avi", "m3u8", "mpd")
         val MEDIA_SUFFIXES: List<String> = listOf(
             ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi",
         )

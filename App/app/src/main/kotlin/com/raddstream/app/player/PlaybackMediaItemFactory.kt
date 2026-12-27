@@ -109,9 +109,9 @@ object PlaybackMediaItemFactory {
      * — the one failure Android CI 44521482438 reported.
      */
     fun fromCastMediaInfo(info: MediaInfo): MediaItem {
-        val mimeType = when (info.contentType?.lowercase()?.trim()?.substringBefore(';')?.trim()) {
-            "application/x-mpegurl" -> MimeTypes.APPLICATION_M3U8
-            "application/dash+xml" -> MimeTypes.APPLICATION_MPD
+        val mimeType = when (WireRecipe.normalizeProtocol(info.contentType)) {
+            "hls" -> MimeTypes.APPLICATION_M3U8
+            "dash" -> MimeTypes.APPLICATION_MPD
             else -> null
         }
         val builder = MediaItem.Builder().setUri(info.contentId)

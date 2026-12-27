@@ -83,7 +83,24 @@ class RaddCastOptionsProvider : OptionsProvider {
 fun castContentType(playback: PlaybackInfo): String = when {
     playback.isHls() -> "application/x-mpegurl"
     playback.isDash() -> "application/dash+xml"
-    else -> "video/mp4"
+    else -> {
+        // Progressive is not always MP4 (27 Dec 2026): declaring
+        // video/mp4 for an MKV/WebM/TS copy lets the receiver
+        // pick the wrong demuxer. Declared video mime first,
+        // container word second, MP4 only when nothing is known.
+        val mime = playback.mimeType?.trim()?.lowercase()
+            ?.substringBefore(';')?.trim().orEmpty()
+        if (mime.startsWith("video/")) mime else when (
+            playback.container?.trim()?.lowercase()?.removePrefix(".")
+        ) {
+            "mkv", "matroska" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "mov", "quicktime" -> "video/quicktime"
+            "ts", "m2ts", "mpegts" -> "video/mp2t"
+            "avi" -> "video/x-msvideo"
+            else -> "video/mp4"
+        }
+    }
 }
 
 /**

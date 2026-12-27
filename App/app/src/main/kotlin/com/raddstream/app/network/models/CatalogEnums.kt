@@ -206,14 +206,23 @@ enum class Codec(val wire: String) {
     UNKNOWN("unknown");
 
   companion object {
-    fun fromWire(raw: String?): Codec = when (raw?.trim()?.lowercase()) {
-        "h265", "hevc", "x265", "265" -> H265
-        "h264", "avc", "x264", "264" -> H264
-        "av1", "av01" -> AV1
-        "xvid" -> XVID
-        "mpeg2", "mpeg", "mpgv", "dvdvideo" -> MPEG2
-        "unknown", null, "" -> UNKNOWN
-        else -> UNKNOWN
+    fun fromWire(raw: String?): Codec {
+        // RFC 6381 codec strings (avc1.640028, hvc1.1.6, av01.0)
+        // and dotted/hyphen spellings name the same codec; the
+        // exact-word table read them UNKNOWN (27 Dec 2026).
+        val word = raw?.trim()?.lowercase()
+            ?.substringBefore(';')?.trim()
+            ?.replace('-', '_')?.replace(' ', '_').orEmpty()
+        return when {
+            word in setOf("h265", "hevc", "x265", "265") ||
+                word.startsWith("hvc1") || word.startsWith("hev1") -> H265
+            word in setOf("h264", "avc", "x264", "264") ||
+                word.startsWith("avc1") || word.startsWith("avc3") -> H264
+            word in setOf("av1", "av01") || word.startsWith("av01.") -> AV1
+            word == "xvid" -> XVID
+            word in setOf("mpeg2", "mpeg", "mpeg_2", "mpeg2video", "mpgv", "dvdvideo") -> MPEG2
+            else -> UNKNOWN
+        }
     }
   }
 }
@@ -238,8 +247,22 @@ enum class Container(val wire: String) {
     MKV("mkv"), MP4("mp4"), AVI("avi"), MOV("mov"), TS("ts"), M4A("m4a"), UNKNOWN("unknown");
 
     companion object {
-        fun fromWire(raw: String?): Container =
-            values().firstOrNull { it.wire == raw?.trim()?.lowercase() } ?: UNKNOWN
+        fun fromWire(raw: String?): Container {
+            // Container MIME / family spellings name the same box:
+            // video/x-matroska is MKV, video/mp2t is TS, quicktime
+            // is MOV (27 Dec 2026). Unknown stays UNKNOWN.
+            val word = raw?.trim()?.lowercase()
+                ?.substringBefore(';')?.trim()?.removePrefix(".").orEmpty()
+            return when (word) {
+                "mkv", "matroska", "video/x-matroska", "video/matroska" -> MKV
+                "mp4", "m4v", "video/mp4", "video/x-m4v" -> MP4
+                "avi", "video/x-msvideo" -> AVI
+                "mov", "quicktime", "video/quicktime" -> MOV
+                "ts", "m2ts", "mpegts", "video/mp2t" -> TS
+                "m4a", "audio/mp4", "audio/x-m4a" -> M4A
+                else -> UNKNOWN
+            }
+        }
     }
 }
 
@@ -362,7 +385,19 @@ enum class PlayProtocol(val wire: String) {
 
     companion object {
         fun fromWire(raw: String?): PlayProtocol =
-            values().firstOrNull { it.wire == raw?.trim()?.lowercase() } ?: UNKNOWN
+            // Alias words (m3u8/mpd/manifest/mime) are the same
+            // protocol truth WireRecipe normalises; exact-word
+            // reading degraded them to UNKNOWN and the fallback
+            // then guessed progressive on an extensionless copy.
+            when (WireRecipe.normalizeProtocol(raw)) {
+                "hls" -> HLS
+                "dash" -> DASH
+                "progressive" -> PROGRESSIVE
+                else -> when (raw?.trim()?.lowercase()) {
+                    "html", "embed", "iframe", "webview" -> HTML
+                    else -> UNKNOWN
+                }
+            }
     }
 }
 

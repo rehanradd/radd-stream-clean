@@ -116,10 +116,6 @@ object ProviderPageLinks {
 
 object LinkClassification {
 
-    private val HLS_MIME_MARKERS = listOf("mpegurl", "m3u8", "vnd.apple.mpegurl", "mp2t")
-
-    private val DASH_MIME_MARKERS = listOf("dash", "mpd")
-
     /**
      * `_protocol_of(kind, playability)`, kept for the projection's own rule: a manifest is
      * its own protocol, anything a player or a downloader can open is progressive, HTML
@@ -205,20 +201,33 @@ object LinkClassification {
         }
     }
 
-    /** A mime type, or our own play_url, naming an HLS manifest. `.mpd` names the other one. */
+    /**
+     * A mime type, or our own play_url PATH, naming an HLS manifest.
+     * `.mpd` names the other one. Substring markers were wrong
+     * (27 Dec 2026): video/MP2T is a TS file/segment, not a
+     * manifest, and "m3u8" inside a query token of an .mp4 is not
+     * a manifest either — both read HLS and met the wrong reader.
+     * Exact normalised mime first, path shape second.
+     */
     fun isHls(mimeType: String?, playUrl: String?): Boolean {
-        val mime = mimeType?.trim()?.lowercase().orEmpty()
-        if (HLS_MIME_MARKERS.any { it in mime }) return true
-        val path = playUrl?.lowercase()?.substringBefore("#")?.substringBefore("?").orEmpty()
-        return path.endsWith(".m3u8") ||
-            HLS_MIME_MARKERS.any { it in playUrl?.lowercase().orEmpty() && it != "text/html" }
+        when (WireRecipe.normalizeProtocol(mimeType)) {
+            "hls" -> return true
+            "dash", "progressive" -> return false
+        }
+        val path = playUrl?.trim()?.lowercase()
+            ?.substringBefore('#')?.substringBefore('?').orEmpty()
+        return path.endsWith(".m3u8") || path.endsWith("/master.txt") ||
+            path.endsWith("/playlist.txt")
     }
 
     /** The same question for DASH — a different reader, a different MIME, never an HLS alias. */
     fun isDash(mimeType: String?, playUrl: String?): Boolean {
-        val mime = mimeType?.trim()?.lowercase().orEmpty()
-        if (DASH_MIME_MARKERS.any { it in mime }) return true
-        val path = playUrl?.lowercase()?.substringBefore("#")?.substringBefore("?").orEmpty()
+        when (WireRecipe.normalizeProtocol(mimeType)) {
+            "dash" -> return true
+            "hls", "progressive" -> return false
+        }
+        val path = playUrl?.trim()?.lowercase()
+            ?.substringBefore('#')?.substringBefore('?').orEmpty()
         return path.endsWith(".mpd")
     }
 

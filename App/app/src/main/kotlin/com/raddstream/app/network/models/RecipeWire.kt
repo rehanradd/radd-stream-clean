@@ -743,15 +743,40 @@ data class WireRecipe(
          * Unknown is not proven-progressive: it must never filter a
          * copy out of a band/protocol race by itself.
          */
-        fun normalizeProtocol(raw: String?): String? =
-            when (raw?.trim()?.lowercase()) {
-                "hls", "m3u8", "manifest", "apple_hls", "application/vnd.apple.mpegurl",
-                "application/x-mpegurl" -> "hls"
-                "dash", "mpd", "mpeg_dash", "application/dash+xml" -> "dash"
-                "progressive", "file", "direct", "mp4", "mkv", "webm",
-                "mov", "video/mp4", "video/x-matroska" -> "progressive"
+        fun normalizeProtocol(raw: String?): String? {
+            // One classification truth for every door (27 Dec 2026):
+            // protocol, container and mime words arrive in many
+            // spellings — parameters, leading dot, hyphen/space
+            // separators, manifest MIME aliases, container MIME.
+            // Exact-word doors disagreed: inline/headers said
+            // progressive while fullscreen/download said HLS, so
+            // the same copy froze in one place and passed another.
+            // A codec word alone (h264/hevc) is NOT a protocol:
+            // it can ride HLS, DASH or a file, so it stays unknown.
+            val word = raw?.trim()?.lowercase()
+                ?.substringBefore(';')?.trim()
+                ?.removePrefix(".")
+                ?.replace('-', '_')?.replace(' ', '_')
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            return when (word) {
+                "hls", "m3u8", "manifest", "hls_manifest", "apple_hls",
+                "application/vnd.apple.mpegurl", "application/x_mpegurl",
+                "application/vnd.mpegurl", "application/mpegurl",
+                "audio/mpegurl", "audio/x_mpegurl" -> "hls"
+                "dash", "mpd", "mpeg_dash", "dash_manifest",
+                "application/dash+xml", "application/mpd",
+                "application/vnd.mpeg.dash.mpd" -> "dash"
+                "progressive", "file", "direct", "mp4", "m4v", "mkv",
+                "matroska", "webm", "mov", "avi", "ts", "m2ts", "mpg",
+                "mpeg", "3gp", "ogv", "flv", "wmv",
+                "video/mp4", "video/x_m4v", "video/x_matroska",
+                "video/matroska", "video/webm", "video/quicktime",
+                "video/x_msvideo", "video/mp2t", "video/mpeg",
+                "video/3gpp", "video/ogg", "video/x_flv",
+                "video/x_ms_wmv" -> "progressive"
                 else -> null
             }
+        }
 
         /**
          * Header names a recipe may carry — the public-bridge set.
