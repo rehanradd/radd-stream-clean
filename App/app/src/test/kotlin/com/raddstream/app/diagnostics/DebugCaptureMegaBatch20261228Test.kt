@@ -161,7 +161,7 @@ class DebugCaptureMegaBatch20261228Test {
         val chrome = mainSrc("ui/screens/PlayerChrome.kt")
         assertTrue(chrome.contains("seatBudget.bufferingMaxDp.dp"))
         assertTrue(
-            mainSrc("player/PlayerAuditPolicy.kt").contains("minOf(280,"),
+            mainSrc("player/PlayerAuditPolicy.kt").contains("bufferingMax = if (!buffering)"),
         )
         // Last-episode Next dimmed glyph, exact seat, no blank spacer.
         assertTrue(chrome.contains("ic_player_skip_next"))
