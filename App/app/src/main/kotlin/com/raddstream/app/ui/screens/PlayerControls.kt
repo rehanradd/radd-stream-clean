@@ -182,7 +182,7 @@ internal fun scrubberThumbOffset(trackWidth: Dp, fraction: Float, thumbSize: Dp)
  * renders empty with the thumb at the start.
  */
 internal fun scrubberFraction(valueMs: Long, durationMs: Long): Float =
-    if (durationMs <= 0L) 0f else (valueMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    if (durationMs <= 0L) 0f else (valueMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
 
 /**
  * Seekbar own-clock truth (27 Dec 2026): the line, thumb and time
@@ -222,10 +222,15 @@ internal fun scrubberDragTargetMs(
     startPositionMs: Long,
 ): Long {
     val width = trackWidthPx.coerceAtLeast(1f)
+    // Double math: Float * durationMs loses whole milliseconds on
+    // long titles (Float has ~7 digits; a 3h title is 10,800,000ms),
+    // so the committed seek landed seconds off the preview label.
     return if (durationMs > 0L) {
-        ((xPx / width).coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
+        ((xPx.toDouble() / width.toDouble()).coerceIn(0.0, 1.0) * durationMs.toDouble())
+            .toLong().coerceIn(0L, durationMs)
     } else {
-        (startPositionMs + ((xPx - downXPx) / width * 180_000f).toLong()).coerceAtLeast(0L)
+        (startPositionMs + ((xPx - downXPx).toDouble() / width.toDouble() * 180_000.0).toLong())
+            .coerceAtLeast(0L)
     }
 }
 
@@ -304,7 +309,7 @@ internal fun Scrubber(
                     )
                     setProgress { value ->
                         onScrubCommit(
-                            (value.coerceIn(0f, 1f) * durationMs).toLong()
+                            (value.coerceIn(0f, 1f).toDouble() * durationMs.toDouble()).toLong()
                                 .coerceIn(0L, durationMs),
                         )
                         true

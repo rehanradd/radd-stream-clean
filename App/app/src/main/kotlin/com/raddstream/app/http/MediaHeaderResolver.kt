@@ -20,15 +20,15 @@ import com.raddstream.app.network.models.WireRecipe
  *    - Unknown protocol: same, for the same reason (a redirector
  *      handle hides the shape until the 302 lands).
  *    - Progressive: range reopens address the original play URL, so
- *      same-host requests carry every active header; subtitle legs on
- *      another host still carry every active header (they belong to
- *      this copy); media-shaped requests on another host carry only
- *      Referer/User-Agent/Origin. A progressive redirect commonly
- *      lands on a different media host, and dropping that identity
- *      made Play 403 while Download (explicit minted headers on
- *      every request) passed the same copy. Cookie/Authorization and
- *      other copy-bound headers still never leak cross-host; a
- *      registered next/Live copy still wins above before this gate.
+ *      same-host requests carry every active header; media/subtitle
+ *      legs of THIS copy on another host also carry every active
+ *      header — exactly the minted headers Download and the Detail
+ *      inline player send on every request. Dropping Cookie/
+ *      Authorization only in the fullscreen player made Play 403
+ *      while Download passed the same copy (27 Dec 2026 illogical
+ *      audit). A non-media, non-subtitle cross-host request is not
+ *      a leg of this copy, so only Referer/User-Agent/Origin ride
+ *      it; a registered next/Live copy still wins above.
  *
  * Pure Kotlin so every shape is pinned by a unit test.
  */
@@ -42,6 +42,10 @@ object MediaHeaderResolver {
 
     private val CROSS_HOST_IDENTITY = setOf(
         "referer", "referrer", "user-agent", "origin",
+    )
+
+    private val SUBTITLE_SUFFIXES = listOf(
+        ".vtt", ".srt", ".ass", ".ssa", ".ttml", ".dfxp",
     )
 
     fun resolve(
@@ -75,10 +79,9 @@ object MediaHeaderResolver {
         val playHost = activePlayUrl?.let { hostOf(it) }
         if (uriHost != null && uriHost == playHost) return activeHeaders
         val uriPath = uri.substringBefore('#').substringBefore('?').lowercase()
-        val mediaShaped = MEDIA_SUFFIXES.any { uriPath.endsWith(it) }
-        if (!mediaShaped) return activeHeaders
-        // Identity only cross-host: enough for a redirect target that
-        // checks Referer/UA/Origin, without leaking Cookie/Auth.
+        val copyLeg = MEDIA_SUFFIXES.any { uriPath.endsWith(it) } ||
+            SUBTITLE_SUFFIXES.any { uriPath.endsWith(it) }
+        if (copyLeg) return activeHeaders
         return activeHeaders.filterKeys {
             it.trim().lowercase() in CROSS_HOST_IDENTITY
         }

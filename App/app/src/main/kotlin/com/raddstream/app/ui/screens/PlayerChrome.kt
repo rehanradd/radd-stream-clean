@@ -607,8 +607,10 @@ internal fun EdgeHud(
     onToggleViewMode: () -> Unit,
     onLock: () -> Unit,
 ) {
-    val played = if (state.durationMs > 0) {
-        (state.displayPositionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+    // Own-clock truth everywhere: display duration, never raw
+    // learned duration that may belong to the previous title.
+    val played = if (state.displayDurationMs > 0) {
+        (state.displayPositionMs.toDouble() / state.displayDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -933,7 +935,7 @@ internal fun BottomControls(
                         LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
                         Spacer(Modifier.weight(1f))
                         AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
-                    } else Text(state.positionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
+                    } else Text(state.displayPositionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
                 }
             }
         }

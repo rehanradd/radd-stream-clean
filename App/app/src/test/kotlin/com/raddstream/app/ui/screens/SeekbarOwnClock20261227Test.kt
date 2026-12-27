@@ -51,6 +51,9 @@ class SeekbarOwnClock20261227Test {
         assertEquals(3_240_000L, scrubberDragTargetMs(2_000f, 0f, 1080f, 3_240_000L, 0L))
         // Quarter track of 24:00 episode = 6:00 exactly.
         assertEquals(360_000L, scrubberDragTargetMs(270f, 0f, 1080f, 1_440_000L, 0L))
+        // Long title exactness: 1/3 of 10,800,001ms in Double math,
+        // Float multiplication landed whole seconds off.
+        assertEquals(3_600_000L, scrubberDragTargetMs(360f, 0f, 1080f, 10_800_001L, 0L))
     }
 
     @Test

@@ -166,10 +166,10 @@ class HeaderRegistryLaneTest {
     }
 
     @Test
-    fun `media resolver progressive cross host media carries identity only`() {
-        // Progressive redirect target on another media host needs the
-        // same Referer/UA/Origin Download sends, or Play 403s while
-        // Download passes. Cookie/Auth must still never leak.
+    fun `media resolver progressive cross host media carries minted headers like download`() {
+        // Same copy, same minted headers on every door: Download and
+        // inline send Cookie/Auth to the media host, so fullscreen
+        // Play dropping them 403'd while Download passed.
         val identity = mapOf(
             "Referer" to "https://bridge.example/",
             "user-agent" to "Mozilla/5.0 Chrome/126",
@@ -184,13 +184,23 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
+        assertEquals(identity, resolved)
+        // A non-media, non-subtitle cross-host request is not a leg
+        // of this copy: identity only there.
+        val other = MediaHeaderResolver.resolve(
+            uri = "https://other.example/page.html",
+            activePlayUrl = "https://api.example/api/v1/stream?id=h1",
+            activeProtocol = "progressive",
+            activeHeaders = identity,
+            registry = UrlHeaderRegistry(),
+        )
         assertEquals(
             mapOf(
                 "Referer" to "https://bridge.example/",
                 "user-agent" to "Mozilla/5.0 Chrome/126",
                 "Origin" to "https://bridge.example",
             ),
-            resolved,
+            other,
         )
         val subtitle = MediaHeaderResolver.resolve(
             uri = "https://subs.other.example/en.vtt",

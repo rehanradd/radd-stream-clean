@@ -3696,14 +3696,16 @@ private fun DetailHeroSection(
     // The inline copy only previews a title Play itself may start:
     // a known-unplayable / panel-off title keeps the poster surface.
     val inline = inlinePreview?.takeIf { playEnabled && !post.isFutureDated }
-    var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
+    var inlineFailed by remember(post.id, selectedSeasonNumber, selectedEpisodeNumber) { mutableStateOf(false) }
     // Owner 24 Dec: Detail opens poster, no auto-play. Owner 25 Dec:
     // horizontal play must work — the smaller player-look Play on
     // the poster starts THIS copy inline (16:9, unmuted, no cap);
     // fullscreen/rotate then transfers the same copy. While the
     // mint is still running (no inline copy yet) Play falls back
     // silently to the landscape player, exactly as before.
-    var inlineStarted by remember(post.id, inline?.url) { mutableStateOf(false) }
+    // Keyed by title/episode only: a mint refresh changing the URL
+    // must not un-start horizontal play (fullscreen kept playing).
+    var inlineStarted by remember(post.id, selectedSeasonNumber, selectedEpisodeNumber) { mutableStateOf(false) }
     // Instant loader: tap paints jade spinner + Loading in the
     // same frame, before ViewModel resolve state lands. Double
     // tap off while loading; future titles never load/play.
@@ -4511,7 +4513,9 @@ private fun DetailInlineTitlePlayer(
     var capped by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var userStarted by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(true) }
     var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
-    var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, startPositionMs) { mutableLongStateOf(startPositionMs) }
+    // startPositionMs is a seed, not identity: a late resume lookup
+    // landing must not reset a playing clock to the seed.
+    var positionMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableLongStateOf(startPositionMs) }
     var durationMs by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(preview.durationMs.coerceAtLeast(0L)) }
     // Seekbar own truth (27 Dec 2026): buffered edge + drag target
     // belong to this title/episode only, reset on identity change.
@@ -4523,7 +4527,7 @@ private fun DetailInlineTitlePlayer(
     var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableStateOf(false) }
     var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url) { mutableIntStateOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
-    LaunchedEffect(preview.url) { currentHeaders = preview.headers }
+    LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
     val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, preview.url, started) {
         if (!started) {
             null
@@ -4644,7 +4648,7 @@ private fun DetailInlineTitlePlayer(
     LaunchedEffect(player) {
         if (player == null) return@LaunchedEffect
         while (true) {
-            delay(500L)
+            delay(200L) // same ticker cadence as PlayerViewModel
             positionMs = detailInlineClockPositionMs(
                 currentPositionMs = player.currentPosition,
                 firstFrameRendered = firstFrameRendered,
@@ -4668,10 +4672,13 @@ private fun DetailInlineTitlePlayer(
             transferred = true
             playing = false
             player?.playWhenReady = false
+            // No frame yet: hand over this title's own start/resume
+            // (positionMs seed), never 0 — fullscreen must continue
+            // the same place horizontal was loading, not restart.
             val livePos = if (firstFrameRendered) {
                 player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
             } else {
-                0L
+                positionMs.coerceAtLeast(0L)
             }
             val liveDur = detailInlineClockDurationMs(player?.duration ?: 0L, previewNow.durationMs, firstFrameRendered)
             positionMs = livePos
@@ -4871,7 +4878,8 @@ private fun DetailInlineTitlePlayer(
                 onClick = {
                     inlineError = false
                     firstFrameRendered = false
-                    positionMs = startPositionMs
+                    // Retry same copy at the place it failed, not seed.
+                    positionMs = positionMs.coerceAtLeast(0L)
                     durationMs = previewNow.durationMs.coerceAtLeast(0L)
                     bufferedMs = 0L
                     draggingTargetMs = null
