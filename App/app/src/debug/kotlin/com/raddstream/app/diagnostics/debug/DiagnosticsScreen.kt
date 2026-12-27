@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -38,7 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.diagnostics.DiagnosticsEvent
+import com.raddstream.app.diagnostics.HostDebugTesting
 import com.raddstream.app.diagnostics.DiagnosticsScriptRunner
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
@@ -209,7 +213,7 @@ fun DiagnosticsContent(
                     label = { Text(stringResource(R.string.diagnostics_filter_warnings)) },
                 )
             }
-            TabRow(selectedTabIndex = tab) {
+            ScrollableTabRow(selectedTabIndex = tab) {
                 Tab(
                     selected = tab == 0,
                     onClick = { tab = 0 },
@@ -250,6 +254,12 @@ fun DiagnosticsContent(
                     text = { Text("Script") },
                     modifier = Modifier.testTag("diagnostics-script-tab"),
                 )
+                Tab(
+                    selected = tab == 5,
+                    onClick = { tab = 5 },
+                    text = { Text("Host test") },
+                    modifier = Modifier.testTag("diagnostics-host-test-tab"),
+                )
             }
             when (tab) {
                 0 -> DiagnosticsEventList(
@@ -269,6 +279,7 @@ fun DiagnosticsContent(
                     onClearEvents = onClearEvents,
                 )
                 4 -> DiagnosticsScriptTab(events = events)
+                5 -> DiagnosticsHostTestTab(events = events)
                 else -> DiagnosticsCrashTab(
                     lastCrashTrace = uiState.lastCrashTrace,
                     onCopy = onCopyCrashTrace,
@@ -529,6 +540,87 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.testTag("diagnostics-script-output"),
             )
+        }
+    }
+}
+
+
+/**
+ * Full-screen host debug testing (27 Dec 2026): one row per known host
+ * (proven 18 + testing 5) built live from redacted diagnostics events.
+ * Run all / run one rebuild the report from the current snapshot; real
+ * Play/Download taps feed new events. No catalog link, URL, or token is
+ * shown or copied. Unknown fields stay "not known yet".
+ */
+@Composable
+private fun DiagnosticsHostTestTab(events: List<DiagnosticsEvent>) {
+    var selected by remember { mutableStateOf<String?>(null) }
+    var runStamp by remember { mutableStateOf(0L) }
+    val clipboard = LocalClipboardManager.current
+    val rows = remember(events, selected, runStamp) {
+        HostDebugTesting.build(events, selected)
+    }
+    val report = remember(rows) { HostDebugTesting.report(rows) }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .testTag("diagnostics-host-test"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Host debug test: mint, stream, bytes, speed, buffered, player, " +
+                "icon, seekbar, error, geo, download, fault. Play or download " +
+                "a title, then run again. No links are shown.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { selected = null; runStamp = System.currentTimeMillis() },
+                modifier = Modifier.testTag("diagnostics-host-test-run-all"),
+            ) { Text("Run all hosts") }
+            OutlinedButton(
+                onClick = { clipboard.setText(AnnotatedString(report)) },
+                modifier = Modifier.testTag("diagnostics-host-test-copy"),
+            ) { Text("Copy report") }
+        }
+        Text(
+            if (selected == null) "Showing all ${rows.size} hosts" else "Showing one host: $selected",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (host in HostDebugTesting.KNOWN_HOSTS) {
+            OutlinedButton(
+                onClick = { selected = host; runStamp = System.currentTimeMillis() },
+                modifier = Modifier.fillMaxWidth().testTag("diagnostics-host-test-run-$host"),
+            ) { Text("Run one: $host") }
+        }
+        for (row in rows) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("diagnostics-host-test-row-${row.host}"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "${row.host} · ${row.fault}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "title=${row.title} · mint=${row.mintState} · mintTime=${row.mintTime} · stream=${row.streamType}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "bytes=${row.bytes} · speed=${row.speed} · buffered=${row.buffered} · download=${row.downloadBytes}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "player=${row.playerState} · icon=${row.icon} · seekbar=${row.seekbar}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "error=${row.errorCode} · geo=${row.geo} · events=${row.events}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
