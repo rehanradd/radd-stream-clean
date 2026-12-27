@@ -24,7 +24,7 @@ class SeekbarOwnClock20261227Test {
     @Test
     fun sharedPositionClampsToOwnDurationNeverStretchesIt() {
         // Previous title clock 20:37 on a 24:00 episode, and past it.
-        assertEquals(1_440_000L, seekbarDisplayPositionMs(1_237_000L, 1_440_000L).coerceAtMost(1_440_000L))
+        assertEquals(1_237_000L, seekbarDisplayPositionMs(1_237_000L, 1_440_000L))
         assertEquals(1_440_000L, seekbarDisplayPositionMs(9_999_000L, 1_440_000L))
         assertEquals(1_440_000L, PlayerAuditPolicy.displayDurationMs(0L, 1_440_000L, 9_999_000L))
         assertEquals(0L, PlayerAuditPolicy.remainingMs(1_440_000L, 9_999_000L))
