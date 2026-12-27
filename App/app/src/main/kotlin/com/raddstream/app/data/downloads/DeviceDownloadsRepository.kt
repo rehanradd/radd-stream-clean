@@ -2339,8 +2339,9 @@ class DeviceDownloadsRepository @Inject constructor(
                 it
             } else {
                 val exact = totalExact || !it.hlsFile
+                val effective = durableDownloadedBytes(it.bytesDownloaded, downloaded)
                 val newTotal = frozenDownloadTotal(
-                    it.bytesTotal, total, downloaded, it.totalFrozen,
+                    it.bytesTotal, total, effective, it.totalFrozen,
                     reportedExact = exact,
                 )
                 // Exact once the painted total IS the proven total;
@@ -2352,10 +2353,10 @@ class DeviceDownloadsRepository @Inject constructor(
                 // 3926: overflow-adopted total freezes too (approx or
                 // exact) — one denominator for the whole download.
                 val overflowAdopted = it.bytesTotal > 0L &&
-                    downloaded > it.bytesTotal && newTotal != it.bytesTotal
+                    effective > it.bytesTotal && newTotal != it.bytesTotal
                 it.copy(
                     state = DeviceDownloadState.DOWNLOADING,
-                    bytesDownloaded = downloaded,
+                    bytesDownloaded = effective,
                     bytesTotal = newTotal,
                     totalFrozen = nowExact || overflowAdopted || it.totalFrozen,
                     totalApprox = newTotal > 0L && !nowExact,
@@ -2371,29 +2372,34 @@ class DeviceDownloadsRepository @Inject constructor(
         total: Long,
         totalExact: Boolean = false,
     ) {
+        // Monotonic ledger: a stale/in-flight recount never
+        // regresses the row (see durableDownloadedBytes).
+        val effectiveDownloaded = durableDownloadedBytes(
+            entity(id)?.bytesDownloaded ?: 0L, downloaded,
+        )
         // Rolling speed over the last five progress ticks (~250 ms apart):
         // the Downloads row and the notification read the same rate, and a
         // stalled transfer reads as "calculating" instead of a frozen ETA.
         // Computed before markRunning emits, so the row never lags a tick.
         val samples = speedSamples.getOrPut(id) { ArrayDeque() }
-        samples.addLast(downloaded to SystemClock.elapsedRealtime())
+        samples.addLast(effectiveDownloaded to SystemClock.elapsedRealtime())
         val cutoff = SystemClock.elapsedRealtime() - 15_000L
         while (samples.size > 2 && samples.first().second < cutoff) samples.removeFirst()
         val speed = DownloadSpeed.estimateBytesPerSec(samples.toList())
         // 3872: ETA denominator = frozen painted total, never raw tick.
         val frozenTotal = entity(id)?.let {
             frozenDownloadTotal(
-                it.bytesTotal, total, downloaded, it.totalFrozen,
+                it.bytesTotal, total, effectiveDownloaded, it.totalFrozen,
                 reportedExact = totalExact || !it.hlsFile,
             )
         } ?: total
         // APK4673: bytes complete = Finishing (sync/probe/rename),
         // never a live speed/ETA painting a stuck 99%.
-        liveRates[id] = if (frozenTotal > 0L && downloaded >= frozenTotal) {
+        liveRates[id] = if (frozenTotal > 0L && effectiveDownloaded >= frozenTotal) {
             0L to null
         } else {
             speed to DownloadSpeed.etaSeconds(
-                frozenTotal.takeIf { it > 0 }, downloaded, speed,
+                frozenTotal.takeIf { it > 0 }, effectiveDownloaded, speed,
             )
         }
         // D11: the stall clock — the last instant this download's byte count
@@ -2401,10 +2407,10 @@ class DeviceDownloadsRepository @Inject constructor(
         // reset it; only real movement does.
         val nowMs = System.currentTimeMillis()
         val prev = lastBytesChange[id]
-        if (prev == null || prev.first != downloaded) {
-            lastBytesChange[id] = downloaded to nowMs
+        if (prev == null || prev.first != effectiveDownloaded) {
+            lastBytesChange[id] = effectiveDownloaded to nowMs
         }
-        markRunning(id, downloaded, total, totalExact)
+        markRunning(id, effectiveDownloaded, total, totalExact)
         val now = System.currentTimeMillis()
         if (now - (persistedAt[id] ?: 0L) >= PROGRESS_FLUSH_MS) {
             persistedAt[id] = now
@@ -2438,7 +2444,7 @@ class DeviceDownloadsRepository @Inject constructor(
             if (it.state == DeviceDownloadState.READY || it.state == DeviceDownloadState.FAILED) it
             else it.copy(
                 state = DeviceDownloadState.PAUSED,
-                bytesDownloaded = downloaded,
+                bytesDownloaded = durableDownloadedBytes(it.bytesDownloaded, downloaded),
                 error = null,
                 errorKind = null,
                 pauseKind = pauseKind
@@ -2466,23 +2472,23 @@ class DeviceDownloadsRepository @Inject constructor(
             if (it.state == DeviceDownloadState.PAUSED) it
             else it.copy(
                 state = DeviceDownloadState.FAILED,
-                bytesDownloaded = downloaded,
+                bytesDownloaded = durableDownloadedBytes(it.bytesDownloaded, downloaded),
                 bytesTotal = frozenDownloadTotal(
                     it.bytesTotal, total, downloaded, it.totalFrozen,
                 ),
                 // 3956: real progress this drive resets the
                 // consecutive-failure cap (attemptsAfterFailure).
                 attempts = attemptsAfterFailure(
-                    it.attempts, it.bytesAtLastAttempt, downloaded,
+                    it.attempts, it.bytesAtLastAttempt, durableDownloadedBytes(it.bytesDownloaded, downloaded),
                 ),
-                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, downloaded),
+                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded, downloaded),
                 error = reason,
                 errorKind = errorKind,
                 // Wave-2: this copy failed with no real progress and
                 // another copy exists — exclude it so Resume mints
                 // the next copy, never this one to attempt 6.
-                failedRecipeIds = failedWaveIds(it, errorKind, downloaded).first,
-                failedCopyIds = failedWaveIds(it, errorKind, downloaded).second,
+                failedRecipeIds = failedWaveIds(it, errorKind, durableDownloadedBytes(it.bytesDownloaded, downloaded)).first,
+                failedCopyIds = failedWaveIds(it, errorKind, durableDownloadedBytes(it.bytesDownloaded, downloaded)).second,
             )
         }
     }
@@ -2509,18 +2515,18 @@ class DeviceDownloadsRepository @Inject constructor(
             if (it.state == DeviceDownloadState.PAUSED || it.state == DeviceDownloadState.READY) it
             else it.copy(
                 state = DeviceDownloadState.PARTIAL,
-                bytesDownloaded = downloaded,
+                bytesDownloaded = durableDownloadedBytes(it.bytesDownloaded, downloaded),
                 bytesTotal = frozenDownloadTotal(
                     it.bytesTotal, total, downloaded, it.totalFrozen,
                 ),
                 attempts = attemptsAfterFailure(
-                    it.attempts, it.bytesAtLastAttempt, downloaded,
+                    it.attempts, it.bytesAtLastAttempt, durableDownloadedBytes(it.bytesDownloaded, downloaded),
                 ),
-                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, downloaded),
+                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded, downloaded),
                 error = reason,
                 errorKind = errorKind,
-                failedRecipeIds = failedWaveIds(it, errorKind, downloaded).first,
-                failedCopyIds = failedWaveIds(it, errorKind, downloaded).second,
+                failedRecipeIds = failedWaveIds(it, errorKind, durableDownloadedBytes(it.bytesDownloaded, downloaded)).first,
+                failedCopyIds = failedWaveIds(it, errorKind, durableDownloadedBytes(it.bytesDownloaded, downloaded)).second,
             )
         }
     }
@@ -3207,6 +3213,17 @@ internal fun waveExclusionForResume(
         hasUntriedDownloadWave(entity)
     return if (changed || exhaustedWave) next else null
 }
+
+/**
+ * Ledger bytes never move backwards (27 Dec 2026): a stale pause
+ * snapshot, an HLS in-flight recount, or a sidecar-less failure
+ * tick reported fewer bytes than the row already proved, and the
+ * row regressed (71 MB -> 61 MB on Resume). Explicit restart
+ * doors (resetResume / convert / reconcile) zero the row
+ * themselves; every progress/pause/fail/partial mark is monotonic.
+ */
+internal fun durableDownloadedBytes(previous: Long, reported: Long): Long =
+    maxOf(previous.coerceAtLeast(0L), reported.coerceAtLeast(0L))
 
 /**
  * Manual Retry after the automatic cap (27 Dec 2026): the viewer

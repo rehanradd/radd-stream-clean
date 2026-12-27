@@ -148,6 +148,16 @@ class DownloadSameCopyMegaBatchTest {
     }
 
     @Test
+    fun ledgerBytesNeverRegressOnStaleOrInflightRecount() {
+        // Owned-fixture row at 71 MB; pause/in-flight recount says
+        // 61 MB — ledger keeps the proven bytes. Real progress wins.
+        assertEquals(71_000_000L, durableDownloadedBytes(71_000_000L, 61_000_000L))
+        assertEquals(72_000_000L, durableDownloadedBytes(71_000_000L, 72_000_000L))
+        assertEquals(0L, durableDownloadedBytes(0L, 0L))
+        assertEquals(5L, durableDownloadedBytes(-1L, 5L))
+    }
+
+    @Test
     fun saveFailureAndOnlyCopyNeverExclude() {
         val (recipes, _) = failedWaveIds(
             entity(), DeviceDownloadErrorKind.SAVE_FAILED, 0L,

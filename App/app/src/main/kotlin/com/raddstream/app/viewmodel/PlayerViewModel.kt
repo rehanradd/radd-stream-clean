@@ -591,13 +591,41 @@ class PlayerViewModel @Inject constructor(
     private var tickerGateBaselineMediaId: String? = null
 
     private fun armTickerGateForNewItem() {
+        // Bank the outgoing title under ITS scope first, then pause
+        // its item: a new title load must never leave the previous
+        // title playing (clock moving, audio leaking) behind the
+        // new Detail while its own copy mints or fails.
+        if (!awaitingNewItem) rememberResume()
         awaitingNewItem = true
         tickerGateBlockedSinceMs = 0L
         tickerGateAcceptedMediaId = null
         val c = controller
         tickerGateBaselineKnown = c != null
         tickerGateBaselineMediaId = c?.currentMediaItem?.mediaId
+        if (c != null && (c.isPlaying || c.playWhenReady)) {
+            runCatching { c.pause() }
+        }
     }
+
+    private fun bundleMediaIds(): Set<String> {
+        val bundle = _ui.value.bundle ?: store.bundle.value
+        return bundle?.renditions.orEmpty().flatMap { r ->
+            (listOf(r.playback.streamId) + r.playback.backupStreamIds).map { h ->
+                PlaybackMediaItemFactory.mediaItemId(
+                    bundle!!.target,
+                    r.copy(playback = r.playback.copy(streamId = h)),
+                )
+            }
+        }.toSet()
+    }
+
+    /** True only when the controller item is provably this bundle's. */
+    private fun controllerItemIsCurrent(c: MediaController): Boolean =
+        controllerItemMatchesBundle(
+            c.currentMediaItem?.mediaId,
+            bundleMediaIds(),
+            tickerGateAcceptedMediaId,
+        )
 
     /**
      * Whether the bundle now playing is a staged live channel. Set in
@@ -1068,15 +1096,7 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            val bundle = _ui.value.bundle
-            val bundleIds = bundle?.renditions.orEmpty().flatMap { r ->
-                (listOf(r.playback.streamId) + r.playback.backupStreamIds).map { h ->
-                    PlaybackMediaItemFactory.mediaItemId(
-                        bundle!!.target,
-                        r.copy(playback = r.playback.copy(streamId = h)),
-                    )
-                }
-            }.toSet()
+            val bundleIds = bundleMediaIds()
             if (tickerMayPublish(false, mediaItem?.mediaId, bundleIds) &&
                 mediaItem?.mediaId != null
             ) {
@@ -1633,14 +1653,7 @@ class PlayerViewModel @Inject constructor(
                     val now = System.currentTimeMillis()
                     val bundleForGate = _ui.value.bundle
                     // 3710 backup hop: item carries backup handle.
-                    val bundleMediaIds = bundleForGate?.renditions.orEmpty().flatMap { r ->
-                        (listOf(r.playback.streamId) + r.playback.backupStreamIds).map { h ->
-                            PlaybackMediaItemFactory.mediaItemId(
-                                bundleForGate!!.target,
-                                r.copy(playback = r.playback.copy(streamId = h)),
-                            )
-                        }
-                    }.toSet()
+                    val bundleMediaIds = bundleMediaIds()
                     val currentMediaId = c.currentMediaItem?.mediaId
                     if (!tickerMayPublish(awaitingNewItem, currentMediaId, bundleMediaIds) &&
                         currentMediaId != tickerGateAcceptedMediaId &&
@@ -4704,6 +4717,10 @@ class PlayerViewModel @Inject constructor(
     private fun rememberResume(forced: Boolean = true) {
         if (stagedLiveChannel || _ui.value.isLive) return // Live: no bank
         val c = controller ?: return
+        // Identity gate: never bank the previous title's clock
+        // under this bundle's scope (pause/exit/ended while the
+        // new copy is still minting or already failed).
+        if (!controllerItemIsCurrent(c)) return
         val bundle = store.bundle.value ?: return
         // Write under the key every reader consults — the opened handle, not the work key.
         val key = activeResumeKey ?: bundle.target.workKey ?: c.currentMediaItem?.mediaId ?: return
@@ -4771,6 +4788,7 @@ class PlayerViewModel @Inject constructor(
      */
     private fun reportResume(c: MediaController, positionMs: Long, forced: Boolean) {
         if (stagedLiveChannel || _ui.value.isLive) return
+        if (!controllerItemIsCurrent(c)) return
         // A downloaded file's rendition streamId is the literal "local";
         // its scope is staged under the file URI (the resume key) instead.
         val scope = store.currentSyncScope() ?: store.peekWorkRef(activeResumeKey) ?: return
@@ -4879,6 +4897,7 @@ class PlayerViewModel @Inject constructor(
      * here — the key must be a device address.
      */
     private fun rememberLocalPosition(c: MediaController, positionMs: Long, forced: Boolean) {
+        if (!controllerItemIsCurrent(c)) return
         val key = activeResumeKey ?: store.bundle.value?.target?.workKey
             ?: c.currentMediaItem?.mediaId ?: return
         if (!isLocalResumeUri(key)) return

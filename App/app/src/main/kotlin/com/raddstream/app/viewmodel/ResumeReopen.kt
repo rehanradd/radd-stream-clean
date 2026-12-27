@@ -78,6 +78,23 @@ internal fun tickerMayPublish(awaitingNewItem: Boolean, currentMediaId: String?,
  * was slow or failed, repainting its frozen position/duration on the
  * new title. Unknown baseline never expires: no proof, no publish.
  */
+/**
+ * Banking identity (27 Dec 2026): a controller position may be
+ * written under the current bundle's scope only when the item is
+ * provably that bundle's item (or the drift-accepted item). The
+ * ticker was gated, but pause/exit/ended banking was not: opening
+ * title B while title A still sat in the singleton service banked
+ * A's clock into B's history, and B then resumed at A's position.
+ */
+internal fun controllerItemMatchesBundle(
+    currentMediaId: String?,
+    bundleMediaIds: Set<String>,
+    acceptedMediaId: String? = null,
+): Boolean =
+    !currentMediaId.isNullOrBlank() &&
+        (currentMediaId == acceptedMediaId ||
+            tickerMayPublish(false, currentMediaId, bundleMediaIds))
+
 internal fun tickerGateMayExpire(
     blockedSinceMs: Long,
     nowMs: Long,

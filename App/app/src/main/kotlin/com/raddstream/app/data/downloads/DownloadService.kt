@@ -1204,11 +1204,17 @@ class DownloadService : Service() {
                     if (segmentAppended || nowMs - lastProgressPaintMs >= NOTIFY_INTERVAL_MS) {
                         lastProgressPaintMs = nowMs
                         val total = progress.estimatedTotalBytes ?: 0L
+                        // Ledger/notification claim durable bytes
+                        // only: in-flight window bytes are re-fetched
+                        // on pause, so counting them regressed the
+                        // row on Resume (71 MB -> 61 MB).
+                        val durable = (progress.bytesDownloaded -
+                            progress.inFlightBytes).coerceAtLeast(0L)
                         repo.markProgress(
-                            id, progress.bytesDownloaded, total,
+                            id, durable, total,
                             totalExact = progress.totalExact,
                         )
-                        notifyProgress(id, entry, progress.bytesDownloaded, total)
+                        notifyProgress(id, entry, durable, total)
                     }
                 },
             )
