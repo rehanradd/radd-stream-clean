@@ -619,7 +619,7 @@ class MintWarmStarter @Inject constructor(
             val result = withTimeoutOrNull(8_000L) {
                 catalogRepository.playV2(
                     print.releaseId,
-                    legacyReleaseId = (post.workId ?: 0L) <= 0L,
+                    legacyReleaseId = (post.workId ?: 0L) <= 0L || print.guideUnitId != null,
                     quality = band,
                 )
             } ?: return null

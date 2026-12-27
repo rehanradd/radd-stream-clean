@@ -322,8 +322,8 @@ fun DetailScreen(
     val detailPostKey = detailPlayerIdentityKey(state.post?.id, state.optimisticDetail?.id, state.isLoading)
     var playerStarted by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     var playerExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
-    var playerIntentExpanded by rememberSaveable { mutableStateOf(false) }
-    var suppressRotateExpand by rememberSaveable { mutableStateOf(false) }
+    var playerIntentExpanded by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    var suppressRotateExpand by rememberSaveable(detailPostKey) { mutableStateOf(false) }
     val playerState = playerViewModel?.uiState?.collectAsState()?.value
     DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
@@ -504,6 +504,7 @@ fun DetailScreen(
                         playerViewModel.startStreamHandle(event.streamId, event.title)
                         playerStarted = true
                         playerExpanded = playerIntentExpanded
+                        playerIntentExpanded = false
                     } else {
                         onPlayStream(event.streamId, event.title, event.audioLanguage)
                     }
@@ -517,6 +518,7 @@ fun DetailScreen(
                         playerViewModel.startLocalUri(event.uri, event.title, event.startMs)
                         playerStarted = true
                         playerExpanded = playerIntentExpanded
+                        playerIntentExpanded = false
                     } else onPlayLocal(event.uri, event.title, event.startMs)
                 is DetailNavigationEvent.OpenDownloads -> onOpenDownloads()
                 is DetailNavigationEvent.DownloadNeedsPermission ->
@@ -1033,6 +1035,7 @@ fun DetailScreen(
             vm = playerViewModel,
             onBackClick = {
                 playerExpanded = false
+                playerIntentExpanded = false
                 suppressRotateExpand = true
             },
             onPlayNextEpisode = onPlayerNextEpisode,

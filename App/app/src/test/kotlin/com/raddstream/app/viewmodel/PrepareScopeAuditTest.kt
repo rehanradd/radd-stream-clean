@@ -33,4 +33,9 @@ class PrepareScopeAuditTest {
         assertEquals("720p", ready.requestedBand)
         assertEquals(1 to 2, ready.targetEpisode)
     }
+
+    @Test fun `480p or lower survives 480p pick`() {
+        val q=listOf(VerifiedDownloadQuality(quality="480p_or_lower",streamId="x"))
+        assertEquals(listOf("x"),filterPreparedQualitiesForBand(q,"480p").map{it.streamId})
+    }
 }

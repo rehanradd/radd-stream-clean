@@ -6206,6 +6206,7 @@ class DetailViewModel @Inject constructor(
      */
     private var downloadPreparedReleaseId: Int? = null
     private var downloadPreparedScope: String? = null
+    private var downloadNoneAutoRetryScope: String? = null
 
     private fun downloadPrepareScopeKey(
         state: DetailUiState,
@@ -7265,7 +7266,8 @@ class DetailViewModel @Inject constructor(
      * verdict is honestly None: a season with no verified copy still
      * says "No verified copy to save right now."
      */
-    private fun prepareDownloadForDetail() {
+    private fun prepareDownloadForDetail(autoRetry: Boolean = false) {
+        if (!autoRetry) downloadNoneAutoRetryScope = null
         downloadPrepareJob?.cancel()
         val state = _uiState.value
         if (state.kidsMode) {
@@ -7479,14 +7481,17 @@ class DetailViewModel @Inject constructor(
             // Revyl 3424: None is not terminal — the detail warm may
             // bank a copy seconds later (Play then works while Download
             // stayed disabled). One delayed re-prepare, same target only.
-            if (verdict == DownloadPrepareState.None) {
+            if (verdict == DownloadPrepareState.None &&
+                downloadNoneAutoRetryScope != capturedPrepareScope
+            ) {
                 delay(8_000)
                 if (downloadPreparedScope == capturedPrepareScope &&
                     _uiState.value.downloadPrepare == DownloadPrepareState.None
                 ) {
+                    downloadNoneAutoRetryScope = capturedPrepareScope
                     downloadPreparedReleaseId = null
                     downloadPreparedScope = null
-                    prepareDownloadForDetail()
+                    prepareDownloadForDetail(autoRetry = true)
                 }
             }
         }

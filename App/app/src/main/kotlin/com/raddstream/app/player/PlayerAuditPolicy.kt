@@ -45,7 +45,7 @@ object PlayerAuditPolicy {
     }
 
     fun bandHeight(band: String?): Int? {
-        val key = band?.trim()?.lowercase().orEmpty()
+        val key = band?.trim()?.lowercase()?.replace('_', ' ')?.replace('-', ' ').orEmpty()
         if (key == "4k" || key == "uhd") return 2160
         // Exact band only: "720p"/"720". A bare year-like number
         // ("1917") is a title, not a height.

@@ -20,7 +20,7 @@ object QualityCategory {
     }
 
     fun heightOf(band: String?): Int? {
-        val key = band?.trim()?.lowercase().orEmpty()
+        val key = band?.trim()?.lowercase()?.replace('_', ' ')?.replace('-', ' ').orEmpty()
         if (key.isEmpty()) return null
         when (key) {
             "sd" -> return 480
@@ -41,6 +41,14 @@ object QualityCategory {
     fun canonicalBandKey(band: String?): String =
         labelOf(band?.replace('_', ' ')?.replace('-', ' '))
             ?: band.orEmpty().trim().lowercase()
+
+    /** Wire quality: local unknown/standard rung must not send
+     *  quality="unknown" (server 400 invalid_quality, series guide). */
+    fun wireQualityOrNull(band: String?): String? {
+        val key = band?.trim()?.lowercase()?.replace('_', ' ')?.replace('-', ' ').orEmpty()
+        if (key.isEmpty() || key in setOf("unknown", "unspecified", "standard", "quality unknown", "auto")) return null
+        return band?.trim()?.takeIf { it.isNotEmpty() }
+    }
 
     fun sameCategory(a: String?, b: String?): Boolean {
         val left = a?.trim()?.lowercase().orEmpty()

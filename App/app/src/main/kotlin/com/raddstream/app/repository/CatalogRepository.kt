@@ -1605,6 +1605,7 @@ open class CatalogRepository @Inject constructor(
         excludeRecipeIds: List<String> = emptyList(),
         batchLimit: Int? = null,
     ): V2PlayResult? {
+        val wireQuality = com.raddstream.app.data.QualityCategory.wireQualityOrNull(quality)
         // Recipe cache + coalesce (24 Dec follow-up): warm,
         // Detail pre-resolve and Play asked the identical
         // question seconds apart, each paying the round trip.
@@ -1628,7 +1629,7 @@ open class CatalogRepository @Inject constructor(
             prefer = prefer ?: "quality",
             legacyReleaseId = legacyReleaseId,
             copyId = copyId,
-            quality = quality,
+            quality = wireQuality,
             excludeRecipeIds = excludeRecipeIds,
             batchLimit = batchLimit,
             authHash = authorization?.hashCode() ?: 0,
@@ -1642,7 +1643,7 @@ open class CatalogRepository @Inject constructor(
         val result = joinDetail("play:$key") {
             fetchPlayV2Uncached(
                 releaseId, prefer, legacyReleaseId, copyId,
-                quality, excludeRecipeIds, batchLimit, authorization,
+                wireQuality, excludeRecipeIds, batchLimit, authorization,
             )
         }
         if (recipePlanRefetchNeeded(
@@ -1817,6 +1818,7 @@ open class CatalogRepository @Inject constructor(
         copyId: Long? = null,
         episodeId: Int? = null,
     ): DownloadPrepareResponse? {
+        val wireQuality = com.raddstream.app.data.QualityCategory.wireQualityOrNull(quality)
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
@@ -1829,7 +1831,7 @@ open class CatalogRepository @Inject constructor(
                 DownloadPrepareRequest(
                     releaseId = releaseId,
                     legacyReleaseId = legacyReleaseId,
-                    quality = quality,
+                    quality = wireQuality,
                     copyId = copyId,
                     episodeId = episodeId,
                 ),
