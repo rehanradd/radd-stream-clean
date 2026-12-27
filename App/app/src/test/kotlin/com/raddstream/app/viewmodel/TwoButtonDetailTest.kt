@@ -1207,7 +1207,7 @@ class TwoButtonDetailTest {
     }
 
     @Test
-    fun `entries without a quality or a handle are dropped from the picker`() {
+    fun `unknown quality stays Standard and no-copy entries drop from picker`() {
         val options = verifiedDownloadOptions(
             listOf(
                 VerifiedDownloadQuality(null, "No band.mkv", "tok1", null),
@@ -1217,8 +1217,12 @@ class TwoButtonDetailTest {
                 VerifiedDownloadQuality("480p", "Show 480p.mkv", "tok480", null),
             ),
         )
-        assertEquals(listOf("480p"), options.map { it.band })
-        assertEquals(listOf("tok480"), options.map { it.streamId })
+        // Unknown-quality copies with a handle are real copies:
+        // one Standard row (second rides as backup), never dropped
+        // into "No download yet". No handle + no recipe drops.
+        assertEquals(listOf("unknown", "480p"), options.map { it.band })
+        assertEquals(listOf("tok1", "tok480"), options.map { it.streamId })
+        assertEquals(listOf("tok2"), options.first().backupHandles)
     }
 
     @Test
