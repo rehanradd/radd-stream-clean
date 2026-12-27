@@ -38,6 +38,7 @@ import com.raddstream.app.data.cache.SmartDownloadAdoption
 import com.raddstream.app.di.CacheScope
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
+import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
@@ -3791,6 +3792,7 @@ class DownloadService : Service() {
         internal const val MAX_DRIVE_RETRIES: Int = 2
 
         fun start(context: Context, id: String) {
+            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-start")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_ID, id)
@@ -3806,6 +3808,7 @@ class DownloadService : Service() {
         }
 
         fun pause(context: Context, id: String) {
+            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-pause")
             // Direct foreground start: plain startService from the
             // background is refused by Android and the old
             // runCatching swallowed it — Pause looked dead. The row
@@ -3832,6 +3835,7 @@ class DownloadService : Service() {
 
         /** 3834: restart a stalled transfer in place, bytes kept. */
         fun restart(context: Context, id: String) {
+            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-restart")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_RESTART)
                 .putExtra(EXTRA_ID, id)
@@ -3839,6 +3843,7 @@ class DownloadService : Service() {
         }
 
         fun cancel(context: Context, id: String) {
+            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-cancel")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_CANCEL)
                 .putExtra(EXTRA_ID, id)

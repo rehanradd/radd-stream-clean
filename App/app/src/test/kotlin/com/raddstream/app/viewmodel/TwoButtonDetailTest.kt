@@ -943,7 +943,7 @@ class TwoButtonDetailTest {
     // the qualities prepare returned, in the server's order.
 
     @Test
-    fun `silent prepare disables the button as plain Download, Preparing only after tap`() {
+    fun `silent prepare keeps button tappable as plain Download, Preparing only after tap`() {
         val (label, enabled, hint) = downloadButtonState(
             downloadedUri = null,
             kidsMode = false,
@@ -954,7 +954,7 @@ class TwoButtonDetailTest {
             isSeriesLike = false,
         )
         assertEquals("Download", label)
-        assertFalse(enabled)
+        assertTrue(enabled) // grey fix: tap reprepares/explains
         assertNull(hint)
     }
 
@@ -1075,7 +1075,7 @@ class TwoButtonDetailTest {
             isSeriesLike = false,
         )
         assertEquals("Download", deadLabel)
-        assertFalse(deadEnabled)
+        assertTrue(deadEnabled) // grey fix: tap explains/reprepares, never dead
         assertEquals("Nothing to save for this title.", deadHint)
     }
 

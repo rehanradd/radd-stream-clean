@@ -58,7 +58,11 @@ internal fun releaseIdUsesLegacyNamespace(workId: Long, guideUnitId: Int?): Bool
     workId < 0 || guideUnitId != null
 
 internal fun inlineResumeProgressValid(positionMs: Long, durationMs: Long): Boolean =
-    positionMs > 0L && durationMs > 0L
+    // End/shared clock guard (27 Dec 2026): a position at/near the
+    // end (or past it) is a finished/shared clock, never this
+    // title's resume — banking it made fullscreen land at end and
+    // auto-advance episode. 10s tail = credits/end, restart own.
+    positionMs > 0L && durationMs > 0L && positionMs < durationMs - 10_000L
 
 /** Completed Detail bundle dedupe window, aligned with the
  *  repository recipe-plan cache: sequential asks for the same

@@ -39,6 +39,7 @@ import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.di.CacheScope
 import com.raddstream.app.diagnostics.DiagnosticsBus
+import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.diagnostics.PostHealthOutcome
 import com.raddstream.app.images.ImageSizingPolicy
 import com.raddstream.app.network.ApiOutcome
@@ -2729,6 +2730,12 @@ class DetailViewModel @Inject constructor(
      * could land on a different print. No inline copy = plain Play.
      */
     fun playPrimaryFromInline(positionMs: Long, durationMs: Long) {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action fullscreen-transfer",
+            "positionMs=$positionMs durationMs=$durationMs valid=${inlineResumeProgressValid(positionMs, durationMs)}",
+            title = _uiState.value.post?.title,
+        )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
         val preview = state.inlinePreview
@@ -2746,11 +2753,15 @@ class DetailViewModel @Inject constructor(
             (it.season ?: 0) to (it.episodeFrom ?: 0)
         } ?: primaryScope(layout, state) ?: (0 to 0)
         val hasConfirmedProgress = inlineResumeProgressValid(positionMs, durationMs)
-        _uiState.update {
-            it.copy(
-                resume = ResumePoint(scope.first, scope.second, positionMs, durationMs),
-                resumePlayable = hasConfirmedProgress,
-            )
+        // Invalid (end/shared) transfer position must not overwrite
+        // this title's own resume in UI state either.
+        if (hasConfirmedProgress) {
+            _uiState.update {
+                it.copy(
+                    resume = ResumePoint(scope.first, scope.second, positionMs, durationMs),
+                    resumePlayable = true,
+                )
+            }
         }
         viewModelScope.launch {
             if (hasConfirmedProgress) runCatching {
@@ -2786,6 +2797,11 @@ class DetailViewModel @Inject constructor(
     }
 
     fun playPrimary() {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "action play-tap",
+            "playStarting=${_uiState.value.playStarting} resumeMs=${_uiState.value.resume?.positionMs ?: 0L}",
+            title = _uiState.value.post?.title,
+        )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
         // Team A: instant-header Play while the detail fetch is still in
@@ -3381,6 +3397,11 @@ class DetailViewModel @Inject constructor(
      * state, because there is no download to show.
      */
     fun onDownloadPrimary() {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.DOWNLOAD, "action download-tap",
+            "prepare=${_uiState.value.downloadPrepare::class.simpleName} enabled=${_uiState.value.downloadEnabled} hint=${_uiState.value.downloadHint}",
+            title = _uiState.value.post?.title,
+        )
         if (futurePlayBlocked()) return
         val state = _uiState.value
         if (state.kidsMode) {

@@ -1627,7 +1627,7 @@ private fun PlayerSurface(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                setKeepContentOnPlayerReset(true)
+                setKeepContentOnPlayerReset(false) // previous title frame never leaks
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,

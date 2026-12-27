@@ -249,7 +249,7 @@ internal fun TopBar(
             )
         }
         Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.widthIn(max = 320.dp)) { // Gemini: buffering seat sits next to title
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -345,8 +345,7 @@ internal fun TopBar(
                 }
             }
         }
-        // No weighted spacer here: it stole half the remaining
-        // width from the title column on narrow widths.
+        Spacer(Modifier.weight(1f))
         // Gemini landscape mockup (Rehan confirmed 27 Dec 2026,
         // restored from pre-c9f7359d git history): top right =
         // music audio / CC / film queue / PiP / quality pill / dots.
@@ -765,6 +764,14 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
     AspectMode.FIXED_HEIGHT -> R.drawable.ic_player_aspect_fill_height
 }
 
+internal fun aspectSeatLabel(mode: AspectMode): String = when (mode) {
+    AspectMode.FIT -> "FIT"
+    AspectMode.ZOOM -> "CROP"
+    AspectMode.FILL -> "STRETCH"
+    AspectMode.FIXED_WIDTH -> "FILL W"
+    AspectMode.FIXED_HEIGHT -> "FILL H"
+}
+
 @Composable
 private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     Row(
@@ -775,7 +782,7 @@ private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     ) {
         MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
-        Text(if (mode == AspectMode.FIT) "FIT" else mode.label, color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(aspectSeatLabel(mode), color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -873,7 +880,11 @@ internal fun BottomControls(
                                 MxIcon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.player_previous_episode), Modifier.size(20.dp))
                             }
                         } else {
-                            Spacer(Modifier.size(transportSize))
+                            // Gemini seat: prev glyph always visible
+                            // (dimmed at S1E1), never invisible spacer.
+                            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(transportSize)) {
+                                MxIcon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.player_previous_episode), Modifier.size(20.dp))
+                            }
                         }
                     }
                     IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {

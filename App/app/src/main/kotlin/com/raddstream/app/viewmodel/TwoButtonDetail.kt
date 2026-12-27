@@ -1029,13 +1029,17 @@ fun downloadButtonState(
         // Ready; Preparing paints only after a tap, in the
         // progress row / morph. Never the legacy nothing hint
         // while a scope is still preparing.
+        // Grey fix (27 Dec 2026): preparing/not-started is never a
+        // dead grey button. Tap reprepares/explains (downloadTapAction);
+        // legacyEnabled false (no hasDownloadCopy rung) must not
+        // silence the only retry/explain door. Kids/downloaded above.
         DownloadPrepareState.NotStarted ->
             if (isSeriesLike && nextEpisode != null) {
-                Triple("Download", legacyEnabled, null)
+                Triple("Download", true, null)
             } else {
-                Triple(legacyLabel, legacyEnabled, legacyHint)
+                Triple(legacyLabel, true, legacyHint)
             }
-        DownloadPrepareState.Loading -> Triple("Download", legacyEnabled, null)
+        DownloadPrepareState.Loading -> Triple("Download", true, null)
         is DownloadPrepareState.Ready -> Triple(
             // Team D3: the verified band wins over the legacy ladder
             // guess — the legacy label could name 1080p while the

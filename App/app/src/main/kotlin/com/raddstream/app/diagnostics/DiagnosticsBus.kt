@@ -54,6 +54,33 @@ object DiagnosticsBus {
 
     fun record(event: DiagnosticsEvent) = instance.record(event)
 
+    /**
+     * Every-action debug capture (27 Dec 2026): one door for tap/state
+     * actions so Timeline shows what the viewer/app did, not only
+     * start/fail/complete. Debug impl sanitizes inside record();
+     * release NoOp drops it. Callers pass no URL/token/handle.
+     */
+    fun recordAction(
+        type: DiagnosticsType,
+        summary: String,
+        detail: String? = null,
+        title: String? = null,
+        quality: String? = null,
+        severity: DiagnosticsSeverity = DiagnosticsSeverity.INFO,
+    ) = record(
+        DiagnosticsEvent(
+            id = 0,
+            timestampMs = System.currentTimeMillis(),
+            type = type,
+            severity = severity,
+            summary = summary,
+            detail = detail,
+            title = title,
+            quality = quality,
+            timestampNs = System.nanoTime(),
+        ),
+    )
+
     fun recordApi(
         method: String,
         url: String,

@@ -223,6 +223,11 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // Swap in the runtime brand snapshot before any screen composes. Until this runs,
         // every Brand getter falls back to its compiled BuildConfig constant, so this call
         // can only make the brand *more* current, never blank it.
+        DiagnosticsBus.recordAction(
+            com.raddstream.app.diagnostics.DiagnosticsType.APP,
+            "action app-start",
+            "debug=${BuildConfig.DEBUG}",
+        )
         Brand.load(this)
         // Crashlytics first, Telemetry second: CrashReporting installs
         // Firebase's uncaught-exception handler, and Telemetry's handler

@@ -186,6 +186,7 @@ import com.raddstream.app.data.local.TitleSyncPrefsDao
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
+import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import com.raddstream.app.network.models.Post
@@ -1116,6 +1117,11 @@ class PlayerViewModel @Inject constructor(
 
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK, "player first-frame",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L}",
+                title = _ui.value.pendingTitle,
+            )
             // Audit F5: a previous/preload item's frame must never
             // clear this load's deadline or report this copy played.
             val held = controller
@@ -1158,6 +1164,11 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK, "player isPlaying=$isPlaying",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} state=${controller?.playbackState ?: -1}",
+                title = _ui.value.pendingTitle,
+            )
             val held = controller
             if (held != null && !tickerMayPublish(
                     awaitingNewItem, held.currentMediaItem?.mediaId,
@@ -1184,6 +1195,11 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK, "player state=$playbackState",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L} playWhenReady=${controller?.playWhenReady}",
+                title = _ui.value.pendingTitle,
+            )
             // Video-audit #23 (27 Nov 2026): isBuffering means "trying to
             // play but stalled", not "the pipeline is loading while
             // paused". ExoPlayer keeps playbackState BUFFERING after a
@@ -1242,6 +1258,12 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK, "player error code=${error.errorCode}",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L}",
+                title = _ui.value.pendingTitle,
+                severity = DiagnosticsSeverity.ERROR,
+            )
             // Observation only: a failed load ends any seek timing;
             // failover and recovery own what happens next. Log the
             // closed class under the RaddPlayer tag like every other
@@ -5061,6 +5083,11 @@ class PlayerViewModel @Inject constructor(
     // ── Transport & value controls ───────────────────────────────────────────────
 
     fun togglePlayPause() {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "action toggle-play-pause",
+            "playWhenReady=${controller?.playWhenReady} state=${controller?.playbackState} positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L}",
+            title = _ui.value.pendingTitle,
+        )
         val c = controller ?: return
         // PL-2: a manual pause/play while a sheet is open takes over —
         // the sheet's close must not resume over the viewer's own choice.
@@ -5213,6 +5240,11 @@ class PlayerViewModel @Inject constructor(
         internalPackSeek: Boolean = false,
         timingUser: Boolean = true,
     ): Boolean {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "action seek-to",
+            "targetMs=$positionMs fromMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} bufferedMs=${controller?.bufferedPosition ?: -1L}",
+            title = _ui.value.pendingTitle,
+        )
         val c = controller ?: return false
         val s = _ui.value
         // Live guard before ANY resume/seek state mutates. Pack seeks are
@@ -5792,6 +5824,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun retryCurrentCandidates(autoWave: Boolean = false) {
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK, "action retry autoWave=$autoWave",
+            "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L}",
+            title = _ui.value.pendingTitle,
+        )
         // 3926: Retry on a downloaded copy reloads THAT copy. The
         // recipe-refresh below replaced it with a network stream, so
         // airplane-mode Retry could only fail ("Can't play this copy").

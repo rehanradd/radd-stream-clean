@@ -56,6 +56,10 @@ class PreResolveTest {
         assertFalse(inlineResumeProgressValid(positionMs = 0L, durationMs = 90_000L))
         assertFalse(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 0L))
         assertTrue(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 90_000L))
+        // End/shared clock never banks as resume.
+        assertFalse(inlineResumeProgressValid(positionMs = 90_000L, durationMs = 90_000L))
+        assertFalse(inlineResumeProgressValid(positionMs = 85_000L, durationMs = 90_000L))
+        assertFalse(inlineResumeProgressValid(positionMs = 120_000L, durationMs = 90_000L))
     }
 
     // ── Salaar (2026-11-13): Auto respects VIP status ─────────────────────

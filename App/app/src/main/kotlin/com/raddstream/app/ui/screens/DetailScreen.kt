@@ -4430,7 +4430,7 @@ private fun DetailOnePlayerSurface(
         CatalogImage(url = posterUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, surface = ImageSurface.Hero, fallbackLabel = null, fallbackTone = FallbackTone.Hero)
         if (controller != null) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(true); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
                 update = { it.player = controller },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -4565,9 +4565,21 @@ private fun DetailInlineTitlePlayer(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
+                    com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
+                    "inline state=$state",
+                    "positionMs=${player.currentPosition} durationMs=${player.duration} playWhenReady=${player.playWhenReady} firstFrame=$firstFrameRendered",
+                    title = title,
+                )
             }
 
             override fun onRenderedFirstFrame() {
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
+                    com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
+                    "inline first-frame",
+                    "positionMs=${player.currentPosition} durationMs=${player.duration}",
+                    title = title,
+                )
                 firstFrameRendered = true
                 inlineError = false
                 onFirstFrame()
@@ -4585,6 +4597,13 @@ private fun DetailInlineTitlePlayer(
                         "detail inline error " + PlaybackErrorClass.diagnosticLine(error),
                     )
                 }
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
+                    com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
+                    "inline error",
+                    "code=${error.errorCode} positionMs=${player.currentPosition} durationMs=${player.duration}",
+                    title = title,
+                    severity = com.raddstream.app.diagnostics.DiagnosticsSeverity.ERROR,
+                )
                 inlineError = true
                 playbackState = Player.STATE_IDLE
             }
@@ -4735,7 +4754,7 @@ private fun DetailInlineTitlePlayer(
                     PlayerView(ctx).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setKeepContentOnPlayerReset(true)
+                        setKeepContentOnPlayerReset(false) // previous title frame never leaks
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         this.player = player

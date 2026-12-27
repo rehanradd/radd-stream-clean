@@ -1865,7 +1865,7 @@ internal fun LiveTvInlinePlayer(
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             setShutterBackgroundColor(android.graphics.Color.BLACK)
                             setBackgroundColor(android.graphics.Color.BLACK)
-                            setKeepContentOnPlayerReset(true)
+                            setKeepContentOnPlayerReset(false) // previous channel frame never leaks
                             this.player = player
                         }
                     },
