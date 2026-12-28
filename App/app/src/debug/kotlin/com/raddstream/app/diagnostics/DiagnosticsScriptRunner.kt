@@ -43,6 +43,10 @@ package com.raddstream.app.diagnostics
  *   expect-none <words>     PASS when no event matches (e.g. an error)
  *   window <seconds>        later commands see only the last N seconds
  *                           before the newest event; `window reset`
+ *   player [n]              player issue capture: shape/orientation/
+ *                           fullscreen/PiP transitions, player
+ *                           errors, blocking cards and crashes,
+ *                           counts + newest n rows with detail
  *   scenario <name>         evidence checklist, PASS/FAIL/UNKNOWN per
  *                           check; missing evidence is UNKNOWN, never
  *                           claimed working. Names: all player download
@@ -101,6 +105,9 @@ object DiagnosticsScriptRunner {
             Check("first frame seen", kw("first-frame", "first frame", "firstframe")),
             Check("player bytes/buffered seen", kw("player bytes", "buffered")),
             Check("playback events seen", typed(DiagnosticsType.PLAYBACK)),
+            Check("orientation/shape transition seen", kw("player transition")),
+            Check("player error/crash capture seen",
+                kw("player-error", "blocking-card", "crash in previous session")),
         ),
         "download" to listOf(
             Check("download action seen", kw("action download", "download-start")),
@@ -224,7 +231,7 @@ object DiagnosticsScriptRunner {
         "screens", "qualities", "http", "help", "count", "problems",
         "errors", "warnings", "slowest", "timeline", "bugs", "host",
         "title", "find", "expect", "expect-none", "window",
-        "scenario", "compare", "probe", "sleep",
+        "scenario", "compare", "probe", "sleep", "player",
     )
 
     /**
@@ -273,6 +280,54 @@ object DiagnosticsScriptRunner {
         return lines
     }
 
+    /**
+     * Player issue capture (28 Dec 2026): every shape/orientation/
+     * fullscreen/PiP transition breadcrumb, player error, blocking
+     * card and previous-session crash in the snapshot, counted and
+     * listed newest-last with detail — so "why did it flip/crash"
+     * is one command, not a timeline hunt.
+     */
+    private fun playerLines(events: List<DiagnosticsEvent>, limit: Int): List<String> {
+        fun isPlayer(e: DiagnosticsEvent): Boolean {
+            val h = haystack(e)
+            return e.type == DiagnosticsType.PLAYBACK ||
+                "player transition" in h || "player-error" in h ||
+                "blocking-card" in h || "crash in previous session" in h
+        }
+        val rows = events.filter(::isPlayer)
+        val transitions = rows.filter { "player transition" in haystack(it) }
+        val errors = rows.filter {
+            "player-error" in haystack(it) ||
+                (it.type == DiagnosticsType.PLAYBACK &&
+                    it.severity == DiagnosticsSeverity.ERROR)
+        }
+        val crashes = rows.filter { "crash in previous session" in haystack(it) }
+        val lines = mutableListOf(
+            "player events=${rows.size} problems=${rows.count { it.isProblem }} " +
+                "transitions=${transitions.size} errors=${errors.size} " +
+                "crashes=${crashes.size} " +
+                "shape.horizontal=${transitions.count { "shape=horizontal" in haystack(it) }} " +
+                "shape.landscape=${transitions.count { "shape=landscape" in haystack(it) }} " +
+                "orientation.portrait=${transitions.count { "orientation=portrait" in haystack(it) }} " +
+                "orientation.landscape=${transitions.count { "orientation=landscape" in haystack(it) }} " +
+                "manual=${transitions.count { "manual=true" in haystack(it) }}",
+        )
+        transitions.lastOrNull()?.let { last ->
+            lines += "player last-transition #${last.id} ${clean(last.summary)}" +
+                " | ${last.detail?.let { d -> clean(d, 400) } ?: "none"}"
+        }
+        if (rows.isEmpty()) {
+            lines += "player none captured (play something, then run player again)"
+            return lines
+        }
+        rows.takeLast(limit).forEach { e ->
+            lines += "#${e.id} ${e.type.name.lowercase()} ${e.severity.name.lowercase()} " +
+                clean(e.summary) +
+                if (!e.detail.isNullOrBlank()) " | ${clean(e.detail!!, 400)}" else ""
+        }
+        return lines
+    }
+
     /** One-shot full bug report over the captured snapshot. */
     private fun reportLines(events: List<DiagnosticsEvent>): List<String> {
         val lines = mutableListOf<String>()
@@ -297,6 +352,7 @@ object DiagnosticsScriptRunner {
             if (counts.isEmpty()) lines += "$label=none"
             counts.forEach { lines += "$label.${it.key}=${it.value}" }
         }
+        lines += playerLines(events, 20)
         lines += scenarioLines("all", events)
         return lines
     }
@@ -342,6 +398,11 @@ object DiagnosticsScriptRunner {
             }
             when (parts[0]) {
                 "report" -> reportLines(scoped).forEach { out.appendLine(it) }
+                "player" -> {
+                    val n = (parts.getOrNull(1)?.toIntOrNull() ?: 30)
+                        .coerceIn(1, MAX_ROWS)
+                    playerLines(scoped, n).forEach { out.appendLine(it) }
+                }
                 "bugs" -> {
                     val n = (parts.getOrNull(1)?.toIntOrNull() ?: MAX_ROWS)
                         .coerceIn(1, MAX_ROWS)
@@ -415,7 +476,7 @@ object DiagnosticsScriptRunner {
                 "help" -> out.appendLine(
                     "report bugs summary count problems errors warnings timeline slowest hosts outcomes doors kinds " +
                         "screens qualities http host title find expect expect-none window scenario compare " +
-                        "probe owned|server|all sleep help; " +
+                        "probe owned|server|all sleep player help; " +
                         "scenarios: all " + scenarios.keys.joinToString(" ")
                 )
                 "sleep" -> {

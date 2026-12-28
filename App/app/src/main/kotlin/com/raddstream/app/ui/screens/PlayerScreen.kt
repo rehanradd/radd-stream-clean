@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +93,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.raddstream.app.R
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.CacheAffordance
@@ -100,6 +102,7 @@ import com.raddstream.app.player.GestureMapper
 import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.PlayerCenterFeedback
 import com.raddstream.app.player.PlayerOrientation
+import com.raddstream.app.player.PlayerOrientationPolicy
 import com.raddstream.app.player.PipModeState
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.posterSeedVisible
@@ -274,6 +277,19 @@ internal fun PlayerScreenContent(
         horizontalState = value
         onHorizontalChange?.invoke(value)
     }
+    // Single orientation source of truth (28 Dec 2026): shape wins
+    // unless the rotate control flipped manually. A stale/default
+    // state.orientation can no longer flip a horizontal player to
+    // landscape on Play and back. The one writer effect below is
+    // the only requestedOrientation write while the player lives
+    // (exit dispose excepted); PiP expand bumps the re-assert
+    // counter instead of writing orientation itself.
+    val desiredOrientation = PlayerOrientationPolicy.resolve(
+        horizontal = horizontal,
+        stateOrientation = state.orientation,
+        manual = state.orientationManual,
+    )
+    var orientationReassert by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     // Library bump 2026-11-23 (Compose 1.9 lint LocalContextGetResourceValueCall):
     // these two strings are read inside the PIN-pad callback below, where
@@ -315,9 +331,8 @@ internal fun PlayerScreenContent(
         if ((startHorizontal || externalHorizontal != null) && !horizontal) {
             setHorizontal(true)
             onCollapseHorizontal?.invoke()
-            vm.setFullscreen(false)
-            vm.setOrientation(PlayerOrientation.PORTRAIT)
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            // Shape effect re-aligns orientation (portrait) +
+            // fullscreen; no direct orientation write here.
         } else onBackClick()
     }
     BackHandler { collapseBack() }
@@ -344,6 +359,7 @@ internal fun PlayerScreenContent(
             vm.hideAllSheets()
         }
         if (!inPipState) {
+            val wasInPip = wasInPipState.value
             controlsVisible = true; interactTick = System.nanoTime()
             // Expand already resumed: close-watch ends here. If not
             // resumed yet, ON_RESUME/ON_STOP below decides.
@@ -353,11 +369,13 @@ internal fun PlayerScreenContent(
                 wasInPipState.value = false
             }
             // 3677 expand restore: PiP resize can leave orientation
-            // sensor/portrait; re-assert the player's own orientation.
-            activity?.requestedOrientation = when (state.orientation) {
-                PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            }
+            // sensor/portrait; re-assert the desired orientation
+            // through the single writer effect. Never the raw
+            // state.orientation: on first composition (not in PiP)
+            // that stale/default value flipped horizontal players
+            // to landscape on Play. Only a real PiP exit
+            // re-asserts; first composition needs no second write.
+            if (wasInPip) orientationReassert++
         }
     }
     // 3677: PiP play/pause-only RemoteAction lands here.
@@ -609,24 +627,13 @@ internal fun PlayerScreenContent(
         insets?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val originalBrightness = window?.attributes?.screenBrightness
-        // Video-audit #18 (user order 20:11 PKT 27 Nov 2026): the player
-        // MUST open in landscape on Play, VOD and Live TV alike — a video
-        // app that plays TV as a small portrait strip is not acceptable.
-        // This supersedes H18 (20 Nov, "held orientation wins"), which
-        // left the Madani player portrait while a landscape picture played
-        // in a strip. Forced landscape on entry; the rotate control still
-        // lets the viewer flip back to portrait by hand, and the dispose
-        // step below snaps the app back to portrait on exit. The
-        // fullscreen toggle in the bottom bar flips the immersive bars,
-        // not the orientation — the two stay independent.
-        if (horizontal) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            vm.setOrientation(PlayerOrientation.PORTRAIT)
-            vm.setFullscreen(false)
-        } else {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            vm.setOrientation(PlayerOrientation.LANDSCAPE)
-        }
+        // Orientation on entry is NOT written here any more
+        // (28 Dec 2026): the shape-driven single writer below asks
+        // for landscape for the full player (Video-audit #18: Play
+        // opens landscape, VOD and Live TV alike) and portrait for
+        // the horizontal shape, from first composition — no second
+        // writer racing it with a stale orientation value. The
+        // dispose step below still snaps back to portrait on exit.
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             insets?.show(WindowInsetsCompat.Type.systemBars())
@@ -696,7 +703,24 @@ internal fun PlayerScreenContent(
     LaunchedEffect(blockingCardVisible) {
         // Lane C2: narrow clear — explicit-tap sheets (More/audio/CC)
         // render above the card and must not be killed here.
-        if (blockingCardVisible) vm.hideSheetsForBlockingCard()
+        if (blockingCardVisible) {
+            vm.hideSheetsForBlockingCard()
+            // Crash/error capture: a give-up/deadline/offline card
+            // is a player issue endpoint — breadcrumb it with the
+            // shape/orientation it landed in (facts only).
+            DiagnosticsBus.recordPlayerTransition(
+                shape = if (horizontal) "horizontal" else "landscape",
+                orientation = desiredOrientation.name.lowercase(),
+                fullscreen = state.fullscreen,
+                inPip = inPipState,
+                manual = state.orientationManual,
+                startPhase = state.startPhase.name.lowercase(),
+                detail = "blocking-card giveUp=${state.giveUp != null} " +
+                    "deadline=${state.deadlineGiveUp} " +
+                    "connectionError=${state.connectionError != null} " +
+                    "offline=${state.isOffline}",
+            )
+        }
     }
     LaunchedEffect(state.fullscreen, state.startPhase, blockingCardVisible) {
         val window = activity?.window ?: return@LaunchedEffect
@@ -720,34 +744,52 @@ internal fun PlayerScreenContent(
         }
     }
 
-    // Checker 5085 fullscreen-no-landscape: the movable player
-    // changes shape horizontal<->landscape WITHOUT recomposing
-    // this content, so the entry DisposableEffect never re-ran
-    // and orientation stayed portrait. Shape change itself
-    // asserts orientation/fullscreen, both ways.
+    // Shape change re-aligns the ViewModel (clears any manual
+    // rotate flip) and asserts fullscreen both ways (checker 5085:
+    // the movable player changes shape WITHOUT recomposing, so
+    // this effect is what follows horizontal<->landscape). It does
+    // not write requestedOrientation itself.
     LaunchedEffect(horizontal) {
-        if (horizontal) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            vm.setOrientation(PlayerOrientation.PORTRAIT)
-            vm.setFullscreen(false)
-        } else {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            vm.setOrientation(PlayerOrientation.LANDSCAPE)
-            vm.setFullscreen(true)
-        }
+        vm.setOrientation(PlayerOrientationPolicy.forShape(horizontal))
+        vm.setFullscreen(PlayerOrientationPolicy.fullscreenForShape(horizontal))
     }
 
-    // Manual orientation (rotate button). configChanges on MainActivity keeps playback alive.
-    // Video-audit #18 (27 Nov 2026): the entry effect above already forced
-    // LANDSCAPE, so the first composition applies it; later flips are the
-    // viewer's explicit choice. The landscape branch is forced, the
-    // portrait branch keeps the sensor, so an explicit flip to portrait
-    // still follows how the viewer holds the device.
-    LaunchedEffect(state.orientation) {
-        activity?.requestedOrientation = when (state.orientation) {
+    // THE orientation writer (28 Dec 2026). desiredOrientation is
+    // shape-driven unless the rotate control flipped manually, so
+    // Play opens straight in the shape's orientation — landscape
+    // for the full player, portrait for horizontal — with no
+    // competing stale-value write flipping it back. PiP expand
+    // re-asserts via orientationReassert. Every assertion is a
+    // diagnostics breadcrumb, so an orientation flip or a crash
+    // right after one is replayable in the Script runner.
+    LaunchedEffect(desiredOrientation, orientationReassert) {
+        activity?.requestedOrientation = when (desiredOrientation) {
             PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
+        DiagnosticsBus.recordPlayerTransition(
+            shape = if (horizontal) "horizontal" else "landscape",
+            orientation = desiredOrientation.name.lowercase(),
+            fullscreen = state.fullscreen,
+            inPip = inPipState,
+            manual = state.orientationManual,
+            startPhase = state.startPhase.name.lowercase(),
+            detail = "reassert=$orientationReassert",
+        )
+    }
+
+    // Shape/fullscreen/PiP/start-phase transitions that do not
+    // change orientation still breadcrumb, so the trail before a
+    // player crash shows every turn the player took.
+    LaunchedEffect(horizontal, state.fullscreen, inPipState, state.startPhase) {
+        DiagnosticsBus.recordPlayerTransition(
+            shape = if (horizontal) "horizontal" else "landscape",
+            orientation = desiredOrientation.name.lowercase(),
+            fullscreen = state.fullscreen,
+            inPip = inPipState,
+            manual = state.orientationManual,
+            startPhase = state.startPhase.name.lowercase(),
+        )
     }
 
     // Auto-hide the chrome into uninterrupted playback. 8 s (3487):
@@ -1529,9 +1571,8 @@ internal fun PlayerScreenContent(
                 onFullscreen = {
                     // Same player, shape only: no guard seek, no
                     // reload, no pause — position/time continue.
+                    // Shape effect asserts landscape + fullscreen.
                     setHorizontal(false)
-                    vm.setOrientation(PlayerOrientation.LANDSCAPE)
-                    vm.setFullscreen(true)
                 },
             )
         }

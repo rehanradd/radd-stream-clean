@@ -8202,17 +8202,22 @@ class PlayerViewModel @Inject constructor(
         _ui.update { it.copy(videoPan = clampVideoPan(pan)) }
     }
 
+    /** Rotate control: the ONLY manual orientation flip. Marks the
+     *  value manual so PlayerOrientationPolicy honours it over the
+     *  shape until the next shape change re-aligns. */
     fun toggleOrientation() {
-        _ui.update { it.copy(orientation = it.orientation.toggled()) }
+        _ui.update {
+            it.copy(orientation = it.orientation.toggled(), orientationManual = true)
+        }
     }
 
     /**
-     * H18 (user decision 04:42 PKT 20 Nov): set the orientation to the
-     * phone's held orientation at player entry, so the entry effect's
-     * sensor request is not overwritten by the stale LANDSCAPE default.
+     * Programmatic alignment (entry, shape change, expand/collapse):
+     * sets the value AND clears the manual flag, so the shape stays
+     * the source of truth and a stale value never flips the player.
      */
     fun setOrientation(orientation: PlayerOrientation) {
-        _ui.update { it.copy(orientation = orientation) }
+        _ui.update { it.copy(orientation = orientation, orientationManual = false) }
     }
 
     /**

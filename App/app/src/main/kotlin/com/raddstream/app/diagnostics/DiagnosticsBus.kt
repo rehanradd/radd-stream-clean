@@ -154,6 +154,34 @@ object DiagnosticsBus {
             severity = if (error != null) DiagnosticsSeverity.ERROR else DiagnosticsSeverity.INFO,
         )
 
+    /**
+     * Player transition breadcrumb (28 Dec 2026): shape /
+     * orientation / fullscreen / PiP / start-phase changes, so a
+     * player crash or orientation flip can be replayed from the
+     * Script runner (`player` command) and the crash trail.
+     * Facts only — shape/orientation names, booleans, phase; never
+     * a URL, handle or title. recordAction already breadcrumbs.
+     */
+    fun recordPlayerTransition(
+        shape: String,
+        orientation: String,
+        fullscreen: Boolean,
+        inPip: Boolean,
+        manual: Boolean,
+        startPhase: String,
+        detail: String? = null,
+    ) {
+        recordAction(
+            DiagnosticsType.PLAYBACK,
+            "player transition shape=$shape orientation=$orientation",
+            listOfNotNull(
+                "shape=$shape orientation=$orientation fullscreen=$fullscreen " +
+                    "pip=$inPip manual=$manual startPhase=$startPhase",
+                detail,
+            ).joinToString(" "),
+        )
+    }
+
     fun recordApi(
         method: String,
         url: String,

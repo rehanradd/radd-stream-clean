@@ -2890,6 +2890,15 @@ class PlaybackService : MediaSessionService() {
                 summary = "Playback failed: ${summarize(error)}",
                 title = titleHint,
                 quality = store.activeRendition()?.displayLabel(),
+                // Crash capture (28 Dec 2026): closed facts only —
+                // error code/class, HTTP status, position — so the
+                // Script runner `player` command can group every
+                // player failure without a URL or raw message.
+                detail = "player-error code=${error.errorCode} " +
+                    "codeName=${error.errorCodeName} " +
+                    "class=${PlaybackErrorClass.of(error.errorCode, httpStatusOf(error))} " +
+                    "httpStatus=${httpStatusOf(error)} " +
+                    "positionMs=${runCatching { activePlayer()?.currentPosition ?: 0L }.getOrDefault(0L)}",
                 error = summarize(error),
                 durationMs = attemptDurationMs,
                 host = store.bundle.value?.recipePlan?.hostName()

@@ -198,11 +198,71 @@ class DiagnosticsScriptRunnerTest {
             "screens", "qualities", "http", "host example.invalid",
             "title play", "find play", "expect play", "expect-none zzz",
             "window 60", "window reset", "scenario all", "scenario player",
-            "compare", "sleep 1", "help",
+            "compare", "sleep 1", "player", "player 5", "help",
         ).joinToString("\n")
         val out = DiagnosticsScriptRunner.run(script, rich)
         assertTrue(out.ran)
         assertFalse(out.output.contains("unknown command"))
         assertFalse(out.output.contains("unknown scenario"))
+    }
+
+    @Test fun playerCommandCapturesTransitionsErrorsAndCrashes() {
+        // Player issue capture (28 Dec 2026): shape/orientation
+        // transitions, player errors, blocking cards and the
+        // previous-session crash in one command.
+        val playerEvents = listOf(
+            DiagnosticsEvent(1, 1000, DiagnosticsType.PLAYBACK,
+                DiagnosticsSeverity.INFO,
+                "player transition shape=horizontal orientation=portrait",
+                detail = "shape=horizontal orientation=portrait " +
+                    "fullscreen=false pip=false manual=false startPhase=none"),
+            DiagnosticsEvent(2, 2000, DiagnosticsType.PLAYBACK,
+                DiagnosticsSeverity.INFO,
+                "player transition shape=landscape orientation=landscape",
+                detail = "shape=landscape orientation=landscape " +
+                    "fullscreen=true pip=false manual=false startPhase=none"),
+            DiagnosticsEvent(3, 3000, DiagnosticsType.PLAYBACK,
+                DiagnosticsSeverity.ERROR,
+                "Playback failed: decode code=ERROR_CODE_DECODING_FAILED",
+                detail = "player-error code=4003 class=decode " +
+                    "httpStatus=0 positionMs=12000",
+                error = "decode code=ERROR_CODE_DECODING_FAILED"),
+            DiagnosticsEvent(4, 4000, DiagnosticsType.PLAYBACK,
+                DiagnosticsSeverity.INFO,
+                "player transition shape=landscape orientation=landscape",
+                detail = "shape=landscape orientation=landscape " +
+                    "fullscreen=true pip=false manual=false " +
+                    "startPhase=none blocking-card giveUp=true " +
+                    "deadline=false connectionError=false offline=false"),
+            DiagnosticsEvent(5, 5000, DiagnosticsType.APP,
+                DiagnosticsSeverity.ERROR,
+                "Crash in previous session: java.lang.IllegalStateException",
+                detail = "time=5000"),
+            DiagnosticsEvent(6, 6000, DiagnosticsType.API,
+                DiagnosticsSeverity.INFO, "GET ok"),
+        )
+        val out = DiagnosticsScriptRunner.run("player", playerEvents)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains(
+            "player events=5 problems=2 transitions=3 errors=1 crashes=1"))
+        assertTrue(out.output.contains("shape.horizontal=1"))
+        assertTrue(out.output.contains("shape.landscape=2"))
+        assertTrue(out.output.contains("orientation.portrait=1"))
+        assertTrue(out.output.contains("orientation.landscape=2"))
+        assertTrue(out.output.contains("player last-transition #4"))
+        assertTrue(out.output.contains("player-error code=4003"))
+        assertTrue(out.output.contains("Crash in previous session"))
+        assertFalse(out.output.contains("GET ok"))
+        // Limit keeps the newest rows.
+        val limited = DiagnosticsScriptRunner.run("player 2", playerEvents)
+        assertTrue(limited.output.contains("Crash in previous session"))
+        assertFalse(limited.output.contains("#1 playback"))
+        // Empty capture is honest, never fake-clean.
+        val empty = DiagnosticsScriptRunner.run("player", emptyList())
+        assertTrue(empty.output.contains("player events=0"))
+        assertTrue(empty.output.contains("none captured"))
+        // Report carries the player capture too.
+        val report = DiagnosticsScriptRunner.run("report", playerEvents)
+        assertTrue(report.output.contains("player events=5"))
     }
 }

@@ -355,10 +355,8 @@ fun DetailScreen(
         )
         fullscreenIntent = null
         playerIntentExpanded = false
-        if (expand && playerViewModel != null) {
-            playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
-            playerViewModel.setFullscreen(true)
-        }
+        // No orientation/fullscreen write here: playerExpanded
+        // (the shape) drives both in PlayerScreenContent.
         return expand
     }
     var wasPlayResolving by remember(detailPostKey) { mutableStateOf(false) }
@@ -1056,8 +1054,7 @@ fun DetailScreen(
                 onFullscreenInline = { positionMs, durationMs ->
                     bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
                     if (playerStarted && playerViewModel != null) {
-                        playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
-                        playerViewModel.setFullscreen(true)
+                        // Shape only; orientation/fullscreen follow.
                         fullscreenIntent = null
                         playerIntentExpanded = false
                         playerExpanded = true
@@ -1074,8 +1071,7 @@ fun DetailScreen(
                 onExpandPlayer = {
                     bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
                     if (playerStarted && playerViewModel != null) {
-                        playerViewModel.setOrientation(com.raddstream.app.player.PlayerOrientation.LANDSCAPE)
-                        playerViewModel.setFullscreen(true)
+                        // Shape only; orientation/fullscreen follow.
                         fullscreenIntent = null
                         playerIntentExpanded = false
                         playerExpanded = true

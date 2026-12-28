@@ -379,6 +379,14 @@ data class PlayerUiState(
      */
     val videoPan: Offset = Offset.Zero,
     val orientation: PlayerOrientation = PlayerOrientation.LANDSCAPE,
+    /**
+     * True only when the viewer flipped orientation with the rotate
+     * control. Programmatic alignment (entry, shape change, Detail
+     * expand) leaves this false, and PlayerOrientationPolicy then
+     * ignores [orientation] in favour of the shape — a stale/default
+     * LANDSCAPE must never flip a horizontal player on Play.
+     */
+    val orientationManual: Boolean = false,
     /** Immersive fullscreen (system bars hidden) or normal (system bars shown). */
     val fullscreen: Boolean = true,
     /** Ghost mode or the full MX chrome. Persisted, because nobody wants it reset per episode. */
