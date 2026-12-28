@@ -1418,31 +1418,18 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
                 audioSig(it) == audioSig(sel)
         } ?: return@map sel
         claimedVerified += ver
-        sel.copy(
-            streamId = ver.streamId.ifBlank { sel.streamId },
-            // One-tap same copy: prepare often names no size (title 1
-            // live: size/estimate absent, copy_id 1, HLS). A verified
-            // null must not wipe the selector band size Detail/Play
-            // already show, or Download reads Size unknown and its
-            // row can never name honest size/ETA. Verified wins when
-            // it actually proved one.
+        // Same-side primary: playable truth and identity from ONE
+        // copy. Exactly one side playable -> that side is primary.
+        // Both/neither playable -> verified stays primary.
+        val primary = if (sel.hasPlayableCopy && !ver.hasPlayableCopy) sel else ver
+        val other = if (primary === sel) ver else sel
+        primary.copy(
             sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
-            backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
-                .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
-            playsHere = sel.playsHere || ver.playsHere,
-            resumable = sel.resumable || ver.resumable,
+            backupHandles = (sel.backupHandles + ver.backupHandles + other.streamId)
+                .filter { it.isNotBlank() && it != primary.streamId }.distinct(),
             copies = maxOf(sel.copies, ver.copies),
-            streamCategory = ver.streamCategory,
-            isProviderPage = sel.isProviderPage && ver.streamId.isBlank(),
-            headers = ver.headers.ifEmpty { sel.headers },
             fileName = ver.fileName ?: sel.fileName,
-            // 3872: union hosts — verified-only vidout must not drop
-            // the selector's cineverse/vidrift (or vice versa).
-            recipePlan = ver.recipePlan?.mergedWith(sel.recipePlan) ?: sel.recipePlan,
-            protocol = ver.protocol ?: sel.protocol,
-            hostLabel = ver.hostLabel ?: sel.hostLabel,
-            copyId = ver.copyId ?: sel.copyId,
-            recipeId = ver.recipeId ?: sel.recipeId,
+            recipePlan = primary.recipePlan?.mergedWith(other.recipePlan) ?: other.recipePlan,
         )
     }.toMutableList()
     for (ver in verified.options) {

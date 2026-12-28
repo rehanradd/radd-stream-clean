@@ -96,9 +96,11 @@ data class QualityOption(
     val copyId: Long? = null,
     /** Recipe that mints this primary copy, when named. */
     val recipeId: String? = null,
+    /** Winner-handle truth only. Null = legacy, playsHere was claim. */
+    val winnerPlayable: Boolean? = null,
 ) {
     /** A rung you can only keep: the card says it out loud instead of failing quietly. */
-    val downloadOnly: Boolean get() = !playsHere && !isProviderPage
+    val downloadOnly: Boolean get() = !hasPlayableCopy && !isProviderPage
 
     /**
      * One classification owner (27 Dec 2026): a recipe-only rung may
@@ -113,9 +115,12 @@ data class QualityOption(
         get() = recipePlan?.recipes?.isNotEmpty() == true
     val hasPlayableRecipeCopy: Boolean
         get() = recipePlan?.recipes?.any { it.downloadOnly != true } == true
+    val recipePlayable: Boolean get() = hasPlayableRecipeCopy
+    val winnerHandlePlayable: Boolean
+        get() = !isProviderPage && (winnerPlayable ?: playsHere) &&
+            streamId.isNotBlank() && !streamId.startsWith("recipe-")
     val hasPlayableCopy: Boolean
-        get() = !isProviderPage && playsHere &&
-            (streamId.isNotBlank() || hasPlayableRecipeCopy)
+        get() = !isProviderPage && (winnerHandlePlayable || recipePlayable)
     val hasDownloadCopy: Boolean
         get() = !isProviderPage && (streamId.isNotBlank() || hasRecipeCopy)
 
@@ -697,9 +702,12 @@ object QualityLadder {
             sizeTruth ?: winner?.sizeTruth,
             backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
             playsHere = (playable && winner?.playable == true &&
-                winner?.isDead != true) ||
-                ((tierRecipes + winnerRecipes).any { it.downloadOnly != true } &&
-                    winner?.isDead != true),
+                winner?.isDead != true && id.isNotEmpty()) ||
+                tierRecipes.any { it.downloadOnly != true } ||
+                (winner?.isDead != true &&
+                    winnerRecipes.any { it.downloadOnly != true }),
+            winnerPlayable = playable && winner?.playable == true &&
+                winner?.isDead != true && id.isNotEmpty(),
             resumable = winner?.isResumableLink == true,
             copies = copies,
             // Languages fall back to the full track objects when the

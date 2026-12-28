@@ -8393,6 +8393,32 @@ class DetailViewModel @Inject constructor(
         ).normalized()
     }
 
+    /** Best + 2 fallback prints, same scope/language, for silent hop. */
+    private fun fallbackPrintHandles(print: RankedPrint): List<String> {
+        if (print.isPacked) return emptyList()
+        val layout = _uiState.value.layout ?: return emptyList()
+        val pool = if (print.season != null && print.episodeFrom != null) {
+            layout.seasons.firstOrNull { it.number == print.season }
+                ?.episodes?.firstOrNull { it.numberWithinSeason == print.episodeFrom }
+                ?.prints.orEmpty()
+        } else layout.workPrints
+        val audio = effectiveDetailAudioPick()
+        return pool.asSequence()
+            .filter { it.releaseId != print.releaseId && it.playableHere }
+            .filter {
+                audio.isNullOrBlank() ||
+                    it.languages.any { l -> l.equals(audio, true) } ||
+                    it.languages.any { l -> print.languages.any { p -> p.equals(l, true) } }
+            }
+            .sortedWith(
+                compareByDescending<RankedPrint> { it.resolution.wire == print.resolution.wire }
+                    .thenByDescending { it.rankKey },
+            )
+            .take(2)
+            .mapNotNull { it.bestLink?.takeIf { l -> l.playableHere }?.streamId }
+            .distinct().toList()
+    }
+
     private fun stageSyncScope(
         streamId: String,
         season: Int?,
@@ -8781,7 +8807,9 @@ class DetailViewModel @Inject constructor(
             ),
             generation = generation,
         )
-        val scope = stageSyncScope(key, print.season, print.episodeFrom)
+        val fallbacks = fallbackPrintHandles(print)
+        PlayerSessionStore.Instance.stageFailover(key, fallbacks, generation = generation)
+        val scope = stageSyncScope(key, print.season, print.episodeFrom, backupHandles = fallbacks)
         rememberWatchStart(scope)
         // G5 (9 Dec 2026): the winner's band is the print the server
         // ranked first — stage it as a non-explicit start, so the
@@ -8965,7 +8993,8 @@ class DetailViewModel @Inject constructor(
         val playUrl = winner.playUrl?.takeIf { it.isNotBlank() } ?: return false
         PlayerSessionStore.Instance.stageFailover(
             streamId,
-            result.bundle.renditions.drop(1).mapNotNull { it.streamId },
+            result.bundle.renditions.drop(1).mapNotNull { it.streamId } +
+                fallbackPrintHandles(print),
             generation = generation,
         )
         PlayerSessionStore.Instance.stageCoverage(streamId, result.coverage)
@@ -9122,6 +9151,7 @@ class DetailViewModel @Inject constructor(
             link.streamId,
             season,
             episode,
+            backupHandles = backupHandles,
         )
         rememberWatchStart(scope)
         // DT-1: the handoff is next — the arc fills to its last stage
