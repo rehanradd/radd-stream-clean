@@ -2684,6 +2684,24 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
+     * Local file for one exact scope (movie, or season+episode), by
+     * READY download row title/episode label. Handle identity alone
+     * missed substituted/recipe download handles and sent a complete
+     * download back online; scope identity is the same fallback
+     * [downloadedUriForTitle] already trusts for the Download button.
+     */
+    private fun downloadedUriForScope(season: Int?, episode: Int?): String? {
+        val clean = _uiState.value.post?.let { it.cleanTitle ?: it.title }?.trim() ?: return null
+        return latestDownloadRows.firstOrNull { row ->
+            row.state == DeviceDownloadState.READY && !row.localUri.isNullOrBlank() &&
+                row.title.trim().equals(clean, ignoreCase = true) &&
+                (season == null || episode == null ||
+                    row.printLabel.contains("S$season E$episode", true) ||
+                    row.printLabel.contains("S%02d E%02d".format(season, episode), true))
+        }?.localUri
+    }
+
+    /**
      * The Play button's one entry point. The decision tree (§6.2):
      * resume first, then the next unwatched episode for a series, then
      * the ladder for a movie — HLS plays at once on Auto, and any direct
@@ -2900,6 +2918,25 @@ class DetailViewModel @Inject constructor(
                 }
             }
             DetailPlayIntent.FIRE_NOW -> Unit
+        }
+        // Downloaded means local, always: a complete download plays
+        // its file offline before any resume/ladder/online resolve.
+        // downloadedUri already scopes series to the next episode.
+        state.downloadedUri?.let { uri ->
+            val next = state.layout?.takeIf { it.isSeriesLike }
+                ?.let { primaryScope(it, state) }
+            val startMs = localPlayStartMs(state.resume, next?.first, next?.second)
+            stageLocalPlay(uri, next?.first, next?.second)
+            viewModelScope.launch {
+                _navEvents.emit(
+                    DetailNavigationEvent.PlayLocal(
+                        uri,
+                        state.post?.let { it.cleanTitle ?: it.title } ?: "Stream",
+                        startMs,
+                    ),
+                )
+            }
+            return
         }
         // Review RISK-g: resume outranks the band pick on purpose —
         // continue-watching resumes the copy in progress, it does not
@@ -8051,6 +8088,7 @@ class DetailViewModel @Inject constructor(
         // player still seeds from the file's own stored position.
         val localUri = (listOf(effective.streamId) + effective.backupHandles)
             .firstNotNullOfOrNull { localUriForHandle(_uiState.value.downloadedLocalUris, it) }
+            ?: downloadedUriForScope(season, episode)
         if (localUri != null) {
             if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local")) return
             endPlayResolve()
@@ -8449,7 +8487,7 @@ class DetailViewModel @Inject constructor(
         // handle is the quality the tap asked for. Same resume rule as playLadder.
         val localUri = print.links.firstNotNullOfOrNull {
             localUriForHandle(_uiState.value.downloadedLocalUris, it.streamId)
-        }
+        } ?: downloadedUriForScope(print.season, print.episodeFrom)
         if (localUri != null) {
             if (dropStaleEpisodeResolve(
                     resolveToken, print.season, print.episodeFrom, "playPrint-local",

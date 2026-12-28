@@ -282,8 +282,17 @@ object KeepPlayback {
      * stays cheap. [streamHandle] is the fallback for a keep whose file the engine cannot name —
      * a task written before the resolver ever saw it, or one whose bytes were swept since.
      */
-    fun route(localUri: String?, streamHandle: String?, playable: Boolean): KeepRoute = when {
+    fun route(
+        localUri: String?,
+        streamHandle: String?,
+        playable: Boolean,
+        complete: Boolean = false,
+    ): KeepRoute = when {
         !localUri.isNullOrBlank() -> KeepRoute.Local(localUri)
+        // A complete download is a local file, never an online stream.
+        // If the engine cannot name its bytes, say so honestly instead
+        // of looking online for a title already downloaded 100%.
+        complete -> KeepRoute.NothingPlayable
         playable && !streamHandle.isNullOrBlank() -> KeepRoute.Stream(streamHandle)
         else -> KeepRoute.NothingPlayable
     }
@@ -1419,7 +1428,7 @@ class DownloadsViewModel @Inject constructor(
         } else {
             null
         }
-        return KeepPlayback.route(local, item.streamHandle, item.playable)
+        return KeepPlayback.route(local, item.streamHandle, item.playable, complete = complete)
     }
 
     private var warmJob: Job? = null

@@ -78,4 +78,15 @@ class KeepPlaybackTest {
         )
         assertEquals(KeepRoute.Local("content://media/external/video/media/42"), route)
     }
+
+    @Test
+    fun completeDownloadNeverFallsBackToOnlineStream() {
+        val route = KeepPlayback.route(
+            localUri = null,
+            streamHandle = "opaque-handle",
+            playable = true,
+            complete = true,
+        )
+        assertEquals(KeepRoute.NothingPlayable, route)
+    }
 }
