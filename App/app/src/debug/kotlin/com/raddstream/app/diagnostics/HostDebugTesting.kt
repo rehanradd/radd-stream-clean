@@ -63,6 +63,7 @@ object HostDebugTesting {
         val reason: String,
         val nextFallback: String,
         val downloadBytes: String,
+        val headerNames: String,
         val waitingReason: String,
         val queuePosition: String,
         val fault: String,
@@ -91,8 +92,29 @@ object HostDebugTesting {
             .filter { it in KNOWN_HOSTS }
     }
 
+    /** Recipe host aliases seen on device -> canonical row host. */
+    private val HOST_ALIASES = mapOf(
+        "vidrock" to "vidrock_dl", "gd" to "gd_mirror",
+        "gdmirror" to "gd_mirror", "earn" to "earnvids",
+        "insert" to "insertunit", "stream" to "streamhg",
+        "ultra" to "ultramod", "mx" to "mxdrop",
+        "today" to "todayfiles", "file" to "filesunny",
+    )
+
+    fun canonicalHost(raw: String?): String? {
+        val h = raw?.trim()?.lowercase()?.replace('-', '_')
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return HOST_ALIASES[h] ?: h
+    }
+
     private fun stampedHost(e: DiagnosticsEvent): String? =
-        e.host?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        canonicalHost(e.host)
+            // Detail fallback: host=<name> recorded in text when the
+            // structured field was not stamped (timeout paths).
+            ?: Regex("""(?i)\bhost=([a-z][a-z0-9_]*)\b""")
+                .find(textOf(e))?.groupValues?.get(1)
+                ?.let { canonicalHost(it) }
+                ?.takeIf { it in KNOWN_HOSTS }
 
     private fun find(events: List<DiagnosticsEvent>, regex: Regex): String? =
         events.asReversed().firstNotNullOfOrNull { regex.find(textOf(it))?.groupValues?.getOrNull(1) }
@@ -114,7 +136,9 @@ object HostDebugTesting {
         // cross-checks tested hosts against titles actually tried.
         val attemptedTitles = events
             .filter { stampedHost(it) in KNOWN_HOSTS }
-            .mapNotNull { it.title?.trim()?.takeIf { t -> t.isNotBlank() } }
+            .mapNotNull { e -> e.title?.trim()?.takeIf { it.isNotBlank() }
+                ?: Regex("""(?i)title=([^|]+)""").find(textOf(e))
+                    ?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() } }
             .distinct().size
         return "hosts=${KNOWN_HOSTS.size} proven=${PROVEN_HOSTS.size} testing=${TESTING_HOSTS.size}" +
             " testedThisSession=${rows.count { it.session == "tested" }}" +
@@ -180,8 +204,13 @@ object HostDebugTesting {
             cls == "extract_failed" || "extract" in text.lowercase() ->
                 "extract_failed step=${step ?: UNKNOWN} http=${http ?: 0} mintedOk=${mintedOk ?: UNKNOWN}" to
                     "next copy/host"
-            cls == "timeout" || "timeout" in text.lowercase() || "timed out" in text.lowercase() ->
-                "timeout" to "retry same copy"
+            cls == "timeout" || "timeout" in text.lowercase() || "timed out" in text.lowercase() -> {
+                val ms = find(listOf(error), Regex("""(?i)(?:timeout|elapsed|duration)[a-z]*[=: ]+(\d+)\s*ms"""))
+                    ?: error.durationMs?.toString()
+                ("timeout" + (ms?.let { " ${it}ms" } ?: "") +
+                    " step=${step ?: UNKNOWN} mintedOk=${mintedOk ?: UNKNOWN}") to
+                    "retry same copy, then next copy/host"
+            }
             cls == "network" || "network" in text.lowercase() ->
                 "network error" to "retry same copy"
             cls == "invalid_recipe" -> "invalid_recipe" to "next copy/host"
@@ -384,6 +413,9 @@ object HostDebugTesting {
             reason = reason,
             nextFallback = nextFallback,
             downloadBytes = downloadBytes,
+            headerNames = find(events,
+                Regex("""(?i)(?:headerNames|reqHeaders|headers)[=: ]+([a-z0-9_,\- ]+)"""))
+                ?.trim() ?: UNKNOWN,
             waitingReason = waitingReason,
             queuePosition = queuePosition,
             fault = fault,
@@ -416,7 +448,8 @@ object HostDebugTesting {
                     " | country=${r.country} | clientCountry=${r.clientCountry}" +
                     " | clientIp=${maskIp(r.clientIp)} | serverIp=${r.serverIp}" +
                     " | geo=${r.geo} | reason=${r.reason} | nextFallback=${r.nextFallback}" +
-                    " | download=${r.downloadBytes} | waiting=${r.waitingReason}" +
+                    " | download=${r.downloadBytes} | headers=${r.headerNames}" +
+                    " | waiting=${r.waitingReason}" +
                     " | queue=${r.queuePosition} | fault=${r.fault} | events=${r.events}"
             )
         }

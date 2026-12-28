@@ -269,4 +269,24 @@ class HostDebugTestingTest {
         val rowMoved = HostDebugTesting.build(moved, "mxdrop").single()
         assertEquals("not waiting", rowMoved.waitingReason)
     }
+
+    @Test
+    fun aliasAndDetailHostAttributionCountsTested() {
+        val events = listOf(
+            event(1, DiagnosticsType.RESOLVER, DiagnosticsSeverity.ERROR,
+                "mint timeout 9498ms", host = "vidrock",
+                detail = "class=timeout timeout=9498ms step=2 mintedOk=false reqHeaders=referer,user-agent title=Honeymoon"),
+            event(2, DiagnosticsType.PLAYBACK, DiagnosticsSeverity.INFO,
+                "player started", detail = "host=gd title=Cells"),
+        )
+        val rows = HostDebugTesting.build(events)
+        assertEquals("tested", rows.first { it.host == "vidrock_dl" }.session)
+        assertEquals("tested", rows.first { it.host == "gd_mirror" }.session)
+        val header = HostDebugTesting.header(events, rows)
+        assertTrue(header.contains("testedThisSession=2"))
+        assertTrue(header.contains("attemptedTitles=2"))
+        val row = rows.first { it.host == "vidrock_dl" }
+        assertTrue(row.reason.contains("timeout 9498ms"))
+        assertTrue(row.headerNames.contains("referer"))
+    }
 }
