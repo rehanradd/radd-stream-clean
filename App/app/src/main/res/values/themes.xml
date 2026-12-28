@@ -50,8 +50,5 @@
           Like the items above, they must be repeated in values-v23 and
           values-v27, whose styles replace this one wholesale.
         -->
-        <item name="colorPrimary">@color/radd_current</item>
-        <item name="colorPrimaryDark">@color/radd_current_700</item>
-        <item name="colorAccent">@color/radd_current</item>
     </style>
 </resources>
