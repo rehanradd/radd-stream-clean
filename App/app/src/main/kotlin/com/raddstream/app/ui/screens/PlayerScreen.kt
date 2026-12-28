@@ -715,9 +715,9 @@ internal fun PlayerScreenContent(
                 inPip = inPipState,
                 manual = state.orientationManual,
                 startPhase = state.startPhase.name.lowercase(),
-                detail = "blocking-card giveUp=${state.giveUp != null} " +
-                    "deadline=${state.deadlineGiveUp} " +
-                    "connectionError=${state.connectionError != null} " +
+                detail = "blocking-card;giveUp=${state.giveUp != null};" +
+                    "deadline=${state.deadlineGiveUp};" +
+                    "connectionError=${state.connectionError != null};" +
                     "offline=${state.isOffline}",
             )
         }
