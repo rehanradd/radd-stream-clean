@@ -1384,6 +1384,7 @@ fun verifiedDownloadOptions(
             copyId = quality.copyId ?: quality.linkId
                 ?: quality.recipes.firstOrNull { it.recipeId == quality.recipeId }?.copyId,
             recipeId = quality.recipeId,
+            winnerPlayable = recipePlan == null && !handle.startsWith("recipe-"),
         )
     }
     return byBand.values.toList()

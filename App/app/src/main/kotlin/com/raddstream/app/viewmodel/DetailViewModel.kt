@@ -8268,6 +8268,7 @@ class DetailViewModel @Inject constructor(
         // Auto race winner band: Auto chose once at race time;
         // stage it locked, never re-resolve to the 480p default.
         lockedAutoBand: String? = null,
+        extraBackupHandles: List<String> = emptyList(),
     ) {
         // Stream exact: an explicit pick is never Auto, even when
         // the picked band is the band Auto would have chosen.
@@ -8283,7 +8284,8 @@ class DetailViewModel @Inject constructor(
                 LadderRung(
                     band = it.band,
                     streamId = it.effectiveHandle,
-                    backupHandles = it.backupHandles,
+                    backupHandles = it.backupHandles +
+                        if (sameBand(it.band, option.band)) extraBackupHandles else emptyList(),
                     label = it.title,
                     // 2-button detail (Nov 2026): the in-player quality
                     // sheet shows the size when the server named one, and
@@ -8746,7 +8748,7 @@ class DetailViewModel @Inject constructor(
                     ?.copy(band = band, title = bandDisplayName(band), sizeBytes = null, backupHandles = emptyList())
         }
         if (explicitOption != null) {
-            stageAutoLadder(explicitOption, scopeLadder, explicitStart = true, directKey = directKey)
+            stageAutoLadder(explicitOption, scopeLadder, explicitStart = true, directKey = directKey, extraBackupHandles = fallbackPrintHandles(print))
             return
         }
         // Bandaa: print resolution is UNKNOWN (tier only said HD) —
@@ -8765,11 +8767,11 @@ class DetailViewModel @Inject constructor(
                 )
             stageAutoLadder(
                 winnerOption, scopeLadder, explicitStart = false,
-                directKey = directKey, lockedAutoBand = winnerBand,
+                directKey = directKey, lockedAutoBand = winnerBand, extraBackupHandles = fallbackPrintHandles(print),
             )
         } else {
             baseOption?.let {
-                stageAutoLadder(it, scopeLadder, explicitStart = false, directKey = directKey)
+                stageAutoLadder(it, scopeLadder, explicitStart = false, directKey = directKey, extraBackupHandles = fallbackPrintHandles(print))
             }
         }
     }

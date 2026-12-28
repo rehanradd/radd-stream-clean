@@ -7248,7 +7248,7 @@ class PlayerViewModel @Inject constructor(
             ?: return lookupEpisodeByGuideUnit(detail, season, episode, generationAtStart)
         val handle = option.streamId.takeIf { it.isNotBlank() } ?: return null
         val rungs = ladder.options
-            .filter { it.playsHere && it.streamId.isNotBlank() && it.band.isNotBlank() }
+            .filter { it.winnerHandlePlayable && it.band.isNotBlank() }
             .map {
                 LadderRung(
                     band = it.band,

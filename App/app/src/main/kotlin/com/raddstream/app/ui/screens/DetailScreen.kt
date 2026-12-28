@@ -2819,7 +2819,7 @@ private fun DetailMoreSheet(
     }
     var selectedCast by remember(post.id) { mutableStateOf<String?>(null) }
     val playableBands = qualityOptions
-        .filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+        .filter { it.winnerHandlePlayable }
         .map { upgradeBandShortName(it.band) }
         .distinct()
     val downloadFact = downloadLabel
@@ -6309,7 +6309,7 @@ internal fun detailLanguageChipSelected(
  */
 internal fun detailMoreSheetSubtitles(options: List<QualityOption>): String {
     val playable = options.filter {
-        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+        it.winnerHandlePlayable
     }
     val found = WireText.normalizedLanguages(
         playable.flatMap { option ->
@@ -7122,7 +7122,7 @@ internal fun DetailQualitySelector(
     // A band must never offer a copy that cannot play — the publisher
     // filters the same way, and the row re-checks, so a stale list can
     // never paint a dead band or a provider page.
-    val playable = qualityOptions.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    val playable = qualityOptions.filter { it.winnerHandlePlayable }
     val isAuto = selectedBand == null || selectedBand == LadderForScope.AUTO
     val selection = if (isAuto) {
         stringResource(R.string.detail_quality_auto)
