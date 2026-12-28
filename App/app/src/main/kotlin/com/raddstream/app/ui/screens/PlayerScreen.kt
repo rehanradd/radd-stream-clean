@@ -694,8 +694,8 @@ internal fun PlayerScreenContent(
     // and the card is tappable. Immersive re-engages when the card
     // leaves (retry resumes, or keep-waiting dismisses it) and the
     // first frame is in.
-    val blockingCardVisible = !state.autoWavePending && !state.isPlaying && !state.isBuffering && (state.giveUp != null || state.deadlineGiveUp ||
-        state.connectionError != null || state.isOffline)
+    val blockingCardVisible = !state.autoWavePending && !state.isPlaying && !state.isBuffering && (state.giveUp!=null || state.deadlineGiveUp ||
+        state.connectionError!=null || state.isOffline)
     // 3718: a sheet open when the give-up card lands sits UNDER its
     // dialog window — invisible, flag still set — then resurrects on
     // Keep waiting and eats the next CC/PiP tap (right-side panel over
@@ -715,9 +715,9 @@ internal fun PlayerScreenContent(
                 inPip = inPipState,
                 manual = state.orientationManual,
                 startPhase = state.startPhase.name.lowercase(),
-                detail = "blocking-card;giveUp=${state.giveUp != null};" +
+                detail = "blocking-card;giveUp=${state.giveUp!=null};" +
                     "deadline=${state.deadlineGiveUp};" +
-                    "connectionError=${state.connectionError != null};" +
+                    "connectionError=${state.connectionError!=null};" +
                     "offline=${state.isOffline}",
             )
         }
