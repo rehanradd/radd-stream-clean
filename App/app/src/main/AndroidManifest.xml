@@ -96,9 +96,6 @@
              needs no Cast console registration. Cast route-picker UI
              was removed 13 Dec 2026 (picker tap exited the app 2/2);
              transfer code stays for a future safe entry point. -->
-        <meta-data
-            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.raddstream.app.player.RaddCastOptionsProvider" />
 
         <!-- Analytics consent (H-2, 2026-11-24): Firebase collection defaults OFF.
              The first-run dialog promises "nothing is counted, nothing is sent" on a

@@ -7,8 +7,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import com.google.android.gms.cast.MediaInfo
-import com.google.android.gms.cast.MediaMetadata as CastMediaMetadata
 import com.raddstream.app.network.models.WireRecipe
 
 /** An external subtitle the user picked (SAF file or bundle-provided URL). */
@@ -93,35 +91,6 @@ object PlaybackMediaItemFactory {
         return builder.build()
     }
 
-    /**
-     * MX #9 — Cast: rebuild a MediaItem from a receiver queue item's
-     * MediaInfo, mirroring the forward mapping ([castContentType] +
-     * [buildCastMediaInfo]) — the redirector address as the URI, the
-     * declared content type back to the manifest declaration, the title
-     * back into the metadata.
-     *
-     * This lives here, not in the converter, because this file is the one
-     * place that composes MediaItems (UniversalSourceTest pins the census
-     * to this file alone). It also cannot delegate to Media3's own
-     * DefaultMediaItemConverter: in 1.3.1 the default throws a
-     * NullPointerException on the queue item our forward conversion builds
-     * (MOVIE metadata carrying KEY_TITLE, x-mpegurl, STREAM_TYPE_BUFFERED)
-     * — the one failure Android CI 44521482438 reported.
-     */
-    fun fromCastMediaInfo(info: MediaInfo): MediaItem {
-        val mimeType = when (WireRecipe.normalizeProtocol(info.contentType)) {
-            "hls" -> MimeTypes.APPLICATION_M3U8
-            "dash" -> MimeTypes.APPLICATION_MPD
-            else -> null
-        }
-        val builder = MediaItem.Builder().setUri(info.contentId)
-        mimeType?.let { builder.setMimeType(it) }
-        val title = info.metadata?.getString(CastMediaMetadata.KEY_TITLE)
-        if (title != null) {
-            builder.setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
-        }
-        return builder.build()
-    }
 
     /**
      * The stable playback-cache key for one rendition, or null to

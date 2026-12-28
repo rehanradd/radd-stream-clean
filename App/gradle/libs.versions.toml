@@ -72,16 +72,6 @@ profileinstaller    = "1.4.1"
 # pairs with androidx-test 1.6.1; 2.4.x is newer and unproven here.
 uiautomator         = "2.3.0"
 workmanager         = "2.9.0"
-play-app-update     = "2.1.0"
-# Google Cast sender (E2 slice 3 spike, 2026-11-18): 21.4.0 is the line
-# that fits this app — 22.x/23.x need minSdk 24 per Google's Cast
-# integrate doc. 21.4.0 stays pinned; the app's minSdk is 23 since the
-# 2026-11-23 library bump, so 21.4.0 is comfortably inside it.
-cast-framework      = "21.4.0"
-# MX #9 Cast: the route-picker button (MediaRouteButton) lives in the
-# MediaRouter library, not in the Cast framework — 1.7.0 is the latest
-# stable and needs no minSdk bump.
-mediarouter           = "1.7.0"
 # Core library desugaring (MX idea #1): the NextLib FFmpeg decoder AAR
 # declares that it requires desugaring (its aar-metadata sets
 # coreLibraryDesugaringEnabled=true, inherited from Media3's library
@@ -133,11 +123,6 @@ media3-datasource       = { group = "androidx.media3", name = "media3-datasource
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 media3-ui               = { group = "androidx.media3", name = "media3-ui",             version.ref = "media3" }
 media3-session          = { group = "androidx.media3", name = "media3-session",         version.ref = "media3" }
-# MX #9 Cast: media3-cast at the pinned 1.11.1 — the 1.9.0 rewrite is now
-# in use (CastPlayer.Builder + RemoteCastPlayer.Builder, see
-# CastTransferManager.kt); the pre-1.9 constructors and
-# setSessionAvailabilityListener are deprecated but still present.
-media3-cast             = { group = "androidx.media3", name = "media3-cast",            version.ref = "media3" }
 # FFmpeg software audio decoder (MX idea #1): NextLib's prebuilt
 # nextlib-media3ext — the same five audio decoders as the Jellyfin
 # build it replaced, on Media3 1.11.1 + FFmpeg 9.0.1. Wired as
@@ -212,19 +197,6 @@ desugar-jdk-libs        = { group = "com.android.tools", name = "desugar_jdk_lib
 firebase-bom            = { group = "com.google.firebase", name = "firebase-bom",         version.ref = "firebase-bom" }
 firebase-analytics      = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-crashlytics    = { group = "com.google.firebase", name = "firebase-crashlytics" }
-
-# Play Core in-app updates (force-update card: flexible for soft, immediate
-# for forced; the download page is the fallback when Play has no update for
-# this install — always, for a sideloaded build)
-play-app-update         = { group = "com.google.android.play", name = "app-update",     version.ref = "play-app-update" }
-play-app-update-ktx     = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "play-app-update" }
-
-# Google Cast sender (E2 slice 3 spike): CastContext / Default Media Receiver
-# wiring only — no cast button UI yet (see App/docs/CAST_SPIKE_20261118.md).
-play-services-cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "cast-framework" }
-# MX #9 Cast: MediaRouteButton (the route-picker button) — explicit, so the
-# import does not ride on a transitive edge of the Cast framework.
-androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
 
 # Testing
 junit                   = { group = "junit", name = "junit", version = "4.13.2" }

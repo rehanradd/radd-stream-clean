@@ -60,7 +60,6 @@ import com.raddstream.app.ui.navigation.DeepLinks
 import com.raddstream.app.ui.navigation.LocalVideoOpen
 import com.raddstream.app.ui.navigation.Screen
 import com.raddstream.app.ui.navigation.RaddStreamNavGraph
-import com.raddstream.app.update.InAppUpdate
 import com.raddstream.app.ui.screens.MaintenanceScreen
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.ui.theme.RaddTokens
@@ -475,10 +474,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // The flexible-update listener lives in InAppUpdate; a leaked Play
-        // listener survives the activity, so it is unregistered here.
         PipModeState.onModeChanged(false)
-        InAppUpdate.onDestroy()
         super.onDestroy()
     }
 

@@ -76,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AspectMode
@@ -429,104 +428,6 @@ internal fun TopBar(
         }
     }
     }
-}
-
-/**
- * The Cast route-picker button (MX #9). MediaRouteButton owns its own
- * click (it opens the route chooser dialog), so no Compose click
- * handler may replace it — that is also why it is not an IconButton.
- * CastButtonFactory binds it to the Cast route selector and the
- * animated connected/disconnected glyph; runCatching keeps a device
- * whose Play Services refuse Cast from crashing the chrome (the old
- * tap-exit crash, 3487, was the missing opaque AppCompat colorPrimary
- * that ThemeCastButtonTest now pins). MediaRouteButton exposes no
- * drawable/tint API, so the platform glyph renders as-is.
- */
-@Composable
-internal fun CastRouteButton(targetSize: Dp, onActivity: () -> Unit = {}) {
-    val label = stringResource(R.string.player_cast)
-    AndroidView(
-        factory = { context ->
-            // APK4397 tap-exit: the platform chooser dialog needs an
-            // AppCompat theme this ComponentActivity does not have, so
-            // the tap is intercepted (View.performClick runs this
-            // listener first and never reaches the chooser) and our own
-            // platform AlertDialog lists the Cast routes instead.
-            // Guards below keep every failure a toast, never an exit:
-            // one picker at a time (tap spam cannot stack dialogs),
-            // a live Activity for the dialog token, routes filtered by
-            // the Cast selector CastButtonFactory bound to the button
-            // (never Bluetooth/wired routes), and a plain Button
-            // fallback if the AppCompat-backed button itself refuses
-            // to construct on this device.
-            var pickerShowing = false
-            var castSelector: androidx.mediarouter.media.MediaRouteSelector? = null
-            fun toastNoTv() {
-                runCatching {
-                    android.widget.Toast.makeText(
-                        context.applicationContext,
-                        context.getString(R.string.player_cast_no_tv),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            }
-            fun showPicker() {
-                if (pickerShowing) return
-                onActivity()
-                val activity = generateSequence<android.content.Context>(context) {
-                    (it as? android.content.ContextWrapper)?.baseContext
-                }.filterIsInstance<android.app.Activity>().firstOrNull()
-                if (activity == null || activity.isFinishing || activity.isDestroyed) {
-                    toastNoTv()
-                    return
-                }
-                val shown = runCatching {
-                    val router = androidx.mediarouter.media.MediaRouter.getInstance(context)
-                    val selector = castSelector ?: runCatching {
-                        com.google.android.gms.cast.framework.CastContext
-                            .getSharedInstance(context).mergedSelector
-                    }.getOrNull()
-                    val routes = router.routes.filter { route ->
-                        !route.isDefault && !route.isBluetooth &&
-                            (selector == null || selector.isEmpty || route.matchesSelector(selector))
-                    }.distinctBy { it.id }
-                    if (routes.isEmpty()) {
-                        toastNoTv()
-                    } else {
-                        pickerShowing = true
-                        android.app.AlertDialog.Builder(activity)
-                            .setTitle(label)
-                            .setItems(routes.map { it.name }.toTypedArray()) { _, which ->
-                                runCatching { router.selectRoute(routes[which]) }
-                            }
-                            .setOnDismissListener { pickerShowing = false }
-                            .show()
-                    }
-                }.isSuccess
-                if (!shown) {
-                    pickerShowing = false
-                    toastNoTv()
-                }
-            }
-            // APK4411: even with click intercepted, MediaRouteButton
-            // internals (route callbacks/icon) still ran and the app
-            // exited to home after the no-TV toast. No MediaRouteButton
-            // at all now: plain ImageButton + guarded picker above.
-            android.widget.ImageButton(context).apply {
-                contentDescription = label
-                setImageResource(R.drawable.ic_player_cast)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setOnClickListener { showPicker() }
-                setOnLongClickListener { showPicker(); true }
-            }
-        },
-        update = { button ->
-            button.contentDescription = label
-        },
-        modifier = Modifier
-            .size(targetSize)
-            .semantics { contentDescription = label },
-    )
 }
 
 /**

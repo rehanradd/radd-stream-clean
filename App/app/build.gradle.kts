@@ -816,24 +816,8 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
 
-    // ── Play Core in-app updates ──────────────────────────────────────────
-    // The force-update card tries Play first (flexible for a soft update,
-    // immediate for a forced one) and falls back to the download page when
-    // Play has no update for this install — which is always, for a build
-    // sideloaded from the download page rather than installed from Play.
-    implementation(libs.play.app.update)
-    implementation(libs.play.app.update.ktx)
-
-    // ── Google Cast sender (E2 slice 3 spike) ─────────────────────────────
-    // CastContext / Default Media Receiver wiring only — no cast button UI
-    // yet (see App/docs/CAST_SPIKE_20261118.md). 21.4.0 stays pinned;
-    // the app's minSdk is 24 since the 2026-11-25 BOM bump.
-    implementation(libs.play.services.cast.framework)
-    // MX #9 Cast: the real feature — media3-cast 1.11.1 (CastPlayer.Builder
-    // + RemoteCastPlayer.Builder) for the remote player, mediarouter for
-    // the route-picker button.
-    implementation(libs.media3.cast)
-    implementation(libs.androidx.mediarouter)
+    // Owner 28 Dec 2026: Play app-update + Cast dependencies removed
+    // (direct APK app, no TV casting). Update = download page only.
 
     // ── Tests ─────────────────────────────────────────────────────────────────
     testImplementation(libs.junit)

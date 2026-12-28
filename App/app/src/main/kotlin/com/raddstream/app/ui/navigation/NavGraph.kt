@@ -1784,10 +1784,10 @@ fun RaddStreamNavGraph(
                     onOpenPressTest = { navController.navigate(Screen.PressTest.route) { launchSingleTop = true } },
                     onOpenDiagnostics = {
                         if (DiagnosticsBus.isEnabled()) {
-                            navController.navigate(Screen.Diagnostics.route) { launchSingleTop = true }
+                            Unit
                         }
                     },
-                    showDiagnostics = DiagnosticsBus.isEnabled(),
+                    showDiagnostics = false,
                     scrollToContact = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_CONTACT,
                     scrollToKidsLock = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_KIDS_LOCK,
                     )
@@ -1809,13 +1809,8 @@ fun RaddStreamNavGraph(
                     )
                 }
             }
-
-            // APP-13 (review B-2): the diagnostics destination is registered
-            // through the Diagnostics interface — the NoOp implementation
-            // (release) registers nothing, the debug implementation registers
-            // the screen. The navigation itself is gated on isEnabled() at
-            // the Settings entry above.
-            DiagnosticsBus.addDestination(this) { navController.popBackStack() }
+            // Owner 28 Dec 2026: diagnostics destination removed with
+            // the debug script runner; no destination registered.
 
             composable(Screen.Help.route) {
                 HelpScreen(
@@ -1955,10 +1950,10 @@ fun RaddStreamNavGraph(
                     },
                     onOpenScriptRunner = {
                         if (DiagnosticsBus.isEnabled()) {
-                            navController.navigate(Screen.Diagnostics.route) { launchSingleTop = true }
+                            Unit
                         }
                     },
-                    showScriptRunner = BuildConfig.DEBUG && DiagnosticsBus.isEnabled(),
+                    showScriptRunner = false,
                     isTab = isTab,
                     kidsMode = kidsMode,
                 )

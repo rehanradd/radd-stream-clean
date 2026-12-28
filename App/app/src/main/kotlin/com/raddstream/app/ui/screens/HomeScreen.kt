@@ -6,9 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import com.google.android.play.core.install.model.ActivityResult as PlayCoreActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -847,22 +844,8 @@ fun HomeScreen(
         }
     }
 
-    // Play Core in-app updates: the launcher the update flow returns
-    // through. `pendingFlexibleUpdateUrl` holds the URL of a flexible flow
-    // already running — if Play reports it failed, the download page is the
-    // way back, and the dialog was already dismissed when the flow started,
-    // so the URL has to live here, not in state. A cancelled immediate flow
-    // needs nothing: its dialog was never dismissed, so it is still there.
-    var pendingFlexibleUpdateUrl by remember { mutableStateOf<String?>(null) }
-    val updateLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        val url = pendingFlexibleUpdateUrl
-        pendingFlexibleUpdateUrl = null
-        if (url != null && result.resultCode == PlayCoreActivityResult.RESULT_IN_APP_UPDATE_FAILED) {
-            openDownload(context, url)
-        }
-    }
+    // Owner 28 Dec 2026: Play app-update removed; update dialog
+    // opens the download page directly (direct APK app).
 
     // Mockup (Nov 2026): no top bar any more — the header (the centred
     // logo on its own; the check-in and Coin Wallet pills were removed
@@ -946,37 +929,13 @@ fun HomeScreen(
         )
 
         state.updateNotice?.let { update ->
-            // A required update the viewer walked away from mid-flow
-            // restarts itself instead of asking for another tap.
-            LaunchedEffect(update.url, update.required) {
-                if (update.required) {
-                    InAppUpdate.resumeImmediateUpdateIfNeeded(context, updateLauncher) { }
-                }
-            }
             AppUpdateDialog(
                 required = update.required,
                 sizeBytes = update.sizeBytes,
-                // Play Core first, download page when Play has nothing:
-                // a sideloaded build always takes the download page, and
-                // that is the live path until there is a Play listing. The
-                // dialog dismisses only once the viewer is on their way —
-                // a flexible flow dismisses when Play takes over (the
-                // download runs in the background), a download dismisses
-                // when the page opens, and an immediate flow never
-                // dismisses: if the viewer cancels it, the dialog must
-                // still be there, because a required update has no "Later".
                 onUpdateNow = {
                     InAppUpdate.startUpdate(
                         context = context,
-                        launcher = updateLauncher,
-                        required = update.required,
                         downloadUrl = update.url,
-                        onPlayFlowStarted = {
-                            if (!update.required) {
-                                pendingFlexibleUpdateUrl = update.url
-                                viewModel.dismissUpdate()
-                            }
-                        },
                         onDownloadOpened = { viewModel.dismissUpdate() },
                     )
                 },

@@ -131,7 +131,6 @@ sealed class Screen(val route: String) {
      * reachability as [ResolveTest] — the route exists in every build, but
      * no NavGraph entry and no Settings row exist unless DEBUG.
      */
-    object Diagnostics : Screen("diagnostics")
     object Help : Screen("help")
     object Languages : Screen("languages")
     object WatchHistory : Screen("watch_history")
