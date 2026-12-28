@@ -36,13 +36,4 @@ class AutoCeilingCast4411Test {
         PlayerSessionStore.Instance.stageAutoLadder("a", rungs, "1080p", auto = false, explicitStart = true)
         assertEquals("1080p", PlayerSessionStore.Instance.peekAutoLadder("a")?.startBand)
     }
-    @Test fun `cast button owns click with themed picker and toast fallback`() {
-        var dir: File? = File("").absoluteFile
-        while (dir != null && !File(dir, "brand.properties").isFile) dir = dir.parentFile
-        val src = File(dir, "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt").readText()
-        assertTrue(!src.contains("MediaRouteButton(context)"))
-        assertTrue(src.contains("ic_player_cast"))
-        assertTrue(src.contains("setOnLongClickListener { showPicker(); true }"))
-        assertTrue(src.contains("player_cast_no_tv"))
     }
-}

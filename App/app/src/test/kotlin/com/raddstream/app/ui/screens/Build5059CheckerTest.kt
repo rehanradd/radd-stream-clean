@@ -107,7 +107,7 @@ class Build5059CheckerTest {
         // Exact seat order in the top row source.
         val top = chrome.substring(
             chrome.indexOf("internal fun TopBar("),
-            chrome.indexOf("internal fun CentreTransport("),
+            chrome.indexOf("internal fun playPauseIconRes("),
         )
         // Seat call sites, not parameter names: the bare
         // onShowSubtitleSheet also names the TopBar parameter,

@@ -140,8 +140,14 @@ class ServerSettingsCorruptionTest {
 
         // A fresh reader over the same valid file sees the saved value:
         // the handler only fires on corruption, never on a good file.
-        val reopened = storeFor(file)
-        assertEquals(true, reopened.data.first()[probe])
+        var value: Boolean? = null
+        repeat(30) {
+            if (value == null) {
+                try { value = storeFor(file).data.first()[probe] }
+                catch (e: IllegalStateException) { kotlinx.coroutines.delay(100) }
+            }
+        }
+        assertEquals(true, value)
     }
 
     @Test

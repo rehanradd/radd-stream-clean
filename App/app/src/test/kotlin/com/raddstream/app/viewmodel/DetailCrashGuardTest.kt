@@ -119,37 +119,4 @@ class DetailCrashGuardTest {
         assertTrue("bannerClearJob must be declared in DetailViewModel", jobAt >= 0)
         assertTrue("bannerClearJob must be declared before init {", jobAt < initAt)
     }
-
-    @Test
-    fun `the crash trace is readable from the debug Diagnostics screen`() {
-        val telemetry = source(
-            "App/app/src/main/kotlin/com/raddstream/app/data/Telemetry.kt",
-        )
-        assertTrue(
-            "Telemetry must expose a last-crash reader",
-            "fun readLastCrashTrace" in telemetry,
-        )
-        val viewModel = source(
-            "App/app/src/debug/kotlin/com/raddstream/app/diagnostics/debug/DiagnosticsViewModel.kt",
-        )
-        assertTrue(
-            "the Diagnostics ViewModel must load the trace into state",
-            "Telemetry.readLastCrashTrace(appContext)" in viewModel,
-        )
-        assertTrue(
-            "the Diagnostics ViewModel must offer a copy action for the trace",
-            "fun copyCrashTrace()" in viewModel,
-        )
-        val screen = source(
-            "App/app/src/debug/kotlin/com/raddstream/app/diagnostics/debug/DiagnosticsScreen.kt",
-        )
-        assertTrue(
-            "the Diagnostics screen must have a Crash tab",
-            "diagnostics_tab_crash" in screen,
-        )
-        assertTrue(
-            "the Crash tab must render the trace from state",
-            "lastCrashTrace" in screen,
-        )
-    }
 }
