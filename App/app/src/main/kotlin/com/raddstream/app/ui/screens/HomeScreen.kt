@@ -80,7 +80,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -1120,12 +1119,11 @@ internal fun HomeContent(
     // reserved full LazyColumn height while AnimatedVisibility was
     // still invisible = large black gap Categories -> Live Channels.
     // Saveable set: return paints settled rails at once, no gap.
-    var enteredRailKeys by rememberSaveable(
-        saver = listSaver<Set<String>, String>(
-            save = { it.toList() },
-            restore = { it.toSet() },
-        ),
-    ) { mutableStateOf(setOf<String>()) }
+    // Stored as a List: rememberSaveable saves Lists directly, a Set
+    // needs a custom state saver (the listSaver form does not compile
+    // as a MutableState delegate — CI 52327050506 proved it).
+    var enteredRailKeyList by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val enteredRailKeys = enteredRailKeyList.toSet()
     // P0-5: the mood row is gone as a filter (one taxonomy: the sticky
     // category chips). The [HomeMood] enum and [moodMatchesPost] stay in
     // the ViewModel — the taxonomy still exists as data — but the row
@@ -1476,7 +1474,7 @@ internal fun HomeContent(
             onPlayClick = onPlayClick,
             itemWidthDp = railCardWidthDp,
             enteredIds = enteredRailKeys,
-            onEntered = { enteredRailKeys = enteredRailKeys + it },
+            onEntered = { if (it !in enteredRailKeyList) enteredRailKeyList = enteredRailKeyList + it },
             onSeeAll = {
                 // Both APK4740 doors: a facet-fetched rail (Punjabi
                 // language=, south_indian industry=, genre=) keeps
