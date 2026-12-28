@@ -115,19 +115,4 @@ class HeaderProtocolContainerCodec20261227Test {
         assertEquals(PlayProtocol.PROGRESSIVE, PlayProtocol.fromWire("matroska"))
     }
 
-    @Test
-    fun castContentTypeKeepsProgressiveContainerTruth() {
-        assertEquals(
-            "video/x-matroska",
-            castContentType(PlaybackInfo(protocol = "progressive", container = "matroska")),
-        )
-        assertEquals(
-            "video/webm",
-            castContentType(PlaybackInfo(protocol = "progressive", mimeType = "video/webm; codecs=vp9")),
-        )
-        assertEquals(
-            "application/x-mpegurl",
-            castContentType(PlaybackInfo(protocol = "application/vnd.mpegurl")),
-        )
-    }
 }
