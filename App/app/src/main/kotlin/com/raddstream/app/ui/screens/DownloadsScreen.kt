@@ -1,4 +1,6 @@
 package com.raddstream.app.ui.screens
+
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.animation.AnimatedContent
@@ -274,6 +276,7 @@ fun DownloadsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        DiagnosticsBus.recordScreenAction("downloads", "delete-confirm", "action=${pending.actionLabel}")
                         pendingRemoval = null
                         pending.onConfirm()
                     },
@@ -411,8 +414,8 @@ fun DownloadsScreen(
             if (!kidsMode) {
                 item(key = "downloadsPasteLink") {
                     DownloadsPasteLinkEntry(
-                        onPlay = onPlayDirectUrl,
-                        onDownload = onDownloadDirectUrl,
+                        onPlay = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-play"); onPlayDirectUrl(url, title) },
+                        onDownload = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-download"); onDownloadDirectUrl(url, title) },
                     )
                 }
             }
@@ -493,7 +496,7 @@ fun DownloadsScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         OutlinedButton(
-                            onClick = onOpenLocalFiles,
+                            onClick = { DiagnosticsBus.recordScreenAction("downloads", "local-files-tap"); onOpenLocalFiles() },
                             shape = RaddTokens.Shape.Pill,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Local files", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
@@ -516,7 +519,7 @@ fun DownloadsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
-                                onClick = viewModel::pauseAll,
+                                onClick = { DiagnosticsBus.recordScreenAction("downloads", "pause-all"); viewModel.pauseAll() },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text("Pause all") }
                         }
@@ -583,9 +586,10 @@ fun DownloadsScreen(
                             item = row.download,
                             queuePosition = queuedPositions[row.download.id],
                             nowMs = nowMs,
-                            onRestart = { viewModel.restartDownload(row.download) },
+                            onRestart = { DiagnosticsBus.recordScreenAction("downloads", "restart-tap"); viewModel.restartDownload(row.download) },
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -631,6 +635,7 @@ fun DownloadsScreen(
                             // name a complete file: a keep that is really on the device needs no
                             // network, no resolver round-trip, and no live upstream to play.
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "keep-play-tap")
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
@@ -674,9 +679,10 @@ fun DownloadsScreen(
                             item = row.download,
                             queuePosition = queuedPositions[row.download.id],
                             nowMs = nowMs,
-                            onRestart = { viewModel.restartDownload(row.download) },
+                            onRestart = { DiagnosticsBus.recordScreenAction("downloads", "restart-tap"); viewModel.restartDownload(row.download) },
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -729,6 +735,7 @@ fun DownloadsScreen(
                             // name a complete file: a keep that is really on the device needs no
                             // network, no resolver round-trip, and no live upstream to play.
                             onPlay = {
+                                DiagnosticsBus.recordScreenAction("downloads", "keep-play-tap")
                                 clicks.launch {
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
@@ -1550,11 +1557,7 @@ internal fun DeviceDownloadRow(
                     }
                     DeviceDownloadState.QUEUED -> {
                         BigPercentLine(
-                            big = when {
-                                isDeferred -> "Waiting for Wi-Fi"
-                                queuePosition != null && queuePosition > 1 -> "Waiting · number $queuePosition"
-                                else -> "Waiting"
-                            },
+                            big = downloadWaitingLabel(queuePosition, isDeferred),
                             side = item.percent?.takeIf { it > 0 }?.let { simplePercentText(it) },
                         )
                     }
@@ -1901,11 +1904,7 @@ internal fun KeptItemRow(
                     }
                     KeepState.QUEUED -> {
                         BigPercentLine(
-                            big = if (queuePosition != null && queuePosition > 1) {
-                                "Waiting · number $queuePosition"
-                            } else {
-                                "Waiting"
-                            },
+                            big = downloadWaitingLabel(queuePosition, isDeferred = false),
                             side = item.percent?.takeIf { it > 0 }?.let { simplePercentText(it) },
                         )
                     }
@@ -2857,4 +2856,21 @@ internal fun downloadRemoveConfirmBody(actionLabel: String, title: String): Stri
     } else {
         "$name will stop and be removed from Downloads."
     }
+}
+
+/**
+ * Queued download label (28 Dec 2026): never bare "Waiting" —
+ * the row says why: Wi-Fi deferred, next in line, or its queue
+ * number. Unknown position still names the slot wait. Pure.
+ */
+internal fun downloadWaitingLabel(queuePosition: Int?, isDeferred: Boolean): String = when {
+    // Reason AND queue position together (5059): Wi-Fi deferral
+    // must not hide where the title stands in line.
+    isDeferred && queuePosition == 1 -> "Waiting for Wi-Fi · next"
+    isDeferred && queuePosition != null && queuePosition > 1 ->
+        "Waiting for Wi-Fi · number $queuePosition"
+    isDeferred -> "Waiting for Wi-Fi"
+    queuePosition == 1 -> "Waiting · next"
+    queuePosition != null && queuePosition > 1 -> "Waiting · number $queuePosition"
+    else -> "Waiting · slot busy"
 }

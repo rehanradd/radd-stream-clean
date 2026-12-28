@@ -510,6 +510,9 @@ data class DetailInlinePreview(
     val season: Int? = null,
     val episode: Int? = null,
     val durationMs: Long = 0L,
+    /** Copy host name when known (28 Dec 2026): inline play rows
+     *  stamp it so the host-test report counts this host tested. */
+    val host: String? = null,
 )
 
 /**
@@ -1478,6 +1481,7 @@ class DetailViewModel @Inject constructor(
     /** Data Saver and Wi-Fi-only downloads — both on by default, both the viewer's own choice. */
     private var dataSaver: Boolean = true
     private var wifiOnlyDownloads: Boolean = true
+    private var deferredDownloadIds: Set<String> = emptySet()
     // b3745 single resolver inputs, mirrored like PlayerViewModel.
     private var defaultQualityBand: String = LadderForScope.AUTO
     private var defaultQualitySet: Boolean = false
@@ -1833,6 +1837,8 @@ class DetailViewModel @Inject constructor(
         val candidate = activeDownloadForTitle(
             rows,
             handles,
+            allRows = latestDownloadRows,
+            deferredIds = deferredDownloadIds,
             scope = downloadScope(season = picked),
             title = if (picked == null) {
                 state.post?.let { it.cleanTitle ?: it.title }
@@ -1905,6 +1911,12 @@ class DetailViewModel @Inject constructor(
             settingsRepository.panelControl.collect { panel ->
                 panelDownloadDefaultQuality = panel.downloadDefaultQuality
                 publishViewerContent()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.deferredDownloads.collect { ids ->
+                deferredDownloadIds = ids
+                publishDownloadProgress()
             }
         }
         viewModelScope.launch {
@@ -2705,6 +2717,10 @@ class DetailViewModel @Inject constructor(
      * card starts on it — one pick, same track everywhere.
      */
     fun selectAudioLanguage(language: String) {
+        DiagnosticsBus.recordScreenAction(
+            "detail", "language-pick",
+            "language=${language.ifBlank { "original" }}",
+        )
         // The unknown-audio "Original" option carries blank audio:
         // tapping it clears the locked pick back to the copy's own
         // track. Returning here left the old language locked while
@@ -2787,6 +2803,7 @@ class DetailViewModel @Inject constructor(
             "action fullscreen-transfer",
             "positionMs=$positionMs durationMs=$durationMs valid=${inlineResumeProgressValid(positionMs, durationMs)}",
             title = _uiState.value.post?.title,
+            host = _uiState.value.inlinePreview?.host ?: diagnosticsSelectedHost(),
         )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
@@ -2848,11 +2865,28 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Host of the copy this page would play/download now, for the
+     * diagnostics stamp only (28 Dec 2026): inline winner first,
+     * then the selected ladder rung. Null = not known yet; the
+     * host-test report then honestly leaves the host untested
+     * until a stamped mint/play/download row lands.
+     */
+    private fun diagnosticsSelectedHost(): String? {
+        val state = _uiState.value
+        state.inlinePreview?.host?.takeIf { it.isNotBlank() }?.let { return it }
+        return runCatching {
+            val ladder = selectorLadder()
+            (selectedRungFor(ladder, state.selectedBand) ?: firstTapOption(ladder))?.hostName
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     fun playPrimary() {
         DiagnosticsBus.recordAction(
             DiagnosticsType.PLAYBACK, "action play-tap",
             "playStarting=${_uiState.value.playStarting} resumeMs=${_uiState.value.resume?.positionMs ?: 0L}",
             title = _uiState.value.post?.title,
+            host = diagnosticsSelectedHost(),
         )
         if (_uiState.value.playStarting || futurePlayBlocked()) return
         val state = _uiState.value
@@ -3037,8 +3071,26 @@ class DetailViewModel @Inject constructor(
      * Phase 1 checkpoint.
      */
     fun playEpisodeAtPreferredBand(season: Int, episode: Int) {
+        // 5059: latest episode tap only may crown — this tap
+        // supersedes any resolve still minting/loading, queued or not.
+        episodeResolveGate.tap(season, episode)
         // Double tap off + future no play, every episode door.
-        if (_uiState.value.playStarting || futurePlayBlocked()) return
+        // A different-episode tap during a resolve supersedes:
+        // queue latest, re-fire when the guard clears — never
+        // silently drop the tap (Sacred E3 sat loading).
+        if (_uiState.value.playStarting) {
+            pendingEpisodePlay = season to episode
+            DiagnosticsBus.recordAction(
+                DiagnosticsType.PLAYBACK,
+                "action episode-switch-queued season=$season episode=$episode",
+            )
+            return
+        }
+        if (futurePlayBlocked()) return
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action episode-switch-applied season=$season episode=$episode",
+        )
         val ladder = ladderForEpisode(season, episode)
         val playable = ladder.options.filter { it.hasPlayableCopy }
         // Stream exact: an explicit episode/work pick plays that
@@ -3271,6 +3323,7 @@ class DetailViewModel @Inject constructor(
      * the next Play tap all read the new pick.
      */
     fun selectQualityBand(band: String) {
+        DiagnosticsBus.recordScreenAction("detail", "quality-pick", "band=$band")
         if (futurePlayBlocked()) return
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
         _uiState.update { it.copy(qualitySheet = null) }
@@ -3335,6 +3388,7 @@ class DetailViewModel @Inject constructor(
         val season = sheet.season
         val episode = sheet.episode
         if (season != null && episode != null) {
+            episodeResolveGate.tap(season, episode)
             _uiState.update { state ->
                 state.copy(episodeBandPrefs = state.episodeBandPrefs + ((season to episode) to option.band))
             }
@@ -3481,6 +3535,7 @@ class DetailViewModel @Inject constructor(
             DiagnosticsType.DOWNLOAD, "action download-tap",
             "prepare=${_uiState.value.downloadPrepare::class.simpleName} enabled=${_uiState.value.downloadEnabled} hint=${_uiState.value.downloadHint}",
             title = _uiState.value.post?.title,
+            host = diagnosticsSelectedHost(),
         )
         if (futurePlayBlocked()) return
         val state = _uiState.value
@@ -4507,6 +4562,69 @@ class DetailViewModel @Inject constructor(
      */
     private fun endPlayResolve() {
         _uiState.update { it.copy(playStarting = false, playProgress = null, playStage = null) }
+        val queued = pendingEpisodePlay
+        pendingEpisodePlay = null
+        if (queued != null) {
+            playEpisodeAtPreferredBand(queued.first, queued.second)
+        } else {
+            episodeResolveGate.clear()
+        }
+    }
+
+    /** Latest episode tap made while a Play resolve was in flight. */
+    private var pendingEpisodePlay: Pair<Int, Int>? = null
+
+    /** 5059: identity token — only the latest episode tap may crown. */
+    private val episodeResolveGate = EpisodeResolveGate()
+
+    /**
+     * Crown-door guard: a resolve finishing for an episode a later
+     * tap superseded is dropped here (debug row), never played
+     * briefly. The queued latest tap fires at once; when it already
+     * fired, the stale result drops without touching its resolve.
+     * Returns true when the caller must abort its crown.
+     */
+    private fun dropStaleEpisodeResolve(
+        token: Long,
+        season: Int?,
+        episode: Int?,
+        door: String,
+    ): Boolean {
+        val queued = pendingEpisodePlay
+        // Fresh door after the last resolve ended (e.g. Play
+        // primary after a local-file crown that never cleared):
+        // new intent, not a stale resolve — reset and allow.
+        if (queued == null && !_uiState.value.playStarting &&
+            token == episodeResolveGate.latestToken &&
+            episodeResolveGate.latestTarget != null &&
+            episodeResolveGate.latestTarget != (season to episode)
+        ) {
+            episodeResolveGate.clear()
+            return false
+        }
+        val stale = (queued != null && queued != (season to episode) &&
+            !(episode == null && season == queued.first)) ||
+            episodeResolveGate.isStale(token, season, episode)
+        if (!stale) {
+            if (pendingEpisodePlay != null &&
+                pendingEpisodePlay == (season to episode)
+            ) {
+                // Same identity queued again: crown once, no restart.
+                pendingEpisodePlay = null
+            }
+            return false
+        }
+        DiagnosticsBus.recordAction(
+            DiagnosticsType.PLAYBACK,
+            "action episode-resolve-stale-dropped",
+            "door=$door staleSeason=${season ?: 0} staleEpisode=${episode ?: 0} " +
+                "latestSeason=${episodeResolveGate.latestTarget?.first ?: 0} " +
+                "latestEpisode=${episodeResolveGate.latestTarget?.second ?: 0} " +
+                "token=$token latestToken=${episodeResolveGate.latestToken}",
+            title = _uiState.value.post?.title,
+        )
+        if (pendingEpisodePlay != null) endPlayResolve()
+        return true
     }
 
     /**
@@ -4514,6 +4632,7 @@ class DetailViewModel @Inject constructor(
      * (next episode's season) until the title reloads.
      */
     fun selectEpisodeRowSeason(season: Int) {
+        DiagnosticsBus.recordScreenAction("detail", "season-pick", "season=$season")
         if (season == _uiState.value.episodeRowSeason && episodeRowSeasonUserPicked) return
         episodeRowSeasonUserPicked = true
         // The header identity follows the pick: switching to
@@ -5164,6 +5283,10 @@ class DetailViewModel @Inject constructor(
     }
 
     fun toggleFavorite() {
+        DiagnosticsBus.recordScreenAction(
+            "detail", "my-list-toggle",
+            "wasFavorite=${_uiState.value.isFavorite}",
+        )
         val currentPost = _uiState.value.post ?: return
         // Phase 7 (M1): a v2 detail whose work_ref bridge found no v1 post
         // carries id 0 — toggling it would write a junk Room row under 0.
@@ -6854,6 +6977,7 @@ class DetailViewModel @Inject constructor(
                         ),
                         audioLanguage = effectiveDetailAudioPick(),
                         recipeId = minted.recipe.recipeId,
+                        host = minted.recipe.host,
                         band = minted.band,
                         season = print.season,
                         episode = print.episodeFrom,
@@ -6901,10 +7025,28 @@ class DetailViewModel @Inject constructor(
                 // HLS: retriever returns 0; sum EXTINF of media playlist.
                 dur = runCatching {
                     fun fetch(u: String): String {
+                        val startedMs = android.os.SystemClock.elapsedRealtime()
                         val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
                         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
                         c.connectTimeout = 5000; c.readTimeout = 5000
-                        return c.inputStream.bufferedReader().use { it.readText() }
+                        try {
+                            val code = c.responseCode
+                            DiagnosticsBus.recordRawHttp(
+                                door = "trailer", method = "GET", status = code,
+                                durationMs = android.os.SystemClock.elapsedRealtime() - startedMs,
+                                requestHeaderNames = headers.keys,
+                                responseHeaderNames = c.headerFields.keys.filterNotNull(),
+                            )
+                            return c.inputStream.bufferedReader().use { it.readText() }
+                        } catch (e: Exception) {
+                            DiagnosticsBus.recordRawHttp(
+                                door = "trailer", method = "GET", status = null,
+                                durationMs = android.os.SystemClock.elapsedRealtime() - startedMs,
+                                requestHeaderNames = headers.keys,
+                                failureClass = e::class.java.simpleName,
+                            )
+                            throw e
+                        }
                     }
                     var body = fetch(url)
                     if (body.contains("#EXT-X-STREAM-INF")) {
@@ -6979,6 +7121,7 @@ class DetailViewModel @Inject constructor(
                     audioLanguage = effectiveDetailAudioPick(),
                     season = print.season,
                     episode = print.episodeFrom,
+                    host = rendition.host,
                     durationMs = detailInlineDurationMs(
                         null, null, 1,
                         _uiState.value.post?.episodeGuide?.firstOrNull {
@@ -7724,6 +7867,7 @@ class DetailViewModel @Inject constructor(
                         headers = minted.headers +
                             ("Range" to "bytes=0-${cap - 1}"),
                         maxBodyBytes = cap,
+                        diagnosticsHost = minted.recipe.host,
                     ),
                 )
             } catch (cancelled: CancellationException) {
@@ -7874,6 +8018,8 @@ class DetailViewModel @Inject constructor(
         // climbed away from the pick mid-play.
         explicitPick: Boolean = false,
     ) {
+        val resolveToken = episodeResolveGate.capture()
+        if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder")) return
         // Salaar (2026-11-12): a locked rung steps down to the best free rung
         // before any lock is shown — the lock is only the answer when no free
         // rung can play. A tap on 4K that would 402 at press time starts the
@@ -7944,9 +8090,13 @@ class DetailViewModel @Inject constructor(
             .firstNotNullOfOrNull { localUriForHandle(_uiState.value.downloadedLocalUris, it) }
             ?: downloadedUriForScope(season, episode)
         if (localUri != null) {
+            if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local")) return
             endPlayResolve()
             stageLocalPlay(localUri, season, episode)
             viewModelScope.launch {
+                if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local-emit")) {
+                    return@launch
+                }
                 _navEvents.emit(
                     DetailNavigationEvent.PlayLocal(
                         localUri, title,
@@ -8065,6 +8215,9 @@ class DetailViewModel @Inject constructor(
         // the arc fills to its last stage before the nav event fires.
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         viewModelScope.launch {
+            if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-emit")) {
+                return@launch
+            }
             if (external && effective.playUrl != null) {
                 _navEvents.emit(DetailNavigationEvent.OpenExternal(effective.streamId, effective.playUrl))
             } else if (effective.playsHere) {
@@ -8329,6 +8482,11 @@ class DetailViewModel @Inject constructor(
     /** Play the best link this print offers. The server already ranked them. */
     fun playPrint(print: RankedPrint, external: Boolean = false) {
         if (futurePlayBlocked()) return
+        val resolveToken = episodeResolveGate.capture()
+        if (dropStaleEpisodeResolve(
+                resolveToken, print.season, print.episodeFrom, "playPrint",
+            )
+        ) return
         // Salaar (2026-11-12): a locked best print steps down to the best free
         // print BEFORE any lock is shown — the lock is only the answer when no
         // free print can play. The old shape returned the lock here even while a
@@ -8359,12 +8517,20 @@ class DetailViewModel @Inject constructor(
             localUriForHandle(_uiState.value.downloadedLocalUris, it.streamId)
         } ?: downloadedUriForScope(print.season, print.episodeFrom)
         if (localUri != null) {
+            if (dropStaleEpisodeResolve(
+                    resolveToken, print.season, print.episodeFrom, "playPrint-local",
+                )
+            ) return
             endPlayResolve()
             // MM top-10 #6: this print launched — remember it for the next visit.
             rememberPlayedPrint(print, link)
             stageLocalPlay(localUri, print.season, print.episodeFrom)
             val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
             viewModelScope.launch {
+                if (dropStaleEpisodeResolve(
+                        resolveToken, print.season, print.episodeFrom, "playPrint-local-emit",
+                    )
+                ) return@launch
                 _navEvents.emit(
                     DetailNavigationEvent.PlayLocal(
                         localUri, title,
@@ -8409,6 +8575,10 @@ class DetailViewModel @Inject constructor(
             // identical call; the shared ceiling is PRERESOLVE's, so a
             // joined call is never discarded at a shorter press timeout.
             val v2 = fetchPlayV2Bundle(print, initialPlayBand(print))
+            if (dropStaleEpisodeResolve(
+                    resolveToken, print.season, print.episodeFrom, "playPrint-fetch",
+                )
+            ) return@launch
             // Hybrid recipe engine (10 Dec 2026): a recipe-only answer
             // has no renditions — the file URL is minted at Play time —
             // so the gate accepts it on its recipes, not its renditions.
@@ -8615,6 +8785,11 @@ class DetailViewModel @Inject constructor(
         external: Boolean,
         generation: String? = CacheGeneration.current,
     ): Boolean {
+        // Stale mint result: dropped, caller must not fall back.
+        if (dropStaleEpisodeResolve(
+                episodeResolveGate.capture(), print.season, print.episodeFrom, "playRecipeMint",
+            )
+        ) return true
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val key = PlayerSessionStore.Instance.stageDirectUrl(minted.fileUrl)
         PlayerSessionStore.Instance.stageHeaders(key, minted.headers)
@@ -8671,6 +8846,11 @@ class DetailViewModel @Inject constructor(
         external: Boolean,
         generation: String? = CacheGeneration.current,
     ): Boolean {
+        val resolveToken = episodeResolveGate.capture()
+        if (dropStaleEpisodeResolve(
+                resolveToken, print.season, print.episodeFrom, "playV2Bundle",
+            )
+        ) return true
         // Hybrid recipe engine (10 Dec 2026): a recipe answer mints at
         // Play time, never at pre-resolve time — the mint TTL is short
         // (minutes for some hosts), so a mint from the detail-open
@@ -8786,6 +8966,12 @@ class DetailViewModel @Inject constructor(
                 },
             )
             effectivePlan = outcome.plan
+            // Mint race finished after a newer episode tap: the
+            // minted copy is stale identity — drop, never crown.
+            if (dropStaleEpisodeResolve(
+                    resolveToken, print.season, print.episodeFrom, "playV2Bundle-mint",
+                )
+            ) return true
             when (val attempt = outcome.attempt) {
                 is RecipeRunner.MintAttempt.Minted -> {
                     if (playRecipeMint(attempt.minted, outcome.plan, attemptRunner, result, print, external, stagingGeneration)) {
@@ -8800,6 +8986,10 @@ class DetailViewModel @Inject constructor(
                 }
             }
         }
+        if (dropStaleEpisodeResolve(
+                resolveToken, print.season, print.episodeFrom, "playV2Bundle-candidate",
+            )
+        ) return true
         val winner = result.bundle.renditions.firstOrNull() ?: return false
         val streamId = winner.streamId?.takeIf { it.isNotBlank() } ?: return false
         val playUrl = winner.playUrl?.takeIf { it.isNotBlank() } ?: return false
@@ -8928,6 +9118,8 @@ class DetailViewModel @Inject constructor(
      */
     fun playLink(link: RankedLink, external: Boolean = false, season: Int? = null, episode: Int? = null, backupHandles: List<String> = emptyList()) {
         if (futurePlayBlocked()) return
+        val resolveToken = episodeResolveGate.capture()
+        if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLink")) return
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val playUrl = link.playUrl
         if (link.streamId.isBlank() || playUrl.isNullOrBlank()) {
@@ -8969,6 +9161,9 @@ class DetailViewModel @Inject constructor(
         // flight, e.g. a sheet row played directly).
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         viewModelScope.launch {
+            if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLink-emit")) {
+                return@launch
+            }
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(link.streamId, playUrl))
             else _navEvents.emit(DetailNavigationEvent.PlayStream(link.streamId, title, effectiveDetailAudioPick()))
         }

@@ -289,6 +289,12 @@ data class PlayerUiState(
     val positionMs: Long = 0,
     /** Own start for this load (0 or this title's saved resume); seekbar paints this before first frame, never a shared clock. */
     val ownStartPositionMs: Long = 0,
+    /**
+     * Seek banked before first frame (5059): seekbar/time paint
+     * this target immediately; it applies at READY and clears on
+     * landing or identity change. Null = no pending seek.
+     */
+    val pendingSeekMs: Long? = null,
     /** Panel seek step (app_tuning seek_seconds / control seek_step_s). */
     val seekStepMs: Long = 10_000L,
     val bufferedMs: Long = 0,
@@ -608,22 +614,29 @@ data class PlayerUiState(
     val displayDurationMs: Long get() = PlayerAuditPolicy.displayDurationMs(durationMs, catalogDurationMs, displayPositionMs)
 
     /**
-     * Seekbar own-start truth (27 Dec 2026): before this load's first
-     * frame the line/thumb/label paint this load's own start (0:00 or
-     * its saved resume), never the previous title's shared position.
-     * After a frame (or a quality switch that already had one) the
-     * live position owns the line. Same value horizontal + landscape.
+     * Seekbar own-start truth (27 Dec 2026, tightened 28 Dec Build
+     * 5059): before THIS load's first rendered frame the
+     * line/thumb/label paint this load's own start (0:00 or its
+     * saved resume), never the previous title's shared position and
+     * never a live clock moving over poster/black. Only
+     * [firstFrameRendered] opens the live clock:
+     * [lastFirstFrameMs] is a start-timing stamp (a quality switch
+     * keeps it, the ticker stamps it without a picture on some
+     * paths) and live-ness is not a frame either. A quality switch
+     * keeps the scene because ownStart is banked at the scene
+     * position when the switch load begins. Same value horizontal
+     * + landscape.
      */
     val displayPositionMs: Long
-        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+        get() = if (firstFrameRendered) {
             positionMs.coerceAtLeast(0L)
         } else {
-            (resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
+            (pendingSeekMs ?: resumeOfferMs ?: ownStartPositionMs).coerceAtLeast(0L)
         }
 
     /** Buffered line before first frame: no previous title's edge. */
     val displayBufferedMs: Long
-        get() = if (firstFrameRendered || lastFirstFrameMs != null || isLive) {
+        get() = if (firstFrameRendered) {
             bufferedMs.coerceAtLeast(0L)
         } else {
             displayPositionMs
@@ -921,3 +934,25 @@ fun playerDisplayTitle(title: String?, season: Int, episode: Int): String? {
     val already = Regex("""(?i)\bS0*$season\s*E0*$episode\b|\bSeason\s*0*$season\b.*\bEpisode\s*0*$episode\b""")
     return if (already.containsMatchIn(clean)) clean else "$clean · $tag"
 }
+
+/**
+ * Episode/title switch seek truth (28 Dec 2026): knob, line and
+ * clock reset to the new episode's own start (0 or its own saved
+ * resume) — E1 at 130s must never paint on E4, and returning to
+ * E1 paints E1's own resume again. Pure.
+ */
+internal fun seekResetForNewEpisode(state: PlayerUiState, ownStartMs: Long): PlayerUiState =
+    state.copy(
+        positionMs = ownStartMs.coerceAtLeast(0L),
+        ownStartPositionMs = ownStartMs.coerceAtLeast(0L),
+        pendingSeekMs = null,
+        bufferedMs = ownStartMs.coerceAtLeast(0L),
+        durationMs = 0L,
+        catalogDurationMs = 0L,
+        firstFrameRendered = false,
+        lastFirstFrameMs = null,
+        isPlaying = false,
+        isBuffering = false,
+        isEnded = false,
+        playWhenReady = true,
+    )

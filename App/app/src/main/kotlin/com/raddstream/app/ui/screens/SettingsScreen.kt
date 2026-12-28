@@ -1,5 +1,7 @@
 package com.raddstream.app.ui.screens
 
+import com.raddstream.app.diagnostics.DiagnosticsBus
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -483,18 +485,18 @@ fun SettingsScreen(
         actions = SettingsActions(
             onSetImageQuality = viewModel::setImageQuality,
             onSetDownloadOnMobileData = viewModel::setDownloadOnMobileData,
-            onSetDataSaver = viewModel::setDataSaver,
+            onSetDataSaver = { DiagnosticsBus.recordScreenAction("settings", "data-saver", "on=$it"); viewModel.setDataSaver(it) },
             onSetKeepTtl = viewModel::setKeepTtl,
             onSetAudioBoost = viewModel::setAudioBoost,
             onSetAudioBoostPreview = viewModel::previewAudioBoost,
-            onSetAutoplayNext = viewModel::setAutoplayNext,
+            onSetAutoplayNext = { DiagnosticsBus.recordScreenAction("settings", "autoplay-next", "on=$it"); viewModel.setAutoplayNext(it) },
             onSetAutoplayPreviews = viewModel::setAutoplayPreviews,
             onSetAutoPip = viewModel::setAutoPip,
-            onSetDefaultQuality = viewModel::setDefaultQuality,
+            onSetDefaultQuality = { DiagnosticsBus.recordScreenAction("settings", "default-quality", "value=$it"); viewModel.setDefaultQuality(it) },
             onSetSubtitleSize = viewModel::setSubtitleSize,
             onSetSubtitleSizePreview = viewModel::previewSubtitleSize,
             onSetSubtitleBackground = viewModel::setSubtitleBackground,
-            onSetWifiOnlyDownloads = viewModel::setWifiOnlyDownloads,
+            onSetWifiOnlyDownloads = { DiagnosticsBus.recordScreenAction("settings", "wifi-only-downloads", "on=$it"); viewModel.setWifiOnlyDownloads(it) },
             onSetAutoDeleteWatched = viewModel::setAutoDeleteWatched,
             onSetSmartDownloadsEnabled = viewModel::setSmartDownloadsEnabled,
             onSetSmartDownloadScheduleEnabled =
@@ -516,7 +518,7 @@ fun SettingsScreen(
             onCloseLinkForm = viewModel::closeLinkForm,
             onQuickSignIn = viewModel::quickSignIn,
             onCreateAccount = viewModel::createAccount,
-            onSignOut = viewModel::signOut,
+            onSignOut = { DiagnosticsBus.recordScreenAction("settings", "sign-out"); viewModel.signOut() },
             onQuickInputChanged = viewModel::onQuickInputChanged,
             onAccountLabelChanged = viewModel::onAccountLabelChanged,
             onSaveAccountLabel = viewModel::saveAccountLabel,
@@ -529,22 +531,22 @@ fun SettingsScreen(
             onRetryLoad = viewModel::retryLoadPrefs,
         ),
         searchQuery = searchQuery,
-        onSearchQueryChange = { searchQuery = it },
+        onSearchQueryChange = { if (it.isNotBlank()) DiagnosticsBus.recordScreenAction("settings", "search", "queryLen=${it.length}"); searchQuery = it },
         kidsLockCard = { KidsLockCard(viewModel = kidsLockViewModel) },
         profileLinkDialog = {
             ProfileLinkDialog(account = state.account, viewModel = viewModel, serverUrl = state.effectiveServerUrl)
         },
-        onOpenDownloads = onOpenDownloads,
-        onOpenVipUpgrade = onOpenVipUpgrade,
-        onOpenRegionChoice = onOpenRegionChoice,
+        onOpenDownloads = { DiagnosticsBus.recordScreenAction("settings", "downloads-tap"); onOpenDownloads() },
+        onOpenVipUpgrade = { DiagnosticsBus.recordScreenAction("settings", "vip-tap"); onOpenVipUpgrade() },
+        onOpenRegionChoice = { DiagnosticsBus.recordScreenAction("settings", "region-tap"); onOpenRegionChoice() },
         onOpenDashboard = onOpenDashboard,
         onOpenProfile = onOpenProfile,
-        onOpenHelp = onOpenHelp,
-        onOpenLanguages = onOpenLanguages,
-        onOpenWatchHistory = onOpenWatchHistory,
+        onOpenHelp = { DiagnosticsBus.recordScreenAction("settings", "help-tap"); onOpenHelp() },
+        onOpenLanguages = { DiagnosticsBus.recordScreenAction("settings", "languages-tap"); onOpenLanguages() },
+        onOpenWatchHistory = { DiagnosticsBus.recordScreenAction("settings", "history-tap"); onOpenWatchHistory() },
         onOpenResolveTest = onOpenResolveTest,
         onOpenPressTest = onOpenPressTest,
-        onOpenDiagnostics = onOpenDiagnostics,
+        onOpenDiagnostics = { DiagnosticsBus.recordScreenAction("settings", "diagnostics-tap"); onOpenDiagnostics() },
         showDiagnostics = showDiagnostics,
         scrollToContact = scrollToContact,
         scrollToKidsLock = scrollToKidsLock,

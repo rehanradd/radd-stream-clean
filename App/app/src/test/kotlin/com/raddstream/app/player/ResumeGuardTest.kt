@@ -91,6 +91,22 @@ class ResumeGuardTest {
         assertFalse(ResumeGuard.shouldSeekOnReady(5_000L, resumeMs, seekable = false))
         assertFalse(ResumeGuard.shouldSeekOnReady(59_000L, resumeMs, seekable = true))
         assertFalse(ResumeGuard.shouldSeekOnReady(5_000L, 0L, seekable = true))
+        // Build 5059 start jump: guard seek before the first
+        // frame or not at all — never a post-frame jump.
+        assertFalse(
+            ResumeGuard.shouldSeekOnReady(
+                5_000L, resumeMs, seekable = true, firstFrameRendered = true,
+            ),
+        )
+        assertTrue(
+            ResumeGuard.shouldSeekOnReady(
+                5_000L, resumeMs, seekable = true, firstFrameRendered = false,
+            ),
+        )
+        // A shown picture spends a still-pending guard.
+        assertEquals(0L, ResumeGuard.guardAfterFirstFrame(resumeMs, 5_000L))
+        assertEquals(0L, ResumeGuard.guardAfterFirstFrame(resumeMs, resumeMs))
+        assertEquals(0L, ResumeGuard.guardAfterFirstFrame(0L, 5_000L))
     }
 
     @Test

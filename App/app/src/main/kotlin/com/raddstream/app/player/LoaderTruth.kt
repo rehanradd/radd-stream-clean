@@ -55,6 +55,7 @@ fun loaderLabel(
     speedBps: Long?,
     bufferedMs: Long,
     positionMs: Long,
+    compact: Boolean = false,
 ): String {
     val head = when (mintState) {
         LoaderMintState.MINTING -> "Getting link…"
@@ -62,10 +63,12 @@ fun loaderLabel(
         else -> base
     }
     val parts = mutableListOf<String>()
-    if (elapsedMs >= 3_000L) parts += "${elapsedMs / 1_000L}s"
+    // Compact seat: bytes/speed truth first, elapsed/buffered drop
+    // before the label ellipsizes (landscape seat clip, 28 Dec).
+    if (!compact && elapsedMs >= 3_000L) parts += "${elapsedMs / 1_000L}s"
     formatLoaderBytes(bytes)?.let { parts += it }
     formatLoaderSpeed(speedBps)?.let { parts += it }
     val aheadS = (bufferedMs - positionMs) / 1_000L
-    if (bufferedMs > 0L && aheadS > 0L) parts += "+${aheadS}s"
+    if (!compact && bufferedMs > 0L && aheadS > 0L) parts += "+${aheadS}s"
     return if (parts.isEmpty()) head else head + " " + parts.joinToString(" · ")
 }

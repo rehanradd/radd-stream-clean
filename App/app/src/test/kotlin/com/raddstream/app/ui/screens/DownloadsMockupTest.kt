@@ -320,7 +320,7 @@ class DownloadsMockupTest {
             }
         }
         // Waiting, not downloading at 0%: one word, no percent.
-        compose.onNodeWithText("Waiting").assertIsDisplayed()
+        compose.onNodeWithText("Waiting · slot busy").assertIsDisplayed()
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onAllNodes(hasText("Downloading")).assertCountEquals(0)
         // Team D3: saved quality paints once beside the title.
@@ -667,7 +667,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Waiting").assertIsDisplayed()
+        compose.onNodeWithText("Waiting · slot busy").assertIsDisplayed()
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
@@ -693,7 +693,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Waiting").assertIsDisplayed()
+        compose.onNodeWithText("Waiting · slot busy").assertIsDisplayed()
         compose.onNodeWithText("23%").assertIsDisplayed()
         compose.onAllNodes(hasText("300 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("23%", substring = true)).assertCountEquals(1)

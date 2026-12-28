@@ -169,10 +169,16 @@ internal fun PlayerControlButton(
  * test pins both ends.
  */
 internal fun scrubberThumbOffset(trackWidth: Dp, fraction: Float, thumbSize: Dp): Dp {
-    val centred = trackWidth * fraction.coerceIn(0f, 1f) - thumbSize / 2
-    val maxOffset = (trackWidth - thumbSize).coerceAtLeast(0.dp)
-    return centred.coerceIn(0.dp, maxOffset)
+    // Track is inset by half a thumb each side (28 Dec 2026 knob
+    // mismatch): knob centre == fill end at every fraction, 0:00
+    // included, and the knob never clips off either end.
+    val usable = (trackWidth - thumbSize).coerceAtLeast(0.dp)
+    return usable * fraction.coerceIn(0f, 1f)
 }
+
+/** Fill/buffered width inside the thumb-inset track. */
+internal fun scrubberFillWidth(trackWidth: Dp, fraction: Float, thumbSize: Dp): Dp =
+    (trackWidth - thumbSize).coerceAtLeast(0.dp) * fraction.coerceIn(0f, 1f)
 
 /**
  * 3669: unknown duration (durationMs <= 0, e.g. a print whose header
@@ -220,16 +226,18 @@ internal fun scrubberDragTargetMs(
     trackWidthPx: Float,
     durationMs: Long,
     startPositionMs: Long,
+    thumbInsetPx: Float = 0f,
 ): Long {
     val width = trackWidthPx.coerceAtLeast(1f)
+    val usable = (width - thumbInsetPx * 2f).coerceAtLeast(1f)
     // Double math: Float * durationMs loses whole milliseconds on
     // long titles (Float has ~7 digits; a 3h title is 10,800,000ms),
     // so the committed seek landed seconds off the preview label.
     return if (durationMs > 0L) {
-        ((xPx.toDouble() / width.toDouble()).coerceIn(0.0, 1.0) * durationMs.toDouble())
+        (((xPx - thumbInsetPx).toDouble() / usable.toDouble()).coerceIn(0.0, 1.0) * durationMs.toDouble())
             .toLong().coerceIn(0L, durationMs)
     } else {
-        (startPositionMs + ((xPx - downXPx).toDouble() / width.toDouble() * 180_000.0).toLong())
+        (startPositionMs + ((xPx - downXPx).toDouble() / usable.toDouble() * 180_000.0).toLong())
             .coerceAtLeast(0L)
     }
 }
@@ -327,28 +335,32 @@ internal fun Scrubber(
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth()
+                .offset(x = thumbSize / 2)
+                .width(scrubberFillWidth(maxWidth, 1f, thumbSize))
                 .height(trackHeight + 2.dp)
                 .background(Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(percent = 50)),
         )
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth()
+                .offset(x = thumbSize / 2)
+                .width(scrubberFillWidth(maxWidth, 1f, thumbSize))
                 .height(trackHeight)
                 .background(Color.White.copy(alpha = 0.45f), shape = RoundedCornerShape(percent = 50)),
         )
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth(bufFraction)
+                .offset(x = thumbSize / 2)
+                .width(scrubberFillWidth(maxWidth, bufFraction, thumbSize))
                 .height(trackHeight)
                 .background(Color.White.copy(alpha = 0.65f), shape = RoundedCornerShape(percent = 50)),
         )
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth(posFraction)
+                .offset(x = thumbSize / 2)
+                .width(scrubberFillWidth(maxWidth, posFraction, thumbSize))
                 .height(trackHeight)
                 .background(Color.White, shape = RoundedCornerShape(percent = 50)),
         )
@@ -378,6 +390,7 @@ internal fun Scrubber(
                                 trackWidthPx = latestTrackWidthPx,
                                 durationMs = latestDurationMs,
                                 startPositionMs = startPositionMs,
+                                thumbInsetPx = 6.dp.toPx(),
                             )
                             var latestTarget = targetFor(down.position.x)
                             var maxDragPx = 0f

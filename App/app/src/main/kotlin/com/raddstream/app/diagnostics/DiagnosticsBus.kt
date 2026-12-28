@@ -2,6 +2,7 @@ package com.raddstream.app.diagnostics
 
 import android.content.Context
 import androidx.navigation.NavGraphBuilder
+import com.raddstream.app.data.CrashRecorder
 import com.raddstream.app.network.ApiOutcome
 import kotlinx.coroutines.flow.StateFlow
 
@@ -67,19 +68,74 @@ object DiagnosticsBus {
         title: String? = null,
         quality: String? = null,
         severity: DiagnosticsSeverity = DiagnosticsSeverity.INFO,
-    ) = record(
-        DiagnosticsEvent(
-            id = 0,
-            timestampMs = System.currentTimeMillis(),
-            type = type,
-            severity = severity,
-            summary = summary,
-            detail = detail,
-            title = title,
-            quality = quality,
-            timestampNs = System.nanoTime(),
-        ),
-    )
+        /** Copy host name when known (28 Dec 2026); null = never guessed. */
+        host: String? = null,
+    ) {
+        // Breadcrumb every action (28 Dec 2026): crash trail was
+        // near-empty (launch only). Debug-only: release NoOp means
+        // isEnabled() false, no file write. Summary/detail only —
+        // callers pass no URL/token; capped so one row stays a line.
+        if (isEnabled()) {
+            runCatching {
+                CrashRecorder.breadcrumb(
+                    (summary + " " + (detail ?: "")).trim().take(240),
+                )
+            }
+        }
+        record(
+            DiagnosticsEvent(
+                id = 0,
+                timestampMs = System.currentTimeMillis(),
+                type = type,
+                severity = severity,
+                summary = summary,
+                detail = detail,
+                title = title,
+                quality = quality,
+                host = host,
+                timestampNs = System.nanoTime(),
+            ),
+        )
+    }
+
+    /** Screen tap/state row: safe facts only (counts/lengths, never query text). */
+    fun recordScreenAction(screen: String, action: String, detail: String? = null) =
+        recordAction(DiagnosticsType.APP, "action $screen-$action", detail)
+
+    /**
+     * Raw HttpURLConnection door (28 Dec 2026): HelperPack/CodecPack/
+     * trailer-duration/CacheCoordinator/failover-probe bypass OkHttp,
+     * so the interceptor never saw them. Header NAMES + presence
+     * only, status/ttfb/reason — never a URL or header value.
+     */
+    fun recordRawHttp(
+        door: String,
+        method: String,
+        status: Int?,
+        durationMs: Long,
+        requestHeaderNames: Collection<String> = emptyList(),
+        responseHeaderNames: Collection<String> = emptyList(),
+        failureClass: String? = null,
+        rangePresent: Boolean = false,
+    ) {
+        if (!isEnabled()) return
+        val (reason, next) = httpReasonNextFallback(status, failureClass)
+        recordAction(
+            DiagnosticsType.API,
+            "[$door] raw-http $method status=${status ?: "none"}",
+            "door=$door kind=raw method=$method status=${status ?: "none"} " +
+                "ttfbMs=$durationMs durationMs=$durationMs " +
+                "reqHeaders=${requestHeaderNames.map { it.lowercase() }.distinct().sorted().joinToString(",").ifBlank { "none" }} " +
+                "respHeaders=${responseHeaderNames.map { it.lowercase() }.distinct().sorted().joinToString(",").ifBlank { "none" }} " +
+                "range=${if (rangePresent) "yes" else "no"} " +
+                "failure=${failureClass ?: "none"} reason=$reason nextFallback=$next",
+            severity = if (status != null && status >= 400 || failureClass != null) {
+                DiagnosticsSeverity.ERROR
+            } else {
+                DiagnosticsSeverity.INFO
+            },
+        )
+    }
 
     /**
      * Background capture (27 Dec 2026): workers/services that swallow
@@ -138,12 +194,22 @@ object DiagnosticsBus {
         emptyBody: Boolean = false,
         detail: String? = null,
         door: String = "api",
+        recipeHost: String? = null,
     ) = instance.recordApi(
         method, url, status, durationMs, failure, dateHeader, outcome, cause,
-        emptyBody, detail, door,
+        emptyBody, detail, door, recipeHost,
     )
 
-    fun recordNavigation(route: String?) = instance.recordNavigation(route)
+    fun recordNavigation(route: String?) {
+        if (isEnabled()) {
+            runCatching {
+                CrashRecorder.breadcrumb(
+                    "navigation " + (route?.substringBefore('?') ?: "none").take(120),
+                )
+            }
+        }
+        instance.recordNavigation(route)
+    }
 
     fun recordPlayback(
         severity: DiagnosticsSeverity,
@@ -153,7 +219,13 @@ object DiagnosticsBus {
         detail: String? = null,
         error: String? = null,
         durationMs: Long? = null,
-    ) = instance.recordPlayback(severity, summary, title, quality, detail, error, durationMs)
+        host: String? = null,
+    ) {
+        if (isEnabled()) runCatching {
+            CrashRecorder.breadcrumb(("playback " + summary + " " + (detail ?: "")).trim().take(240))
+        }
+        instance.recordPlayback(severity, summary, title, quality, detail, error, durationMs, host)
+    }
 
     fun recordDownload(
         severity: DiagnosticsSeverity,
@@ -162,7 +234,13 @@ object DiagnosticsBus {
         quality: String? = null,
         detail: String? = null,
         error: String? = null,
-    ) = instance.recordDownload(severity, summary, title, quality, detail, error)
+        host: String? = null,
+    ) {
+        if (isEnabled()) runCatching {
+            CrashRecorder.breadcrumb(("download " + summary + " " + (detail ?: "")).trim().take(240))
+        }
+        instance.recordDownload(severity, summary, title, quality, detail, error, host)
+    }
 
     fun recordPostHealth(
         postId: String,
@@ -185,4 +263,52 @@ object DiagnosticsBus {
     fun persist(context: Context) = instance.persist(context)
 
     fun loadPersisted(context: Context) = instance.loadPersisted(context)
+}
+
+/**
+ * Why a request ended + what the app tries next (28 Dec 2026).
+ * Pure, generic words only — stamped on interceptor + raw rows so
+ * Timeline never needs a second compare pass to name the fallback.
+ */
+fun httpReasonNextFallback(status: Int?, failureClass: String?): Pair<String, String> = when {
+    failureClass != null && failureClass.contains("Timeout", ignoreCase = true) ->
+        "timeout" to "retry-or-next-host"
+    failureClass != null -> "network-${failureClass.lowercase()}" to "retry-or-next-host"
+    status == null -> "no-response" to "retry-or-next-host"
+    status in 200..299 -> "ok" to "none"
+    status == 401 || status == 403 -> "refused-auth-or-geo" to "remint-or-next-host"
+    status == 404 || status == 410 -> "gone" to "next-host"
+    status == 416 -> "range-refused" to "restart-from-zero-or-next-host"
+    status == 429 -> "rate-limited" to "wait-or-next-host"
+    status in 300..399 -> "redirect" to "follow-or-next-host"
+    status >= 500 -> "server-error" to "retry-or-next-host"
+    else -> "http-$status" to "next-host"
+}
+
+/**
+ * Player chrome facts as the viewer sees them (28 Dec 2026):
+ * centre icon, seekbar fill, clock text. Pure; unknown duration
+ * reads clock=--:-- seekbar=unknown, never a guessed percent.
+ */
+fun playerChromeFacts(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    bufferedMs: Long,
+): String {
+    fun clock(ms: Long): String {
+        if (ms < 0) return "--:--"
+        val totalS = ms / 1000
+        return "%d:%02d".format(totalS / 60, totalS % 60)
+    }
+    val icon = if (isPlaying || isBuffering) "pause" else "play"
+    val seekbar = if (durationMs > 0) {
+        val pct = (positionMs.coerceAtLeast(0) * 100 / durationMs).coerceIn(0, 100)
+        val bufPct = (bufferedMs.coerceAtLeast(0) * 100 / durationMs).coerceIn(0, 100)
+        "$pct% buffered=$bufPct%"
+    } else {
+        "unknown"
+    }
+    return "icon=$icon seekbar=$seekbar clock=${clock(positionMs)}/${clock(durationMs)}"
 }

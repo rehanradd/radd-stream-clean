@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +63,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -157,29 +157,21 @@ internal fun TopBar(
 ) {
     val print = state.activeRendition
     val rail = playerChromeRail()
-    // 3729 narrow mockup: FULL >=600, COMPACT 480-599 keeps the
-    // mockup order (audio/CC/PiP/quality/overflow) at 40dp targets,
-    // MINIMAL <480 keeps audio/CC/PiP in More so title survives.
-    val chromeMode = com.raddstream.app.player.PlayerAuditPolicy
-        .topBarChromeMode(LocalConfiguration.current.screenWidthDp)
-    val wideChrome = chromeMode ==
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL
+    // 5059 checker seats: FULL Gemini seats (48dp targets, exact
+    // order back/title/buffering/music/CC/queue/PiP/720P/dots) at
+    // every pane width >= 600dp; compact targets only below
+    // 600dp. The budget reads the ACTUAL pane width (cutout /
+    // safe-insets / multi-window included), never the raw screen
+    // width — raw screen width chose FULL for a narrower row and the
+    // buffering label then pushed PiP/dots off the right edge.
+    // Title + buffering are the only flexible seats; their caps
+    // shrink first (PlayerAuditPolicy.topBarSeatBudget).
+    val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(
+        state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase,
+    )
     // LIMRUN: audio/CC/PiP must never vanish narrow — always show,
     // smaller targets instead of hiding in More.
     val showToolIcons = true
-    // Narrow widths keep every Gemini seat by shrinking tool targets
-    // only below FULL; landscape (FULL) stays exact 48dp. All-48 in
-    // MINIMAL left the flexible title 0dp wide (CI1058 title gone).
-    val targetSize = when (chromeMode) {
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL -> 48.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 40.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 36.dp
-    }
-    // MINIMAL (<480dp): tighter side pad so the title keeps real
-    // width beside the always-on 48dp tools; wide chrome unchanged.
-    val sidePad = if (chromeMode ==
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL
-    ) 8.dp else 16.dp
     // P2-6 (road to 100/100, audit B-24): a standard gradient scrim — the
     // luminance-staged scaling is gone. The top stops (0.82 → 0.35 →
     // transparent) are the long-standing scrims, now fixed: bright art no
@@ -209,7 +201,7 @@ internal fun TopBar(
     // than the floor grows the box on its own, so a wrapping title is never
     // clipped by the bar, at 1.3x font or any other size.
     var titleLines by remember { mutableStateOf(1) }
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             // Hate-audit H21 (Robo P8): when the system bars are transiently
@@ -231,11 +223,17 @@ internal fun TopBar(
             // 3487: back sat clipped against the frame edge/cutout —
             // the row gets real top/start breathing room (the 48dp
             // press target itself is unchanged).
-            .padding(start = sidePad, end = sidePad, top = 8.dp, bottom = 12.dp), // b3753 top row centre ~28dp immersive
+            .padding(top = 8.dp, bottom = 12.dp), // b3753 top row centre ~28dp immersive
     ) {
+    val seatBudget = com.raddstream.app.player.PlayerAuditPolicy
+        .topBarSeatBudget(maxWidth.value.toInt(), bufferingNow)
+    val wideChrome = seatBudget.mode ==
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL
+    val targetSize = seatBudget.targetDp.dp
     Row(
         modifier = Modifier
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .padding(start = seatBudget.sidePadDp.dp, end = seatBudget.sidePadDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 3892: back is the way out — full 48dp target always,
@@ -254,7 +252,7 @@ internal fun TopBar(
         // Gemini exact seats, logic only: title flexes (max 320dp) so
         // buffering + music/CC/film/PiP/720P/dots never clip off the
         // right edge on narrower landscape widths.
-        Column(Modifier.weight(3f, fill = false).widthIn(max = 320.dp)) {
+        Column(Modifier.weight(3f, fill = false).widthIn(max = seatBudget.titleMaxDp.dp)) {
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -337,16 +335,18 @@ internal fun TopBar(
         // 3791: reserve buffering width ONLY while buffering — the
         // always-132dp reserve squeezed the quality pill to a clipped
         // "720P" (AUTO hidden) and its tap landed on neighbours.
-        val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
-        Box(Modifier.widthIn(max = if (!bufferingNow) 0.dp else 190.dp), contentAlignment = Alignment.CenterStart) {
-            if (bufferingNow) {
+        // Buffering cap comes from the seat budget: the label
+        // truncates before any fixed tool seat moves.
+        Box(Modifier.widthIn(max = seatBudget.bufferingMaxDp.dp), contentAlignment = Alignment.CenterStart) {
+            if (bufferingNow && seatBudget.bufferingMaxDp > 0) {
+                val tightBuffering = seatBudget.bufferingMaxDp < 110
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(if (tightBuffering) 6.dp else 12.dp))
                     Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.35f)))
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(if (tightBuffering) 6.dp else 12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
-                    Spacer(Modifier.width(8.dp))
-                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
+                    Spacer(Modifier.width(if (tightBuffering) 4.dp else 8.dp))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs, compact = seatBudget.bufferingMaxDp < 220), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
                 }
             }
         }
@@ -391,8 +391,8 @@ internal fun TopBar(
         // 48dp IconButton clipped it to "Auto ·".
         Box(
             modifier = Modifier
-                .height(40.dp)
-                .widthIn(min = 56.dp)
+                .height(targetSize)
+                .widthIn(min = seatBudget.qualityMinDp.dp)
                 .clickable(onClick = { onActivity(); onShowQualitySheet() }, role = Role.Button)
                 .padding(vertical = 10.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
@@ -740,11 +740,10 @@ internal fun BottomControls(
         onActivity(); onCycleAspect()
     }
     val rail = playerChromeRail()
-    // 3729 narrow mockup: one row Prev/Play/Next/elapsed/seek/
-    // -remaining/FIT must fit narrow widths without clipping FIT
-    // or squeezing seek to nothing: compact targets/rail/times.
-    val compactBottom = LocalConfiguration.current.screenWidthDp < 600
-    val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
+    // 5059 checker seats: bottom row is prev/play/next/time/seek/
+    // -remaining/FIT with 48dp transport targets at every width;
+    // compact rail/times only below a 600dp PANE (actual width,
+    // not raw screen width — cutout/multi-window rows clipped FIT).
     val transportSize = 48.dp // b3753 Gemini+overlay bottom row
     // Lane C2: bundle target names S:E before the UI season/episode
     // lands (loading), so Prev/Next and their reserved slots read
@@ -767,7 +766,9 @@ internal fun BottomControls(
             1f to Color.Black.copy(alpha = 0.38f),
         )
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val compactBottom = maxWidth < 600.dp
+        val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
         AspectToast(aspectToast)
         Column(
             Modifier
@@ -809,7 +810,12 @@ internal fun BottomControls(
                                 MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
                             }
                         } else {
-                            Spacer(Modifier.size(transportSize))
+                            // Lane B: last episode Next = dimmed glyph
+                            // in exact seat, like Prev at S1E1 — never
+                            // a blank spacer the eye reads as missing.
+                            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(transportSize)) {
+                                MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
+                            }
                         }
                     }
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))

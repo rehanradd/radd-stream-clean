@@ -15,6 +15,7 @@ import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.data.CodecPack
 import com.raddstream.app.data.CodecPackInstaller
 import com.raddstream.app.data.Ed25519Verify
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.player.FfmpegSupport
 import java.io.File
 import java.net.HttpURLConnection
@@ -36,7 +37,20 @@ class CodecPackWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = runCatching {
+    override suspend fun doWork(): Result {
+        DiagnosticsBus.recordBackground("CodecPackWorker", "start")
+        val result = runCatching { doWorkInner() }
+        result.onSuccess {
+            DiagnosticsBus.recordBackground(
+                "CodecPackWorker", "ok", detail = "result=$it",
+            )
+        }.onFailure {
+            DiagnosticsBus.recordBackground("CodecPackWorker", "error", error = it)
+        }
+        return result.getOrDefault(Result.retry())
+    }
+
+    private suspend fun doWorkInner(): Result = runCatching {
         val url = inputData.getString(KEY_URL).orEmpty()
         val version = inputData.getInt(KEY_VERSION, 0)
         val sha = inputData.getString(KEY_SHA).orEmpty()
@@ -73,7 +87,14 @@ class CodecPackWorker(
                     }
                 }
             try {
+                val startedMs = System.currentTimeMillis()
                 val code = conn.responseCode
+                DiagnosticsBus.recordRawHttp(
+                    door = "codec-pack", method = "GET", status = code,
+                    durationMs = System.currentTimeMillis() - startedMs,
+                    responseHeaderNames = conn.headerFields.keys.filterNotNull(),
+                    rangePresent = offset > 0,
+                )
                 if (code !in 200..299) return Result.retry()
                 val append = offset > 0 && code == 206
                 conn.inputStream.use { input ->

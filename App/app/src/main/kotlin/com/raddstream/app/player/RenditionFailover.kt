@@ -1057,6 +1057,13 @@ class FailoverStateMachine(
     ): FailoverDecision {
         ranksBurned += 1
         val next = (index + 1 until renditions.size).firstOrNull { isPlayable(it) }
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
+            com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
+            "failover probe",
+            "fromRank=$index nextRank=${next ?: -1} ranksBurned=$ranksBurned " +
+                "reason=${record.reason.take(80)} " +
+                "nextFallback=${if (next != null) "rank-$next" else "handoff"}",
+        )
         // A record that already names its action (the gate refusal) keeps it; the
         // ordinary path arrives with a blank action and gets the generic one.
         _log.add(record.copy(action = record.action.ifBlank { "died → failover" }))

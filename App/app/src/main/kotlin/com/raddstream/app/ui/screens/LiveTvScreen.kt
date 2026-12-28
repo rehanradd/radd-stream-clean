@@ -1,4 +1,6 @@
 package com.raddstream.app.ui.screens
+
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.foundation.background
@@ -199,6 +201,7 @@ fun LiveTvScreen(
     // and a dead Retry. Failure is its own state now.
     var inlineResolveFailed by remember { mutableStateOf(false) }
     fun selectInline(channel: LiveTvChannel, muted: Boolean = false) {
+        DiagnosticsBus.recordScreenAction("live", "inline-play", "muted=$muted")
         inlineMuted = muted
         livePrefs.edit().putString("last_stream_id", channel.streamId).apply()
         inlineChannel = channel
@@ -210,10 +213,14 @@ fun LiveTvScreen(
             if (inlineChannel?.id == channel.id) {
                 inlineUrl = url?.takeIf { it.isNotBlank() }
                 inlineResolveFailed = inlineUrl == null
+                if (inlineResolveFailed) {
+                    DiagnosticsBus.recordScreenAction("live", "inline-error", "reason=resolve-empty")
+                }
             }
         }
     }
     fun openChannel(channel: LiveTvChannel) {
+        DiagnosticsBus.recordScreenAction("live", "channel-tap", "dead=${channel.id in state.deadChannelIds}")
         // Panel mirror: live-inline OFF = tap opens the player
         // directly (the old behaviour); ON = same-screen play.
         fun open(resolved: LiveTvChannel) {
@@ -263,22 +270,22 @@ fun LiveTvScreen(
     }
     LiveTvContent(
         state = state,
-        onRefresh = { viewModel.refresh() },
+        onRefresh = { DiagnosticsBus.recordScreenAction("live", "refresh"); viewModel.refresh() },
         onQueryChanged = viewModel::onQueryChanged,
-        onCategorySelected = viewModel::onCategorySelected,
-        onFavouritesSelected = viewModel::onFavouritesSelected,
-        onToggleFavorite = { channel -> viewModel.toggleFavorite(channel.id) },
+        onCategorySelected = { DiagnosticsBus.recordScreenAction("live", "category", "hasCategory=${it != null}"); viewModel.onCategorySelected(it) },
+        onFavouritesSelected = { DiagnosticsBus.recordScreenAction("live", "favourites", "on=$it"); viewModel.onFavouritesSelected(it) },
+        onToggleFavorite = { channel -> DiagnosticsBus.recordScreenAction("live", "favourite-toggle"); viewModel.toggleFavorite(channel.id) },
         onChannelClick = { channel -> openChannel(channel) },
         inlineChannel = inlineChannel,
         inlineUrl = inlineUrl,
         inlineResolveFailed = inlineResolveFailed,
-        onInlineRetry = { inlineChannel?.let { selectInline(it) } },
+        onInlineRetry = { DiagnosticsBus.recordScreenAction("live", "inline-retry"); inlineChannel?.let { selectInline(it) } },
         // Same inline player expands fullscreen; no second player.
         onFullscreenChannel = {},
         onBackClick = onBackClick,
         onPremiumClick = onPremiumClick,
         inlineMuted = inlineMuted,
-        onToggleMute = { inlineMuted = !inlineMuted },
+        onToggleMute = { DiagnosticsBus.recordScreenAction("live", "mute-toggle", "muted=${!inlineMuted}"); inlineMuted = !inlineMuted },
         onDeadNoticeShown = { viewModel.clearDeadNotice() },
         onHeaderTab = onHeaderTab,
     )
@@ -1993,7 +2000,7 @@ internal fun LiveTvInlinePlayer(
                         .clearAndSetSemantics { },
                 )
                 IconButton(
-                    onClick = { fullscreen = !fullscreen; onFullscreen() },
+                    onClick = { DiagnosticsBus.recordScreenAction("live", "fullscreen-toggle", "fullscreen=${!fullscreen}"); fullscreen = !fullscreen; onFullscreen() },
                     modifier = Modifier.size(48.dp)
                         .testTag("liveTv_inlineFullscreen")
                         .semantics { contentDescription = if (fullscreen) "Exit fullscreen" else "Watch ${channel.name} fullscreen" },
