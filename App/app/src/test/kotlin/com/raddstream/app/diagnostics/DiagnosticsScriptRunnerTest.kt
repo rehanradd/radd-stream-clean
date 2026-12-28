@@ -69,9 +69,9 @@ class DiagnosticsScriptRunnerTest {
         assertEquals("unknown_command",
             DiagnosticsScriptRunner.run("count playback bogus", events).reason)
         assertEquals("too_big",
-            DiagnosticsScriptRunner.run("summary\n" + "#".repeat(5000), events).reason)
+            DiagnosticsScriptRunner.run("summary\n" + "#".repeat(17000), events).reason)
         assertEquals("too_many_commands",
-            DiagnosticsScriptRunner.run(List(33) { "summary" }.joinToString("\n"), events).reason)
+            DiagnosticsScriptRunner.run(List(129) { "summary" }.joinToString("\n"), events).reason)
         assertEquals("empty", DiagnosticsScriptRunner.run("# only a comment", events).reason)
     }
 
@@ -132,6 +132,28 @@ class DiagnosticsScriptRunnerTest {
         assertEquals(1, empty.output.split(": PASS").size - 1)
         assertEquals("unknown_command",
             DiagnosticsScriptRunner.run("scenario bogus", rich).reason)
+    }
+
+    @Test fun bugsAndReportCaptureEveryProblemWithDetail() {
+        val bugs = DiagnosticsScriptRunner.run("bugs", rich)
+        assertTrue(bugs.ran)
+        assertTrue(bugs.output.contains("bugs=1 groups=1"))
+        assertTrue(bugs.output.contains("type=download"))
+        assertTrue(bugs.output.contains("host=example.invalid"))
+        assertTrue(bugs.output.contains("detail=door=download kind=segment"))
+        val report = DiagnosticsScriptRunner.run("report", rich)
+        assertTrue(report.ran)
+        assertTrue(report.output.contains("report events=5 problems=1"))
+        assertTrue(report.output.contains("bug count=1"))
+        assertTrue(report.output.contains("door.mint=1"))
+        assertTrue(report.output.contains("http.403=1"))
+        assertTrue(report.output.contains("scenario.player total"))
+        val problems = DiagnosticsScriptRunner.run("problems 5", rich)
+        assertTrue(problems.output.contains("door=download kind=segment"))
+        val empty = DiagnosticsScriptRunner.run("bugs\nreport", emptyList())
+        assertTrue(empty.output.contains("bugs=0 no captured problems"))
+        assertTrue(empty.output.contains(
+            "reason=no-evidence-captured(action-not-run-or-not-recorded)"))
     }
 
     @Test fun wholeScriptValidatedBeforeSleep() {

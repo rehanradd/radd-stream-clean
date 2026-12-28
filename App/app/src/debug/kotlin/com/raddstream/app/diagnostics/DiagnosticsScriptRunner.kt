@@ -4,7 +4,11 @@ package com.raddstream.app.diagnostics
  * Safe diagnostics script runner (27 Dec 2026, expanded same day).
  *
  * Read-only scripts over the already-redacted diagnostics snapshot.
- * Fixed whitelist only: no arbitrary code/Python, no file access, no
+ * Full bug capture: `report`/`bugs` group every captured problem by
+ * exact fault place (type/screen/host/outcome/error) with count,
+ * first/last event and newest detail, so a real bug is never hidden
+ * behind a summary-only line. Debug commands only: no arbitrary
+ * code/Python execution inside the APK, no file access, no
  * catalog/recipe/mint call, no personal data, no mutation of app
  * state. The one network door is `probe`: fixed Radd-owned fixture/
  * server allowlist only (DebugNetworkProbe), never a user URL and
@@ -14,6 +18,11 @@ package com.raddstream.app.diagnostics
  * token-shaped text stripped again as a second guard.
  *
  * Commands, one per line (`#` starts a comment):
+ *   report                  one-shot full bug report: summary +
+ *                           grouped bugs + slowest + doors/http +
+ *                           scenario all
+ *   bugs [n]                every captured problem grouped by exact
+ *                           fault place, newest detail included
  *   summary                 totals by severity and type
  *   count [type] [severity] e.g. `count playback error`
  *   problems|errors|warnings [n]
@@ -42,13 +51,13 @@ package com.raddstream.app.diagnostics
  *   sleep <ms>              wait, max 5000, so Stop can cancel
  *   help                    list safe commands
  *
- * Caps: 4 KB script, 32 commands, 16 KB output, 50 rows per command.
+ * Caps: 16 KB script, 128 commands, 64 KB output, 200 rows/command.
  */
 object DiagnosticsScriptRunner {
-    const val MAX_SCRIPT_BYTES = 4 * 1024
-    const val MAX_COMMANDS = 32
-    const val MAX_OUTPUT_BYTES = 16 * 1024
-    const val MAX_ROWS = 50
+    const val MAX_SCRIPT_BYTES = 16 * 1024
+    const val MAX_COMMANDS = 128
+    const val MAX_OUTPUT_BYTES = 64 * 1024
+    const val MAX_ROWS = 200
 
     data class Outcome(val ran: Boolean, val reason: String, val output: String = "")
 
@@ -193,7 +202,12 @@ object DiagnosticsScriptRunner {
                     problems > 0 -> { fail++; "FAIL" }
                     else -> { pass++; "PASS" }
                 }
-                lines += "scenario.$n ${check.label}: $verdict evidence=${evidence.size} problems=$problems"
+                lines += "scenario.$n ${check.label}: $verdict evidence=${evidence.size} problems=$problems" +
+                    if (verdict == "UNKNOWN") {
+                        " reason=no-evidence-captured(action-not-run-or-not-recorded)"
+                    } else {
+                        ""
+                    }
             }
             lines += "scenario.$n total pass=$pass fail=$fail unknown=$unknown"
         }
@@ -205,12 +219,12 @@ object DiagnosticsScriptRunner {
         fun nArg(max: Int = 2): Boolean =
             parts.size <= max && (parts.getOrNull(1)?.toIntOrNull()?.let { it in 1..1000 } ?: (parts.size == 1))
         return when (parts[0]) {
-            "summary", "hosts", "outcomes", "doors", "kinds", "screens",
+            "summary", "report", "hosts", "outcomes", "doors", "kinds", "screens",
             "qualities", "http", "help" -> parts.size != 1
             "count" -> parts.size > 3 ||
                 (parts.getOrNull(1)?.let { n -> DiagnosticsType.values().none { it.name.lowercase() == n } } ?: false) ||
                 (parts.getOrNull(2)?.let { n -> DiagnosticsSeverity.values().none { it.name.lowercase() == n } } ?: false)
-            "problems", "errors", "warnings", "slowest", "timeline" -> !nArg()
+            "problems", "errors", "warnings", "slowest", "timeline", "bugs" -> !nArg()
             "host", "title", "find", "expect", "expect-none" -> parts.size < 2
             "compare" -> parts.size > 2
             "probe" -> parts.size != 2 || parts[1] !in setOf("owned", "server", "all")
@@ -220,6 +234,67 @@ object DiagnosticsScriptRunner {
             "scenario" -> parts.size != 2 || (parts[1] != "all" && parts[1] !in scenarios)
             else -> true
         }
+    }
+
+    /** Every captured problem grouped by exact fault place. */
+    private fun bugLines(events: List<DiagnosticsEvent>, limit: Int): List<String> {
+        val problems = events.filter { it.isProblem }
+        if (problems.isEmpty()) return listOf("bugs=0 no captured problems")
+        fun norm(text: String?): String =
+            clean(text ?: "-", 80).replace(Regex("[0-9]+"), "#").ifBlank { "-" }
+        val groups = problems.groupBy { e ->
+            listOf(
+                e.type.name.lowercase(), norm(e.screen), norm(e.host),
+                norm(e.outcome), norm(e.error ?: e.summary),
+            ).joinToString("|")
+        }.values.sortedWith(
+            compareByDescending<List<DiagnosticsEvent>> { it.size }
+                .thenByDescending { g -> g.maxOf { it.id } }
+        )
+        val totalGroups = groups.size
+        val shown = groups.take(limit)
+        val lines = mutableListOf(
+            "bugs=${problems.size} groups=$totalGroups shown=${shown.size}"
+        )
+        shown.forEach { g ->
+            val newest = g.maxByOrNull { it.id }!!
+            lines += "bug count=${g.size} type=${newest.type.name.lowercase()}" +
+                " severity=${newest.severity.name.lowercase()}" +
+                " screen=${norm(newest.screen)} host=${norm(newest.host)}" +
+                " outcome=${norm(newest.outcome)}" +
+                " first=#${g.minOf { it.id }} last=#${newest.id}" +
+                " newest=${clean(newest.summary)}" +
+                " detail=${newest.detail?.let { clean(it, 400) } ?: "none"}"
+        }
+        return lines
+    }
+
+    /** One-shot full bug report over the captured snapshot. */
+    private fun reportLines(events: List<DiagnosticsEvent>): List<String> {
+        val lines = mutableListOf<String>()
+        lines += "report events=${events.size} problems=${events.count { it.isProblem }}"
+        DiagnosticsSeverity.values().forEach { sev ->
+            lines += "severity.${sev.name.lowercase()}=${events.count { it.severity == sev }}"
+        }
+        DiagnosticsType.values().forEach { type ->
+            lines += "type.${type.name.lowercase()}=${events.count { it.type == type }}"
+        }
+        lines += bugLines(events, MAX_ROWS)
+        val slowest = events.filter { it.durationMs != null }
+            .sortedByDescending { it.durationMs }.take(10)
+        lines += "slowest=${slowest.size}"
+        slowest.forEach { e ->
+            lines += "#${e.id} ${e.type.name.lowercase()} ${e.durationMs}ms ${clean(e.summary)}"
+        }
+        listOf("door" to doorLike, "http" to httpLike).forEach { (label, rx) ->
+            val counts = events.mapNotNull { rx.find(haystack(it))?.groupValues?.get(1) }
+                .groupingBy { it }.eachCount().entries
+                .sortedByDescending { it.value }.take(MAX_ROWS)
+            if (counts.isEmpty()) lines += "$label=none"
+            counts.forEach { lines += "$label.${it.key}=${it.value}" }
+        }
+        lines += scenarioLines("all", events)
+        return lines
     }
 
     fun run(script: String, events: List<DiagnosticsEvent>, shouldContinue: () -> Boolean = { true }): Outcome {
@@ -260,6 +335,12 @@ object DiagnosticsScriptRunner {
         for (parts in parsed) {
             if (!shouldContinue()) return Outcome(false, "stopped", out.toString().trimEnd())
             when (parts[0]) {
+                "report" -> reportLines(scoped).forEach { out.appendLine(it) }
+                "bugs" -> {
+                    val n = (parts.getOrNull(1)?.toIntOrNull() ?: MAX_ROWS)
+                        .coerceIn(1, MAX_ROWS)
+                    bugLines(scoped, n).forEach { out.appendLine(it) }
+                }
                 "summary" -> {
                     out.appendLine("events=${scoped.size} problems=${scoped.count { it.isProblem }}")
                     DiagnosticsSeverity.values().forEach { sev ->
@@ -285,7 +366,7 @@ object DiagnosticsScriptRunner {
                         else -> scoped.takeLast(n) // timeline: chronological
                     }
                     if (rows.isEmpty()) out.appendLine("none")
-                    rows.forEach { out.appendLine(row(it, withDetail = parts[0] == "timeline")) }
+                    rows.forEach { out.appendLine(row(it, withDetail = parts[0] != "slowest")) }
                 }
                 "hosts" -> {
                     val rows = HostDebugTesting.build(scoped)
@@ -317,7 +398,7 @@ object DiagnosticsScriptRunner {
                     counts.forEach { out.appendLine(if (parts[0] == "outcomes") "${it.key}=${it.value}" else "${mapOf("doors" to "door", "kinds" to "kind", "screens" to "screen", "qualities" to "quality", "http" to "http").getValue(parts[0])}.${it.key}=${it.value}") }
                 }
                 "help" -> out.appendLine(
-                    "summary count problems errors warnings timeline slowest hosts outcomes doors kinds " +
+                    "report bugs summary count problems errors warnings timeline slowest hosts outcomes doors kinds " +
                         "screens qualities http host title find expect expect-none window scenario compare " +
                         "probe owned|server|all sleep help; " +
                         "scenarios: all " + scenarios.keys.joinToString(" ")

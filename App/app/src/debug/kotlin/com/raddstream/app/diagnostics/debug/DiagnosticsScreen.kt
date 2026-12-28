@@ -544,12 +544,12 @@ private fun DiagnosticsSessionRow(label: String, value: String) {
     }
 }
 
-/** Safe script editor: whitelist commands, run/stop, saved scripts. */
+/** Debug script editor: full bug report, run/stop, saved scripts. */
 @Composable
 private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("diagnostics_scripts", 0) }
-    var script by remember { mutableStateOf("probe all\nscenario all\ntimeline 20\ndoors\nhttp\nproblems 10") }
+    var script by remember { mutableStateOf("report\nprobe all") }
     var name by remember { mutableStateOf("my check") }
     var output by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
@@ -565,8 +565,10 @@ private fun DiagnosticsScriptTab(events: List<DiagnosticsEvent>) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "Safe whitelist only: summary, count, problems, slowest, hosts, outcomes, " +
-                "host <name>, title <words>, probe owned|server|all, sleep <ms>, help. Probe is Radd-owned fixture/server only; no catalog links, files, or personal data.",
+            "Full bug capture: report = every captured error grouped by exact fault place " +
+                "(type/screen/host/outcome/error) with count and newest detail. Also: bugs, summary, " +
+                "problems, timeline, slowest, hosts, host <name>, title <words>, probe owned|server|all, help. " +
+                "Probe is Radd-owned fixture/server only; no catalog links, files, or personal data.",
             style = MaterialTheme.typography.bodyMedium,
         )
         TextField(
