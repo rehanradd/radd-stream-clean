@@ -62,6 +62,9 @@ object HostDebugTesting {
         val geo: String,
         val reason: String,
         val nextFallback: String,
+        /** Request header NAMES on the latest failure (timeout
+         *  truth), comma-joined; names only, never values. */
+        val requestHeaderNames: String = UNKNOWN,
         val downloadBytes: String,
         val waitingReason: String,
         val queuePosition: String,
@@ -148,14 +151,27 @@ object HostDebugTesting {
      * mintedOk/country facts already recorded. Geo never guessed.
      */
     fun reasonOf(events: List<DiagnosticsEvent>): Pair<String, String> {
-        val error = events.lastOrNull { it.severity == DiagnosticsSeverity.ERROR }
-            ?: return "none seen yet" to "none seen yet"
+        // Latest failure row: ERROR, or a WARNING resolver row
+        // carrying class= (mint timeouts recorded as WARNING
+        // before 28 Dec 2026 were invisible to this parser, so
+        // the row read reason=none while the mint had timed out).
+        val error = events.lastOrNull { e ->
+            e.severity == DiagnosticsSeverity.ERROR ||
+                (e.severity == DiagnosticsSeverity.WARNING &&
+                    e.type == DiagnosticsType.RESOLVER &&
+                    Regex("""(?i)class=[a-z_]+""").containsMatchIn(textOf(e)))
+        } ?: return "none seen yet" to "none seen yet"
         val text = textOf(error)
         val http = find(listOf(error), Regex("""(?i)(?:http|status|code)[=: ]+(\d{3})"""))
             ?.toIntOrNull()
         val cls = find(listOf(error), Regex("""(?i)class=([a-z_]+)"""))?.lowercase()
         val step = find(listOf(error), Regex("""(?i)step=(\d+)"""))
         val mintedOk = find(listOf(error), Regex("""(?i)mintedOk=(true|false)"""))
+        val timeoutMs = find(listOf(error), Regex("""(?i)timeoutMs=(\d+)"""))
+        val reqHeaders = find(
+            listOf(error),
+            Regex("""(?i)reqHeaders=([a-z0-9_,\-]+)"""),
+        )?.lowercase()
         // D2: geo evidence comes from the FAILING event only, and
         // only as 451 or an explicit block marker. respCountry is a
         // server echo and clientCountry is the phone's own country:
@@ -167,6 +183,18 @@ object HostDebugTesting {
                 """|(not available|unavailable|blocked) in your (country|region)""",
         ).containsMatchIn(text)
         return when {
+            // Mint timeout: exact step/budget/header-names truth,
+            // and the next step is the next copy/host — retrying
+            // the same hanging copy is what the race already
+            // moved past. Header names prove Referer/Origin/
+            // Cookie presence; absent names stay absent.
+            cls == "timeout" || "mint_timeout" in text.lowercase() ||
+                "timed out" in text.lowercase() ->
+                "mint timeout step=${step ?: UNKNOWN}" +
+                    " http=${http ?: 0} mintedOk=${mintedOk ?: UNKNOWN}" +
+                    (timeoutMs?.let { " timeoutMs=$it" } ?: "") +
+                    " reqHeaders=${reqHeaders ?: UNKNOWN}" to
+                    "next copy/host"
             http == 451 -> "geo/legal block (451)" to "next copy/host"
             http == 403 && explicitBlock ->
                 "geo block likely (403, explicit block marker" +
@@ -180,8 +208,6 @@ object HostDebugTesting {
             cls == "extract_failed" || "extract" in text.lowercase() ->
                 "extract_failed step=${step ?: UNKNOWN} http=${http ?: 0} mintedOk=${mintedOk ?: UNKNOWN}" to
                     "next copy/host"
-            cls == "timeout" || "timeout" in text.lowercase() || "timed out" in text.lowercase() ->
-                "timeout" to "retry same copy"
             cls == "network" || "network" in text.lowercase() ->
                 "network error" to "retry same copy"
             cls == "invalid_recipe" -> "invalid_recipe" to "next copy/host"
@@ -222,7 +248,11 @@ object HostDebugTesting {
         }
         val mintState = when {
             resolver.isEmpty() -> UNKNOWN
-            resolver.any { it.severity == DiagnosticsSeverity.ERROR } &&
+            resolver.any {
+                it.severity == DiagnosticsSeverity.ERROR ||
+                    Regex("""(?i)class=(timeout|network|extract_failed|http_status|invalid_recipe)""")
+                        .containsMatchIn(textOf(it))
+            } &&
                 resolver.none { textOf(it).contains("winner", true) } -> "failed"
             resolver.any {
                 val t = textOf(it).lowercase()
@@ -293,6 +323,11 @@ object HostDebugTesting {
             ?: "not sent by server"
         val serverIp = find(events, Regex("""(?i)serverIp=([0-9a-fA-F:.]+)""")) ?: UNKNOWN
         val (reason, nextFallback) = reasonOf(events)
+        // Header names from the latest event that recorded them
+        // (the timed-out request first): names only.
+        val requestHeaderNames = find(
+            events, Regex("""(?i)reqHeaders=([a-z0-9_,\-]+)"""),
+        )?.lowercase() ?: UNKNOWN
         val geo = when {
             reason.startsWith("geo/legal") || reason.startsWith("geo block") -> reason
             reason.startsWith("forbidden 403") -> "not separated yet (403 alone)"
@@ -383,6 +418,7 @@ object HostDebugTesting {
             geo = geo,
             reason = reason,
             nextFallback = nextFallback,
+            requestHeaderNames = requestHeaderNames,
             downloadBytes = downloadBytes,
             waitingReason = waitingReason,
             queuePosition = queuePosition,
@@ -416,6 +452,7 @@ object HostDebugTesting {
                     " | country=${r.country} | clientCountry=${r.clientCountry}" +
                     " | clientIp=${maskIp(r.clientIp)} | serverIp=${r.serverIp}" +
                     " | geo=${r.geo} | reason=${r.reason} | nextFallback=${r.nextFallback}" +
+                    " | reqHeaders=${r.requestHeaderNames}" +
                     " | download=${r.downloadBytes} | waiting=${r.waitingReason}" +
                     " | queue=${r.queuePosition} | fault=${r.fault} | events=${r.events}"
             )

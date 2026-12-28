@@ -260,7 +260,9 @@ object DiagnosticsExport {
             f("client_country", r.clientCountry),
             f("client_ip", HostDebugTesting.maskIp(r.clientIp)),
             f("server_ip", r.serverIp), f("geo", r.geo), f("reason", r.reason),
-            f("next_fallback", r.nextFallback), f("download", r.downloadBytes),
+            f("next_fallback", r.nextFallback),
+            f("req_headers", r.requestHeaderNames),
+            f("download", r.downloadBytes),
             f("waiting", r.waitingReason), f("queue", r.queuePosition),
             f("fault", r.fault),
         ).joinToString(", ") + ", \"events\": ${r.events}}"

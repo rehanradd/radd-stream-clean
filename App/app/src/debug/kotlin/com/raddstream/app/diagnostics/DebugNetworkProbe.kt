@@ -126,7 +126,10 @@ object DebugNetworkProbe {
             a.status != null && a.status in 200..299 -> "PASS"
             else -> "FAIL"
         }
+        val isTimeout = a.failureClass
+            ?.contains("Timeout", ignoreCase = true) == true
         val reason = when {
+            isTimeout -> "timeout_${a.failureClass}"
             a.failureClass != null -> "network_${a.failureClass}"
             a.status == 451 -> "geo_or_legal_block"
             a.status == 403 && a.clientCountry != null &&
@@ -134,6 +137,13 @@ object DebugNetworkProbe {
             a.status == 403 -> "forbidden_not_separated"
             a.status != null && a.status in 200..299 -> "ok"
             else -> "http_${a.status ?: "none"}"
+        }
+        val nextFallback = when {
+            verdict == "PASS" -> "none"
+            isTimeout -> "retry-or-next-host"
+            a.failureClass != null -> "retry-or-next-host"
+            a.status == 429 -> "wait-or-next-host"
+            else -> "next-host"
         }
         return "probe host=$host step=$step verdict=$verdict" +
             " status=${a.status ?: "none"} type=${a.contentType ?: "unknown"}" +
@@ -143,7 +153,10 @@ object DebugNetworkProbe {
             " country=${a.clientCountry ?: "not_sent_by_server"}" +
             " clientIp=${a.clientIpMasked ?: "not_sent_by_server"}" +
             " range=${a.contentRange ?: "none"}" +
-            " cookie=no auth=no reason=$reason"
+            // Header names above stay on timeout rows too (the
+            // Answer carries them from the failed request);
+            // cookie/auth are never sent by this probe.
+            " cookie=no auth=no reason=$reason nextFallback=$nextFallback"
     }
 
     private fun record(host: String, step: String, a: Answer, text: String) {

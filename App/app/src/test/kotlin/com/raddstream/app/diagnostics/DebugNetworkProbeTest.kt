@@ -63,7 +63,11 @@ class DebugNetworkProbeTest {
             answer(null, failure = "SocketTimeoutException")
         })
         assertTrue(down[0].contains("status=none"))
-        assertTrue(down[0].contains("reason=network_SocketTimeoutException"))
+        assertTrue(down[0].contains("reason=timeout_SocketTimeoutException"))
+        // Header names + next fallback survive the timeout row.
+        assertTrue(down[0].contains("reqHeaders=accept,origin,referer,user-agent"))
+        assertTrue(down[0].contains("nextFallback=retry-or-next-host"))
+        assertTrue(down[0].contains("cookie=no"))
     }
 
     @Test fun segmentEscapeRefused() {

@@ -99,13 +99,22 @@ object HttpHeaders {
     }
 
     /**
-     * Browser-shaped media identity, filled only where missing
-     * (28 Dec 2026 videst 403: debug showed cookie/referer/origin
-     * all absent on the refused request). A browser media fetch
-     * always carries Referer + Origin + Sec-Fetch media shape;
-     * a minted request missing them is not the request the mint
-     * was bound to. Existing values never change. Cookie is NOT
-     * invented here — session cookies ride the CookieJar per hop.
+     * Browser-shaped media identity (28 Dec 2026 videst 403: debug
+     * showed cookie/referer/origin all absent on the refused
+     * request). A browser media fetch always carries Referer +
+     * Origin + Sec-Fetch media shape; a minted request missing
+     * them is not the request the mint was bound to. Applied
+     * BEFORE the first probe/media fetch, never as a post-403
+     * retry: the first request is the one the gate judges.
+     * Corrections: the non-standard `Referrer` spelling is
+     * renamed to `Referer` (hosts read only the standard name),
+     * a missing Referer is filled from the media origin, and a
+     * missing Origin is filled from the Referer's origin (a
+     * browser sends the page origin beside Referer). An
+     * explicit Origin is mint-bound identity and never
+     * changes, even when it differs from the Referer host.
+     * Cookie is NOT invented here — session cookies ride the
+     * CookieJar per hop, and an absent Cookie stays absent.
      */
     fun correctedMediaHeaders(
         headers: Map<String, String>,
@@ -123,12 +132,24 @@ object HttpHeaders {
                     if (u.port > 0) ":" + u.port else ""
             }.getOrNull()
         }
-        if (!has("Referer") && !has("Referrer")) {
+        // Standard spelling only: a lone Referrer is invisible to
+        // hotlink gates; beside a real Referer it is a duplicate
+        // identity and drops.
+        val referrerKey = out.keys.firstOrNull {
+            it.equals("Referrer", true)
+        }
+        if (referrerKey != null) {
+            val referrerValue = out.remove(referrerKey)
+            if (!has("Referer") && referrerValue != null) {
+                out["Referer"] = referrerValue
+            }
+        }
+        if (!has("Referer")) {
             originOf(mediaUrl)?.let { out["Referer"] = it + "/" }
         }
         if (!has("Origin")) {
-            (originOf(value("Referer") ?: value("Referrer"))
-                ?: originOf(mediaUrl))?.let { out["Origin"] = it }
+            (originOf(value("Referer")) ?: originOf(mediaUrl))
+                ?.let { out["Origin"] = it }
         }
         if (!has("Sec-Fetch-Dest")) out["Sec-Fetch-Dest"] = "video"
         if (!has("Sec-Fetch-Mode")) out["Sec-Fetch-Mode"] = "no-cors"

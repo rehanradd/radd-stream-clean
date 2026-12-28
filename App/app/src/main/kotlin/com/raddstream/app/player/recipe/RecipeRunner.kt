@@ -994,6 +994,11 @@ class RecipeRunner(
         val effectiveTimeoutMs = if (perRecipeTimeoutMs == DEFAULT_PER_RECIPE_TIMEOUT_MS) {
             timeoutForRecipe(recipe)
         } else perRecipeTimeoutMs
+        // withTimeoutOrNull returns null both for "walk finished
+        // with no winner" and for deadline expiry; this flag
+        // separates them so a deadline timeout is never masked
+        // by an earlier attempt's failure (debug truth).
+        var finishedBeforeDeadline = false
         val minted = try {
             withTimeoutOrNull(effectiveTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null
@@ -1013,68 +1018,36 @@ class RecipeRunner(
                     var retry = false
                     when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                         is RecipeOutcome.Minted -> {
+                            // Corrected Referer/Origin BEFORE the
+                            // first probe/media fetch (28 Dec 2026):
+                            // the gate judges the first request, so
+                            // correction no longer waits for a 403
+                            // retry probe. Cookie never invented.
+                            // The corrected copy is also the result,
+                            // so player/download send the same
+                            // identity the probe proved.
+                            val corrected = outcome.minted.copy(
+                                headers = com.raddstream.app.http
+                                    .HttpHeaders.correctedMediaHeaders(
+                                        outcome.minted.headers,
+                                        outcome.minted.fileUrl,
+                                    ),
+                            )
+                            com.raddstream.app.http
+                                .UrlHeaderRegistry.shared.register(
+                                    corrected.fileUrl,
+                                    corrected.headers,
+                                )
                             // Probe first small piece/manifest only.
-                            val probe = probeMinted(outcome.minted, deep = deepProbe)
+                            val probe = probeMinted(corrected, deep = deepProbe)
                             val probeFailure = probe.failure?.asMintedProbeFailure()
                             if (probeFailure == null) {
-                                result = outcome.minted.copy(
+                                result = corrected.copy(
                                     rangeSupported = probe.rangeSupported,
                                     probeHeadBytes = probe.headBytes,
                                     probeHeadCacheSafe = probe.headCacheSafe,
                                     probeTotalBytes = probe.totalBytes,
                                 )
-                            } else if (probeFailure.httpStatus == 403 &&
-                                com.raddstream.app.http.HttpHeaders
-                                    .correctedMediaHeaders(
-                                        outcome.minted.headers,
-                                        outcome.minted.fileUrl,
-                                    ) != outcome.minted.headers
-                            ) {
-                                // 403 with missing browser identity
-                                // (referer/origin/sec-fetch absent):
-                                // ONE probe with corrected headers on
-                                // the SAME minted URL before re-mint —
-                                // re-minting with the same missing
-                                // identity only repeats the refusal.
-                                val corrected = outcome.minted.copy(
-                                    headers = com.raddstream.app.http
-                                        .HttpHeaders.correctedMediaHeaders(
-                                            outcome.minted.headers,
-                                            outcome.minted.fileUrl,
-                                        ),
-                                )
-                                val retryProbe = probeMinted(
-                                    corrected, deep = deepProbe,
-                                )
-                                val retryFailure = retryProbe.failure
-                                    ?.asMintedProbeFailure()
-                                if (retryFailure == null) {
-                                    com.raddstream.app.http
-                                        .UrlHeaderRegistry.shared.register(
-                                            corrected.fileUrl,
-                                            corrected.headers,
-                                        )
-                                    result = corrected.copy(
-                                        rangeSupported =
-                                            retryProbe.rangeSupported,
-                                        probeHeadBytes =
-                                            retryProbe.headBytes,
-                                        probeHeadCacheSafe =
-                                            retryProbe.headCacheSafe,
-                                        probeTotalBytes =
-                                            retryProbe.totalBytes,
-                                    )
-                                } else {
-                                    lastFailure = retryFailure
-                                    reporter?.reportFailed(
-                                        plan, recipe, retryFailure,
-                                        clockMs() - startedAt,
-                                    )
-                                    if (!refreshedExpired) {
-                                        refreshedExpired = true
-                                        retry = true
-                                    }
-                                }
                             } else {
                                 lastFailure = probeFailure
                                 reporter?.reportFailed(plan, recipe, probeFailure,
@@ -1103,6 +1076,7 @@ class RecipeRunner(
                     if (retry && attempt >= maxAttempts && !refreshedExpired) break
                     if (attempt > maxAttempts + 1) break
                 }
+                finishedBeforeDeadline = true
                 result
             }
         } catch (e: CancellationException) { throw e }
@@ -1112,13 +1086,49 @@ class RecipeRunner(
                 detail = "steps=" + recipe.steps.orEmpty().size + " band=" + (plan.band ?: "auto"), host = recipe.host))
             return minted to null
         }
-        val failure = lastFailure ?: RecipeFailure(RecipeErrorClass.TIMEOUT, 0, detail =
-            "recipe timed out after ${effectiveTimeoutMs}ms").also {
-            reporter?.reportFailed(plan, recipe, it, effectiveTimeoutMs)
+        // Deadline expiry is its own truth: it overrides an
+        // earlier attempt's failure (that failure already
+        // reported itself), keeps that attempt's step/mintedOk,
+        // and carries the header NAMES this recipe sends so
+        // debug proves Referer/Origin presence on the timeout.
+        // Cookie name only when the recipe/failure really had
+        // one — never invented here.
+        val timedOut = !finishedBeforeDeadline
+        val failure = if (timedOut) {
+            RecipeFailure(
+                RecipeErrorClass.TIMEOUT,
+                failedStep = lastFailure?.failedStep ?: 0,
+                httpStatus = lastFailure?.httpStatus ?: 0,
+                mintedOk = lastFailure?.mintedOk ?: false,
+                detail = "recipe timed out after ${effectiveTimeoutMs}ms",
+                headerNames = lastFailure?.headerNames
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: (sanitizeRecipeHeaders(recipe.headers).keys +
+                        sanitizeRecipeHeaders(recipe.outputHeaders).keys +
+                        "User-Agent").toList(),
+            ).also {
+                reporter?.reportFailed(plan, recipe, it, effectiveTimeoutMs)
+            }
+        } else {
+            lastFailure ?: RecipeFailure(
+                RecipeErrorClass.TIMEOUT, 0,
+                detail = "recipe timed out after ${effectiveTimeoutMs}ms",
+            ).also {
+                reporter?.reportFailed(plan, recipe, it, effectiveTimeoutMs)
+            }
         }
-        DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.WARNING,
+        val isTimeout = failure.errorClass == RecipeErrorClass.TIMEOUT
+        DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER,
+            // A mint timeout is an error row, not a warning the
+            // host-debug reason parser skips.
+            if (isTimeout) DiagnosticsSeverity.ERROR
+            else DiagnosticsSeverity.WARNING,
             summary = "Recipe failed: " + (recipe.host ?: "?"),
             detail = failure.diagnosticSummary() +
+                (if (isTimeout) {
+                    " reason=mint_timeout timeoutMs=$effectiveTimeoutMs" +
+                        " nextFallback=next-copy/host"
+                } else "") +
                 " protocol=" + (recipe.protocol ?: "?") +
                 " band=" + (plan.band ?: recipe.band ?: "auto") +
                 " qualityOptions=" + recipe.qualityOptions.orEmpty().filterNotNull()
@@ -1197,6 +1207,21 @@ class RecipeRunner(
                         if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
                         else RecipeErrorClass.NETWORK, 0,
                         detail = "probe failed: ${e.javaClass.simpleName}",
+                        // Header names on the timed-out probe
+                        // request (actual wire names when the
+                        // transport named them, else this probe's
+                        // header map + transport UA). Names only.
+                        headerNames = when (e) {
+                            is RecipeTimeoutException ->
+                                e.headerNames.ifEmpty {
+                                    headers.keys.toList() + "User-Agent"
+                                }
+                            is RecipeNetworkException ->
+                                e.headerNames.ifEmpty {
+                                    headers.keys.toList() + "User-Agent"
+                                }
+                            else -> headers.keys.toList() + "User-Agent"
+                        },
                     ), rangeSupported,
                 )
             }
@@ -1648,12 +1673,24 @@ class RecipeRunner(
         // tier on expiry. Timeout + probe like a first mint, so a
         // slow/refusing refresh falls to the next copy instead of
         // hanging or crowning a dead URL.
+        var finishedBeforeDeadline = false
         val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
-            when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
+            val result = when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
-                    val probe = probeMinted(outcome.minted)
+                    // Corrected Referer/Origin before first
+                    // probe/media, same as a first mint.
+                    val corrected = outcome.minted.copy(
+                        headers = com.raddstream.app.http.HttpHeaders
+                            .correctedMediaHeaders(
+                                outcome.minted.headers,
+                                outcome.minted.fileUrl,
+                            ),
+                    )
+                    com.raddstream.app.http.UrlHeaderRegistry.shared
+                        .register(corrected.fileUrl, corrected.headers)
+                    val probe = probeMinted(corrected)
                     val probeFailure = probe.failure?.asMintedProbeFailure()
-                    if (probeFailure == null) outcome.minted.copy(
+                    if (probeFailure == null) corrected.copy(
                         rangeSupported = probe.rangeSupported,
                         probeHeadBytes = probe.headBytes,
                         probeHeadCacheSafe = probe.headCacheSafe,
@@ -1677,6 +1714,34 @@ class RecipeRunner(
                     null
                 }
             }
+            finishedBeforeDeadline = true
+            result
+        }
+        if (minted == null && !finishedBeforeDeadline) {
+            // Re-mint deadline timeout: same debug truth as a
+            // first mint — reason, next fallback, header names.
+            val failure = RecipeFailure(
+                RecipeErrorClass.TIMEOUT, 0,
+                detail = "re-mint timed out after " +
+                    "${DEFAULT_PER_RECIPE_TIMEOUT_MS}ms",
+                headerNames = (sanitizeRecipeHeaders(recipe.headers).keys +
+                    sanitizeRecipeHeaders(recipe.outputHeaders).keys +
+                    "User-Agent").toList(),
+            )
+            reporter?.reportFailed(
+                plan, recipe, failure, DEFAULT_PER_RECIPE_TIMEOUT_MS,
+            )
+            DiagnosticsBus.record(DiagnosticsEvent(
+                0, clockMs(), DiagnosticsType.RESOLVER,
+                DiagnosticsSeverity.ERROR,
+                summary = "Recipe failed: " + (recipe.host ?: "?"),
+                detail = failure.diagnosticSummary() +
+                    " reason=mint_timeout" +
+                    " timeoutMs=$DEFAULT_PER_RECIPE_TIMEOUT_MS" +
+                    " nextFallback=next-copy/host",
+                host = recipe.host,
+                error = failure.errorClass.name,
+            ))
         }
         return minted
     }

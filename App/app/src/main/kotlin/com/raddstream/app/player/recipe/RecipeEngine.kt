@@ -159,7 +159,12 @@ class OkHttpRecipeTransport(
             "OPTIONS" -> builder.method("OPTIONS", body)
             else -> builder.get()
         }
-        val call = client.newCall(builder.build())
+        val built = builder.build()
+        // Header NAMES on the wire request, for timeout truth:
+        // names only, and Cookie appears only when the session
+        // jar really supplied one above — never invented.
+        val sentHeaderNames = built.headers.names().toList()
+        val call = client.newCall(built)
         // Async enqueue, never blocking execute(): Detail/Player mint from
         // viewModelScope (Main). A blocking execute froze the UI for the
         // whole mint and could ANR/crash Play (Poison). Cancellation now
@@ -171,8 +176,9 @@ class OkHttpRecipeTransport(
                     if (!cont.isActive) return
                     cont.resumeWithException(
                         when (e) {
-                            is SocketTimeoutException -> RecipeTimeoutException(e)
-                            else -> RecipeNetworkException(e)
+                            is SocketTimeoutException ->
+                                RecipeTimeoutException(e, sentHeaderNames)
+                            else -> RecipeNetworkException(e, sentHeaderNames)
                         },
                     )
                 }
@@ -202,11 +208,14 @@ class OkHttpRecipeTransport(
                     } catch (e: CancellationException) {
                         if (cont.isActive) cont.resumeWithException(e)
                     } catch (e: SocketTimeoutException) {
-                        if (cont.isActive) cont.resumeWithException(RecipeTimeoutException(e))
+                        if (cont.isActive) cont.resumeWithException(
+                            RecipeTimeoutException(e, sentHeaderNames))
                     } catch (e: IOException) {
-                        if (cont.isActive) cont.resumeWithException(RecipeNetworkException(e))
+                        if (cont.isActive) cont.resumeWithException(
+                            RecipeNetworkException(e, sentHeaderNames))
                     } catch (e: Exception) {
-                        if (cont.isActive) cont.resumeWithException(RecipeNetworkException(IOException(e)))
+                        if (cont.isActive) cont.resumeWithException(
+                            RecipeNetworkException(IOException(e), sentHeaderNames))
                     }
                 }
             })
@@ -269,11 +278,22 @@ internal fun probeReadCapBytes(
     return if (manifest) maxBodyBytes else minOf(early, maxBodyBytes)
 }
 
-/** Thrown by a transport when the request times out. */
-class RecipeTimeoutException(cause: Throwable) : IOException(cause)
+/**
+ * Thrown by a transport when the request times out.
+ * [headerNames] are the request header names actually sent
+ * (names only) so debug can prove Referer/Origin/Cookie
+ * presence on the timed-out request.
+ */
+class RecipeTimeoutException(
+    cause: Throwable,
+    val headerNames: List<String> = emptyList(),
+) : IOException(cause)
 
 /** Thrown by a transport on a DNS/TLS/connection failure. */
-class RecipeNetworkException(cause: Throwable) : IOException(cause)
+class RecipeNetworkException(
+    cause: Throwable,
+    val headerNames: List<String> = emptyList(),
+) : IOException(cause)
 
 /** One step's captured output, for later `extract` steps to read. */
 private data class StepOutput(
@@ -1054,7 +1074,9 @@ class RecipeEngine(
         }
         // Header lane: register minted URL+identity at mint time
         // (after Sec-Fetch media transform, so registry identity
-        // equals player identity).
+        // equals player identity). RecipeRunner applies the
+        // corrected Referer/Origin map before the first
+        // probe/media fetch and re-registers it there.
         UrlHeaderRegistry.shared.register(fileUrl, outputHeaders)
         return RecipeOutcome.Minted(
             MintedRecipe(
@@ -1845,11 +1867,26 @@ class RecipeEngine(
                 )
             } catch (e: RecipeTimeoutException) {
                 return StepResult.Failed(
-                    RecipeFailure(RecipeErrorClass.TIMEOUT, stepNo, detail = e.message),
+                    RecipeFailure(
+                        RecipeErrorClass.TIMEOUT, stepNo,
+                        detail = e.message,
+                        // Names actually sent; a synthetic transport
+                        // that names none falls back to this hop's
+                        // header names (+ the transport's UA).
+                        headerNames = e.headerNames.ifEmpty {
+                            hopHeaders.keys.toList() + "User-Agent"
+                        },
+                    ),
                 )
             } catch (e: RecipeNetworkException) {
                 return StepResult.Failed(
-                    RecipeFailure(RecipeErrorClass.NETWORK, stepNo, detail = e.message),
+                    RecipeFailure(
+                        RecipeErrorClass.NETWORK, stepNo,
+                        detail = e.message,
+                        headerNames = e.headerNames.ifEmpty {
+                            hopHeaders.keys.toList() + "User-Agent"
+                        },
+                    ),
                 )
             } catch (e: IOException) {
                 return StepResult.Failed(
