@@ -57,6 +57,7 @@ import com.raddstream.app.player.toPlayerCoverage
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import retrofit2.HttpException
@@ -261,6 +262,18 @@ open class CatalogRepository @Inject constructor(
     private suspend fun <T> joinDetail(key: String, block: suspend () -> T): T =
         joinInFlight(detailInFlight, key, block)
 
+    /**
+     * Waiters per shared in-flight fetch. The fetch runs in
+     * [refreshScope], so a caller timing out only stops its own
+     * await — the request itself kept running (catalog read timeout
+     * 30s) and a Retry joining the same key waited on that zombie
+     * instead of re-asking (Build 5092/5103 Limrun: Retry sat on
+     * Searching 20s+). When the last waiter leaves, cancel the fetch
+     * and drop the key, so the next caller asks the server fresh.
+     * A waiter leaving while others still wait changes nothing.
+     */
+    private val inFlightWaiters = ConcurrentHashMap<Deferred<*>, AtomicInteger>()
+
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T> joinInFlight(
         inFlight: ConcurrentHashMap<String, Deferred<*>>,
@@ -282,7 +295,24 @@ open class CatalogRepository @Inject constructor(
         } else {
             created.cancel()
         }
-        return deferred.await()
+        val waiters = inFlightWaiters.computeIfAbsent(deferred) { AtomicInteger(0) }
+        waiters.incrementAndGet()
+        try {
+            return deferred.await()
+        } finally {
+            if (waiters.decrementAndGet() <= 0) {
+                inFlightWaiters.remove(deferred, waiters)
+                if (!deferred.isCompleted) {
+                    // Last waiter left (timeout/cancel): kill the
+                    // shared fetch so Retry re-asks instead of
+                    // joining a zombie. invokeOnCompletion above
+                    // removes the key; remove here too so a caller
+                    // in the same beat cannot join the cancelled one.
+                    inFlight.remove(key, deferred)
+                    deferred.cancel()
+                }
+            }
+        }
     }
 
     /**

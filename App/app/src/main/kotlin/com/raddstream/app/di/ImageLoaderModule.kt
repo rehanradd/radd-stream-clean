@@ -27,8 +27,8 @@ import okio.Path.Companion.toPath
  * or a different device's storage size could quietly move either. The
  * numbers below are the same ones the spec asked for, now deliberate:
  *
- * - memory: 25% of the app's available memory ([IMAGE_MEMORY_CACHE_PERCENT]).
- * - disk: a flat 256 MB cap ([IMAGE_DISK_CACHE_MAX_BYTES]), not 2% of
+ * - memory: 15% of the app's available memory ([IMAGE_MEMORY_CACHE_PERCENT]).
+ * - disk: a flat 128 MB cap ([IMAGE_DISK_CACHE_MAX_BYTES]), not 2% of
  *   whatever storage the device happens to have free — a phone with a
  *   nearly-full 128 GB disk and one with a fresh 512 GB disk now keep the
  *   same poster budget.
@@ -72,27 +72,33 @@ import okio.Path.Companion.toPath
 @InstallIn(SingletonComponent::class)
 object ImageLoaderModule {
 
-    /** Memory cache: 25% of the app's available memory. */
-    const val IMAGE_MEMORY_CACHE_PERCENT = 0.25
+    /**
+     * Memory cache: 15% of the app's available memory. Light-phone
+     * budget (28 Dec 2026 Limrun Build 5103: RAM 0.92-1.3 GB,
+     * heaviness 82/100) — posters re-decode cheaply, RAM does not
+     * come back on a 3-4 GB phone.
+     */
+    const val IMAGE_MEMORY_CACHE_PERCENT = 0.15
 
     /**
-     * Disk cache: a flat 512 MB cap (Lane4 cache-forever). Poster,
-     * backdrop and cast art is immutable per URL, so keeping it is
-     * pure win: a re-open paints from disk with zero network. The
-     * cap is still a cap — Coil evicts least-recently-used past it,
-     * so the cache can never grow without bound on a small phone.
+     * Disk cache: a flat 128 MB cap. Poster, backdrop and cast art
+     * is immutable per URL, but the old 512 MB cap measured 373 MB
+     * of cache inside a 575 MB total install on Limrun Build 5103
+     * (28 Dec 2026) — too heavy for the phones this app serves.
+     * 128 MB still holds thousands of posters; Coil evicts
+     * least-recently-used past the cap.
      */
-    const val IMAGE_DISK_CACHE_MAX_BYTES = 512L * 1024 * 1024
+    const val IMAGE_DISK_CACHE_MAX_BYTES = 128L * 1024 * 1024
 
     /**
      * Poster disk budget by free space: a nearly-full phone keeps a
      * smaller art cache instead of fighting downloads for storage.
-     * Never above the flat 512 MB cap; unknown free space gets 256 MB.
+     * Never above the flat 128 MB cap; unknown free space gets 96 MB.
      */
     fun imageDiskCacheBytes(availableBytes: Long): Long = when {
-        availableBytes < 0L -> 256L * 1024 * 1024
-        availableBytes < 2L * 1024 * 1024 * 1024 -> 128L * 1024 * 1024
-        availableBytes < 8L * 1024 * 1024 * 1024 -> 256L * 1024 * 1024
+        availableBytes < 0L -> 96L * 1024 * 1024
+        availableBytes < 2L * 1024 * 1024 * 1024 -> 64L * 1024 * 1024
+        availableBytes < 8L * 1024 * 1024 * 1024 -> 96L * 1024 * 1024
         else -> IMAGE_DISK_CACHE_MAX_BYTES
     }
 

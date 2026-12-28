@@ -2885,6 +2885,17 @@ internal fun SearchContent(
     // footer — the footer item is unmounted the moment the page lands, so
     // it could never honour the minimum itself; the state lives here and
     // the footer only renders while it says so.
+    // 28 Dec 2026: the skeleton timeout above was comment-only —
+    // searchSkeletonTimedOut was defined but never called, so the
+    // Searching skeleton sat past 20s on Retry (Build 5092/5103
+    // Limrun). Wire it for real: after SEARCH_SKELETON_TIMEOUT_MS
+    // with no rows and no local answer, show the slow state with
+    // Retry while the load keeps running underneath.
+    val searchSkeletonSlow = rememberDelayedVisible(
+        isRefreshing && groups.isEmpty() && !state.hasLocalResults,
+        delayMs = SEARCH_SKELETON_TIMEOUT_MS,
+        minVisibleMs = 0L,
+    )
     val showAppendSpinner = rememberDelayedVisible(
         appendState is LoadState.Loading,
         delayMs = SEARCH_APPEND_SPINNER_DELAY_MS,
@@ -2919,6 +2930,20 @@ internal fun SearchContent(
                 onSelectGenre = onSelectGenre,
             )
         }
+        // Slow state FIRST: skeleton window passed, load still
+        // running underneath. Retry re-asks (the repository cancels
+        // the zombie shared fetch when its last waiter leaves); real
+        // results or the honest empty answer replace this on arrival
+        // because isRefreshing/groups change under it. This branch
+        // must precede the skeleton branch or it can never paint.
+        isRefreshing && searchSkeletonSlow && groups.isEmpty() &&
+            !state.hasLocalResults -> ErrorState(
+            title = "Couldn't search",
+            message = "Search is taking longer than expected. Check your connection and try again.",
+            onRetry = { pagingItems.retry() },
+            secondaryLabel = "Open Settings",
+            onSecondary = openSettings,
+        )
         isRefreshing && groups.isEmpty() && !state.hasLocalResults -> SearchResultsSkeleton(
             // The results arrive as a summary line, a group header and a
             // 2-wide grid — the bare grid skeleton let the summary and the

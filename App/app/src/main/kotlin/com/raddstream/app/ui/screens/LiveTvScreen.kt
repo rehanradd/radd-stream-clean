@@ -1509,7 +1509,9 @@ internal fun LiveTvChannelCard(
                         lineHeight = com.raddstream.app.ui.theme.brandSp(12),
                         fontWeight = FontWeight.Bold,
                         color = androidx.compose.ui.graphics.Color.White,
-                        maxLines = 1,
+                        // Build 5092/5103 Limrun: one line cut long names
+                        // inside the 82x52 plate; two lines fit same card.
+                        maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.Center)
                             .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name

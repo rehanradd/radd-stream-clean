@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -1114,7 +1115,17 @@ internal fun HomeContent(
     // still staggers in on its index × 60 ms. The My List strip shares
     // the set under its lazy item key ("myListStrip") — it is a rail, so
     // it enters like one.
-    var enteredRailKeys by remember { mutableStateOf(setOf<String>()) }
+    // Build 5092/5103 Limrun: plain remember forgot entered rails when
+    // Home left composition (tab switch / scroll return), so head rails
+    // reserved full LazyColumn height while AnimatedVisibility was
+    // still invisible = large black gap Categories -> Live Channels.
+    // Saveable set: return paints settled rails at once, no gap.
+    var enteredRailKeys by rememberSaveable(
+        saver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(setOf<String>()) }
     // P0-5: the mood row is gone as a filter (one taxonomy: the sticky
     // category chips). The [HomeMood] enum and [moodMatchesPost] stay in
     // the ViewModel — the taxonomy still exists as data — but the row
@@ -2809,7 +2820,10 @@ internal fun HomeCategoriesRow(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (art != null && !artLoading) {
+                        // Build 5092/5103 Limrun: hiding known art while
+                        // rails load painted Categories blank/black on
+                        // first frame. Known art paints at once.
+                        if (art != null) {
                             CatalogImage(
                                 url = art,
                                 contentDescription = null,

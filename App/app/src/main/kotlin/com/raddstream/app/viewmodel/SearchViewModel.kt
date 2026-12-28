@@ -492,12 +492,16 @@ internal fun tabPresetFilters(type: String?): Pair<IndustryFilter, NetworkFilter
 internal const val SEARCH_LOAD_TIMEOUT_MS = 5_000L
 
 /**
- * Lane A one-door parity: first page shares one 4s budget — v2 gets
- * 2.5s, v1 fallback only the remainder. Server median is 5-9ms; the
- * old sequential 5s+5s was the hang, not the server.
+ * Lane A one-door parity: first page shares one 4.5s budget — v2 gets
+ * 3.5s, v1 fallback only the remainder. Warm server median is 5-9ms,
+ * but a cold empty-miss (fuzzy + did-you-mean page-in) measured
+ * 1.99-2.43s on Frankfurt localhost 28 Dec 2026; a 2.5s v2 cap turned
+ * that honest empty answer into a timeout error under load/network.
+ * 3.5s lets the empty answer land; the screen shows its slow state
+ * with Retry after 2.5s while this finishes underneath.
  */
-internal const val SEARCH_FIRST_PAGE_V2_TIMEOUT_MS = 2_500L
-internal const val SEARCH_FIRST_PAGE_TOTAL_TIMEOUT_MS = 4_000L
+internal const val SEARCH_FIRST_PAGE_V2_TIMEOUT_MS = 3_500L
+internal const val SEARCH_FIRST_PAGE_TOTAL_TIMEOUT_MS = 4_500L
 
 internal fun searchShouldRun(query: String, filters: SearchFilters): Boolean =
     query.isNotBlank() || filters.anyServerFilterActive ||

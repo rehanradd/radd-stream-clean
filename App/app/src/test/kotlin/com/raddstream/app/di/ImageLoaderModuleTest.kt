@@ -48,7 +48,7 @@ class ImageLoaderModuleTest {
         val diskCache = loader.diskCache
         assertTrue(diskCache != null)
         assertTrue(diskCache!!.maxSize <= ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES)
-        assertTrue(diskCache.maxSize >= 128L * 1024 * 1024)
+        assertTrue(diskCache.maxSize >= 64L * 1024 * 1024)
         assertEquals(ImageLoaderModule.IMAGE_DISK_CACHE_DIR_NAME, diskCache.directory.name)
         // Lane4 cache-forever: filesDir (never OS-purged), not cacheDir.
         assertEquals(
@@ -61,10 +61,10 @@ class ImageLoaderModuleTest {
     fun `poster disk budget tiers by free space and never exceeds cap`() {
         val mb = 1024L * 1024
         val gb = 1024L * mb
-        assertEquals(256 * mb, ImageLoaderModule.imageDiskCacheBytes(-1))
-        assertEquals(128 * mb, ImageLoaderModule.imageDiskCacheBytes(1 * gb))
-        assertEquals(256 * mb, ImageLoaderModule.imageDiskCacheBytes(4 * gb))
-        assertEquals(512 * mb, ImageLoaderModule.imageDiskCacheBytes(64 * gb))
+        assertEquals(96 * mb, ImageLoaderModule.imageDiskCacheBytes(-1))
+        assertEquals(64 * mb, ImageLoaderModule.imageDiskCacheBytes(1 * gb))
+        assertEquals(96 * mb, ImageLoaderModule.imageDiskCacheBytes(4 * gb))
+        assertEquals(128 * mb, ImageLoaderModule.imageDiskCacheBytes(64 * gb))
     }
 
     @Test
@@ -78,13 +78,13 @@ class ImageLoaderModuleTest {
     }
 
     @Test
-    fun `memory cache honours the twenty-five percent cap`() {
+    fun `memory cache honours the fifteen percent cap`() {
         val loader = ImageLoaderModule.buildImageLoader(context)
         val quarter = loader.memoryCache?.maxSize ?: 0
         // Coil 3 sizes the memory cache from the app's total available
         // memory (totalAvailableMemoryBytes), not ActivityManager.memoryClass
         // — so pin the percent, not the byte basis: the module's cache must
-        // equal what Coil itself computes for 25%, and a 10% cache must be
+        // equal what Coil itself computes for 15%, and a 10% cache must be
         // smaller, so a different percent in the module fails either way.
         val expected = MemoryCache.Builder()
             .maxSizePercent(context, ImageLoaderModule.IMAGE_MEMORY_CACHE_PERCENT)
