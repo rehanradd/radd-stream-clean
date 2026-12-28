@@ -54,8 +54,11 @@ class StrangerTimeoutFallbackTest {
     @Test
     fun `watchdog extends only a progressing load`() {
         assertEquals(0L, StartDeadline.watchdogExtensionMs(0L, 0))
-        // Buffered alone (black copy) never extends.
-        assertEquals(0L, StartDeadline.watchdogExtensionMs(1_000L, 0))
+        // Buffered media is real progress, bounded by extensions.
+        assertEquals(
+            StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.watchdogExtensionMs(1_000L, 0),
+        )
         assertEquals(
             0L,
             StartDeadline.watchdogExtensionMs(
@@ -86,9 +89,9 @@ class StrangerTimeoutFallbackTest {
                 0L, flowing, StartDeadline.MAX_RUNG_EXTENSIONS,
             ),
         )
-        // Trickle below the floor is not progress.
+        // Any real byte flow is progress, even a slow trickle.
         assertEquals(
-            0L,
+            StartDeadline.PER_RUNG_STALL_MS,
             StartDeadline.rungExtensionMs(
                 0L, StartDeadline.MIN_PROGRESS_BYTES - 1, 0,
             ),
@@ -100,7 +103,7 @@ class StrangerTimeoutFallbackTest {
         // One 6 s extension (12 s total) killed Stranger copies
         // mid-moov on a slow link; download had no watchdog and
         // passed. Flowing bytes now extend up to the bound, then
-        // hop; trickle still hops at once (pinned above).
+        // hop; silent load still hops at once (pinned above).
         val flowing = StartDeadline.MIN_PROGRESS_BYTES
         assertEquals(9, StartDeadline.MAX_RUNG_EXTENSIONS)
         assertEquals(
