@@ -81,15 +81,19 @@ class DebugNetworkProbeTest {
     }
 
     @Test fun scriptProbeWhitelistOnlyNoUserUrl() {
+        // Probe allowlist kept even with debug limits removed: a
+        // user/catalog URL probe is an invalid line — reported as
+        // unknown, never executed.
         val events = emptyList<DiagnosticsEvent>()
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("probe https://example.invalid", events).reason)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("probe catalog", events).reason)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("probe", events).reason)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("fetch owned", events).reason)
+        val userUrl = DiagnosticsScriptRunner.run("probe https://example.invalid", events)
+        assertTrue(userUrl.ran)
+        assertTrue(userUrl.output.contains("unknown command: probe https://example.invalid"))
+        val catalog = DiagnosticsScriptRunner.run("probe catalog", events)
+        assertTrue(catalog.output.contains("unknown command: probe catalog"))
+        val bare = DiagnosticsScriptRunner.run("probe", events)
+        assertTrue(bare.output.contains("unknown command: probe"))
+        val fetch = DiagnosticsScriptRunner.run("fetch owned", events)
+        assertTrue(fetch.output.contains("unknown command: fetch owned"))
         val help = DiagnosticsScriptRunner.run("help", events)
         assertTrue(help.output.contains("probe owned|server|all"))
     }

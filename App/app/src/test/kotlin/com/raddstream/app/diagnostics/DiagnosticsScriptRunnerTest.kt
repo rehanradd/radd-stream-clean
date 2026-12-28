@@ -28,12 +28,14 @@ class DiagnosticsScriptRunnerTest {
         assertTrue(out.output.contains("count=1"))
     }
 
-    @Test fun problemsRedactsUrlAndToken() {
+    @Test fun problemsRawOutputNoStripping() {
+        // Debug limits removed (28 Dec 2026): output is raw on the
+        // owner's debug device, no URL/token stripping.
         val out = DiagnosticsScriptRunner.run("problems 5", events)
         assertTrue(out.ran)
-        assertFalse(out.output.contains("example.invalid/x"))
-        assertFalse(out.output.contains("token=abc"))
-        assertTrue(out.output.contains("[url]"))
+        assertTrue(out.output.contains("example.invalid/x.m3u8?token=abc"))
+        assertFalse(out.output.contains("[url]"))
+        assertFalse(out.output.contains("[redacted]"))
     }
 
     @Test fun slowestHostsOutcomes() {
@@ -63,15 +65,27 @@ class DiagnosticsScriptRunnerTest {
         assertEquals(null, DiagnosticsScriptStore.upsert(one, "ok", ""))
     }
 
-    @Test fun unknownAndCapsRefusedWhole() {
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("fetch https://example.invalid", events).reason)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("count playback bogus", events).reason)
+    @Test fun unknownReportedRestStillRunsCapsAreCeilings() {
+        // Debug limits removed: an unknown/invalid line is reported
+        // in the output and the rest of the script still runs; the
+        // invalid line itself never executes.
+        val out = DiagnosticsScriptRunner.run(
+            "summary\nfetch https://example.invalid\ncount", events)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains("events=3 problems=2"))
+        assertTrue(out.output.contains("unknown command: fetch https://example.invalid"))
+        assertTrue(out.output.contains("count=3"))
+        val bogus = DiagnosticsScriptRunner.run("count playback bogus", events)
+        assertTrue(bogus.ran)
+        // Unknown filter name runs and matches nothing.
+        assertTrue(bogus.output.contains("count=0"))
+        // Caps remain only as practical ceilings.
         assertEquals("too_big",
-            DiagnosticsScriptRunner.run("summary\n" + "#".repeat(17000), events).reason)
+            DiagnosticsScriptRunner.run(
+                "summary\n" + "#".repeat(1_100_000), events).reason)
         assertEquals("too_many_commands",
-            DiagnosticsScriptRunner.run(List(129) { "summary" }.joinToString("\n"), events).reason)
+            DiagnosticsScriptRunner.run(
+                List(10_001) { "summary" }.joinToString("\n"), events).reason)
         assertEquals("empty", DiagnosticsScriptRunner.run("# only a comment", events).reason)
     }
 
@@ -130,8 +144,9 @@ class DiagnosticsScriptRunnerTest {
         assertTrue(empty.output.contains(
             "23 host rows truth (proven18 testing5): PASS"))
         assertEquals(1, empty.output.split(": PASS").size - 1)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("scenario bogus", rich).reason)
+        val bogusScenario = DiagnosticsScriptRunner.run("scenario bogus", rich)
+        assertTrue(bogusScenario.ran)
+        assertTrue(bogusScenario.output.contains("unknown scenario: bogus"))
     }
 
     @Test fun bugsAndReportCaptureEveryProblemWithDetail() {
@@ -156,14 +171,38 @@ class DiagnosticsScriptRunnerTest {
             "reason=no-evidence-captured(action-not-run-or-not-recorded)"))
     }
 
-    @Test fun wholeScriptValidatedBeforeSleep() {
-        val started = System.currentTimeMillis()
-        val out = DiagnosticsScriptRunner.run("sleep 5000\nfetch x", rich)
-        assertEquals("unknown_command", out.reason)
-        assertTrue(System.currentTimeMillis() - started < 2000)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("window 0", rich).reason)
-        assertEquals("unknown_command",
-            DiagnosticsScriptRunner.run("timeline 0", rich).reason)
+    @Test fun unknownLineReportedRestStillRuns() {
+        // Debug limits removed: a bad line no longer refuses the
+        // whole script; valid lines before and after it still run.
+        val out = DiagnosticsScriptRunner.run("sleep 100\nfetch x\ncount", rich)
+        assertTrue(out.ran)
+        assertTrue(out.output.contains("slept=100ms"))
+        assertTrue(out.output.contains("unknown command: fetch x"))
+        assertTrue(out.output.contains("count=5"))
+        val window = DiagnosticsScriptRunner.run("window 0", rich)
+        assertTrue(window.ran)
+        assertTrue(window.output.contains("window=0"))
+        val timeline = DiagnosticsScriptRunner.run("timeline 0", rich)
+        assertTrue(timeline.ran)
+        assertFalse(timeline.output.contains("unknown command"))
+    }
+
+    @Test fun everyCommandRuns() {
+        // Owner request 28 Dec 2026: every known command runs in
+        // the debug build. Probe forms are covered separately in
+        // DebugNetworkProbeTest (allowlist only, real network door).
+        val script = listOf(
+            "report", "bugs", "summary", "count", "count playback",
+            "count playback error", "problems", "errors", "warnings",
+            "timeline", "slowest", "hosts", "outcomes", "doors", "kinds",
+            "screens", "qualities", "http", "host example.invalid",
+            "title play", "find play", "expect play", "expect-none zzz",
+            "window 60", "window reset", "scenario all", "scenario player",
+            "compare", "sleep 1", "help",
+        ).joinToString("\n")
+        val out = DiagnosticsScriptRunner.run(script, rich)
+        assertTrue(out.ran)
+        assertFalse(out.output.contains("unknown command"))
+        assertFalse(out.output.contains("unknown scenario"))
     }
 }

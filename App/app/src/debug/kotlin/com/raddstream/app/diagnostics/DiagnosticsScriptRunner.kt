@@ -1,21 +1,25 @@
 package com.raddstream.app.diagnostics
 
 /**
- * Safe diagnostics script runner (27 Dec 2026, expanded same day).
+ * Diagnostics script runner (27 Dec 2026, expanded same day;
+ * debug limits removed 28 Dec 2026 at owner request).
  *
- * Read-only scripts over the already-redacted diagnostics snapshot.
+ * Scripts over the diagnostics snapshot, for testing issues
+ * directly inside the debug build. This file lives in src/debug:
+ * release builds never compile it, the Profile entry is gated on
+ * BuildConfig.DEBUG, and release diagnostics is a no-op that
+ * registers no screen — so nothing here shows in the user build.
+ *
  * Full bug capture: `report`/`bugs` group every captured problem by
  * exact fault place (type/screen/host/outcome/error) with count,
  * first/last event and newest detail, so a real bug is never hidden
- * behind a summary-only line. Debug commands only: no arbitrary
- * code/Python execution inside the APK, no file access, no
- * catalog/recipe/mint call, no personal data, no mutation of app
- * state. The one network door is `probe`: fixed Radd-owned fixture/
- * server allowlist only (DebugNetworkProbe), never a user URL and
- * never a catalog link. The whole script is validated before anything runs,
- * so an unknown command refuses the script whole (even a `sleep`
- * before it never executes). Output is counts/lines with URLs and
- * token-shaped text stripped again as a second guard.
+ * behind a summary-only line. Output is raw (no URL/token
+ * stripping) on the owner's debug device; be careful sharing
+ * exported reports. An unknown/invalid command line is reported in
+ * the output and the rest of the script still runs; invalid lines
+ * themselves never execute. The one limit kept is `probe`: fixed
+ * Radd-owned fixture/server allowlist only (DebugNetworkProbe),
+ * never a user URL and never a catalog link.
  *
  * Commands, one per line (`#` starts a comment):
  *   report                  one-shot full bug report: summary +
@@ -48,28 +52,29 @@ package com.raddstream.app.diagnostics
  *   probe owned|server|all  owned fixture playlist+segment Range and
  *                           server country/IP echo; header names,
  *                           status, country, masked IP only
- *   sleep <ms>              wait, max 5000, so Stop can cancel
- *   help                    list safe commands
+ *   sleep <ms>              wait, max 60000, so Stop can cancel
+ *   help                    list commands
  *
- * Caps: 16 KB script, 128 commands, 64 KB output, 200 rows/command.
+ * Caps are practical ceilings only: 1 MB script, 10000 commands,
+ * 4 MB output, 5000 rows/command.
  */
 object DiagnosticsScriptRunner {
-    const val MAX_SCRIPT_BYTES = 16 * 1024
-    const val MAX_COMMANDS = 128
-    const val MAX_OUTPUT_BYTES = 64 * 1024
-    const val MAX_ROWS = 200
+    const val MAX_SCRIPT_BYTES = 1024 * 1024
+    const val MAX_COMMANDS = 10_000
+    const val MAX_OUTPUT_BYTES = 4 * 1024 * 1024
+    const val MAX_ROWS = 5_000
 
     data class Outcome(val ran: Boolean, val reason: String, val output: String = "")
 
-    private val urlLike = Regex("""https?://\S+""")
-    private val tokenLike = Regex("""(?i)\b(token|key|auth|secret|password|signature)=\S+""")
     private val doorLike = Regex("""door=([a-z]+)""")
     private val kindLike = Regex("""kind=([a-z]+)""")
     private val httpLike = Regex("""(?i)\b(?:http|status)[ =]([1-5][0-9][0-9])\b""")
 
-    private fun clean(text: String, cap: Int = 200): String =
-        text.replace(urlLike, "[url]").replace(tokenLike, "$1=[redacted]")
-            .replace(Regex("""\s+"""), " ").trim().take(cap)
+    // Debug build, owner's device: raw output, no URL/token
+    // stripping, so issues can be tested directly. Whitespace is
+    // still collapsed so one event stays one line.
+    private fun clean(text: String, cap: Int = 2000): String =
+        text.replace(Regex("""\s+"""), " ").trim().take(cap)
 
     private fun haystack(e: DiagnosticsEvent): String = listOfNotNull(
         e.summary, e.detail, e.screen, e.title, e.host, e.outcome, e.error, e.quality,
@@ -214,26 +219,25 @@ object DiagnosticsScriptRunner {
         return lines
     }
 
-    /** Validate one parsed command; null = valid. */
-    private fun invalid(parts: List<String>): Boolean {
-        fun nArg(max: Int = 2): Boolean =
-            parts.size <= max && (parts.getOrNull(1)?.toIntOrNull()?.let { it in 1..1000 } ?: (parts.size == 1))
-        return when (parts[0]) {
-            "summary", "report", "hosts", "outcomes", "doors", "kinds", "screens",
-            "qualities", "http", "help" -> parts.size != 1
-            "count" -> parts.size > 3 ||
-                (parts.getOrNull(1)?.let { n -> DiagnosticsType.values().none { it.name.lowercase() == n } } ?: false) ||
-                (parts.getOrNull(2)?.let { n -> DiagnosticsSeverity.values().none { it.name.lowercase() == n } } ?: false)
-            "problems", "errors", "warnings", "slowest", "timeline", "bugs" -> !nArg()
-            "host", "title", "find", "expect", "expect-none" -> parts.size < 2
-            "compare" -> parts.size > 2
-            "probe" -> parts.size != 2 || parts[1] !in setOf("owned", "server", "all")
-            "sleep" -> parts.size != 2 || parts[1].toLongOrNull()?.let { it !in 0..5000 } ?: true
-            "window" -> parts.size != 2 ||
-                (parts[1] != "reset" && parts[1].toLongOrNull()?.let { it !in 1..86400 } ?: true)
-            "scenario" -> parts.size != 2 || (parts[1] != "all" && parts[1] !in scenarios)
-            else -> true
-        }
+    private val knownCommands = setOf(
+        "summary", "report", "hosts", "outcomes", "doors", "kinds",
+        "screens", "qualities", "http", "help", "count", "problems",
+        "errors", "warnings", "slowest", "timeline", "bugs", "host",
+        "title", "find", "expect", "expect-none", "window",
+        "scenario", "compare", "probe", "sleep",
+    )
+
+    /**
+     * Debug build: every known command runs. Arguments are
+     * forgiving — extra args are ignored, missing or bad args fall
+     * back to defaults. The one limit kept is `probe`: fixed
+     * owned/server allowlist only, never a user or catalog URL.
+     * Unknown command names are reported and never execute.
+     */
+    private fun invalid(parts: List<String>): Boolean = when (parts[0]) {
+        "probe" -> parts.size != 2 || parts[1] !in setOf("owned", "server", "all")
+        in knownCommands -> false
+        else -> true
     }
 
     /** Every captured problem grouped by exact fault place. */
@@ -319,11 +323,9 @@ object DiagnosticsScriptRunner {
             return Outcome(false, "too_many_commands")
         }
         val parsed = commands.map { it.lowercase().split(Regex("""\s+""")) }
-        // Whole-script validation first: nothing runs on any bad line.
-        if (parsed.any { invalid(it) }) {
-            recordRun(commands.size, "unknown_command")
-            return Outcome(false, "unknown_command")
-        }
+        // Debug build: an unknown/invalid line is reported in the
+        // output and the rest of the script still runs. Invalid
+        // lines themselves never execute (probe allowlist included).
 
         var scoped = events
         val out = StringBuilder()
@@ -334,6 +336,10 @@ object DiagnosticsScriptRunner {
 
         for (parts in parsed) {
             if (!shouldContinue()) return Outcome(false, "stopped", out.toString().trimEnd())
+            if (invalid(parts)) {
+                out.appendLine("unknown command: ${parts.joinToString(" ")}")
+                continue
+            }
             when (parts[0]) {
                 "report" -> reportLines(scoped).forEach { out.appendLine(it) }
                 "bugs" -> {
@@ -351,9 +357,18 @@ object DiagnosticsScriptRunner {
                     }
                 }
                 "count" -> {
-                    val type = parts.getOrNull(1)?.let { n -> DiagnosticsType.values().first { it.name.lowercase() == n } }
-                    val sev = parts.getOrNull(2)?.let { n -> DiagnosticsSeverity.values().first { it.name.lowercase() == n } }
-                    out.appendLine("count=${scoped.count { (type == null || it.type == type) && (sev == null || it.severity == sev) }}")
+                    val typeArg = parts.getOrNull(1)
+                    val sevArg = parts.getOrNull(2)
+                    val type = typeArg?.let { n ->
+                        DiagnosticsType.values().firstOrNull { it.name.lowercase() == n }
+                    }
+                    val sev = sevArg?.let { n ->
+                        DiagnosticsSeverity.values().firstOrNull { it.name.lowercase() == n }
+                    }
+                    // Unknown filter name matches nothing, never refuses.
+                    val impossible = (typeArg != null && type == null) ||
+                        (sevArg != null && sev == null)
+                    out.appendLine("count=${if (impossible) 0 else scoped.count { (type == null || it.type == type) && (sev == null || it.severity == sev) }}")
                 }
                 "problems", "errors", "warnings", "slowest", "timeline" -> {
                     val n = (parts.getOrNull(1)?.toIntOrNull() ?: 10).coerceIn(1, MAX_ROWS)
@@ -404,7 +419,8 @@ object DiagnosticsScriptRunner {
                         "scenarios: all " + scenarios.keys.joinToString(" ")
                 )
                 "sleep" -> {
-                    val ms = parts[1].toLong()
+                    val ms = parts.getOrNull(1)?.toLongOrNull()
+                        ?.coerceIn(0, 60_000) ?: 0L
                     var waited = 0L
                     while (waited < ms) {
                         if (!shouldContinue()) return Outcome(false, "stopped", out.toString().trimEnd())
@@ -414,11 +430,15 @@ object DiagnosticsScriptRunner {
                     out.appendLine("slept=${ms}ms")
                 }
                 "window" -> {
-                    scoped = if (parts[1] == "reset") events else {
+                    val arg = parts.getOrNull(1)
+                    val seconds = arg?.toLongOrNull()?.coerceIn(1, 604_800)
+                    scoped = if (arg == null || arg == "reset" || seconds == null) {
+                        events
+                    } else {
                         val newest = events.maxOfOrNull { it.timestampMs } ?: 0L
-                        events.filter { it.timestampMs >= newest - parts[1].toLong() * 1000 }
+                        events.filter { it.timestampMs >= newest - seconds * 1000 }
                     }
-                    out.appendLine("window=${parts[1]} events=${scoped.size}")
+                    out.appendLine("window=${arg ?: "reset"} events=${scoped.size}")
                 }
                 "host", "title", "find", "expect", "expect-none" -> {
                     val needle = parts.drop(1).joinToString(" ")
@@ -458,7 +478,16 @@ object DiagnosticsScriptRunner {
                         )
                     }
                 }
-                "scenario" -> scenarioLines(parts[1], scoped).forEach { out.appendLine(it) }
+                "scenario" -> {
+                    val name = parts.getOrNull(1) ?: "all"
+                    if (name != "all" && name !in scenarios) {
+                        out.appendLine(
+                            "unknown scenario: $name (known: all " +
+                                scenarios.keys.joinToString(" ") + ")")
+                    } else {
+                        scenarioLines(name, scoped).forEach { out.appendLine(it) }
+                    }
+                }
                 "probe" -> DebugNetworkProbe.run(parts[1], shouldContinue = shouldContinue)
                     .forEach { out.appendLine(it) }
                 "compare" -> out.appendLine(
