@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Android SDK packages
@@ -52,7 +52,7 @@ jobs:
           cp app/build/outputs/apk/release/*.apk ../size-out/codec-base/
           echo "== codec-base release splits =="; ls -l ../size-out/codec-base/
           echo "== SIZE TABLE bytes =="; find ../size-out -name "*.apk" -printf "%s %p\n" | sort -n
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: size-measure-apks
           path: size-out/**/*.apk
