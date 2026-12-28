@@ -286,7 +286,7 @@ class HostDebugTestingTest {
         assertTrue(header.contains("testedThisSession=2"))
         assertTrue(header.contains("attemptedTitles=2"))
         val row = rows.first { it.host == "vidrock_dl" }
-        assertTrue(row.reason.contains("timeout 9498ms"))
+        assertTrue(row.reason.contains("timeoutMs=9498"))
         assertTrue(row.headerNames.contains("referer"))
     }
 }

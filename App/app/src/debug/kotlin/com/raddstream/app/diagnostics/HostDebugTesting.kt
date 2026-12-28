@@ -191,7 +191,7 @@ object HostDebugTesting {
         val cls = find(listOf(error), Regex("""(?i)class=([a-z_]+)"""))?.lowercase()
         val step = find(listOf(error), Regex("""(?i)step=(\d+)"""))
         val mintedOk = find(listOf(error), Regex("""(?i)mintedOk=(true|false)"""))
-        val timeoutMs = find(listOf(error), Regex("""(?i)timeoutMs=(\d+)"""))
+        val timeoutMs = find(listOf(error), Regex("""(?i)timeout(?:Ms)?=(\d+)(?:ms)?"""))
         val reqHeaders = find(
             listOf(error),
             Regex("""(?i)reqHeaders=([a-z0-9_,\-]+)"""),

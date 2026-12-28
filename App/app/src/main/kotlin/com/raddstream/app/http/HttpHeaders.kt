@@ -161,7 +161,9 @@ object HttpHeaders {
                 java.net.URI(mediaUrl).host
             }.getOrNull()
             out["Sec-Fetch-Site"] =
-                if (refHost != null && refHost == mediaHost) {
+                if (refHost != null && mediaHost != null &&
+                    refHost.equals(mediaHost, ignoreCase = true)
+                ) {
                     "same-origin"
                 } else {
                     "cross-site"

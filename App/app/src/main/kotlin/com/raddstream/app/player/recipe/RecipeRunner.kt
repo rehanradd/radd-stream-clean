@@ -1118,6 +1118,7 @@ class RecipeRunner(
             }
         }
         val isTimeout = failure.errorClass == RecipeErrorClass.TIMEOUT
+        val probeCode = safeProbeCode(failure.detail)
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER,
             // A mint timeout is an error row, not a warning the
             // host-debug reason parser skips.
@@ -1125,6 +1126,7 @@ class RecipeRunner(
             else DiagnosticsSeverity.WARNING,
             summary = "Recipe failed: " + (recipe.host ?: "?"),
             detail = failure.diagnosticSummary() +
+                (if (probeCode != null) " probeCode=$probeCode" else "") +
                 (if (isTimeout) {
                     " reason=mint_timeout timeoutMs=$effectiveTimeoutMs" +
                         " nextFallback=next-copy/host"
@@ -1136,6 +1138,27 @@ class RecipeRunner(
                 " durationS=" + (recipe.durationS ?: -1), host = recipe.host,
             error = failure.errorClass.name))
         return null to AttemptFailure(recipe.recipeId, failure)
+    }
+
+    /** Closed-set safe diagnostic tag from free-text failure detail;
+     *  never echoes URLs, tokens, or arbitrary host text. */
+    private fun safeProbeCode(detail: String?): String? {
+        val d = detail?.lowercase() ?: return null
+        return when {
+            "wrong_duration playlist_s=" in d -> "wrong_duration_playlist"
+            "wrong_duration size=" in d -> "wrong_duration_size"
+            "html page" in d -> "html_page"
+            "manifest invalid" in d -> "manifest_invalid"
+            "media body empty" in d -> "empty_body"
+            "redirect malformed" in d -> "redirect_malformed"
+            "variant malformed" in d -> "variant_malformed"
+            "audio malformed" in d -> "audio_malformed"
+            "subtitle malformed" in d -> "subtitle_malformed"
+            "init malformed" in d -> "init_malformed"
+            "segment malformed" in d -> "segment_malformed"
+            "too many redirects" in d -> "too_many_redirects"
+            else -> null
+        }
     }
 
     /** Transient = worth one more attempt on the same copy. */

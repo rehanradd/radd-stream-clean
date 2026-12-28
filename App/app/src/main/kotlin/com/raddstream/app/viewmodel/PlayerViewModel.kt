@@ -1336,9 +1336,10 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val diagClass = com.raddstream.app.player.PlaybackErrorClass.diagnosticLine(error)
             DiagnosticsBus.recordAction(
                 DiagnosticsType.PLAYBACK, "player error code=${error.errorCode}",
-                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L}",
+                "positionMs=${controller?.currentPosition ?: -1L} durationMs=${controller?.duration ?: -1L} $diagClass",
                 title = _ui.value.pendingTitle,
                 severity = DiagnosticsSeverity.ERROR,
                 host = _ui.value.hostName,
@@ -1349,11 +1350,7 @@ class PlayerViewModel @Inject constructor(
             // surface — the main player was the one silent surface
             // in a Radd* logcat read (service logs its own tag).
             runCatching {
-                Log.e(
-                    "RaddPlayer",
-                    "main error " +
-                        com.raddstream.app.player.PlaybackErrorClass.diagnosticLine(error),
-                )
+                Log.e("RaddPlayer", "main error $diagClass")
             }
             seekTimingArm = null
         }
