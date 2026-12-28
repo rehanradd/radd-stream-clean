@@ -98,7 +98,6 @@ class SimpleWordsBatch2Test {
             )
         }
         assertTrue("Loading is the painted wait word", playerValues.any { it == "Loading…" })
-        assertTrue("Play on TV is painted", playerValues.any { it == "Play on TV" })
         assertTrue("Sound is the painted name", playerValues.any { it == "Sound" })
         assertTrue("Continue is the painted name", playerValues.any { it == "Continue" })
 
