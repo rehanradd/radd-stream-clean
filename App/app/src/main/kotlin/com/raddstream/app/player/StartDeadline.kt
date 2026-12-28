@@ -148,9 +148,11 @@ object StartDeadline {
     const val MAX_RUNG_EXTENSIONS: Int = 9
 
     fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
-        // LaneA delta: buffered>0 alone is a black READY copy (audio
-        // buffers, video never renders); only real byte flow counts.
-        bytesTransferredInWindow >= MIN_PROGRESS_BYTES
+        // Any real flow is progress. The old 64 KiB/window floor and
+        // ignoring bufferedMs killed slow-but-arriving copies before
+        // first frame; bounded extensions still cap total wait, and
+        // a silent load still hops on the old 6s/9s schedule.
+        bufferedMs > 0L || bytesTransferredInWindow > 0L
 
     fun watchdogExtensionMs(
         bufferedMs: Long,

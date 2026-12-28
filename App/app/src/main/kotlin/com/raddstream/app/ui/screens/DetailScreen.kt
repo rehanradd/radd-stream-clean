@@ -4684,7 +4684,7 @@ private fun DetailOnePlayerSurface(
     // Watchdog: play intent with no frame, no buffering and no
     // start phase for 15s is a silent failure, never a frozen poster.
     var stalled by remember(state.positionMs, state.playWhenReady) { mutableStateOf(false) }
-    LaunchedEffect(state.playWhenReady, state.isPlaying, state.isBuffering, state.positionMs) {
+    LaunchedEffect(state.playWhenReady, state.isPlaying, state.isBuffering, state.positionMs, state.loaderBytes) {
         stalled = false
         if (detailPlayerStallEligible(state.playWhenReady, state.isPlaying, state.isEnded, state.firstFrameRendered)) {
             delay(15_000L)

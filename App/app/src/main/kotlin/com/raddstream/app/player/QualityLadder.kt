@@ -462,9 +462,9 @@ data class LadderForScope(
             val pointed = options.firstOrNull { it.band == autoBand }
             val candidate = when {
                 pointed != null && isMislabeled(pointed, options) ->
-                    autoStartOrder(options).firstOrNull { it.playsHere } ?: pointed
+                    autoStartOrder(options).firstOrNull { it.hasPlayableCopy } ?: pointed
                 pointed != null -> pointed
-                else -> autoStartOrder(options).firstOrNull { it.playsHere }
+                else -> autoStartOrder(options).firstOrNull { it.hasPlayableCopy }
                     ?: options.firstOrNull()
             } ?: return null
             // APK4411 device proof: Auto first click went 1080P black 0:00
@@ -477,23 +477,23 @@ data class LadderForScope(
                 // frame (unknown quality must play, never black 1080
                 // while an unlabelled copy could start).
                 autoStartOrder(options).firstOrNull {
-                    it.playsHere && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
+                    it.hasPlayableCopy && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
                 }?.let { return it }
                 autoStartOrder(options).firstOrNull {
-                    it.playsHere && bandHeight(it.band) == 0
+                    it.hasPlayableCopy && bandHeight(it.band) == 0
                 }?.let { return it }
             }
-            if (!candidate.playsHere) {
+            if (!candidate.hasPlayableCopy) {
                 // Fallback lane: the playable fallback obeys the
                 // same 720 ceiling — a download-only 720 pointer
                 // beside playable 2160+480 must not seed Auto 2160.
                 autoStartOrder(options).firstOrNull {
-                    it.playsHere && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
+                    it.hasPlayableCopy && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
                 }?.let { return it }
                 autoStartOrder(options).firstOrNull {
-                    it.playsHere && bandHeight(it.band) == 0
+                    it.hasPlayableCopy && bandHeight(it.band) == 0
                 }?.let { return it }
-                autoStartOrder(options).firstOrNull { it.playsHere }
+                autoStartOrder(options).firstOrNull { it.hasPlayableCopy }
                     ?.let { return it }
             }
             return candidate
@@ -592,18 +592,23 @@ object QualityLadder {
             if (existing == null) {
                 byBand[key] = option
             } else {
-                val backups = (existing.backupHandles + option.streamId + option.backupHandles)
-                    .distinct().filter { it.isNotBlank() && it != existing.streamId }
-                byBand[key] = existing.copy(
+                // Core identity fix: playable truth and primary copy
+                // must come from the same copy. A download-only first
+                // twin must never bury a later playing twin as backup.
+                val primary = if (!existing.hasPlayableCopy && option.hasPlayableCopy) option else existing
+                val other = if (primary === option) existing else option
+                val backups = (primary.backupHandles + other.streamId + other.backupHandles)
+                    .distinct().filter { it.isNotBlank() && it != primary.streamId }
+                byBand[key] = primary.copy(
                     backupHandles = backups,
-                    copies = maxOf(existing.copies, 1 + backups.size),
+                    copies = maxOf(primary.copies, 1 + backups.size),
                     // Phase C twin truth: size/host/protocol/tracks/headers
                     // belong to the primary copy only. Unknown stays
                     // unknown; a twin is fallback, never a donor.
                     // Same-band twins are other HOSTS — merge their
                     // recipes as fallback, never keep only first plan.
-                    recipePlan = existing.recipePlan?.mergedWith(option.recipePlan)
-                        ?: option.recipePlan,
+                    recipePlan = primary.recipePlan?.mergedWith(other.recipePlan)
+                        ?: other.recipePlan,
                 )
             }
         }

@@ -141,6 +141,27 @@ class LimrunDownloadsRegressionTest {
     }
 
     @Test
+    fun dedupePromotesPlayingTwinOverDownloadOnlyFirst() {
+        fun option(id: String, plays: Boolean) = QualityOption(
+            band = "720p",
+            title = "720p",
+            streamId = id,
+            playUrl = null,
+            sizeBytes = 100_000_000L,
+            backupHandles = emptyList(),
+            playsHere = plays,
+            resumable = false,
+            copies = 1,
+            isProviderPage = false,
+        )
+        val deduped = QualityLadder.dedupeBands(
+            listOf(option("", false), option("playing", true)),
+        )
+        assertEquals("playing", deduped[0].streamId)
+        assertEquals(true, deduped[0].hasPlayableCopy)
+    }
+
+    @Test
     fun `delete label matches the state`() {
         assertEquals("Delete", deviceRemoveLabel(DeviceDownloadState.READY))
         assertEquals("Cancel", deviceRemoveLabel(DeviceDownloadState.DOWNLOADING))
