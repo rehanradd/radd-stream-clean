@@ -68,8 +68,8 @@ class LaneCFinalFlowTest {
         )
         // Prev gap loop and season-boundary Prev: exact candidate only,
         // never the probe-up lookup that can reopen the current episode.
-        assertTrue(vm.contains("openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L, exactOnly = true, resolveToken = resolveToken)"))
-        assertTrue(vm.contains("openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L, exactOnly = true, resolveToken = resolveToken)"))
+        assertTrue(vm.contains("openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L, exactOnly = true)"))
+        assertTrue(vm.contains("openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L, exactOnly = true)"))
         // Retry same episode: exact, never silently the next episode.
         assertTrue(vm.contains("exactOnly = true,\n                        waveExcludeIds = waveExcludeIds,"))
         // Notice fires once, after the successor is known (openNextEpisode),

@@ -53,10 +53,6 @@ data class DownloadScope(
      */
     fun episodeLabel(title: String = "", printLabel: String = "", forceShow: Boolean = false): String? {
         val scope = normalized()
-        // A movie is never an episode (28 Dec 2026: Dalimb movie
-        // painted S1 E1 from a stamped 1/1 scope).
-        val type = scope.workType?.lowercase()
-        if (type == "movie" || type == "film") return null
         if (scope.season <= 0 || scope.episode <= 0) return null
         if (forceShow) return "S${scope.season} E${scope.episode}"
         val haystack = "$title $printLabel"

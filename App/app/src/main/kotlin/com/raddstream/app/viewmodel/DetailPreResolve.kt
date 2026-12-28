@@ -54,69 +54,6 @@ internal fun detailWarmAudio(region: String, openAudio: String?): String? =
  */
 internal const val PRERESOLVE_FRESH_MS: Long = 120_000L
 
-/**
- * Episode resolve identity token (5059 checker): only the LATEST
- * episode tap may crown. Every tap — including one queued while an
- * earlier resolve is still minting/loading — bumps the token and
- * names the latest target. A resolve that finishes for any other
- * episode is stale: dropped at the crown door (nav/staging), never
- * played briefly before the queued episode fires. Rapid
- * E1 -> E3 -> E4 lands E4 only. Pure.
- */
-internal class EpisodeResolveGate {
-    var latestToken: Long = 0L
-        private set
-    var latestTarget: Pair<Int, Int>? = null
-        private set
-
-    /** One episode tap (immediate or queued) supersedes all earlier resolves. */
-    fun tap(season: Int, episode: Int): Long {
-        latestTarget = season to episode
-        return ++latestToken
-    }
-
-    /** Token a resolve starting now carries to its crown door. */
-    fun capture(): Long = latestToken
-
-    /**
-     * True when a resolve carrying [token] for ([season], [episode])
-     * must not crown: a later tap named a different episode. The
-     * same episode re-tapped is the same identity, never stale.
-     * An unnamed resolve (null scope) started before the latest
-     * episode tap is superseded by that tap.
-     */
-    /** Resolve ended with nothing queued: next tap starts a fresh identity. */
-    fun clear() {
-        latestTarget = null
-    }
-
-    fun isStale(token: Long, season: Int?, episode: Int?): Boolean {
-        val latest = latestTarget
-        // Same identity as the latest tap (incl. its season pack):
-        // never stale, however many re-taps bumped the token.
-        if (latest != null && when {
-                episode == null && season != null -> season == latest.first
-                season == null && episode != null -> episode == latest.second
-                season != null && episode != null ->
-                    (season to episode) == latest
-                else -> false
-            }
-        ) return false
-        // A resolve carrying an older token was superseded by a
-        // later tap — stale even after that tap crowned and cleared.
-        if (token < latestToken) return true
-        if (latest == null) return false
-        // Door opened after the latest tap for a different episode
-        // while that tap is still the live intent.
-        return when {
-            episode == null && season != null -> season != latest.first
-            season == null && episode != null -> episode != latest.second
-            season == null || episode == null -> false
-            else -> (season to episode) != latest
-        }
-    }
-}
-
 internal fun releaseIdUsesLegacyNamespace(workId: Long, guideUnitId: Int?): Boolean =
     workId < 0 || guideUnitId != null
 

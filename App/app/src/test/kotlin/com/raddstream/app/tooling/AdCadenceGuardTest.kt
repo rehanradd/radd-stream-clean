@@ -250,7 +250,7 @@ class AdCadenceGuardTest {
         assertFalse("the auto-advance itself must be gone", player.any { "advanceCrossEpisode" in it })
         assertTrue("at zero the countdown must yield to the end buttons", player.any { "endedHasNextEpisode = true" in it })
         assertTrue("the explicit Next Episode path must still exist", player.any { "fun requestNextEpisode()" in it })
-        assertTrue("and it must still open the prepared bundle first", player.any { "openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true, resolveToken = resolveToken)" in it })
+        assertTrue("and it must still open the prepared bundle first", player.any { "openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true)" in it })
     }
 
     @Test

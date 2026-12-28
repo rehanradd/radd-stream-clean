@@ -215,7 +215,6 @@ class PlaybackService : MediaSessionService() {
      */
     private val mediaBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
     private val lastBytesDebugMs = java.util.concurrent.atomic.AtomicLong(0L)
-    private val lastBytesDebugTotal = java.util.concurrent.atomic.AtomicLong(0L)
 
     /**
      * A delayed failover hop (3 Dec 2026, inventory 1-5): hops wait — the
@@ -600,22 +599,13 @@ class PlaybackService : MediaSessionService() {
                     ) {
                         val ext = dataSpec.uri.pathSegments.lastOrNull()
                             ?.substringAfterLast('.', "")?.take(8) ?: "none"
-                        val prevTotal = lastBytesDebugTotal.getAndSet(totalBytes)
-                        val windowMs = (nowMs - lastMs).coerceAtLeast(1L)
-                        val speedBps = if (prevTotal in 1..totalBytes) {
-                            (totalBytes - prevTotal) * 1000L / windowMs
-                        } else {
-                            0L
-                        }
                         DiagnosticsBus.recordAction(
                             com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
                             "player bytes",
-                            "bytesTotal=$totalBytes speedBps=$speedBps network=$isNetwork ext=$ext " +
+                            "bytesTotal=$totalBytes network=$isNetwork ext=$ext " +
                                 "positionMs=${runCatching { player?.currentPosition }.getOrNull() ?: -1} " +
                                 "bufferedMs=${runCatching { player?.bufferedPosition }.getOrNull() ?: -1} " +
                                 "durationMs=${runCatching { player?.duration }.getOrNull() ?: -1}",
-                            host = store.bundle.value?.recipePlan?.hostName()
-                                ?: store.activeRendition()?.playback?.host,
                         )
                     }
                 }
@@ -1353,7 +1343,6 @@ class PlaybackService : MediaSessionService() {
                 quality = rendition.displayLabel(),
                 detail = "rank ${rendition.rank} · release ${rendition.releaseId}" +
                     if (isLocalCopy) " · local copy" else "",
-                host = bundle.recipePlan?.hostName() ?: rendition.playback.host,
             )
         }
         // Gap A3: the bundle's subtitle tracks ride the rendition, so a
@@ -2789,10 +2778,6 @@ class PlaybackService : MediaSessionService() {
                             // no-op and the guard survives for the
                             // ViewModel ticker retry.
                             true,
-                            // 28 Dec 2026: guard seek before the
-                            // first frame or not at all — a READY
-                            // after a shown picture never jumps it.
-                            firstFrameRendered = firstFrameSeen,
                         )
                     ) {
                         readyPlayer.seekTo(seekTarget)
@@ -2901,8 +2886,6 @@ class PlaybackService : MediaSessionService() {
                     "positionMs=${runCatching { activePlayer()?.currentPosition ?: 0L }.getOrDefault(0L)}",
                 error = summarize(error),
                 durationMs = attemptDurationMs,
-                host = store.bundle.value?.recipePlan?.hostName()
-                    ?: store.activeRendition()?.playback?.host,
             )
             // Chunk 2 (2026-11-29, D-GAP-1): the failed play also
             // aggregates by post, so the Problems view can rank the

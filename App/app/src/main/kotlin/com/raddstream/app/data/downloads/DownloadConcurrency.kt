@@ -1,8 +1,5 @@
 package com.raddstream.app.data.downloads
 
-import com.raddstream.app.diagnostics.DiagnosticsBus
-import com.raddstream.app.diagnostics.DiagnosticsType
-
 /**
  * Lane3 (23 Dec 2026): how many titles download at once, decided once.
  *
@@ -157,12 +154,7 @@ object DownloadConcurrency {
  */
 object SharedDownloadGate {
     private val lock = Any()
-    // 5059: claims carry a token. A terminal release for an OLD
-    // drive (pause/cancel job winding down after a resume already
-    // re-claimed the same title) must never free the NEW claim —
-    // that leak/steal left later downloads Waiting with no bytes.
-    private val claims = mutableMapOf<String, Long>()
-    private var nextClaimToken: Long = 0L
+    private val claims = mutableSetOf<String>()
     private val wakeActions = mutableMapOf<String, () -> Unit>()
 
     @Volatile
@@ -179,98 +171,30 @@ object SharedDownloadGate {
     }
 
     /** Claim one title slot. Same owner+key twice is the same claim. */
-    fun tryClaim(owner: String, key: String, limit: Int): Boolean =
-        tryClaimToken(owner, key, limit) != null
-
-    /**
-     * Claim one title slot and return its token (null = gate full).
-     * Same owner+key again returns the SAME token — one title, one
-     * slot — until a terminal release frees it, after which the
-     * next claim mints a fresh token.
-     */
-    fun tryClaimToken(owner: String, key: String, limit: Int): Long? {
+    fun tryClaim(owner: String, key: String, limit: Int): Boolean {
         setLimit(limit)
         val id = "$owner:$key"
         synchronized(lock) {
-            claims[id]?.let { return it }
-            if (claims.size >= this.limit) return null
-            val token = ++nextClaimToken
-            claims[id] = token
-            return token
+            if (id in claims) return true
+            if (claims.size >= this.limit) return false
+            claims += id
+            return true
         }
     }
 
     fun isClaimed(owner: String, key: String): Boolean =
         synchronized(lock) { "$owner:$key" in claims }
 
-    /** Token of the live claim for owner+key, null when unclaimed. */
-    fun claimToken(owner: String, key: String): Long? =
-        synchronized(lock) { claims["$owner:$key"] }
-
     fun activeCount(): Int = synchronized(lock) { claims.size }
 
-    /**
-     * Release one claim on a terminal path (complete / fail /
-     * cancel / pause) and wake both queues; no claim = no wake.
-     * Every real release leaves a debug slot row with the count
-     * left, so a leaked slot is visible in the Timeline.
-     */
-    fun release(owner: String, key: String, reason: String = "terminal"): Boolean {
+    /** Release one claim and wake both queues; no claim = no wake. */
+    fun release(owner: String, key: String) {
         val actions: List<() -> Unit>
-        val left: Int
         synchronized(lock) {
-            if (claims.remove("$owner:$key") == null) return false
-            left = claims.size
+            if (!claims.remove("$owner:$key")) return
             actions = wakeActions.values.toList()
         }
-        DiagnosticsBus.recordAction(
-            DiagnosticsType.DOWNLOAD,
-            "action download-gate-release",
-            "owner=$owner reason=$reason slotsUsed=$left limit=$limit",
-        )
         actions.forEach { runCatching { it() } }
-        return true
-    }
-
-    /**
-     * Release only the claim [token] minted. A finishing old drive
-     * whose title was already re-claimed (resume after pause) finds
-     * a different token and frees nothing. True = slot freed.
-     */
-    fun releaseToken(owner: String, key: String, token: Long, reason: String = "terminal"): Boolean {
-        val actions: List<() -> Unit>
-        val left: Int
-        synchronized(lock) {
-            val current = claims["$owner:$key"] ?: return false
-            if (current != token) {
-                DiagnosticsBus.recordAction(
-                    DiagnosticsType.DOWNLOAD,
-                    "action download-gate-stale-release-ignored",
-                    "owner=$owner reason=$reason slotsUsed=${claims.size} limit=$limit",
-                )
-                return false
-            }
-            claims.remove("$owner:$key")
-            left = claims.size
-            actions = wakeActions.values.toList()
-        }
-        DiagnosticsBus.recordAction(
-            DiagnosticsType.DOWNLOAD,
-            "action download-gate-release",
-            "owner=$owner reason=$reason slotsUsed=$left limit=$limit",
-        )
-        actions.forEach { runCatching { it() } }
-        return true
-    }
-
-    /** Release every claim of one engine (service destroy): no slot leaks past it. */
-    fun releaseAll(owner: String, reason: String = "destroy"): Int {
-        val keys = synchronized(lock) {
-            claims.keys.filter { it.startsWith("$owner:") }
-                .map { it.removePrefix("$owner:") }
-        }
-        keys.forEach { release(owner, it, reason) }
-        return keys.size
     }
 
     /** Panel raised the limit: queued titles in both engines may start. */

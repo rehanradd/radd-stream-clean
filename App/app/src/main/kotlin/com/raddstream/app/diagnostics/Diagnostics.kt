@@ -101,7 +101,6 @@ interface Diagnostics {
         emptyBody: Boolean = false,
         detail: String? = null,
         door: String = "api",
-        recipeHost: String? = null,
     )
 
     /** Record a navigation: the destination route, query stripped. */
@@ -116,9 +115,6 @@ interface Diagnostics {
         detail: String? = null,
         error: String? = null,
         durationMs: Long? = null,
-        /** Copy host name when the call site knows it (28 Dec 2026):
-         *  feeds the host-test tested count. Null = not known. */
-        host: String? = null,
     )
 
     /** Record a download outcome (completion or failure). */
@@ -129,8 +125,6 @@ interface Diagnostics {
         quality: String? = null,
         detail: String? = null,
         error: String? = null,
-        /** Download row host name when known; see [recordPlayback]. */
-        host: String? = null,
     )
 
     /**

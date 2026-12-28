@@ -212,10 +212,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         DiagnosticsBus.recordAction(
             com.raddstream.app.diagnostics.DiagnosticsType.APP,
             "action app-start",
-            "debug=${BuildConfig.DEBUG} build=${BuildConfig.VERSION_CODE} " +
-                "version=${BuildConfig.VERSION_NAME} " +
-                "previousCrash=${CrashRecorder.listReports(this).isNotEmpty()} " +
-                "previousCrashCount=${CrashRecorder.listReports(this).size}",
+            "debug=${BuildConfig.DEBUG}",
         )
         Brand.load(this)
         // Crashlytics first, Telemetry second: CrashReporting installs

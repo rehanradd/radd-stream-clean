@@ -54,7 +54,6 @@ object NoOpDiagnostics : Diagnostics {
         emptyBody: Boolean,
         detail: String?,
         door: String,
-        recipeHost: String?,
     ) = Unit
 
     override fun recordNavigation(route: String?) = Unit
@@ -67,7 +66,6 @@ object NoOpDiagnostics : Diagnostics {
         detail: String?,
         error: String?,
         durationMs: Long?,
-        host: String?,
     ) = Unit
 
     override fun recordDownload(
@@ -77,7 +75,6 @@ object NoOpDiagnostics : Diagnostics {
         quality: String?,
         detail: String?,
         error: String?,
-        host: String?,
     ) = Unit
 
     override fun recordPostHealth(

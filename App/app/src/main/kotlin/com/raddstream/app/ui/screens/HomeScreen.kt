@@ -875,21 +875,21 @@ fun HomeScreen(
             heroMax = heroMax,
             heroAutoplay = heroAutoplay,
             heroIntervalMs = heroIntervalMs,
-            onPostClick = { post -> DiagnosticsBus.recordScreenAction("home", "card-tap", "type=${post.contentType}"); onPostClick(post) },
-            onWatchNowClick = { post -> DiagnosticsBus.recordScreenAction("home", "hero-watch-tap"); onWatchNowClick(post) },
-            onPlayClick = { post -> DiagnosticsBus.recordScreenAction("home", "rail-play-tap"); onPlayClick(post) },
+            onPostClick = onPostClick,
+            onWatchNowClick = onWatchNowClick,
+            onPlayClick = onPlayClick,
             // REA #4: the shuffle lives on the "For you" row header — the
             // pool it draws from — and only while the row exists. A null
             // pick hides the button; the callback fires only with a title.
             onPlaySomething = { viewModel.playSomething()?.let(onPlaySomethingClick) },
-            onBrowseType = { a, b -> DiagnosticsBus.recordScreenAction("home", "browse-tap", "hasType=${a != null} hasFacet=${b != null}"); onBrowseType(a, b) },
-            onFacetSelected = { g, i, l, n -> DiagnosticsBus.recordScreenAction("home", "facet-tap", "genre=${g != null} industry=${i != null} language=${l != null} network=${n != null}"); onFacetSelected(g, i, l, n) },
+            onBrowseType = onBrowseType,
+            onFacetSelected = onFacetSelected,
             onSetupServerClick = onSetupServerClick,
             onOpenSettingsClick = onOpenSettingsClick,
-            onSearchClick = { DiagnosticsBus.recordScreenAction("home", "search-tap"); onSearchClick() },
-            onProfileClick = { DiagnosticsBus.recordScreenAction("home", "profile-tap"); onProfileClick() },
+            onSearchClick = onSearchClick,
+            onProfileClick = onProfileClick,
             onPremiumClick = onPremiumClick,
-            onLiveTvClick = { DiagnosticsBus.recordScreenAction("home", "live-tap"); onLiveTvClick() },
+            onLiveTvClick = onLiveTvClick,
             onPlayLiveChannel = { streamId, title ->
                 // Same tap contract as the Live TV grid: dead channels
                 // re-check first, alive ones warm + stage HLS, then play.
@@ -905,7 +905,7 @@ fun HomeScreen(
                     onPlayLiveChannel(streamId, title)
                 }
             },
-            onDownloadsClick = { DiagnosticsBus.recordScreenAction("home", "downloads-tap"); onDownloadsClick() },
+            onDownloadsClick = onDownloadsClick,
             onRankingClick = onRankingClick,
             onCollectionsClick = onCollectionsClick,
             onMyListClick = onMyListClick,
@@ -916,11 +916,11 @@ fun HomeScreen(
             kidsMode = kidsMode,
             onExitKidsMode = onExitKidsMode,
             scrollToTopTick = scrollToTopTick,
-            onRefresh = { DiagnosticsBus.recordScreenAction("home", "refresh"); viewModel.refresh() },
+            onRefresh = viewModel::refresh,
             onRetrySection = viewModel::retrySection,
             onDismissBroadcast = { viewModel.dismissBroadcast(it) },
-            onToggleFavorite = { DiagnosticsBus.recordScreenAction("home", "my-list-toggle"); viewModel.toggleFavorite(it) },
-            onRemoveFromContinueWatching = { DiagnosticsBus.recordScreenAction("home", "continue-remove"); viewModel.removeFromContinueWatching(it) },
+            onToggleFavorite = { viewModel.toggleFavorite(it) },
+            onRemoveFromContinueWatching = { viewModel.removeFromContinueWatching(it) },
             onDismissTrialNote = viewModel::dismissTrialNote,
             onVisibleRows = viewModel::prewarmHomeVisibleRows,
             onLanguageFilter = viewModel::ensureLanguagePool,

@@ -109,26 +109,8 @@ object ResumeGuard {
      * seek. Unseekable media keeps the guard for the next reload
      * instead of spending it on a no-op seek.
      */
-    fun shouldSeekOnReady(
-        positionMs: Long,
-        guardMs: Long,
-        seekable: Boolean,
-        firstFrameRendered: Boolean = false,
-    ): Boolean =
-        // 28 Dec 2026 start-jump rule: the guard seek lands before
-        // the first frame or not at all. A READY that arrives after
-        // a picture already showed must never visibly jump it.
-        !firstFrameRendered && seekable && isPending(positionMs, guardMs)
-
-    /**
-     * Guard once a frame has actually rendered (28 Dec 2026): the
-     * picture on screen is the scene now. A still-pending guard is
-     * spent, never enforced by a post-frame seek/hop that jumps
-     * the viewer from the shown place to the banked one. A guard
-     * the frame already satisfied clears the same way.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun guardAfterFirstFrame(guardMs: Long, positionMs: Long): Long = 0L
+    fun shouldSeekOnReady(positionMs: Long, guardMs: Long, seekable: Boolean): Boolean =
+        seekable && isPending(positionMs, guardMs)
 
     /**
      * The guard after a position discontinuity. An explicit seek
@@ -219,28 +201,6 @@ object ResumeGuard {
             kotlin.math.abs(positionMs - pendingSeekTargetMs) > TOLERANCE_MS
         ) return pendingSeekTargetMs
         return positionMs
-    }
-
-    /** What a banked pre-frame seek does when the player reports. */
-    enum class PendingSeekAction { WAIT, APPLY, CLEAR }
-
-    /**
-     * Seek before first frame (5059 checker): the target banks as
-     * pendingSeekMs and applies at READY, before the picture can
-     * settle at the wrong place. Not READY yet = wait (never drop);
-     * READY far from target = apply once per READY; READY at the
-     * target (sync-frame tolerance) = landed, clear. Pure.
-     */
-    fun pendingSeekAction(
-        pendingSeekMs: Long?,
-        ready: Boolean,
-        positionMs: Long,
-    ): PendingSeekAction = when {
-        pendingSeekMs == null -> PendingSeekAction.CLEAR
-        !ready -> PendingSeekAction.WAIT
-        kotlin.math.abs(positionMs - pendingSeekMs) <= TOLERANCE_MS ->
-            PendingSeekAction.CLEAR
-        else -> PendingSeekAction.APPLY
     }
 
     fun guardAfterDiscontinuity(guardMs: Long, newPositionMs: Long, explicitSeek: Boolean): Long = when {

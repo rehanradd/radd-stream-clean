@@ -1,6 +1,4 @@
 package com.raddstream.app.ui.screens
-
-import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.viewmodel.HomeFilter
 
 import androidx.compose.foundation.background
@@ -144,22 +142,22 @@ fun ProfileScreen(
     val state by viewModel.uiState.collectAsState()
     ProfileContent(
         state = state,
-        onBackClick = { DiagnosticsBus.recordScreenAction("profile", "back-tap"); onBackClick() },
-        onOpenDashboard = { DiagnosticsBus.recordScreenAction("profile", "dashboard-tap"); onOpenDashboard() },
-        onOpenVipUpgrade = { DiagnosticsBus.recordScreenAction("profile", "vip-tap"); onOpenVipUpgrade() },
-        onOpenDownloads = { DiagnosticsBus.recordScreenAction("profile", "downloads-tap"); onOpenDownloads() },
-        onOpenMyList = { DiagnosticsBus.recordScreenAction("profile", "my-list-tap"); onOpenMyList() },
-        onOpenWatchHistory = { DiagnosticsBus.recordScreenAction("profile", "history-tap"); onOpenWatchHistory() },
-        onOpenSettings = { DiagnosticsBus.recordScreenAction("profile", "settings-tap"); onOpenSettings() },
-        onOpenHelp = { DiagnosticsBus.recordScreenAction("profile", "help-tap"); onOpenHelp() },
-        onOpenKidsLock = { DiagnosticsBus.recordScreenAction("profile", "kids-lock-tap"); onOpenKidsLock() },
-        onOpenBrowseTitles = { DiagnosticsBus.recordScreenAction("profile", "browse-tap"); onOpenBrowseTitles() },
-        onOpenScriptRunner = { DiagnosticsBus.recordScreenAction("profile", "script-runner-tap"); onOpenScriptRunner() },
+        onBackClick = onBackClick,
+        onOpenDashboard = onOpenDashboard,
+        onOpenVipUpgrade = onOpenVipUpgrade,
+        onOpenDownloads = onOpenDownloads,
+        onOpenMyList = onOpenMyList,
+        onOpenWatchHistory = onOpenWatchHistory,
+        onOpenSettings = onOpenSettings,
+        onOpenHelp = onOpenHelp,
+        onOpenKidsLock = onOpenKidsLock,
+        onOpenBrowseTitles = onOpenBrowseTitles,
+        onOpenScriptRunner = onOpenScriptRunner,
         showScriptRunner = showScriptRunner,
         isTab = isTab,
         kidsMode = kidsMode,
-        onSignOut = { DiagnosticsBus.recordScreenAction("profile", "sign-out"); viewModel.signOut() },
-        onRetryLoad = { DiagnosticsBus.recordScreenAction("profile", "retry-load"); viewModel.refresh() },
+        onSignOut = { viewModel.signOut() },
+        onRetryLoad = { viewModel.refresh() },
         onHeaderSearch = onHeaderSearch,
         onHeaderTab = onHeaderTab,
         onHeaderLive = onHeaderLive,

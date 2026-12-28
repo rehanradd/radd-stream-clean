@@ -194,8 +194,6 @@ class DownloadService : Service() {
      * this lock; queue mutations take it too.
      */
     private val pumpLock = Any()
-    @Volatile private var lastQueuedDebugId: String? = null
-    @Volatile private var lastWaitingDebug: String? = null
     // Lane3: up to parallelLimit titles at once (panel, default 2).
     // activeIds is the claim set (a claimed row is still QUEUED in the
     // ledger until its drive marks it running, so the pump must exclude
@@ -397,7 +395,6 @@ class DownloadService : Service() {
                     targets.forEach { tid ->
                         cancelActiveCalls(tid)
                         synchronized(pumpLock) { activeJobs[tid] }?.cancel()
-                        releaseGateSlot(tid, "pause-all")
                     }
                     // Lane9c: Pause-all used to end with the foreground
                     // notification removed and no way back except opening
@@ -451,7 +448,6 @@ class DownloadService : Service() {
                     // the read throws at once, then cancel the job.
                     cancelActiveCalls(id)
                     synchronized(pumpLock) { activeJobs[id] }?.cancel()
-                    releaseGateSlot(id, "pause")
                     finishIfIdle()
                 }
             }
@@ -491,10 +487,6 @@ class DownloadService : Service() {
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
                     repo.removeEntry(id)
-                    // Release after the row is gone: the wake pump
-                    // must never re-pick the cancelled title. Still
-                    // frees now, without waiting for job wind-down.
-                    releaseGateSlot(id, "cancel")
                     // Data Saver mode (Dec 2026): a cancelled download stops
                     // being deferred — a stale id would wake the service for
                     // nothing on the next Wi-Fi arrival.
@@ -518,32 +510,8 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        // 5059: every terminal path frees its gate slot — destroy
-        // included, or the process-wide gate leaks slots forever.
-        synchronized(pumpLock) {
-            activeJobs.clear()
-            activeIds.clear()
-            queue.clear()
-        }
-        SharedDownloadGate.releaseAll("device", reason = "destroy")
         scope.cancel()
         super.onDestroy()
-    }
-
-    /**
-     * 5059 terminal gate release (pause / pause-all / cancel): free
-     * the slot NOW, not whenever the cancelled job winds down — a
-     * job stuck in a non-cancellable mint held its slot and every
-     * later download sat Waiting with no bytes. The old job's
-     * finally releases by token, so it cannot steal a re-claim.
-     */
-    private fun releaseGateSlot(id: String, reason: String) {
-        synchronized(pumpLock) {
-            activeJobs.remove(id)
-            activeIds.remove(id)
-            queue.remove(id)
-        }
-        SharedDownloadGate.release("device", id, reason = reason)
     }
 
     /**
@@ -611,18 +579,8 @@ class DownloadService : Service() {
         // pick because their ledger rows still read QUEUED.
         while (true) {
             val next: String
-            var claimToken = 0L
             synchronized(pumpLock) {
-                if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) {
-                    val waiting = "reason=slot-full active=${activeIds.size} limit=$parallelLimit"
-                    if (lastWaitingDebug != waiting) {
-                        lastWaitingDebug = waiting
-                        DiagnosticsBus.recordAction(
-                            DiagnosticsType.DOWNLOAD, "download waiting", waiting,
-                        )
-                    }
-                    return
-                }
+                if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) return
                 next = nextStartableQueued(activeIds.toSet())?.id ?: run {
                     val network = connectivityProbe.current()
                     val waiting = "reason=" + when {
@@ -642,20 +600,7 @@ class DownloadService : Service() {
                 // Shared gate: device + keep titles together stay at
                 // the panel limit (default 2). Full = stay QUEUED; the
                 // finishing title wakes this pump through the gate.
-                val token = SharedDownloadGate.tryClaimToken("device", next, parallelLimit)
-                if (token == null) {
-                    // Debug timeline: queued reason + gate count,
-                    // once per waiting title (pump repeats often).
-                    if (lastQueuedDebugId != next) {
-                        lastQueuedDebugId = next
-                        DiagnosticsBus.recordAction(
-                            DiagnosticsType.DOWNLOAD, "download waiting",
-                            "reason=gate-full active=${SharedDownloadGate.activeCount()} limit=$parallelLimit",
-                        )
-                    }
-                    return
-                }
-                claimToken = token
+                if (!SharedDownloadGate.tryClaim("device", next, parallelLimit)) return
                 queue.remove(next)
                 activeIds += next
             }
@@ -663,35 +608,29 @@ class DownloadService : Service() {
                 try {
                     download(next)
                 } finally {
-                    // Complete / fail / cancel / pause all land here:
-                    // release THIS drive's token only. A pause/cancel
-                    // already freed the slot (and a resume may have
-                    // re-claimed it under a fresh token) — the token
-                    // check stops this old drive stealing that claim
-                    // or removing the new drive's active registration.
-                    val releasedClaim = SharedDownloadGate.releaseToken(
-                        "device", next, claimToken, reason = "drive-end",
-                    )
+                    var releasedClaim = false
                     synchronized(pumpLock) {
-                        if (releasedClaim || activeJobs[next] == coroutineContext[Job]) {
+                        // Identity check: a restart may have registered
+                        // a newer job for this id already; a null entry
+                        // means this job finished before registration
+                        // landed and must still release its slot.
+                        if (DownloadConcurrency.finishingJobReleasesClaim(
+                                activeJobs[next], coroutineContext[Job],
+                            )
+                        ) {
                             activeJobs.remove(next)
                             activeIds.remove(next)
+                            releasedClaim = true
                         }
                     }
+                    if (releasedClaim) SharedDownloadGate.release("device", next)
                     pump()
                 }
             }
             synchronized(pumpLock) {
                 // A pause/cancel may have dropped the claim before this
-                // assignment; only register while THIS token still
-                // owns the slot.
-                if (next in activeIds &&
-                    SharedDownloadGate.claimToken("device", next) == claimToken
-                ) {
-                    activeJobs[next] = launched
-                } else {
-                    launched.cancel()
-                }
+                // assignment; only register while still claimed.
+                if (next in activeIds) activeJobs[next] = launched else launched.cancel()
             }
         }
     }
@@ -728,14 +667,6 @@ class DownloadService : Service() {
     ): Unit = withContext(Dispatchers.IO) {
         val first = repo.entity(id) ?: return@withContext
         if (first.state != DeviceDownloadState.QUEUED) return@withContext
-        // Host stamp (28 Dec 2026): a started download is a tested
-        // attempt on the row's host in the host-test report.
-        DiagnosticsBus.recordAction(
-            DiagnosticsType.DOWNLOAD, "download start",
-            "bytes=${first.bytesDownloaded} total=${first.bytesTotal}",
-            title = first.title,
-            host = first.hostName,
-        )
 
         // Smart downloader (8 Dec 2026): adopt bytes the viewer already
         // watched before any network fetch — a fresh download reuses the
@@ -751,15 +682,6 @@ class DownloadService : Service() {
         // resumes from that (the segmented branch stays shut because the
         // count is no longer zero).
         var entry = repo.entity(id) ?: first
-        if (entry.bytesDownloaded > 0L) {
-            DiagnosticsBus.recordAction(
-                DiagnosticsType.DOWNLOAD, "action download-resume",
-                "resumeOffset=${entry.bytesDownloaded} bytesTotal=${entry.bytesTotal} " +
-                    "copySame=${entry.copyId != null || entry.recipeId != null} " +
-                    "copyKnown=${entry.copyId != null} recipeKnown=${entry.recipeId != null}",
-                title = entry.title,
-            )
-        }
 
         // Data Saver mode (Dec 2026): Wi-Fi preference — a NEW download the
         // viewer asked for on mobile data while Wi-Fi-only is on does not
@@ -770,12 +692,6 @@ class DownloadService : Service() {
         // deferred: bytes already on disk are not re-fetched, and the
         // 7 Dec 2026 resume rule says the gate is for new downloads.
         if (shouldDeferToWifi(entry)) {
-            DiagnosticsBus.recordAction(
-                DiagnosticsType.DOWNLOAD, "download waiting",
-                "reason=wifi-only network=${connectivityProbe.current()} " +
-                    "metered=${connectivityProbe.isMetered()} bytes=${entry.bytesDownloaded}",
-                title = entry.title,
-            )
             // Update the in-memory mirror at once — the DataStore
             // collector confirms it a moment later, but pump() must see
             // the deferral NOW or it re-picks this entry and loops.
@@ -960,11 +876,6 @@ class DownloadService : Service() {
                                 probe.totalBytes, entry.bytesDownloaded,
                             )
                             if (room is DeviceFileSpaceVerdict.NotEnough) {
-                                DiagnosticsBus.recordAction(
-                                    DiagnosticsType.DOWNLOAD, "download waiting",
-                                    "reason=storage neededBytes=${room.neededBytes} freeBytes=${room.freeBytes}",
-                                    title = entry.title,
-                                )
                                 repo.markFailed(
                                     id, 0L, probe.totalBytes,
                                     "Not enough space. This needs ${formatBytes(room.neededBytes)}, " +
@@ -1374,7 +1285,6 @@ class DownloadService : Service() {
                                     "inFlight=${progress.inFlightBytes} " +
                                     "segment=${progress.nextSegmentIndex}",
                                 title = entry.title,
-                                host = entry.hostName,
                             )
                         }
                     }
@@ -1468,7 +1378,7 @@ class DownloadService : Service() {
                     repo.clearHlsFileCheckpoint(id)
                     dataUsageTracker.flush()
                     serverSettingsRepository.clearDownloadDeferral(id)
-                    notifyCompleted(entry)
+                    notifyCompleted(entry.title)
                 }
                 HlsFileOutcome.StaleResume -> {
                     if (allowRestart) {
@@ -2167,7 +2077,6 @@ class DownloadService : Service() {
                         DiagnosticsType.DOWNLOAD, "download bytes",
                         "kind=progressive bytes=$done total=$total",
                         title = entry.title,
-                        host = entry.hostName,
                     )
                 }
             }
@@ -2366,7 +2275,7 @@ class DownloadService : Service() {
         repo.markReady(id, total, total, finalUri.toString())
         tempFile.delete()
         repo.clearSegmentJournal(id, durable = true)
-        notifyCompleted(entry)
+        notifyCompleted(entry.title)
     }
 
     /**
@@ -2493,7 +2402,7 @@ class DownloadService : Service() {
                 repo.markReady(id, downloaded, total, finalUri.toString())
                 dataUsageTracker.flush()
                 serverSettingsRepository.clearDownloadDeferral(id)
-                notifyCompleted(entry)
+                notifyCompleted(entry.title)
                 return@withContext
             }
             if (downloaded > 0 && resumeNeedsRestart(downloaded, total, outputLength(target))) {
@@ -2503,14 +2412,6 @@ class DownloadService : Service() {
 
             val builder = Request.Builder()
                 .url(entry.url)
-                .apply {
-                    entry.hostName?.takeIf { it.isNotBlank() }?.let {
-                        tag(
-                            com.raddstream.app.network.DiagnosticsHostTag::class.java,
-                            com.raddstream.app.network.DiagnosticsHostTag(it),
-                        )
-                    }
-                }
                 .header("User-Agent", Brand.userAgent)
                 // G1 (9 Dec 2026): the per-URL headers the server served
                 // for this link, registered at enqueue time against this
@@ -2734,7 +2635,7 @@ class DownloadService : Service() {
             }
             dataUsageTracker.flush()
             serverSettingsRepository.clearDownloadDeferral(id)
-            notifyCompleted(entry)
+            notifyCompleted(entry.title)
         } catch (cancelled: CancellationException) {
             closeQuietly(output)
             // The coroutine owns the exact byte count it wrote, so its pause offset is the only
@@ -3205,7 +3106,6 @@ class DownloadService : Service() {
             quality = entry.printLabel.takeIf { it.isNotBlank() },
             detail = "$downloaded of $total bytes",
             error = reason ?: entry.error,
-            host = entry.hostName,
         )
         notifications.notify(
             terminalNotificationId(entry.id),
@@ -3222,16 +3122,15 @@ class DownloadService : Service() {
         }
     }
 
-    private fun notifyCompleted(entry: DeviceDownloadEntity) {
+    private fun notifyCompleted(title: String) {
         // APP-13: the completed download joins the timeline (INFO — the
         // Problems tab never shows it, the Timeline does).
         DiagnosticsBus.recordDownload(
             severity = DiagnosticsSeverity.INFO,
-            summary = "Download complete: ${entry.title}",
-            title = entry.title,
-            host = entry.hostName,
+            summary = "Download complete: $title",
+            title = title,
         )
-        notifications.notify(COMPLETE_NOTIFICATION_ID, completedNotification(entry.title))
+        notifications.notify(COMPLETE_NOTIFICATION_ID, completedNotification(title))
     }
 
     private fun buildNotification(
@@ -3934,10 +3833,6 @@ class DownloadService : Service() {
 
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
         fun startNow(context: Context, id: String) {
-            DiagnosticsBus.recordAction(
-                DiagnosticsType.DOWNLOAD, "action download-resume-now",
-                "reason=wifi-override",
-            )
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START_NOW)
                 .putExtra(EXTRA_ID, id)
@@ -3965,7 +3860,6 @@ class DownloadService : Service() {
 
         /** Lane9c: resume every paused title (summary notification). */
         fun resumeAll(context: Context) {
-            DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-resume-all")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_RESUME_ALL)
             ContextCompat.startForegroundService(context, intent)

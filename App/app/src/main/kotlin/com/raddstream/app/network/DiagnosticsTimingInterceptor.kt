@@ -2,7 +2,6 @@ package com.raddstream.app.network
 
 import com.raddstream.app.BuildConfig
 import com.raddstream.app.diagnostics.DiagnosticsBus
-import com.raddstream.app.diagnostics.httpReasonNextFallback
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -23,14 +22,6 @@ import kotlin.coroutines.cancellation.CancellationException
  * (first + every 25th, suppressed count stated) so a film cannot evict
  * the tap/mint rows; every error records.
  */
-/**
- * Debug-only request tag carrying the RECIPE host name (insertunit,
- * vixsrc) so mint/media/download events stamp host truth, not the
- * request domain. Set at request build; read only by the debug
- * interceptor. Release interceptor is null, tag is inert.
- */
-class DiagnosticsHostTag(val host: String)
-
 fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
     if (!BuildConfig.DEBUG) return null
     return Interceptor { chain ->
@@ -67,15 +58,8 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
                         apiFailureCause(null, response.code, durationMs, emptyBody)
                     },
                     emptyBody = emptyBody,
-                    detail = diagnosticsHttpDetail(
-                        door, kind, request, response, suppressed,
-                        serverIp = runCatching {
-                            chain.connection()?.route()?.socketAddress?.address?.hostAddress
-                        }.getOrNull(),
-                    ) + httpReasonNextFallback(response.code, null)
-                        .let { " reason=${it.first} nextFallback=${it.second}" },
+                    detail = diagnosticsHttpDetail(door, kind, request, response, suppressed),
                     door = door,
-                    recipeHost = request.tag(DiagnosticsHostTag::class.java)?.host,
                 )
             }
             response
@@ -114,11 +98,8 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
                 cause = apiFailureCause(failure, null, durationMs),
                 detail = diagnosticsHttpDetail(
                     door, diagnosticsRequestKind(request, null), request, null, 0,
-                ) + " causeClass=${failure.cause?.let { it::class.java.simpleName } ?: "none"}" +
-                    httpReasonNextFallback(null, failure::class.java.simpleName)
-                        .let { " reason=${it.first} nextFallback=${it.second}" },
+                ) + " causeClass=${failure.cause?.let { it::class.java.simpleName } ?: "none"}",
                 door = door,
-                recipeHost = request.tag(DiagnosticsHostTag::class.java)?.host,
             )
             throw failure
         }
@@ -168,7 +149,6 @@ internal fun diagnosticsHttpDetail(
     request: Request,
     response: Response?,
     suppressed: Long,
-    serverIp: String? = null,
 ): String {
     val reqNames = request.headers.names().map { it.lowercase() }.sorted()
     val dupes = request.headers.names().groupingBy { it.lowercase() }.eachCount()
@@ -195,19 +175,7 @@ internal fun diagnosticsHttpDetail(
         } else {
             -1L
         }
-        // Geo truth (28 Dec 2026): status as its own field, response
-        // country + server-echoed client country/IP when sent (never
-        // guessed), server IP when the connection is visible.
-        fun countryHeader(vararg names: String): String =
-            names.firstNotNullOfOrNull { response.header(it) }
-                ?.trim()?.uppercase()
-                ?.takeIf { it.matches(Regex("[A-Z]{2}")) } ?: "none"
         parts += listOf(
-            "status=${response.code}",
-            "respCountry=" + countryHeader("CF-IPCountry", "X-Country", "X-Geo-Country"),
-            "clientCountry=" + countryHeader("X-Radd-Client-Country"),
-            "clientIp=${response.header("X-Radd-Client-IP")?.trim()?.take(45) ?: "none"}",
-            "serverIp=${serverIp ?: "none"}",
             "protocol=${response.protocol}",
             "redirects=$redirects",
             "finalHostChanged=${response.request.url.host != request.url.host}",

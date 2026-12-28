@@ -14,7 +14,6 @@ import com.raddstream.app.player.PlaybackRendition
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.ui.screens.BottomControls
-import com.raddstream.app.ui.screens.TopBar
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import org.junit.Rule
 import org.junit.Test
@@ -89,33 +88,6 @@ class PlayerLandscapePaparazziTest {
                     onSeekTo = {},
                     onActivity = {},
                     onScrubCommit = {},
-                )
-            }
-        }
-    }
-
-    /**
-     * 5059 checker seats: landscape top bar while buffering — FULL
-     * Gemini seats (back/title/buffering/music/CC/queue/PiP/720P/
-     * dots, 48dp targets), buffering label must not push PiP/dots
-     * off. Golden recorded via the CI Paparazzi workflow only.
-     */
-    @Test
-    fun playerTopBarBufferingLandscape() {
-        paparazzi.snapshot {
-            themed {
-                TopBar(
-                    state = playerBase(isPlaying = false).copy(
-                        pendingTitle = "The Ramparts of Ice",
-                        currentSeason = 1,
-                        currentEpisode = 2,
-                        isSeriesScope = true,
-                        isBuffering = true,
-                        firstFrameRendered = false,
-                        qualityBand = "720p",
-                        autoQualityBand = "720p",
-                    ),
-                    onBack = {},
                 )
             }
         }

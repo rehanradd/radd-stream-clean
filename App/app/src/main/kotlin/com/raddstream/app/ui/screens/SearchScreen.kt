@@ -1,6 +1,4 @@
 package com.raddstream.app.ui.screens
-
-import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.viewmodel.HomeFilter
 
 import android.content.Intent
@@ -605,7 +603,6 @@ fun SearchScreen(
                 // are the reset-everything doors.
                 onClear = viewModel::clearQuery,
                 onSubmit = {
-                    DiagnosticsBus.recordScreenAction("search", "submit", "queryLen=${it.length}")
                     // Limrun 3472: Enter opened the Genre tab instead of
                     // searching. clearFocus() here handed focus to the
                     // next focusable below the field — the Genre category
@@ -717,10 +714,10 @@ fun SearchScreen(
             FilterRail(
                 state = state,
                 groups = groups,
-                onSelectType = { DiagnosticsBus.recordScreenAction("search", "filter-type", "value=$it"); viewModel.selectType(it) },
-                onResetFilters = { DiagnosticsBus.recordScreenAction("search", "filter-reset"); viewModel.clearSearchAndFilters() },
-                onOpenFilters = { DiagnosticsBus.recordScreenAction("search", "filter-open"); dismissKeyboard(); sheetFacet = null; showSheet = true },
-                onOpenFacet = { facet -> DiagnosticsBus.recordScreenAction("search", "filter-facet", "facet=$facet"); dismissKeyboard(); sheetFacet = facet; showSheet = true },
+                onSelectType = viewModel::selectType,
+                onResetFilters = viewModel::clearSearchAndFilters,
+                onOpenFilters = { dismissKeyboard(); sheetFacet = null; showSheet = true },
+                onOpenFacet = { facet -> dismissKeyboard(); sheetFacet = facet; showSheet = true },
             )
 
             if (pasted is PastedText.NotAUrl) {
@@ -780,7 +777,7 @@ fun SearchScreen(
                     // SR-1: a local row opens its title, it does not
                     // re-run the search for it.
                     onOpenLocalResult = viewModel::openLocalResult,
-                    onPostClick = { post -> DiagnosticsBus.recordScreenAction("search", "result-tap", "queryLen=${state.query.length}"); dismissKeyboard(); onPostClick(post) },
+                    onPostClick = { post -> dismissKeyboard(); onPostClick(post) },
                     onOpenSettings = { dismissKeyboard(); onOpenSettings() },
                     onOpenLiveTv = { dismissKeyboard(); onOpenLiveTv() },
                     // b3765: Dunya root cause — channels collected but never passed.
@@ -788,21 +785,13 @@ fun SearchScreen(
                     onPlayLiveChannel = { id, title -> dismissKeyboard(); onPlayLiveChannel(id, title) },
                     onSeeAllTrending = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSeeAllRecommended = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
-                    onSelectGenre = { DiagnosticsBus.recordScreenAction("search", "filter-genre", "value=$it"); viewModel.selectGenre(it) },
+                    onSelectGenre = viewModel::selectGenre,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
                 }
 
-                LaunchedEffect(state.query, groups.isEmpty(), state.isOffline) {
-                if (state.query.isNotBlank() && groups.isEmpty()) {
-                    DiagnosticsBus.recordScreenAction(
-                        "search", if (state.isOffline) "error-offline" else "empty",
-                        "queryLen=${state.query.length} offline=${state.isOffline}",
-                    )
-                }
-            }
-            if (state.visiblePeople.isNotEmpty() && groups.isNotEmpty()) {
+                if (state.visiblePeople.isNotEmpty() && groups.isNotEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm).testTag(SearchPeopleRowTag)) {
                         CastRow(
                             cast = state.visiblePeople.map { it.name },

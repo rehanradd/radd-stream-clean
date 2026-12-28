@@ -78,21 +78,10 @@ class SeekbarOwnClock20261227Test {
         val playing = fresh.copy(firstFrameRendered = true, positionMs = 61_000L, bufferedMs = 90_000L)
         assertEquals(61_000L, playing.displayPositionMs)
         assertEquals(90_000L, playing.displayBufferedMs)
-        // Build 5059: lastFirstFrameMs is a timing stamp, not a
-        // frame. No frame on this load = clock frozen at own
-        // start, however far the raw position ran (Dalimb).
+        // Quality switch (frame already had) keeps the scene clock.
         val switching = fresh.copy(lastFirstFrameMs = 900L, positionMs = 754_000L, bufferedMs = 800_000L)
-        assertEquals(0L, switching.displayPositionMs)
-        assertEquals(0L, switching.displayBufferedMs)
-        // Quality switch keeps the scene via ownStart banked at
-        // the scene position, still frozen until its own frame.
-        val sceneSwitch = switching.copy(ownStartPositionMs = 754_000L)
-        assertEquals(754_000L, sceneSwitch.displayPositionMs)
-        assertEquals(754_000L, sceneSwitch.displayBufferedMs)
-        // Live is not a frame either: no frame, no moving clock.
-        val liveNoFrame = fresh.copy(isLive = true, positionMs = 61_000L, bufferedMs = 90_000L)
-        assertEquals(0L, liveNoFrame.displayPositionMs)
-        assertEquals(0L, liveNoFrame.displayBufferedMs)
+        assertEquals(754_000L, switching.displayPositionMs)
+        assertEquals(800_000L, switching.displayBufferedMs)
     }
 
     @Test

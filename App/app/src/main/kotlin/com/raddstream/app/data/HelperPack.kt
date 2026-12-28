@@ -203,19 +203,12 @@ object HelperPack {
     fun download(m: HelperPackManifest): ByteArray? {
         if (validate(m) != null) return null
         var conn: HttpURLConnection? = null
-        val startedMs = System.currentTimeMillis()
         return try {
             conn = URL(m.url).openConnection() as HttpURLConnection
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
             conn.instanceFollowRedirects = false // https pin, no hop
-            val code = conn.responseCode
-            com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
-                door = "helper-pack", method = "GET", status = code,
-                durationMs = System.currentTimeMillis() - startedMs,
-                responseHeaderNames = conn.headerFields.keys.filterNotNull(),
-            )
-            if (code != 200) return null
+            if (conn.responseCode != 200) return null
             val out = java.io.ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 val buf = ByteArray(8192)
@@ -230,11 +223,6 @@ object HelperPack {
                 verifyAndExtract(it, m) != null
             }
         } catch (e: Exception) {
-            com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
-                door = "helper-pack", method = "GET", status = null,
-                durationMs = System.currentTimeMillis() - startedMs,
-                failureClass = e::class.java.simpleName,
-            )
             null
         } finally {
             conn?.disconnect()

@@ -89,25 +89,6 @@ class CacheCoordinator(
     /** Priority of each running job, for the one-active-user-download gate. */
     private val jobPriorities = ConcurrentHashMap<Long, CachePriority>()
 
-    /** 5059: gate claim token per task — an old drive ending late
-     *  must never free a resumed drive's re-claimed slot. */
-    private val gateClaimTokens = ConcurrentHashMap<Long, Long>()
-
-    private fun claimGate(taskId: Long): Boolean {
-        val token = com.raddstream.app.data.downloads.SharedDownloadGate
-            .tryClaimToken("keep", taskId.toString(), parallelLimit) ?: return false
-        gateClaimTokens[taskId] = token
-        return true
-    }
-
-    /** Terminal release (pause/cancel/preempt): free the slot now. */
-    private fun releaseGate(taskId: Long, reason: String) {
-        gateClaimTokens.remove(taskId)
-        jobPriorities.remove(taskId)
-        com.raddstream.app.data.downloads.SharedDownloadGate
-            .release("keep", taskId.toString(), reason = reason)
-    }
-
     /** Rolling live rate per task, sampled by [tick] from committed bytes. */
     private val rateTracker = TransferRateTracker()
 
@@ -186,9 +167,6 @@ class CacheCoordinator(
             jobs[id]?.cancel()
             jobs.remove(id)
             safeTransition(id, CacheTaskState.LOADING, CacheTaskState.PAUSED)
-            // Release after the PAUSED stamp: the wake tick must
-            // never re-pick this row as schedulable.
-            releaseGate(id, "preempt")
         }
         // Start / resume the chosen tasks.
         val priorityById = schedulable.associate { it.id to it.priorityEnum }
@@ -244,7 +222,10 @@ class CacheCoordinator(
                 // A preview promoted to a keep must claim a shared
                 // slot like any download. Gate full: stop the preview
                 // drive (bytes stay) and queue the keep honestly.
-                if (priority == CachePriority.USER_REQUESTED && !claimGate(taskId)) {
+                if (priority == CachePriority.USER_REQUESTED &&
+                    !com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
                     jobs[taskId]?.cancel()
                     return false
                 }
@@ -262,7 +243,9 @@ class CacheCoordinator(
                 }
                 // Shared gate: keep + device titles together stay at
                 // the panel limit (default 2 total, not 2 each).
-                if (!claimGate(taskId)) {
+                if (!com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
                     return false
                 }
                 jobPriorities.entries
@@ -277,21 +260,11 @@ class CacheCoordinator(
             val job = scope.launch { driveToCompletionOrSuspend(taskId) }
             jobs[taskId] = job
             job.invokeOnCompletion {
-                // Identity: a pause/cancel already removed this job
-                // (and freed its slot); a resumed drive registered a
-                // newer job whose priority/claim this old ending
-                // must not touch. Complete/fail land here directly.
-                val wasRegistered = jobs.remove(taskId, job)
-                val wasUser = wasRegistered &&
-                    jobPriorities.remove(taskId) == CachePriority.USER_REQUESTED
-                // Free the shared slot by token; wakes both queues.
-                // Only the registered drive owns the stored token —
-                // an old ending after pause+resume must not remove
-                // the new drive's token from the map.
-                if (wasRegistered) gateClaimTokens.remove(taskId)?.let { token ->
-                    com.raddstream.app.data.downloads.SharedDownloadGate
-                        .releaseToken("keep", taskId.toString(), token, reason = "drive-end")
-                }
+                jobs.remove(taskId, job)
+                val wasUser = jobPriorities.remove(taskId) == CachePriority.USER_REQUESTED
+                // Free the shared slot; this wakes the device queue too.
+                com.raddstream.app.data.downloads.SharedDownloadGate
+                    .release("keep", taskId.toString())
                 // Next FIFO user download starts at once, not on the
                 // next periodic tick. Preview completion triggers
                 // nothing (a parked preview must not restart itself
@@ -324,7 +297,9 @@ class CacheCoordinator(
                 jobPriorities[taskId] = CachePriority.USER_REQUESTED
                 // Promoted mid-pass without a claim (preview route):
                 // claim now, or queue until a shared slot frees.
-                if (!claimGate(taskId)) {
+                if (!com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
                     safeTransition(taskId, CacheTaskState.LOADING, CacheTaskState.QUEUED)
                     return
                 }
@@ -726,16 +701,8 @@ class CacheCoordinator(
                     }
                 }
                 .build()
-            val startedMs = System.currentTimeMillis()
             com.raddstream.app.http.MediaHttpDataSource.directClient()
                 .newCall(request).execute().use { response ->
-                    com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
-                        door = "cache-coordinator", method = "GET",
-                        status = response.code,
-                        durationMs = System.currentTimeMillis() - startedMs,
-                        requestHeaderNames = headers.keys,
-                        responseHeaderNames = response.headers.names(),
-                    )
                     if (response.code !in 200..299) return@runCatching null
                     response.body?.string()
                 }
@@ -908,25 +875,18 @@ class CacheCoordinator(
     suspend fun pauseTask(taskId: Long) {
         jobs[taskId]?.cancel()
         jobs.remove(taskId)
-        val task = taskDao.getById(taskId) ?: run {
-            releaseGate(taskId, "pause")
-            return
-        }
+        val task = taskDao.getById(taskId) ?: return
         // Only an in-flight or waiting keep can be paused: a FAILED keep
         // keeps its failure (and its Retry), a finished one stays finished.
         if (task.stateEnum != CacheTaskState.QUEUED &&
             task.stateEnum != CacheTaskState.LOADING &&
             task.stateEnum != CacheTaskState.PAUSED
         ) {
-            releaseGate(taskId, "pause")
             return
         }
         safeTransition(taskId, task.stateEnum, CacheTaskState.PAUSED)
         taskDao.setParkReason(taskId, ERR_USER_PAUSED)
         taskDao.setNextRetryAt(taskId, PARKED_NEXT_RETRY_AT)
-        // Slot frees now (not at job wind-down), after the park
-        // stamp so the wake tick cannot restart this row.
-        releaseGate(taskId, "pause")
     }
 
     /**
@@ -978,18 +938,12 @@ class CacheCoordinator(
         jobs.remove(taskId)
         playheadBytes.remove(taskId)
         rateTracker.forget(taskId)
-        val task = taskDao.getById(taskId)
-        if (task != null) {
-            hlsKeepDownloader?.remove(task.sourceKey)
-            manifestDao.deleteForTask(taskId)
-            runCatching { storage.deleteOnDisk(task.sourceKey) }
-            fileDao.listByTask(taskId).forEach { fileDao.deleteById(it.fileId) }
-            taskDao.deleteById(taskId)
-        }
-        // Release after the row is gone: the wake tick must never
-        // re-pick the cancelled title. Still frees now, without
-        // waiting for the cancelled job to wind down.
-        releaseGate(taskId, "cancel")
+        val task = taskDao.getById(taskId) ?: return
+        hlsKeepDownloader?.remove(task.sourceKey)
+        manifestDao.deleteForTask(taskId)
+        runCatching { storage.deleteOnDisk(task.sourceKey) }
+        fileDao.listByTask(taskId).forEach { fileDao.deleteById(it.fileId) }
+        taskDao.deleteById(taskId)
     }
 
     // ── internals ──────────────────────────────────────────────────────────────
