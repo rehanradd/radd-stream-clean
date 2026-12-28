@@ -239,7 +239,7 @@ class OkHttpRecipeTransport(
             val read = stream.read(buffer, 0, minOf(buffer.size, cap - out.size()))
             if (read < 0) break
             out.write(buffer, 0, read)
-            if (earlyExitBytes != null && cap == maxCap) {
+            if (earlyExitBytes != null && cap == maxCap && out.size() >= 64) {
                 cap = probeReadCapBytes(out.toByteArray(), maxCap, earlyExitBytes)
             }
         }
@@ -655,6 +655,9 @@ class RecipeEngine(
         seedOutputs(recipe, band, outputs, forcedSeedBand)
         val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
         val needed = neededOutputs(recipe)
+        val hasOptionalFileUrlChain = recipe.steps.count {
+            it.optional == true && it.out?.trim() in FILE_URL_ALIASES
+        } >= 2
         var lastOut: String? = null
         var lastUrl: String? = null
         var delayBudgetMs = 0L
@@ -672,6 +675,16 @@ class RecipeEngine(
         for ((index, step) in recipe.steps.withIndex()) {
             val stepNo = index + 1
             val type = canonicalStepType(step)
+            // Multi-provider optional fallback chain (e.g. videst
+            // expanded get/decode/extract triples): first provider
+            // that binds a valid file_url wins; skip remaining
+            // optional providers so they neither burn budget nor
+            // overwrite a working URL with a dead fallback URL.
+            if (hasOptionalFileUrlChain && step.optional == true &&
+                outputs["file_url"]?.body?.trim()?.startsWith("http", true) == true
+            ) {
+                continue
+            }
             val out = step.out?.trim()?.takeIf { it.isNotEmpty() }
                 ?: when (type) {
                     "extract", "decode", "set" ->

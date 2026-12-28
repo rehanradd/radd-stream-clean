@@ -450,10 +450,16 @@ object DiagnosticsScriptRunner {
                     rows.forEach { r ->
                         out.appendLine(
                             "${r.host} status=${r.status} session=${r.session}" +
-                                " mint=${r.mintState} httpStatus=${r.httpStatus}" +
+                                " mint=${r.mintState} mintTime=${r.mintTime}" +
+                                " stream=${r.streamType} bytes=${r.bytes} speed=${r.speed}" +
+                                " buffered=${r.buffered} player=${r.playerState}" +
+                                " error=${r.errorCode} httpStatus=${r.httpStatus}" +
                                 " country=${r.country} clientCountry=${r.clientCountry}" +
                                 " clientIp=${HostDebugTesting.maskIp(r.clientIp)}" +
-                                " reason=${r.reason} nextFallback=${r.nextFallback} events=${r.events}"
+                                " reason=${r.reason} nextFallback=${r.nextFallback}" +
+                                " reqHeaders=${r.requestHeaderNames} headers=${r.headerNames}" +
+                                " download=${r.downloadBytes} waiting=${r.waitingReason}" +
+                                " queue=${r.queuePosition} fault=${r.fault} events=${r.events}"
                         )
                     }
                 }
@@ -525,12 +531,17 @@ object DiagnosticsScriptRunner {
                             val r = HostDebugTesting.build(scoped, needle).single()
                             out.appendLine(
                                 "host=${r.host} status=${r.status} session=${r.session}" +
-                                    " title=${r.title} mint=${r.mintState}" +
-                                    " httpStatus=${r.httpStatus} country=${r.country}" +
-                                    " clientCountry=${r.clientCountry}" +
+                                    " title=${r.title} mint=${r.mintState} mintTime=${r.mintTime}" +
+                                    " stream=${r.streamType} bytes=${r.bytes} speed=${r.speed}" +
+                                    " buffered=${r.buffered} player=${r.playerState}" +
+                                    " error=${r.errorCode} httpStatus=${r.httpStatus}" +
+                                    " country=${r.country} clientCountry=${r.clientCountry}" +
                                     " clientIp=${HostDebugTesting.maskIp(r.clientIp)}" +
                                     " serverIp=${r.serverIp} geo=${r.geo}" +
                                     " reason=${r.reason} nextFallback=${r.nextFallback}" +
+                                    " reqHeaders=${r.requestHeaderNames} headers=${r.headerNames}" +
+                                    " download=${r.downloadBytes} waiting=${r.waitingReason}" +
+                                    " queue=${r.queuePosition} fault=${r.fault}" +
                                     " events=${matched.size} problems=${matched.count { it.isProblem }}"
                             )
                         }

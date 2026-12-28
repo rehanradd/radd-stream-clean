@@ -234,7 +234,11 @@ object HostDebugTesting {
                     "next copy/host"
             cls == "network" || "network" in text.lowercase() ->
                 "network error" to "retry same copy"
-            cls == "invalid_recipe" -> "invalid_recipe" to "next copy/host"
+            cls == "invalid_recipe" -> {
+                val probeCode = find(listOf(error), Regex("""(?i)probeCode=([a-z0-9_]+)"""))
+                (if (probeCode != null) "invalid_recipe (probeCode=$probeCode)" else "invalid_recipe") to
+                    "next copy/host"
+            }
             mintedOk == "true" && ("expir" in text.lowercase() || http == 403 || http == 410) ->
                 "expired minted link (mintedOk=true)" to "re-mint"
             http != null -> "http $http class=${cls ?: UNKNOWN} step=${step ?: UNKNOWN}" to "next copy/host"
