@@ -82,10 +82,23 @@ fun diagnosticsTimingInterceptor(door: String = "api"): Interceptor? {
         } catch (failure: Exception) {
             if (failure is CancellationException) {
                 // Segment/image cancels happen on every seek/scroll.
+                // A mint deadline timeout also lands here (the
+                // race cancels the call): keep the request header
+                // NAMES + identity presence on the row, or the
+                // timeout loses exactly the proof debug needs.
+                // Names/flags only; cookie=yes only when a Cookie
+                // header really went out, never invented.
                 if (diagnosticsRequestKind(request, null) !in setOf("segment", "image")) DiagnosticsBus.recordAction(
                     com.raddstream.app.diagnostics.DiagnosticsType.APP,
                     "[$door] request cancelled",
-                    "kind=${diagnosticsRequestKind(request, null)} method=${request.method} reason=cancelled nextFallback=none",
+                    "door=$door kind=${diagnosticsRequestKind(request, null)}" +
+                        " method=${request.method}" +
+                        " reqHeaders=${request.headers.names().map { it.lowercase() }.distinct().sorted().joinToString(",").ifBlank { "none" }}" +
+                        " referer=${if (request.header("Referer") != null) "yes" else "no"}" +
+                        " origin=${if (request.header("Origin") != null) "yes" else "no"}" +
+                        " cookie=${if (request.header("Cookie") != null) "yes" else "no"}" +
+                        " reason=cancelled-or-timeout nextFallback=next-copy/host-or-none",
+                    host = request.tag(DiagnosticsHostTag::class.java)?.host,
                 )
                 throw failure
             }

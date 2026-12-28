@@ -76,6 +76,14 @@ data class RecipeFailure(
     val mintedOk: Boolean = false,
     /** Human detail for the local log only — never sent in a report. */
     val detail: String? = null,
+    /**
+     * Request header NAMES actually sent on the failed request
+     * (timeout truth: was Referer/Origin/Cookie even present?).
+     * Names only, never values; empty when not a wire failure.
+     * A name appears only when that header really went out —
+     * Cookie is never invented to fill this list.
+     */
+    val headerNames: List<String> = emptyList(),
 )
 
 /**
@@ -87,7 +95,15 @@ data class RecipeFailure(
  */
 fun RecipeFailure.diagnosticSummary(): String =
     "class=" + errorClass.wire + " step=" + failedStep +
-        " http=" + httpStatus + " mintedOk=" + mintedOk
+        " http=" + httpStatus + " mintedOk=" + mintedOk +
+        // Header names on the failed wire request (timeout
+        // first): names only, sorted, no value can ride here.
+        if (headerNames.isEmpty()) "" else
+            " reqHeaders=" + headerNames
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .distinct().sorted()
+                .joinToString(",").ifBlank { "none" }
 
 /**
  * Probe-failure truth: the recipe DID mint a file URL, then the

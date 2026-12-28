@@ -41,12 +41,16 @@ class VidestRootPrevention20261228Test {
         assertEquals("cross-site", kept["Sec-Fetch-Site"])
     }
 
-    @Test fun probe403RetriesCorrectedHeadersBeforeRemint() {
+    @Test fun correctedHeadersBeforeFirstProbeNotAfter403() {
         val src = File(
             "src/main/kotlin/com/raddstream/app/player/recipe/RecipeRunner.kt",
         ).readText()
-        assertTrue(src.contains("correctedMediaHeaders"))
-        assertTrue(src.contains("probeFailure.httpStatus == 403"))
+        // Correction precedes the first probe in both mint paths;
+        // no post-403 corrected retry remains.
+        val firstCorrect = src.indexOf("correctedMediaHeaders")
+        val firstProbe = src.indexOf("probeMinted(corrected")
+        assertTrue(firstCorrect in 0 until firstProbe)
+        assertFalse(src.contains("retryProbe"))
     }
 
     @Test fun movieNeverEpisodeLabel() {
