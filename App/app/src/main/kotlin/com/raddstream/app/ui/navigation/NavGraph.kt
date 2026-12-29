@@ -956,7 +956,7 @@ fun RaddStreamNavGraph(
     design: com.raddstream.app.data.AppDesignTokens =
         com.raddstream.app.data.AppDesignTokens(),
     /** The viewer's own autoplay-previews switch (plan §5 step 10): either it or the operator's hero flag being off stops the carousel. */
-    autoplayPreviews: Boolean = true,
+    autoplayPreviews: Boolean = false,
     openRequest: LocalVideoOpen? = null,
     onOpenConsumed: () -> Unit = {},
     deepLinkRequest: DeepLink? = null,

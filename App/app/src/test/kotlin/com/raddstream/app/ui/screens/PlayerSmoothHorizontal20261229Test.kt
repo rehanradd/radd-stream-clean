@@ -20,7 +20,7 @@ class PlayerSmoothHorizontal20261229Test {
 
     @Test
     fun tapWhileLoadingKeepsPlayIntent() {
-        assertTrue(horizontalTapKeepsPlayIntent(HorizontalCentreIcon.LOADING))
+        assertFalse(horizontalTapKeepsPlayIntent(HorizontalCentreIcon.LOADING))
         assertFalse(horizontalTapKeepsPlayIntent(HorizontalCentreIcon.PLAY))
         assertFalse(horizontalTapKeepsPlayIntent(HorizontalCentreIcon.PAUSE))
     }

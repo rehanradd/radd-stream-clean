@@ -352,9 +352,9 @@ class MainActivity : ComponentActivity() {
             // Home hero alongside the operator's theme flag — either one off stops the
             // carousel. Seeded on, matching the hero's own default.
             val autoplayPreviewsPreference: Flow<Boolean> = remember(serverSettingsRepository) {
-                serverSettingsRepository.autoplayPreviews.catch { emit(true) }
+                serverSettingsRepository.autoplayPreviews.catch { emit(false) }
             }
-            val autoplayPreviews by autoplayPreviewsPreference.collectAsState(initial = true)
+            val autoplayPreviews by autoplayPreviewsPreference.collectAsState(initial = false)
 
             // Data Saver mode (Dec 2026): the hero's autoplay is also gated
             // by Data Saver — on mobile data with Data Saver on, the hero

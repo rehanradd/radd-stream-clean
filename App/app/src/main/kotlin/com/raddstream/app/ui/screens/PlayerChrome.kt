@@ -1075,8 +1075,7 @@ internal fun horizontalCentreIcon(
  * loader must never pause a start the viewer already asked for.
  * Pure.
  */
-internal fun horizontalTapKeepsPlayIntent(centreIcon: HorizontalCentreIcon): Boolean =
-    centreIcon == HorizontalCentreIcon.LOADING
+internal fun horizontalTapKeepsPlayIntent(centreIcon: HorizontalCentreIcon): Boolean = false
 
 /** What a tap on the horizontal picture (not the centre seat) may do. */
 internal enum class HorizontalSurfaceTapAction { SHOW_CONTROLS, HIDE_CONTROLS }

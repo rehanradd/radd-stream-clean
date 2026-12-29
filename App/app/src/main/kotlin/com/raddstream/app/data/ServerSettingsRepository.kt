@@ -540,7 +540,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     val autoplayPreviews: Flow<Boolean> = dataStore.safeData().map { preferences ->
-        preferences[AUTOPLAY_PREVIEWS_KEY] ?: true
+        preferences[AUTOPLAY_PREVIEWS_KEY] ?: false
     }
 
     suspend fun saveAutoplayPreviews(enabled: Boolean) {

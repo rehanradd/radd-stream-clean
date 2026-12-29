@@ -315,8 +315,8 @@ internal fun autoplayNextSubtitle(on: Boolean): String =
     else "Off: ends on Next Episode button."
 
 internal fun autoplayPreviewsSubtitle(on: Boolean): String =
-    if (on) "On: Home preview plays by itself."
-    else "Off: preview stays until you swipe."
+    if (on) "On: Home page scrolls by itself."
+    else "Off: page stays until you swipe."
 
 /** 3960: subtitle must match the switch — static "Off:" under an ON switch contradicted it. */
 internal fun wifiOnlyDownloadsSubtitle(on: Boolean): String =
@@ -1578,7 +1578,7 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.prefs.autoplayPreviews,
                             onCheckedChange = actions.onSetAutoplayPreviews,
-                            label = "Auto-play Home previews",
+                            label = "Page auto scroll",
                             subtitle = autoplayPreviewsSubtitle(state.prefs.autoplayPreviews),
                             iconRes = R.drawable.ic_player_play,
                         )
