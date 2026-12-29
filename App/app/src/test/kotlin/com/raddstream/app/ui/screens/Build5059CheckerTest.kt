@@ -127,7 +127,7 @@ class Build5059CheckerTest {
         val bottom = chrome.substring(chrome.indexOf("internal fun BottomControls("))
         val bottomOrder = listOf(
             "ic_player_skip_previous", "onClick = onTogglePlayPause", "ic_player_skip_next",
-            "seekbarDisplayPositionMs", "Scrubber(", "remainingMs", "AspectButton(",
+            "seekbarLabelPositionMs", "Scrubber(", "remainingMs", "AspectButton(",
         )
         val bottomPositions = bottomOrder.map { bottom.indexOf(it) }
         assertTrue(bottomPositions.all { it >= 0 })

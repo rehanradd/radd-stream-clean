@@ -91,8 +91,10 @@ class DownloadSizeTruthDedupe20261230Test {
             LadderForScope(listOf(option), "720p", emptyList()),
             QualitySheetMode.DOWNLOAD, premiumAccess = true,
             freeQualityCap = "2160p",
-        ).first { !it.isAuto }
-        // No second ≈ on the card or the sheet line.
+        ).first { !it.isAuto && !it.isDead }
+        // No second ≈ on the card or the sheet line; the estimate
+        // itself is named once, approx, on both.
+        assertTrue(downloadQualityCardModel(row).sizeText!!.contains("≈ 665 MB"))
         assertFalse(downloadQualityCardModel(row).sizeText!!.contains("≈ ≈"))
         assertFalse(row.detailLine.contains("≈ ≈"))
         assertTrue(downloadIdentityLine(option).contains("≈ 665 MB"))

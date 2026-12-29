@@ -105,9 +105,10 @@ object Telemetry {
      * same answer to Firebase collection.
      */
     fun init(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-        }
+        // Always refresh: a stale first context (repeated init in a
+        // recreated Application) made refresh() clear the crash queue
+        // and apply Firebase consent against the wrong filesDir.
+        appContext = context.applicationContext
         if (counters == null) {
             counters = UsageCounters(
                 SharedPreferencesUsageCounterStore(context),

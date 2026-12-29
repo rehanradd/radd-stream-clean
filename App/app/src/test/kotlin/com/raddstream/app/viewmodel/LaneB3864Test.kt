@@ -119,7 +119,7 @@ class LaneB3864Test {
         // rows carry no size.
         assertTrue(
             rows.filter { !it.isDead && !it.isAuto }
-                .all { it.detailLine == "720p · Language not named yet · 700 MB · Saves in app for offline" },
+                .all { it.detailLine == "720p · Language not named yet · ≈ 700 MB · Saves in app for offline" },
         )
     }
 

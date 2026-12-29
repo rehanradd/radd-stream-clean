@@ -40,6 +40,7 @@ import com.raddstream.app.share.LanShareRunner
 import com.raddstream.app.sync.SyncAccountRepository
 import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -325,15 +326,29 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // the same session instead of waiting for the next launch.
         // Refresh first: flush gates on the refreshed snapshot, and the
         // DataStore emission can beat the Settings refresh.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
-            runCatching {
-                settingsRepository.analyticsConsent.distinctUntilChanged().collect { consent ->
-                    if (consent == true) {
-                        runCatching { Telemetry.refresh(settingsRepository) }
-                        runCatching {
-                            CrashReportUploader.flush(this@RaddStreamApplication, apiProvider)
+        // Once per process: collect() never ends, so a repeated
+        // onCreate (Robolectric recreates the Application per test)
+        // stacked a new collector every time — one consent flip then
+        // fired 33 refresh+flush pairs (CI 52625169968), each decline
+        // refresh clearing the queue/breadcrumb ring under later tests.
+        if (consentFlushWatcherStarted.compareAndSet(false, true)) {
+            CoroutineScope(
+                SupervisorJob() + Dispatchers.IO +
+                    CrashRecorder.coroutineExceptionHandler("application"),
+            ).launch {
+                runCatching {
+                    settingsRepository.analyticsConsent
+                        .distinctUntilChanged()
+                        .collect { consent ->
+                            if (consent == true) {
+                                runCatching { Telemetry.refresh(settingsRepository) }
+                                runCatching {
+                                    CrashReportUploader.flush(
+                                        this@RaddStreamApplication, apiProvider,
+                                    )
+                                }
+                            }
                         }
-                    }
                 }
             }
         }
@@ -483,6 +498,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
          * race, short enough for a service-only process to come up promptly.
          */
         private const val DEFERRED_STARTUP_FALLBACK_DELAY_MILLIS = 5_000L
+
+        /** The consent-accept crash-flush collector: one per process. */
+        private val consentFlushWatcherStarted = AtomicBoolean(false)
 
         /**
          * True when this process is a Robolectric unit test. The runner's

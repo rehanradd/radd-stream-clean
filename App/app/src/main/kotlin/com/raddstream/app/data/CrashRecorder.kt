@@ -152,6 +152,8 @@ object CrashRecorder {
         appContext = null
         lastScreen = null
         breadcrumbs.clear()
+        lastBreadcrumb = ""
+        lastBreadcrumbMs = 0L
     }
 
     /**
@@ -330,6 +332,29 @@ object CrashRecorder {
             val dir = File(context.filesDir, DIR_NAME)
             if (dir.isDirectory) dir.listFiles()?.forEach { runCatching { it.delete() } }
             breadcrumbs.clear()
+            // Dedupe memory must go with the ring, or re-adding the
+            // same line within 2s of a clear silently vanishes.
+            lastBreadcrumb = ""
+            lastBreadcrumbMs = 0L
+        }
+    }
+
+    /**
+     * Consent decline: delete the QUEUED reports and the durable
+     * breadcrumb file, but keep this session's live ring. The ring
+     * is not a queued upload — clearing it on every decline refresh
+     * (startup refresh included) wiped the trail a later crash in
+     * the same session needed, and raced recordCaught breadcrumbs
+     * recorded moments before (CI 52625169968). Nothing uploads
+     * while declined: flush gates on consent, and the decline
+     * deleted every report queued up to that moment. Best-effort.
+     */
+    fun clearQueuedReports(context: Context) {
+        runCatching {
+            val dir = File(context.filesDir, DIR_NAME)
+            if (dir.isDirectory) {
+                dir.listFiles()?.forEach { runCatching { it.delete() } }
+            }
         }
     }
 

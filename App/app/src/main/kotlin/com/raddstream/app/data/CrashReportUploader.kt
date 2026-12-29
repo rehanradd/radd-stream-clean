@@ -432,7 +432,7 @@ object CrashReportUploader {
     /** Explicit consent decline: the whole queue and its ledgers go. */
     fun clearQueue(context: Context) {
         runCatching {
-            CrashRecorder.clearReports(context)
+            CrashRecorder.clearQueuedReports(context)
             File(context.filesDir, SENT_FILE).delete()
             File(context.filesDir, NATIVE_SEEN_FILE).delete()
             File(context.filesDir, FINGERPRINT_FILE).delete()
