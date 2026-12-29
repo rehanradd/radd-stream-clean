@@ -116,6 +116,11 @@ jobs:
           path: App/app/build/outputs/apk/release/*arm64*.apk
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app-release-mapping
+          path: App/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
       # R8 must not rename Gson wire/persisted types: field names
       # are the JSON keys for download prepare/mint and the row
       # ledger. Debug never minifies, so only this mapping check
@@ -148,18 +153,14 @@ jobs:
           done
           # Spot-check member names that are stored JSON keys.
           for field in recipePlanJson recipes releaseId band; do
-            if ! grep -qE " $field -> $field\$" "$mapping"; then
+            if ! grep -qE " $field -> $field( |\$)" "$mapping"; then
               echo "::error::R8 renamed Gson field: $field"
+              grep -E " $field ->" "$mapping" | head -3 || true
               fail=1
             fi
           done
           if [ "$fail" -ne 0 ]; then exit 1; fi
           echo "release mapping keeps all Gson download types unrenamed"
-      - uses: actions/upload-artifact@v5
-        with:
-          name: app-release-mapping
-          path: App/app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: error
       - name: Gate arm64 release APK size (< 30 MiB)
         run: |
           shopt -s nullglob
