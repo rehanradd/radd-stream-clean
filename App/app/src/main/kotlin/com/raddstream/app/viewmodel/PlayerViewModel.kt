@@ -3677,13 +3677,13 @@ class PlayerViewModel @Inject constructor(
             val localEvent = localResumeRepository.eventFor(resumeKey, identity)
             val localMs = localEvent?.positionMs
                 ?: localResumeRepository.positionFor(resumeKey, identity) ?: return
-            val seed = if (existing == null) {
+            val seed = (if (existing == null) {
                 ResumeSeed.seedFor(explicitStartMs, existing, null, localMs)
             } else if (localEvent != null) {
                 localEvent.positionMs.takeIf { it != existing }
             } else {
                 ResumeSeed.newerSeed(existing, null, localMs)
-            } ?: return
+            }) ?: return
             // Re-checked: write only while the map still holds the value this decision
             // was based on — a position measured while this lookup was running outranks it.
             if (resumeByTarget[mapKey] == existing) resumeByTarget[mapKey] = seed
