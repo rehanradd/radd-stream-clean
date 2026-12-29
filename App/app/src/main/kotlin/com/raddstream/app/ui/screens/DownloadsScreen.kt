@@ -1531,7 +1531,10 @@ internal fun DeviceDownloadRow(
         cardBackground = !inMergedCard,
         // One control per action: the Play pill is the row's play
         // door, exactly as on the Keep row. The whole card used to
-        // be a second Play tap target for the same onPlay.
+        // be a second Play tap target for the same onPlay. Semantics
+        // still merge (title/tag/state read as one row); the action
+        // pills stay their own nodes.
+        cardModifier = Modifier.semantics(mergeDescendants = true) {},
         body = {
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
