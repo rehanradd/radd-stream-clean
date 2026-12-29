@@ -11,7 +11,8 @@ import org.junit.Test
 
 /**
  * Minimal download pill (29 Dec 2026): Detail carries ONE pill in a
- * locked seat — ring + %, pause/resume at the right seat, soft fill.
+ * locked seat — download icon + % (never a circle/ring),
+ * pause/resume at the right seat, soft fill.
  * The duplicate progress card under the actions is gone; bytes /
  * speed / ETA detail lives on the Downloads page only.
  */
@@ -116,5 +117,22 @@ class DetailDownloadPillTest {
         assertTrue(source.contains("pillFillColor.copy(alpha = 0.20f)"))
         assertTrue(source.contains("locked trailing seat"))
         assertTrue(source.contains("locked leading seat"))
+    }
+
+    @Test
+    fun `pill leading seat is download icon never a circle`() {
+        val source = File(
+            "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+        ).takeIf { it.exists() }?.readText()
+            ?: File(
+                "app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+            ).readText()
+        val pill = source.substringAfter("val downloadButton")
+            .substringBefore("val saveButton")
+        assertFalse(pill.contains("CircularProgressIndicator"))
+        assertTrue(pill.contains("ic_action_download_filled"))
+        // Preparing / unknown total: icon pulse, no ring.
+        assertTrue(source.contains("pillIconPulse"))
+        assertTrue(pill.contains("pillIconPulse"))
     }
 }

@@ -15,7 +15,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -1652,7 +1656,7 @@ internal fun DetailContent(
      * Minimal download pill (29 Dec 2026): the active download for
      * this title, from the same ledger the Downloads screen reads —
      * null when nothing for this title is moving. The one Download
-     * pill morphs on it (ring + % + pause/resume seat); there is no
+     * pill morphs on it (download icon + % + pause/resume seat); there is no
      * second progress card, detail lives on the Downloads page.
      * [onPauseDownload] / [onResumeDownload] stay for callers; the
      * pill tap itself routes through onDownloadPrimary.
@@ -2244,7 +2248,7 @@ internal fun DetailContent(
 
         // Minimal download feedback (29 Dec 2026): no second
         // progress card under the actions. The one Download pill
-        // above carries ring + % + pause/resume; bytes, speed and
+        // above carries download icon + % + pause/resume; bytes, speed and
         // ETA detail live on the Downloads page only. Removing
         // the card also locks the page seat: dropdowns below
         // never jump when a download starts or lands.
@@ -6547,7 +6551,7 @@ private fun PrimaryActions(
     /**
      * Minimal download pill (29 Dec 2026): the active download for
      * this title, or null when nothing for it is moving. The one
-     * Download pill morphs on it in its locked seat — ring + % +
+     * Download pill morphs on it in its locked seat — download icon + % +
      * soft fill while downloading, pause/resume icon at the right
      * seat, "Retry" while stopped, check + "Downloaded" + play seat
      * once it lands — and the tap pauses / resumes / retries /
@@ -6712,7 +6716,7 @@ private fun PrimaryActions(
                 }
             }
             // Minimal download pill (29 Dec 2026): ONE pill in a
-            // locked 44dp seat — small ring + % left, pause/resume
+            // locked 44dp seat — download icon + % left, pause/resume
             // icon at the fixed right seat, soft jade fill behind
             // (never the full-bright bar). No duplicate progress
             // card below; bytes/speed/ETA live on Downloads page.
@@ -6726,6 +6730,19 @@ private fun PrimaryActions(
                 label = "downloadPillSoftFill",
             )
             val pillTrailing = detailDownloadPillTrailing(downloadProgress, showDownloadMorph)
+            // No circle/ring (user, 29 Dec 2026): preparing /
+            // unknown-total feedback is the download icon gently
+            // pulsing beside its text; known % stays still.
+            val pillIconPulse by rememberInfiniteTransition(label = "downloadPillIconPulse")
+                .animateFloat(
+                    initialValue = 0.45f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(650),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "downloadPillIconAlpha",
+                )
             val downloadButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 FilledTonalButton(
                     onClick = { downloadTapped = true; onDownloadPrimary() },
@@ -6793,21 +6810,24 @@ private fun PrimaryActions(
                                         contentDescription = null,
                                         modifier = Modifier.size(RaddTokens.Icon.Md),
                                     )
-                                showDownloadMorph && downloadProgress != null &&
-                                    downloadProgress.progress != null ->
-                                    CircularProgressIndicator(
-                                        progress = { downloadProgress.progress ?: Float.NaN },
-                                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
-                                    )
                                 showDownloadMorph && downloadProgress != null ->
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
+                                    // Download icon only, never a
+                                    // circle/ring: still beside a
+                                    // known %, pulsing while
+                                    // preparing / total unknown.
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_download_filled),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(RaddTokens.Icon.Md)
+                                            .graphicsLayer {
+                                                alpha = if (downloadProgress.progress == null) {
+                                                    pillIconPulse
+                                                } else {
+                                                    1f
+                                                }
+                                            },
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
                                 else ->
                                     Icon(
