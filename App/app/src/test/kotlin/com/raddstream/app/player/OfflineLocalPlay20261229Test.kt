@@ -10,7 +10,7 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
-import androidx.media3.extractor.ts.TsExtractor
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,8 +33,8 @@ class OfflineLocalPlay20261229Test {
     @Test
     fun `progressive ts and fmp4 use hls segment extractor flags`() {
         assertEquals(
-            TsExtractor.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                TsExtractor.FLAG_DETECT_ACCESS_UNITS,
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
             playerTsExtractorFlags,
         )
         assertEquals(
