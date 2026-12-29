@@ -2441,6 +2441,27 @@ class PlaybackService : MediaSessionService() {
             if (bitrateEstimate > 0L) lastMeterEstimateBps = bitrateEstimate
         }
 
+        // Decoder proof (29 Dec 2026): without this log, HW vs SW
+        // decode was unprovable and every hang argument circled.
+        // "c2.*.sw" / "OMX.google.*" = CPU software decode = heavy.
+        override fun onVideoDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializationDurationMs: Long,
+        ) {
+            Log.i("RaddDecoder", "video decoder=$decoderName initMs=$initializationDurationMs")
+        }
+
+        override fun onDroppedVideoFrames(
+            eventTime: AnalyticsListener.EventTime,
+            droppedFrames: Int,
+            elapsedMs: Long,
+        ) {
+            if (droppedFrames > 0) {
+                Log.i("RaddDecoder", "droppedFrames=$droppedFrames elapsedMs=$elapsedMs")
+            }
+        }
+
         override fun onLoadCompleted(
             eventTime: AnalyticsListener.EventTime,
             loadEventInfo: LoadEventInfo,

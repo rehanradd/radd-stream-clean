@@ -617,11 +617,11 @@ internal fun EdgeHud(
                 // "Pause"/"Play". Robo run 4 flagged two "Play" controls; the
                 // centre button now says "Play video", and this one is the
                 // centre button in Ghost mode, so it says the same.
-                label = if (state.isPlaying) stringResource(R.string.player_pause_centre) else stringResource(R.string.player_play_centre),
+                label = if (state.playWhenReady) stringResource(R.string.player_pause_centre) else stringResource(R.string.player_play_centre),
                 onClick = { if (state.isEnded) onPlayFromStart() else onTogglePlayPause() },
             ) {
                 Icon(
-                    painter = if (state.isPlaying || state.isBuffering) painterResource(R.drawable.ic_player_pause) else painterResource(R.drawable.ic_player_play_filled),
+                    painter = if (state.playWhenReady) painterResource(R.drawable.ic_player_pause) else painterResource(R.drawable.ic_player_play_filled),
                     contentDescription = null,
                     tint = PlayerOnVideo.text,
                     modifier = Modifier.size(20.dp),
@@ -865,7 +865,7 @@ internal fun BottomControls(
                         }
                     }
                     IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
-                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(22.dp))
+                        MxIcon(painterResource(playPauseIconRes(state.playWhenReady)), stringResource(if (state.playWhenReady) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(22.dp))
                     }
                     if (reservePrevNext) {
                         // Lane C2: unknown successor (still loading)

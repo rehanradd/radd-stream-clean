@@ -1,5 +1,8 @@
 package com.raddstream.app.player.subtitle
 
+/** Longest cue span considered when scanning back from the playhead. */
+private const val MAX_CUE_SPAN_MS: Long = 120_000L
+
 /**
  * A focused ASS/SSA (Advanced SubStation Alpha) parser for external subtitle files, written
  * in pure Kotlin so it runs on the JVM in tests with no Android dependency.
@@ -116,7 +119,22 @@ class AssFile(
     /** Cues visible at [positionMs] with [delayMs] applied (positive = later, as everywhere). */
     fun activeCues(positionMs: Long, delayMs: Long = 0): List<AssCue> {
         val virtual = positionMs - delayMs
-        return cues.filter { it.startMs <= virtual && virtual < it.endMs }
+        // Binary search, not full scan (29 Dec 2026): cues sorted
+        // by startMs; ASS files carry 1000+ cues, scanned per tick.
+        var lo = 0
+        var hi = cues.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (cues[mid].startMs <= virtual) lo = mid + 1 else hi = mid
+        }
+        val out = ArrayList<AssCue>(2)
+        var i = lo - 1
+        while (i >= 0 && cues[i].startMs > virtual - MAX_CUE_SPAN_MS) {
+            if (virtual < cues[i].endMs) out.add(cues[i])
+            i--
+        }
+        out.reverse()
+        return out
     }
 
     override fun activeOverlayCues(positionMs: Long, delayMs: Long): List<OverlayCue> =

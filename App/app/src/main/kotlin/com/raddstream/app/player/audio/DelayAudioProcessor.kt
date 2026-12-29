@@ -132,6 +132,22 @@ class DelayAudioProcessor : BaseAudioProcessor() {
         val consumedBytes = wholeFrames * bytesPerFrame
         val consumedFromInput = consumedBytes - stashLength
 
+        // Zero-delay bypass (29 Dec 2026): byte-by-byte queue copy
+        // ran even at 0ms. Bulk-copy when line is empty and no
+        // negative-delay skip is owed.
+        if (delayMs == 0L && queueWrite == queueRead && skippedTotal == 0L) {
+            val output = replaceOutputBuffer(consumedBytes)
+            if (stashLength > 0) output.put(stash, 0, stashLength)
+            val slice = inputBuffer.duplicate()
+            slice.limit(slice.position() + consumedFromInput)
+            output.put(slice)
+            output.flip()
+            inputBuffer.position(inputBuffer.position() + consumedFromInput)
+            stashLength = 0
+            appendToStash(inputBuffer, available - consumedBytes)
+            return
+        }
+
         // Push this call's whole frames onto the delay line.
         ensureQueueCapacity(queueWrite + consumedBytes)
         var streamPos = 0

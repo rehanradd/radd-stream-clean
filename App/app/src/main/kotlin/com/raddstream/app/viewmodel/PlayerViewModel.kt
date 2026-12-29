@@ -2296,7 +2296,7 @@ class PlayerViewModel @Inject constructor(
                             startElapsedMs = if (c.isPlaying) 0 else it.startElapsedMs,
                             // Quantized: raw byte count changed every
                             // 200ms tick and recomposed whole chrome.
-                            loaderBytes = store.loaderBytesTransferred.get() / 65_536L * 65_536L,
+                            loaderBytes = store.loaderBytesTransferred.get() / 1_048_576L * 1_048_576L,
                             loaderSpeedBps = com.raddstream.app.player.loaderSpeedBps(
                                 loaderPrevBytes, loaderPrevAtMs,
                                 store.loaderBytesTransferred.get(), now,
@@ -2305,7 +2305,8 @@ class PlayerViewModel @Inject constructor(
                                     loaderPrevBytes = store.loaderBytesTransferred.get()
                                     loaderPrevAtMs = now
                                 }
-                            } ?: it.loaderSpeedBps.takeIf { now - loaderPrevAtMs < 3_000L },
+                            }?.let { bps -> bps / 131_072L * 131_072L }
+                                ?: it.loaderSpeedBps.takeIf { now - loaderPrevAtMs < 3_000L },
                             deadlineGiveUp = if (c.isPlaying) false else it.deadlineGiveUp,
                             firstFrameRendered = it.firstFrameRendered ||
                                 provenNoFrameStart,
@@ -5980,9 +5981,11 @@ class PlayerViewModel @Inject constructor(
         // paused and play()ed it — pause during a >40 s stall did
         // nothing. Intent (playWhenReady) is the toggle's truth.
         if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) {
-            rememberResume()
-            c.pause()
+            // Feedback first (29 Dec 2026): flip intent same frame so
+            // the icon answers the tap; player/disk work after.
             _ui.update { it.copy(playWhenReady = false) }
+            c.pause()
+            rememberResume()
         } else {
             if (c.playbackState == Player.STATE_IDLE) {
                 c.prepare()
@@ -6000,10 +6003,10 @@ class PlayerViewModel @Inject constructor(
             // restart from the beginning there, and this shared path
             // (double-tap, Ghost edge, media session) now agrees.
             if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
-            c.play()
-            // Synchronous intent: auto-PiP params re-arm in this same
-            // frame, not after the controller callback / 200 ms ticker.
+            // Feedback first: intent flips before play() so icon and
+            // auto-PiP answer this frame, not after callback/ticker.
             _ui.update { it.copy(playWhenReady = true) }
+            c.play()
         }
     }
 

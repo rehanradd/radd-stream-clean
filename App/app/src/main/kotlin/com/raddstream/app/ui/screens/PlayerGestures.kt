@@ -236,10 +236,12 @@ internal fun GestureOverlay(
                                 val honest = honestSeekDeltaMs(
                                     latestDisplayPosition, latestDuration, cmd.deltaMs,
                                 )
-                                if (honest == 0L) {
+                                // Feedback first: ripple same frame,
+                                // seek work after. Refused seek
+                                // corrects the ripple to 0.
+                                vm.showRipple(cmd.zone, honest)
+                                if (honest != 0L && !vm.seekBy(honest)) {
                                     vm.showRipple(cmd.zone, 0L)
-                                } else if (vm.seekBy(honest)) {
-                                    vm.showRipple(cmd.zone, honest)
                                 }
                             }
                             else -> Unit
@@ -325,10 +327,12 @@ internal fun GestureOverlay(
                                 val honest = honestSeekDeltaMs(
                                     latestDisplayPosition, latestDuration, cmd.deltaMs,
                                 )
-                                if (honest == 0L) {
+                                // Feedback first: ripple same frame,
+                                // seek work after. Refused seek
+                                // corrects the ripple to 0.
+                                vm.showRipple(cmd.zone, honest)
+                                if (honest != 0L && !vm.seekBy(honest)) {
                                     vm.showRipple(cmd.zone, 0L)
-                                } else if (vm.seekBy(honest)) {
-                                    vm.showRipple(cmd.zone, honest)
                                 }
                             }
                             TapCommand.TogglePlayPause -> vm.togglePlayPause()

@@ -1,5 +1,8 @@
 package com.raddstream.app.player.subtitle
 
+/** Longest cue span considered when scanning back from the playhead. */
+private const val MAX_CUE_SPAN_MS: Long = 120_000L
+
 /**
  * Minimal, honest external-subtitle loader for the player's custom overlay path
  * (PLAYER_SPEC.md §2.3): SRT, WebVTT and ASS/SSA are parsed here so the app can offer full
@@ -22,7 +25,22 @@ class SubtitleFile(val cues: List<SubtitleCue>) : OverlaySubtitleFile {
      */
     fun activeCues(positionMs: Long, delayMs: Long = 0): List<SubtitleCue> {
         val virtual = positionMs - delayMs
-        return cues.filter { it.startMs <= virtual && virtual < it.endMs }
+        // Binary search, not full scan (29 Dec 2026): cues are
+        // sorted by startMs; this ran over 1000+ cues per tick.
+        var lo = 0
+        var hi = cues.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (cues[mid].startMs <= virtual) lo = mid + 1 else hi = mid
+        }
+        val out = ArrayList<SubtitleCue>(2)
+        var i = lo - 1
+        while (i >= 0 && cues[i].startMs > virtual - MAX_CUE_SPAN_MS) {
+            if (virtual < cues[i].endMs) out.add(cues[i])
+            i--
+        }
+        out.reverse()
+        return out
     }
 
     override fun activeOverlayCues(positionMs: Long, delayMs: Long): List<OverlayCue> =

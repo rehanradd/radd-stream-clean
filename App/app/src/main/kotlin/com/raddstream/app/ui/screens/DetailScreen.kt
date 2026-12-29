@@ -385,7 +385,11 @@ fun DetailScreen(
         wasPlayResolving = resolving
     }
     var suppressRotateExpand by rememberSaveable(detailPostKey) { mutableStateOf(false) }
-    val playerState = playerViewModel?.uiState?.collectAsState()?.value
+    // Perf root-cause fix (29 Dec 2026): do NOT read .value here.
+    // Reading it subscribed the whole 10k-line Detail root to the
+    // 200ms player ticker, so fullscreen play redrew Detail under
+    // the player 5x/s. Only small slot composables read the holder.
+    val playerStateHolder = playerViewModel?.uiState?.collectAsState()
     DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
     // One player, shape only (27 Dec 2026, YouTube rule): the SAME
     // PlayerScreenContent — same PlayerView surface, controller,
@@ -777,7 +781,7 @@ fun DetailScreen(
                     playerViewModel = playerViewModel,
                     playerStarted = playerStarted,
                     playerExpanded = playerExpanded,
-                    playerState = playerState,
+                    playerStateHolder = playerStateHolder,
                     playerContent = detailPlayerContent,
                     onPlayIntent = { expanded, season, episode -> bindFullscreenIntent(expanded, season, episode) },
                     onHeroBack = onBackClick,
@@ -1079,7 +1083,7 @@ fun DetailScreen(
                 playerViewModel = playerViewModel,
                 playerStarted = playerStarted,
                 playerExpanded = playerExpanded,
-                playerState = playerState,
+                playerStateHolder = playerStateHolder,
                 playerContent = detailPlayerContent,
                 onExpandPlayer = {
                     bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
@@ -1141,9 +1145,10 @@ fun DetailScreen(
             suppressRotateExpand = false
         }
     }
-    if (playerExpanded && playerStarted && playerViewModel != null && playerState != null) {
+    if (playerExpanded && playerStarted && playerViewModel != null && playerStateHolder != null) {
         // Same movable player as the hero slot, landscape shape.
-        detailPlayerContent(playerState, true)
+        // Read inside the slot only (see holder note above).
+        DetailPlayerSlot(playerStateHolder, detailPlayerContent, expanded = true)
     }
 
     if (showReportDialog) {
@@ -1836,12 +1841,19 @@ internal fun DetailContent(
     playerViewModel: PlayerViewModel? = null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
-    playerState: com.raddstream.app.player.PlayerUiState? = null,
+    playerStateHolder: androidx.compose.runtime.State<com.raddstream.app.player.PlayerUiState>? = null,
     playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
     onPlayIntent: (Boolean, Int?, Int?) -> Unit = { _, _, _ -> },
     onHeroBack: () -> Unit = {},
 ) {
+    // Only season/episode identity is read here, as a derived pair:
+    // clock ticks do not invalidate this subtree.
+    val playingSeasonEpisode by remember(playerStateHolder) {
+        androidx.compose.runtime.derivedStateOf {
+            playerStateHolder?.value?.let { it.currentSeason to it.currentEpisode }
+        }
+    }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     val directorLabel = stringResource(R.string.detail_director_title)
@@ -1998,15 +2010,15 @@ internal fun DetailContent(
     val detailScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(
         playStarting, playerStarted,
-        playerState?.currentSeason, playerState?.currentEpisode,
+        playingSeasonEpisode?.first, playingSeasonEpisode?.second,
         pendingEpisodeSwitch,
     ) {
         val target = pendingEpisodeSwitch
         if (!playStarting && target != null) {
             pendingEpisodeSwitch = null
             val alreadyPlaying = playerStarted &&
-                playerState?.currentSeason == target.first &&
-                playerState?.currentEpisode == target.second
+                playingSeasonEpisode?.first == target.first &&
+                playingSeasonEpisode?.second == target.second
             if (!alreadyPlaying) {
                 episodeSwitchInFlight = target
                 onPlayEpisode(target.first, target.second)
@@ -2135,7 +2147,7 @@ internal fun DetailContent(
                     playerViewModel = playerViewModel,
                     playerStarted = playerStarted,
                     playerExpanded = playerExpanded,
-                    playerState = playerState,
+                    playerStateHolder = playerStateHolder,
                     playerContent = playerContent,
                     onExpandPlayer = onExpandPlayer,
                     onPlayIntent = onPlayIntent,
@@ -2353,8 +2365,8 @@ internal fun DetailContent(
                                     )
                                     when (detailEpisodeTapAction(
                                         playerStarted = playerStarted,
-                                        playingSeason = playerState?.currentSeason ?: 0,
-                                        playingEpisode = playerState?.currentEpisode ?: 0,
+                                        playingSeason = playingSeasonEpisode?.first ?: 0,
+                                        playingEpisode = playingSeasonEpisode?.second ?: 0,
                                         tappedSeason = selectedSeason.number,
                                         tappedEpisode = episode,
                                         playStarting = playStarting,
@@ -3887,7 +3899,7 @@ private fun DetailHeroSection(
     playerViewModel: PlayerViewModel? = null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
-    playerState: com.raddstream.app.player.PlayerUiState? = null,
+    playerStateHolder: androidx.compose.runtime.State<com.raddstream.app.player.PlayerUiState>? = null,
     playerContent: (@Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit)? = null,
     onExpandPlayer: () -> Unit = {},
     onPlayIntent: (Boolean, Int?, Int?) -> Unit = { _, _, _ -> },
@@ -4043,9 +4055,9 @@ private fun DetailHeroSection(
             when {
                 // One player: horizontal shape of the same movable
                 // PlayerScreenContent that expands to landscape.
-                playerStarted && playerViewModel != null && playerContent != null && playerState != null ->
+                playerStarted && playerViewModel != null && playerContent != null && playerStateHolder != null ->
                     if (!playerExpanded) {
-                        playerContent(playerState, false)
+                        DetailPlayerSlot(playerStateHolder, playerContent, expanded = false)
                     } else {
                         // Landscape overlay owns the player now; keep
                         // the hero slot's exact box so layout/scroll
@@ -10138,4 +10150,18 @@ internal fun openInExternalPlayer(context: Context, url: String) {
             Toast.makeText(context, "No player or browser installed", Toast.LENGTH_SHORT).show()
         }
     }
+}
+
+
+/**
+ * Small read-scope for the player state holder: the 200ms ticker
+ * invalidates only this slot (the player itself), never Detail.
+ */
+@Composable
+private fun DetailPlayerSlot(
+    holder: androidx.compose.runtime.State<com.raddstream.app.player.PlayerUiState>,
+    content: @Composable (com.raddstream.app.player.PlayerUiState, Boolean) -> Unit,
+    expanded: Boolean,
+) {
+    content(holder.value, expanded)
 }

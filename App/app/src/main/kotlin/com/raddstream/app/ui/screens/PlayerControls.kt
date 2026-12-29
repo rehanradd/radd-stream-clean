@@ -278,11 +278,13 @@ internal fun Scrubber(
         framePositionMs = positionMs
         if (!playing || draggingTargetMs != null || durationMs <= 0L) return@LaunchedEffect
         val baseMs = positionMs
-        val startFrameMs = withFrameMillis { it }
+        // 100ms steps (10fps), not every vsync: per-frame writes kept
+        // the main thread awake at 60fps for a thumb nobody can see
+        // move that finely (glitch root cause, 29 Dec 2026).
         var elapsedMs = 0L
         while (elapsedMs < SEEK_INTERPOLATION_MAX_MS) {
-            val frameMs = withFrameMillis { it }
-            elapsedMs = frameMs - startFrameMs
+            kotlinx.coroutines.delay(100L)
+            elapsedMs += 100L
             framePositionMs = interpolatedSeekbarMs(
                 baseMs, elapsedMs, speed, durationMs,
             )
@@ -448,17 +450,16 @@ internal fun Scrubber(
                                     latestOnScrubPreview(latestTarget)
                                 }
                             } finally {
-                                draggingTargetMs = null
-                                // Unknown duration: a tap is not a seek
-                                // (relative target = current position,
-                                // committing it could reload the print).
+                                // Commit BEFORE clearing the drag
+                                // target: clearing first snapped the
+                                // thumb back to the old position for
+                                // a frame (feedback lag, 29 Dec 2026).
                                 if (released && !secondFinger && (latestDurationMs > 0L || maxDragPx > viewConfiguration.touchSlop)) {
                                     latestOnScrubCommit(latestTarget)
                                 } else {
-                                    // Cancel/second finger: preview
-                                    // clears, no seek commits.
                                     latestOnScrubCancel()
                                 }
+                                draggingTargetMs = null
                             }
                         }
                     },

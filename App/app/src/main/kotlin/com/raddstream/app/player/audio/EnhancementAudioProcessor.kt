@@ -154,6 +154,25 @@ class EnhancementAudioProcessor : BaseAudioProcessor() {
             appendToStash(inputBuffer, inputRemaining)
             return
         }
+        // Identity bypass (29 Dec 2026): unity gain + flat EQ is
+        // exact identity, yet per-sample decode/5-biquad/encode ran
+        // on every buffer forever. Bulk-copy when in==out encoding.
+        if (dspGain == 1f && effectiveGains().all { it == 0f } &&
+            inputFormat.encoding == outputAudioFormat.encoding
+        ) {
+            val consumedBytes = wholeFrames * bytesPerFrame
+            val output = replaceOutputBuffer(consumedBytes)
+            if (stashLength > 0) output.put(stash, 0, stashLength)
+            val fromInput = consumedBytes - stashLength
+            val slice = inputBuffer.duplicate()
+            slice.limit(slice.position() + fromInput)
+            output.put(slice)
+            output.flip()
+            inputBuffer.position(inputBuffer.position() + fromInput)
+            stashLength = 0
+            appendToStash(inputBuffer, available - consumedBytes)
+            return
+        }
         val consumedBytes = wholeFrames * bytesPerFrame
         val consumedFromInput = consumedBytes - stashLength
         // The output is written in the OUTPUT encoding (see onConfigure):
