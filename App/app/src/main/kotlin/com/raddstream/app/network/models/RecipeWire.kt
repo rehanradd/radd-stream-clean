@@ -382,6 +382,10 @@ data class WireRecipe(
     fun downloadProofTier(): Int =
         if (canDownloadProven == false) 2 else proofTier()
 
+    /** Conditional download flag (P2): tier-2 proof, last resort
+     *  only. One spelling every download door reads. */
+    val conditionalDownload: Boolean get() = downloadProofTier() >= 2
+
     fun proofTier(): Int {
         val status = servingStatus?.trim()?.lowercase()
         val level = proofLevel?.trim()?.uppercase()

@@ -11,6 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.raddstream.app.data.downloads.HlsFilePlaylist
 import com.raddstream.app.data.downloads.clampFrozenEstimate
 import com.raddstream.app.data.downloads.manifestTotalBytes
@@ -982,14 +983,19 @@ class CacheCoordinator(
         // registered after the cancel began is cancelled and
         // joined too. The current coroutine never joins itself.
         val self = currentCoroutineContext()[Job]
+        // P2 bounded join: a drive stuck past budget must not
+        // hang cancel forever; delete proceeds after the budget.
+        val cancelDeadline = System.currentTimeMillis() + 5_000L
         while (true) {
             val drive = jobs[taskId] ?: break
             if (drive == self || !drive.isActive) {
                 jobs.remove(taskId, drive)
                 break
             }
+            val remaining = cancelDeadline - System.currentTimeMillis()
+            if (remaining <= 0L) break
             drive.cancel()
-            drive.join()
+            withTimeoutOrNull(remaining) { drive.join() } ?: break
             jobs.remove(taskId, drive)
         }
         playheadBytes.remove(taskId)

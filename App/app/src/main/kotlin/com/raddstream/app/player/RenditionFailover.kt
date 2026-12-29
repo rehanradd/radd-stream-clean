@@ -1097,8 +1097,19 @@ class FailoverStateMachine(
             return currentHeight == null || height == null ||
                 height <= currentHeight
         }
-        val next = (index + 1 until renditions.size)
-            .firstOrNull { isPlayable(it) && notHigher(it) }
+        // P2 unknown-band order: known same band first, known
+        // lower next (taller first), unknown band last -- an
+        // unnamed copy never jumps a proven step-down, and a
+        // known higher band is still skipped by notHigher.
+        val ordered = advanceCandidateOrder(
+            currentHeight,
+            (index + 1 until renditions.size).map { candidate ->
+                candidate to BandFallbackPolicy.heightOf(
+                    renditions[candidate].print.resolution,
+                )
+            },
+        )
+        val next = ordered.firstOrNull { isPlayable(it) && notHigher(it) }
         com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
             com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
             "failover probe",
@@ -1114,8 +1125,9 @@ class FailoverStateMachine(
         while (probe != null && !isPlayable(probe)) {
             val skipped = renditions[probe]
             _log.add(skipRecord(probe, skipped))
-            probe = (probe + 1 until renditions.size)
-                .firstOrNull { isPlayable(it) && notHigher(it) }
+            probe = ordered.firstOrNull {
+                it != probe && isPlayable(it) && notHigher(it)
+            }
         }
         return when {
             probe != null && ranksBurned < policy.maxRanks -> {
@@ -1147,6 +1159,29 @@ class FailoverStateMachine(
         renditions.firstOrNull { !it.playback.playUrl.isNullOrBlank() }
 
 }
+
+/**
+ * P2 advance order, pure: candidate indices sorted known-same,
+ * known-lower (taller first), known-higher (caller filters it
+ * out when current is known), unknown last; index breaks ties
+ * so server rank survives inside each class. When current band
+ * is unknown, known bands still precede unknown ones.
+ */
+internal fun advanceCandidateOrder(
+    currentHeight: Int?,
+    candidates: List<Pair<Int, Int?>>,
+): List<Int> = candidates.sortedWith(
+    compareBy<Pair<Int, Int?>> { (_, height) ->
+        when {
+            height == null -> 3
+            currentHeight == null -> 1
+            height == currentHeight -> 0
+            height < currentHeight -> 1
+            else -> 2
+        }
+    }.thenByDescending { (_, height) -> height ?: Int.MIN_VALUE }
+        .thenBy { (index, _) -> index },
+).map { it.first }
 
 /**
  * 3856 refused-band fallback: a band the host/server refused

@@ -3539,6 +3539,12 @@ internal const val PREPARING_SLOW_MS = 30_000L
 internal data class DownloadProtocolVerdict(
     val saverProtocol: String?,
     val refused: Boolean,
+    /** P2 single conditional verdict: a saver exists, but every
+     *  eligible recipe is conditional/unproven (tier 2). Manual
+     *  doors may offer it flagged as last resort; auto doors skip.
+     *  False when a proven/unknown-truth saver exists or no recipe
+     *  truth was served (unknown is not conditional). */
+    val conditional: Boolean = false,
 )
 
 internal fun downloadProtocolVerdict(
@@ -3593,8 +3599,12 @@ internal fun downloadProtocolVerdict(
         }
         else -> null
     }
-    return saverFor(explicit) ?: saverFor(planProtocol)
+    val eligible = planRecipes.filter { it.downloadEligible() }
+    val conditional = eligible.isNotEmpty() &&
+        eligible.all { it.conditionalDownload }
+    val verdict = saverFor(explicit) ?: saverFor(planProtocol)
         ?: DownloadProtocolVerdict(mixedSaver, refused = false)
+    return verdict.copy(conditional = conditional && !verdict.refused)
 }
 
 /** Descriptor shape for the download doors: MIME/kind words only,

@@ -20,7 +20,7 @@ import com.raddstream.app.viewmodel.StorageInfo
 import com.raddstream.app.viewmodel.VipQualityGate
 import com.raddstream.app.player.ladderProtocolFor
 import com.raddstream.app.player.recipe.RecipePlan
-import com.raddstream.app.viewmodel.dashShapeCanSave
+import com.raddstream.app.viewmodel.verifiedQualityDownloadVerdict
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
 import javax.inject.Inject
@@ -361,7 +361,13 @@ class SmartDownloadsRunner @Inject constructor(
         }.getOrNull() else null
         // can_download=false is play-only: never auto-download it,
         // and never fall back to a different band's copy silently.
-        val quality = prepared?.qualities?.filter { it.canDownload }?.firstOrNull {
+        // P2 single verdict: auto-download takes proven/unknown
+        // truth only; conditional is a manual last resort, never
+        // silently fetched by Smart.
+        val quality = prepared?.qualities?.filter {
+            val verdict = verifiedQualityDownloadVerdict(it)
+            verdict.canSave && !verdict.conditional
+        }?.firstOrNull {
             candidate.band == null || it.band == candidate.band || it.quality == candidate.band
         }
         // Prepare answered but no downloadable copy at this band:
@@ -376,11 +382,10 @@ class SmartDownloadsRunner @Inject constructor(
         // enqueue it and never substitute a different band.
         // (Shape only: a copy-less prepare row still falls back
         // to the candidate handle exactly as before.)
-        if (quality != null && !dashShapeCanSave(
-                qualityProtocol, null,
-                quality.recipes.filter { it.downloadEligible() }
-                    .map { it.protocol },
-            )
+        if (quality != null && downloadProtocolVerdict(
+                qualityProtocol,
+                RecipePlan(recipes = quality.recipes),
+            ).refused
         ) {
             return SeriesOutcome.Skipped
         }

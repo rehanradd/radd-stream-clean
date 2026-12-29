@@ -5,6 +5,7 @@ import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.downloadProtocolVerdict
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.provenRecipeCeilingBand
 import com.raddstream.app.data.downloads.provenTierHeights
@@ -151,40 +152,12 @@ fun isManifestOption(option: QualityOption): Boolean =
  * card. Pure: sheet rows, direct pick and keep all read this one
  * verdict, so no door can start what another door refused.
  */
-data class DownloadPreflight(val canSave: Boolean, val reason: String? = null)
-
-/**
- * The DASH saver verdict shared by every preflight door,
- * mirroring the enqueue gate (`downloadProtocolVerdict`) so
- * the sheet can never promise what the enqueue refuses:
- * every recipe proven DASH refuses whatever label rode along;
- * a DASH copy/plan refuses unless a mixed plan carries a
- * proven HLS/progressive recipe (that recipe is what saves,
- * the dash recipes are excluded from the mint waves);
- * unknown shape with a copy stays saveable (legacy door —
- * the enqueue/completion gates judge the actual bytes).
- * [recipeProtocols] keeps nulls: dash+unknown is not proven
- * all-DASH. Pure.
- */
-internal fun dashShapeCanSave(
-    explicitProtocol: String?,
-    planProtocol: String?,
-    recipeProtocols: List<String?>,
-): Boolean {
-    fun normalize(raw: String?): String? =
-        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(raw)
-    val recipes = recipeProtocols.map { normalize(it) }
-    if (recipes.isNotEmpty() && recipes.all { it == "dash" }) return false
-    val mixedSaver = recipes.any { it == "hls" || it == "progressive" }
-    return when (normalize(explicitProtocol)) {
-        "dash" -> mixedSaver
-        "hls", "progressive" -> true
-        else -> when (normalize(planProtocol)) {
-            "dash" -> mixedSaver
-            else -> true
-        }
-    }
-}
+data class DownloadPreflight(
+    val canSave: Boolean,
+    val reason: String? = null,
+    /** P2: saver exists only as conditional/unproven last resort. */
+    val conditional: Boolean = false,
+)
 
 fun downloadPreflight(option: QualityOption): DownloadPreflight {
     if (option.isProviderPage) {
@@ -206,40 +179,66 @@ fun downloadPreflight(option: QualityOption): DownloadPreflight {
     ) {
         return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
     }
-    val canSave = dashShapeCanSave(
-        explicitProtocol = optionProtocol(option),
-        planProtocol = option.recipePlan?.protocol,
-        recipeProtocols = planRecipes
-            .filter { it.downloadEligible() }
-            .map { it.protocol },
+    // P2: the shared enqueue verdict is the only saver verdict;
+    // no dashShape mirror to drift from it.
+    val verdict = downloadProtocolVerdict(
+        optionProtocol(option), option.recipePlan,
     )
-    if (!canSave) {
+    if (verdict.refused) {
         return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
     }
-    return DownloadPreflight(true)
+    return DownloadPreflight(true, conditional = verdict.conditional)
 }
 
-/** Prepare-answer twin of [downloadPreflight]: Ready never stands on an unsaveable copy. */
-fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean {
-    if (!quality.canDownload) return false
-    val hasCopy = !quality.streamId.isNullOrBlank() || quality.recipes.isNotEmpty()
-    if (!hasCopy) return false
-    // Batch B: prepare recipes are the same-copy mint; when
-    // every one is can_download=false, Ready must not stand.
-    if (quality.recipes.isNotEmpty() &&
-        quality.recipes.none { it.downloadEligible() }
-    ) return false
-    return dashShapeCanSave(
-        explicitProtocol = ladderProtocolFor(
+/**
+ * Prepare-answer twin of [downloadPreflight], one verdict (P2):
+ * fatal serving truth (conflict/disabled/dead/blocked) and an
+ * explicit play-only word refuse; conditional/unproven proof is
+ * not fatal and not proven either -- it saves only flagged
+ * [DownloadPreflight.conditional] as last resort, matching the
+ * recipe runner tier. Shape reads the shared enqueue verdict.
+ */
+fun verifiedQualityDownloadVerdict(
+    quality: VerifiedDownloadQuality,
+): DownloadPreflight {
+    val refuse = DownloadPreflight(
+        false,
+        "This copy cannot be saved as a download. Watch it in the app, or try another quality.",
+    )
+    if (quality.canDownloadWire == false ||
+        quality.downloadableWire == false
+    ) return refuse
+    val deadWords = setOf("blocked", "dead", "disabled", "unavailable")
+    if (quality.servingConflict == true ||
+        quality.hostsEnabled == false ||
+        quality.registryEnabled == false ||
+        quality.servingStatus?.trim()?.lowercase() in deadWords ||
+        quality.linkStatus?.trim()?.lowercase() in deadWords ||
+        quality.hostStatus?.trim()?.lowercase() in deadWords
+    ) return refuse
+    val hasCopy = !quality.streamId.isNullOrBlank() ||
+        quality.recipes.isNotEmpty()
+    if (!hasCopy) return refuse
+    val verdict = downloadProtocolVerdict(
+        ladderProtocolFor(
             quality.protocol, quality.mimeType,
             playUrl = quality.downloadUrl,
         ),
-        planProtocol = null,
-        recipeProtocols = quality.recipes
-            .filter { it.downloadEligible() }
-            .map { it.protocol },
+        RecipePlan(recipes = quality.recipes),
     )
+    if (verdict.refused) return refuse
+    val conditional = verdict.conditional ||
+        quality.servingStatus?.trim()?.lowercase() in
+            setOf("conditional", "unproven") ||
+        quality.linkProven == false || quality.hostProven == false ||
+        quality.proofLevel?.trim()?.uppercase() == "D" ||
+        quality.canDownloadProven == false
+    return DownloadPreflight(true, conditional = conditional)
 }
+
+/** Ready never stands on an unsaveable copy. */
+fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean =
+    verifiedQualityDownloadVerdict(quality).canSave
 
 /**
  * True quality / language / size for the download sheet, before

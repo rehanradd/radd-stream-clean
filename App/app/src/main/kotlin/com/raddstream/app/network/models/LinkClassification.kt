@@ -117,16 +117,17 @@ object ProviderPageLinks {
 object LinkClassification {
 
     /**
-     * `_protocol_of(kind, playability)`, kept for the projection's own rule: a manifest is
-     * its own protocol, anything a player or a downloader can open is progressive, HTML
-     * kinds are html.
+     * Shape proof only (P2): a manifest kind is its own protocol and a
+     * page kind is html. Direct/resolve/download kinds and a playable
+     * verdict prove addressability, never file shape, so they stay
+     * UNKNOWN here instead of synthesizing progressive; a served
+     * protocol word or measured MIME in [classify] may still prove it.
      */
     fun protocolOf(kind: LinkKind, playability: Playability): PlayProtocol = when {
         kind == LinkKind.HLS_MANIFEST -> PlayProtocol.HLS
         kind == LinkKind.DASH_MANIFEST -> PlayProtocol.DASH
-        playability == Playability.STREAM || playability == Playability.DOWNLOAD ||
-            playability == Playability.BOTH -> PlayProtocol.PROGRESSIVE
-        kind == LinkKind.CLOUD_PAGE || kind == LinkKind.BRIDGE || kind == LinkKind.EMBED ->
+        kind == LinkKind.CLOUD_PAGE || kind == LinkKind.BRIDGE || kind == LinkKind.EMBED ||
+            playability == Playability.WEBVIEW ->
             PlayProtocol.HTML
         else -> PlayProtocol.UNKNOWN
     }
@@ -150,7 +151,8 @@ object LinkClassification {
     }
 
     private fun fallbackKind(playability: Playability): LinkKind = when (playability) {
-        Playability.STREAM, Playability.BOTH -> LinkKind.CDN_DIRECT
+        // Playable is not a kind: unknown stays unknown (P2).
+        Playability.STREAM, Playability.BOTH -> LinkKind.UNKNOWN
         Playability.DOWNLOAD -> LinkKind.DOWNLOAD_ONLY
         Playability.WEBVIEW -> LinkKind.EMBED
         Playability.NONE -> LinkKind.DEAD_END
@@ -197,7 +199,9 @@ object LinkClassification {
             // link is directly addressable exactly like "direct".
             "resolve", "hls", "manifest" -> Playability.STREAM
             "download" -> Playability.DOWNLOAD
-            else -> Playability.STREAM
+            // Unknown word, no served verdict: unknown, never a
+            // synthesized stream claim (P2).
+            else -> Playability.UNKNOWN
         }
     }
 
@@ -275,18 +279,20 @@ object LinkClassification {
                 when {
                     dash -> PlayProtocol.DASH
                     hls -> PlayProtocol.HLS
+                    // Measured file MIME is progressive proof; a
+                    // direct kind or playable word alone is not.
+                    it == PlayProtocol.UNKNOWN &&
+                        WireRecipe.normalizeProtocol(source.mimeType) == "progressive" ->
+                        PlayProtocol.PROGRESSIVE
                     else -> it
                 }
             } else it
         }
         return LinkAssessment(
-            kind = if (kind == LinkKind.UNKNOWN && playability.isDirectlyPlayable) {
-                // A playable link with no kind word is still playable: the UNKNOWN kind would
-                // strand it in the skip list. Only the kind degrades, never the playability.
-                LinkKind.CDN_DIRECT
-            } else {
-                kind
-            },
+            // Unknown kind stays unknown even when playable (P2):
+            // playability carries the playable claim, kind must not
+            // invent a direct-file shape beside it.
+            kind = kind,
             playability = playability,
             protocol = protocol,
             tier = source.tier ?: 2,

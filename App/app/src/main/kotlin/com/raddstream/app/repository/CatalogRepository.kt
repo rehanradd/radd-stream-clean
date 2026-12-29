@@ -1647,6 +1647,7 @@ open class CatalogRepository @Inject constructor(
      * that used to work must never turn into an error for a call that is only an
      * upgrade. A ceiling on the wait is the caller's job, not this one's.
      */
+    /** Legacy door: Ready result or null, exactly as before. */
     suspend fun playV2(
         releaseId: Int,
         prefer: String? = null,
@@ -1655,7 +1656,27 @@ open class CatalogRepository @Inject constructor(
         quality: String? = null,
         excludeRecipeIds: List<String> = emptyList(),
         batchLimit: Int? = null,
-    ): V2PlayResult? {
+    ): V2PlayResult? = (playV2Outcome(
+        releaseId, prefer, legacyReleaseId, copyId, quality,
+        excludeRecipeIds, batchLimit,
+    ) as? PlayV2Outcome.Ready)?.result
+
+    /**
+     * P2 sealed play outcome: an HTTP refusal keeps its envelope
+     * (reason/code/premium/retry/request) instead of collapsing
+     * to the same null as a dead socket, so logic can tell a
+     * premium/quality refusal from transient failure. Only Ready
+     * is cached; refusals are never replayed from memory.
+     */
+    suspend fun playV2Outcome(
+        releaseId: Int,
+        prefer: String? = null,
+        legacyReleaseId: Boolean = true,
+        copyId: Long? = null,
+        quality: String? = null,
+        excludeRecipeIds: List<String> = emptyList(),
+        batchLimit: Int? = null,
+    ): PlayV2Outcome {
         val wireQuality = com.raddstream.app.data.QualityCategory.wireQualityOrNull(quality)
         // Recipe cache + coalesce (24 Dec follow-up): warm,
         // Detail pre-resolve and Play asked the identical
@@ -1688,7 +1709,9 @@ open class CatalogRepository @Inject constructor(
         )
         val nowMs = System.currentTimeMillis()
         recipePlanCache[key]?.let { (cached, storedAtMs) ->
-            if (recipePlanCacheFresh(storedAtMs, nowMs)) return cached
+            if (recipePlanCacheFresh(storedAtMs, nowMs)) {
+                return PlayV2Outcome.Ready(cached)
+            }
             recipePlanCache.remove(key)
         }
         val result = joinDetail("play:$key") {
@@ -1702,7 +1725,7 @@ open class CatalogRepository @Inject constructor(
             attempt++
             continue
         }
-        if (result != null &&
+        if (result is PlayV2Outcome.Ready &&
             generationAtStart == CacheGeneration.current) {
             if (recipePlanCache.size >= RECIPE_PLAN_CACHE_MAX_ENTRIES) {
                 val cutoff = System.currentTimeMillis()
@@ -1715,7 +1738,7 @@ open class CatalogRepository @Inject constructor(
                     recipePlanCache.remove(oldest.key)
                 }
             }
-            recipePlanCache[key] = result to System.currentTimeMillis()
+            recipePlanCache[key] = result.result to System.currentTimeMillis()
         }
         return result
         }
@@ -1730,7 +1753,7 @@ open class CatalogRepository @Inject constructor(
         excludeRecipeIds: List<String>,
         batchLimit: Int?,
         authorization: String?,
-    ): V2PlayResult? {
+    ): PlayV2Outcome {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
@@ -1766,19 +1789,44 @@ open class CatalogRepository @Inject constructor(
                 ),
                 authorization = authorization,
             )
-        } catch (_: HttpException) {
-            return null
-        } catch (_: IOException) {
-            return null
+        } catch (e: HttpException) {
+            return parsePlayErrorEnvelope(
+                e.code(),
+                runCatching { e.response()?.errorBody()?.string() }
+                    .getOrNull(),
+            )
+        } catch (e: IOException) {
+            return PlayV2Outcome.Transient(e.javaClass.simpleName)
         }
-        if (response.copyUnavailable == true || response.qualityUnavailable == true) return null
-        if (!response.playable) return null
+        if (response.copyUnavailable == true ||
+            response.qualityUnavailable == true || !response.playable
+        ) {
+            return PlayV2Outcome.Refused(
+                httpStatus = null,
+                reason = response.reason,
+                code = response.code,
+                premiumPermission = response.premiumPermission,
+                retryAfter = response.retryAfter,
+                requestId = response.requestId,
+                copyUnavailable = response.copyUnavailable == true,
+                qualityUnavailable = response.qualityUnavailable == true,
+            )
+        }
         // Hybrid recipe engine (10 Dec 2026): a recipe-only answer has no
         // stream candidates — the file URL is minted at play time — so an
         // empty candidate list is only a dead print when there are no
         // recipes either. The caller falls back to the client-side ladder
         // in both cases, exactly as before.
-        if (response.streamCandidates.isEmpty() && response.recipes.isEmpty()) return null
+        if (response.streamCandidates.isEmpty() && response.recipes.isEmpty()) {
+            return PlayV2Outcome.Refused(
+                httpStatus = null,
+                reason = response.reason,
+                code = response.code,
+                premiumPermission = response.premiumPermission,
+                retryAfter = response.retryAfter,
+                requestId = response.requestId,
+            )
+        }
         val baseUrl = try {
             apiProvider.currentBaseUrl()
         } catch (ex: CancellationException) {
@@ -1788,12 +1836,13 @@ open class CatalogRepository @Inject constructor(
         } catch (_: Exception) {
             // Same Batch B detail-regression hole as getWorkDetailV2 above: a
             // DataStore read failure or malformed stored URL here must degrade
-            // to null, never escape past a response that already succeeded.
-            return null
+            // to Transient, never escape past a response that
+            // already succeeded.
+            return PlayV2Outcome.Transient("base-url")
         }
         val coverage = response.coverage?.toPlayerCoverage() ?: Coverage()
         val segments = response.segments.mapNotNull { it.toMediaSegment() }
-        return V2PlayResult(bundle = response.toDomain(baseUrl), coverage = coverage,
+        return PlayV2Outcome.Ready(V2PlayResult(bundle = response.toDomain(baseUrl), coverage = coverage,
                             segments = segments,
                             recipes = response.recipes,
                             serverTimeSeconds = response.serverTime,
@@ -1815,7 +1864,7 @@ open class CatalogRepository @Inject constructor(
                             retryAfter = response.retryAfter,
                             requestId = response.requestId,
                             tiers = response.tiers,
-                            downloadOptions = response.downloadOptions)
+                            downloadOptions = response.downloadOptions))
     }
 
     /**
@@ -2154,6 +2203,56 @@ data class DetailProbe(
     val bodyClaimsSuccess: Boolean?,
     val noAnswer: Boolean,
 )
+
+/**
+ * P2 sealed POST /api/v2/play outcome. Ready is the only
+ * playable answer; Refused is a named server verdict (HTTP
+ * error envelope or a 200 copy/quality refusal) with its
+ * envelope preserved; Transient is no verdict at all (socket,
+ * base-url) and may be retried. Logic must never read Refused
+ * as transient or Transient as a refusal.
+ */
+sealed interface PlayV2Outcome {
+    data class Ready(val result: V2PlayResult) : PlayV2Outcome
+    data class Refused(
+        val httpStatus: Int?,
+        val reason: String? = null,
+        val code: String? = null,
+        val premiumPermission: com.google.gson.JsonElement? = null,
+        val retryAfter: Long? = null,
+        val requestId: String? = null,
+        val copyUnavailable: Boolean = false,
+        val qualityUnavailable: Boolean = false,
+    ) : PlayV2Outcome
+    data class Transient(val errorKind: String) : PlayV2Outcome
+}
+
+/** Parse an HTTP play error body into its envelope, pure. An
+ *  unparseable body is still a refusal named by status alone. */
+internal fun parsePlayErrorEnvelope(
+    httpStatus: Int,
+    body: String?,
+): PlayV2Outcome.Refused {
+    val text = body?.trim()?.takeIf { it.isNotEmpty() && it.length <= 65_536 }
+    val parsed = text?.let {
+        runCatching {
+            com.google.gson.Gson().fromJson(
+                it,
+                com.raddstream.app.network.models.WirePlayResponse::class.java,
+            )
+        }.getOrNull()
+    }
+    return PlayV2Outcome.Refused(
+        httpStatus = httpStatus,
+        reason = parsed?.reason,
+        code = parsed?.code,
+        premiumPermission = parsed?.premiumPermission,
+        retryAfter = parsed?.retryAfter,
+        requestId = parsed?.requestId,
+        copyUnavailable = parsed?.copyUnavailable == true,
+        qualityUnavailable = parsed?.qualityUnavailable == true,
+    )
+}
 
 /**
  * What POST /api/v2/play hands back, as the app uses it: the server-ranked bundle plus

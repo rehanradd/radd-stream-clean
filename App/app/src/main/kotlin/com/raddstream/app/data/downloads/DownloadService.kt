@@ -70,6 +70,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -93,6 +94,15 @@ internal class DownloadHttpException(
 
 /** True when an HTTP code is worth one more try: 429, or any 5xx. */
 internal fun isTransientHttpCode(code: Int): Boolean = code == 429 || code in 500..599
+
+/** P2 bounded join: cancel/pause never wait forever on a drive
+ *  stuck in a socket read. Generation is bumped first, so a drive
+ *  that outlives the budget cannot write marks after it. */
+internal const val DRIVE_JOIN_TIMEOUT_MS = 5_000L
+
+/** Remaining join budget, pure: never negative. */
+internal fun joinBudgetRemainingMs(deadlineMs: Long, nowMs: Long): Long =
+    (deadlineMs - nowMs).coerceAtLeast(0L)
 
 // The single connection proved the validator changed under saved
 // bytes. Caught separately so the drive restarts from zero on the
@@ -427,9 +437,22 @@ class DownloadService : Service() {
                             repo.markPaused(tid, it.bytesDownloaded, DeviceDownloadPauseKind.USER)
                         }
                     }
+                    // P2: bump generation before cancel so the
+                    // dying drive's late marks are refused, then
+                    // bounded-join before releasing any slot.
+                    targets.forEach { tid -> repo.bumpDriveGeneration(tid) }
+                    val pauseAllDeadline =
+                        System.currentTimeMillis() + DRIVE_JOIN_TIMEOUT_MS
                     targets.forEach { tid ->
                         cancelActiveCalls(tid)
-                        synchronized(pumpLock) { activeJobs[tid] }?.cancel()
+                        val drive = synchronized(pumpLock) { activeJobs[tid] }
+                        drive?.cancel()
+                        val remaining = joinBudgetRemainingMs(
+                            pauseAllDeadline, System.currentTimeMillis(),
+                        )
+                        if (drive != null && remaining > 0L) {
+                            withTimeoutOrNull(remaining) { drive.join() }
+                        }
                         releaseGateSlot(tid, "pause-all")
                     }
                     // Lane9c: Pause-all used to end with the foreground
@@ -468,6 +491,9 @@ class DownloadService : Service() {
                 // once, before the async pause work.
                 ensureForeground(id)
                 synchronized(pumpLock) { queue.remove(id) }
+                // P2 pause generation: refuse the old drive's late
+                // marks from this moment, exactly like cancel.
+                repo.bumpDriveGeneration(id)
                 scope.launch {
                     val current = repo.entity(id)
                     if (current != null) {
@@ -483,7 +509,13 @@ class DownloadService : Service() {
                     // in a suspend point. Cancel the in-flight calls first so
                     // the read throws at once, then cancel the job.
                     cancelActiveCalls(id)
-                    synchronized(pumpLock) { activeJobs[id] }?.cancel()
+                    val drive = synchronized(pumpLock) { activeJobs[id] }
+                    drive?.cancel()
+                    if (drive != null) {
+                        withTimeoutOrNull(DRIVE_JOIN_TIMEOUT_MS) {
+                            drive.join()
+                        }
+                    }
                     releaseGateSlot(id, "pause")
                     finishIfIdle()
                 }
@@ -494,6 +526,7 @@ class DownloadService : Service() {
             // — separate pause+start intents raced and could re-pause it.
             ACTION_RESTART -> if (id.isNotBlank()) {
                 synchronized(pumpLock) { queue.remove(id) }
+                repo.bumpDriveGeneration(id)
                 cancelActiveCalls(id)
                 synchronized(pumpLock) { activeJobs[id] }?.cancel()
                 scope.launch {
@@ -530,13 +563,23 @@ class DownloadService : Service() {
                     // resurrect). A drive that registered after
                     // the cancel intent is cancelled and joined
                     // too; the loop ends when no drive owns the id.
+                    val cancelDeadline =
+                        System.currentTimeMillis() + DRIVE_JOIN_TIMEOUT_MS
                     while (true) {
                         val drive = synchronized(pumpLock) { activeJobs[id] }
                             ?: break
                         if (!drive.isActive) break
+                        val remaining = joinBudgetRemainingMs(
+                            cancelDeadline, System.currentTimeMillis(),
+                        )
+                        if (remaining <= 0L) break
                         cancelActiveCalls(id)
                         drive.cancel()
-                        drive.join()
+                        // Bounded (P2): generation already bumped,
+                        // so a drive past budget writes nothing;
+                        // delete proceeds instead of hanging.
+                        withTimeoutOrNull(remaining) { drive.join() }
+                            ?: break
                     }
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
@@ -591,6 +634,7 @@ class DownloadService : Service() {
             }
         }
         targets.forEach { tid ->
+            repo.bumpDriveGeneration(tid)
             cancelActiveCalls(tid)
             synchronized(pumpLock) { activeJobs[tid] }?.cancel()
             releaseGateSlot(tid, "pause")

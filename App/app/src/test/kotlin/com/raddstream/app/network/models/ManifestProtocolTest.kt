@@ -57,8 +57,13 @@ class ManifestProtocolTest {
         val a = LinkClassification.classify(link(kind = "dash_manifest"))
         assertEquals(LinkKind.DASH_MANIFEST, a.kind)
         assertEquals(PlayProtocol.DASH, a.protocol)
+        // P2: direct kind alone proves no shape.
         val file = LinkClassification.classify(link(kind = "direct"))
-        assertEquals(PlayProtocol.PROGRESSIVE, file.protocol)
+        assertEquals(PlayProtocol.UNKNOWN, file.protocol)
+        val measured = LinkClassification.classify(
+            link(kind = "direct", mimeType = "video/mp4"),
+        )
+        assertEquals(PlayProtocol.PROGRESSIVE, measured.protocol)
     }
 
     @Test
@@ -81,6 +86,8 @@ class ManifestProtocolTest {
     fun `protocolOf mirrors the projection including its dash branch`() {
         assertEquals(PlayProtocol.DASH, LinkClassification.protocolOf(LinkKind.DASH_MANIFEST, Playability.STREAM))
         assertEquals(PlayProtocol.HLS, LinkClassification.protocolOf(LinkKind.HLS_MANIFEST, Playability.STREAM))
-        assertEquals(PlayProtocol.PROGRESSIVE, LinkClassification.protocolOf(LinkKind.CDN_DIRECT, Playability.BOTH))
+        // P2: direct/playable is addressability, not shape proof.
+        assertEquals(PlayProtocol.UNKNOWN, LinkClassification.protocolOf(LinkKind.CDN_DIRECT, Playability.BOTH))
+        assertEquals(PlayProtocol.UNKNOWN, LinkClassification.protocolOf(LinkKind.UNKNOWN, Playability.STREAM))
     }
 }
