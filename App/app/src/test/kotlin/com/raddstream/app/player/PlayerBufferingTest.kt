@@ -156,8 +156,8 @@ class PlayerBufferingTest {
             "setBufferDurationsMs is positional: a pair swapped here compiles and changes when " +
                 "the first frame appears",
             listOf(
-                "MIN_BUFFER_MS",
-                "MAX_BUFFER_MS",
+                "LOW_MIN_BUFFER_MS", "MIN_BUFFER_MS",
+                "LOW_MAX_BUFFER_MS", "MAX_BUFFER_MS",
                 "BUFFER_FOR_PLAYBACK_MS",
                 "BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS",
             ),
@@ -169,7 +169,7 @@ class PlayerBufferingTest {
         )
         assertTrue(
             "the time-over-size switch has to be the owner's value, not a second literal",
-            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(dataSaver\),?\s*\)""")
+            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(dataSaver, lowTier\),?\s*\)""")
                 .containsMatchIn(policy),
         )
     }
