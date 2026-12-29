@@ -424,6 +424,26 @@ internal fun localStartRecoveryNextStage(currentStage: Int): Int? =
         else -> null
     }
 
+/**
+ * Sole-copy network start recovery eligibility: a progressive
+ * network copy with no other recipe/rung to fail over to, stuck
+ * before the first frame, gets ONE cache-evicted reload of the
+ * same copy instead of the honest give-up — a poisoned/short
+ * probe head seed in the playback cache (or a stalled first
+ * connection) must not be the reason the only copy never plays
+ * (sample hosts stuck 0:00, device flaw 29 Dec 2026). HLS keeps
+ * its manifest/ABR failover; local files keep their own stages;
+ * a copy with backups fails over first. Pure.
+ */
+internal fun soleCopyStartRecoveryEligible(
+    isLocal: Boolean,
+    isHls: Boolean,
+    recipeCount: Int,
+    renditionCount: Int,
+    alreadyUsed: Boolean,
+): Boolean = !isLocal && !isHls && !alreadyUsed &&
+    recipeCount <= 1 && renditionCount <= 1
+
 /** True when [uri] addresses bytes on this device (no network needed). Pure. */
 internal fun isLocalPlaybackUri(uri: String?): Boolean {
     val clean = uri?.trim()?.lowercase().orEmpty()

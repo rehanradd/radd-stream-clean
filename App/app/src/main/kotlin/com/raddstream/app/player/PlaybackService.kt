@@ -311,6 +311,9 @@ class PlaybackService : MediaSessionService() {
      *  legs dropped, 2 = also restarted at 0. Bounded, per file. */
     private val localStartRecoveryStage = HashMap<String, Int>()
 
+    /** Sole-copy network start recovery already spent, per URI. */
+    private val soleCopyRecoveryUsedFor = HashSet<String>()
+
     /**
      * A2 (9 Dec 2026): the band an in-manifest Auto move pinned, and the video track
      * group it pinned. The rendition still names the old rung after such a move — no
@@ -1611,6 +1614,54 @@ class PlaybackService : MediaSessionService() {
         return true
     }
 
+    /**
+     * Sole-copy network start recovery: the only recipe/rung is
+     * stuck before the first frame and every failover door has
+     * nothing to hop to. Evict the playback-cache entry for the
+     * address (a short/poisoned probe head seed can pin the
+     * extractor at Loading while the file itself is fine — the
+     * same address downloads and plays offline) and reload the
+     * same copy once on a fresh connection. Bounded per URI;
+     * position stays banked. True when a recovery load started.
+     */
+    private fun trySoleCopyStartRecovery(
+        bundle: PlaybackBundle,
+        rendition: PlaybackRendition,
+    ): Boolean {
+        if (firstFrameSeen || lastLoadedWasLocalCopy) return false
+        val active = store.activeRendition() ?: rendition
+        val uri = active.playback.playUrl?.takeIf { it.isNotBlank() }
+            ?: return false
+        val plan = bundle.recipePlan
+            ?: active.playback.streamId?.let { store.peekRecipePlan(it) }
+        if (!soleCopyStartRecoveryEligible(
+                isLocal = isLocalPlaybackUri(uri),
+                isHls = active.playback.isHls(),
+                recipeCount = plan?.recipes?.size ?: 0,
+                renditionCount = bundle.renditions.size,
+                alreadyUsed = uri in soleCopyRecoveryUsedFor,
+            )
+        ) return false
+        soleCopyRecoveryUsedFor += uri
+        runCatching {
+            PlaybackCache.evictUri(
+                applicationContext, android.net.Uri.parse(uri),
+            )
+        }
+        pendingResumeMs = lastKnownPositionMs.takeIf { it > 0L }
+        store.appendFailover(
+            listOf(
+                FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    "only copy stuck loading",
+                    "reloading the same copy without cached head bytes",
+                ),
+            ),
+        )
+        loadRenditionOf(bundle, active, countAsAttempt = false)
+        return true
+    }
+
     private fun armStartWatchdog(bundle: PlaybackBundle, rendition: PlaybackRendition) {
         // MX #9 — the watchdog watches the local player, whose state says
         // nothing about a remote load. While casting there is no local
@@ -1671,6 +1722,10 @@ class PlaybackService : MediaSessionService() {
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "start timed out", preferNextRecipe = true)
             ) {
+                beaconRecorder.noteWatchdogTimeout()
+                return@launch
+            }
+            if (trySoleCopyStartRecovery(bundle, rendition)) {
                 beaconRecorder.noteWatchdogTimeout()
                 return@launch
             }
@@ -1743,6 +1798,7 @@ class PlaybackService : MediaSessionService() {
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "rung stalled", preferNextRecipe = true)
             ) return@launch
+            if (trySoleCopyStartRecovery(bundle, rendition)) return@launch
             val machine = failover ?: return@launch
             val decision = machine.onFailure(
                 "rung stalled after ${StartDeadline.PER_RUNG_STALL_MS / 1_000} s with no first frame",
@@ -2906,6 +2962,7 @@ class PlaybackService : MediaSessionService() {
         // bounded stages back.
         store.activeRendition()?.playback?.playUrl?.let {
             localStartRecoveryStage.remove(it)
+            soleCopyRecoveryUsedFor.remove(it)
             offlineSidecarFactory?.restoreSidecarsFor(it)
         }
         disarmStartWatchdog()

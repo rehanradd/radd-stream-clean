@@ -33,6 +33,33 @@ class DeviceFlaws20261229Test {
             "withTimeoutOrNull(20_000L) { holder.deferred.await() }"))
     }
 
+    @Test fun soleCopyStartRecoveryAndSearchPlainRoute() {
+        // Sole progressive network copy: one cache-evicted reload.
+        assertTrue(soleCopyStartRecoveryEligible(
+            isLocal = false, isHls = false, recipeCount = 1,
+            renditionCount = 1, alreadyUsed = false))
+        assertTrue(!soleCopyStartRecoveryEligible(
+            isLocal = false, isHls = false, recipeCount = 2,
+            renditionCount = 1, alreadyUsed = false))
+        assertTrue(!soleCopyStartRecoveryEligible(
+            isLocal = false, isHls = true, recipeCount = 1,
+            renditionCount = 1, alreadyUsed = false))
+        assertTrue(!soleCopyStartRecoveryEligible(
+            isLocal = true, isHls = false, recipeCount = 1,
+            renditionCount = 1, alreadyUsed = false))
+        assertTrue(!soleCopyStartRecoveryEligible(
+            isLocal = false, isHls = false, recipeCount = 1,
+            renditionCount = 1, alreadyUsed = true))
+        val svc = source("com/raddstream/app/player/PlaybackService.kt")
+        assertTrue(svc.contains("trySoleCopyStartRecovery(bundle, rendition)"))
+        assertTrue(svc.contains("PlaybackCache.evictUri("))
+        // Header search never navigates to the {query} template.
+        val nav = source("com/raddstream/app/ui/navigation/NavGraph.kt")
+        assertTrue(!nav.contains(
+            "onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) }"))
+        assertTrue(nav.contains("tabRootNavigateRoute(navigateRoute)"))
+    }
+
     @Test fun deleteConfirmDeletesOffMainThread() {
         val vm = source("com/raddstream/app/viewmodel/DownloadsViewModel.kt")
         val body = vm.substringAfter("fun removeDownload")

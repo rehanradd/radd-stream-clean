@@ -863,6 +863,12 @@ internal fun homeBackAction(
 }
 
 /** Panel open-screen target -> (route pattern, plain navigate address). */
+/** Plain navigate address for a tab root: a template with
+ *  `{arg}` placeholders collapses to its plain path. Pure. */
+internal fun tabRootNavigateRoute(navigateRoute: String): String =
+    if ('{' in navigateRoute) navigateRoute.substringBefore('?')
+    else navigateRoute
+
 internal fun panelOpenScreenRoutes(target: String): Pair<String, String>? = when (target) {
     "home" -> Screen.Home.route to Screen.Home.route
     "search" -> Screen.Search.route to Screen.Search.PLAIN_ROUTE
@@ -888,7 +894,13 @@ private fun NavHostController.navigateToTabRoot(
     navigateRoute: String = routePattern,
 ) {
     if (currentDestination?.route == routePattern) return
-    navigate(navigateRoute) {
+    // A route TEMPLATE is never a navigate address: navigating to
+    // "search?query={query}&..." searched for the literal text
+    // "{query}" (device flaw 29 Dec 2026, header search doors).
+    // Any caller that forgets the plain address lands on the
+    // plain tab instead of a literal-placeholder search.
+    val plainNavigateRoute = tabRootNavigateRoute(navigateRoute)
+    navigate(plainNavigateRoute) {
         popUpTo(Screen.Home.route) { saveState = true }
         launchSingleTop = true
         restoreState = tabRestoreState(routePattern)
@@ -906,7 +918,7 @@ private fun NavHostController.navigateToTabRoot(
     )) {
         TabRootFallback.Done -> Unit
         TabRootFallback.PopToTarget -> popBackStack(routePattern, false)
-        TabRootFallback.PushFresh -> navigate(navigateRoute) {
+        TabRootFallback.PushFresh -> navigate(plainNavigateRoute) {
             launchSingleTop = true
             restoreState = false
         }
@@ -1797,7 +1809,7 @@ fun RaddStreamNavGraph(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
-                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
                     onHeaderTab = { f -> headerTab(navController, context, f) },
                     onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
@@ -2035,7 +2047,7 @@ fun RaddStreamNavGraph(
                 // no back arrow as a tab root.
                 val isTab = navController.previousBackStackEntry?.destination?.route == Screen.Home.route
                 ProfileScreen(
-                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
                     onHeaderTab = { f -> headerTab(navController, context, f) },
                     onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     // APK4761: Profile back (arrow + system) = Home.
@@ -2087,7 +2099,7 @@ fun RaddStreamNavGraph(
 
             composable(Screen.Downloads.route) {
                 DownloadsScreen(
-                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route) },
+                    onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
                     onHeaderTab = { f -> headerTab(navController, context, f) },
                     onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onBackClick = { navController.popBackStack() },
