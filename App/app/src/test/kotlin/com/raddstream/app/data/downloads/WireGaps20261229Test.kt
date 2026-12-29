@@ -20,7 +20,7 @@ class WireGaps20261229Test {
         )
         val converted = convertedDownloadEntity(
             entity,
-            RecipePlan.CrossProtocolFallback(protocol = "hls", sizeBytes = 10L),
+            RecipePlan.CrossProtocolFallback(protocol = "hls", sizeBytes = 10L, sizeApprox = false, sizeExact = true),
         )
         assertEquals("hi", converted?.selectedAudioLanguage)
         assertEquals("en", converted?.selectedSubtitleLanguage)
