@@ -47,10 +47,35 @@
 # Gson models outside network.models (e.g. PlaybackBeacon,
 # DownloadMetadataSnapshot): field names are the wire contract, R8
 # renaming them silently breaks serialization in release only.
--keepclassmembers,allowobfuscation class * {
+-keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
--keepattributes *Annotation*
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# Download prepare/mint persistence: these types cross Gson
+# encode/decode boundaries (recipe plan JSON in the download row,
+# the row ledger itself, metadata snapshot, playback beacon) and
+# carry NO @SerializedName on most fields, so the Kotlin field
+# name IS the stored key. R8 renaming any of them breaks the
+# release download path while debug (unminified) keeps working.
+# Keep class + member names exactly; CI release-arm64 verifies
+# this against mapping.txt so a future rule edit cannot regress.
+-keep class com.raddstream.app.player.recipe.RecipePlan { *; }
+-keep class com.raddstream.app.data.downloads.DeviceDownloadEntity { *; }
+-keep class com.raddstream.app.data.downloads.DownloadMetadataSnapshot { *; }
+-keep class com.raddstream.app.data.PlaybackBeacon { *; }
+-keep class com.raddstream.app.viewmodel.CachedHomePayload { *; }
+-keep class com.raddstream.app.viewmodel.CachedHomeSection { *; }
+-keep class com.raddstream.app.viewmodel.LiveTvCache$CachedList { *; }
+
+# Enum constants ride Gson by name (download state in the ledger,
+# recipe error class in reports): keep values()/valueOf and the
+# constant names themselves.
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
 # Gson generic signatures / TypeToken
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
