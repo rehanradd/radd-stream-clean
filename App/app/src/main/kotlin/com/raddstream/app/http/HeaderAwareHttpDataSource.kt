@@ -24,6 +24,53 @@ import java.util.LinkedHashMap
  */
 class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
 
+    // Identity binding: headers bound to one download or keep id.
+    // A URL alone is not identity: two copies, two downloads, or a
+    // play session and a download can register the same address
+    // with different Referer or Cookie values, and the last writer
+    // must never silently become the other download's identity.
+    private data class BoundHeaders(val url: String, val headers: Map<String, String>)
+
+    private val byDownloadId: MutableMap<String, BoundHeaders> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, BoundHeaders>(16, 0.75f, false) {
+                override fun removeEldestEntry(
+                    eldest: MutableMap.MutableEntry<String, BoundHeaders>?,
+                ): Boolean = size > maxEntries
+            },
+        )
+
+    // Bind headers to one download id and its current URL. A
+    // re-mint rebinds the same id to the fresh URL; the stale URL
+    // entry for this id is replaced, never accumulated.
+    fun registerForDownload(downloadId: String, url: String, headers: Map<String, String>) {
+        val clean = HttpHeaders.sanitize(headers)
+        if (downloadId.isBlank() || url.isBlank() || clean.isEmpty() ||
+            HttpHeaders.isLoopbackUrl(url)
+        ) return
+        byDownloadId[downloadId] = BoundHeaders(url, clean)
+        register(url, clean)
+    }
+
+    // Headers for one download id only. Exact bound URL wins; a
+    // same-host leg of that bound URL (variant playlist, segment
+    // directory) resolves through the scored path restricted to
+    // this id's own binding, so another download's headers can
+    // never be guessed onto this one. Blank id or no binding
+    // answers empty, never the shared URL entry.
+    fun resolveForDownload(downloadId: String, url: String): Map<String, String> {
+        if (downloadId.isBlank() || HttpHeaders.isLoopbackUrl(url)) return emptyMap()
+        val bound = byDownloadId[downloadId] ?: return emptyMap()
+        if (bound.url == url) return bound.headers
+        val single = UrlHeaderRegistry(maxEntries = 1)
+        single.entries[bound.url] = bound.headers
+        return single.resolve(url)
+    }
+
+    fun removeDownload(downloadId: String) {
+        if (downloadId.isNotBlank()) byDownloadId.remove(downloadId)
+    }
+
     private val entries: MutableMap<String, Map<String, String>> =
         Collections.synchronizedMap(
             object : LinkedHashMap<String, Map<String, String>>(16, 0.75f, false) {
@@ -43,6 +90,14 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
     }
 
     fun resolve(url: String): Map<String, String> {
+        // Two download ids bound to this exact URL with different
+        // headers: the URL entry is whichever registered last and
+        // guessing would lend one copy's identity to another.
+        // Refuse; the id-bound resolver is the honest source.
+        val boundForUrl = synchronized(byDownloadId) {
+            byDownloadId.values.filter { it.url == url }.map { it.headers }.distinct()
+        }
+        if (boundForUrl.size > 1) return emptyMap()
         entries[url]?.let { return it }
         // Header lane + Team C (24 Dec 2026): a manifest's legs rarely
         // share its exact directory — variant/audio/subtitle playlists
@@ -115,6 +170,7 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
 
     fun clear() {
         entries.clear()
+        byDownloadId.clear()
     }
 
     companion object {

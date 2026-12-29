@@ -43,6 +43,31 @@ class LocalResumeRepositoryTest {
     }
 
     @Test
+    fun eventCarriesPositionAndWriteTimeTogether() {
+        val stored = formatLocalResume(123_456L, 1_700_000_000_000L)
+        assertEquals(
+            LocalResumeEvent(123_456L, 1_700_000_000_000L),
+            parseLocalResumeEvent(stored),
+        )
+        assertNull(parseLocalResumeEvent("123456"))
+        assertNull(parseLocalResumeEvent("0|1700000000000"))
+        assertNull(parseLocalResumeEvent(null))
+    }
+
+    @Test
+    fun staleWriteNeverReplacesOrClearsTheLatestEvent() {
+        val stored = formatLocalResume(600_000L, 2_000L)
+        // An out-of-order save stamped earlier loses, even though
+        // its position is further along.
+        assertFalse(localResumeWriteWins(stored, 1_000L))
+        assertTrue(localResumeWriteWins(stored, 2_000L))
+        assertTrue(localResumeWriteWins(stored, 3_000L))
+        // Nothing readable stored: any write may land.
+        assertTrue(localResumeWriteWins(null, 1_000L))
+        assertTrue(localResumeWriteWins("broken", 1_000L))
+    }
+
+    @Test
     fun pruneKeepsOnlyTheNewestEntries() {
         val entries = mapOf(
             "local_resume_a" to formatLocalResume(1L, 100L),

@@ -234,14 +234,13 @@ data class KeptItem(
                 .coerceIn(0, if (state == KeepState.READY || state == KeepState.EXPIRING) 100 else 99)
         } else null
 
-    /**
-     * A row may be tapped to play only while bytes are on the device AND the engine has a
-     * handle to play them through. An expiring keep is included deliberately: it is still
-     * here, and the screen already says out loud how long it will be.
-     */
+    // A row may be tapped to play only under the same proof its
+    // Downloaded badge needs (see keptItemIsDownloaded): finished
+    // state, an address to play through, and a proven size. An
+    // expiring keep is included deliberately: it is still here,
+    // and the screen already says out loud how long it will be.
     val playable: Boolean
-        get() = !streamHandle.isNullOrBlank() &&
-            (state == KeepState.READY || state == KeepState.EXPIRING)
+        get() = keptItemIsDownloaded(this)
 
     fun remainingMillis(now: Long): Long? = expiresAtMillis?.let { (it - now).coerceAtLeast(0) }
 }
@@ -358,21 +357,43 @@ data class DownloadsUiState(
         get() = mergeDownloadRows(deviceDownloads, items)
 }
 
+// Badge and playable truth, one predicate per copy kind. READY
+// alone is a claim, not proof: a row stamped READY with no URI
+// (the file was never named, or its name was cleared) or no
+// proven size (zero total and zero downloaded bytes) is a ghost
+// -- painting it Downloaded with a Play tap promises a local
+// copy that cannot play. Downloaded therefore requires all
+// three: finished state, a non-blank address, and a size proof
+// (declared total or downloaded bytes; either stamps a real
+// file, and old rows may carry only one of them). Pure.
+internal fun deviceDownloadIsDownloaded(download: DeviceDownload): Boolean =
+    download.state == DeviceDownloadState.READY &&
+        !download.localUri.isNullOrBlank() &&
+        (download.bytesTotal > 0L || download.bytesDownloaded > 0L)
+
+// The keep half of the same truth: READY or EXPIRING (expiring
+// bytes are still on the device), an address to play through
+// (the stream handle, or the engine source key its local bytes
+// resolve by), and a proven size.
+internal fun keptItemIsDownloaded(item: KeptItem): Boolean =
+    (item.state == KeepState.READY || item.state == KeepState.EXPIRING) &&
+        (!item.streamHandle.isNullOrBlank() || item.sourceKey.isNotBlank()) &&
+        (item.bytesTotal > 0L || item.bytesDownloaded > 0L)
+
 /**
  * Lane3 Netflix-pattern sections, Lane B truth (24 Dec): active rows
  * first ("Downloading"), then "Paused", then failed rows under
  * "Needs attention" (never "Downloading"), finished rows last
  * ("Downloaded"). Order inside each section unchanged (season FIFO
  * stays). A merged row is downloaded only when both halves are
- * ready — an EXPIRING keep is still downloaded and playable. Pure.
+ * downloaded under the badge proof above — an EXPIRING keep is
+ * still downloaded and playable. Pure.
  */
 internal fun downloadRowIsDownloaded(row: DownloadRow): Boolean = when (row) {
-    is DownloadRow.Device -> row.download.state == DeviceDownloadState.READY
-    is DownloadRow.Keep ->
-        row.item.state == KeepState.READY || row.item.state == KeepState.EXPIRING
+    is DownloadRow.Device -> deviceDownloadIsDownloaded(row.download)
+    is DownloadRow.Keep -> keptItemIsDownloaded(row.item)
     is DownloadRow.Both ->
-        row.download.state == DeviceDownloadState.READY &&
-            (row.item.state == KeepState.READY || row.item.state == KeepState.EXPIRING)
+        deviceDownloadIsDownloaded(row.download) && keptItemIsDownloaded(row.item)
 }
 
 /** Header count truth: downloaded rows only, never every row. Pure. */
@@ -398,7 +419,17 @@ internal fun downloadRowSection(row: DownloadRow): DownloadRowSection {
         is DownloadRow.Both -> row.item
         is DownloadRow.Device -> null
     }
-    val failed = device?.state in setOf(
+    // A finished-state row that fails the badge proof (no URI or
+    // no size) is not paused and not downloaded: it needs
+    // attention, the same as a failed row, instead of hiding in
+    // Paused under a state word that claims it is done.
+    val ghostReady = (device != null &&
+        device.state == DeviceDownloadState.READY &&
+        !deviceDownloadIsDownloaded(device)) ||
+        (keep != null &&
+            (keep.state == KeepState.READY || keep.state == KeepState.EXPIRING) &&
+            !keptItemIsDownloaded(keep))
+    val failed = ghostReady || device?.state in setOf(
         DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL,
     ) || keep?.state in setOf(
         KeepState.FAILED, KeepState.NO_SPACE, KeepState.GATED, KeepState.EXPIRED,
@@ -849,11 +880,13 @@ class DownloadsViewModel @Inject constructor(
         // list in which nothing finished while the screen was open).
         if (!seenTasksEmission || !seenDeviceEmission) return
         val state = _uiState.value
+        // Announce only proven downloads (badge truth): a READY
+        // ghost with no URI or size is not a completion.
         val readyNow = state.items
-            .filter { it.state == KeepState.READY || it.state == KeepState.EXPIRING }
+            .filter { keptItemIsDownloaded(it) }
             .map { "keep-${it.id}" } +
             state.deviceDownloads
-                .filter { it.state == DeviceDownloadState.READY }
+                .filter { deviceDownloadIsDownloaded(it) }
                 .map { "device-${it.id}" }
         if (!seededReady) {
             knownReadyIds.addAll(readyNow)

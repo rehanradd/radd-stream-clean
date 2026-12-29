@@ -72,6 +72,34 @@ fun parseLocalResumeUpdatedAt(value: String?): Long? =
     value?.substringAfter('|', "")?.toLongOrNull()
 
 /**
+ * One stored local resume as a latest-event pair: the position and
+ * when it was written. Resume choice between this device and the
+ * sync account must compare write times, not positions -- a later
+ * rewind writes a smaller position and still wins.
+ */
+data class LocalResumeEvent(val positionMs: Long, val updatedAtMs: Long)
+
+/** The stored event, or null when either half is missing or malformed. */
+fun parseLocalResumeEvent(value: String?): LocalResumeEvent? {
+    val position = parseLocalResume(value) ?: return null
+    val updatedAt = parseLocalResumeUpdatedAt(value)?.takeIf { it > 0L } ?: return null
+    return LocalResumeEvent(position, updatedAt)
+}
+
+/**
+ * May a write stamped [incomingUpdatedAtMs] replace the stored
+ * value? Only when it is at least as new: an out-of-order write
+ * (a slow save from an earlier pause landing after a newer one)
+ * must not move the resume back to a stale event. A stored value
+ * with no readable write time proves nothing and always yields.
+ * Pure.
+ */
+fun localResumeWriteWins(storedValue: String?, incomingUpdatedAtMs: Long): Boolean {
+    val storedUpdatedAt = parseLocalResumeUpdatedAt(storedValue) ?: return true
+    return incomingUpdatedAtMs >= storedUpdatedAt
+}
+
+/**
  * A resume key belongs to a local file when it addresses the device, not
  * the server — including a kept copy's loopback proxy URL, which the
  * content/file-only test silently excluded from local resume entirely.
@@ -116,13 +144,32 @@ class LocalResumeRepository @Inject constructor(
         return parseLocalResume(preferences[stringPreferencesKey(scopedLocalResumeKey(uri, identity))])
     }
 
-    suspend fun savePosition(uri: String, positionMs: Long, durationMs: Long, identity: String? = null) {
+    /** The stored event with its write time, for latest-event resume choice. */
+    suspend fun eventFor(uri: String, identity: String? = null): LocalResumeEvent? {
+        val preferences = dataStore.data.first()
+        return parseLocalResumeEvent(
+            preferences[stringPreferencesKey(scopedLocalResumeKey(uri, identity))],
+        )
+    }
+
+    suspend fun savePosition(
+        uri: String,
+        positionMs: Long,
+        durationMs: Long,
+        identity: String? = null,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
         if (durationMs <= 0) return
         dataStore.edit { preferences ->
             val key = stringPreferencesKey(scopedLocalResumeKey(uri, identity))
+            // Latest event wins: a stale write (stamped before the
+            // stored event) neither replaces it nor clears it.
+            if (!localResumeWriteWins(preferences[key], updatedAtMs)) {
+                return@edit
+            }
             // End guard: within the last 10s is finished, not a resume point.
             if (positionMs > 0 && positionMs < durationMs - 10_000L) {
-                preferences[key] = formatLocalResume(positionMs, System.currentTimeMillis())
+                preferences[key] = formatLocalResume(positionMs, updatedAtMs)
                 // asMap() keys are Key<*>: name them before pruning, which is keyed by name.
                 val stored = preferences.asMap()
                     .filterKeys { it.name.startsWith("local_resume_") }

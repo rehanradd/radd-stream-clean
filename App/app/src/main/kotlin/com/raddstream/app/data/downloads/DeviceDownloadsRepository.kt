@@ -436,6 +436,15 @@ internal fun attemptsAfterFailure(
  * pause/resume is not a failure — pause/resume taps used to walk a
  * healthy download to "Attempt 6 of 6" and then refuse it. Pure.
  */
+// Pause/resume generation guard, pure half: a drive captures the
+// generation when it starts; only a resume transition bumps it.
+// A late mark or journal save from the pre-pause drive therefore
+// lands while the row is still paused (its exact byte count is
+// the resume offset) but is refused once a resume has handed the
+// row to a new drive. Null is the legacy unguarded caller.
+internal fun generationAllowsWrite(current: Long, captured: Long?): Boolean =
+    captured == null || captured == current
+
 internal fun attemptsForResume(state: DeviceDownloadState, attempts: Int): Int =
     if (state == DeviceDownloadState.FAILED || state == DeviceDownloadState.PARTIAL) {
         RetryPolicy.nextAttempt(attempts)
@@ -653,7 +662,23 @@ data class DeviceDownloadEntity(
     val failedCopyIds: List<Long> = emptyList(),
     /** Display metadata JSON; corrupt/old decodes null, row survives. */
     val metadataJson: String? = null,
+    // Validator identity of the representation the saved bytes
+    // came from, persisted with the row so a resume after process
+    // death can send If-Range and refuse a changed file instead
+    // of splicing it. Gson tolerates the missing fields on old
+    // rows (null): those rows keep the copy and total guards.
+    // Cleared whenever the bytes restart or the copy changes.
+    val httpEtag: String? = null,
+    val httpLastModified: String? = null,
+    // Viewer-selected track languages at download tap, persisted
+    // so HLS sidecar choice survives process death and resume.
+    // Null on old rows: manifest DEFAULT choice, as before.
+    val selectedAudioLanguage: String? = null,
+    val selectedSubtitleLanguage: String? = null,
 ) {
+    fun httpValidator(): HttpValidator? =
+        httpValidatorFromHeaders(httpEtag, httpLastModified)
+
     fun downloadScope(): DownloadScope = DownloadScope(
         season = season,
         episode = episode,
@@ -719,6 +744,29 @@ class DeviceDownloadsRepository @Inject constructor(
 
     /** D11: last (bytes, wall-clock ms) at which each download's byte count actually moved. */
     private val lastBytesChange = HashMap<String, Pair<Long, Long>>()
+
+    // Drive generation per download id, in memory only: the race
+    // it guards (a cancelled drive writing after a resume) cannot
+    // survive process death, because the old drive dies with the
+    // process. Guarded by this repository's monitor.
+    private val driveGenerations = HashMap<String, Long>()
+
+    @Synchronized
+    internal fun driveGeneration(id: String): Long = driveGenerations[id] ?: 0L
+
+    // Called on every real resume transition (paused, failed or
+    // partial back to queued) and on remove, so writes captured
+    // by the previous drive are refused from that moment.
+    @Synchronized
+    internal fun bumpDriveGeneration(id: String): Long {
+        val next = (driveGenerations[id] ?: 0L) + 1L
+        driveGenerations[id] = next
+        return next
+    }
+
+    @Synchronized
+    internal fun isCurrentGeneration(id: String, captured: Long?): Boolean =
+        generationAllowsWrite(driveGenerations[id] ?: 0L, captured)
 
     /**
      * 3714: preparing rows whose tap pipeline is alive in THIS
@@ -973,6 +1021,8 @@ class DeviceDownloadsRepository @Inject constructor(
         recipePlan: RecipePlan? = null,
         protocol: String? = null,
         metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
     ): String? {
         if (handle.isBlank()) return null
         // DASH gate at the tap door: a proven-DASH copy has no
@@ -1029,6 +1079,8 @@ class DeviceDownloadsRepository @Inject constructor(
             hlsFile = protocolVerdict.saverProtocol == "hls",
             httpHeaders = recipePlan?.recommendedRecipe()?.headers.orEmpty(),
             metadataJson = DownloadMetadataSnapshotCodec.encode(metadata),
+            selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() },
+            selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() },
         )
         val updated = entries + entry
         persist(updated)
@@ -1158,6 +1210,8 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId: String? = null,
         sizeBytes: Long? = null,
         metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
     ): DeviceDownloadResult {
         // DASH gate, the main door (Detail single/batch, Player,
         // Smart all land here): proven DASH has no saver and is
@@ -1173,13 +1227,17 @@ class DeviceDownloadsRepository @Inject constructor(
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
                 recipeId = recipeId ?: recipePlan.pinnedRecipeId(),
-                sizeBytes = sizeBytes, metadata = metadata)
+                sizeBytes = sizeBytes, metadata = metadata,
+                selectedAudioLanguage = selectedAudioLanguage,
+                selectedSubtitleLanguage = selectedSubtitleLanguage)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
             recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
-            sizeBytes = sizeBytes, metadata = metadata)
+            sizeBytes = sizeBytes, metadata = metadata,
+            selectedAudioLanguage = selectedAudioLanguage,
+            selectedSubtitleLanguage = selectedSubtitleLanguage)
     }
 
     /**
@@ -1302,6 +1360,7 @@ class DeviceDownloadsRepository @Inject constructor(
         preparingId: String? = null, recipePlan: RecipePlan? = null, protocol: String? = null,
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
         metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null, selectedSubtitleLanguage: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1348,6 +1407,10 @@ class DeviceDownloadsRepository @Inject constructor(
                                 DownloadMetadataSnapshotCodec.decode(row.metadataJson)
                                     ?.backfilledWith(metadata) ?: metadata,
                             ),
+                            selectedAudioLanguage = selectedAudioLanguage?.trim()
+                                ?.takeIf { it.isNotBlank() } ?: row.selectedAudioLanguage,
+                            selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()
+                                ?.takeIf { it.isNotBlank() } ?: row.selectedSubtitleLanguage,
                         )
                     }
                 }
@@ -1446,13 +1509,10 @@ class DeviceDownloadsRepository @Inject constructor(
                 syncAccountRepository.currentVipPass(),
             )
         }
-        // G1 (9 Dec 2026): the resolve answer's own per-URL headers ride
-        // this download — registered against the exact URL the service
-        // will fetch, so the single-connection and segmented paths send
-        // them. In-memory only: a restart forgets them and the download
-        // fetches exactly as before. A loopback decrypt-proxy URL
-        // registers nothing (see UrlHeaderRegistry.register).
-        UrlHeaderRegistry.shared.register(downloadUrl, meta.headers)
+        // The resolve answer's own per-URL headers ride this
+        // download bound to its row id: persisted on the entry
+        // below and registered for that id after adoption, never
+        // as a bare URL entry another copy could overwrite.
         // Preparing identity: a substituted runner-up inherits
         // work fields only — the primary's copy/recipe/plan/
         // exact total/size/host/headers and snapshot tracks
@@ -1501,10 +1561,18 @@ class DeviceDownloadsRepository @Inject constructor(
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
             recipePlanJson = RecipePlanCodec.encode(recipePlan)
                 ?: preparing?.takeUnless { substituted }?.recipePlanJson,
+            // Identity coherence: the headers the resolve served
+            // for this copy persist on the row itself, bound to
+            // this download id, instead of living only in the
+            // URL registry where another copy could overwrite
+            // them and a restart would lose them. Recipe rows
+            // keep the mint headers; the placeholder URL never
+            // inherits the resolve headers of a different shape.
             httpHeaders = recipePlan?.remintRecipe()?.headers
                 ?.takeIf { it.isNotEmpty() }
                 ?: preparing?.takeUnless { substituted }
-                    ?.httpHeaders.orEmpty(),
+                    ?.httpHeaders?.takeIf { it.isNotEmpty() }
+                ?: if (recipePlan == null) meta.headers else emptyMap(),
             hostName = recipePlan?.hostName()
                 ?: preparing?.takeUnless { substituted }?.hostName,
             totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
@@ -1531,7 +1599,11 @@ class DeviceDownloadsRepository @Inject constructor(
                         ?.backfilledWith(metadata) ?: metadata
                 },
             ),
-        )
+            selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.selectedAudioLanguage,
+            selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.selectedSubtitleLanguage,
+        ))
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
         // must never be overwritten by this stale snapshot.
@@ -1558,6 +1630,9 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         if (preparing != null) {
             synchronized(preparingInFlight) { preparingInFlight.remove(preparing.id) }
+        }
+        if (!entry.url.startsWith("recipe://")) {
+            UrlHeaderRegistry.shared.registerForDownload(entry.id, entry.url, entry.httpHeaders)
         }
         val started = runCatching { DownloadService.start(context, entry.id) }.isSuccess
         if (!started) {
@@ -1611,6 +1686,8 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId: String? = null,
         sizeBytes: Long? = null,
         metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1666,6 +1743,10 @@ class DeviceDownloadsRepository @Inject constructor(
                                 DownloadMetadataSnapshotCodec.decode(it.metadataJson)
                                     ?.backfilledWith(metadata) ?: metadata,
                             ),
+                            selectedAudioLanguage = selectedAudioLanguage?.trim()
+                                ?.takeIf { s -> s.isNotBlank() } ?: it.selectedAudioLanguage,
+                            selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()
+                                ?.takeIf { s -> s.isNotBlank() } ?: it.selectedSubtitleLanguage,
                             bytesTotal = it.bytesTotal.takeIf { t -> t > 0L }
                                 ?: sizeBytes?.takeIf { s -> s > 0L }
                                 ?: preparing?.bytesTotal?.takeIf { t -> t > 0L } ?: 0L,
@@ -1807,7 +1888,11 @@ class DeviceDownloadsRepository @Inject constructor(
                         ?.backfilledWith(metadata) ?: metadata
                 },
             ),
-        )
+            selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.selectedAudioLanguage,
+            selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.selectedSubtitleLanguage,
+        ))
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
         // must never be overwritten by this stale snapshot.
@@ -1944,6 +2029,7 @@ class DeviceDownloadsRepository @Inject constructor(
             // never a server resolve, redirector rewrite or recipe
             // placeholder for a handle the server never issued. The
             // stored offset and the attempt cap above stand unchanged.
+            bumpDriveGeneration(id)
             update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
@@ -1958,6 +2044,7 @@ class DeviceDownloadsRepository @Inject constructor(
             // starts a fresh attempt count, bytes restart only when
             // its mint actually wins (service copy-lock).
             val wave = if (manualRearm) null else waveExclusionForResume(current)
+            bumpDriveGeneration(id)
             update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null || manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = if (manualRearm) emptyList() else wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = if (manualRearm) emptyList() else wave?.second ?: it.failedCopyIds.orEmpty()) }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
@@ -1992,6 +2079,7 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         // D12/3956: resuming a failed row counts as an attempt; a
         // user pause/resume does not (attemptsForResume).
+        bumpDriveGeneration(id)
         update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
         runCatching { DownloadService.start(context, id) }
         return DeviceResumeOutcome.Started
@@ -2152,10 +2240,22 @@ class DeviceDownloadsRepository @Inject constructor(
             current?.let { deleteOutput(it) }
             resetResume(id, clearCopyIdentity = true)
         }
+        // Fresh resolve headers are this copy's identity now;
+        // keeping the old row headers on a restart would send
+        // the previous copy's Referer or Cookie to the new file.
+        val boundHeaders = meta.headers.ifEmpty {
+            if (keepOffset) current?.httpHeaders.orEmpty() else emptyMap()
+        }
+        bumpDriveGeneration(id)
         update(id) {
             it.copy(
                 url = downloadUrl,
                 handle = handle,
+                // A kept-offset same file keeps its validator; a
+                // restart names a possibly different file, so the
+                // old validator must not guard the new bytes.
+                httpEtag = if (keepOffset) it.httpEtag else null,
+                httpLastModified = if (keepOffset) it.httpLastModified else null,
                 backupHandles = remainingBackups,
                 state = DeviceDownloadState.QUEUED,
                 // HLS-to-file (9 Dec 2026): the resolve's file_size_bytes is the PLAYLIST's
@@ -2182,7 +2282,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 } else {
                     null
                 },
-                httpHeaders = if (keepOffset) it.httpHeaders else emptyMap(),
+                httpHeaders = boundHeaders,
                 hostName = if (keepOffset) it.hostName else null,
                 localUri = if (keepOffset) it.localUri else null,
                 sidecarFileNames = if (keepOffset) it.sidecarFileNames else emptyList(),
@@ -2200,6 +2300,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 ),
             )
         }
+        UrlHeaderRegistry.shared.registerForDownload(id, downloadUrl, boundHeaders)
         runCatching { DownloadService.start(context, id) }
         return true
     }
@@ -2295,7 +2396,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     copyId = null,
                     recipeId = null,
                     exactTotalBytes = meta.fileSizeBytes?.takeIf { size -> size > 0 },
-                    httpHeaders = emptyMap(),
+                    httpHeaders = meta.headers,
                     hostName = null,
                     localUri = null,
                     sidecarFileNames = emptyList(),
@@ -2303,12 +2404,15 @@ class DeviceDownloadsRepository @Inject constructor(
                     renameWarning = null,
                     error = null,
                     errorKind = null,
+                    httpEtag = null,
+                    httpLastModified = null,
                     attempts = RetryPolicy.nextAttempt(it.attempts),
                     bytesAtLastAttempt = maxOf(
                         it.bytesAtLastAttempt, entry.bytesDownloaded, it.bytesDownloaded,
                     ),
                 )
             }
+            UrlHeaderRegistry.shared.registerForDownload(id, downloadUrl, meta.headers)
             return@withContext true
         }
         false
@@ -2486,7 +2590,9 @@ class DeviceDownloadsRepository @Inject constructor(
         downloaded: Long,
         total: Long,
         totalExact: Boolean = false,
+        generation: Long? = null,
     ) {
+        if (!isCurrentGeneration(id, generation)) return
         updateInMemory(id) {
             if (it.state == DeviceDownloadState.PAUSED ||
                 it.state == DeviceDownloadState.FAILED ||
@@ -2527,7 +2633,9 @@ class DeviceDownloadsRepository @Inject constructor(
         downloaded: Long,
         total: Long,
         totalExact: Boolean = false,
+        generation: Long? = null,
     ) {
+        if (!isCurrentGeneration(id, generation)) return
         // Monotonic ledger: a stale/in-flight recount never
         // regresses the row (see durableDownloadedBytes).
         val effectiveDownloaded = durableDownloadedBytes(
@@ -2566,7 +2674,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (prev == null || prev.first != effectiveDownloaded) {
             lastBytesChange[id] = effectiveDownloaded to nowMs
         }
-        markRunning(id, effectiveDownloaded, total, totalExact)
+        markRunning(id, effectiveDownloaded, total, totalExact, generation)
         val now = System.currentTimeMillis()
         if (now - (persistedAt[id] ?: 0L) >= PROGRESS_FLUSH_MS) {
             persistedAt[id] = now
@@ -2593,7 +2701,13 @@ class DeviceDownloadsRepository @Inject constructor(
      * would lie about a tap the viewer made.
      */
     @Synchronized
-    internal fun markPaused(id: String, downloaded: Long, pauseKind: String? = null) {
+    internal fun markPaused(
+        id: String,
+        downloaded: Long,
+        pauseKind: String? = null,
+        generation: Long? = null,
+    ) {
+        if (!isCurrentGeneration(id, generation)) return
         dropLiveRate(id)
         update(id) {
             // A late cancellation catch must not un-finish or un-fail a row.
@@ -2617,7 +2731,9 @@ class DeviceDownloadsRepository @Inject constructor(
         total: Long,
         reason: String = "Download stopped before it finished.",
         errorKind: String? = null,
+        generation: Long? = null,
     ) {
+        if (!isCurrentGeneration(id, generation)) return
         dropLiveRate(id)
         update(id) {
             // 3 Dec 2026 (Doraemon): a failure racing a user pause must
@@ -2663,7 +2779,9 @@ class DeviceDownloadsRepository @Inject constructor(
         total: Long,
         reason: String,
         errorKind: String? = null,
+        generation: Long? = null,
     ) {
+        if (!isCurrentGeneration(id, generation)) return
         dropLiveRate(id)
         update(id) {
             // Same race rule as markFailed: a user pause (or a landed
@@ -2695,7 +2813,17 @@ class DeviceDownloadsRepository @Inject constructor(
      * progress ticks stay async because a lost tick only re-fetches
      * the synced tail it had not yet claimed.
      */
-    internal fun saveSegmentJournal(id: String, journal: SegmentJournal, durable: Boolean = false) {
+    internal fun saveSegmentJournal(
+        id: String,
+        journal: SegmentJournal,
+        durable: Boolean = false,
+        generation: Long? = null,
+    ) {
+        // A stale drive must not overwrite the resumed drive's
+        // journal, and a cancelled download's late save must not
+        // resurrect a journal for a row that no longer exists.
+        if (!isCurrentGeneration(id, generation)) return
+        if (entity(id) == null) return
         val edit = prefs.edit().putString(KEY_SEGMENTS + id, journal.encode())
         // Always commit (lane 5): a lost journal/checkpoint
         // apply() can splice or re-download after power loss.
@@ -2707,11 +2835,39 @@ class DeviceDownloadsRepository @Inject constructor(
         SegmentJournal.decode(prefs.getString(KEY_SEGMENTS + id, null))
 
     /** Drop a segment journal — the download finished, failed hard, or was removed. */
-    internal fun clearSegmentJournal(id: String, durable: Boolean = false) {
+    internal fun clearSegmentJournal(
+        id: String,
+        durable: Boolean = false,
+        generation: Long? = null,
+    ) {
+        if (!isCurrentGeneration(id, generation)) return
         val edit = prefs.edit().remove(KEY_SEGMENTS + id)
         // Always commit (lane 5): a lost journal/checkpoint
         // apply() can splice or re-download after power loss.
         edit.commit()
+    }
+
+    // Persist the validator identity for this row under the
+    // no-launder rule: adoption only at zero ledger bytes, or
+    // complementing a known validator that does not conflict.
+    // Returns true when the row now carries the merged value.
+    @Synchronized
+    internal fun recordValidator(
+        id: String,
+        fresh: HttpValidator?,
+        generation: Long? = null,
+    ): Boolean {
+        if (fresh == null || fresh.isEmpty()) return false
+        if (!isCurrentGeneration(id, generation)) return false
+        val current = entity(id) ?: return false
+        val merged = mergedHttpValidator(
+            current.httpValidator(), fresh, current.bytesDownloaded,
+        ) ?: return false
+        if (merged == current.httpValidator()) return true
+        update(id) {
+            it.copy(httpEtag = merged.etag, httpLastModified = merged.lastModified)
+        }
+        return true
     }
 
     /**
@@ -2762,8 +2918,17 @@ class DeviceDownloadsRepository @Inject constructor(
         // Phase C: winning copy/recipe persisted at first mint; a
         // later different winner is handled by reset, never splice.
         update(id) {
+            // A different winning copy or recipe is a different
+            // representation: the old validator must never guard
+            // its bytes, even at zero bytes where no restart ran.
+            val identityChanged =
+                (copyId != null && it.copyId != null && copyId != it.copyId) ||
+                    (!recipeId.isNullOrBlank() && !it.recipeId.isNullOrBlank() &&
+                        recipeId != it.recipeId)
             it.copy(
                 url = url, httpHeaders = headers,
+                httpEtag = if (identityChanged) null else it.httpEtag,
+                httpLastModified = if (identityChanged) null else it.httpLastModified,
                 hostName = RecipePlan.cleanHostName(hostName) ?: it.hostName,
                 copyId = copyId ?: it.copyId,
                 recipeId = recipeId?.takeIf { r -> r.isNotBlank() } ?: it.recipeId,
@@ -2840,7 +3005,14 @@ class DeviceDownloadsRepository @Inject constructor(
     }
 
     @Synchronized
-    internal fun markReady(id: String, downloaded: Long, total: Long, localUri: String) {
+    internal fun markReady(
+        id: String,
+        downloaded: Long,
+        total: Long,
+        localUri: String,
+        generation: Long? = null,
+    ) {
+        if (!isCurrentGeneration(id, generation)) return
         dropLiveRate(id)
         update(id) {
             it.copy(
@@ -2899,9 +3071,16 @@ class DeviceDownloadsRepository @Inject constructor(
                     copyId = null, recipeId = null, exactTotalBytes = null,
                     bytesTotal = 0L, totalFrozen = false, totalApprox = false,
                     renameWarning = null,
+                    httpEtag = null, httpLastModified = null,
                 )
             } else {
-                it.copy(bytesDownloaded = 0L, reusedBytes = 0L)
+                // Bytes restart from zero either way: the old
+                // validator names bytes that no longer exist and
+                // must not be adopted over the fresh fetch.
+                it.copy(
+                    bytesDownloaded = 0L, reusedBytes = 0L,
+                    httpEtag = null, httpLastModified = null,
+                )
             }
         }
     }
@@ -2918,6 +3097,8 @@ class DeviceDownloadsRepository @Inject constructor(
 
     @Synchronized
     internal fun removeEntry(id: String) {
+        bumpDriveGeneration(id)
+        UrlHeaderRegistry.shared.removeDownload(id)
         val remaining = load().filterNot { it.id == id }
         persistedAt.remove(id)
         dropLiveRate(id)
@@ -3745,6 +3926,8 @@ internal fun undoneDownloadEntity(
         sidecarUris = emptyList(),
         bytesAtLastAttempt = 0L,
         renameWarning = null,
+        httpEtag = null,
+        httpLastModified = null,
     )
 }
 
@@ -3782,6 +3965,8 @@ internal fun convertedDownloadEntity(
         renameWarning = null,
         error = null,
         errorKind = null,
+        httpEtag = null,
+        httpLastModified = null,
     )
 }
 

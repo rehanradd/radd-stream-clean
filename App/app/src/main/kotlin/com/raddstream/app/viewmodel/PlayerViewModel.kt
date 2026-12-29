@@ -488,6 +488,27 @@ class PlayerViewModel @Inject constructor(
 
     private var preparedNextEpisode: PreparedNextEpisode? = null
 
+    // Episode lookup truth: Missing means the server answered
+    // and this episode has nothing playable, so Next may probe
+    // past it. Transient means no trustworthy answer (detail
+    // or play fetch failed/timed out), so Next must stop:
+    // probing past a network blip silently skips episodes the
+    // viewer never chose to skip.
+    private sealed interface EpisodeLookup {
+        data class Found(val prepared: PreparedNextEpisode) : EpisodeLookup
+        data object Missing : EpisodeLookup
+        data object Transient : EpisodeLookup
+    }
+
+    private fun EpisodeLookup.preparedOrNull(): PreparedNextEpisode? =
+        (this as? EpisodeLookup.Found)?.prepared
+
+    private fun EpisodeLookup.kind(): EpisodeLookupKind = when (this) {
+        is EpisodeLookup.Found -> EpisodeLookupKind.FOUND
+        EpisodeLookup.Missing -> EpisodeLookupKind.MISSING
+        EpisodeLookup.Transient -> EpisodeLookupKind.TRANSIENT
+    }
+
     /**
      * Bounded resolved-link cache: current + neighbours. Prev/Next
      * to a cached episode opens the same link/quality/print with
@@ -3210,6 +3231,10 @@ class PlayerViewModel @Inject constructor(
      * the 10 s card never stacks over cineverse/vidrift still trying.
      */
     private fun beginHostAttempt() {
+        // New host attempt, new ENDED truth: the previous copy
+        // reaching READY must not let this copy's instant black
+        // ENDED run finished-episode side effects.
+        sawReadyThisLoad = false
         store.clearGaveUp()
         loadRequestedAtMs = SystemClock.elapsedRealtime(); store.resetLoaderBytes(); loaderPrevBytes = 0L; loaderPrevAtMs = 0L
         startAttemptAtMs = null
@@ -3296,19 +3321,20 @@ class PlayerViewModel @Inject constructor(
             tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
                 resolution = minted.band ?: plan.band ?: minted.recipe.band ?: current.print.resolution,
+                // Size is copy identity (download same-copy pin
+                // reads it): the minted copy's own proven size,
+                // never the previous copy's. Unknown stays 0.
+                sizeBytes = minted.recipe.sizeBytes?.takeIf { it > 0L }
+                    ?: minted.probeTotalBytes?.takeIf { it > 0L }
+                    ?: 0L,
             ),
-            playback = current.playback.copy(
-                playUrl = minted.fileUrl,
-                httpHeaders = minted.headers,
-                host = minted.recipe.host,
-                protocol = directVideoProtocol(
-                    minted.fileUrl,
-                    minted.recipe.protocol ?: plan.protocol,
-                ),
-                mimeType = directVideoMime(
-                    minted.fileUrl,
-                    minted.recipe.protocol ?: plan.protocol,
-                ),
+            // Mint identity reset: expiry, container, seekable,
+            // DRM and backups describe the copy that minted,
+            // not the copy it replaced. See mintedPlaybackInfo.
+            playback = mintedPlaybackInfo(
+                current = current.playback,
+                minted = minted,
+                declaredProtocol = minted.recipe.protocol ?: plan.protocol,
             ),
         )
         store.replaceRendition(index, fresh)
@@ -3321,6 +3347,13 @@ class PlayerViewModel @Inject constructor(
             store.stageRecipePlan(handle, updatedPlan)
             store.stageHeaders(handle, minted.headers)
             store.stageTracks(handle, mintedSubtitles)
+            // Range truth is this mint's probe result, staged
+            // under the same handle every other mint path uses,
+            // so a later direct bundle for this handle does not
+            // inherit the previous copy's seekable claim. A
+            // null probe stages nothing (store keeps unknown
+            // as no-write); the rendition field above is null.
+            store.stageRangeSupported(handle, minted.rangeSupported)
             // Mint is not play: stage the vote, frame sends it.
             store.stagePendingPlayedReport(
                 handle, updatedPlan, minted.recipe, mintedBand = minted.band,
@@ -3533,12 +3566,17 @@ class PlayerViewModel @Inject constructor(
             // position on — its resume lives in the local store instead, and only
             // a device address may read it (a staged direct-URL key never does).
             if (!isLocalResumeUri(resumeKey)) return
-            val localMs = localResumeRepository.positionFor(resumeKey, identity) ?: return
+            // Latest-event: stored write time decides, not max
+            // position -- a deliberate rewind is a smaller, later
+            // position and must win over an older further seed.
+            val localEvent = localResumeRepository.eventFor(resumeKey, identity)
+            val localMs = localEvent?.positionMs
+                ?: localResumeRepository.positionFor(resumeKey, identity) ?: return
             val seed = if (existing == null) {
                 ResumeSeed.seedFor(explicitStartMs, existing, null, localMs)
+            } else if (localEvent != null) {
+                localEvent.positionMs.takeIf { it != existing }
             } else {
-                // Session 126 (audit bug d): the position moved elsewhere — take the
-                // newer row, never move the seed backwards.
                 ResumeSeed.newerSeed(existing, null, localMs)
             } ?: return
             // Re-checked: write only while the map still holds the value this decision
@@ -3551,12 +3589,30 @@ class PlayerViewModel @Inject constructor(
         // scope has BOTH records: take the later fact (max).
         val history = watchHistoryDao.findScope(scope.workRef, seedSeason, seedEpisode)
         val historyMs = history?.let { ResumeGuard.resumablePositionMs(it.positionMs, it.durationMs) }
-        val localFileMs = if (isLocalResumeUri(resumeKey)) {
-            localResumeRepository.positionFor(resumeKey, identity)
+        val localFileEvent = if (isLocalResumeUri(resumeKey)) {
+            localResumeRepository.eventFor(resumeKey, identity)
         } else {
             null
         }
-        val localMs = listOfNotNull(historyMs, localFileMs).maxOrNull()
+        val localFileMs = localFileEvent?.positionMs
+            ?: if (isLocalResumeUri(resumeKey)) {
+                localResumeRepository.positionFor(resumeKey, identity)
+            } else {
+                null
+            }
+        // Latest-event local choice: history row and local-file
+        // row compare by write time, never max position.
+        val historyEvent = if (history != null && historyMs != null) {
+            ResumeSeed.ResumeEvent(historyMs, history.updatedAt)
+        } else {
+            null
+        }
+        val localEvent = ResumeSeed.latestEvent(
+            localFileEvent?.let { ResumeSeed.ResumeEvent(it.positionMs, it.updatedAtMs) },
+            historyEvent,
+        )
+        val localMs = localEvent?.positionMs
+            ?: listOfNotNull(historyMs, localFileMs).maxOrNull()
         // Local/history seed applies FIRST and unconditionally — before
         // the sync read is even started. The old shape computed localMs
         // then awaited sync under one caller timeout; a sync hang
@@ -3575,11 +3631,29 @@ class PlayerViewModel @Inject constructor(
             }
         }
         if (!syncSignedIn || scope.localOnly) return
+        val syncedEvent = withTimeoutOrNull(syncTimeoutMs) {
+            syncAccountRepository.resumeEvent(scope.workRef, seedSeason, seedEpisode)
+        }
+        // Enrich only if the map still holds what we applied — a
+        // position measured while sync ran outranks the synced row.
+        if (resumeByTarget[mapKey] != applied) return
+        if (syncedEvent != null) {
+            // Latest-event: synced row wins only when its write
+            // time is later than the local event applied, even
+            // when its position is smaller (rewind elsewhere).
+            ResumeSeed.latestEventSeed(
+                existing = localEvent,
+                synced = ResumeSeed.ResumeEvent(
+                    syncedEvent.positionMs, syncedEvent.updatedAtMs,
+                ),
+                local = null,
+            )?.let { resumeByTarget[mapKey] = it }
+            return
+        }
+        // No synced timestamp: position-only fallback as before.
         val syncedMs = withTimeoutOrNull(syncTimeoutMs) {
             syncAccountRepository.resumePositionMs(scope.workRef, seedSeason, seedEpisode)
         } ?: return
-        // Enrich only if the map still holds what we applied — a
-        // position measured while sync ran outranks the synced row.
         if (resumeByTarget[mapKey] != applied) return
         ResumeSeed.enrichedSeed(applied, syncedMs)?.let { resumeByTarget[mapKey] = it }
     }
@@ -5286,6 +5360,11 @@ class PlayerViewModel @Inject constructor(
         // switch, and lastFirstFrameMs still rides across it for
         // the start phase / print sheet.
         renderedFirstFrameThisAttempt = false
+        // Every load (quality switch, resume, play-from included)
+        // earns its own READY: beginBundle is not the only door
+        // here, and a prior load's READY must not bless this
+        // load's black instant ENDED as a finished episode.
+        sawReadyThisLoad = false
         _ui.update { it.copy(firstFrameRendered = false) }
         renderedFirstFrameAtMs = null
         playedReportHandle = null // a new attempt may play a handle that already failed
@@ -6525,6 +6604,7 @@ class PlayerViewModel @Inject constructor(
             store.clearGaveUp()
             _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, isOffline = false, connectionError = null) }
             noFrameWatchdogArmed = true
+            sawReadyThisLoad = false
             store.requestLoad(
                 title = _ui.value.pendingTitle ?: Brand.name,
                 resumePositionMs = retryPositionMs,
@@ -6605,17 +6685,17 @@ class PlayerViewModel @Inject constructor(
                         resolveToken = resolveToken,
                     )
                 ) {
-                    noFrameWatchdogArmed = true; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
+                    noFrameWatchdogArmed = true; sawReadyThisLoad = false; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else if (postId != null) {
             viewModelScope.launch {
                 if (!refreshMovieRecipes(postId, retryPositionMs, title, waveExcludeIds)) {
-                    noFrameWatchdogArmed = true; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
+                    noFrameWatchdogArmed = true; sawReadyThisLoad = false; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else {
-            noFrameWatchdogArmed = true; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
+            noFrameWatchdogArmed = true; sawReadyThisLoad = false; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
         }
     }
 
@@ -7208,7 +7288,7 @@ class PlayerViewModel @Inject constructor(
                 ) ?: return@launch
                 val key = EpisodeLinkCache.key(postId, season - 1, last)
                 if (episodeLinkCache.get(key) != null) return@launch
-                lookupEpisodeExact(postId, season - 1, last)?.let { prev ->
+                lookupEpisodeExact(postId, season - 1, last).preparedOrNull()?.let { prev ->
                     episodeLinkCache.put(
                         key, prev, SystemClock.elapsedRealtime(),
                         generation = prev.generation,
@@ -7272,7 +7352,7 @@ class PlayerViewModel @Inject constructor(
             if (episode > 1) {
                 val prevKey = EpisodeLinkCache.key(postId, season, episode - 1)
                 if (episodeLinkCache.get(prevKey) == null) {
-                    lookupEpisodeExact(postId, season, episode - 1)?.let { prev ->
+                    lookupEpisodeExact(postId, season, episode - 1).preparedOrNull()?.let { prev ->
                         episodeLinkCache.put(
                             prevKey, prev, SystemClock.elapsedRealtime(),
                             generation = prev.generation,
@@ -7298,7 +7378,12 @@ class PlayerViewModel @Inject constructor(
             PlayerAuditPolicy.nextProbeEpisodes(episode - 1).map { season to it }
         }
         for ((targetSeason, candidate) in targets) {
-            lookupEpisodeExact(postId, targetSeason, candidate)?.let { return it }
+            val lookup = lookupEpisodeExact(postId, targetSeason, candidate)
+            lookup.preparedOrNull()?.let { return it }
+            // Probe past only a proven Missing. A Transient
+            // answer stops here: the wanted episode may exist,
+            // and landing on a later one skips it silently.
+            if (!episodeProbeMayContinue(lookup.kind())) return null
         }
         // Team A: absolute numbering (Naruto S2 = E53..) defeats the
         // E1 boundary probe. The guide's first row of the wanted
@@ -7310,18 +7395,24 @@ class PlayerViewModel @Inject constructor(
             }
             if (boundary != null && boundary != (season to episode)) {
                 lookupEpisodeExact(postId, boundary.first, boundary.second)
-                    ?.let { return it }
+                    .preparedOrNull()?.let { return it }
             }
         }
         return null
     }
 
-    private suspend fun lookupEpisodeExact(postId: Int, season: Int, episode: Int): PreparedNextEpisode? {
+    private suspend fun lookupEpisodeExact(postId: Int, season: Int, episode: Int): EpisodeLookup {
         // Fetch-start stamp (P0): captured before the detail /
         // play fetch, so a flip mid-lookup makes the landed
         // identity stale-stamped and every arm/cache guard drops it.
         val generationAtStart = CacheGeneration.current
-        val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull() ?: return null
+        // No detail answer is Transient, never Missing: the
+        // episode was not proven absent, the fetch just failed.
+        val detailResult = runCatching { catalogRepository.getPostDetail(postId) }
+        detailResult.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+        }
+        val detail = detailResult.getOrNull() ?: return EpisodeLookup.Transient
         val ladder = VipQualityGate.gate(
             QualityLadder.forNumberedScope(
                 detail.optionGroups,
@@ -7333,7 +7424,8 @@ class PlayerViewModel @Inject constructor(
         )
         val option = ladder.resolvedFor(LadderForScope.AUTO)
             ?: return lookupEpisodeByGuideUnit(detail, season, episode, generationAtStart)
-        val handle = option.streamId.takeIf { it.isNotBlank() } ?: return null
+        // Server answered, rung names no handle: dead/missing copy.
+        val handle = option.streamId.takeIf { it.isNotBlank() } ?: return EpisodeLookup.Missing
         val rungs = ladder.options
             .filter { it.winnerHandlePlayable && it.band.isNotBlank() }
             .map {
@@ -7361,7 +7453,7 @@ class PlayerViewModel @Inject constructor(
             ?: detail.releases.firstOrNull {
                 it.seasonNumber == season && it.episodeNumber == episode
             }?.id
-        return PreparedNextEpisode(
+        return EpisodeLookup.Found(PreparedNextEpisode(
             season = season,
             episode = episode,
             handle = handle,
@@ -7377,7 +7469,7 @@ class PlayerViewModel @Inject constructor(
             releaseId = releaseId,
             legacyReleaseId = (store.currentSyncScope()?.workId ?: 0L) <= 0L,
             generation = generationAtStart,
-        )
+        ))
     }
 
     /**
@@ -7392,15 +7484,23 @@ class PlayerViewModel @Inject constructor(
         season: Int,
         episode: Int,
         generationAtStart: String?,
-    ): PreparedNextEpisode? {
+    ): EpisodeLookup {
+        // Detail answered and names no unit for this episode:
+        // proven Missing, Next may probe past it.
         val unitId = EpisodeGuideNextPolicy.unitFor(detail.episodeGuide, season, episode)
-            ?: return null
+            ?: return EpisodeLookup.Missing
         val row = EpisodeGuideNextPolicy.rowFor(detail.episodeGuide, season, episode)
-        val result = runCatching {
+        // Play fetch failed or timed out: no trustworthy
+        // answer about this episode, so Transient, not Missing.
+        val playResult = runCatching {
             withTimeoutOrNull(15_000L) {
                 catalogRepository.playV2(unitId, legacyReleaseId = true)
             }
-        }.getOrNull() ?: return null
+        }
+        playResult.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+        }
+        val result = playResult.getOrNull() ?: return EpisodeLookup.Transient
         val plan = result.recipePlan()?.copy(
             subtitleLanguage = manualSubtitleLanguage
                 ?: _ui.value.preferredSubtitleLanguage,
@@ -7409,7 +7509,8 @@ class PlayerViewModel @Inject constructor(
         val handle = result.bundle.renditions.firstOrNull()?.streamId
             ?.takeIf { it.isNotBlank() }
             ?: recipes.firstOrNull()?.copyId?.toString()
-            ?: return null
+            // Play answered with nothing playable: Missing/dead.
+            ?: return EpisodeLookup.Missing
         val backups = (result.bundle.renditions.drop(1).mapNotNull { it.streamId } +
             recipes.drop(1).mapNotNull { it.copyId?.toString() })
             .distinct().filter { it != handle }
@@ -7444,7 +7545,7 @@ class PlayerViewModel @Inject constructor(
             )
         }
         val title = detail.cleanTitle?.takeIf { it.isNotBlank() } ?: detail.title
-        return PreparedNextEpisode(
+        return EpisodeLookup.Found(PreparedNextEpisode(
             season = season,
             episode = episode,
             handle = handle,
@@ -7461,7 +7562,7 @@ class PlayerViewModel @Inject constructor(
             legacyReleaseId = true,
             recipePlan = plan,
             generation = generationAtStart,
-        )
+        ))
     }
 
     /** True when the successor's start position in this same file is already known. */
@@ -7765,7 +7866,7 @@ class PlayerViewModel @Inject constructor(
                     postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
                     season = season,
                     episode = episode,
-                )
+                ).preparedOrNull()
             } else {
                 lookupNextEpisode(
                     postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
@@ -8497,6 +8598,9 @@ class PlayerViewModel @Inject constructor(
      */
     fun selectSubtitleTrack(option: TrackUiOption?, persist: Boolean = true, announce: Boolean = false) {
         if (persist) {
+            // The viewer's native/Off pick outranks any overlay
+            // fetch still in flight for the previous choice.
+            invalidateSubtitleLoads()
             customSubtitleFile = null
             customSubtitleFromBundle = false
             manualBundleSubtitleFor = null
@@ -8761,6 +8865,44 @@ class PlayerViewModel @Inject constructor(
     private var manualBundleSubtitleFor: String? = null
     private var bundleSubtitleBundleKey: String? = null
 
+    // Subtitle async identity: every overlay fetch (bundle
+    // auto-pick, bundle hand pick, external file) captures a
+    // generation plus the bundle key it was asked for. A newer
+    // subtitle act bumps the generation, so a slow fetch can
+    // never paint over a newer pick, an Off, a native pick, a
+    // removal, or the next episode. A hand pick also holds
+    // the manual slot while it fetches: the auto-pick stands
+    // down instead of bumping the viewer's own fetch stale.
+    private var subtitleLoadGeneration: Long = 0L
+    private var manualSubtitleLoadGeneration: Long? = null
+
+    private fun beginSubtitleLoad(manual: Boolean): Long {
+        val generation = ++subtitleLoadGeneration
+        if (manual) manualSubtitleLoadGeneration = generation
+        return generation
+    }
+
+    private fun invalidateSubtitleLoads() {
+        subtitleLoadGeneration++
+        manualSubtitleLoadGeneration = null
+    }
+
+    private fun finishManualSubtitleLoad(generation: Long) {
+        if (manualSubtitleLoadGeneration == generation) {
+            manualSubtitleLoadGeneration = null
+        }
+    }
+
+    private fun subtitleLoadStillCurrent(
+        generation: Long,
+        bundleKey: String,
+    ): Boolean = subtitleLoadIsCurrent(
+        capturedGeneration = generation,
+        currentGeneration = subtitleLoadGeneration,
+        capturedBundleKey = bundleKey,
+        currentBundleKey = bingeBundleKey(store.bundle.value).orEmpty(),
+    )
+
     /**
      * Apply the Settings subtitle language to the text tracks the player just reported.
      *
@@ -8912,6 +9054,10 @@ class PlayerViewModel @Inject constructor(
         if (manualBundleSubtitleFor == bundleKey && customSubtitleFromBundle) return
         // b3745 Off guard: Off means no overlay auto-load, ever.
         if (effectiveSubtitle.equals(ServerSettingsRepository.SUBTITLE_OFF, ignoreCase = true)) {
+            // Off also retires an auto fetch already in flight;
+            // a hand pick in flight is the viewer's newer act
+            // and keeps its generation.
+            if (manualSubtitleLoadGeneration == null) invalidateSubtitleLoads()
             if (customSubtitleFromBundle && bundleSubtitleBundleKey == bundleKey) {
                 customSubtitleFile = null
                 customSubtitleFromBundle = false
@@ -8976,10 +9122,17 @@ class PlayerViewModel @Inject constructor(
             is SubtitleTrackDecision.Select -> options.firstOrNull { it.id == decision.id }
             else -> null
         } ?: return
+        // A hand pick fetching right now owns the overlay: the
+        // auto-pick must not bump it stale or paint over it.
+        if (manualSubtitleLoadGeneration != null) return
+        val loadGeneration = beginSubtitleLoad(manual = false)
         viewModelScope.launch {
             val file = bundleSubtitleFiles.fileFor(picked) ?: return@launch
-            // Copy swapped while fetching: this file belongs to the
-            // previous copy — never paint it over the new print.
+            // Identity at landing, not at asking: a newer
+            // subtitle act, the next episode, or a copy swap
+            // while fetching retires this file. The URL check
+            // alone missed same-URL and viewer-act races.
+            if (!subtitleLoadStillCurrent(loadGeneration, bundleKey)) return@launch
             val stillCurrent = store.activeRendition()?.tracks?.subtitles
                 ?.any { it.url == picked.url } == true
             if (!stillCurrent) return@launch
@@ -9009,21 +9162,41 @@ class PlayerViewModel @Inject constructor(
      * any other subtitle pick: the next episode auto-applies this language.
      */
     fun selectBundleSubtitle(option: BundleSubtitleOption, announce: Boolean = false) {
+        // Capture identity at the tap: the bundle this pick
+        // belongs to and a generation no older fetch can
+        // outlive. Two picks landing out of order, or a pick
+        // landing on the next episode, must not paint, must
+        // not claim the new bundle's manual guard, and must
+        // not save its language as the standing preference.
+        val bundleKey = bingeBundleKey(store.bundle.value).orEmpty()
+        val loadGeneration = beginSubtitleLoad(manual = true)
         viewModelScope.launch {
             val file = bundleSubtitleFiles.fileFor(option)
+            if (!subtitleLoadStillCurrent(loadGeneration, bundleKey)) {
+                finishManualSubtitleLoad(loadGeneration)
+                return@launch
+            }
+            finishManualSubtitleLoad(loadGeneration)
             if (file == null) {
                 _events.emit(PlayerEvent.Message("Could not load subtitle file: ${option.label}"))
                 return@launch
             }
+            // The picked row must still belong to the active
+            // copy: a mint/failover swap mid-fetch retired it.
+            val stillCurrent = (store.activeRendition()
+                ?: store.bundle.value?.renditions?.firstOrNull())
+                ?.tracks?.subtitles?.any { it.url == option.url } == true
+            if (!stillCurrent) return@launch
             // Only now — after the new file is in hand — does the native
             // text track go quiet: a failed fetch leaves the previous
             // subtitle playing instead of silence.
             selectTrack(C.TRACK_TYPE_TEXT, null, persist = false)
             customSubtitleFile = file
             customSubtitleFromBundle = true
-            // b3745: manual guard + effective preference, synchronously.
-            manualBundleSubtitleFor = bingeBundleKey(store.bundle.value).orEmpty()
-            bundleSubtitleBundleKey = manualBundleSubtitleFor
+            // b3745: manual guard names the tapped bundle, not
+            // whatever bundle happens to be installed at landing.
+            manualBundleSubtitleFor = bundleKey
+            bundleSubtitleBundleKey = bundleKey
             option.language?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 manualSubtitleLanguage = it
             }
@@ -9207,16 +9380,33 @@ class PlayerViewModel @Inject constructor(
     /** Bundle-provided or SAF-picked external subtitle. SRT/VTT/ASS → our overlay (delay read
      *  directly, styles kept for ASS); exotic formats → Media3 SubtitleConfiguration (delay via the decoder wrapper). */
     fun addExternalSubtitle(url: String, label: String, formatHint: String) {
+        val ext = ExternalSubtitle(
+            url = url,
+            label = label,
+            formatHint = formatHint,
+            customRendered = PlaybackMediaItemFactory.isCustomRenderable(formatHint),
+        )
+        // Identity at the pick: title for the remembered
+        // choice, generation against older overlay fetches.
+        // No bundle-key guard here: a viewer file is theirs
+        // and legitimately survives a bundle change, but a
+        // newer subtitle act still outranks this fetch.
+        val pickedTitle = _ui.value.pendingTitle.orEmpty()
+        val loadGeneration = if (ext.customRendered) {
+            beginSubtitleLoad(manual = true)
+        } else {
+            invalidateSubtitleLoads()
+            subtitleLoadGeneration
+        }
         viewModelScope.launch {
-            val ext = ExternalSubtitle(
-                url = url,
-                label = label,
-                formatHint = formatHint,
-                customRendered = PlaybackMediaItemFactory.isCustomRenderable(formatHint),
-            )
             if (ext.customRendered) {
                 val text = fetchSubtitleText(url)
+                if (loadGeneration != subtitleLoadGeneration) {
+                    finishManualSubtitleLoad(loadGeneration)
+                    return@launch
+                }
                 if (text == null) {
+                    finishManualSubtitleLoad(loadGeneration)
                     _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
                     return@launch
                 }
@@ -9230,6 +9420,7 @@ class PlayerViewModel @Inject constructor(
                 val file = runCatching {
                     SubtitleParser.parseOverlay(text, SubtitleFormat.fromFileNameOrMime(formatHint))
                 }.getOrNull()
+                finishManualSubtitleLoad(loadGeneration)
                 if (file == null) {
                     _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
                     return@launch
@@ -9237,9 +9428,10 @@ class PlayerViewModel @Inject constructor(
                 customSubtitleFile = file
                 customSubtitleFromBundle = false
                 _ui.update { it.copy(customSubtitleLoaded = label) }
-                // 3892 remember device subtitle choice for this title.
+                // 3892 remember device subtitle choice for the
+                // title it was picked on, not the title at landing.
                 settingsRepository.saveExternalSubtitle(
-                    listOf(_ui.value.pendingTitle.orEmpty(), url, label, formatHint)
+                    listOf(pickedTitle, url, label, formatHint)
                         .joinToString("|"),
                 )
             } else {
@@ -9268,6 +9460,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun removeCustomSubtitle() {
+        invalidateSubtitleLoads()
         viewModelScope.launch { settingsRepository.saveExternalSubtitle(null) }
         customSubtitleFile = null
         customSubtitleFromBundle = false
@@ -10322,3 +10515,65 @@ internal const val RIPPLE_ACCUMULATION_WINDOW_NS = 900_000_000L
  */
 internal fun loadPlayWhenReady(isQualitySwitch: Boolean, controllerPlayWhenReady: Boolean?): Boolean =
     if (isQualitySwitch) controllerPlayWhenReady ?: true else true
+
+// Mint identity reset (29 Dec 2026): a freshly minted copy
+// replaces the playback identity wholesale. Only the handle
+// (streamId, the staging identity every store map keys on)
+// and the viewer label survive from the previous copy.
+// Expiry comes from this mint's own TTL, container from
+// this recipe, seekable/range from this mint's probe, and
+// DRM, backups, score, kind and playability start unknown:
+// inheriting any of them described a copy that is no longer
+// playing and contradicted the minted URL beside them.
+// Pure: no player, no network, JVM-testable.
+internal fun mintedPlaybackInfo(
+    current: PlaybackInfo,
+    minted: com.raddstream.app.player.recipe.MintedRecipe,
+    declaredProtocol: String?,
+): PlaybackInfo = PlaybackInfo(
+    playUrl = minted.fileUrl,
+    streamId = current.streamId,
+    label = current.label,
+    requiresHttps = false,
+    protocol = directVideoProtocol(minted.fileUrl, declaredProtocol),
+    container = minted.recipe.container,
+    mimeType = directVideoMime(minted.fileUrl, declaredProtocol),
+    httpHeaders = minted.headers,
+    seekable = minted.rangeSupported,
+    acceptsRanges = minted.rangeSupported,
+    resumable = minted.rangeSupported == true,
+    corsOpen = false,
+    expiresAt = minted.recipe.mintTtlSeconds
+        ?.takeIf { it > 0L }
+        ?.let { minted.mintedAtMs / 1000L + it },
+    ephemeral = true,
+    score = 0,
+    kind = null,
+    playabilityWire = null,
+    drm = null,
+    backupStreamIds = emptyList(),
+    host = minted.recipe.host,
+)
+
+// Subtitle async identity (29 Dec 2026): a fetch may land
+// only while its generation is still the latest subtitle
+// act and the bundle it was asked for is still installed.
+// Generation 0 was never issued, so it never lands. Pure.
+internal fun subtitleLoadIsCurrent(
+    capturedGeneration: Long,
+    currentGeneration: Long,
+    capturedBundleKey: String,
+    currentBundleKey: String,
+): Boolean =
+    capturedGeneration > 0L &&
+        capturedGeneration == currentGeneration &&
+        capturedBundleKey == currentBundleKey
+
+// Episode lookup kind (29 Dec 2026): Next probes past a
+// proven Missing episode only. Found ends the probe with
+// the successor; Transient ends it with no successor, so a
+// failed fetch never silently skips the wanted episode.
+internal enum class EpisodeLookupKind { FOUND, MISSING, TRANSIENT }
+
+internal fun episodeProbeMayContinue(kind: EpisodeLookupKind): Boolean =
+    kind == EpisodeLookupKind.MISSING

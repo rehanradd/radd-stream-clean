@@ -52,7 +52,16 @@ fun classifyOfflineSidecars(
 ): List<OfflineSidecar> {
     val out = ArrayList<OfflineSidecar>()
     val seen = HashSet<String>()
-    for ((index, rawUri) in uris.withIndex()) {
+    // Pairing invariant: names and URIs pair by index, and only
+    // by index. When a stored row carries names, a URI past the
+    // last name is unpaired -- it belongs to a sidecar that was
+    // dropped after its file was opened (or to a shifted ledger
+    // write), and classifying it from its own URI would offer a
+    // partial or wrong-language track beside this copy. Drop it.
+    // A row with no names at all is the legacy shape: the URI is
+    // the only name there is, so it still classifies.
+    val pairedUris = if (fileNames.isEmpty()) uris else uris.take(fileNames.size)
+    for ((index, rawUri) in pairedUris.withIndex()) {
         val uri = rawUri.trim()
         if (uri.isEmpty() || !seen.add(uri)) continue
         val name = fileNames.getOrNull(index)?.trim()?.takeIf { it.isNotEmpty() }
@@ -107,6 +116,31 @@ fun classifyOfflineSidecar(fileName: String, uri: String): OfflineSidecar? {
         language = language,
         format = extension,
     )
+}
+
+// Selected-track plumbing for offline play: the sidecar in the
+// language the viewer had selected sorts first within its kind,
+// so the local copy defaults to the same sound and subtitles as
+// the stream it came from instead of whichever file the ledger
+// happened to list first. Stable otherwise; no selection (or no
+// match) returns the stored order untouched. Pure.
+fun orderOfflineSidecarsForSelection(
+    sidecars: List<OfflineSidecar>,
+    selectedAudioLanguage: String?,
+    selectedSubtitleLanguage: String?,
+): List<OfflineSidecar> {
+    val audioCode = AudioTrackMatcher.canonicalLanguageCode(selectedAudioLanguage)
+    val subtitleCode = AudioTrackMatcher.canonicalLanguageCode(selectedSubtitleLanguage)
+    if (audioCode == null && subtitleCode == null) return sidecars
+    fun rank(sidecar: OfflineSidecar): Int = when (sidecar.kind) {
+        OfflineSidecarKind.AUDIO ->
+            if (audioCode != null && sidecar.language == audioCode) 0 else 1
+        OfflineSidecarKind.SUBTITLE ->
+            if (subtitleCode != null && sidecar.language == subtitleCode) 0 else 1
+    }
+    // sortedBy is stable: only the selected track moves, and only
+    // ahead of its own kind.
+    return sidecars.sortedBy { rank(it) }
 }
 
 /** Subtitle sidecars as player externals (native SubtitleConfiguration path). */

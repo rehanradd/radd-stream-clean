@@ -243,6 +243,47 @@ class HlsFilePlaylistTest {
     }
 
     @Test
+    fun `selected audio and subtitle languages outrank manifest defaults`() {
+        val text = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="audio-en.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Tamil",LANGUAGE="ta",URI="audio-ta.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Hindi",LANGUAGE="hi",URI="sub-hi.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Urdu",LANGUAGE="ur",URI="sub-ur.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="sub-en.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Spanish",LANGUAGE="es",URI="sub-es.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud",SUBTITLES="sub"
+            mid.m3u8
+        """.trimIndent()
+        val variant = HlsFilePlaylist.variantForBand(text, "720p")
+        val renditions = HlsFilePlaylist.parseMediaRenditions(text)
+        // No selection: DEFAULT audio, hi/ur/en subtitles (cap 3).
+        assertEquals(
+            listOf("audio-en.m3u8", "sub-hi.m3u8", "sub-ur.m3u8", "sub-en.m3u8"),
+            HlsFilePlaylist.renditionsForVariant(renditions, variant).map { it.uri },
+        )
+        // Selected Tamil audio and Spanish subtitles: the local
+        // copy carries the tracks the viewer was using, and the
+        // selected subtitle keeps a slot inside the cap.
+        assertEquals(
+            listOf("audio-ta.m3u8", "sub-es.m3u8", "sub-hi.m3u8", "sub-ur.m3u8"),
+            HlsFilePlaylist.renditionsForVariant(
+                renditions, variant,
+                selectedAudioLanguage = "tam",
+                selectedSubtitleLanguage = "es-ES",
+            ).map { it.uri },
+        )
+        // A selection the manifest does not carry falls back to
+        // the defaults, never to nothing.
+        assertEquals(
+            "audio-en.m3u8",
+            HlsFilePlaylist.renditionsForVariant(
+                renditions, variant, selectedAudioLanguage = "fr",
+            ).first().uri,
+        )
+    }
+
+    @Test
     fun `no resolutions picks lowest bandwidth for a picked band`() {
         val unknown = """
             #EXTM3U

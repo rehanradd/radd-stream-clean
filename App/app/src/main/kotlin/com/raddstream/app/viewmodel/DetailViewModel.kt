@@ -606,6 +606,33 @@ internal fun detailInlinePreviewAllowed(
     !kidsBlocked && !hasDrm && !url.isNullOrBlank() &&
         protocol?.lowercase() !in setOf("html", "embed", "page")
 
+// Perf: once a Play tap halts Detail prewarm, a background job that
+// completes late must not restart it beside playback. The one
+// exception is the exact print Play may still join: its mint race
+// may start, because Play joins that race instead of paying a
+// second mint. A byte seed never starts after the tap, not even
+// for the joined print: it would compete with the first frame.
+// Pure so a test can pin the identity rule.
+internal fun detailPrewarmStartAllowed(
+    haltedForPlay: Boolean,
+    exceptReleaseId: Int?,
+    warmReleaseId: Int,
+    seed: Boolean,
+): Boolean = when {
+    !haltedForPlay -> true
+    seed -> false
+    else -> exceptReleaseId != null && exceptReleaseId == warmReleaseId
+}
+
+// Perf: predictive similar-title warming only queues while the
+// viewer is actually browsing Detail. A similar rail that lands
+// after a Play tap must not queue a fresh warm behind playback;
+// the rail itself still publishes, only the speculation waits.
+internal fun detailPredictiveWarmAllowed(
+    playStarting: Boolean,
+    playbackActive: Boolean,
+): Boolean = !playStarting && !playbackActive
+
 /**
  * A download about to start. The size comes from the one metadata ask
  * that also decides which download system owns the copy, so the start
@@ -4224,6 +4251,8 @@ class DetailViewModel @Inject constructor(
                         // category must reach the enqueue gate.
                         protocol = optionProtocol(option),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, option, target.season, target.episode),
+                        selectedAudioLanguage = effectiveDetailAudioPick(),
+                        selectedSubtitleLanguage = selectedSubtitlePick(),
                     )
                 }.getOrNull()
             }
@@ -4283,6 +4312,8 @@ class DetailViewModel @Inject constructor(
                         recipePlan = opt.recipePlan,
                         protocol = optionProtocol(opt),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, opt, target.season, target.episode),
+                        selectedAudioLanguage = effectiveDetailAudioPick(),
+                        selectedSubtitleLanguage = selectedSubtitlePick(),
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -4338,7 +4369,7 @@ class DetailViewModel @Inject constructor(
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
                     // defers in the service, never refuses here.
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -4377,7 +4408,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -4465,7 +4496,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -5322,7 +5353,12 @@ class DetailViewModel @Inject constructor(
             // never granted. Fire-and-forget on its own job: a slow or
             // failed prefetch must never hold the screen or the list, and
             // prefetchDetailFor never throws, so this cannot fail the load.
-            if (items.isNotEmpty()) {
+            if (items.isNotEmpty() && detailPredictiveWarmAllowed(
+                    playStarting = _uiState.value.playStarting,
+                    playbackActive = com.raddstream.app.data.probe
+                        .ProbePlaybackGate.isPlaybackActive,
+                )
+            ) {
                 // Predictive queue (24 Dec follow-up): More-Like
                 // visible+neighbours queue detail+mint bounded
                 // (queue plan caps by network; mobile small
@@ -5622,6 +5658,8 @@ class DetailViewModel @Inject constructor(
                 recipePlan = recipePlan,
                 protocol = protocol,
                 metadata = metadataSnapshot,
+                selectedAudioLanguage = effectiveDetailAudioPick(),
+                selectedSubtitleLanguage = selectedSubtitlePick(),
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -6055,6 +6093,8 @@ class DetailViewModel @Inject constructor(
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
                     metadata = pending.metadata,
+                    selectedAudioLanguage = effectiveDetailAudioPick(),
+                    selectedSubtitleLanguage = selectedSubtitlePick(),
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -6082,6 +6122,8 @@ class DetailViewModel @Inject constructor(
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
                     metadata = pending.metadata,
+                    selectedAudioLanguage = effectiveDetailAudioPick(),
+                    selectedSubtitleLanguage = selectedSubtitlePick(),
                 )
             }
             when (outcome) {
@@ -6465,6 +6507,10 @@ class DetailViewModel @Inject constructor(
      */
     private var pendingInlineTransfer: InlineTransferPin? = null
 
+    /** Subtitle language in force at download tap, for HLS sidecars. */
+    private fun selectedSubtitlePick(): String? =
+        LanguageDefaults.effectiveSubtitleLanguage(storedSubtitleLanguage, userRegion)
+
     /** Stamp subtitle preference in force onto a mint plan. */
     private fun RecipePlan?.withSubtitlePreference(): RecipePlan? =
         this?.copy(
@@ -6599,6 +6645,14 @@ class DetailViewModel @Inject constructor(
      * never stop it.
      */
     private val previewSeedGate = PreviewSeedGate(viewModelScope)
+    // Perf: set by cancelDetailBackgroundWork at a Play tap, with
+    // the exact print Play may join. Late background completions
+    // read it through detailPrewarmStartAllowed. Cleared when a
+    // fresh warm is explicitly started on Detail again
+    // (preresolveTopLink: load, quality or season pick, inline
+    // selection), never by the PlayStream emit that starts playback.
+    private var prewarmHaltedForPlay: Boolean = false
+    private var prewarmExceptReleaseId: Int? = null
     private var seededPreviewKey: CacheSessionKey? = null
 
     /**
@@ -6829,10 +6883,35 @@ class DetailViewModel @Inject constructor(
      * first, and cancelling the second would disable Download for a
      * viewer who comes back from the player.
      */
-    private fun cancelDetailBackgroundWork(exceptReleaseId: Int? = preresolvedReleaseId) {
+    private fun cancelDetailBackgroundWork(
+        exceptReleaseId: Int? = preresolvedReleaseId,
+        keepWarmHandle: String? = null,
+    ) {
+        prewarmHaltedForPlay = true
+        prewarmExceptReleaseId = exceptReleaseId
         preresolveRungsJob?.cancel()
         liveFillJob?.cancel()
         previewSeedGate.cancel()
+        // A preview seed already downloading in the engine keeps
+        // spending bandwidth beside the first frame unless it is
+        // cancelled by key. The engine only cancels an
+        // opportunistic preview row, never a promoted keep, so
+        // the download identity is untouched.
+        seededPreviewKey?.let { key ->
+            seededPreviewKey = null
+            CacheEngineHolder.engine?.cancelPreview(key)
+        }
+        // Rung handle warms live on viewModelScope, so cancelling
+        // the rung pass never stopped them. Cancel every warm
+        // except the exact handle Play is about to join.
+        warmHandleInFlight.entries
+            .filter { entry -> entry.key != keepWarmHandle }
+            .forEach { entry ->
+                entry.value.cancel()
+                if (warmHandleInFlight[entry.key] === entry.value) {
+                    warmHandleInFlight.remove(entry.key)
+                }
+            }
         // Playback owns the bandwidth now: cancel every other title's
         // in-flight mint warm, keep only the print Play may join.
         MintWarmStore.cancelInFlight(exceptReleaseId = exceptReleaseId, reason = "playback")
@@ -6869,6 +6948,10 @@ class DetailViewModel @Inject constructor(
     }
 
     private fun preresolveTopLink(printOverride: RankedPrint? = null) {
+        // A fresh warm started on Detail again (load, pick, inline
+        // selection): the Play-tap halt no longer applies to it.
+        prewarmHaltedForPlay = false
+        prewarmExceptReleaseId = null
         // Downloaded exact scope: no online warm/mint at all.
         val localScope = if (printOverride != null) {
             printOverride.season to printOverride.episodeFrom
@@ -6940,12 +7023,24 @@ class DetailViewModel @Inject constructor(
             preresolvedResult = result
             preresolvedAtMs = System.currentTimeMillis()
             preresolvedGeneration = generationAtStart
-            startDetailMintRace(warm, result)
+            if (detailPrewarmStartAllowed(
+                    prewarmHaltedForPlay, prewarmExceptReleaseId,
+                    warm.releaseId, seed = false,
+                )
+            ) {
+                startDetailMintRace(warm, result)
+            }
             // No recipes = no mint race: the bundle rendition itself
             // is the inline copy (our redirector handle, same copy
             // Play starts). Recipe titles publish from the mint
             // winner in startDetailMintRace instead.
-            if (result.recipes.isEmpty()) publishBundleInlinePreview(warm, result)
+            if (result.recipes.isEmpty() && detailPrewarmStartAllowed(
+                    prewarmHaltedForPlay, prewarmExceptReleaseId,
+                    warm.releaseId, seed = false,
+                )
+            ) {
+                publishBundleInlinePreview(warm, result)
+            }
             // Pre-resolve better (2026-11-13): the bundle itself is ready
             // immediately — Play reuses it at once. The byte seed is not
             // immediate any more: the gate waits out the linger and
@@ -6953,7 +7048,12 @@ class DetailViewModel @Inject constructor(
             // still on Wi-Fi before a single byte moves.
             // Owner 04:20 PKT: mobile seeds too, small first-seed
             // window only; Wi-Fi takes the same bounded seed.
-            if (connectivityProbe.current() != NetworkClass.NONE) {
+            if (connectivityProbe.current() != NetworkClass.NONE &&
+                detailPrewarmStartAllowed(
+                    prewarmHaltedForPlay, prewarmExceptReleaseId,
+                    warm.releaseId, seed = true,
+                )
+            ) {
                 previewSeedGate.schedule(
                     stillWanted = {
                         shouldSeedAfterLinger(
@@ -7608,6 +7708,9 @@ class DetailViewModel @Inject constructor(
      * target that did not move, or is already fresh, costs no call.
      */
     private fun maybePreresolveNextEpisode() {
+        // Resume landing after a Play tap must not start a fresh
+        // next-episode warm beside playback.
+        if (prewarmHaltedForPlay) return
         val layout = _uiState.value.layout ?: return
         val print = nextEpisodePrintToPreresolve(layout, _uiState.value.nextEpisode, premiumAccess, freeQualityCap)
             ?: return
@@ -8237,7 +8340,11 @@ class DetailViewModel @Inject constructor(
         // Instant gaps: ladder Play gets the same treatment as playPrint —
         // stop competing detail background work, but join (never duplicate
         // or cancel) the warm for the exact handle about to play.
-        cancelDetailBackgroundWork()
+        cancelDetailBackgroundWork(
+            exceptReleaseId = printForHandle(effective.streamId, season, episode)
+                ?.releaseId ?: preresolvedReleaseId,
+            keepWarmHandle = effective.streamId,
+        )
         joinWarmRungHandle(effective.streamId)
         PlayerSessionStore.Instance.stageFailover(
             effective.streamId, effective.backupHandles, generation = detailGeneration,

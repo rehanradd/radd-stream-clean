@@ -76,6 +76,53 @@ class OfflineSidecars3941Test {
     }
 
     @Test
+    fun `unpaired uris past the last stored name are dropped, never guessed`() {
+        // A dropped subtitle once left its published URI in the
+        // ledger after the kept names: pairing by index only, the
+        // extra URI must not become a track of this copy.
+        val sidecars = classifyOfflineSidecars(
+            fileNames = listOf("Movie.audio.hi.m4a", "Movie.en.vtt"),
+            uris = listOf(
+                "file:///data/Movie.audio.hi.m4a",
+                "file:///data/Movie.en.vtt",
+                "file:///data/Movie.hi.vtt",
+            ),
+        )
+        assertEquals(
+            listOf("Movie.audio.hi.m4a", "Movie.en.vtt"),
+            sidecars.map { it.fileName },
+        )
+        // Legacy rows with no names at all still classify by URI.
+        assertEquals(
+            1,
+            classifyOfflineSidecars(
+                emptyList(), listOf("file:///data/Movie.en.vtt"),
+            ).size,
+        )
+    }
+
+    @Test
+    fun `selected languages sort first within their kind for offline play`() {
+        val sidecars = classifyOfflineSidecars(
+            fileNames = listOf(
+                "Movie.audio.en.m4a",
+                "Movie.audio.hi.m4a",
+                "Movie.en.vtt",
+                "Movie.hi.vtt",
+            ),
+            uris = listOf(
+                "file:///a-en.m4a", "file:///a-hi.m4a",
+                "file:///s-en.vtt", "file:///s-hi.vtt",
+            ),
+        )
+        val ordered = orderOfflineSidecarsForSelection(sidecars, "hi", "hin")
+        assertEquals("hin", ordered.first { it.kind == OfflineSidecarKind.AUDIO }.language)
+        assertEquals("hin", ordered.first { it.kind == OfflineSidecarKind.SUBTITLE }.language)
+        // No selection keeps the stored order.
+        assertEquals(sidecars, orderOfflineSidecarsForSelection(sidecars, null, null))
+    }
+
+    @Test
     fun `staging is keyed by local uri and survives re-reads`() {
         val store = PlayerSessionStore()
         val sidecars = classifyOfflineSidecars(

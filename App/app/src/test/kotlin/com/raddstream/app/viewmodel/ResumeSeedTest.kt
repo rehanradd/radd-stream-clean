@@ -76,4 +76,64 @@ class ResumeSeedTest {
     fun `no seeded position takes the freshest row`() {
         assertEquals(300_000L, ResumeSeed.newerSeed(null, 300_000L, 240_000L))
     }
+
+    @Test
+    fun `latest event wins by write time, not by max position`() {
+        // The viewer rewound on another device: a smaller position
+        // written later overrules the older, further one. The
+        // max-position rule returned 600_000 here.
+        assertEquals(
+            120_000L,
+            ResumeSeed.latestEventSeed(
+                existing = ResumeSeed.ResumeEvent(600_000L, 1_000L),
+                synced = ResumeSeed.ResumeEvent(120_000L, 2_000L),
+                local = null,
+            ),
+        )
+        // Between the account row and this device, the later write
+        // wins whichever side it is on.
+        assertEquals(
+            240_000L,
+            ResumeSeed.latestEventSeed(
+                existing = null,
+                synced = ResumeSeed.ResumeEvent(300_000L, 1_000L),
+                local = ResumeSeed.ResumeEvent(240_000L, 2_000L),
+            ),
+        )
+        assertEquals(
+            300_000L,
+            ResumeSeed.latestEventSeed(
+                existing = null,
+                synced = ResumeSeed.ResumeEvent(300_000L, 2_000L),
+                local = ResumeSeed.ResumeEvent(240_000L, 1_000L),
+            ),
+        )
+    }
+
+    @Test
+    fun `a deliberate restart is an event and an equal stamp changes nothing`() {
+        assertEquals(
+            0L,
+            ResumeSeed.latestEventSeed(
+                existing = ResumeSeed.ResumeEvent(600_000L, 1_000L),
+                synced = ResumeSeed.ResumeEvent(0L, 2_000L),
+                local = null,
+            ),
+        )
+        assertNull(
+            ResumeSeed.latestEventSeed(
+                existing = ResumeSeed.ResumeEvent(600_000L, 2_000L),
+                synced = ResumeSeed.ResumeEvent(120_000L, 2_000L),
+                local = ResumeSeed.ResumeEvent(120_000L, 1_000L),
+            ),
+        )
+        // Unusable rows are not events.
+        assertNull(
+            ResumeSeed.latestEventSeed(
+                existing = null,
+                synced = ResumeSeed.ResumeEvent(-1L, 2_000L),
+                local = ResumeSeed.ResumeEvent(120_000L, 0L),
+            ),
+        )
+    }
 }

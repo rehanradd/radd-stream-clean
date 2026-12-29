@@ -123,6 +123,41 @@ internal fun manifestTotalBytes(
 
 object HlsFilePlaylist {
 
+    // English names and ISO 639-2 forms for the languages this
+    // catalog carries, collapsed to the primary subtag manifests
+    // declare. Only tabled languages map; anything else compares
+    // as its own 2-3 letter primary, never an invented mapping.
+    private val RENDITION_LANGUAGE_ALIASES: Map<String, String> = mapOf(
+        "hindi" to "hi", "hin" to "hi",
+        "urdu" to "ur", "urd" to "ur",
+        "english" to "en", "eng" to "en",
+        "tamil" to "ta", "tam" to "ta",
+        "telugu" to "te", "tel" to "te",
+        "malayalam" to "ml", "mal" to "ml",
+        "kannada" to "kn", "kan" to "kn",
+        "bengali" to "bn", "ben" to "bn", "bangla" to "bn",
+        "marathi" to "mr", "mar" to "mr",
+        "punjabi" to "pa", "pan" to "pa",
+        "gujarati" to "gu", "guj" to "gu",
+        "arabic" to "ar", "ara" to "ar",
+        "spanish" to "es", "spa" to "es",
+        "french" to "fr", "fra" to "fr", "fre" to "fr",
+        "german" to "de", "deu" to "de", "ger" to "de",
+        "japanese" to "ja", "jpn" to "ja",
+        "korean" to "ko", "kor" to "ko",
+        "chinese" to "zh", "zho" to "zh", "chi" to "zh",
+        "russian" to "ru", "rus" to "ru",
+        "portuguese" to "pt", "por" to "pt",
+        "italian" to "it", "ita" to "it",
+        "turkish" to "tr", "tur" to "tr",
+        "persian" to "fa", "fas" to "fa", "per" to "fa", "farsi" to "fa",
+        "pashto" to "ps", "pus" to "ps",
+        "sinhala" to "si", "sin" to "si",
+        "nepali" to "ne", "nep" to "ne",
+        "assamese" to "as", "asm" to "as",
+        "odia" to "or", "ori" to "or", "oriya" to "or",
+    )
+
     /** True for a master playlist (it points at variants, not media segments). */
     fun isMaster(text: String): Boolean =
         text.lineSequence().any { it.trim().startsWith("#EXT-X-STREAM-INF") }
@@ -224,8 +259,10 @@ object HlsFilePlaylist {
 
     /**
      * The renditions a variant needs beside its own segments: the
-     * DEFAULT audio of its AUDIO group (else the first), and preferred
-     * subtitle renditions only. A master can carry 50+ subtitle
+     * viewer's selected audio language when named (else the DEFAULT
+     * audio of its AUDIO group, else the first), the selected
+     * subtitle language first, and preferred subtitle renditions
+     * only. A master can carry 50+ subtitle
      * playlists; saving every one made Stranger Things download fail
      * before video bytes moved. Hindi/Urdu/English/default first.
      * Renditions without a URI are
@@ -235,21 +272,63 @@ object HlsFilePlaylist {
     fun renditionsForVariant(
         renditions: List<HlsMediaRendition>,
         variant: HlsFileVariant?,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
     ): List<HlsMediaRendition> {
         if (variant == null) return emptyList()
+        // Selected-track plumbing: a language the viewer already
+        // picked for playback outranks the manifest DEFAULT, so the
+        // saved file carries the sound and subtitles they were
+        // actually using. No match (or no selection) keeps the old
+        // default-first behaviour exactly.
         val audio = variant.audioGroup?.let { group ->
             val inGroup = renditions.filter { it.isAudio && it.groupId == group && it.uri != null }
-            inGroup.firstOrNull { it.isDefault } ?: inGroup.firstOrNull()
+            val selected = inGroup.filter { renditionMatchesLanguage(it, selectedAudioLanguage) }
+            selected.firstOrNull { it.isDefault } ?: selected.firstOrNull()
+                ?: inGroup.firstOrNull { it.isDefault } ?: inGroup.firstOrNull()
         }
         val subtitles = variant.subtitlesGroup?.let { group ->
             val all = renditions.filter { it.isSubtitles && it.groupId == group && it.uri != null }
+            val selected = all.filter { renditionMatchesLanguage(it, selectedSubtitleLanguage) }
             val preferred = listOf("hi", "ur", "en").mapNotNull { lang ->
-                all.firstOrNull { it.language?.substringBefore("-") == lang }
+                all.firstOrNull { renditionMatchesLanguage(it, lang) }
             }
-            (preferred + all.filter { it.isDefault }).distinctBy { it.uri }.take(3)
+            // The selected subtitle is guaranteed a slot (first),
+            // even when it is outside the hi/ur/en preference list
+            // and the three-slot cap would otherwise crowd it out.
+            (selected + preferred + all.filter { it.isDefault })
+                .distinctBy { it.uri }.take(3)
                 .ifEmpty { all.take(1) }
         }.orEmpty()
         return listOfNotNull(audio) + subtitles
+    }
+
+    // Language match for a selected track: compare primary subtags
+    // (hi-IN matches hi, hin matches Hindi) and fall back to the
+    // rendition NAME when the manifest carries no LANGUAGE. Pure.
+    internal fun renditionMatchesLanguage(
+        rendition: HlsMediaRendition,
+        selected: String?,
+    ): Boolean {
+        val wanted = normalizeRenditionLanguage(selected) ?: return false
+        val declared = normalizeRenditionLanguage(rendition.language)
+        if (declared != null && declared != "und") return declared == wanted
+        return normalizeRenditionLanguage(rendition.name) == wanted
+    }
+
+    // Collapse a language spelling to its primary code: region and
+    // variant subtags drop, common English names map to their code,
+    // and the 639-2 forms of the catalog languages map back to the
+    // 639-1 primary the manifests usually declare. Null for blank
+    // or non-language text (a rendition name like "Commentary").
+    internal fun normalizeRenditionLanguage(raw: String?): String? {
+        val primary = raw?.trim()?.lowercase()
+            ?.substringBefore('-')?.substringBefore('_')
+            ?.takeWhile { it in 'a'..'z' }
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return RENDITION_LANGUAGE_ALIASES[primary]
+            ?: primary.takeIf { it.length in 2..3 }
     }
 
     /**

@@ -168,8 +168,10 @@ class Lane3DownloadsDeepTest {
 
     private fun keep(id: String, state: KeepState) = KeptItem(
         id = id, title = "Keep $id", printLabel = "720p",
-        bytesDownloaded = 0L, bytesTotal = 100L, state = state,
+        bytesDownloaded = 100L, bytesTotal = 100L, state = state,
         expiresAtMillis = null,
+        // Badge proof: a downloaded keep carries an address.
+        streamHandle = "handle-$id",
     )
 
     @Test

@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -423,27 +425,66 @@ class MainActivity : ComponentActivity() {
                         // a bare spinner on black, which on a slow first install
                         // reads as a dead app. Branded loading screen instead:
                         // the mark, the name, the spinner.
-                        destination == null || kidsModeActive == null || !splashMinimumDone ->
+                        destination == null || kidsModeActive == null ->
                             BrandedLoadingScreen(
                                 name = Brand.name,
                                 tagline = Brand.tagline,
                                 loadingText = stringResource(R.string.app_loading),
                             )
-                        else -> RaddStreamNavGraph(
-                            startDestination = destination,
-                            features = operatorFeatures,
-                            theme = operatorTheme,
-                            design = panelControlState.design,
-                            autoplayPreviews = autoplayPreviewsEffective,
-                            cardAudioPreference = cardAudioPreference,
-                            kidsMode = kidsModeActive == true,
-                            openRequest = pendingLocalOpen,
-                            onOpenConsumed = { pendingLocalOpen = null },
-                            deepLinkRequest = pendingDeepLink,
-                            onDeepLinkConsumed = { pendingDeepLink = null },
-                            unknownDeepLink = pendingUnknownDeepLink,
-                            onUnknownDeepLinkConsumed = { pendingUnknownDeepLink = null },
-                        )
+                        // Perf: once Kids Mode is known the graph composes
+                        // under the opaque splash for the rest of its
+                        // minimum, so Home loads during the splash instead
+                        // of after it. Same splash, same minimum, no
+                        // visual change: the overlay covers the graph,
+                        // consumes touches, and the graph is out of the
+                        // semantics tree until the splash lifts. Kids
+                        // unknown still gates composition entirely, so an
+                        // adult graph never builds under a kids splash.
+                        else -> Box(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier.fillMaxSize().then(
+                                    if (!splashMinimumDone) {
+                                        Modifier.clearAndSetSemantics { }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            ) {
+                                RaddStreamNavGraph(
+                                    startDestination = destination,
+                                    features = operatorFeatures,
+                                    theme = operatorTheme,
+                                    design = panelControlState.design,
+                                    autoplayPreviews = autoplayPreviewsEffective,
+                                    cardAudioPreference = cardAudioPreference,
+                                    kidsMode = kidsModeActive == true,
+                                    openRequest = pendingLocalOpen,
+                                    onOpenConsumed = { pendingLocalOpen = null },
+                                    deepLinkRequest = pendingDeepLink,
+                                    onDeepLinkConsumed = { pendingDeepLink = null },
+                                    unknownDeepLink = pendingUnknownDeepLink,
+                                    onUnknownDeepLinkConsumed = { pendingUnknownDeepLink = null },
+                                )
+                            }
+                            if (!splashMinimumDone) {
+                                Box(
+                                    Modifier.fillMaxSize().pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes
+                                                    .forEach { it.consume() }
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    BrandedLoadingScreen(
+                                        name = Brand.name,
+                                        tagline = Brand.tagline,
+                                        loadingText = stringResource(R.string.app_loading),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -93,6 +93,17 @@ internal class DownloadHttpException(
 /** True when an HTTP code is worth one more try: 429, or any 5xx. */
 internal fun isTransientHttpCode(code: Int): Boolean = code == 429 || code in 500..599
 
+// The single connection proved the validator changed under saved
+// bytes. Caught separately so the drive restarts from zero on the
+// new representation instead of failing or splicing.
+internal class DownloadValidatorChangedException :
+    IOException("Validator changed under saved bytes.")
+
+// Which rows an FGS timeout must pause-mark: every active drive
+// plus everything still queued behind it, each once. Pure.
+internal fun fgsTimeoutPauseIds(active: Collection<String>, queued: Collection<String>): List<String> =
+    (active + queued).filter { it.isNotBlank() }.distinct()
+
 /**
  * Progressive download identity: the headers persisted on the entry
  * (minted with this exact URL, surviving process death) win; the
@@ -330,6 +341,13 @@ class DownloadService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getStringExtra(EXTRA_ID).orEmpty()
+        // Every action was started as a foreground service, so
+        // the foreground claim lands synchronously here, before
+        // any async ledger work, for start, pause, resume-all,
+        // restart, cancel and the system redelivery alike. The
+        // claim itself reads no ledger; the title refresh rides
+        // the IO scope inside ensureForeground.
+        ensureForeground(id)
         when (intent?.action) {
             ACTION_START -> if (id.isNotBlank()) {
                 scope.launch {
@@ -515,11 +533,49 @@ class DownloadService : Service() {
                     pump()
                 }
             }
+
+            else -> finishIfIdle()
         }
         return START_REDELIVER_INTENT
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    // Android 15 dataSync foreground-service timeout: the system
+    // is about to stop this service, so pause-mark every active
+    // and queued row first (bytes and journals stay as the resume
+    // proof), cancel the drives, post the paused summary with
+    // its Resume tap, and stop cleanly instead of being killed
+    // mid-write with rows still reading DOWNLOADING.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val targets = synchronized(pumpLock) {
+            fgsTimeoutPauseIds(activeIds.toList(), queue.toList())
+        }
+        targets.forEach { tid ->
+            repo.entity(tid)?.let { entry ->
+                if (entry.state == DeviceDownloadState.DOWNLOADING ||
+                    entry.state == DeviceDownloadState.QUEUED
+                ) {
+                    repo.markPaused(
+                        tid, entry.bytesDownloaded,
+                        DeviceDownloadPauseKind.STOPPED,
+                    )
+                }
+            }
+        }
+        targets.forEach { tid ->
+            cancelActiveCalls(tid)
+            synchronized(pumpLock) { activeJobs[tid] }?.cancel()
+            releaseGateSlot(tid, "pause")
+        }
+        synchronized(pumpLock) { queue.clear() }
+        notifyPausedSummary()
+        if (foreground) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foreground = false
+        }
+        stopSelf()
+    }
 
     override fun onDestroy() {
         // 5059: every terminal path frees its gate slot — destroy
@@ -732,6 +788,16 @@ class DownloadService : Service() {
     ): Unit = withContext(Dispatchers.IO) {
         val first = repo.entity(id) ?: return@withContext
         if (first.state != DeviceDownloadState.QUEUED) return@withContext
+        // Generation captured once for this drive: every mark and
+        // journal save below carries it, so a pause followed by a
+        // resume hands the row to the new drive and this drive's
+        // late writes are refused instead of contradicting it.
+        val generation = repo.driveGeneration(id)
+        // Header identity bound to this download id, not merely
+        // to its URL: the persisted row headers are this copy's.
+        if (!first.url.startsWith("recipe://")) {
+            UrlHeaderRegistry.shared.registerForDownload(id, first.url, first.httpHeaders)
+        }
         // Host stamp (28 Dec 2026): a started download is a tested
         // attempt on the row's host in the host-test report.
         DiagnosticsBus.recordAction(
@@ -851,14 +917,15 @@ class DownloadService : Service() {
                             attempt.failures.joinToString(";") {
                                 it.failure.diagnosticSummary()
                             } + ")",
-                        errorKind = mintKind)
+                        errorKind = mintKind, generation = generation)
                     return@withContext
                 }
             }
         } else if (entry.url.startsWith("recipe://")) {
             repo.markFailed(id, entry.bytesDownloaded, entry.bytesTotal,
                 "This download expired. Try again from the title page.",
-                errorKind = DeviceDownloadErrorKind.PREPARE_FAILED)
+                errorKind = DeviceDownloadErrorKind.PREPARE_FAILED,
+                generation = generation)
             return@withContext
         }
 
@@ -893,14 +960,14 @@ class DownloadService : Service() {
         // download restart, honestly, from zero (see downloadSingle).
         var fellBack = false
         if (journal != null) {
-            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol)) {
+            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol, generation = generation)) {
                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                 else -> return@withContext
             }
         } else {
             // A journal for a different total describes bytes of a file that
             // no longer exists — drop it so it can never seed a resume.
-            if (storedJournal != null) repo.clearSegmentJournal(id)
+            if (storedJournal != null) repo.clearSegmentJournal(id, generation = generation)
             // Segmented after probe: recipe rows enqueue with an
             // approximate/unknown total (totalFrozen=false), which
             // used to bar segmentation forever and leave one slow
@@ -915,15 +982,22 @@ class DownloadService : Service() {
                         callTracker = { call, active -> trackCall(id, call, active) },
                         headers = progressiveDownloadHeaders(
                             entry.httpHeaders,
-                            UrlHeaderRegistry.shared.resolve(entry.url),
+                            UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
                         ),
-                    ).probe(entry.url)
+                        downloadId = id,
+                    ).probe(entry.url, entry.httpValidator())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
                     null
                 }
                 if (probe != null) {
+                    // Persist the validator this copy answered
+                    // with, bound to this row, before bytes move:
+                    // the segmented journal and any later resume
+                    // then prove they continue the same file.
+                    repo.recordValidator(id, probe.validator, generation)
+                    entry = repo.entity(id) ?: entry
                     when (segmentedProbeDecision(
                         probe.rangeSupported, probe.totalBytes,
                         entry.bytesTotal, entry.totalFrozen, entry.bytesDownloaded,
@@ -947,6 +1021,7 @@ class DownloadService : Service() {
                                     "Not enough space. This needs ${formatBytes(room.neededBytes)}, " +
                                         "you have ${formatBytes(room.freeBytes)} free.",
                                     errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                                    generation = generation,
                                 )
                                 repo.entity(id)?.let { notifyFailed(it, 0L, probe.totalBytes) }
                                 return@withContext
@@ -973,13 +1048,13 @@ class DownloadService : Service() {
                             } else {
                                 partsBudget()
                             }
-                            when (downloadSegmented(id, fresh, segments, allowCrossProtocol)) {
+                            when (downloadSegmented(id, fresh, segments, allowCrossProtocol, generation = generation)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                                 else -> return@withContext
                             }
                         }
                         SegmentedProbeDecision.TOTAL_MISMATCH -> {
-                            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol)) {
+                            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol, generation = generation)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                                 else -> return@withContext
                             }
@@ -1021,7 +1096,7 @@ class DownloadService : Service() {
         }
         // Re-read: a seed above re-pointed the entry at the public file with
         // the prefix as its byte count, and downloadSingle resumes from that.
-        downloadSingle(id, repo.entity(id) ?: entry, allowCrossProtocol = allowCrossProtocol)
+        downloadSingle(id, repo.entity(id) ?: entry, allowCrossProtocol = allowCrossProtocol, generation = generation)
     }
 
     /**
@@ -1083,8 +1158,8 @@ class DownloadService : Service() {
                 winner, entry.band ?: planBand,
             ),
         )
-        com.raddstream.app.http.UrlHeaderRegistry.shared.register(
-            attempt.minted.fileUrl, attempt.minted.headers,
+        com.raddstream.app.http.UrlHeaderRegistry.shared.registerForDownload(
+            id, attempt.minted.fileUrl, attempt.minted.headers,
         )
         return repo.entity(id)?.copy(
             bytesDownloaded = if (restarted) 0L else entry.bytesDownloaded,
@@ -1195,7 +1270,9 @@ class DownloadService : Service() {
         // 3956: bounded in-drive transient retries (fresh mint +
         // checkpoint resume) before the row fails and burns an attempt.
         driveRetriesUsed: Int = 0,
+        generation: Long? = null,
     ): Unit = withContext(Dispatchers.IO) {
+        val gen = generation ?: repo.driveGeneration(id)
         var downloaded = entry.bytesDownloaded.coerceAtLeast(0L)
         var target: OutputTarget? = null
         var output: OutputStream? = null
@@ -1306,12 +1383,15 @@ class DownloadService : Service() {
                             recipePlan.crossProtocolDownloadFallback("hls", written)
                         } else null
                         if (fallback != null) {
-                            // Drop the empty pending destination the
-                            // HLS drive created before minting.
-                            closeQuietly(output)
-                            output = null
-                            repo.entity(id)?.let { repo.deleteOutput(it) }
+                            // Convert BEFORE discarding anything, as
+                            // tryTransferFallback does: a refused
+                            // conversion must leave the HLS partial
+                            // and checkpoint for honest failure/Resume.
+                            val beforeConvert = repo.entity(id)
                             if (repo.convertProtocolForFallback(id, fallback)) {
+                                closeQuietly(output)
+                                output = null
+                                beforeConvert?.let { repo.deleteOutput(it) }
                                 download(id, allowCrossProtocol = false)
                                 return@withContext
                             }
@@ -1390,6 +1470,8 @@ class DownloadService : Service() {
                 band = entry.band,
                 initialEstimatedTotalBytes = entry.bytesTotal.takeIf { it > written },
                 sidecarStem = entry.fileName.substringBeforeLast('.', entry.fileName),
+                selectedAudioLanguage = entry.selectedAudioLanguage,
+                selectedSubtitleLanguage = entry.selectedSubtitleLanguage,
                 sidecarProvider = HlsSidecarSinkProvider { fileName, mimeType ->
                     // A retry redoes sidecars from zero: drop the
                     // previous attempt's files first, never duplicate.
@@ -2018,8 +2100,11 @@ class DownloadService : Service() {
 
     private fun markPartialKeepBytes(
         id: String, downloaded: Long, total: Long, reason: String, kind: String,
+        generation: Long? = null,
     ) {
-        repo.markPartial(id, downloaded, total, reason, errorKind = kind)
+        repo.markPartial(
+            id, downloaded, total, reason, errorKind = kind, generation = generation,
+        )
         repo.entity(id)?.let { notifyPartial(it, downloaded, total) }
     }
 
@@ -2235,17 +2320,44 @@ class DownloadService : Service() {
         // Bounded in-drive re-mints after a dead link (404/410):
         // fresh URL, same journal checkpoint, never the dead URL.
         driveRetriesUsed: Int = 0,
+        generation: Long? = null,
     ): SegmentedOutcome {
+        val gen = generation ?: repo.driveGeneration(id)
         val total = entry.bytesTotal
         val tempFile = segmentTempFile(id)
         tempFile.parentFile?.mkdirs()
-        var latestJournal = repo.loadSegmentJournal(id)
+        // Validator identity coherence: journal and row must name
+        // the same representation. A journal with no validator
+        // inherits the row's id-bound validator; a conflict
+        // between them means the saved ranges cannot be trusted
+        // under this row, so they restart instead of splicing.
+        val storedJournal = repo.loadSegmentJournal(id)
             ?.takeIf { it.matchesCopy(entry.copyId, total) }
             ?.withCopy(entry.copyId)
-            ?: SegmentJournal.fresh(total, planChunks(total), entry.copyId).also {
+        val journalValidatorConflict = storedJournal != null &&
+            storedJournal.bytesDownloaded() > 0L &&
+            httpValidatorsConflict(storedJournal.validator, entry.httpValidator())
+        if (journalValidatorConflict) {
+            deleteSegmentTemp(id)
+            repo.clearSegmentJournal(id, durable = true, generation = gen)
+            repo.resetResume(id)
+        }
+        var latestJournal = storedJournal
+            ?.takeUnless { journalValidatorConflict }
+            ?.let { journal ->
+                if (journal.validator == null && entry.httpValidator() != null) {
+                    journal.copy(validator = entry.httpValidator())
+                } else {
+                    journal
+                }
+            }
+            ?: SegmentJournal.fresh(
+                total, planChunks(total), entry.copyId,
+                if (journalValidatorConflict) null else entry.httpValidator(),
+            ).also {
                 // Identity durable BEFORE the first byte lands: a kill
                 // must never leave bytes owned by an unknown copy.
-                repo.saveSegmentJournal(id, it, durable = true)
+                repo.saveSegmentJournal(id, it, durable = true, generation = gen)
             }
         // 3956 merge-rename kill window: journal complete but temp
         // already renamed into the destination. The engine would
@@ -2254,7 +2366,7 @@ class DownloadService : Service() {
         if (latestJournal.isComplete() &&
             (!tempFile.exists() || tempFile.length() != total)
         ) {
-            mergeSegmented(id, entry, tempFile, total, entry.mimeType)
+            mergeSegmented(id, entry, tempFile, total, entry.mimeType, gen)
             return SegmentedOutcome.Complete(latestJournal, entry.mimeType)
         }
         var downloaded = latestJournal.bytesDownloaded()
@@ -2264,7 +2376,7 @@ class DownloadService : Service() {
         // actually fetches. lastRecorded starts at the journal's
         // already-downloaded bytes, so a resume never counts old bytes twice.
         var lastRecorded = latestJournal.bytesDownloaded()
-        repo.markRunning(id, downloaded, total)
+        repo.markRunning(id, downloaded, total, generation = gen)
         notifyProgress(id, entry, downloaded, total)
         val engine = SegmentedDownloader(
             // G1: the per-URL headers registered for this download's URL
@@ -2276,8 +2388,9 @@ class DownloadService : Service() {
                 callTracker = { call, active -> trackCall(id, call, active) },
                 headers = progressiveDownloadHeaders(
                     entry.httpHeaders,
-                    UrlHeaderRegistry.shared.resolve(entry.url),
+                    UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
                 ),
+                downloadId = id,
             ),
             maxWorkers = partsBudget(),
         )
@@ -2293,8 +2406,11 @@ class DownloadService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastPersist >= NOTIFY_INTERVAL_MS) {
                     lastPersist = now
-                    repo.saveSegmentJournal(id, snapshot.withCopy(entry.copyId))
-                    repo.markProgress(id, done, total)
+                    repo.saveSegmentJournal(
+                        id, snapshot.withCopy(entry.copyId), generation = gen,
+                    )
+                    repo.recordValidator(id, snapshot.validator, gen)
+                    repo.markProgress(id, done, total, generation = gen)
                     notifyProgress(id, entry, done, total)
                 }
                 if (now - lastDebugProgressMs >= 5_000L) {
@@ -2311,16 +2427,23 @@ class DownloadService : Service() {
             // Pause keeps everything: the temp file and the journal are the
             // resume proof. The repo's byte count is display-only; the journal
             // is what the next run trusts.
-            repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId), durable = true)
-            repo.entity(id)?.let { repo.markPaused(id, downloaded) }
+            repo.saveSegmentJournal(
+                id, latestJournal.withCopy(entry.copyId),
+                durable = true, generation = gen,
+            )
+            repo.entity(id)?.let { repo.markPaused(id, downloaded, generation = gen) }
             throw cancelled
         }
         return when (outcome) {
             is SegmentedOutcome.Complete -> {
                 // Complete journal durable before the merge rename:
                 // the kill-window recovery reads exactly this proof.
-                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId), durable = true)
-                mergeSegmented(id, entry, tempFile, total, outcome.contentType)
+                repo.saveSegmentJournal(
+                    id, outcome.journal.withCopy(entry.copyId),
+                    durable = true, generation = gen,
+                )
+                repo.recordValidator(id, outcome.journal.validator, gen)
+                mergeSegmented(id, entry, tempFile, total, outcome.contentType, gen)
                 dataUsageTracker.flush()
                 serverSettingsRepository.clearDownloadDeferral(id)
                 outcome
@@ -2333,10 +2456,17 @@ class DownloadService : Service() {
                 ) {
                     return outcome
                 }
-                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId), durable = true)
+                repo.saveSegmentJournal(
+                    id, outcome.journal.withCopy(entry.copyId),
+                    durable = true, generation = gen,
+                )
+                repo.recordValidator(id, outcome.journal.validator, gen)
                 val reason = "${outcome.missingSegments.size} of " +
                     "${outcome.journal.segments.size} parts did not finish."
-                repo.markPartial(id, outcome.journal.bytesDownloaded(), total, reason)
+                repo.markPartial(
+                    id, outcome.journal.bytesDownloaded(), total, reason,
+                    generation = gen,
+                )
                 repo.entity(id)?.let { notifyPartial(it, outcome.journal.bytesDownloaded(), total) }
                 outcome
             }
@@ -2356,14 +2486,17 @@ class DownloadService : Service() {
                     )
                 ) {
                     repo.saveSegmentJournal(
-                        id, outcome.journal.withCopy(entry.copyId), durable = true,
+                        id, outcome.journal.withCopy(entry.copyId),
+                        durable = true, generation = gen,
                     )
+                    repo.recordValidator(id, outcome.journal.validator, gen)
                     val fresh = remintProgressiveInDrive(id, entry, journalBytes, total)
                     if (fresh != null) {
                         return if (fresh.bytesTotal > 0L) {
                             downloadSegmented(
                                 id, fresh, segmentCount, allowCrossProtocol,
                                 driveRetriesUsed = driveRetriesUsed + 1,
+                                generation = gen,
                             )
                         } else {
                             // Fresh mint names no size to segment
@@ -2374,6 +2507,7 @@ class DownloadService : Service() {
                                 allowCrossProtocol = allowCrossProtocol,
                                 reMintTried = true,
                                 driveRetriesUsed = driveRetriesUsed + 1,
+                                generation = gen,
                             )
                             outcome
                         }
@@ -2393,17 +2527,27 @@ class DownloadService : Service() {
                     // row paints PARTIAL, so Continue resumes the
                     // missing ranges instead of re-downloading.
                     repo.saveSegmentJournal(
-                        id, outcome.journal.withCopy(entry.copyId), durable = true,
+                        id, outcome.journal.withCopy(entry.copyId),
+                        durable = true, generation = gen,
                     )
+                    repo.recordValidator(id, outcome.journal.validator, gen)
                     repo.markPartial(
                         id, journalBytes, total, outcome.reason,
-                        errorKind = outcome.kind,
+                        errorKind = outcome.kind, generation = gen,
                     )
                     repo.entity(id)?.let { notifyPartial(it, journalBytes, total) }
                 } else {
+                    // Proven different copy or changed validator:
+                    // the saved parts are discarded, so the row
+                    // must not keep painting them as saved bytes
+                    // or keep the old validator for the retry.
                     clearSegmentState(id)
-                    repo.markFailed(id, journalBytes, total, outcome.reason, errorKind = outcome.kind)
-                    repo.entity(id)?.let { notifyFailed(it, journalBytes, total) }
+                    repo.resetResume(id)
+                    repo.markFailed(
+                        id, 0L, total, outcome.reason,
+                        errorKind = outcome.kind, generation = gen,
+                    )
+                    repo.entity(id)?.let { notifyFailed(it, 0L, total) }
                 }
                 outcome
             }
@@ -2411,7 +2555,11 @@ class DownloadService : Service() {
                 // The seed in download() reads the journal — save the
                 // engine's latest snapshot so the prefix it computes is
                 // current, not up to one persist interval stale.
-                repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId), durable = true)
+                repo.saveSegmentJournal(
+                    id, latestJournal.withCopy(entry.copyId),
+                    durable = true, generation = gen,
+                )
+                repo.recordValidator(id, latestJournal.validator, gen)
                 outcome
             }
         }
@@ -2430,19 +2578,20 @@ class DownloadService : Service() {
         tempFile: File,
         total: Long,
         contentType: String,
+        generation: Long? = null,
     ) {
         val defect = completionDefect(total, total, contentType, entry.fileName)
         if (defect != null) {
             markPartialKeepBytes(
                 id, total, total, "$defect Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                DeviceDownloadErrorKind.INCOMPLETE_FILE, generation,
             )
             return
         }
         val target = prepareOutput(entry)
         repo.setOutputUri(id, target.uri.toString())
         // APK4643: merge/probe phase reads Finishing, not stuck 99%.
-        repo.markProgress(id, total, total, totalExact = true)
+        repo.markProgress(id, total, total, totalExact = true, generation = generation)
         notifyProgress(id, entry, total, total)
         try {
             // 3956 space: copying temp → output needs 2× the file
@@ -2495,14 +2644,14 @@ class DownloadService : Service() {
                 }
             }
         } catch (cancelled: CancellationException) {
-            repo.markPaused(id, total)
+            repo.markPaused(id, total, generation = generation)
             throw cancelled
         } catch (failure: Throwable) {
             markPartialKeepBytes(
                 id, total, total,
                 (failure.message?.takeIf { it.isNotBlank() }
                     ?: "The download could not be saved.") + " Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
@@ -2516,7 +2665,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, total, total,
                 "Saved file is $savedLength of $total bytes. Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
@@ -2530,7 +2679,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, total, total,
                 "Saved file could not be checked. Tap Continue to try again.",
-                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                DeviceDownloadErrorKind.INCOMPLETE_FILE, generation,
             )
             return
         }
@@ -2540,7 +2689,7 @@ class DownloadService : Service() {
                 id, total, total,
                 repo.entity(id)?.renameWarning
                     ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
@@ -2549,13 +2698,13 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, total, total,
                 "The download could not be saved. Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
-        repo.markReady(id, total, total, finalUri.toString())
+        repo.markReady(id, total, total, finalUri.toString(), generation = generation)
         tempFile.delete()
-        repo.clearSegmentJournal(id, durable = true)
+        repo.clearSegmentJournal(id, durable = true, generation = generation)
         notifyCompleted(entry)
     }
 
@@ -2605,8 +2754,11 @@ class DownloadService : Service() {
         target: OutputTarget,
         downloaded: Long,
         provenTotal: Long,
+        generation: Long? = null,
     ) {
-        repo.markProgress(id, downloaded, downloaded, totalExact = true)
+        repo.markProgress(
+            id, downloaded, downloaded, totalExact = true, generation = generation,
+        )
         notifyProgress(id, entry, downloaded, downloaded)
         val gateFailure = singlePathGateFailure(
             downloaded, provenTotal, entry.mimeType, entry.fileName,
@@ -2617,7 +2769,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, downloaded, provenTotal,
                 gateFailure.message + " Saved part is safe; tap Continue to try again.",
-                gateFailure.kind,
+                gateFailure.kind, generation,
             )
             return
         }
@@ -2625,7 +2777,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, downloaded, provenTotal,
                 "Saved file could not be checked. Tap Continue to try again.",
-                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                DeviceDownloadErrorKind.INCOMPLETE_FILE, generation,
             )
             return
         }
@@ -2635,7 +2787,7 @@ class DownloadService : Service() {
                 id, downloaded, provenTotal,
                 repo.entity(id)?.renameWarning
                     ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
@@ -2644,11 +2796,11 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, downloaded, provenTotal,
                 "The download could not be saved. Saved part is safe; tap Continue to try again.",
-                DeviceDownloadErrorKind.SAVE_FAILED,
+                DeviceDownloadErrorKind.SAVE_FAILED, generation,
             )
             return
         }
-        repo.markReady(id, downloaded, provenTotal, finalUri.toString())
+        repo.markReady(id, downloaded, provenTotal, finalUri.toString(), generation = generation)
         dataUsageTracker.flush()
         serverSettingsRepository.clearDownloadDeferral(id)
         notifyCompleted(entry)
@@ -2707,7 +2859,7 @@ class DownloadService : Service() {
                     entry.totalFrozen, entry.exactTotalBytes,
                 )
             ) {
-                finishCompleteOnDisk(id, entry, target, downloaded, provenTotal)
+                finishCompleteOnDisk(id, entry, target, downloaded, provenTotal, gen)
                 return@withContext
             }
             if (downloaded > 0 && resumeNeedsRestart(
@@ -2739,11 +2891,22 @@ class DownloadService : Service() {
                 .applyPerItemHeaders(
                     progressiveDownloadHeaders(
                         entry.httpHeaders,
-                        UrlHeaderRegistry.shared.resolve(entry.url),
+                        UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
                     ),
                     entry.url,
                 )
             if (downloaded > 0) builder.header("Range", "bytes=$downloaded-")
+            // Validator identity: a resume sends If-Range with the
+            // validator the saved bytes came from. The server
+            // answers 206 only when the file is unchanged, and a
+            // full 200 when it moved, which the branch below
+            // restarts from zero instead of appending a new tail
+            // onto the old head. Owned by the downloader, set
+            // after per-item headers so they cannot override it.
+            val storedValidator = entry.httpValidator()
+            if (downloaded > 0) {
+                storedValidator?.ifRangeValue()?.let { builder.header("If-Range", it) }
+            }
             // 3 Dec 2026: the call is tracked for the whole fetch — the
             // pause handler cancels it, so a blocked read aborts at once
             // instead of draining buffered data after the tap. 7 Dec 2026
@@ -2771,6 +2934,19 @@ class DownloadService : Service() {
                     CookieSessionStore.shared.harvestFrom(entry.url, answer)
                     val body = answer.body ?: throw IOException("empty body")
                     contentType = answer.header("Content-Type").orEmpty()
+                    val freshValidator = httpValidatorFromHeaders(
+                        answer.header("ETag"),
+                        answer.header("Last-Modified"),
+                    )
+                    // A 206 naming a different validator is the
+                    // tail of a changed file: refuse it before
+                    // any byte is appended. The catch restarts
+                    // from zero on the new representation.
+                    if (downloaded > 0 && answer.code == 206 &&
+                        httpValidatorsConflict(storedValidator, freshValidator)
+                    ) {
+                        throw DownloadValidatorChangedException()
+                    }
                     // A 206 must carry exactly the bytes asked for: a
                     // Content-Range starting anywhere else appended at
                     // the stored offset duplicates or gaps the file
@@ -2788,9 +2964,16 @@ class DownloadService : Service() {
                         // Range header, so this resume restarts from zero.
                         // Zero the stored progress at once — the row must
                         // never keep showing the bytes it is about to lose.
+                        // A full answer to an If-Range resume is the
+                        // same restart, for a changed file.
                         downloaded = 0L
                         repo.resetResume(id)
                     }
+                    // Record this representation's validator bound
+                    // to the row: at zero bytes it is adopted, on
+                    // a proven resume it only complements the
+                    // stored value. Never laundered over bytes.
+                    repo.recordValidator(id, freshValidator, gen)
                     transportTotal = totalBytes(answer.header("Content-Range"), body.contentLength(), downloaded)
                     // 3902: only a proven exact descriptor total can
                     // mismatch — an approximate total differing from
@@ -2807,7 +2990,7 @@ class DownloadService : Service() {
                         // entry's name. The segmented path makes the same call at its
                         // probe ("The file changed on the server..."). Fail as
                         // link_expired so the retry re-resolves and restarts from zero.
-                        repo.markFailed(id, downloaded, entry.bytesTotal, "This video changed; the saved parts no longer match. Start it again.", errorKind = DeviceDownloadErrorKind.LINK_EXPIRED)
+                        repo.markFailed(id, downloaded, entry.bytesTotal, "This video changed; the saved parts no longer match. Start it again.", errorKind = DeviceDownloadErrorKind.LINK_EXPIRED, generation = gen)
                         repo.entity(id)?.let { repo.deleteOutput(it) }
                         repo.resetResume(id)
                         repo.entity(id)?.let { notifyFailed(it, downloaded, entry.bytesTotal) }
@@ -2839,11 +3022,11 @@ class DownloadService : Service() {
                         if (downloaded == 0L) throw refusal
                         repo.resetResume(id)
                         val fresh = repo.entity(id) ?: return@withContext
-                        downloadSingle(id, fresh, allowCrossProtocol = allowCrossProtocol)
+                        downloadSingle(id, fresh, allowCrossProtocol = allowCrossProtocol, generation = gen)
                         return@withContext
                     }
                     output = stream
-                    repo.markRunning(id, downloaded, total)
+                    repo.markRunning(id, downloaded, total, generation = gen)
                     notifyProgress(id, entry, downloaded, total)
 
                     body.byteStream().use { input ->
@@ -2869,7 +3052,7 @@ class DownloadService : Service() {
                                 // resume gate then re-fetches the tail
                                 // instead of restarting from zero.
                                 (stream as? FileOutputStream)?.fd?.sync()
-                                repo.markProgress(id, downloaded, total)
+                                repo.markProgress(id, downloaded, total, generation = gen)
                                 notifyProgress(id, entry, downloaded, total)
                             }
                         }
@@ -2887,7 +3070,7 @@ class DownloadService : Service() {
                 descriptorExact = entry.totalFrozen,
             )
             if (downloaded > 0L && downloaded >= total) {
-                repo.markProgress(id, downloaded, downloaded, totalExact = true)
+                repo.markProgress(id, downloaded, downloaded, totalExact = true, generation = gen)
                 notifyProgress(id, entry, downloaded, downloaded)
             }
             // Lane 5: durable before the completion gate + READY.
@@ -2912,7 +3095,7 @@ class DownloadService : Service() {
                 markPartialKeepBytes(
                     id, downloaded, total,
                     gateFailure.message + " Saved part is safe; tap Continue to try again.",
-                    gateFailure.kind,
+                    gateFailure.kind, gen,
                 )
                 return@withContext
             }
@@ -2920,7 +3103,7 @@ class DownloadService : Service() {
                 markPartialKeepBytes(
                     id, downloaded, total,
                     "Saved file could not be checked. Tap Continue to try again.",
-                    DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    DeviceDownloadErrorKind.INCOMPLETE_FILE, gen,
                 )
                 return@withContext
             }
@@ -2930,7 +3113,7 @@ class DownloadService : Service() {
                     id, downloaded, total,
                     repo.entity(id)?.renameWarning
                         ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
-                    DeviceDownloadErrorKind.SAVE_FAILED,
+                    DeviceDownloadErrorKind.SAVE_FAILED, gen,
                 )
                 return@withContext
             }
@@ -2939,11 +3122,11 @@ class DownloadService : Service() {
                 markPartialKeepBytes(
                     id, downloaded, total,
                     "The download could not be saved. Saved part is safe; tap Continue to try again.",
-                    DeviceDownloadErrorKind.SAVE_FAILED,
+                    DeviceDownloadErrorKind.SAVE_FAILED, gen,
                 )
                 return@withContext
             }
-            repo.markReady(id, downloaded, total, finalUri.toString())
+            repo.markReady(id, downloaded, total, finalUri.toString(), generation = gen)
             // Smart downloader: the watched bytes now live in the public
             // download, so the private cache copy must not duplicate the
             // storage. Failure/cancel keeps the pin (and the task) so a
@@ -2967,9 +3150,28 @@ class DownloadService : Service() {
             // this write must not be skipped just because the state already reads PAUSED.
             // A deleted row (cancel) is gone from the store, so it is not resurrected here.
             if (repo.entity(id) != null) {
-                repo.markPaused(id, downloaded)
+                repo.markPaused(id, downloaded, generation = gen)
             }
             throw cancelled
+        } catch (changed: DownloadValidatorChangedException) {
+            // Proven changed file under saved bytes: discard the
+            // old head and restart from zero on the new
+            // representation, same drive and generation. The
+            // reset also clears the old validator, so the fresh
+            // fetch records the new one at zero bytes.
+            closeQuietly(output)
+            output = null
+            if (!repo.isCurrentGeneration(id, gen)) return@withContext
+            repo.resetResume(id)
+            val fresh = repo.entity(id) ?: return@withContext
+            if (fresh.state == DeviceDownloadState.PAUSED) return@withContext
+            downloadSingle(
+                id, fresh.copy(bytesDownloaded = 0L),
+                allowCrossProtocol = allowCrossProtocol,
+                reMintTried = reMintTried,
+                driveRetriesUsed = driveRetriesUsed,
+                generation = gen,
+            )
         } catch (failure: Throwable) {
             closeQuietly(output)
             val now = repo.entity(id)
@@ -2980,7 +3182,7 @@ class DownloadService : Service() {
             // has landed yet. The row keeps the pause the viewer asked
             // for (and the exact byte count, for a clean Range resume).
             if (now != null && fetchCall?.isCanceled() == true) {
-                repo.markPaused(id, downloaded)
+                repo.markPaused(id, downloaded, generation = gen)
                 return@withContext
             }
             if (now != null && now.state != DeviceDownloadState.PAUSED) {
@@ -3000,7 +3202,7 @@ class DownloadService : Service() {
                     )
                 ) {
                     finishCompleteOnDisk(
-                        id, entry, proofTarget, downloaded, downloaded,
+                        id, entry, proofTarget, downloaded, downloaded, gen,
                     )
                     return@withContext
                 }
@@ -3023,6 +3225,7 @@ class DownloadService : Service() {
                             allowCrossProtocol = allowCrossProtocol,
                             reMintTried = true,
                             driveRetriesUsed = driveRetriesUsed,
+                            generation = gen,
                         )
                         return@withContext
                     }
@@ -3054,6 +3257,7 @@ class DownloadService : Service() {
                             allowCrossProtocol = allowCrossProtocol,
                             reMintTried = true,
                             driveRetriesUsed = driveRetriesUsed,
+                            generation = gen,
                         )
                         return@withContext
                     }
@@ -3071,7 +3275,7 @@ class DownloadService : Service() {
                     sameUrlRetryAllowed(failure) &&
                     shouldRetryDriveInPlace(failureKind, driveRetriesUsed)
                 ) {
-                    repo.markProgress(id, downloaded, total)
+                    repo.markProgress(id, downloaded, total, generation = gen)
                     delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
                     val fresh = repo.entity(id)
                     if (fresh != null && fresh.state != DeviceDownloadState.PAUSED) {
@@ -3080,6 +3284,7 @@ class DownloadService : Service() {
                             allowCrossProtocol = allowCrossProtocol,
                             reMintTried = reMintTried,
                             driveRetriesUsed = driveRetriesUsed + 1,
+                            generation = gen,
                         )
                         return@withContext
                     }
@@ -3092,7 +3297,7 @@ class DownloadService : Service() {
                     ?: "Download stopped before it finished."
                 repo.markFailed(
                     id, downloaded, total, reason,
-                    errorKind = downloadFailureKind(failure),
+                    errorKind = downloadFailureKind(failure), generation = gen,
                 )
                 notifyFailed(now, downloaded, total, reason)
             }
@@ -3279,31 +3484,20 @@ class DownloadService : Service() {
 
     private fun ensureForeground(id: String) {
         if (foreground) return
-        val entry = repo.entity(id)
-        if (entry == null) {
-            // Foreground-service start must still claim foreground
-            // even when the row already vanished (pause/cancel race).
-            ServiceCompat.startForeground(
-                this, NOTIFICATION_ID,
-                NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle("Downloads")
-                    .setContentText("Paused")
-                    .setOnlyAlertOnce(true)
-                    .build(),
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                } else {
-                    0
-                },
-            )
-            foreground = true
-            return
-        }
+        // Synchronous claim with a generic notice: no ledger read
+        // on the caller's thread, so onStartCommand can claim
+        // foreground at once for every action. The row's real
+        // title and progress replace it from the IO scope below,
+        // and the pump's progress notice overwrites it again.
         ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(entry, entry.state, entry.bytesDownloaded, entry.bytesTotal),
+            this, NOTIFICATION_ID,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Downloads")
+                .setContentText("Preparing")
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .build(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else {
@@ -3311,6 +3505,20 @@ class DownloadService : Service() {
             },
         )
         foreground = true
+        if (id.isNotBlank()) {
+            scope.launch {
+                val entry = repo.entity(id) ?: return@launch
+                if (!foreground) return@launch
+                if (entry.state == DeviceDownloadState.PAUSED) return@launch
+                notifications.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(
+                        entry, entry.state,
+                        entry.bytesDownloaded, entry.bytesTotal,
+                    ),
+                )
+            }
+        }
     }
 
     private fun notifyProgress(

@@ -107,6 +107,34 @@ fun preloadLoadControl(onWifi: Boolean): DefaultLoadControl =
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
+// Perf: the opportunistic preview seed must not compete with the
+// start it is seeding ahead of. It waits for a rendered first frame
+// plus a healthy buffer ahead, the same 15 s the next-episode
+// preload already requires, so a slow start spends every byte on
+// the picture. Near the end the whole remainder is the buffer, so
+// a short title seeds once it is buffered to its end instead of
+// never reaching 15 s ahead. Pure so a test can pin every branch.
+internal const val SEED_PREVIEW_BUFFERED_AHEAD_MS = 15_000L
+internal const val SEED_PREVIEW_NEAR_END_MS = 20_000L
+
+internal fun seedPreviewGateOpen(
+    firstFrameSeen: Boolean,
+    isPlaying: Boolean,
+    playbackReady: Boolean,
+    positionMs: Long,
+    bufferedPositionMs: Long,
+    durationMs: Long,
+): Boolean {
+    if (!firstFrameSeen || !isPlaying || !playbackReady) return false
+    val bufferedAheadMs = bufferedPositionMs - positionMs
+    if (bufferedAheadMs < 0L) return false
+    if (bufferedAheadMs >= SEED_PREVIEW_BUFFERED_AHEAD_MS) return true
+    if (durationMs <= 0L) return false
+    val remainingMs = durationMs - positionMs
+    return remainingMs in 1..SEED_PREVIEW_NEAR_END_MS &&
+        bufferedPositionMs >= durationMs - 1_000L
+}
+
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
@@ -255,6 +283,12 @@ class PlaybackService : MediaSessionService() {
      * new title's start never count as stalls.
      */
     private var firstFrameSeen: Boolean = false
+
+    // Perf: the rendition whose preview seed is waiting for the
+    // first-frame plus buffered-ahead gate (seedPreviewGateOpen).
+    // One at a time, replaced or cleared by every new load, so a
+    // seed can only ever name the copy actually playing.
+    private var pendingSeedRendition: PlaybackRendition? = null
 
     /**
      * The mid-play stall watchdog (9 Dec 2026, AirFlix §3 parity): thirty
@@ -1301,6 +1335,7 @@ class PlaybackService : MediaSessionService() {
         // the hop's copy is no longer the next load. (A hop's own load is
         // safe: scheduleHop cleared the job before calling here.)
         cancelPendingHop()
+        pendingSeedRendition = null
         disarmStartWatchdog()
         // A new load starts buffering again: until its first frame lands,
         // that buffering is the start, not a stall.
@@ -2220,6 +2255,7 @@ class PlaybackService : MediaSessionService() {
                 // b3745: next-episode head preload on the service tick —
                 // background audio keeps preloading after the screen/VM go.
                 evaluateNextPreload()
+                evaluatePendingSeed()
             }
         }
     }
@@ -2277,6 +2313,39 @@ class PlaybackService : MediaSessionService() {
      */
     private fun seedPreviewFor(rendition: PlaybackRendition?) {
         val playback = rendition?.playback ?: return
+        if (playback.playUrl.isNullOrBlank()) return
+        if (playback.streamId.isNullOrBlank()) return
+        if (CacheEngineHolder.engine == null) return
+        // Perf: park it until the gate opens instead of seeding
+        // beside the first-frame fetch. A seek reload keeps its
+        // first frame, so it only waits for buffer ahead again.
+        pendingSeedRendition = rendition
+        evaluatePendingSeed()
+    }
+
+    // Fires the parked seed once, when the gate opens. Called on
+    // the first frame and on the 2 s ticker; every other state
+    // (buffering, paused, casting, a load that replaced this one)
+    // simply leaves it parked or already cleared.
+    private fun evaluatePendingSeed() {
+        val rendition = pendingSeedRendition ?: return
+        if (store.castIsCasting.value) return
+        val exo = player ?: return
+        val positionMs = runCatching { exo.currentPosition }.getOrDefault(0L)
+            .coerceAtLeast(0L)
+        val bufferedMs = runCatching { exo.bufferedPosition }.getOrDefault(0L)
+        val durationMs = runCatching { exo.duration }.getOrDefault(0L)
+        if (!seedPreviewGateOpen(
+                firstFrameSeen = firstFrameSeen,
+                isPlaying = exo.isPlaying,
+                playbackReady = exo.playbackState == Player.STATE_READY,
+                positionMs = positionMs,
+                bufferedPositionMs = bufferedMs,
+                durationMs = durationMs,
+            )
+        ) return
+        pendingSeedRendition = null
+        val playback = rendition.playback
         val url = playback.playUrl?.takeIf { it.isNotBlank() } ?: return
         val handle = playback.streamId?.takeIf { it.isNotBlank() } ?: return
         val engine = CacheEngineHolder.engine ?: return
@@ -2289,28 +2358,27 @@ class PlaybackService : MediaSessionService() {
                         expectedTotalBytes = rendition.print.sizeBytes.takeIf { it > 0L },
                         resumable = playback.resumable || playback.acceptsRanges == true,
                         printLabel = rendition.displayLabel(),
-                        // DL-4 (7 Dec 2026): the playing title rides along —
-                        // the seed used to carry no title at all, so every
-                        // background keep row read "Untitled download".
-                        // titleHint is set in handleLoad before any load
-                        // reaches this line; its Brand.name default is the
-                        // app name, never a title, so it stays blank and the
-                        // row falls back honestly instead of wearing it.
+                        // DL-4 (7 Dec 2026): the playing title rides
+                        // along. titleHint is set in handleLoad
+                        // before any load reaches this line; its
+                        // Brand.name default is the app name, never
+                        // a title, so it stays blank and the row
+                        // falls back honestly.
                         title = titleHint.takeIf { it.isNotBlank() && it != Brand.name }.orEmpty(),
-                        // Resume seed point: fill ahead of the start
-                        // position this load named (guard), with the
-                        // duration when the player already knows it
-                        // (switch/retry); unknown duration seeds as
-                        // before and the playhead pump extends it.
-                        startPositionMs = maxOf(resumeGuardMs, lastKnownPositionMs),
-                        durationMs = player?.duration?.takeIf { it > 0L } ?: 0L,
+                        // Seed ahead of where playback actually is
+                        // when the gate opens, never behind the
+                        // resume guard this load still owes.
+                        startPositionMs = maxOf(resumeGuardMs, positionMs),
+                        durationMs = durationMs.takeIf { it > 0L } ?: 0L,
                     ),
                 )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // The stream plays exactly as it would have. A preview is the only kind of cache
-                // work that can fail without the viewer ever having a right to know.
+                // The stream plays exactly as it would have. A
+                // preview is the only kind of cache work that can
+                // fail without the viewer ever having a right to
+                // know.
             }
         }
     }
@@ -2723,6 +2791,9 @@ class PlaybackService : MediaSessionService() {
         // Session 155: the start error (if any) is spent — a later
         // give-up must not report a stale start failure.
         store.clearStartError()
+        // A fast start may already hold the buffer the seed gate
+        // wants; do not make it wait for the next ticker tick.
+        evaluatePendingSeed()
     }
 
     private val playerListener = object : Player.Listener {
@@ -3188,6 +3259,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun handleEnded() {
+        pendingSeedRendition = null
         flushDataUsage()
         val bundle = store.bundle.value ?: return
         val active = store.activeRendition() ?: return
@@ -3275,6 +3347,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        pendingSeedRendition = null
         flushDataUsage()
         // The session ends with the service: played if a frame landed,
         // failed if an error was recorded, abandoned otherwise. Anything

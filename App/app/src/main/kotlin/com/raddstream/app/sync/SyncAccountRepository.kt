@@ -688,6 +688,21 @@ class SyncAccountRepository @Inject constructor(
         return SyncContract.resumablePositionMs(row.positionSeconds, row.durationSeconds)
     }
 
+    /** Pulled resume as latest-event pair: position + saving device write time. */
+    data class SyncedResumeEvent(val positionMs: Long, val updatedAtMs: Long)
+
+    suspend fun resumeEvent(workRef: String?, season: Int, episode: Int): SyncedResumeEvent? {
+        val ref = workRef?.takeIf { it.isNotBlank() } ?: return null
+        if (pausedByThrottle) return null
+        val row = syncedProgressDao.find(ref, season, episode) ?: return null
+        val position = SyncContract.resumablePositionMs(
+            row.positionSeconds, row.durationSeconds,
+        ) ?: return null
+        val updatedAt = (row.clientUpdatedAt * 1000.0).toLong()
+        if (updatedAt <= 0L) return null
+        return SyncedResumeEvent(position, updatedAt)
+    }
+
     /** Backfill a handle for a saved row, once the catalog finally names that work. */
     suspend fun adoptWorkRef(postId: Int, workRef: String?) {
         val ref = workRef?.takeIf { it.isNotBlank() } ?: return

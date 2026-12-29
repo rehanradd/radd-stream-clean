@@ -136,7 +136,12 @@ class HlsKeepDownloader(private val context: Context) {
         manifestUrl: String,
         headers: Map<String, String> = emptyMap(),
     ): Boolean {
-        UrlHeaderRegistry.shared.register(manifestUrl, headers)
+        // A foreground-service timeout pauses the whole manager;
+        // a fresh enqueue or resume drive is the viewer asking
+        // for bytes again, so unpause the manager. Per-keep user
+        // pause is a stop reason and is untouched by this.
+        runCatching { manager.resumeDownloads() }
+        UrlHeaderRegistry.shared.registerForDownload(sourceKey, manifestUrl, headers)
         val request = DownloadRequest.Builder(sourceKey, android.net.Uri.parse(manifestUrl))
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .build()
@@ -190,7 +195,7 @@ class HlsKeepDownloader(private val context: Context) {
                 Media3HlsDownloadService::class.java,
                 sourceKey,
                 STOP_REASON_USER_PAUSED,
-                /* foreground = */ false,
+                /* foreground = */ true,
             )
         }
     }
@@ -198,12 +203,13 @@ class HlsKeepDownloader(private val context: Context) {
     /** Remove one keep's download and its cached bytes. */
     fun remove(sourceKey: String) {
         lastErrors.remove(sourceKey)
+        UrlHeaderRegistry.shared.removeDownload(sourceKey)
         runCatching {
             DownloadService.sendRemoveDownload(
                 appContext,
                 Media3HlsDownloadService::class.java,
                 sourceKey,
-                /* foreground = */ false,
+                /* foreground = */ true,
             )
         }.onFailure {
             runCatching { manager.removeDownload(sourceKey) }
@@ -223,6 +229,14 @@ class HlsKeepDownloader(private val context: Context) {
         onProgress: suspend (downloadedBytes: Long, totalBytes: Long, percentDownloaded: Float) -> Unit,
     ): HlsKeepDriveOutcome {
         val id = task.sourceKey
+        // Identity binding on every drive, not only enqueue: a
+        // resumed keep whose stop reason is cleared below must
+        // fetch with this keep's headers, never a shared URL
+        // entry another copy registered last.
+        if (headers.isNotEmpty()) {
+            UrlHeaderRegistry.shared.registerForDownload(id, manifestUrl, headers)
+        }
+        runCatching { manager.resumeDownloads() }
         val existing = manager.downloadIndex.getDownload(id)
         when {
             existing == null -> {

@@ -106,8 +106,11 @@ object MediaDownloadCache {
         // G1 (9 Dec 2026): the keep manager's HTTP factory carries the
         // per-URL headers registered for each keep's manifest URL (see
         // HlsKeepDownloader.enqueue) onto the manifest and — via the
-        // wrapper's sticky headers — onto its segments. A URL with
-        // nothing registered fetches exactly as before.
+        // wrapper's sticky headers — onto its segments. Headers are
+        // bound to the keep id at enqueue; when two keeps bound the
+        // same URL with different headers the resolver refuses to
+        // guess rather than lend one copy's identity to another.
+        // A URL with nothing registered fetches exactly as before.
         val headerAwareHttpFactory = HeaderAwareHttpDataSourceFactory(
             delegate = httpFactory,
             resolver = { uri -> UrlHeaderRegistry.shared.resolve(uri.toString()) },

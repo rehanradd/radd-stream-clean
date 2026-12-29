@@ -423,6 +423,81 @@ class HlsFileDownloaderTest {
         assertTrue(outcome is HlsFileOutcome.Refused)
     }
 
+    @Test
+    fun `a dropped subtitle never opens a sink so published names pair with kept uris`() = runBlocking {
+        // Pairing invariant: Hindi subtitles fail mid-save, English
+        // subtitles and Hindi audio are kept. The provider must
+        // only ever be asked to open the kept files, in outcome
+        // order -- opening the dropped file is what shifted every
+        // later URI against the kept names in the ledger.
+        val master = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Hindi",LANGUAGE="hi",DEFAULT=YES,URI="audio-hi.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Hindi",LANGUAGE="hi",URI="sub-hi.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="English",LANGUAGE="en",URI="sub-en.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud",SUBTITLES="sub"
+            video.m3u8
+        """.trimIndent()
+        val fetcher = FakeHlsFetcher(
+            texts = mapOf(
+                playlistUrl to HlsFileTextFetch(master, playlistUrl, 200),
+                "https://example.invalid/video.m3u8" to HlsFileTextFetch(
+                    mediaPlaylist("v0.ts"), "https://example.invalid/video.m3u8", 200,
+                ),
+                "https://example.invalid/audio-hi.m3u8" to HlsFileTextFetch(
+                    mediaPlaylist("a0.aac"), "https://example.invalid/audio-hi.m3u8", 200,
+                ),
+                "https://example.invalid/sub-hi.m3u8" to HlsFileTextFetch(
+                    mediaPlaylist("hi0.vtt"), "https://example.invalid/sub-hi.m3u8", 200,
+                ),
+                "https://example.invalid/sub-en.m3u8" to HlsFileTextFetch(
+                    mediaPlaylist("en0.vtt"), "https://example.invalid/sub-en.m3u8", 200,
+                ),
+            ),
+            bytes = mapOf(
+                "https://example.invalid/v0.ts" to "VVVV".toByteArray(),
+                "https://example.invalid/a0.aac" to "AAAA".toByteArray(),
+                // hi0.vtt deliberately absent: its fetch 404s.
+                "https://example.invalid/en0.vtt" to
+                    "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n".toByteArray(),
+            ),
+        )
+        val opened = mutableListOf<String>()
+        val sidecarSinks = mutableMapOf<String, MemorySink>()
+        val outcome = downloader(fetcher).download(
+            playlistUrl, MemorySink(), null,
+            band = "720p",
+            sidecarStem = "Title",
+            sidecarProvider = HlsSidecarSinkProvider { fileName, _ ->
+                opened += fileName
+                MemorySink().also { sidecarSinks[fileName] = it }
+            },
+        ) {}
+        val complete = outcome as HlsFileOutcome.Complete
+        assertEquals(
+            listOf("Title.audio.hi.aac", "Title.en.vtt"),
+            complete.sidecars.map { it.fileName },
+        )
+        // Published sinks are exactly the kept sidecars, same order.
+        assertEquals(complete.sidecars.map { it.fileName }, opened)
+        assertTrue(complete.sidecars.all { it.bytes > 0L })
+        assertEquals(
+            complete.sidecars[1].bytes,
+            sidecarSinks.getValue("Title.en.vtt").length(),
+        )
+    }
+
+    @Test
+    fun `duplicate sidecar names uniquify without losing the language marker`() {
+        val used = setOf("Title.en.vtt", "Title.2.en.vtt", "Title.audio.hi.m4a")
+        assertEquals("Title.3.en.vtt", uniqueSidecarFileName("Title.en.vtt", used))
+        assertEquals(
+            "Title.2.audio.hi.m4a",
+            uniqueSidecarFileName("Title.audio.hi.m4a", used),
+        )
+        assertEquals("Title.ur.vtt", uniqueSidecarFileName("Title.ur.vtt", used))
+    }
+
     // ── TS container sniff (DownloadService companion, pure) ───────────────
 
     @Test

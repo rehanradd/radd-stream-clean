@@ -41,6 +41,16 @@ class Media3HlsDownloadService : DownloadService(
 
     override fun getScheduler(): Scheduler? = null
 
+    // Android 15 dataSync foreground-service timeout: pause the
+    // manager (segment bytes stay in the cache as the resume
+    // proof) and stop cleanly. The next keep drive resumes the
+    // manager and clears any per-keep stop reason it owns, so a
+    // timeout is a pause, never a lost keep.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { MediaDownloadCache.get(this).downloadManager.pauseDownloads() }
+        stopSelf()
+    }
+
     override fun getForegroundNotification(
         downloads: List<Download>,
         @Requirements.RequirementFlags notMetRequirements: Int,

@@ -64,4 +64,57 @@ object ResumeSeed {
     /** Sync enrichment: a later synced row wins; timeout (null) or an older row changes nothing. */
     fun enrichedSeed(currentMs: Long?, syncedMs: Long?): Long? =
         newerSeed(currentMs, syncedMs, null)
+
+    // Latest-event resume: position alone cannot say which row is
+    // newest. A viewer who rewound on another device (or restarted
+    // from the beginning) wrote a SMALLER position LATER, and the
+    // max-position rule above silently overruled them with the
+    // older, further position -- the tape jumped ahead of where
+    // they deliberately left it. When rows carry their write time,
+    // the latest event wins, whatever its position. The
+    // position-only functions above stay for rows that carry no
+    // timestamp; callers with timestamps must use these.
+
+    /** One remembered resume write: where viewing stopped, and when that was written. */
+    data class ResumeEvent(val positionMs: Long, val updatedAtMs: Long)
+
+    /**
+     * The latest of [events] by write time, or null when none is
+     * usable. A negative position or a non-positive write time is
+     * not an event. Position 0 IS an event (a deliberate restart):
+     * it must be able to overrule an older further position. Ties
+     * keep the first event named, so callers order ties by trust
+     * (this device before the account).
+     */
+    fun latestEvent(vararg events: ResumeEvent?): ResumeEvent? =
+        events.filterNotNull()
+            .filter { it.positionMs >= 0L && it.updatedAtMs > 0L }
+            .maxByOrNull { it.updatedAtMs }
+
+    /**
+     * Seed from the latest remembered event among [synced] and
+     * [local], judged against the event already applied
+     * ([existing], null when nothing is seeded yet). Returns the
+     * position to seed -- which may be smaller than the existing
+     * one, or 0 for a restart -- or null when the existing event
+     * is already the latest and nothing should change. An event
+     * with the same write time as the existing one changes
+     * nothing: equal stamps cannot prove a newer intent, and
+     * re-seeding on them would flap between devices. This never
+     * overrules a position measured in this process; that guard
+     * stays with the caller, as in [seedFor].
+     */
+    fun latestEventSeed(
+        existing: ResumeEvent?,
+        synced: ResumeEvent?,
+        local: ResumeEvent?,
+    ): Long? {
+        // Local first: on a tie this device's own write is the
+        // one the viewer can see, so it wins the tie-break.
+        val latest = latestEvent(local, synced) ?: return null
+        if (existing != null && latest.updatedAtMs <= existing.updatedAtMs) {
+            return null
+        }
+        return latest.positionMs
+    }
 }

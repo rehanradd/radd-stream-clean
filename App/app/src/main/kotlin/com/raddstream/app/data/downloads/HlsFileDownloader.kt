@@ -487,6 +487,40 @@ internal fun sidecarFileName(
     return "$cleanStem.$tag.$extension"
 }
 
+// Pairing invariant: a subtitle sidecar is only PUBLISHED (its
+// provider sink opened, which is what records a name and URI pair
+// in the ledger) once every segment landed and the file is
+// non-empty. A failed subtitle therefore never opens a sink, so
+// published URIs can never shift against the kept names. To do
+// that its bytes buffer in memory first; this cap bounds the
+// buffer. Real subtitle files are far below it, and one that
+// somehow exceeds it is skipped like any failed subtitle instead
+// of streaming into a sink that might later be dropped.
+internal const val SUBTITLE_SIDECAR_BUFFER_MAX_BYTES: Long = 16L * 1024L * 1024L
+
+// Two kept renditions can name the same file (same language from
+// two groups, or a repeated subtitle). The second must not
+// truncate the first through the provider: insert a counter
+// after the first name segment, which keeps the language marker
+// segments at the end where the offline classifier reads them
+// (Title.2.en.vtt still reads English, Title.2.audio.hi.m4a
+// still reads Hindi audio). Pure.
+internal fun uniqueSidecarFileName(fileName: String, used: Set<String>): String {
+    if (fileName !in used) return fileName
+    val firstDot = fileName.indexOf('.')
+    var counter = 2
+    while (true) {
+        val candidate = if (firstDot > 0) {
+            fileName.substring(0, firstDot) + "." + counter +
+                fileName.substring(firstDot)
+        } else {
+            counter.toString() + "." + fileName
+        }
+        if (candidate !in used) return candidate
+        counter++
+    }
+}
+
 internal fun sidecarMimeType(rendition: HlsMediaRendition, extension: String): String = when {
     rendition.isSubtitles && extension == "vtt" -> "text/vtt"
     rendition.isSubtitles -> "application/x-subrip"
@@ -547,9 +581,18 @@ class HlsFileDownloader(
         // refuses instead of silently dropping audio/subtitles.
         sidecarStem: String? = null,
         sidecarProvider: HlsSidecarSinkProvider? = null,
+        // Selected-track plumbing: the audio and subtitle languages
+        // the viewer had picked for playback, when the caller knows
+        // them. They outrank the manifest DEFAULT in rendition
+        // choice; null keeps the previous default-first choice.
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
         onProgress: (HlsFileProgress) -> Unit,
     ): HlsFileOutcome {
-        val media = loadMediaPlaylist(playlistUrl, band, sidecarProvider != null)
+        val media = loadMediaPlaylist(
+            playlistUrl, band, sidecarProvider != null,
+            selectedAudioLanguage, selectedSubtitleLanguage,
+        )
         when (media) {
             is MediaLoad.Failed -> return HlsFileOutcome.Failed(media.reason, media.errorKind)
             is MediaLoad.Refused -> return HlsFileOutcome.Refused(media.reason, media.errorKind)
@@ -774,16 +817,54 @@ class HlsFileDownloader(
                 // is fetched twice.
                 val sidecars = ArrayList<HlsSidecarFile>()
                 val keptSidecarPlans = ArrayList<SidecarPlan>()
+                // Names already published through the provider, in
+                // publish order. Outcome sidecars and published
+                // sinks are built from this same kept sequence, so
+                // a name and its URI always pair by index.
+                val publishedSidecarNames = HashSet<String>()
                 var sidecarKeptBytes = 0L
                 for (plan in sidecarPlans) {
                     val rendition = plan.rendition
                     val ext = sidecarExtension(plan.playlist, rendition)
-                    val fileName = sidecarFileName(sidecarStem, rendition, ext)
+                    val baseFileName = sidecarFileName(sidecarStem, rendition, ext)
                     val mime = sidecarMimeType(rendition, ext)
-                    val sidecarSink = sidecarProvider!!.open(fileName, mime)
+                    // Publish only kept: subtitles buffer until the
+                    // whole rendition landed (see the buffer cap
+                    // note), so a dropped subtitle never opens a
+                    // sink. Audio streams straight to its sink --
+                    // an audio failure aborts the whole save, so
+                    // nothing publishes beside a failed audio.
+                    val subtitleBuffer = if (rendition.isSubtitles) {
+                        java.io.ByteArrayOutputStream()
+                    } else {
+                        null
+                    }
+                    var subtitleTooLarge = false
+                    var publishedFileName: String? = null
+                    val sidecarSink = if (subtitleBuffer == null) {
+                        val name = uniqueSidecarFileName(
+                            baseFileName, publishedSidecarNames,
+                        )
+                        publishedSidecarNames += name
+                        publishedFileName = name
+                        sidecarProvider!!.open(name, mime)
+                    } else {
+                        null
+                    }
                     var sidecarBytes = 0L
                     fun appendSidecar(bytes: ByteArray) {
-                        sidecarSink.append(bytes)
+                        if (subtitleBuffer != null) {
+                            if (subtitleBuffer.size().toLong() + bytes.size >
+                                SUBTITLE_SIDECAR_BUFFER_MAX_BYTES
+                            ) {
+                                subtitleTooLarge = true
+                                subtitleBuffer.reset()
+                            } else if (!subtitleTooLarge) {
+                                subtitleBuffer.write(bytes)
+                            }
+                        } else {
+                            sidecarSink!!.append(bytes)
+                        }
                         sidecarBytes += bytes.size
                         sidecarDownloaded += bytes.size
                         emitProgress(playlist.segments.size)
@@ -850,13 +931,26 @@ class HlsFileDownloader(
                             },
                         )
                     }
-                    if (sideFailed != null) {
+                    // A kept sidecar must hold real bytes: an empty
+                    // rendition (or a subtitle past the buffer cap)
+                    // is dropped, never published as a zero-byte
+                    // file the player would offer as a track.
+                    val dropped = sideFailed != null || subtitleTooLarge ||
+                        sidecarBytes <= 0L
+                    if (dropped) {
                         // APK4643 lane C: a subtitle sidecar that
                         // fails after the video is complete never
                         // blocks READY — skip it, un-count its
                         // partial bytes, finish the video. Audio
-                        // failure still fails the save honest.
-                        if (rendition.isAudio) return sideFailed
+                        // failure still fails the save honest. The
+                        // dropped subtitle never opened a sink, so
+                        // no published URI exists to mispair.
+                        if (rendition.isAudio) {
+                            return sideFailed ?: HlsFileOutcome.Failed(
+                                "This video's sound could not be saved. Try another copy.",
+                                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                            )
+                        }
                         sidecarDownloaded -= sidecarBytes
                         // Dropped sidecar leaves the denominator too,
                         // so bytes==total and the row reads Finishing.
@@ -866,12 +960,27 @@ class HlsFileDownloader(
                         emitProgress(playlist.segments.size)
                         continue
                     }
+                    // Kept: now publish. A subtitle sink opens
+                    // here, once, in kept order -- the same order
+                    // the outcome lists -- so name and URI pairing
+                    // holds by construction.
+                    val keptFileName = if (subtitleBuffer != null) {
+                        val name = uniqueSidecarFileName(
+                            baseFileName, publishedSidecarNames,
+                        )
+                        publishedSidecarNames += name
+                        sidecarProvider!!.open(name, mime)
+                            .append(subtitleBuffer.toByteArray())
+                        name
+                    } else {
+                        publishedFileName!!
+                    }
                     keptSidecarPlans += plan
                     sidecarKeptBytes += sidecarBytes
                     sidecars += HlsSidecarFile(
                         kind = rendition.type,
                         language = rendition.language,
-                        fileName = fileName,
+                        fileName = keptFileName,
                         mimeType = mime,
                         bytes = sidecarBytes,
                     )
@@ -1070,6 +1179,8 @@ class HlsFileDownloader(
         url: String,
         band: String? = null,
         sidecarProviderPresent: Boolean = true,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
     ): MediaLoad {
         var currentUrl = url
         var level = 0
@@ -1126,6 +1237,7 @@ class HlsFileDownloader(
                 // it, not to the variant playlist).
                 val found = HlsFilePlaylist.renditionsForVariant(
                     HlsFilePlaylist.parseMediaRenditions(fetched.text), variantObj,
+                    selectedAudioLanguage, selectedSubtitleLanguage,
                 ).map { it.copy(uri = HlsAheadBuffer.resolveUrl(fetched.finalUrl, it.uri!!)) }
                 if (found.isNotEmpty()) renditions = found
                 // 3902: refuse as soon as the master proves separate

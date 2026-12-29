@@ -164,6 +164,99 @@ fun segmentedProbeDecision(
     else -> SegmentedProbeDecision.SEGMENTED
 }
 
+// HTTP validator identity for the bytes a journal or ledger row
+// already holds. ETag wins when strong; Last-Modified is the
+// fallback. A weak ETag is never sent as If-Range (the protocol
+// requires a strong validator or a date there), but a weak ETag
+// change still proves the representation changed.
+data class HttpValidator(
+    val etag: String? = null,
+    val lastModified: String? = null,
+) {
+    fun ifRangeValue(): String? =
+        etag?.takeIf { !it.startsWith("W/") && !it.startsWith("w/") } ?: lastModified
+
+    fun isEmpty(): Boolean = etag == null && lastModified == null
+}
+
+private fun cleanValidatorPart(raw: String?): String? {
+    val clean = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= 512 } ?: return null
+    if (clean.any { it.code < 0x20 || it.code == 0x7f }) return null
+    return clean
+}
+
+internal fun httpValidatorFromHeaders(etag: String?, lastModified: String?): HttpValidator? {
+    val validator = HttpValidator(cleanValidatorPart(etag), cleanValidatorPart(lastModified))
+    return validator.takeUnless { it.isEmpty() }
+}
+
+// True only on a proven change: both sides name the same kind of
+// validator and the values differ. A validator appearing or
+// vanishing proves nothing on its own.
+internal fun httpValidatorsConflict(stored: HttpValidator?, fresh: HttpValidator?): Boolean {
+    if (stored == null || fresh == null) return false
+    if (stored.etag != null && fresh.etag != null && stored.etag != fresh.etag) return true
+    if (stored.etag == null && fresh.etag == null &&
+        stored.lastModified != null && fresh.lastModified != null &&
+        stored.lastModified != fresh.lastModified
+    ) return true
+    return false
+}
+
+// Merge a fresh validator into the stored one without laundering
+// bytes: adoption over existing bytes is refused when the stored
+// side was empty, because the fresh value may name a newer file
+// than the bytes on disk. Complementing a known validator (same
+// ETag, new date, or the reverse) is safe at any byte count.
+internal fun mergedHttpValidator(
+    stored: HttpValidator?,
+    fresh: HttpValidator?,
+    bytesOnDisk: Long,
+): HttpValidator? {
+    if (fresh == null || fresh.isEmpty()) return stored
+    if (stored == null || stored.isEmpty()) {
+        return if (bytesOnDisk <= 0L) fresh else null
+    }
+    if (httpValidatorsConflict(stored, fresh)) return stored
+    return HttpValidator(stored.etag ?: fresh.etag, stored.lastModified ?: fresh.lastModified)
+}
+
+private fun encodeValidatorPart(raw: String?): String {
+    if (raw == null) return ""
+    val out = StringBuilder()
+    for (byte in raw.toByteArray(Charsets.UTF_8)) {
+        val value = byte.toInt() and 0xff
+        val ch = value.toChar()
+        if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '.' || ch == '_' || ch == '~') {
+            out.append(ch)
+        } else {
+            out.append('%')
+            out.append("0123456789ABCDEF"[value shr 4])
+            out.append("0123456789ABCDEF"[value and 0x0f])
+        }
+    }
+    return out.toString()
+}
+
+private fun decodeValidatorPart(raw: String): String? {
+    if (raw.isEmpty()) return null
+    val bytes = ArrayList<Byte>()
+    var i = 0
+    while (i < raw.length) {
+        if (raw[i] == '%') {
+            if (i + 2 >= raw.length) return null
+            val value = raw.substring(i + 1, i + 3).toIntOrNull(16) ?: return null
+            bytes.add(value.toByte())
+            i += 3
+        } else {
+            bytes.add(raw[i].code.toByte())
+            i += 1
+        }
+    }
+    val decoded = String(bytes.toByteArray(), Charsets.UTF_8)
+    return cleanValidatorPart(decoded)
+}
+
 /** One segment's durable state: its range and how many of its bytes are already on disk. */
 data class SegmentState(val range: SegmentRange, val downloadedBytes: Long, val done: Boolean)
 
@@ -179,6 +272,9 @@ data class SegmentJournal(
     val segments: List<SegmentState>,
     /** Phase C journal identity: exact copy that owns these ranges. */
     val copyId: Long? = null,
+    // Validator identity of the representation these ranges came
+    // from. Null on legacy journals and on hosts that send none.
+    val validator: HttpValidator? = null,
 ) {
     /**
      * Same-copy lock: bytes on disk may only resume under the copy
@@ -207,6 +303,14 @@ data class SegmentJournal(
             this
         }
 
+
+    // Stamp or complement the validator under the same no-launder
+    // rule as mergedHttpValidator; a conflict keeps the stored
+    // value so the engine can prove the change and restart.
+    fun withValidator(fresh: HttpValidator?): SegmentJournal {
+        val merged = mergedHttpValidator(validator, fresh, bytesDownloaded())
+        return if (merged == validator) this else copy(validator = merged)
+    }
 
     fun bytesDownloaded(): Long = segments.sumOf { it.downloadedBytes }
 
@@ -240,11 +344,25 @@ data class SegmentJournal(
     }
 
     fun encode(): String = buildString {
-        // v2 identity prefix; old v1 journals still decode (copyId null).
-        append("v2:")
-        append(copyId ?: 0L)
-        append(':')
-        append(totalBytes)
+        // v3 adds the validator; v2 stays the spelling when there
+        // is none, so older builds still read those journals. A
+        // v3 journal an older build cannot decode restarts safely
+        // instead of splicing unproven bytes.
+        if (validator != null && !validator.isEmpty()) {
+            append("v3:")
+            append(copyId ?: 0L)
+            append(':')
+            append(totalBytes)
+            append(':')
+            append(encodeValidatorPart(validator.etag))
+            append(':')
+            append(encodeValidatorPart(validator.lastModified))
+        } else {
+            append("v2:")
+            append(copyId ?: 0L)
+            append(':')
+            append(totalBytes)
+        }
         append('|')
         segments.joinTo(this, ",") { s ->
             "${s.range.index}:${s.range.start}-${s.range.endExclusive}:${s.downloadedBytes}"
@@ -256,8 +374,11 @@ data class SegmentJournal(
             totalBytes: Long,
             ranges: List<SegmentRange>,
             copyId: Long? = null,
+            validator: HttpValidator? = null,
         ): SegmentJournal =
-            SegmentJournal(totalBytes, ranges.map { SegmentState(it, 0L, false) }, copyId)
+            SegmentJournal(
+                totalBytes, ranges.map { SegmentState(it, 0L, false) }, copyId, validator,
+            )
 
         fun decode(raw: String?): SegmentJournal? {
             if (raw.isNullOrBlank()) return null
@@ -267,7 +388,20 @@ data class SegmentJournal(
                 val head = raw.substring(0, bar)
                 val copyId: Long?
                 val total: Long
-                if (head.startsWith("v2:")) {
+                var validator: HttpValidator? = null
+                if (head.startsWith("v3:")) {
+                    val parts = head.removePrefix("v3:").split(":")
+                    if (parts.size != 4) return null
+                    copyId = parts[0].toLongOrNull()?.takeIf { it > 0 }
+                    total = parts[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
+                    val etag = if (parts[2].isEmpty()) null else decodeValidatorPart(parts[2])
+                    val modified = if (parts[3].isEmpty()) null else decodeValidatorPart(parts[3])
+                    if ((parts[2].isNotEmpty() && etag == null) ||
+                        (parts[3].isNotEmpty() && modified == null)
+                    ) return null
+                    validator = HttpValidator(etag, modified).takeUnless { it.isEmpty() }
+                        ?: return null
+                } else if (head.startsWith("v2:")) {
                     val parts = head.removePrefix("v2:").split(":")
                     if (parts.size != 2) return null
                     copyId = parts[0].toLongOrNull()?.takeIf { it > 0 }
@@ -296,7 +430,7 @@ data class SegmentJournal(
                     expect = s.range.endExclusive
                 }
                 if (expect != total) return null
-                SegmentJournal(total, segments.sortedBy { it.range.index }, copyId)
+                SegmentJournal(total, segments.sortedBy { it.range.index }, copyId, validator)
             }.getOrNull()
         }
     }
@@ -363,6 +497,11 @@ enum class SegmentFailureKind {
     RANGE_MISMATCH,
     /** The server answered 200 to a Range request — it ignored the range. */
     NO_RANGE,
+    // The validator changed under saved bytes: an If-Range request
+    // came back as a full 200, or a 206 named a different ETag or
+    // date. Saved ranges belong to the old representation and can
+    // never be spliced with the new one.
+    VALIDATOR_CHANGED,
 }
 
 /** A segment fetch failure, carrying the retry signal (Retry-After seconds, when the host gave one). */
@@ -381,6 +520,10 @@ data class RangeProbe(
     val rangeSupported: Boolean,
     val totalBytes: Long,
     val contentType: String,
+    val validator: HttpValidator? = null,
+    // True when the probe sent If-Range and the answer was a full
+    // 200: the stored validator no longer matches the file.
+    val ifRangeRejected: Boolean = false,
 )
 
 /** The network half of a segmented download — the seam tests fake. */
@@ -414,6 +557,21 @@ interface SegmentFetcher {
         expectedTotalBytes: Long,
         write: (ByteArray, Int, Int) -> Unit,
     ): Long = fetch(url, range, alreadyDone, write)
+
+    // Validator-aware probe: the real fetcher sends If-Range when
+    // a stored validator exists. Default keeps test fakes plain.
+    suspend fun probe(url: String, validator: HttpValidator?): RangeProbe = probe(url)
+
+    // Validator-aware fetch: If-Range on the request, and a 206
+    // naming a different validator is refused before any write.
+    suspend fun fetch(
+        url: String,
+        range: SegmentRange,
+        alreadyDone: Long,
+        expectedTotalBytes: Long,
+        validator: HttpValidator?,
+        write: (ByteArray, Int, Int) -> Unit,
+    ): Long = fetch(url, range, alreadyDone, expectedTotalBytes, write)
 }
 
 /**
@@ -490,6 +648,7 @@ internal sealed interface SegmentResult {
     data object HostRefusedParallel : SegmentResult
     data object SourceDead : SegmentResult
     data object NoRange : SegmentResult
+    data object ValidatorChanged : SegmentResult
     /** DL-1 (7 Dec 2026): a segment write hit a full disk — a failed save, never a miss. */
     data object NoSpace : SegmentResult
 }
@@ -531,12 +690,18 @@ class SegmentedDownloader(
         var probeAttempt = 0
         while (true) {
             try {
-                probe = fetcher.probe(url)
+                probe = fetcher.probe(url, journal.validator)
                 break
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: SegmentFetchException) {
                 when (e.kind) {
+                    SegmentFailureKind.VALIDATOR_CHANGED -> return SegmentedOutcome.Failed(
+                        journal,
+                        "This copy changed; the saved parts no longer match it. Tap Retry.",
+                        "link_expired",
+                        disposition = segmentedFailureDisposition(provenDifferentCopy = true),
+                    )
                     SegmentFailureKind.HTTP_403 -> return SegmentedOutcome.FallbackToSingle
                     // Phase 4 (Downloads #5): the raw code never survives into
                     // the reason — the clean form is the precedent (the
@@ -575,6 +740,26 @@ class SegmentedDownloader(
                 kotlinx.coroutines.delay(backoffMs(probeAttempt, null))
             }
         }
+        // Validator identity verdict, before any fallback: saved
+        // ranges may only continue under the representation that
+        // wrote them. An If-Range rejection or a conflicting fresh
+        // validator over existing bytes is a proven different
+        // copy, so the saved parts are discarded and Retry
+        // restarts clean instead of splicing two versions.
+        if (journal.bytesDownloaded() > 0L &&
+            (probe.ifRangeRejected ||
+                httpValidatorsConflict(journal.validator, probe.validator))
+        ) {
+            return SegmentedOutcome.Failed(
+                journal,
+                "This copy changed; the saved parts no longer match it. Tap Retry.",
+                "link_expired",
+                disposition = segmentedFailureDisposition(provenDifferentCopy = true),
+            )
+        }
+        // Adopt or complement the validator under the no-launder
+        // rule; every snapshot and outcome below carries it.
+        val effectiveJournal = journal.withValidator(probe.validator)
         if (!probe.rangeSupported) return SegmentedOutcome.FallbackToSingle
         if (probe.totalBytes <= 0) {
             // No size to split against — the single connection owns
@@ -588,7 +773,7 @@ class SegmentedDownloader(
             // the one proven different-copy verdict, so it is also the
             // one Failed allowed to discard the saved parts.
             return SegmentedOutcome.Failed(
-                journal,
+                effectiveJournal,
                 "This copy changed; the saved parts no longer match it. Tap Retry.",
                 "link_expired",
                 disposition = segmentedFailureDisposition(provenDifferentCopy = true),
@@ -604,16 +789,20 @@ class SegmentedDownloader(
         // exact total. A missing/short temp would be zero-filled by
         // setLength below and the claimed ranges spliced as zeros —
         // discard the claim and fetch every range again instead.
-        val resumeJournal = if (journal.bytesDownloaded() > 0L &&
-            (!tempFile.exists() || tempFile.length() != journal.totalBytes)
+        val resumeJournal = if (effectiveJournal.bytesDownloaded() > 0L &&
+            (!tempFile.exists() || tempFile.length() != effectiveJournal.totalBytes)
         ) {
+            // Bytes are being re-fetched from zero, so the probe
+            // validator may be adopted even though the discarded
+            // claim named bytes: nothing old survives to splice.
             SegmentJournal.fresh(
-                journal.totalBytes,
-                journal.segments.map { it.range },
-                journal.copyId,
+                effectiveJournal.totalBytes,
+                effectiveJournal.segments.map { it.range },
+                effectiveJournal.copyId,
+                probe.validator ?: effectiveJournal.validator,
             )
         } else {
-            journal
+            effectiveJournal
         }
         try {
             RandomAccessFile(tempFile, "rw").use { it.setLength(journal.totalBytes) }
@@ -664,8 +853,8 @@ class SegmentedDownloader(
                 // Preserve copy identity: dropping it here saved an
                 // unknown-owner journal over proven same-copy bytes.
                 val snapshot = SegmentJournal(
-                    journal.totalBytes, states.values.sortedBy { it.range.index },
-                    journal.copyId,
+                    resumeJournal.totalBytes, states.values.sortedBy { it.range.index },
+                    resumeJournal.copyId, resumeJournal.validator,
                 )
                 onProgress(totalDone.get(), snapshot)
             }
@@ -683,7 +872,7 @@ class SegmentedDownloader(
                 async {
                   workerState.withSlot {
                     runCatching {
-                        downloadSegment(url, tempFile, segment, totalDone, journal.totalBytes, onRateLimited = {
+                        downloadSegment(url, tempFile, segment, totalDone, resumeJournal.totalBytes, resumeJournal.validator, onRateLimited = {
                             workerState.adjust(adaptiveWorkers(workerState.current, 0L, rateLimited = true, maxWorkers = maxWorkers))
                         }) { index, done, finished ->
                             updateState(index, done, finished)
@@ -706,11 +895,18 @@ class SegmentedDownloader(
         // before the atomic rename that marks the file ready.
         runCatching { syncFileDurable(tempFile) }
         val finalJournal = SegmentJournal(
-            journal.totalBytes,
+            resumeJournal.totalBytes,
             states.values.sortedBy { it.range.index },
-            journal.copyId,
+            resumeJournal.copyId, resumeJournal.validator,
         )
         return when {
+            results.any { it is SegmentResult.ValidatorChanged } ->
+                SegmentedOutcome.Failed(
+                    finalJournal,
+                    "This copy changed; the saved parts no longer match it. Tap Retry.",
+                    "link_expired",
+                    disposition = segmentedFailureDisposition(provenDifferentCopy = true),
+                )
             results.any { it is SegmentResult.HostRefusedParallel } -> SegmentedOutcome.FallbackToSingle
             results.any { it is SegmentResult.NoRange } -> SegmentedOutcome.FallbackToSingle
             // DL-1 (7 Dec 2026): a full disk mid-write is a failed save,
@@ -744,6 +940,7 @@ class SegmentedDownloader(
         segment: SegmentState,
         totalDone: AtomicLong,
         expectedTotalBytes: Long,
+        validator: HttpValidator? = null,
         onRateLimited: () -> Unit = {},
         onSegmentProgress: (index: Int, done: Long, finished: Boolean) -> Unit,
     ): SegmentResult {
@@ -767,7 +964,7 @@ class SegmentedDownloader(
                 }
                 RandomAccessFile(tempFile, "rw").use { raf ->
                     raf.seek(segment.range.start + done)
-                    fetcher.fetch(url, segment.range, done, expectedTotalBytes) { buffer, offset, length ->
+                    fetcher.fetch(url, segment.range, done, expectedTotalBytes, validator) { buffer, offset, length ->
                         raf.write(buffer, offset, length)
                         done += length
                         totalDone.addAndGet(length.toLong())
@@ -794,6 +991,7 @@ class SegmentedDownloader(
                     SegmentFailureKind.HTTP_403 -> return SegmentResult.HostRefusedParallel
                     SegmentFailureKind.HTTP_404, SegmentFailureKind.HTTP_410 -> return SegmentResult.SourceDead
                     SegmentFailureKind.NO_RANGE -> return SegmentResult.NoRange
+                    SegmentFailureKind.VALIDATOR_CHANGED -> return SegmentResult.ValidatorChanged
                     SegmentFailureKind.HTTP_429, SegmentFailureKind.IO, SegmentFailureKind.HTTP_OTHER,
                     SegmentFailureKind.RANGE_MISMATCH -> {
                         if (e.kind == SegmentFailureKind.HTTP_429) onRateLimited()
@@ -995,13 +1193,28 @@ class OkHttpSegmentFetcher(
      * registered fetches exactly as before.
      */
     private val headers: Map<String, String> = emptyMap(),
+    // Identity binding: when set, registry fallback headers must
+    // be bound to this download id, never merely to a shared URL
+    // another copy or download also registered.
+    private val downloadId: String? = null,
 ) : SegmentFetcher {
 
-    /** The headers for one request: the constructor's own, else the registry's for this URL. */
+    // The headers for one request: the constructor's own (already
+    // bound to this download by the caller), else the registry
+    // entry bound to this download id, else the plain URL entry
+    // only for unbound legacy callers.
     private fun headersFor(url: String): Map<String, String> =
-        headers.ifEmpty { UrlHeaderRegistry.shared.resolve(url) }
+        headers.ifEmpty {
+            val id = downloadId
+            if (id != null) UrlHeaderRegistry.shared.resolveForDownload(id, url)
+            else UrlHeaderRegistry.shared.resolve(url)
+        }
 
-    override suspend fun probe(url: String): RangeProbe = withContext(Dispatchers.IO) {
+    override suspend fun probe(url: String): RangeProbe = probe(url, null)
+
+    override suspend fun probe(url: String, validator: HttpValidator?): RangeProbe =
+        withContext(Dispatchers.IO) {
+        val ifRange = validator?.ifRangeValue()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", Brand.userAgent)
@@ -1009,6 +1222,7 @@ class OkHttpSegmentFetcher(
             // this request only; Range follows, owned by the fetcher.
             .applyPerItemHeaders(headersFor(url), url)
             .header("Range", "bytes=0-0")
+            .apply { if (ifRange != null) header("If-Range", ifRange) }
             .build()
         val call = client.newCall(request)
         callTracker?.onCall(call, true)
@@ -1033,12 +1247,26 @@ class OkHttpSegmentFetcher(
                             SegmentFailureKind.RANGE_MISMATCH,
                             message = "Content-Range does not match the requested range.",
                         )
-                        RangeProbe(rangeSupported = true, totalBytes = total, contentType = contentType)
+                        RangeProbe(
+                            rangeSupported = true, totalBytes = total,
+                            contentType = contentType,
+                            validator = httpValidatorFromHeaders(
+                                response.header("ETag"),
+                                response.header("Last-Modified"),
+                            ),
+                        )
                     }
                     200 -> RangeProbe(
                         rangeSupported = false,
                         totalBytes = response.body?.contentLength()?.takeIf { it > 0 } ?: 0L,
                         contentType = contentType,
+                        validator = httpValidatorFromHeaders(
+                            response.header("ETag"),
+                            response.header("Last-Modified"),
+                        ),
+                        // A full answer to an If-Range probe is the
+                        // protocol saying the validator moved.
+                        ifRangeRejected = ifRange != null,
                     )
                     403 -> throw SegmentFetchException(
                         SegmentFailureKind.HTTP_403,
@@ -1075,15 +1303,28 @@ class OkHttpSegmentFetcher(
         alreadyDone: Long,
         expectedTotalBytes: Long,
         write: (ByteArray, Int, Int) -> Unit,
+    ): Long = fetch(url, range, alreadyDone, expectedTotalBytes, null, write)
+
+    override suspend fun fetch(
+        url: String,
+        range: SegmentRange,
+        alreadyDone: Long,
+        expectedTotalBytes: Long,
+        validator: HttpValidator?,
+        write: (ByteArray, Int, Int) -> Unit,
     ): Long = withContext(Dispatchers.IO) {
         val start = range.start + alreadyDone
+        val ifRange = validator?.ifRangeValue()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", Brand.userAgent)
             // G1: after the brand UA, so a per-item User-Agent wins for
-            // this request only; Range follows, owned by the fetcher.
+            // this request only; Range and If-Range follow, owned
+            // by the fetcher, so a per-item header can never
+            // override the identity proof.
             .applyPerItemHeaders(headersFor(url), url)
             .header("Range", "bytes=$start-${range.endExclusive - 1}")
+            .apply { if (ifRange != null) header("If-Range", ifRange) }
             .build()
         val call = client.newCall(request)
         callTracker?.onCall(call, true)
@@ -1125,6 +1366,21 @@ class OkHttpSegmentFetcher(
                                 message = "Content-Range does not match the requested range.",
                             )
                         }
+                        // A host that ignores If-Range can still
+                        // answer 206 from the new representation.
+                        // Its validator naming a different file
+                        // refuses the segment before any byte is
+                        // written into the saved ranges.
+                        val freshValidator = httpValidatorFromHeaders(
+                            response.header("ETag"),
+                            response.header("Last-Modified"),
+                        )
+                        if (httpValidatorsConflict(validator, freshValidator)) {
+                            throw SegmentFetchException(
+                                SegmentFailureKind.VALIDATOR_CHANGED,
+                                message = "Validator changed under saved bytes.",
+                            )
+                        }
                         var written = 0L
                         val buffer = ByteArray(CHUNK_BYTES)
                         body.byteStream().use { input ->
@@ -1144,7 +1400,11 @@ class OkHttpSegmentFetcher(
                         written
                     }
                     200 -> throw SegmentFetchException(
-                        SegmentFailureKind.NO_RANGE,
+                        // Full body to an If-Range segment request:
+                        // the validator moved, not merely a host
+                        // that ignores Range.
+                        if (ifRange != null) SegmentFailureKind.VALIDATOR_CHANGED
+                        else SegmentFailureKind.NO_RANGE,
                         message = "This copy would not open in parts.",
                     )
                     403 -> throw SegmentFetchException(
