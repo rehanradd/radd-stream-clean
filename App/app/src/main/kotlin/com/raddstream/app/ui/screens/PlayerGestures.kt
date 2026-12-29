@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.semantics
@@ -439,7 +440,7 @@ internal fun GestureOverlay(
                                 // Cancel = cancel: a cancelled pointer
                                 // also reports !pressed, but it must
                                 // clear the scrub preview, never commit.
-                                releasedNormally = !change.isCanceled
+                                releasedNormally = event.type == PointerEventType.Release
                                 break
                             }
                             // B3634: separate pointerInput lanes — the tap
