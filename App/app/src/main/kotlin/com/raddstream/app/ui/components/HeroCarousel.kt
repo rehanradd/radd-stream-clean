@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -172,6 +173,10 @@ fun HeroCarousel(
      *  away under the viewer's finger and pushed the first content row out
      *  of reach. False pauses the auto-advance; the interval is in ms. */
     autoplay: Boolean = false,
+    /** Home-level touch/scroll pause: any finger on the feed (not
+     *  just on the hero) holds rotation, and release restarts the
+     *  full interval instead of advancing on a stale clock. */
+    autoplayPaused: Boolean = false,
     intervalMs: Long = AUTO_ADVANCE_MS,
     /**
      * Round 6 (motion): the shared-element scopes, passed down from the
@@ -322,6 +327,9 @@ fun HeroCarousel(
     LaunchedEffect(isPressed) {
         if (!isPressed) lastChangeMs = SystemClock.uptimeMillis()
     }
+    LaunchedEffect(autoplayPaused) {
+        if (!autoplayPaused) lastChangeMs = SystemClock.uptimeMillis()
+    }
     // A drag that snaps back to the same page changes no page, so the
     // page effect below would not see it — the scroll flag is the record
     // that the viewer is handling the banner right now.
@@ -369,7 +377,7 @@ fun HeroCarousel(
         if (next.isNotEmpty()) prefetchHeroArt(prefetchContext, next)
     }
 
-    LaunchedEffect(slides.size, reduceMotion, autoplay, effectiveIntervalMs) {
+    LaunchedEffect(slides.size, reduceMotion, autoplay, autoplayPaused, effectiveIntervalMs) {
         if (!autoplay || slides.size < 2 || reduceMotion) return@LaunchedEffect
         while (true) {
             // Tick, don't sleep the whole interval: a drag, or a manual
@@ -379,7 +387,12 @@ fun HeroCarousel(
             // and its test — lives in [shouldAdvanceHero].
             delay(HERO_ADVANCE_TICK_MS)
             // 2027 Home fix: a held press pauses the advance, like a drag.
-            if (isPressed) continue
+            // A touch anywhere on Home pauses too, and keeps resetting
+            // the clock so release gets a full dwell.
+            if (isPressed || autoplayPaused) {
+                lastChangeMs = SystemClock.uptimeMillis()
+                continue
+            }
             if (!heroIsMostlyVisible(heroOnScreenFraction)) continue
             if (!shouldAdvanceHero(
                     nowMs = SystemClock.uptimeMillis(),
@@ -701,7 +714,7 @@ private fun HeroInfoCard(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(58.dp) // token-exempt: info card, 6dp smaller
+                .heightIn(min = 58.dp) // token-exempt: info card, 6dp smaller; grows when title wraps
                 .clip(RoundedCornerShape(9.dp)) // token-exempt: smaller info radius
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(
@@ -710,6 +723,11 @@ private fun HeroInfoCard(
                     RoundedCornerShape(9.dp), // token-exempt: thin lighting border
                 )
                 .clickable(onClick = onOpen)
+                .semantics {
+                    contentDescription = listOf(title, meta1)
+                        .filter { it.isNotBlank() }.joinToString(", ")
+                    role = Role.Button
+                }
                 .padding(start = 48.dp, end = 6.dp), // token-exempt: poster 34 + inset 8 + gap 6
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -720,7 +738,8 @@ private fun HeroInfoCard(
                     fontSize = brandSp(12),
                     lineHeight = brandSp(14),
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    // Critical title wraps to two lines in the card.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (meta1.isNotBlank()) {
@@ -729,7 +748,7 @@ private fun HeroInfoCard(
                         color = RaddMockupMuted,
                         fontSize = brandSp(9),
                         lineHeight = brandSp(11),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

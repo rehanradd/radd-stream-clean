@@ -1116,6 +1116,9 @@ internal fun HomeContent(
     // main scroll/perf fix. The header reads the lazy list's offset for its
     // scrolled plate, where the scroll state used to live.
     val listState = rememberLazyListState()
+    // Any finger on the feed pauses hero auto-scroll (not only a
+    // finger on the hero itself); release restarts its full dwell.
+    var homeTouched by remember { mutableStateOf(false) }
     // Perf (Scope A): the floating chrome only needs "scrolled past
     // the hero threshold", a Boolean. Reading firstVisibleItemIndex/
     // ScrollOffset directly in composition subscribed the whole
@@ -1258,6 +1261,15 @@ internal fun HomeContent(
     } else {
         emptyList()
     }
+    // Nearby keys: hero + Continue Watching, for surfaces painted
+    // directly beside them (category art) — not the whole feed.
+    val nearbyKeys = (visibleContinueWatching.map { it.post } + heroItems)
+        .flatMap { post ->
+            listOf(
+                UserWords.workKey(post.workRef, post.displayTitle, post.year),
+                UserWords.titleYearKey(post.displayTitle, post.year),
+            )
+        }.toSet()
     var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems) // no MyList strip: saved titles stay in rails
         .flatMap { post ->
             listOf(
@@ -1554,6 +1566,7 @@ internal fun HomeContent(
                         while (true) {
                             val down = awaitPointerEvent(PointerEventPass.Final)
                                 .changes.firstOrNull { it.pressed } ?: continue
+                            homeTouched = true
                             swipeChildX.value = 0f
                             swipeEdgeX.value = 0f
                             val start = down.position
@@ -1561,9 +1574,11 @@ internal fun HomeContent(
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Final)
                                 val change = event.changes
-                                    .firstOrNull { it.id == down.id } ?: break
+                                    .firstOrNull { it.id == down.id }
+                                if (change == null) { homeTouched = false; break }
                                 last = change.position
                                 if (!change.pressed) {
+                                    homeTouched = false
                                     val next = homeTabSwipeTarget(
                                         selected = latestFilter,
                                         totalDx = last.x - start.x,
@@ -1634,6 +1649,7 @@ internal fun HomeContent(
                         // slide tap around it still opens Detail.
                         onPlayClick = onPlayClick,
                         autoplay = heroAutoplay,
+                        autoplayPaused = homeTouched || listState.isScrollInProgress,
                         intervalMs = heroIntervalMs,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
@@ -1691,8 +1707,17 @@ internal fun HomeContent(
                 // Art pool is wider than the painted rails: dedupe /
                 // shared-poster stripping must not starve a category
                 // card of its one matching poster.
-                pool = displayHeroItems + panelRows.flatMap { it.items } +
-                    state.languagePools.values.flatten(),
+                // Nearby dedupe: categories sit directly under the
+                // hero, so their art pool excludes hero + Continue
+                // Watching works (displayRows is already deduped
+                // against both); language pools are filtered the
+                // same way. Hero art is only a last-resort tail so a
+                // tiny catalog still paints a card.
+                pool = displayRows.flatMap { it.items } +
+                    state.languagePools.values.flatten().filterNot { post ->
+                        UserWords.workKey(post.workRef, post.displayTitle, post.year) in nearbyKeys ||
+                            UserWords.titleYearKey(post.displayTitle, post.year) in nearbyKeys
+                    } + displayHeroItems,
                 artLoading = homeRailSkeletonVisible(
                     rowsEmpty = displayRows.isEmpty(),
                     isFatal = isFatal,
@@ -2444,7 +2469,8 @@ private fun HomeStatusRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
-                maxLines = 2,
+                // Status/broadcast text is critical: wrap in full.
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
             IconButton(
@@ -2648,8 +2674,7 @@ internal fun HomeFilterRow(
                     // over bright hero art. Near-white + shadow both states.
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
                     style = TextStyle(shadow = RaddTokens.Elevation.TextShadow.HeroTitle),
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = 2,
                     textAlign = TextAlign.Center,
                 )
                 // Rehan: very slight thin lighting underline, selected only.
@@ -2692,7 +2717,8 @@ internal fun HomeV4SectionHeader(
             lineHeight = brandSp(20),
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            maxLines = 1,
+            // Section title wraps instead of truncating.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
@@ -3079,7 +3105,7 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )

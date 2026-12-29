@@ -72,8 +72,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -711,6 +714,30 @@ internal fun PlayerScreenContent(
         } else {
             insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             insets.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    // Immersive shade recovery: pulling the notification shade (or a
+    // system dialog) shows the bars and drops window focus; on some
+    // OEM builds they then stay shown over the video after the shade
+    // closes, because nothing re-asserts immersive. Focus returning
+    // is the shade-closed signal — re-hide then, only while still
+    // fullscreen and no blocking card needs the bars/hint cleared.
+    val latestFullscreen by rememberUpdatedState(state.fullscreen)
+    val latestBlockingCard by rememberUpdatedState(blockingCardVisible)
+    DisposableEffect(activity) {
+        val decor = activity?.window?.decorView
+        val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus && immersiveShadeRecoveryNeeded(latestFullscreen, latestBlockingCard)) {
+                val window = activity?.window ?: return@OnWindowFocusChangeListener
+                val insets = WindowInsetsControllerCompat(window, window.decorView)
+                insets.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                insets.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        decor?.viewTreeObserver?.addOnWindowFocusChangeListener(listener)
+        onDispose {
+            decor?.viewTreeObserver?.removeOnWindowFocusChangeListener(listener)
         }
     }
 
@@ -1582,13 +1609,21 @@ internal fun PlayerScreenContent(
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
-                            .padding(top = 64.dp),
+                            .padding(top = 64.dp)
+                            // TalkBack hears the notice without hunting.
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Text(bar.text, color = Color.White, fontSize = brandSp(14))
+                            Text(
+                                bar.text,
+                                color = Color.White,
+                                fontSize = brandSp(14),
+                                // Full notice wraps; never truncated.
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
                             if (bar.showUndo) {
                                 TextButton(
                                     onClick = {
@@ -1638,6 +1673,12 @@ internal fun PlayerScreenContent(
 
     }
 }
+
+/** Re-hide bars after shade/system UI returns focus. Pure. */
+internal fun immersiveShadeRecoveryNeeded(
+    fullscreen: Boolean,
+    blockingCardVisible: Boolean,
+): Boolean = fullscreen && !blockingCardVisible
 
 /** Ended overlay gate: horizontal centre play is play-again;
  *  the landscape EndedButtons pill must never overlap it. */

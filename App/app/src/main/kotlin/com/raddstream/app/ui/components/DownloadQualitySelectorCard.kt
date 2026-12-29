@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,7 +163,7 @@ fun DownloadQualitySelectorHeader(
                 text = title?.takeIf { it.isNotBlank() } ?: "Download",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             // Exact movie card meta: year/genre/runtime, then this
@@ -176,7 +177,7 @@ fun DownloadQualitySelectorHeader(
                     text = line,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -186,7 +187,7 @@ fun DownloadQualitySelectorHeader(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -244,7 +245,10 @@ fun DownloadQualitySelectorCard(
             .fillMaxWidth()
             .pressScale(pressSource, pressedScale = 0.98f)
             .alpha(if (model.isDead) 0.55f else 1f)
-            .semantics { contentDescription = model.spokenText },
+            .semantics {
+                contentDescription = model.spokenText
+                this.selected = isSelected
+            },
     ) {
         Row(
             modifier = Modifier
@@ -260,8 +264,9 @@ fun DownloadQualitySelectorCard(
                         text = model.qualityTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     model.badgeText?.let { badge ->
                         Spacer(Modifier.width(RaddTokens.Space.Sm))
@@ -304,7 +309,8 @@ fun DownloadQualitySelectorCard(
                         text = facts,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        // Size/time/tracks facts wrap in full.
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

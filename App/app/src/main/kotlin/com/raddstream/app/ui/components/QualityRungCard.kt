@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,8 @@ fun QualityRungCard(
     ) {
         Text(
             text = scopeTitle?.let { "Quality · $it" } ?: "Quality",
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -151,7 +154,10 @@ private fun RungRow(
         shape = RoundedCornerShape(corner),
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
         tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = option.title
+            this.selected = selected
+        },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -164,8 +170,10 @@ private fun RungRow(
                         text = option.title,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        // Quality title wraps in full, never ellipsised.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isAuto) {
                         Spacer(Modifier.width(6.dp))

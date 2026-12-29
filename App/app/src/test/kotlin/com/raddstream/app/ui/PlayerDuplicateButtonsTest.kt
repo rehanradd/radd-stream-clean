@@ -51,8 +51,9 @@ class PlayerDuplicateButtonsTest {
         ).forEach { duplicate ->
             assertFalse("More duplicates $duplicate", more.contains(duplicate))
         }
-        // Unique More tools stay.
-        assertTrue(more.contains("vm.showEqSheet()"))
+        // Unique More tools stay. EQ moved to the Sound sheet
+        // (lane SHEETS/HOME) — More must not duplicate it.
+        assertFalse(more.contains("vm.showEqSheet()"))
         assertTrue(more.contains("vm.showSpeedSheet()"))
     }
 }

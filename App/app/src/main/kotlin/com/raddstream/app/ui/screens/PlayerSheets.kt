@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +81,9 @@ import com.raddstream.app.player.StartDeadline
 import com.raddstream.app.player.SubtitleColor
 import com.raddstream.app.player.SubtitleEdge
 import com.raddstream.app.player.SubtitleFont
+import com.raddstream.app.player.subtitles.AudioOffset
 import com.raddstream.app.player.subtitles.SubtitleOffset
+import com.raddstream.app.player.trackLabelSuffix
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.MxBlue
@@ -127,10 +133,14 @@ private fun trackRowLabel(
         serverAudioLanguages = serverAudioLanguages,
         audioTrackCount = audioTrackCount,
     )
+    // Full label: keep the 5.1 / Stereo / Commentary suffix that
+    // tells two same-language rows apart, unless the name has it.
+    val suffix = trackLabelSuffix(track)
+    val full = if (suffix.isEmpty() || name.contains(suffix.trim())) name else name + suffix
     return if (track.supported) {
-        name
+        full
     } else {
-        stringResource(R.string.player_track_unsupported_label, name)
+        stringResource(R.string.player_track_unsupported_label, full)
     }
 }
 
@@ -155,6 +165,69 @@ internal fun trackInventoryUi(
 /** Terminal load state for [trackInventoryUi] — give-up/error/timeout. */
 internal fun tracksTerminal(state: PlayerUiState): Boolean =
     state.giveUp != null || state.deadlineGiveUp || state.connectionError != null
+
+
+/**
+ * Lane SHEETS/HOME: rows the subtitle sheet actually paints. One Off
+ * is the only "none" state — a separate None line under a checked Off
+ * said the same thing twice — and Search online is dropped until a
+ * real source exists (a row whose tap only explains itself is dead).
+ * Pure so the painted set is testable without a composition.
+ */
+internal fun visibleCcRows(
+    rows: List<com.raddstream.app.player.CcSheetPolicy.Row>,
+): List<com.raddstream.app.player.CcSheetPolicy.Row> = rows.filter {
+    it != com.raddstream.app.player.CcSheetPolicy.Row.NO_SUBTITLES &&
+        it != com.raddstream.app.player.CcSheetPolicy.Row.SEARCH_ONLINE
+}
+
+/** Appearance/sync controls exist only while a subtitle is on. Pure. */
+internal fun subtitleAppearanceVisible(
+    checkedTrackId: String?,
+    selectedBundleId: String?,
+    customLoaded: Boolean,
+    nativeExternalCount: Int,
+): Boolean = checkedTrackId != null || selectedBundleId != null ||
+    customLoaded || nativeExternalCount > 0
+
+/**
+ * Audio rows: the viewer's preferred language first, their fallback
+ * second, everything else in muxer order (stable). Ordinals ride
+ * along so "Sound N" keeps naming the track, not its new seat. Pure.
+ */
+internal fun <T> orderAudioRowsPreferredFirst(
+    rows: List<T>,
+    preferredLanguage: String?,
+    fallbackLanguage: String?,
+    languageOf: (T) -> String?,
+    labelOf: (T) -> String,
+): List<T> {
+    val preferred = AudioTrackMatcher.canonicalLanguageCode(preferredLanguage)
+    val fallback = AudioTrackMatcher.canonicalLanguageCode(fallbackLanguage)
+    if (preferred == null && fallback == null) return rows
+    fun rank(row: T): Int {
+        val code = AudioTrackMatcher.canonicalLanguageCode(languageOf(row))
+            ?: AudioTrackMatcher.canonicalLanguageCode(labelOf(row))
+        return when {
+            code != null && code == preferred -> 0
+            code != null && code == fallback -> 1
+            else -> 2
+        }
+    }
+    return rows.sortedBy { rank(it) }
+}
+
+/** Quality size slot: measured size, else Checking only inside its
+ *  budget — after the timeout the slot is empty, never Checking
+ *  forever over a size nobody is still measuring. Pure. */
+internal fun qualitySizeCheckingExpired(
+    sheetOpenMs: Long,
+    startElapsedMs: Long,
+    terminal: Boolean,
+): Boolean = terminal || sheetOpenMs >= QUALITY_SIZE_CHECKING_TIMEOUT_MS ||
+    startElapsedMs >= 30_000L
+
+internal const val QUALITY_SIZE_CHECKING_TIMEOUT_MS = 10_000L
 
 /** 3902 queue Next row: ready / checking / proven none / not a series. */
 internal enum class QueueNextUi { READY, CHECKING, NONE, HIDDEN }
@@ -383,6 +456,18 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
         // while title/Data Saver stay visible; portrait keeps 360dp.
         val screenH = LocalConfiguration.current.screenHeightDp
         val rowsMax = minOf(360f, screenH * 0.52f).coerceAtLeast(144f).dp
+        // Size Checking has a budget: 10s from sheet open (or a
+        // terminal/30s-old load at once), then the slot empties.
+        var sizeCheckingExpired by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(QUALITY_SIZE_CHECKING_TIMEOUT_MS)
+            sizeCheckingExpired = true
+        }
+        val sizeExpired = qualitySizeCheckingExpired(
+            sheetOpenMs = if (sizeCheckingExpired) QUALITY_SIZE_CHECKING_TIMEOUT_MS else 0L,
+            startElapsedMs = state.startElapsedMs,
+            terminal = tracksTerminal(state),
+        )
         val actualBand = state.playingVideoHeight?.takeIf { it > 0 }
             ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it) }
         val actualRungExists = actualBand != null && state.qualitySheetRows.any { (rung, _) ->
@@ -414,7 +499,8 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // words as the Detail download cards.
                         sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
                             ?.let { "≈ " + QualityOption.formatBytes(it) }
-                            ?: stringResource(R.string.player_quality_size_checking),
+                            ?: if (sizeExpired) null
+                            else stringResource(R.string.player_quality_size_checking),
                         badgeText = playerQualityBadge(isAuto = false, bandLabel = label, dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
@@ -448,6 +534,7 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     )
                 }
             }
+            val dataSaverLabel = stringResource(R.string.player_data_saver)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -456,7 +543,7 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.player_data_saver),
+                        dataSaverLabel,
                         color = Color.White,
                         fontSize = brandSp(14),
                     )
@@ -486,6 +573,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     )
                 }
                 Switch(
+                    modifier = Modifier.semantics {
+                        contentDescription = dataSaverLabel
+                    },
                     checked = state.dataSaver,
                     onCheckedChange = { vm.setDataSaver(it) },
                     thumbContent = if (state.dataSaver) {
@@ -564,6 +654,12 @@ private fun QualityRow(
                 shape = RaddTokens.Shape.Group,
             )
             .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOfNotNull(title, badgeText, sizeText)
+                    .joinToString(", ")
+                this.selected = selected
+                if (!enabled) disabled()
+            }
             .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
             .padding(
                 horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
@@ -597,8 +693,10 @@ private fun QualityRow(
                     color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
                     fontSize = brandSp(14),
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    // Critical label wraps, never ellipsises.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 badgeText?.let { badge ->
                     Spacer(Modifier.width(RaddTokens.Space.Sm))
@@ -622,7 +720,8 @@ private fun QualityRow(
                     it,
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = brandSp(12),
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -653,6 +752,10 @@ internal fun SwitchSourceRow(title: String, sizeText: String?, playing: Boolean,
         Modifier
             .fillMaxWidth()
             .clickableNoRipple(onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOfNotNull(title, sizeText).joinToString(", ")
+                this.selected = playing
+            }
             .heightIn(min = MinControlTarget)
             .background(
                 if (playing) Color.White.copy(alpha = 0.08f) else Color.Transparent,
@@ -676,8 +779,7 @@ internal fun SwitchSourceRow(title: String, sizeText: String?, playing: Boolean,
                 sizeText,
                 color = Color.White.copy(alpha = 0.5f),
                 fontSize = brandSp(12),
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
             )
         }
         if (playing) {
@@ -877,7 +979,13 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 checkingExpired = state.startElapsedMs >= 30_000L &&
                     !state.isPlaying && state.positionMs <= 0L,
             )
-            var onlineNote by remember { mutableStateOf(false) }
+            val subtitleOn = subtitleAppearanceVisible(
+                checkedTrackId = checkedSubtitleId(state),
+                selectedBundleId = state.bundleSubtitleTracks
+                    .firstOrNull { it.id == state.selectedSubtitleId }?.id,
+                customLoaded = state.customSubtitleLoaded != null,
+                nativeExternalCount = state.nativeExternals.size,
+            )
             // SAF/custom checked row (bundle rows check themselves
             // in TRACKS): a loaded file is a visible selection.
             if (state.customSubtitleLoaded != null &&
@@ -895,7 +1003,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     ) { vm.hideSubtitleSheet() }
                 }
             }
-            ccPlan.rows.forEach { row ->
+            visibleCcRows(ccPlan.rows).forEach { row ->
                 when (row) {
                     com.raddstream.app.player.CcSheetPolicy.Row.OFF -> {
                         // One heading only: SheetTitle above.
@@ -963,49 +1071,30 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             }
                         }
                     }
-                    com.raddstream.app.player.CcSheetPolicy.Row.NO_SUBTITLES -> Text(
-                        // Owner 25 Dec: no subtitle track in the
-                        // player CC sheet reads None in every state
-                        // (proven-none, known-empty, terminal load).
-                        stringResource(R.string.player_subtitle_none),
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = brandSp(12),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    com.raddstream.app.player.CcSheetPolicy.Row.CHECKING -> Text(
-                        if (tracksTerminal(state)) {
-                            stringResource(R.string.player_subtitle_none)
-                        } else {
-                            stringResource(R.string.player_tracks_checking)
-                        },
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = brandSp(12),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    com.raddstream.app.player.CcSheetPolicy.Row.ADD_FROM_DEVICE ->
-                        SheetRow(label = stringResource(R.string.player_subtitle_load)) {
-                            runCatching { picker.launch(arrayOf("*/*")) }
-                        }
-                    com.raddstream.app.player.CcSheetPolicy.Row.SEARCH_ONLINE -> {
-                        // Honest not-ready note on tap — never dead,
-                        // never fake results.
-                        SheetRow(label = stringResource(R.string.player_subtitle_online)) {
-                            onlineNote = true
-                        }
-                        if (onlineNote) {
+                    // Filtered out by visibleCcRows: Off is the one none-state.
+                    com.raddstream.app.player.CcSheetPolicy.Row.NO_SUBTITLES -> Unit
+                    com.raddstream.app.player.CcSheetPolicy.Row.CHECKING ->
+                        if (!tracksTerminal(state)) {
                             Text(
-                                stringResource(R.string.player_subtitle_online_soon),
-                                color = Color.White.copy(alpha = 0.65f),
+                                stringResource(R.string.player_tracks_checking),
+                                color = Color.White.copy(alpha = 0.6f),
                                 fontSize = brandSp(12),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }
-                    }
+                    com.raddstream.app.player.CcSheetPolicy.Row.ADD_FROM_DEVICE ->
+                        SheetRow(label = stringResource(R.string.player_subtitle_load)) {
+                            runCatching { picker.launch(arrayOf("*/*")) }
+                        }
+                    // Filtered out by visibleCcRows until a real source exists.
+                    com.raddstream.app.player.CcSheetPolicy.Row.SEARCH_ONLINE -> Unit
                     com.raddstream.app.player.CcSheetPolicy.Row.SYNC_OFFSET -> {
-                        SheetRow(label = stringResource(R.string.player_subtitle_sync, SubtitleOffset.format(state.subtitle.delayMs))) {
+                        // Timing belongs to a subtitle that is on; sound
+                        // timing lives in the Sound sheet, not here.
+                        if (subtitleOn) SheetRow(label = stringResource(R.string.player_subtitle_sync, SubtitleOffset.format(state.subtitle.delayMs))) {
                             vm.showSubtitleOffsetSheet()
                         }
-                        if (!hasTrack) {
+                        if (subtitleOn && !hasTrack) {
                             Text(
                                 stringResource(R.string.player_subtitle_sync_always_note),
                                 color = Color.White.copy(alpha = 0.55f),
@@ -1016,6 +1105,9 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     }
                 }
             }
+            // Appearance only while subtitles are on — styling text
+            // that is not showing is dead chrome under Off/None.
+            if (subtitleOn) {
             Spacer(Modifier.height(8.dp))
             SheetSection(stringResource(R.string.player_sheet_section_appearance))
             // Live style proof: the preview wears the exact colour/size/
@@ -1084,8 +1176,10 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
 
             val switchHaptics = LocalHapticFeedback.current
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_subtitle_bold), color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
+                val boldLabel = stringResource(R.string.player_subtitle_bold)
+                Text(boldLabel, color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = boldLabel },
                     checked = state.subtitle.bold,
                     onCheckedChange = {
                         switchHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1097,8 +1191,10 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 )
             }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_subtitle_background), color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
+                val bgLabel = stringResource(R.string.player_subtitle_background)
+                Text(bgLabel, color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = bgLabel },
                     checked = state.subtitle.textBackground,
                     onCheckedChange = {
                         switchHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1162,8 +1258,10 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             )
 
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_subtitle_embedded_styles), color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
+                val embeddedLabel = stringResource(R.string.player_subtitle_embedded_styles)
+                Text(embeddedLabel, color = Color.White, fontSize = brandSp(14), modifier = Modifier.weight(1f))
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = embeddedLabel },
                     checked = state.subtitle.useEmbeddedStyles,
                     onCheckedChange = {
                         switchHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1187,6 +1285,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
+            }
             Spacer(Modifier.height(8.dp))
             if (state.customSubtitleLoaded != null) {
                 SheetRow(label = stringResource(R.string.player_subtitle_remove, state.customSubtitleLoaded ?: "")) { vm.removeCustomSubtitle() }
@@ -1229,7 +1328,17 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            dedupeTrackRows(state.audioTracks, { com.raddstream.app.player.trackDedupeKey(it) }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
+            // Preferred language first, fallback second; the ordinal
+            // still names the track in muxer order ("Sound N").
+            val audioRows = orderAudioRowsPreferredFirst(
+                dedupeTrackRows(state.audioTracks, { com.raddstream.app.player.trackDedupeKey(it) }, { it.id == checkedAudioId(state) }, { it.supported })
+                    .withIndex().toList(),
+                preferredLanguage = state.preferredAudioLanguage,
+                fallbackLanguage = state.preferredAudioFallback,
+                languageOf = { it.value.language },
+                labelOf = { it.value.label },
+            )
+            audioRows.forEach { (index, track) ->
                 SheetRow(
                     // PL-15: see the Subtitles sheet — one clean name, one
                     // checkmark source. PL-2: a pick closes the sheet.
@@ -1284,6 +1393,21 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 fontSize = brandSp(11),
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            // Sound timing + EQ live with the sound they change —
+            // out of the subtitle sheet and out of More.
+            SheetRow(label = "Sound timing: " + AudioOffset.format(state.audioDelayMs)) {
+                vm.hideTracksSheet()
+                vm.showSubtitleOffsetSheet()
+            }
+            SheetRow(
+                label = stringResource(
+                    R.string.player_equalizer_with_preset,
+                    eqPresetLabel(state.eqState.presetId),
+                ),
+            ) {
+                vm.hideTracksSheet()
+                vm.showEqSheet()
+            }
         }
     }
 }
@@ -1334,10 +1458,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
             SheetRow(label = stringResource(R.string.player_sleep_timer)) {
                 vm.hideMoreSheet()
                 vm.showSleepSheet()
-            }
-            SheetRow(label = stringResource(R.string.player_lock)) {
-                vm.hideMoreSheet()
-                vm.setLocked(true)
             }
             // Spacious pass: frame-step back/forward as ONE 48dp row —
             // two half-width cells — instead of two stacked rows.
@@ -1417,20 +1537,7 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 }
             }
             // No Subtitle/Audio sections here: CC and music icons own
-            // those sheets, sync/cycle/toggles live inside them.
-            // MX idea #8: the equalizer lives here —
-            // one tap from the boost slider's sheet, never a permanent
-            // TopBar button (the chrome diet). The row shows the current
-            // preset so the viewer knows what is playing.
-            SheetRow(
-                label = stringResource(
-                    R.string.player_equalizer_with_preset,
-                    eqPresetLabel(state.eqState.presetId),
-                ),
-            ) {
-                vm.hideMoreSheet()
-                vm.showEqSheet()
-            }
+            // those sheets; sync/cycle/toggles/EQ live inside them.
             SheetSection(stringResource(R.string.player_more_tools))
             // PL-11: "Next episode" and "Calibrate" are series rows — a movie or
             // a local file has no next episode to play and nothing to calibrate.
@@ -1612,18 +1719,8 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            SheetRow(label = stringResource(R.string.player_play_from_row)) { vm.showPlayFromDialog() }
-            // Team B: Change quality always reachable — the sheet
-            // always shows Auto + manual 480/720/1080 honest rows,
-            // even with one/no rung (Stranger manual options missing).
-            SheetRow(label = stringResource(R.string.player_change_quality, state.qualityChoiceLabel ?: state.qualityLabel)) {
-                vm.hidePrintSheet()
-                vm.showQualitySheet()
-            }
-            SheetRow(label = stringResource(R.string.player_calibrate_row)) { vm.openCalibration() }
-            SheetRow(label = stringResource(R.string.player_retry_row)) { vm.retryCurrentCandidates() }
-            SheetRow(label = stringResource(R.string.player_open_external_row)) { vm.openWithExternalPlayer() }
+            // No Play-from / quality / calibrate / retry / external
+            // rows here: More and the quality icon own those seats.
         }
     }
 }
@@ -1647,7 +1744,7 @@ private fun SheetTitle(text: String, modifier: Modifier = Modifier, onDismiss: (
             color = Color.White,
             fontSize = brandSp(16),
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).then(modifier),
         )
@@ -1690,15 +1787,17 @@ internal fun EqSheet(state: PlayerUiState, vm: PlayerViewModel) {
             SheetTitle(stringResource(R.string.player_equalizer), onDismiss = { vm.hideEqSheet() })
             val switchHaptics = LocalHapticFeedback.current
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val eqOnOffLabel = stringResource(
+                    if (state.eqState.enabled) R.string.player_eq_on else R.string.player_eq_off,
+                )
                 Text(
-                    stringResource(
-                        if (state.eqState.enabled) R.string.player_eq_on else R.string.player_eq_off,
-                    ),
+                    eqOnOffLabel,
                     color = Color.White,
                     fontSize = brandSp(14),
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = eqOnOffLabel },
                     checked = state.eqState.enabled,
                     onCheckedChange = {
                         switchHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1808,6 +1907,11 @@ internal fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean 
                 RoundedCornerShape(50),
             )
             .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                this.selected = selected
+                if (!enabled) disabled()
+            }
             .heightIn(min = MinControlTarget)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1821,7 +1925,8 @@ internal fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean 
             },
             fontSize = brandSp(14),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
+            // Full language label wraps; never "English (…".
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
@@ -1854,6 +1959,11 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
                 MaterialTheme.shapes.small,
             )
             .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                if (selected != null) this.selected = selected
+                if (!enabled) disabled()
+            }
             .heightIn(min = MinControlTarget)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1894,7 +2004,8 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
                 else -> Color.White
             },
             fontSize = brandSp(14),
-            maxLines = 2,
+            // Critical row labels (audio, More) wrap in full.
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
@@ -1933,6 +2044,10 @@ private fun SheetSegmentedRow(cells: List<SheetSegmentedCell>) {
                         MaterialTheme.shapes.small,
                     )
                     .clickableNoRipple(cell.onClick)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = cell.label
+                        this.selected = cell.selected
+                    }
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -1951,7 +2066,7 @@ private fun SheetSegmentedRow(cells: List<SheetSegmentedCell>) {
                     color = if (cell.selected) MxBlue else Color.White,
                     fontSize = brandSp(14),
                     fontWeight = if (cell.selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1965,6 +2080,7 @@ private fun SheetCell(label: String, onClick: () -> Unit, modifier: Modifier = M
     Row(
         modifier
             .clickableNoRipple(onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
             .heightIn(min = MinControlTarget)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1973,7 +2089,8 @@ private fun SheetCell(label: String, onClick: () -> Unit, modifier: Modifier = M
             label,
             color = Color.White,
             fontSize = brandSp(14),
-            maxLines = 1,
+            // More pair labels fit by wrapping, not truncating.
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -1991,7 +2108,14 @@ private fun SheetTwoCells(
     rightLabel: String,
     onRight: () -> Unit,
 ) {
-    Row(
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    if (maxWidth < 360.dp) {
+        // Narrow landscape panel: stack so each label gets full width.
+        Column {
+            SheetCell(label = leftLabel, onClick = onLeft, modifier = Modifier.fillMaxWidth())
+            SheetCell(label = rightLabel, onClick = onRight, modifier = Modifier.fillMaxWidth())
+        }
+    } else Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
@@ -2001,6 +2125,7 @@ private fun SheetTwoCells(
         SheetCell(label = leftLabel, onClick = onLeft, modifier = Modifier.weight(1f))
         SheetCell(label = rightLabel, onClick = onRight, modifier = Modifier.weight(1f))
     }
+  }
 }
 
 /**
@@ -2041,6 +2166,7 @@ private fun SheetTogglePair(
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = leftLabel },
                     checked = leftChecked,
                     onCheckedChange = onLeftChange,
                     thumbContent = if (leftChecked) {
@@ -2057,6 +2183,7 @@ private fun SheetTogglePair(
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = rightLabel },
                     checked = rightChecked,
                     onCheckedChange = onRightChange,
                     thumbContent = if (rightChecked) {
@@ -2086,6 +2213,7 @@ private fun SheetToggleRow(label: String, checked: Boolean, onChange: (Boolean) 
             modifier = Modifier.weight(1f),
         )
         Switch(
+            modifier = Modifier.semantics { contentDescription = label },
             checked = checked,
             onCheckedChange = onChange,
             thumbContent = if (checked) {
