@@ -4,6 +4,7 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.viewmodel.ActorUiState
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,18 @@ class ActorMovieBoxDesignTest {
         assertTrue(actor.contains("ic_action_favorite_filled"))
         assertTrue(models.contains("related_people"))
         assertTrue(store.contains("followed_people"))
+    }
+
+    @Test fun compactHeaderWaitsForHeroInPixelsNotRawDp() {
+        // 320dp hero on a 3x phone = 960px: offset 321px (~107dp,
+        // hero still visible) must not show the compact bar/second
+        // Back; past the hero, or on the next item, it must.
+        assertFalse(actorCompactHeaderVisible(0, 321, 960f))
+        assertFalse(actorCompactHeaderVisible(0, 960, 960f))
+        assertTrue(actorCompactHeaderVisible(0, 961, 960f))
+        assertTrue(actorCompactHeaderVisible(1, 0, 960f))
+        val actor = src("app/src/main/kotlin/com/raddstream/app/ui/screens/ActorScreen.kt")
+        assertFalse(actor.contains("firstVisibleItemScrollOffset > 320"))
+        assertTrue(actor.contains("ACTOR_HERO_HEIGHT_DP.dp.toPx()"))
     }
 }

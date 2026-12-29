@@ -899,12 +899,16 @@ private fun DownloadsPasteLinkEntry(
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(
-                    onClick = { onDownload(pasted.url, pasted.title) },
+                    // Clear first: the field holds the address only
+                    // until a door is tapped — a stale link left in
+                    // place re-offered Play/Download on return and a
+                    // second tap enqueued the same download twice.
+                    onClick = { text = ""; onDownload(pasted.url, pasted.title) },
                     shape = RaddTokens.Shape.Pill,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPasteDownload"),
                 ) { Text("Download", style = MaterialTheme.typography.labelMedium) }
                 Button(
-                    onClick = { onPlay(pasted.url, pasted.title) },
+                    onClick = { text = ""; onPlay(pasted.url, pasted.title) },
                     shape = RaddTokens.Shape.Pill,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPastePlay"),
                 ) { Text("Play", style = MaterialTheme.typography.labelMedium) }

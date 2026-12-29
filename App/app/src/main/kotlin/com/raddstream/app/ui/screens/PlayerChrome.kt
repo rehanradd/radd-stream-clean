@@ -1128,9 +1128,13 @@ internal fun HorizontalPlayerControls(
                 Text(
                     text = seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    // Reserved width: 9:59 -> 10:00 must not shift
-                    // the scrubber under the finger (seek offset).
-                    modifier = Modifier.widthIn(min = 96.dp),
+                    overflow = TextOverflow.Ellipsis,
+                    // Exact seat (landscape rule): widthIn(min=96)
+                    // grew past 96 for 1:02:03 / 2:03:04 and when
+                    // the duration landed after buffering, shifting
+                    // the scrubber under the finger. 128dp holds
+                    // the widest h:mm:ss / h:mm:ss label.
+                    modifier = Modifier.width(128.dp),
                 )
                 Scrubber(
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),

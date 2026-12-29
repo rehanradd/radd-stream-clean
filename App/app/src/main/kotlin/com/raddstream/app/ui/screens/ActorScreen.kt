@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -106,6 +107,20 @@ fun ActorScreen(
 }
 
 /**
+ * Compact header shows once the hero has scrolled away. The scroll
+ * offset is in pixels, the hero height in dp — comparing them raw
+ * (offset > 320) fired at ~107dp on a 3x-density phone, painting the
+ * compact bar (second Back) over the still-visible hero. Pure.
+ */
+internal fun actorCompactHeaderVisible(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffsetPx: Int,
+    heroHeightPx: Float,
+): Boolean =
+    firstVisibleItemIndex > 0 ||
+        firstVisibleItemScrollOffsetPx > heroHeightPx
+
+/**
  * The stateless Actor page, so Paparazzi can render it with fake state
  * (the Profile pattern). `name` in the state is the display name: the
  * canonical TMDb name once the lookup lands, else the raw scraped name.
@@ -130,10 +145,16 @@ internal fun ActorContent(
     val listState = rememberLazyListState()
     // MovieBox actor page: hero collapses into a compact bar
     // (back + small avatar + name) once the portrait scrolls away.
-    val showCompactHeader by remember {
+    val heroHeightPx = with(LocalDensity.current) {
+        CardGeometry.ACTOR_HERO_HEIGHT_DP.dp.toPx()
+    }
+    val showCompactHeader by remember(heroHeightPx) {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 ||
-                listState.firstVisibleItemScrollOffset > 320
+            actorCompactHeaderVisible(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                heroHeightPx,
+            )
         }
     }
     Scaffold { padding ->

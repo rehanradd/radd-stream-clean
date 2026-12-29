@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.screens
 
 import com.raddstream.app.player.PastedText
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +36,19 @@ class DownloadsPasteLink20261227Test {
         )
         assertEquals(PastedText.NotAUrl, downloadsPasteDoor("Dune"))
         assertEquals(PastedText.NotAUrl, downloadsPasteDoor("  "))
+    }
+
+    @Test
+    fun pasteFieldClearsWhenADoorIsTapped() {
+        // The field holds the address only until Play/Download is
+        // tapped: both doors clear it first, so no stale link is
+        // re-offered on return and no second tap duplicates.
+        val src = listOf(
+            File("app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt"),
+            File("App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt"),
+            File("../app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt"),
+        ).first { it.isFile }.readText()
+        assertTrue(src.contains("onClick = { text = \"\"; onDownload(pasted.url, pasted.title) }"))
+        assertTrue(src.contains("onClick = { text = \"\"; onPlay(pasted.url, pasted.title) }"))
     }
 }
