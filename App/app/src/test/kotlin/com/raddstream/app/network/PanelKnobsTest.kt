@@ -182,8 +182,8 @@ class PanelKnobsTest {
             it.getAnnotation(SerializedName::class.java)?.value
         }.toSet()
         assertEquals(276, PanelKnobs.liveKeys.size)
-        assertEquals(244, PanelKnobs.appKeys.size)
-        assertEquals(32, PanelKnobs.serverOnlyKeys.size)
+        assertEquals(238, PanelKnobs.appKeys.size)
+        assertEquals(38, PanelKnobs.serverOnlyKeys.size)
         assertTrue(PanelKnobs.appKeys.intersect(PanelKnobs.serverOnlyKeys).isEmpty())
         assertEquals(PanelKnobs.appKeys, decoded)
         assertEquals(PanelKnobs.liveKeys, decoded + PanelKnobs.serverOnlyKeys)

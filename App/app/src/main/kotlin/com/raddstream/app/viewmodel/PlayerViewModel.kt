@@ -81,7 +81,6 @@ import com.raddstream.app.player.PreviewRequest
 import com.raddstream.app.player.CacheEngineHolder
 import com.raddstream.app.player.CacheSnapshot
 import com.raddstream.app.player.CalibrationState
-import com.raddstream.app.player.CastAvailabilityTracker
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.DecoderMode
 import com.raddstream.app.player.DeferredOffsetReporter
@@ -298,40 +297,12 @@ class PlayerViewModel @Inject constructor(
         }.getOrNull()
     }
 
-    // MX #9 — Cast: the server's chromecast switch and whether the Cast
-    // framework can initialise on this device, as the ViewModel last saw
-    // them. The button needs the switch plus an unlocked player plus a
-    // working Cast framework; it does NOT need a receiver already
-    // discovered — Home shows the same route-picker whenever Cast can
-    // initialise, and the picker itself says "no devices" when there is
-    // nothing to cast to (PL-20: gating on a discovered receiver hid the
-    // button on every receiver-less network, including the device that
-    // proved it). The store's gate needs the switch plus the lock only
-    // (a session cannot exist without a device).
-    private var castFeatureEnabled: Boolean = true
-    private var castInitialised: Boolean = false
-    private val castAvailabilityTracker = CastAvailabilityTracker(appContext)
-
-    /**
-     * MX #9 — recompute the Cast gate after any input moves: the server
-     * switch, Cast initialising, or the lock changing.
-     * The store's answer is what the service enforces (it ends a live
-     * session the moment the lock lands); the UI's answer additionally
-     * needs Cast to initialise at all.
-     */
     /** Downloaded-local truth from flag or active rendition. */
     private fun isDownloadedLocalNow(): Boolean =
         _ui.value.isDownloadedLocal ||
             store.activeRendition()?.playback?.let {
                 it.streamId == "local" || isLocalPlaybackUri(it.playUrl)
             } == true
-
-    private fun recomputeCastAllowed() {
-        val allowed = castFeatureEnabled && !_ui.value.locked &&
-            DownloadedLocalPolicy.castAllowed(isDownloadedLocalNow())
-        store.setCastAllowed(allowed)
-        _ui.update { it.copy(castAvailable = castInitialised && allowed) }
-    }
 
     private var controller: MediaController? = null
     private var tickerJob: Job? = null
@@ -985,35 +956,6 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(pureCinemaAllowed = allowed) }
             }
         }
-        // MX #9 — Cast: the server's chromecast switch, the Cast
-        // framework initialising on this device, and the session state
-        // the service publishes. Collected, not sampled, so Cast
-        // initialising mid-play offers the button, and a switch flipped
-        // off takes it away without a relaunch. A receiver appearing or
-        // vanishing does NOT move the button (PL-20): the picker owns
-        // that answer, and the button must be there to open it.
-        viewModelScope.launch {
-            settingsRepository.castFeatureEnabled.collect { enabled ->
-                castFeatureEnabled = enabled
-                recomputeCastAllowed()
-            }
-        }
-        viewModelScope.launch {
-            castAvailabilityTracker.initialised.collect { ready ->
-                castInitialised = ready
-                recomputeCastAllowed()
-            }
-        }
-        viewModelScope.launch {
-            store.castIsCasting.collect { casting ->
-                _ui.update { it.copy(isCasting = casting) }
-            }
-        }
-        viewModelScope.launch {
-            store.castDeviceName.collect { name ->
-                _ui.update { it.copy(castDeviceName = name) }
-            }
-        }
         // The board's downloads switch, which decides whether the keep chip is offered at all.
         // Re-asking the keep state is what makes a refresh take the chip away mid-play instead
         // of leaving a button that can no longer write a file.
@@ -1081,7 +1023,6 @@ class PlayerViewModel @Inject constructor(
                 if (active && store.bundle.value != null) {
                     kidsUnlockGranted = false
                     _ui.update { it.copy(locked = true) }
-                    recomputeCastAllowed()
                 }
             }
         }
@@ -1248,7 +1189,7 @@ class PlayerViewModel @Inject constructor(
             // the rendered frame — never on STATE_READY. A black
             // READY copy used to re-arm the rate-limit retry (loop)
             // and clear the give-up/deadline/connection notices
-            // while the picture never landed. Audio-only/cast
+            // while the picture never landed. Audio-only
             // READY is handled in the ticker via
             // StartDeadline.provenStart.
             rateLimitAutoRetryUsed = false
@@ -1345,7 +1286,7 @@ class PlayerViewModel @Inject constructor(
             // load as having reached READY for the ENDED guard
             // below; start-success arms and notice clears wait for
             // the rendered first frame (onRenderedFirstFrame) or
-            // the ticker's provenStart audio-only/cast exception.
+            // the ticker's provenStart audio-only exception.
             if (playbackState == Player.STATE_READY) {
                 sawReadyThisLoad = true
                 // 5059: banked pre-frame seek applies at READY,
@@ -1605,8 +1546,7 @@ class PlayerViewModel @Inject constructor(
                     if (b != null && kidsMode) {
                         kidsUnlockGranted = false
                         _ui.update { it.copy(locked = true) }
-                        recomputeCastAllowed()
-                    }
+                        }
                 } else if (b != null) {
                     // 3902: same episode, new address (Poison 480p
                     // reload) — the prepared Next survives untouched.
@@ -1852,6 +1792,14 @@ class PlayerViewModel @Inject constructor(
     private var pendingSeekTargetMs: Long = 0L
     private var pendingSeekSinceMs: Long = 0L
 
+    // P0 seek (30 Dec 2026): when a DIRECT seek was issued on a
+    // direct progressive print (the Range-hang shape), this is its
+    // issue time and the ticker's short recovery deadline runs from
+    // it ([directSeekRecoveryDue], ~1.5 s) instead of the 12 s
+    // buffering window. Zero for manifest/proxy/local seeks and for
+    // banked pre-frame/resume seeks, which keep their longer clocks.
+    private var pendingSeekDirectHangSinceMs: Long = 0L
+
     /**
      * 5059 seek-before-frame: a seek tapped while minting/loading
      * (no controller, no frame, unseekable-yet item) banks here
@@ -1897,6 +1845,7 @@ class PlayerViewModel @Inject constructor(
         preFrameSeekLoadToken = if (latestLoadToken > 0L) latestLoadToken else nextLoadToken()
         pendingSeekTargetMs = targetMs
         pendingSeekSinceMs = System.currentTimeMillis()
+        pendingSeekDirectHangSinceMs = 0L
         if (targetMs > 0L) resumeGuardMs = targetMs
         lastPlayingPositionMs = targetMs
         _ui.update {
@@ -2197,6 +2146,7 @@ class PlayerViewModel @Inject constructor(
                             if (pendingSeekTargetMs < resumeGuardMs) resumeGuardMs = 0L
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
+                            pendingSeekDirectHangSinceMs = 0L
                             // A landed seek refunds the hop budget:
                             // successful far seeks must not spend the
                             // recovery allowance for the rest of the
@@ -2211,10 +2161,14 @@ class PlayerViewModel @Inject constructor(
                             seekableNow, buffering = !readyNow,
                         )
                         val scrubHop = !guardHop && pendingSeekSinceMs > 0L &&
-                            ResumeGuard.seekRecoveryDue(
-                            pendingSeekTargetMs, position, pendingSeekSinceMs, now,
-                            seekableNow, buffering = !readyNow,
-                        )
+                            (directSeekRecoveryDue(
+                                pendingSeekTargetMs, position,
+                                pendingSeekSinceMs, pendingSeekDirectHangSinceMs,
+                                now, buffering = !readyNow,
+                            ) || ResumeGuard.seekRecoveryDue(
+                                pendingSeekTargetMs, position, pendingSeekSinceMs, now,
+                                seekableNow, buffering = !readyNow,
+                            ))
                         if ((guardHop || scrubHop) && !seekProxyActive &&
                             seekReload(if (scrubHop) pendingSeekTargetMs else resumeGuardMs)
                         ) {
@@ -2222,8 +2176,8 @@ class PlayerViewModel @Inject constructor(
                             guardPendingSinceMs = 0L
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
+                            pendingSeekDirectHangSinceMs = 0L
                         } else if ((guardHop || scrubHop) &&
-                            !store.castIsCasting.value && !_ui.value.isCasting &&
                             _ui.value.nextPrintHandle != null &&
                             seekHopCount < ResumeGuard.MAX_SEEK_HOPS
                         ) {
@@ -2232,6 +2186,7 @@ class PlayerViewModel @Inject constructor(
                             guardPendingSinceMs = 0L
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
+                            pendingSeekDirectHangSinceMs = 0L
                             lastGuardSeekAtMs = 0L
                             seekableLatch = false
                             clearPreFrameSeek()
@@ -2243,6 +2198,7 @@ class PlayerViewModel @Inject constructor(
                             clearPreFrameSeek()
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
+                            pendingSeekDirectHangSinceMs = 0L
                             guardPendingSinceMs = 0L
                         }
                     }
@@ -2251,7 +2207,7 @@ class PlayerViewModel @Inject constructor(
                     // catches what they missed and expires a stale arm.
                     checkSeekLanding(c, "ticker")
                     checkSeekTimeout()
-                    // Known audio-only / casting never render a
+                    // Known audio-only never renders a
                     // local frame: READY is their honest start
                     // (same exception as StartDeadline.provenStart),
                     // so their clock unfreezes here instead of
@@ -2274,7 +2230,7 @@ class PlayerViewModel @Inject constructor(
                     )
                     val provenNoFrameStart =
                         c.playbackState == Player.STATE_READY &&
-                            (knownAudioOnlyNow || store.castIsCasting.value)
+                            knownAudioOnlyNow
                     _ui.update {
                         // 3669: some prints report duration unset while
                         // contentDuration knows it — take either before
@@ -2400,13 +2356,13 @@ class PlayerViewModel @Inject constructor(
                     // clock. Two waves per title/episode scope,
                     // then the honest give-up card; a frame or a
                     // scope change re-arms the budget. Live,
-                    // casting and known audio-only have no local
+                    // known audio-only has no local
                     // frame to wait for and never trip it.
                     val watchdogEligible = noFrameWatchdogArmed &&
                         DownloadedLocalPolicy.watchdogEligible(isDownloadedLocalNow()) &&
                         c.playWhenReady && !live &&
                         !_ui.value.firstFrameRendered &&
-                        !knownAudioOnlyNow && !store.castIsCasting.value &&
+                        !knownAudioOnlyNow &&
                         c.playbackState == Player.STATE_READY &&
                         !_ui.value.isEnded && _ui.value.giveUp == null &&
                         !_ui.value.deadlineGiveUp && !_ui.value.autoWavePending
@@ -2517,7 +2473,7 @@ class PlayerViewModel @Inject constructor(
                         // sit READY with audio advancing; that arm
                         // disarmed the deadline and reported the
                         // link played. Only known audio-only (tracks
-                        // known, no selected video) and casting keep
+                        // known, no selected video) keeps
                         // the READY exception: no local frame will
                         // ever render for them.
                         val trackGroups = c.currentTracks.groups
@@ -2542,11 +2498,10 @@ class PlayerViewModel @Inject constructor(
                                 renderedFirstFrameThisAttempt,
                             playbackState = c.playbackState,
                             knownAudioOnly = knownAudioOnly,
-                            casting = store.castIsCasting.value,
                         )
                         if (firstFrame) {
                             // Lane4b: proven start arms/clears here
-                            // too — the audio-only/cast READY path
+                            // too — the audio-only READY path
                             // never fires onRenderedFirstFrame.
                             rateLimitAutoRetryUsed = false
                             if (_ui.value.giveUp != null) dismissGiveUp()
@@ -2557,7 +2512,7 @@ class PlayerViewModel @Inject constructor(
                             }
                             // Render-exact: the frame callback's own
                             // instant wins over this 200 ms visit; the
-                            // audio-only/cast READY exception keeps
+                            // audio-only READY exception keeps
                             // the ticker instant (no frame renders).
                             val frameNowMs = firstFrameNowMs(
                                 renderedFirstFrame = renderedFirstFrameThisAttempt,
@@ -2859,7 +2814,7 @@ class PlayerViewModel @Inject constructor(
 
     /**
      * Send the staged recipe `played` report — called ONLY from a
-     * rendered first frame or the audio-only/cast proven start.
+     * rendered first frame or the audio-only proven start.
      * Consume-once per handle in the store, so the ticker and the
      * frame callback can both call it and exactly one report (or
      * none, when the frame belongs to another copy) ever leaves.
@@ -3170,8 +3125,7 @@ class PlayerViewModel @Inject constructor(
     ) {
         val clean = uri.trim()
         if (clean.isEmpty()) return
-        _ui.update { it.copy(isDownloadedLocal = true, castAvailable = false) }
-        recomputeCastAllowed()
+        _ui.update { it.copy(isDownloadedLocal = true) }
         val loadToken = nextLoadToken()
         // Batch D: the ledger row is this file's identity. Its
         // scope/band/copy/tracks ride the bundle below, its
@@ -4515,14 +4469,13 @@ class PlayerViewModel @Inject constructor(
         // configuring Auto at tap time would let the service's Auto
         // ticker re-sync to the old rung and fight the staging, and
         // staging the ladder early would let a re-arm overwrite the
-        // optimistic sheet state. When staging is not safe (casting,
-        // live, offline, thin cushion, no picture yet) the commit is
+        // optimistic sheet state. When staging is not safe (live,
+        // offline, thin cushion, no picture yet) the commit is
         // immediate, exactly as before.
         val c = controller
         val stage = active != null && active.playback.drm == null && c != null && c.isConnected &&
             StagedSwitchPolicy.shouldStageQuality(
                 playbackReady = c.playbackState == Player.STATE_READY,
-                isCasting = store.castIsCasting.value || _ui.value.isCasting,
                 isLive = _ui.value.isLive,
                 hasNetwork = connectivityProbe.current() != NetworkClass.NONE,
                 oldBufferedAheadMs = bufferedOf(c) - c.currentPosition,
@@ -5056,7 +5009,7 @@ class PlayerViewModel @Inject constructor(
                 DefaultMediaSourceFactory(dataFactory, buildSchemeAwarePlayerExtractorsFactory())
                     .setLoadErrorHandlingPolicy(RedirectorLoadErrorPolicy()),
             )
-            .setLoadControl(com.raddstream.app.player.preloadLoadControl(onWifi))
+            .setLoadControl(com.raddstream.app.player.preloadLoadControl(appContext, onWifi))
             // No audio focus, ever: the loader must not duck or steal
             // the real playback's sound.
             .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ false)
@@ -5326,7 +5279,6 @@ class PlayerViewModel @Inject constructor(
         // The installed bundle is now this load's own: matches
         // against it are proof the awaited item arrived.
         tickerGateBundleFresh = true
-        recomputeCastAllowed()
         activeResumeKey = resumeKey
         val stagedScope = store.peekWorkRef(resumeKey)
         activeResumeIdentity = resumeIdentity(stagedScope, bundle.target.season, bundle.target.episode)
@@ -5573,7 +5525,7 @@ class PlayerViewModel @Inject constructor(
         // with no frame of its own — the previous load's frame is
         // not proof this copy rendered. Clock/icon stay frozen/
         // loading at own start until this load's frame (or the
-        // audio-only/cast READY exception in the ticker). The
+        // audio-only READY exception in the ticker). The
         // start deadline above still does not re-arm on a quality
         // switch, and lastFirstFrameMs still rides across it for
         // the start phase / print sheet.
@@ -5634,7 +5586,6 @@ class PlayerViewModel @Inject constructor(
                 lastFirstFrameMs = if (isQualitySwitch) it.lastFirstFrameMs else null,
                 isOffline = offlineNow,
                 isDownloadedLocal = localCopy,
-                castAvailable = if (localCopy) false else it.castAvailable,
                 // PL-3 (player polish): a fresh load is a new title or a new
                 // attempt — a pill dismissed for the old scene must not stay
                 // dismissed. A quality switch keeps the scene, so it keeps
@@ -6076,6 +6027,13 @@ class PlayerViewModel @Inject constructor(
     /** 3849: one proactive direct-copy seek reload per bundle (Bandaa). */
     private var directSeekReloadUsed = false
 
+    /** Direct progressive print: the Range-hang shape (not manifest/proxy/local). */
+    private fun isDirectProgressive(active: PlaybackRendition?): Boolean =
+        active?.playback?.let {
+            it.streamId != "local" && !it.isHls() && !it.isDash() &&
+                it.playUrl?.contains("/api/v1/stream") != true
+        } == true
+
     /**
      * PL-13 (7 Dec 2026): the gate is Media3's own seekability, read
      * fresh from the controller — not the 200 ms-stale state. A seek on
@@ -6108,20 +6066,31 @@ class PlayerViewModel @Inject constructor(
             } else {
                 c.currentPosition
             }
-        return seekTo((base + deltaMs).coerceAtLeast(0L), immediate = ResumeGuard.isPending(c.currentPosition, resumeGuardMs))
+        val targetMs = (base + deltaMs).coerceAtLeast(0L)
+        // P0 seek (30 Dec 2026): an in-buffer double-tap seeks
+        // DIRECT, same frame — it used to reload the whole print
+        // (immediate was resume-guard-only). Past the buffered edge
+        // the reload path still owns the jump, and a direct seek
+        // that hangs on a Range host recovers on the short
+        // deadline in the ticker, not after 12 s of buffering.
+        return seekTo(
+            targetMs,
+            immediate = ResumeGuard.isPending(c.currentPosition, resumeGuardMs) ||
+                seekTargetInBuffer(targetMs, bufferedOf(c)),
+        )
     }
 
     /**
      * Batch6 FF fix: reload the same print at [targetMs] through the
      * seek proxy instead of a direct seek / print hop. Returns false
      * when the active rendition is not a progressive stream print
-     * (HLS/DASH/local/cast keep their own seek paths).
+     * (HLS/DASH/local keep their own seek paths).
      */
     private fun seekReload(targetMs: Long, bankDurable: Boolean = true, proactive: Boolean = false): Boolean {
         val c = controller ?: return false
         val s = _ui.value
         val active = s.activeRendition ?: return false
-        if (s.isLive || stagedLiveChannel || s.isCasting || store.castIsCasting.value) return false
+        if (s.isLive || stagedLiveChannel) return false
         if (active.playback.drm != null) return false
         val streamId = active.playback.streamId?.takeIf { it.isNotBlank() && it != "local" }
             ?: return false
@@ -6151,6 +6120,7 @@ class PlayerViewModel @Inject constructor(
         guardPendingSinceMs = System.currentTimeMillis()
         pendingSeekTargetMs = 0L
         pendingSeekSinceMs = 0L
+        pendingSeekDirectHangSinceMs = 0L
         seekableLatch = false
         // Only progressive reloads ride the seek proxy; a manifest
         // reload must leave recovery able to hop print if it fails,
@@ -6170,7 +6140,6 @@ class PlayerViewModel @Inject constructor(
      * not call this; lifecycle decides (PlayerAuditPolicy).
      */
     fun pauseForPipClose() {
-        if (_ui.value.isCasting) return
         rememberResume()
         runCatching { controller?.pause() }
         _ui.update { it.copy(playWhenReady = false) }
@@ -6247,6 +6216,10 @@ class PlayerViewModel @Inject constructor(
             if (targetMs <= bufferedOf(c)) {
                 pendingSeekTargetMs = targetMs
                 pendingSeekSinceMs = System.currentTimeMillis()
+                pendingSeekDirectHangSinceMs =
+                    if (s.firstFrameRendered && isDirectProgressive(s.activeRendition)) {
+                        pendingSeekSinceMs
+                    } else 0L
                 if (bankDurable) bankSeekDurable(targetMs)
                 stampSeekTimingPath(SeekPath.UNSEEKABLE_INBUFFER, targetMs)
                 c.seekTo(targetMs)
@@ -6293,7 +6266,7 @@ class PlayerViewModel @Inject constructor(
         // playing while the loader proves the target window into the
         // shared cache, then the seek commits onto cached bytes. Every
         // other seek — small, backward, paused, A-B loop, frame step,
-        // casting, live, offline, thin cushion, or while a quality
+        // live, offline, thin cushion, or while a quality
         // switch is staging — commits at once exactly as before.
         // Batch7 FF root (proven 14 Dec): direct Range on Endgame
         // 1080 print hangs 30s+ no headers; seek=1 proxy answers
@@ -6310,19 +6283,17 @@ class PlayerViewModel @Inject constructor(
         // print for every far seek was the seek lag + frame tear.
         // Ticker pending-seek recovery still reloads/hops if the
         // direct seek does not land. Non-immediate far seeks reload.
-        // Device flaw 29 Dec 2026: a midpoint tap on a short direct
-        // print is "in-buffer" (whole file buffered) yet the direct
-        // seek stalled/paused at the pre-seek position on several
-        // hosts. A far jump on a direct progressive print reloads at
-        // the target whether or not the target is inside the buffered
-        // edge; manifest/local/proxy seeks keep their instant paths.
-        val directProgressive = s.activeRendition?.playback?.let {
-            it.streamId != "local" && !it.isHls() && !it.isDash() &&
-                it.playUrl?.contains("/api/v1/stream") != true
-        } == true
+        // P0 seek (30 Dec 2026) supersedes the 29 Dec in-buffer
+        // reload: reloading the whole print for an in-buffer jump
+        // was the double-tap lag/tear. In-buffer seeks go direct;
+        // if that direct seek hangs on a Range host, the ticker's
+        // short deadline reloads/hops within ~1.5 s (see
+        // [directSeekRecoveryDue]). Only a far jump PAST the
+        // buffered edge still reloads up front.
+        val directProgressive = isDirectProgressive(s.activeRendition)
         if (!immediate && !seekProxyActive &&
             kotlin.math.abs(targetMs - c.currentPosition) > 5_000L &&
-            (targetMs > bufferedOf(c) + 1_000L || directProgressive) &&
+            targetMs > bufferedOf(c) + 1_000L &&
             seekReload(targetMs, bankDurable, proactive = true)
         ) {
             clearPreFrameSeek()
@@ -6338,7 +6309,6 @@ class PlayerViewModel @Inject constructor(
             active.playback.playUrl?.contains("/api/v1/stream") == true &&
             StagedSwitchPolicy.shouldStageSeek(
                 isPlaying = c.isPlaying,
-                isCasting = store.castIsCasting.value || s.isCasting,
                 isLive = s.isLive,
                 hasNetwork = connectivityProbe.current() != NetworkClass.NONE,
                 positionMs = c.currentPosition,
@@ -6365,6 +6335,10 @@ class PlayerViewModel @Inject constructor(
             // (staged seeks record at commit, not at stage start).
             pendingSeekTargetMs = targetMs
             pendingSeekSinceMs = System.currentTimeMillis()
+            pendingSeekDirectHangSinceMs =
+                if (s.firstFrameRendered && directProgressive && !seekProxyActive) {
+                    pendingSeekSinceMs
+                } else 0L
             if (bankDurable) bankSeekDurable(targetMs)
             stampSeekTimingPath(SeekPath.DIRECT, targetMs)
             c.seekTo(targetMs)
@@ -6428,6 +6402,7 @@ class PlayerViewModel @Inject constructor(
         // Direct commit (proxy/in-buffer/cache); ticker reloads only on fail.
         pendingSeekTargetMs = targetMs
         pendingSeekSinceMs = System.currentTimeMillis()
+        pendingSeekDirectHangSinceMs = 0L
         bankSeekDurable(targetMs)
         // Path only, never a re-arm: latency runs from the tap.
         stampSeekTimingPath(SeekPath.STAGED, targetMs)
@@ -8913,10 +8888,6 @@ class PlayerViewModel @Inject constructor(
             ) else it.copy(locked = false)
         }
         if (locked) resumeAfterSheet()
-        // MX #9 — the lock is a Cast input: locking takes the button away
-        // and ends a live session (the service enforces the store's
-        // answer); unlocking offers it again.
-        recomputeCastAllowed()
     }
 
     /**
@@ -8927,8 +8898,6 @@ class PlayerViewModel @Inject constructor(
     fun unlockWithKidsPin() {
         kidsUnlockGranted = true
         _ui.update { it.copy(locked = false) }
-        // MX #9 — the PIN's success offers Cast again (see setLocked).
-        recomputeCastAllowed()
     }
 
     /**
@@ -10810,13 +10779,9 @@ class PlayerViewModel @Inject constructor(
         // ExoPlayer playing with no UI, which is how the Madani audio kept
         // playing after Back to the Live TV grid. Stop the session player
         // first (after rememberResume, so the position is banked before
-        // the stop resets it), then release the controller. A cast
-        // receiver is the exception: MX #9 says the TV keeps playing after
-        // the phone app dies, so a casting exit never stops the session.
-        if (!_ui.value.isCasting) {
-            runCatching { controller?.pause() }
-            runCatching { controller?.stop() }
-        }
+        // the stop resets it), then release the controller.
+        runCatching { controller?.pause() }
+        runCatching { controller?.stop() }
         _player.value = null
         controller?.removeListener(playerListener)
         controller?.release()
@@ -11110,6 +11075,47 @@ private const val NEXT_UNAVAILABLE = "The next episode isn't available."
  * PlayerScreen clears the ripple on.
  */
 internal const val RIPPLE_ACCUMULATION_WINDOW_NS = 900_000_000L
+
+/**
+ * P0 seek (30 Dec 2026): a target at/inside the buffered edge
+ * (1 s tolerance, the same edge the reload paths use) is already
+ * in hand — seeking there must be a direct Media3 seek, never a
+ * whole-print reload. Backward targets satisfy this by
+ * construction (buffered edge is ahead of the playhead). Pure.
+ */
+internal fun seekTargetInBuffer(targetMs: Long, bufferedMs: Long): Boolean =
+    targetMs <= bufferedMs + 1_000L
+
+/** Short recovery deadline for a direct seek on a Range-hang host. */
+internal const val DIRECT_SEEK_RECOVERY_DEADLINE_MS: Long = 1_500L
+
+/**
+ * True when a direct seek on a direct progressive print has had
+ * its short chance and not landed: still buffering past
+ * [DIRECT_SEEK_RECOVERY_DEADLINE_MS] (the Range request hung —
+ * position reports the requested target while buffering, so
+ * distance proves nothing), or READY but still far from the
+ * target past the deadline (seek adjustment dropped it).
+ * [hangSinceMs] is zero unless the seek was direct on that shape,
+ * and must belong to the current pending seek — a stale clock
+ * from an earlier seek never shortens a later resume/scrub.
+ * Manifest/proxy/local and banked seeks keep the longer
+ * [ResumeGuard.seekRecoveryDue] windows. Pure.
+ */
+internal fun directSeekRecoveryDue(
+    targetMs: Long,
+    positionMs: Long,
+    pendingSinceMs: Long,
+    hangSinceMs: Long,
+    nowMs: Long,
+    buffering: Boolean,
+): Boolean {
+    if (hangSinceMs <= 0L || pendingSinceMs <= 0L) return false
+    if (hangSinceMs < pendingSinceMs || nowMs < hangSinceMs) return false
+    if (nowMs - hangSinceMs < DIRECT_SEEK_RECOVERY_DEADLINE_MS) return false
+    if (buffering) return true
+    return kotlin.math.abs(positionMs - targetMs) > 5_000L
+}
 
 /**
  * Load play intent (28 Dec 2026): only a same-episode quality

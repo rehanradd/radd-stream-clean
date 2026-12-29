@@ -18,16 +18,14 @@ class StagedSwitchPolicyTest {
     fun `quality stages only with a picture up and a healthy cushion`() {
         fun stage(
             ready: Boolean = true,
-            casting: Boolean = false,
             live: Boolean = false,
             network: Boolean = true,
             cushion: Long = 30_000,
             active: Boolean = false,
-        ) = StagedSwitchPolicy.shouldStageQuality(ready, casting, live, network, cushion, active)
+        ) = StagedSwitchPolicy.shouldStageQuality(ready, live, network, cushion, active)
 
         assertTrue(stage())
         assertFalse("no picture yet — immediate switch", stage(ready = false))
-        assertFalse("casting — the receiver owns playback", stage(casting = true))
         assertFalse("live never stages", stage(live = true))
         assertFalse("offline never stages", stage(network = false))
         assertFalse("thin cushion — do not starve the old picture", stage(cushion = 4_999))
@@ -39,7 +37,6 @@ class StagedSwitchPolicyTest {
     fun `seek stages only for a far jump ahead past the buffer while playing`() {
         fun stage(
             playing: Boolean = true,
-            casting: Boolean = false,
             live: Boolean = false,
             network: Boolean = true,
             position: Long = 60_000,
@@ -47,12 +44,11 @@ class StagedSwitchPolicyTest {
             target: Long = 180_000,
             duration: Long = 3_600_000,
         ) = StagedSwitchPolicy.shouldStageSeek(
-            playing, casting, live, network, position, buffered, target, duration,
+            playing, live, network, position, buffered, target, duration,
         )
 
         assertTrue(stage())
         assertFalse("paused seek shows its frame now", stage(playing = false))
-        assertFalse("casting seek is the receiver's", stage(casting = true))
         assertFalse("live never stages", stage(live = true))
         assertFalse("offline never stages", stage(network = false))
         assertFalse("small jump is immediate", stage(target = 74_999))

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Player exact-mockup pins (23 Dec 2026): centre clear with buffering
  * beside the title, no host/trying card, Share removed, jade only
- * (never red/coral), cast entry gated on castAvailable, PiP wired from top bar only.
+ * (never red/coral), PiP wired from top bar only.
  */
 class PlayerExactMockupTest {
 
@@ -69,11 +69,7 @@ class PlayerExactMockupTest {
     }
 
     @Test
-    fun `cast entry gated and pip stays wired`() {
-        // Cast entry check: TopBar renders the route-picker only when
-        // castAvailable (server switch + Cast init + unlocked).
-        assertTrue(!playerSources.contains("CastRouteButton(targetSize,"))
-        assertTrue(!playerSources.contains("CastRouteButton"))
+    fun `pip stays wired`() {
         val screen = read("$screensDir/PlayerScreen.kt")
         assertTrue(screen.contains("onEnterPip = launchPip"))
         assertTrue(screen.contains("rememberPipLauncher"))

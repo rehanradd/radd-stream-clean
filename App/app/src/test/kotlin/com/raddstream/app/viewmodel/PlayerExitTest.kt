@@ -18,8 +18,8 @@ import org.junit.Test
  * and its controller binds a real service, so no JVM test can play a title
  * and pop the screen for real. What a JVM test CAN pin is the wiring the
  * crash depends on: the stop must exist, it must run before the release,
- * the resume position must be banked before the stop resets it, and a cast
- * receiver must never be stopped. If any of those lines moves or is
+ * the resume position must be banked before the stop resets it. If any
+ * of those lines moves or is
  * deleted, this test goes red — that is the regression gate. End-to-end
  * audio-stop still needs a device run; this test is the guard that the fix
  * stays in the code.
@@ -41,23 +41,6 @@ class PlayerExitTest {
             stopAt < releaseAt,
         )
         assertTrue("the pause must run before the stop", pauseAt < stopAt)
-    }
-
-    @Test
-    fun `a casting exit never stops the TV`() {
-        val cleared = onClearedBody()
-        val guardAt = cleared.indexOf("if (!_ui.value.isCasting)")
-        val stopAt = cleared.indexOf("controller?.stop()")
-        assertTrue(
-            "a casting exit must be guarded — MX #9 says the TV keeps playing " +
-                "after the phone app dies",
-            guardAt >= 0 && guardAt < stopAt,
-        )
-        assertTrue(
-            "the stop must sit inside the cast guard, not beside it",
-            cleared.substring(guardAt, cleared.indexOf("controller?.release()"))
-                .contains("controller?.stop()"),
-        )
     }
 
     @Test

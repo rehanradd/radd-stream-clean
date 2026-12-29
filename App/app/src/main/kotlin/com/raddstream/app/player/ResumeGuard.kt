@@ -49,7 +49,7 @@ object ResumeGuard {
 
     /**
      * The position a reload (quality fallback, retry, decoder rebuild,
-     * cast hop, data-saver downgrade) must start from. While the guard
+     * data-saver downgrade) must start from. While the guard
      * is pending the raw playhead is exactly the value that lost the
      * resume, so the guard wins; once satisfied, the furthest honest
      * position wins and a deliberate seek back is respected by the

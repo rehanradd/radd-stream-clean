@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.viewmodel.BatchEpisodeTarget
 import com.raddstream.app.viewmodel.DetailNavigationEvent
 import com.raddstream.app.viewmodel.DetailViewModel
@@ -404,6 +406,14 @@ fun SeasonScreen(
         }
     }
 
+    // Phone 16 / 6-across shipped; wider windows centre a readable
+    // column and add tile columns instead of giant number tiles.
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val sidePadding = maxOf(
+        16.dp,
+        ResponsiveLayout.readableSidePaddingDp(screenWidthDp).dp,
+    )
+    val tileColumns = ResponsiveLayout.seasonTileColumns(screenWidthDp)
     val season = state.layout?.seasons?.firstOrNull { it.number == seasonNumber }
     // Kids Lock: a blocked title names nothing, not even in the top bar.
     val postTitle = if (state.kidsBlocked) null else state.post?.title
@@ -452,7 +462,7 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = sidePadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -473,7 +483,7 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(horizontal = sidePadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // DT-3 (round 2): the loading state mirrors the real
@@ -493,7 +503,7 @@ fun SeasonScreen(
                 item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 items(4) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(6) {
+                        repeat(tileColumns) {
                             ShimmerBox(
                                 modifier = Modifier.weight(1f).aspectRatio(CardGeometry.SEASON_TILE_ASPECT),
                                 shape = RaddTokens.Shape.Input,
@@ -509,7 +519,7 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = sidePadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -562,16 +572,17 @@ fun SeasonScreen(
                 // in the shared ViewModel, like the detail page's.
                 var showEpisodeSheet by remember(seasonNumber) { mutableStateOf(false) }
                 var selectedEpisodes by remember(seasonNumber) { mutableStateOf<Set<Pair<Int, Int>>>(emptySet()) }
-                // Detail redesign (Nov 2026): the tiles are rows of six in
-                // a LazyColumn, not a LazyVerticalGrid — the catalog grid
+                // Detail redesign (Nov 2026): the tiles are rows in a
+                // LazyColumn, not a LazyVerticalGrid — the catalog grid
                 // rule owns every grid's columns (CatalogGridColumns), and
-                // a season's numbers are not posters. Six per row, a long
-                // scrollable list for a 100+ episode series.
+                // a season's numbers are not posters. Six per row on
+                // phone (more on wider windows), a long scrollable list
+                // for a 100+ episode series.
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    contentPadding = PaddingValues(horizontal = sidePadding, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Lane 9: the season art band (SEASON_ART_ASPECT was
@@ -751,7 +762,7 @@ fun SeasonScreen(
                             )
                         }
                     }
-                    items(pageTiles.chunked(6), key = { row -> "tile-row-${row.first().number}" }) { row ->
+                    items(pageTiles.chunked(tileColumns), key = { row -> "tile-row-${row.first().number}" }) { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { tile ->
                                 EpisodeTile(
@@ -778,9 +789,9 @@ fun SeasonScreen(
                                 )
                             }
                             // A short last row pads with spacers, so its
-                            // tiles keep the full six-across width instead
-                            // of stretching to fill the row.
-                            repeat(6 - row.size) {
+                            // tiles keep the full row width instead of
+                            // stretching to fill the row.
+                            repeat(tileColumns - row.size) {
                                 Spacer(Modifier.weight(1f))
                             }
                         }

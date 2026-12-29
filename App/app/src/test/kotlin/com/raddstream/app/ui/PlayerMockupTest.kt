@@ -250,7 +250,7 @@ class PlayerMockupTest {
                 vodBase().copy(
                     activeRendition = PlaybackRendition(
                         print = PrintInfo(resolution = "1080p"),
-                        playback = PlaybackInfo(label = "Fast direct", streamId = "h-1080p"),
+                        playback = PlaybackInfo(label = "Fast direct", streamId = "h-1080p", playUrl = "https://example.test/stream?id=h-1080p"),
                     ),
                 ),
             ),

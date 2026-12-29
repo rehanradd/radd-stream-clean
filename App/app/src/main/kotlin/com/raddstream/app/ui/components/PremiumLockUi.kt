@@ -3,6 +3,7 @@ package com.raddstream.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,28 +97,49 @@ fun premiumTitleLocked(titleId: Int): Boolean {
     )
 }
 
-/** Small dark-glass lock pill, same scale as the language pill. */
+/**
+ * Small dark-glass lock pill, same scale as the language pill.
+ * Clickable badges keep the small pill visual inside a 48dp touch
+ * target; a plain badge (poster corner, whole card is the tap)
+ * stays exactly pill-sized.
+ */
 @Composable
 fun PremiumLockBadge(
     modifier: Modifier = Modifier,
     label: String = "Premium",
     onClick: (() -> Unit)? = null,
 ) {
+    if (onClick != null) {
+        Box(
+            modifier = modifier
+                .heightIn(min = RaddTokens.Touch.MinTarget)
+                .widthIn(min = RaddTokens.Touch.MinTarget)
+                .clickable(role = Role.Button) { onClick() }
+                .semantics { contentDescription = "$label locked" },
+            contentAlignment = Alignment.Center,
+        ) {
+            // The Box above is the one spoken, clickable node.
+            PremiumLockPill(label = label, spoken = false)
+        }
+        return
+    }
+    PremiumLockPill(label = label, modifier = modifier)
+}
+
+@Composable
+private fun PremiumLockPill(label: String, modifier: Modifier = Modifier, spoken: Boolean = true) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(Color.Black.copy(alpha = 0.62f))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
             .then(
-                if (onClick != null) {
-                    Modifier
-                        .clickable(role = Role.Button) { onClick() }
-                        .heightIn(min = 32.dp)
+                if (spoken) {
+                    Modifier.semantics { contentDescription = "$label locked" }
                 } else {
                     Modifier
                 },
-            )
-            .padding(horizontal = 7.dp, vertical = 3.dp)
-            .semantics { contentDescription = "$label locked" },
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {

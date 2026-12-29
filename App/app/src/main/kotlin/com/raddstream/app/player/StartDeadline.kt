@@ -284,17 +284,15 @@ object StartDeadline {
      * clearing the give-up on it looped retries and hid failures.
      * The only READY exceptions are copies with no local frame to
      * render: known audio-only (see [knownAudioOnly]: no video
-     * group, or viewer disabled video) and casting (the frame
-     * renders on the receiver).
+     * group, or viewer disabled video).
      * [playbackState] is a Media3 Player.STATE_* value; READY = 3.
      */
     fun provenStart(
         renderedFirstFrame: Boolean,
         playbackState: Int,
         knownAudioOnly: Boolean = false,
-        casting: Boolean = false,
     ): Boolean = renderedFirstFrame ||
-        (playbackState == 3 && (knownAudioOnly || casting))
+        (playbackState == 3 && knownAudioOnly)
 
     // NOTE: there is deliberately no hasFirstFrame(playbackState) any
     // more. READY is not a rendered frame (see [beforeFirstFrame]); the

@@ -175,6 +175,4 @@ object DownloadedLocalPolicy {
     /** No-frame watchdog never fires on a local file (no fallback copy). */
     fun watchdogEligible(isDownloadedLocal: Boolean): Boolean = !isDownloadedLocal
 
-    /** A device-local URI cannot be cast to a receiver. */
-    fun castAllowed(isDownloadedLocal: Boolean): Boolean = !isDownloadedLocal
 }

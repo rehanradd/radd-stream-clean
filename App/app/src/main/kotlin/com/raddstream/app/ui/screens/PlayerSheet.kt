@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -141,20 +141,23 @@ private fun PlayerSheetBody(
             }
         }
         BackHandler(onBack = ::requestDismiss)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }) {
-            // The video side: tapping it dismisses the panel, nothing else.
+        BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }) {
+            // P1-11: dismiss area is exactly the video side —
+            // everything left of the panel. The old fixed 0.6
+            // fraction left a dead tap strip between it and the
+            // capped panel (up to ~192dp on tablet).
+            val panelWidth = minOf(maxWidth * 0.38f, 320.dp)
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.6f)
+                    .width(maxWidth - panelWidth)
                     .clickableNoRipple { requestDismiss() },
             )
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .offset(x = panelOffset.value)
-                    .fillMaxWidth(0.38f)
-                    .widthIn(max = 320.dp)
+                    .width(panelWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                     .background(RaddInk950.copy(alpha = 0.94f))

@@ -34,6 +34,8 @@ class ResponsiveLayoutTest {
             assertEquals(12, ResponsiveLayout.readableSidePaddingDp(width))
             assertEquals(3, ResponsiveLayout.posterColumns(width))
             assertEquals(3, ResponsiveLayout.peopleColumns(width))
+            assertEquals(3, ResponsiveLayout.actorPosterColumns(width))
+            assertEquals(6, ResponsiveLayout.seasonTileColumns(width))
         }
         assertEquals(2, ResponsiveLayout.liveColumns(320))
         assertEquals(2, ResponsiveLayout.liveColumns(360))
@@ -62,6 +64,11 @@ class ResponsiveLayoutTest {
         assertEquals(5, ResponsiveLayout.liveColumns(800))
         assertEquals(6, ResponsiveLayout.liveColumns(1024))
         assertEquals(8, ResponsiveLayout.liveColumns(1280))
+        // Actor posters / season tiles gain columns inside the cap.
+        assertEquals(5, ResponsiveLayout.actorPosterColumns(673))
+        assertEquals(6, ResponsiveLayout.actorPosterColumns(1280))
+        assertEquals(8, ResponsiveLayout.seasonTileColumns(673))
+        assertEquals(10, ResponsiveLayout.seasonTileColumns(1280))
         // Detail people row widens instead of giant cast cards.
         assertEquals(4, ResponsiveLayout.peopleColumns(673))
         assertEquals(6, ResponsiveLayout.peopleColumns(1280))
@@ -110,6 +117,14 @@ class ResponsiveLayoutTest {
             "ProfileScreen.kt",
             "LiveTvScreen.kt",
             "SettingsScreen.kt",
+            "DashboardScreen.kt",
+            "LanguagesScreen.kt",
+            "HelpScreen.kt",
+            "VipUpgradeScreen.kt",
+            "WatchHistoryScreen.kt",
+            "LocalFilesScreen.kt",
+            "SeasonScreen.kt",
+            "ActorScreen.kt",
         )
         for (screen in screens) {
             val source = mainSource("com/raddstream/app/ui/screens/$screen")

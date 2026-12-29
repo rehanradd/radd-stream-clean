@@ -12,7 +12,7 @@ import org.junit.Test
  * over to the next one, at the preserved position — and three consecutive
  * watchdog failovers with no progress between them hand off instead of
  * hopping forever. The service owns the gates this class cannot see
- * (first frame seen, not paused, not casting, no hop pending); these
+ * (first frame seen, not paused, no hop pending); these
  * tests pin the pure policy: the clock, the seek grace, and the cap.
  */
 class MidPlayStallWatchdogTest {

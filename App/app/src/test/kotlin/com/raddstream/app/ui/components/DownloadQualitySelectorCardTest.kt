@@ -122,6 +122,27 @@ class DownloadQualitySelectorCardTest {
     }
 
     @Test
+    fun `dead card tap answers in place and never selects`() {
+        var taps = 0
+        compose.setContent {
+            RaddStreamTheme {
+                DownloadQualitySelectorCard(
+                    row = row(recommended = false, dead = true),
+                    onClick = { taps++ },
+                )
+            }
+        }
+        compose.onNodeWithText("No working link").assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            "Download 720p, Audio: Hindi, English, no working link",
+        ).performClick()
+        // Same-frame answer, and the dead copy was not selected.
+        compose.onNodeWithText("No working link — choose another quality")
+            .assertIsDisplayed()
+        assertEquals(0, taps)
+    }
+
+    @Test
     fun `header shows poster title and select then start promise`() {
         compose.setContent {
             RaddStreamTheme {

@@ -175,12 +175,10 @@ class PlayerDeepAudit20261229Test {
         // Bounded seekbar: no infinite frame loop (AppNotIdle).
         val controls = File(base + "ui/screens/PlayerControls.kt").readText()
         assertTrue(controls.contains("while (elapsedMs < SEEK_INTERPOLATION_MAX_MS)"))
-        // Intent before cast load and before band re-prepare.
-        val castSegment = service.substring(
-            service.indexOf("store.castIsCasting.value"),
-            service.indexOf("manager.transferToCast"),
-        )
-        assertTrue(castSegment.contains("applyTrackIntent(exo)"))
+        // Cast removed 28 Dec 2026: no transfer branch may return.
+        assertFalse(service.contains("castIsCasting"))
+        assertFalse(service.contains("transferToCast"))
+        assertFalse(service.contains("castAllowed"))
         // Subtitle leak / Off / custom-silences-native wiring.
         assertTrue(vm.contains("subtitleScopeChanged"))
         assertTrue(vm.contains("textDisabled = subtitleOff || state.customSubtitleLoaded != null"))

@@ -10,8 +10,9 @@ import org.junit.Test
 /**
  * The board the app obeys is a copy of the board the server publishes, and the copy is what
  * every entry point reads. So the two must default the same way: a deployment whose remote-config
- * body says nothing at all gets the app it shipped with. Exception: sharing defaults OFF
- * everywhere (removed 23 Dec), so an absent flag can never open a LAN socket.
+ * body says nothing at all gets the app it shipped with. Exception: sharing (removed 23 Dec)
+ * defaults OFF everywhere, so an absent flag can never open a LAN socket.
+ * Cast (removed 28 Dec) has no flag at all — a wire `chromecast` key is ignored.
  */
 class RemoteFeaturesTest {
 

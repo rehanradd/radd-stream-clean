@@ -70,19 +70,16 @@ class StartDeadlineTest {
     }
 
     @Test
-    fun `audio only and cast keep the ready exception only`() {
+    fun `audio only keeps the ready exception only`() {
         assertTrue(StartDeadline.provenStart(
             renderedFirstFrame = false, Player.STATE_READY,
             knownAudioOnly = true))
-        assertTrue(StartDeadline.provenStart(
-            renderedFirstFrame = false, Player.STATE_READY,
-            casting = true))
         assertFalse(StartDeadline.provenStart(
             renderedFirstFrame = false, Player.STATE_BUFFERING,
             knownAudioOnly = true))
         assertFalse(StartDeadline.provenStart(
             renderedFirstFrame = false, Player.STATE_IDLE,
-            casting = true))
+            knownAudioOnly = true))
     }
 
     @Test

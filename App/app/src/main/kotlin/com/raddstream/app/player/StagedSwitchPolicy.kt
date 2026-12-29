@@ -6,7 +6,7 @@ package com.raddstream.app.player
  * are proven".
  *
  * WHY STAGED, NOT A TRUE SECOND-PLAYER SWAP: the session player lives
- * in [PlaybackService] behind a MediaSession + CastPlayer, and the
+ * in [PlaybackService] behind a MediaSession, and the
  * ViewModel only holds a MediaController. A second full player would
  * need a second hardware video decoder alive beside the first (many
  * phones allow one 1080p/HEVC instance, and codec reclaim can kill
@@ -82,19 +82,17 @@ object StagedSwitchPolicy {
     /**
      * May a quality switch stage instead of committing at once?
      * Only while a real picture is up (READY — playing or paused on a
-     * frame), never while casting (the receiver owns playback and the
-     * phone must not download beside it), never live, never offline,
-     * and only with a healthy old cushion to spend bandwidth beside.
+     * frame), never live, never offline, and only with a healthy old
+     * cushion to spend bandwidth beside.
      */
     fun shouldStageQuality(
         playbackReady: Boolean,
-        isCasting: Boolean,
         isLive: Boolean,
         hasNetwork: Boolean,
         oldBufferedAheadMs: Long,
         targetIsActive: Boolean,
     ): Boolean =
-        playbackReady && !isCasting && !isLive && hasNetwork &&
+        playbackReady && !isLive && hasNetwork &&
             !targetIsActive && oldBufferedAheadMs >= MIN_OLD_CUSHION_MS
 
     /**
@@ -106,7 +104,6 @@ object StagedSwitchPolicy {
      */
     fun shouldStageSeek(
         isPlaying: Boolean,
-        isCasting: Boolean,
         isLive: Boolean,
         hasNetwork: Boolean,
         positionMs: Long,
@@ -114,7 +111,7 @@ object StagedSwitchPolicy {
         targetMs: Long,
         durationMs: Long,
     ): Boolean {
-        if (!isPlaying || isCasting || isLive || !hasNetwork) return false
+        if (!isPlaying || isLive || !hasNetwork) return false
         if (durationMs <= 0L || targetMs < 0L || targetMs >= durationMs) return false
         if (targetMs - positionMs < SEEK_MIN_JUMP_MS) return false
         if (targetMs - bufferedMs < SEEK_MIN_PAST_BUFFER_MS) return false

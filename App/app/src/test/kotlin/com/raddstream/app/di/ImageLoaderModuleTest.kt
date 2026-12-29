@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import coil3.annotation.ExperimentalCoilApi
 import coil3.imageLoader
-import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import com.raddstream.app.RaddStreamApplication
 import org.junit.Assert.assertEquals
@@ -78,20 +77,19 @@ class ImageLoaderModuleTest {
     }
 
     @Test
-    fun `memory cache honours the fifteen percent cap`() {
+    fun `memory cache is a fixed per-tier cap not percent of heap`() {
+        // P0 RAM: 15% of a largeHeap MID phone held 60-90 MB of
+        // posters under the player. Fixed caps: LOW 24/MID 32/HIGH 48.
+        val mb = 1024L * 1024
+        assertEquals(24 * mb, ImageLoaderModule.imageMemoryCacheBytes(
+            com.raddstream.app.player.RamTier.LOW))
+        assertEquals(32 * mb, ImageLoaderModule.imageMemoryCacheBytes(
+            com.raddstream.app.player.RamTier.MID))
+        assertEquals(48 * mb, ImageLoaderModule.imageMemoryCacheBytes(
+            com.raddstream.app.player.RamTier.HIGH))
         val loader = ImageLoaderModule.buildImageLoader(context)
-        val quarter = loader.memoryCache?.maxSize ?: 0
-        // Coil 3 sizes the memory cache from the app's total available
-        // memory (totalAvailableMemoryBytes), not ActivityManager.memoryClass
-        // — so pin the percent, not the byte basis: the module's cache must
-        // equal what Coil itself computes for 15%, and a 10% cache must be
-        // smaller, so a different percent in the module fails either way.
-        val expected = MemoryCache.Builder()
-            .maxSizePercent(context, ImageLoaderModule.IMAGE_MEMORY_CACHE_PERCENT)
-            .build().maxSize
-        assertEquals(expected, quarter)
-        val tenth = MemoryCache.Builder().maxSizePercent(context, 0.10).build().maxSize
-        assertTrue(quarter > tenth)
+        val maxSize = loader.memoryCache?.maxSize ?: 0L
+        assertTrue(maxSize in setOf(24 * mb, 32 * mb, 48 * mb))
     }
 
     @Test

@@ -34,9 +34,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.LanguagesUiState
 import com.raddstream.app.viewmodel.LanguagesViewModel
@@ -122,7 +124,8 @@ internal fun LanguagesContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            // Phone 16 shipped; tablet centres a readable column.
+            .padding(start = maxOf(16.dp, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), end = maxOf(16.dp, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // 3941 flaw 5: a preference is not a promise — the lists name

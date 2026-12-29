@@ -66,12 +66,14 @@ class DeviceFlaws20261230Test {
         assertTrue(screen.contains("state.isBuffering || lowRam"))
     }
 
-    @Test fun missingQualityPlaysLowerInsteadOfDeadEnd() {
+    @Test fun missingQualityPlaysLowestAtOrAboveInsteadOfDeadEndOrMax() {
         val vm = source(
             "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
         )
-        assertTrue(vm.contains("ManualQualityFallbackPolicy"))
-        assertTrue(vm.contains("nextLower(unplayablePick"))
+        // P1-7: lowest playable >= pick, else Auto fall-through;
+        // never highest-lower-else-max (lowest pick -> 1080p).
+        assertTrue(vm.contains("lowestPlayableBandAtOrAbove("))
+        assertTrue(!vm.contains("playable.maxByOrNull { bandHeight(it.band) }"))
     }
 
     @Test fun aspectSeatIs48CentredNot88Edge() {
@@ -92,8 +94,12 @@ class DeviceFlaws20261230Test {
         val screen = source(
             "src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt",
         )
-        assertTrue(screen.contains("setKeepContentOnPlayerReset(true)"))
-        assertTrue(!screen.contains("view.player = bound"))
+        // P1-6: keepContent is same-title only (latched in
+        // update{}), and sheet-close rebind is conditional on
+        // a broken surface — never on a healthy rendered frame.
+        assertTrue(screen.contains("setKeepContentOnPlayerReset(keepContent)"))
+        assertTrue(screen.contains("SheetCloseSurfaceAction.REBIND"))
+        assertTrue(screen.contains("SheetCloseSurfaceAction.LAYOUT_ONLY"))
     }
 
     @Test fun qualityRowsHavePressFeedback() {

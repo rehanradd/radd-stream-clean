@@ -152,12 +152,10 @@ class DownloadedLocalResolverTest {
     }
 
     @Test
-    fun localPolicyNoWaveNoWatchdogNoCast() {
+    fun localPolicyNoWaveNoWatchdog() {
         assertFalse(DownloadedLocalPolicy.autoWaveAllowed(true))
         assertFalse(DownloadedLocalPolicy.watchdogEligible(true))
-        assertFalse(DownloadedLocalPolicy.castAllowed(true))
         assertTrue(DownloadedLocalPolicy.autoWaveAllowed(false))
         assertTrue(DownloadedLocalPolicy.watchdogEligible(false))
-        assertTrue(DownloadedLocalPolicy.castAllowed(false))
     }
 }

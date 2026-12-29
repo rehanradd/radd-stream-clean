@@ -58,9 +58,6 @@ class PlayerPolishFixesTest {
     private val uiState: String by lazy {
         read("App/app/src/main/kotlin/com/raddstream/app/player/PlayerUiState.kt")
     }
-    private val castTracker: String by lazy {
-        read("App/app/src/main/kotlin/com/raddstream/app/player/CastTransferManager.kt")
-    }
 
     // PL-3 — the pills dismiss without acting.
 
@@ -210,28 +207,13 @@ class PlayerPolishFixesTest {
         assertTrue("the edge feedback must show the level as a number", hud.contains("spec.fraction * 2f"))
     }
 
-    // PL-20 — cast gates on initialising, not on a discovered receiver; fullscreen off stays off.
-    // 3487: the cast button was removed after a device tap-exit; the
-    // opaque AppCompat colorPrimary it needed is now pinned by
-    // ThemeCastButtonTest, and Lane 4 restored the button in the
-    // Player top bar only, gated on state.castAvailable (server
-    // switch + Cast initialised + unlocked). Home and Detail still
-    // compose no route-picker.
+    // PL-20 — fullscreen off stays off. (The cast-gate assertions
+    // that lived here were vacuous after cast removal on 28 Dec
+    // 2026: they asserted a button's absence under a name claiming
+    // it was gated. Deleted with the remnants.)
 
     @Test
-    fun `cast button is player-only gated and fullscreen off stays off`() {
-        assertTrue("the tracker must publish Cast initialising", castTracker.contains("val initialised: StateFlow<Boolean>"))
-        assertTrue("the viewmodel must gate casting on initialising", viewModel.contains("castInitialised && allowed"))
-        val home = read("App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt")
-        val detail = read("App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
-        for ((name, source) in listOf("Home" to home, "Detail" to detail)) {
-            assertFalse("$name must not compose a cast route-picker", source.contains("MediaRouteButton"))
-            assertFalse("$name must not set up a cast button", source.contains("CastButtonFactory"))
-        }
-        assertTrue(
-            "Player cast button must stay gated on castAvailable",
-            !chrome.contains("CastRouteButton(targetSize,"),
-        )
+    fun `fullscreen off stays off`() {
         assertTrue(
             "fullscreen off must use the default bar behaviour, not transient",
             screen.contains("BEHAVIOR_DEFAULT"),

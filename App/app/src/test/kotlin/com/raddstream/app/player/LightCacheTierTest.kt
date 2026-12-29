@@ -22,6 +22,14 @@ class LightCacheTierTest {
         assertEquals(4L*1024*1024, DeviceTier.defaults(RamTier.LOW).preloadIntroBytes)
         assertEquals(120_000L, BingePreloader.INTRO_MAX_MS)
     }
+    @Test fun posterCapFixedPerTierAndUnknownRamIsMid() {
+        // P0 RAM: fixed poster caps, never percent-of-heap/uncapped.
+        assertEquals(24L*1024*1024, DeviceTier.defaults(RamTier.LOW).posterMemoryCapBytes)
+        assertEquals(32L*1024*1024, DeviceTier.defaults(RamTier.MID).posterMemoryCapBytes)
+        assertEquals(48L*1024*1024, DeviceTier.defaults(RamTier.HIGH).posterMemoryCapBytes)
+        assertEquals(RamTier.MID, DeviceTier.tier(0L, false, 34))
+        assertEquals(RamTier.MID, DeviceTier.tier(5L*1024*1024*1024, false, 34))
+    }
     @Test fun pendingCheckedFirst() {
         val s = PlayerUiState(pendingAudioId = "a1", selectedAudioId = "a0")
         assertEquals("a1", checkedAudioId(s))

@@ -153,7 +153,7 @@ class LaneD4625Test {
         val screen = source(
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt",
         )
-        assertTrue(!screen.contains("view.player = bound")) // tearing: no surface rebind
+        assertTrue(screen.contains("SheetCloseSurfaceAction.REBIND")) // P1-6: rebind only broken surface, healthy frame layout-only
         // Grey pillarbox: black shutter/background asserted in update.
         val update = screen.substringAfter("update = { view ->")
         assertTrue(update.contains("setShutterBackgroundColor(android.graphics.Color.BLACK)"))

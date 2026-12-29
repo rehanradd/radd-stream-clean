@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
@@ -470,8 +472,23 @@ fun RaddChip(
         selected && showSelectedCheck -> ({ SelectedCheckIcon() })
         else -> null
     }
-    // Chip family: 36dp visual inside a 48dp touch row.
-    Box(Modifier.heightIn(min = RaddTokens.Touch.MinTarget), contentAlignment = Alignment.CenterStart) {
+    // Chip family: 36dp visual inside a 48dp touch row. The row
+    // itself answers taps (same onClick, merged semantics with the
+    // chip's label/selected state), so the bands above/below the
+    // visual chip are not dead. A tap on the chip is consumed by
+    // the chip, so onClick still fires exactly once.
+    Box(
+        Modifier
+            .heightIn(min = RaddTokens.Touch.MinTarget)
+            .clickable(
+                interactionSource = pressSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {},
+        contentAlignment = Alignment.CenterStart,
+    ) {
     when (style) {
         RaddChipStyle.Filter -> FilterChip(
             selected = selected,

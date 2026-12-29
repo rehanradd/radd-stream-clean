@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,6 +36,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
@@ -153,6 +157,15 @@ internal fun CalibrationDialog(
                     onValueChange = { text = it.filter { c -> c.isDigit() }.take(3) },
                     label = { Text(stringResource(R.string.player_episode_number), color = Color.White.copy(alpha = 0.6f)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            text.toIntOrNull()?.let { onConfirm(it) } ?: onDismiss()
+                        },
+                    ),
                 )
             }
         },
@@ -193,6 +206,18 @@ internal fun PlayFromDialog(
                 onValueChange = { text = it.filter { c -> c.isDigit() || c == ':' }.take(11) },
                 label = { Text(stringResource(R.string.player_play_from_hint), color = Color.White.copy(alpha = 0.6f)) },
                 singleLine = true,
+                // Ascii, not Number: the value needs ':' (12:34) and
+                // number pads hide it. Go submits like the Go button.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(
+                    onGo = {
+                        playFromTargetMs(text, initialMs, durationMs)
+                            ?.let(onSubmit) ?: onDismiss()
+                    },
+                ),
             )
         },
         confirmButton = {

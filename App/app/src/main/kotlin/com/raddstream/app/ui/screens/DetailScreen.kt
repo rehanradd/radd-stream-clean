@@ -134,6 +134,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -350,8 +351,28 @@ fun DetailScreen(
     // clears it; the next Play never expands by surprise, and
     // acceptance latches landscape orientation + fullscreen
     // (checker 5085: fullscreen stayed portrait).
-    var fullscreenIntent by remember(detailPostKey) { mutableStateOf<FullscreenIntent?>(null) }
-    var fullscreenIntentGeneration by remember(detailPostKey) { mutableLongStateOf(0L) }
+    // P1-4: saveable like playerExpanded/playerIntentExpanded —
+    // a plain remember lost the intent on recreation while the
+    // saveable flags survived, so consume read a dead intent.
+    var fullscreenIntent by rememberSaveable(
+        detailPostKey,
+        stateSaver = listSaver<FullscreenIntent?, Any>(
+            save = { intent ->
+                intent?.let {
+                    listOf(it.postKey, it.season ?: -1, it.episode ?: -1, it.generation)
+                } ?: emptyList()
+            },
+            restore = { saved ->
+                if (saved.size < 4) null else FullscreenIntent(
+                    postKey = saved[0] as Int,
+                    season = (saved[1] as Int).takeIf { it >= 0 },
+                    episode = (saved[2] as Int).takeIf { it >= 0 },
+                    generation = saved[3] as Long,
+                )
+            },
+        ),
+    ) { mutableStateOf<FullscreenIntent?>(null) }
+    var fullscreenIntentGeneration by rememberSaveable(detailPostKey) { mutableLongStateOf(0L) }
     fun bindFullscreenIntent(expanded: Boolean, season: Int?, episode: Int?) {
         fullscreenIntentGeneration += 1
         playerIntentExpanded = expanded
@@ -374,14 +395,29 @@ fun DetailScreen(
         return expand
     }
     var wasPlayResolving by remember(detailPostKey) { mutableStateOf(false) }
+    val latestPlayerStarted by rememberUpdatedState(playerStarted)
+    val latestPlayResolving by rememberUpdatedState(state.playStarting || state.playPending)
     LaunchedEffect(state.playStarting, state.playPending, playerStarted) {
         val resolving = state.playStarting || state.playPending
         if (fullscreenIntentClearsOnResolveEnd(
                 fullscreenIntent, wasPlayResolving, resolving, playerStarted,
             )
         ) {
-            fullscreenIntent = null
-            playerIntentExpanded = false
+            // P1-4 race: resolving can fall a beat before the
+            // PlayStream event flips playerStarted — clearing
+            // instantly killed the intent the rescue below was
+            // about to honour. Defer, then clear only if the
+            // player still has not started, nothing is resolving
+            // again, and this same intent generation is pending
+            // (a newer tap's intent is never cleared here).
+            val generationAtResolveEnd = fullscreenIntent?.generation
+            delay(400L)
+            if (!latestPlayerStarted && !latestPlayResolving &&
+                fullscreenIntent?.generation == generationAtResolveEnd
+            ) {
+                fullscreenIntent = null
+                playerIntentExpanded = false
+            }
         }
         wasPlayResolving = resolving
     }
@@ -391,7 +427,12 @@ fun DetailScreen(
     // not die in the resolve-end clear race.
     LaunchedEffect(playerStarted, playerIntentExpanded) {
         if (playerStarted && playerIntentExpanded) {
-            playerExpanded = consumeFullscreenIntent()
+            // P1-4: rescue only ever expands. Assigning the
+            // consume result collapsed an already-expanded
+            // player whenever the intent read dead (mismatch /
+            // lost intent) — a false here means "no rescue",
+            // never "collapse".
+            if (consumeFullscreenIntent()) playerExpanded = true
         }
     }
     // Perf root-cause fix (29 Dec 2026): do NOT read .value here.
@@ -827,8 +868,15 @@ fun DetailScreen(
                         playStarting = state.playPending,
                         onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                         downloadLabel = "Download",
-                        downloadEnabled = false,
-                        onDownloadPrimary = {},
+                        // Instant header: Download answers the same
+                        // frame like Play — the tap queues in the
+                        // ViewModel (Preparing paint) and fires when
+                        // the layout lands. Never a grey dead tap.
+                        downloadEnabled = design.featureShown("download"),
+                        downloadPending = state.downloadPending,
+                        onDownloadPrimary = {
+                            guardPremiumDownload { viewModel.onDownloadPrimary() }
+                        },
                         isFavorite = state.isFavorite,
                         onToggleFavorite = viewModel::toggleFavorite,
                     )
@@ -979,6 +1027,7 @@ fun DetailScreen(
                 onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                 downloadLabel = state.downloadLabel,
                 downloadEnabled = state.downloadEnabled && !post.isFutureDated && design.featureShown("download"),
+                downloadPending = state.downloadPending,
                 onDownloadPrimary = { guardPremiumDownload { viewModel.onDownloadPrimary() } },
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's
@@ -1674,6 +1723,8 @@ internal fun DetailContent(
     onPlayPrimary: () -> Unit = {},
     downloadLabel: String = "Download",
     downloadEnabled: Boolean = false,
+    /** Queued instant-header Download tap: pill reads Preparing. */
+    downloadPending: Boolean = false,
     onDownloadPrimary: () -> Unit = {},
     /**
      * Minimal download pill (29 Dec 2026): the active download for
@@ -2264,6 +2315,7 @@ internal fun DetailContent(
                     onPlayPrimary = playSelected,
                     downloadLabel = downloadLabel,
                     downloadEnabled = downloadEnabled,
+                    downloadPending = downloadPending,
                     // Perf: read here, inside the actions item, so a
                     // percent tick recomposes only this item.
                     downloadProgress = downloadProgressProvider(),
@@ -6631,6 +6683,8 @@ private fun PrimaryActions(
     /** The Download label: "Download", or "✓ Downloaded" when the file is already on this device. */
     downloadLabel: String,
     downloadEnabled: Boolean,
+    /** Queued instant-header tap: Preparing text + pulsing icon, same frame. */
+    downloadPending: Boolean = false,
     /**
      * Minimal download pill (29 Dec 2026): the active download for
      * this title, or null when nothing for it is moving. The one
@@ -6731,10 +6785,11 @@ private fun PrimaryActions(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val fontScale = LocalDensity.current.fontScale
             val playText = playDisplayLabel.ifBlank { "Play Now" }
-            val downloadText = if (showDownloadMorph && downloadProgress != null) {
-                detailDownloadPillText(downloadProgress)
-            } else {
-                downloadDisplayLabel
+            val downloadText = when {
+                downloadPending -> "Preparing…"
+                showDownloadMorph && downloadProgress != null ->
+                    detailDownloadPillText(downloadProgress)
+                else -> downloadDisplayLabel
             }
             val saveText = if (isFavorite) "Saved" else "Save"
             val playMinWidth = detailActionMinWidthDp(playText, 15f, fontScale, 0.64f)
@@ -6853,7 +6908,9 @@ private fun PrimaryActions(
                         .pressScale(downloadSource)
                         .testTag(PrimaryDownloadPillTag)
                         .semantics {
-                            contentDescription = if (showDownloadMorph) {
+                            contentDescription = if (downloadPending) {
+                                "Preparing download"
+                            } else if (showDownloadMorph) {
                                 downloadProgress?.let { downloadMorphDescriptionFor(it) } ?: "Download"
                             } else if (downloadLabel.startsWith("Preparing")) {
                                 "Download"
@@ -6919,7 +6976,18 @@ private fun PrimaryActions(
                                     Icon(
                                         painterResource(R.drawable.ic_action_download_filled),
                                         contentDescription = null,
-                                        modifier = Modifier.size(RaddTokens.Icon.Md),
+                                        modifier = Modifier
+                                            .size(RaddTokens.Icon.Md)
+                                            .graphicsLayer {
+                                                // Queued tap: icon pulses
+                                                // (no circle/ring) until
+                                                // the layout lands.
+                                                alpha = if (downloadPending) {
+                                                    pillIconPulse
+                                                } else {
+                                                    1f
+                                                }
+                                            },
                                     )
                             }
                         }

@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.rememberDelayedVisible
@@ -211,7 +213,8 @@ internal fun WatchHistoryContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
-                contentPadding = PaddingValues(16.dp),
+                // Phone 16 shipped; tablet centres a readable column.
+                contentPadding = PaddingValues(start = maxOf(16.dp, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), end = maxOf(16.dp, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Keyed on the scope, not the work: two rows of the same series are two

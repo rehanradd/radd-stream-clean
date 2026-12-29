@@ -166,7 +166,6 @@ class VipRemoteConfigTest {
 
         assertFalse(config.featureFlags.downloads)
         assertTrue(config.featureFlags.pureCinema)
-        assertFalse(config.featureFlags.chromecast)
         // A flags object that does not mention the restriction leaves it off.
         assertFalse(config.featureFlags.qualityGate)
         assertEquals("zone-1", config.ads.monetagRewardedZoneId)
@@ -221,7 +220,6 @@ class VipRemoteConfigTest {
         assertFalse(config.featureFlags.search)
         // A partial flag object keeps the enabled default for keys it did not mention.
         assertTrue(config.featureFlags.pureCinema)
-        assertTrue(config.featureFlags.chromecast)
     }
 
     @Test
@@ -230,7 +228,6 @@ class VipRemoteConfigTest {
 
         assertTrue(config.featureFlags.downloads)
         assertTrue(config.featureFlags.pureCinema)
-        assertTrue(config.featureFlags.chromecast)
         // Sharing removed 23 Dec: absent flag defaults off.
         assertFalse(config.featureFlags.sharing)
         assertTrue(config.featureFlags.search)

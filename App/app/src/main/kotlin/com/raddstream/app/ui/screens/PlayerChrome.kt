@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1087,8 +1088,18 @@ internal fun HorizontalPlayerControls(
     onDoubleTapSideSeek: ((Long, com.raddstream.app.player.ScreenZone) -> Unit)? = null,
     onBoostStart: () -> Unit = {},
     onBoostEnd: () -> Unit = {},
+    // P1-3: the screen's interaction clock. Landscape already
+    // keyed its hide timer on this tick; horizontal never read
+    // it, and re-assigning userRequested=true (already true)
+    // does not restart a LaunchedEffect — so scrubbing/tapping
+    // never reset the 5s hide and chrome faded mid-reach.
+    interactTick: Long = 0L,
 ) {
     var userRequested by remember { mutableStateOf(true) }
+    // Internal activity (tap/scrub/boost inside this chrome)
+    // bumps its own tick for the same reason: true->true is
+    // not a state change and cannot restart the timer.
+    var activityTick by remember { mutableLongStateOf(0L) }
     var paneWidthPx by remember { mutableStateOf(0) }
     var autoHideElapsed by remember { mutableStateOf(false) }
     val centreIcon = horizontalCentreIcon(
@@ -1100,7 +1111,7 @@ internal fun HorizontalPlayerControls(
         isEnded = state.isEnded,
     )
     val actuallyPlaying = centreIcon == HorizontalCentreIcon.PAUSE
-    LaunchedEffect(actuallyPlaying, userRequested) {
+    LaunchedEffect(actuallyPlaying, userRequested, interactTick, activityTick) {
         autoHideElapsed = false
         if (actuallyPlaying && userRequested) {
             delay(HORIZONTAL_CONTROLS_AUTO_HIDE_MS)
@@ -1135,7 +1146,7 @@ internal fun HorizontalPlayerControls(
                     }
                     val seek = onDoubleTapSideSeek
                     if (seek != null && zone != com.raddstream.app.player.ScreenZone.CENTER) {
-                        userRequested = true
+                        userRequested = true; activityTick++
                         // Honest boundary: near the start/end the
                         // semicircle total is what can actually move.
                         seek(
@@ -1157,7 +1168,7 @@ internal fun HorizontalPlayerControls(
                 onLongPress = {
                     // Long-press overlay was landscape-only; horizontal
                     // had no boost at all. Same VM boost + top slider.
-                    userRequested = true
+                    userRequested = true; activityTick++
                     onBoostStart()
                 },
                 onPress = {
@@ -1169,7 +1180,7 @@ internal fun HorizontalPlayerControls(
                         (actuallyPlaying && !controlsVisible)
                     ) {
                         // Loading: keep play intent, auto-play on ready.
-                        userRequested = true
+                        userRequested = true; activityTick++
                     } else {
                         onTogglePlayPause()
                     }
@@ -1189,7 +1200,7 @@ internal fun HorizontalPlayerControls(
             IconButton(
                 onClick = {
                     if (horizontalTapKeepsPlayIntent(centreIcon)) {
-                        userRequested = true
+                        userRequested = true; activityTick++
                     } else {
                         onTogglePlayPause()
                     }
@@ -1250,7 +1261,7 @@ internal fun HorizontalPlayerControls(
                     onScrubPreview = onScrubPreview,
                     onScrubCommit = onScrubCommit ?: onSeekTo,
                     onScrubCancel = onScrubCancel,
-                    onActivity = { userRequested = true },
+                    onActivity = { userRequested = true; activityTick++ },
                     playing = actuallyPlaying,
                     speed = state.speed,
                 )

@@ -383,10 +383,16 @@ internal fun PlayerScreenContent(
         }
     }
     // 3677: PiP play/pause-only RemoteAction lands here.
+    // P1-8 Kids Lock: the PiP toggle is not a lock bypass — a
+    // locked player ignores it (latest value: the receiver is
+    // registered once and must not read a stale lock state).
+    val latestLocked by rememberUpdatedState(state.locked)
     DisposableEffect(context, vm) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
-                if (intent?.action == PIP_TOGGLE_ACTION) vm.togglePlayPause()
+                if (intent?.action == PIP_TOGGLE_ACTION &&
+                    PlayerAuditPolicy.pipToggleAllowed(latestLocked)
+                ) vm.togglePlayPause()
             }
         }
         ContextCompat.registerReceiver(
@@ -460,19 +466,36 @@ internal fun PlayerScreenContent(
             delay(SHEET_SURFACE_RESUME_DELAY_MS)
             val view = playerView ?: return@LaunchedEffect
             val bound = view.player ?: return@LaunchedEffect
-            if (shouldRebindSurfaceAfterSheet(
-                    sheetWasVisible = wasVisible,
-                    sheetNowVisible = state.anySheetVisible,
-                    playWhenReady = bound.playWhenReady,
-                    playbackReady = bound.playbackState ==
-                        androidx.media3.common.Player.STATE_READY,
-                )
-            ) {
-                // Tearing fix: never null/rebind player here — that
-                // destroyed the surface frame (tear/black) on every
-                // sheet close incl. quality switch. Layout only.
-                view.requestLayout()
-                view.invalidate()
+            val surfaceValid = (view.videoSurfaceView as? SurfaceView)
+                ?.holder?.surface?.isValid == true
+            when (sheetCloseSurfaceAction(
+                sheetWasVisible = wasVisible,
+                sheetNowVisible = state.anySheetVisible,
+                playWhenReady = bound.playWhenReady,
+                playbackReady = bound.playbackState ==
+                    androidx.media3.common.Player.STATE_READY,
+                surfaceValid = surfaceValid,
+                firstFrameRendered = state.firstFrameRendered,
+            )) {
+                SheetCloseSurfaceAction.NONE -> Unit
+                SheetCloseSurfaceAction.LAYOUT_ONLY -> {
+                    // Tearing fix kept for the healthy case: a
+                    // rendered frame on a valid surface is never
+                    // nulled/rebound (that tore/blacked every
+                    // sheet close incl. quality switch).
+                    view.requestLayout()
+                    view.invalidate()
+                }
+                SheetCloseSurfaceAction.REBIND -> {
+                    // P1-6 black-hole case (APK4625): the surface
+                    // is invalid or no frame ever landed, so
+                    // there is no frame to tear — one bounded
+                    // rebind re-attaches the surface instead of
+                    // leaving audio over a black hole.
+                    view.player = null
+                    view.player = bound
+                    view.requestLayout()
+                }
             }
         }
     }
@@ -492,7 +515,7 @@ internal fun PlayerScreenContent(
         // Manual entry carries the CURRENT auto-enter eligibility:
         // a refused manual entry must not disarm auto-PiP (the old
         // autoEnter=false params stuck, and nothing re-armed them).
-        autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState),
+        autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked),
     )
     val pipScope = rememberCoroutineScope()
     // 3714: entering PiP with a sheet's dialog window still up (More ->
@@ -500,23 +523,26 @@ internal fun PlayerScreenContent(
     // and could leave a black window expand taps could not restore.
     // Clear every sheet first; if one was up, let it finish leaving.
     val launchPip: () -> Unit = {
-        val sheetWasUp = state.anySheetVisible
-        vm.hideAllSheets()
-        // Auto-enter (pre-S ON_PAUSE) must enter now, not after a delay.
-        val resumed = (activity as? LifecycleOwner)?.lifecycle?.currentState
-            ?.isAtLeast(Lifecycle.State.RESUMED) == true
-        if (sheetWasUp && resumed) {
-            pipScope.launch {
-                delay(300)
-                // 3718: entering PiP from a paused activity is refused
-                // (and toasted on return) — if the viewer backgrounded
-                // during the settle, auto-enter owns that exit instead.
-                val stillResumed = (activity as? LifecycleOwner)?.lifecycle?.currentState
-                    ?.isAtLeast(Lifecycle.State.RESUMED) == true
-                if (stillResumed) rawLaunchPip()
+        // P1-8: no PiP door at all while locked (Kids Lock).
+        if (!state.locked) {
+            val sheetWasUp = state.anySheetVisible
+            vm.hideAllSheets()
+            // Auto-enter (pre-S ON_PAUSE) must enter now, not after a delay.
+            val resumed = (activity as? LifecycleOwner)?.lifecycle?.currentState
+                ?.isAtLeast(Lifecycle.State.RESUMED) == true
+            if (sheetWasUp && resumed) {
+                pipScope.launch {
+                    delay(300)
+                    // 3718: entering PiP from a paused activity is refused
+                    // (and toasted on return) — if the viewer backgrounded
+                    // during the settle, auto-enter owns that exit instead.
+                    val stillResumed = (activity as? LifecycleOwner)?.lifecycle?.currentState
+                        ?.isAtLeast(Lifecycle.State.RESUMED) == true
+                    if (stillResumed) rawLaunchPip()
+                }
+            } else {
+                rawLaunchPip()
             }
-        } else {
-            rawLaunchPip()
         }
     }
     PlayerEventWatcher(
@@ -543,7 +569,7 @@ internal fun PlayerScreenContent(
     val lifecycleOwner = (activity as? LifecycleOwner) ?: (context as? LifecycleOwner)
     // Fresh params on every eligibility/aspect/rect change (Android 12+
     // auto-enter reads params at gesture start, not onUserLeaveHint).
-    LaunchedEffect(activity, state.autoPip, state.playWhenReady, state.isPlaying, state.isLive, state.videoAspectRatio, pipSourceRect, inPipState) {
+    LaunchedEffect(activity, state.autoPip, state.playWhenReady, state.isPlaying, state.isLive, state.videoAspectRatio, pipSourceRect, inPipState, state.locked) {
         val act = activity ?: return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // 3677: pipParams adds play/pause-only action (no movie
@@ -560,7 +586,7 @@ internal fun PlayerScreenContent(
                 sourceRect = pipSourceRect?.let {
                     pipSourceRectHint(it, state.videoAspectRatio)
                 },
-                autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState),
+                autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked),
                 isPlaying = state.isPlaying,
             )
             runCatching { act.setPictureInPictureParams(params) }
@@ -578,10 +604,10 @@ internal fun PlayerScreenContent(
         }
     }
     val latestLaunchPip by rememberUpdatedState(launchPip)
-    DisposableEffect(lifecycleOwner, state.autoPip, state.playWhenReady, state.isLive) {
+    DisposableEffect(lifecycleOwner, state.autoPip, state.playWhenReady, state.isLive, state.locked) {
         val owner = lifecycleOwner ?: return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE && state.autoPip && state.playWhenReady && !state.isLive &&
+            if (event == Lifecycle.Event.ON_PAUSE && state.autoPip && state.playWhenReady && !state.isLive && !state.locked &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
                 isPipAllowedBySystem(context) && activity?.isInPictureInPictureMode != true
@@ -753,7 +779,9 @@ internal fun PlayerScreenContent(
         // stale manual portrait for a landscape shape. Re-assert
         // after the VM state lands; shape is still the truth.
         delay(350L)
-        orientationReassert++
+        // P1-5: a re-assert queued before PiP entry must not
+        // land inside the PiP window; expand re-asserts itself.
+        if (!PipModeState.inPip.value) orientationReassert++
     }
 
     // THE orientation writer (28 Dec 2026). desiredOrientation is
@@ -764,7 +792,15 @@ internal fun PlayerScreenContent(
     // re-asserts via orientationReassert. Every assertion is a
     // diagnostics breadcrumb, so an orientation flip or a crash
     // right after one is replayable in the Script runner.
-    LaunchedEffect(desiredOrientation, orientationReassert) {
+    // P1-5: gated in PiP (both truths); keyed on inPipState so
+    // expand re-runs the writer and restores the shape's
+    // orientation instead of whatever PiP left behind.
+    LaunchedEffect(desiredOrientation, orientationReassert, inPipState) {
+        val activityInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            activity?.isInPictureInPictureMode == true
+        if (!PlayerAuditPolicy.pipOrientationWriteAllowed(inPipState, activityInPip)) {
+            return@LaunchedEffect
+        }
         activity?.requestedOrientation = when (desiredOrientation) {
             PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -1027,6 +1063,7 @@ internal fun PlayerScreenContent(
         ) {
             HorizontalPlayerControls(
                 state = state,
+                interactTick = interactTick,
                 onBack = onBackClick,
                 showBack = !embeddedHorizontal,
                 onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
@@ -1750,6 +1787,9 @@ private fun PlayerSurface(
 ) {
     val player by vm.player.collectAsState()
     val lastSubtitleStyleKey = remember { arrayOfNulls<String>(1) }
+    // P1-6: title identity for keepContent (see keepContentForTitle).
+    // [0]=last title key, [1]=awaiting that title's first frame.
+    val keepContentState = remember { arrayOfNulls<Any>(2) }
     AndroidView(
         modifier = Modifier
             .fillMaxSize()
@@ -1781,7 +1821,7 @@ private fun PlayerSurface(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                setKeepContentOnPlayerReset(true) // quality switch keeps last frame, no tear/black; poster seed covers new title
+                setKeepContentOnPlayerReset(false) // update{} latches same-title-only keep (P1-6)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1795,6 +1835,23 @@ private fun PlayerSurface(
             // theme/surface reset can paint the pillarbox grey. Any
             // grey left is source colour/HDR or emulator surface,
             // verified on device, never a colour change here.
+            // P1-6: keep the last frame across a reset only for
+            // the SAME title/episode (quality switch, failover).
+            // A new title/episode must never paint the previous
+            // title's frame while it loads — poster seed or
+            // black, never the wrong picture.
+            val titleKey = listOf(
+                state.pendingTitle.orEmpty(),
+                state.currentSeason, state.currentEpisode,
+            ).joinToString("|")
+            val (keepContent, awaiting) = keepContentForTitle(
+                titleChanged = keepContentState[0] != titleKey,
+                firstFrameRendered = state.firstFrameRendered,
+                wasAwaitingFirstFrame = keepContentState[1] == true,
+            )
+            keepContentState[0] = titleKey
+            keepContentState[1] = awaiting
+            view.setKeepContentOnPlayerReset(keepContent)
             if (view.player !== player) {
                 view.setShutterBackgroundColor(android.graphics.Color.BLACK)
                 view.setBackgroundColor(android.graphics.Color.BLACK)
@@ -1952,6 +2009,53 @@ internal fun shouldRebindSurfaceAfterSheet(
     playWhenReady: Boolean,
     playbackReady: Boolean,
 ): Boolean = sheetWasVisible && !sheetNowVisible && playWhenReady && playbackReady
+
+/** What a sheet close may do to the video surface. Pure. */
+internal enum class SheetCloseSurfaceAction { NONE, LAYOUT_ONLY, REBIND }
+
+/**
+ * P1-6 conditional rebind: layout only while a rendered frame
+ * sits on a valid surface (rebinding there tears); rebind only
+ * when the surface is invalid or no first frame ever landed
+ * (nothing to tear, and layout alone left the APK4625 black
+ * hole). Never touches a paused/buffering/still-covered player.
+ */
+internal fun sheetCloseSurfaceAction(
+    sheetWasVisible: Boolean,
+    sheetNowVisible: Boolean,
+    playWhenReady: Boolean,
+    playbackReady: Boolean,
+    surfaceValid: Boolean,
+    firstFrameRendered: Boolean,
+): SheetCloseSurfaceAction = when {
+    !shouldRebindSurfaceAfterSheet(
+        sheetWasVisible, sheetNowVisible, playWhenReady, playbackReady,
+    ) -> SheetCloseSurfaceAction.NONE
+    !surfaceValid || !firstFrameRendered -> SheetCloseSurfaceAction.REBIND
+    else -> SheetCloseSurfaceAction.LAYOUT_ONLY
+}
+
+/**
+ * P1-6 keepContent only same-title: returns
+ * (keepContentOnPlayerReset, awaitingFirstFrame). A title/
+ * episode change drops the kept frame (the previous title
+ * must never paint under the new one, poster or not) until
+ * the new title's first frame lands; a same-title reset
+ * (quality switch, failover hop) keeps the frame as before.
+ * Pure.
+ */
+internal fun keepContentForTitle(
+    titleChanged: Boolean,
+    firstFrameRendered: Boolean,
+    wasAwaitingFirstFrame: Boolean,
+): Pair<Boolean, Boolean> {
+    val awaiting = when {
+        titleChanged -> true
+        firstFrameRendered -> false
+        else -> wasAwaitingFirstFrame
+    }
+    return !awaiting to awaiting
+}
 
 /**
  * APK4625 lane D: the persistent hidden-controls back seat shows

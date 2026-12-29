@@ -11,13 +11,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Detail redesign (Nov 2026): Cast moves to the Detail page, and a
- * season-page tile plays its episode's best print. Both decisions are
+ * A season-page tile plays its episode's best print, and a queued
+ * instant-Download tap fires when the layout lands. Both decisions are
  * pure functions, tested here without the ViewModel — the ViewModel
  * itself is never constructed in tests (its constructor needs the
- * whole app).
+ * whole app). (Chromecast gate removed 28 Dec 2026 with Cast itself.)
  */
-class DetailCastGateTest {
+class DetailSeasonTileTest {
 
     private fun link(
         handle: String,
@@ -79,11 +79,10 @@ class DetailCastGateTest {
     )
 
     @Test
-    fun castNeedsBothAReceiverAndTheServerFlag() {
-        assertTrue(castAvailableFor(devicesAvailable = true, featureEnabled = true))
-        assertFalse(castAvailableFor(devicesAvailable = false, featureEnabled = true))
-        assertFalse(castAvailableFor(devicesAvailable = true, featureEnabled = false))
-        assertFalse(castAvailableFor(devicesAvailable = false, featureEnabled = false))
+    fun queuedDownloadFiresOnlyWhenLayoutLands() {
+        assertTrue(pendingDownloadShouldFire(downloadPending = true, hasLayout = true))
+        assertFalse(pendingDownloadShouldFire(downloadPending = true, hasLayout = false))
+        assertFalse(pendingDownloadShouldFire(downloadPending = false, hasLayout = true))
     }
 
     @Test

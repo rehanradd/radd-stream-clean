@@ -363,7 +363,40 @@ object PlayerAuditPolicy {
      */
     fun pipAutoEnterEnabled(
         autoPip: Boolean, playIntent: Boolean, isLive: Boolean, inPip: Boolean,
-    ): Boolean = autoPip && playIntent && !isLive && !inPip
+        locked: Boolean = false,
+    ): Boolean = autoPip && playIntent && !isLive && !inPip && !locked
+
+    /**
+     * Kids Lock (P1-8): the PiP window's own play/pause RemoteAction
+     * must not become a lock bypass — a locked player (Kids Lock
+     * starts locked) ignores the PiP toggle entirely. The same
+     * [locked] input gates auto-enter above, so a locked title
+     * never shrinks into a window a kid can drive. Pure.
+     */
+    fun pipToggleAllowed(locked: Boolean): Boolean = !locked
+
+    /**
+     * P1-5: the single orientation writer must never write while
+     * the activity is in PiP (either truth: the published mode
+     * state or the activity itself) — a write inside the PiP
+     * window re-shaped it / left expand restoring the wrong
+     * orientation. The writer re-runs on PiP exit, so gating
+     * here loses nothing. Pure.
+     */
+    fun pipOrientationWriteAllowed(inPipState: Boolean, activityInPip: Boolean): Boolean =
+        !inPipState && !activityInPip
+
+    /**
+     * P1-5 timestamp half: for a short window after PiP exit the
+     * expand transition still delivers configuration changes;
+     * MainActivity's fold/unfold orientation write must stand
+     * down through it or it stomps PORTRAIT over the landscape
+     * player before the player's own writer re-asserts. Pure.
+     */
+    fun pipExpandConfigWriteSuppressed(nowMs: Long, pipExitAtMs: Long): Boolean =
+        pipExitAtMs > 0L && nowMs - pipExitAtMs in 0 until PIP_EXPAND_CONFIG_SUPPRESS_MS
+
+    const val PIP_EXPAND_CONFIG_SUPPRESS_MS: Long = 1_500L
 
     /**
      * Sheet close resumes only a pause the sheet itself caused, only
@@ -649,7 +682,7 @@ object PlayerAuditPolicy {
 
     /**
      * Team C: narrow top bar keeps back/title/audio/CC/quality/
-     * three-dots reachable. PiP and cast are secondary (PiP lives
+     * three-dots reachable. PiP is secondary (PiP lives
      * in More too); showing every 48dp tool in MINIMAL pushed the
      * three-dots off the right edge during loading (APK4430).
      */

@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -74,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -402,7 +405,9 @@ fun DownloadsScreen(
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            // Keyboard up: the list shrinks above it, so the paste
+            // field and its Play/Download row are never covered.
+            modifier = Modifier.fillMaxSize().imePadding(),
             // Phone gutter 12 (shipped); foldable/tablet centre a
             // readable column instead of stretching download rows
             // across the full width (ResponsiveLayout).
@@ -881,6 +886,7 @@ private fun DownloadsPasteLinkEntry(
 ) {
     var text by remember { mutableStateOf("") }
     val pasted = downloadsPasteDoor(text)
+    val focusManager = LocalFocusManager.current
     Column(
         modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkEntry"),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
@@ -894,6 +900,11 @@ private fun DownloadsPasteLinkEntry(
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
+            ),
+            // Done answers: keyboard drops, the Play/Download row
+            // (or the why-not line) is right there under the field.
+            keyboardActions = KeyboardActions(
+                onDone = { focusManager.clearFocus() },
             ),
             modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkField"),
         )

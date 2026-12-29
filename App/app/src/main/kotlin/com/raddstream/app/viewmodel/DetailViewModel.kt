@@ -62,7 +62,6 @@ import com.raddstream.app.player.AdoptRequest
 import com.raddstream.app.player.CacheAffordance
 import com.raddstream.app.player.CacheEngineHolder
 import com.raddstream.app.player.CacheSessionKey
-import com.raddstream.app.player.CastAvailabilityTracker
 import com.raddstream.app.player.AutoDefaultQuality
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.DownloadAdTriggers
@@ -160,15 +159,6 @@ data class DetailUiState(
      */
     val optimisticDetail: PostDetail? = null,
     val layout: ReleaseLayout? = null,
-    /**
-     * Detail redesign (Nov 2026): Cast lives on this page now, not in the
-     * player — the icon shows only when a receiver is actually found AND
-     * the server's chromecast switch is on, the same two facts the player
-     * gated its button on. Most viewers (no TV nearby) never see it at
-     * all, which is the whole point of the move. Pure via
-     * [castAvailableFor] so a test can pin the gate without a ViewModel.
-     */
-    val castAvailable: Boolean = false,
     /**
      * P2 cast (Nov 2026): the cast row's photos, name → TMDb w185 photo
      * URL. A name mapped to null has no photo (no TMDb match, or no
@@ -352,6 +342,14 @@ data class DetailUiState(
      * (cast/similar/synopsis) and never dies as a no-op tap.
      */
     val playPending: Boolean = false,
+    /**
+     * A Download tap on the instant (cached-row) header while the full
+     * detail is still loading — the Play queue's twin. The tap is
+     * remembered, the pill reads Preparing the same frame, and
+     * [DetailViewModel] fires it the moment the layout lands; it never
+     * dies as a grey no-op tap.
+     */
+    val downloadPending: Boolean = false,
     /**
      * DT-1 (round 2): determinate resolve progress for the Play button —
      * the fraction [PlayResolveStage] published (0.20 preparing, 0.55
@@ -1236,6 +1234,21 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
 /** Team A: what a Play tap means right now. Pure, pinned by DetailInstantPlayTest. */
 internal enum class DetailPlayIntent { FIRE_NOW, QUEUE_UNTIL_READY, DEAD_END }
 
+/**
+ * P1-7 quality fallback: the lowest playable band at/above an
+ * unplayable [pick] (360p pick, playable 720p+1080p -> 720p, not
+ * the 1080p max). Null when no playable band reaches the pick or
+ * the pick names no height — the caller then plays Auto. Pure.
+ */
+internal fun lowestPlayableBandAtOrAbove(pick: String?, playableBands: List<String>): String? {
+    val pickHeight = pick?.let { bandHeight(it) }?.takeIf { it > 0 } ?: return null
+    return playableBands
+        .map { it to bandHeight(it) }
+        .filter { it.second >= pickHeight }
+        .minByOrNull { it.second }
+        ?.first
+}
+
 internal fun detailPlayIntent(
     isLoading: Boolean,
     hasLayout: Boolean,
@@ -1262,6 +1275,11 @@ internal fun pendingPlayShouldFire(
     resumeLoaded: Boolean,
     playEnabled: Boolean,
 ): Boolean = playPending && hasLayout && resumeLoaded && playEnabled
+
+internal fun pendingDownloadShouldFire(
+    downloadPending: Boolean,
+    hasLayout: Boolean,
+): Boolean = downloadPending && hasLayout
 
 internal fun pendingPlayShouldGiveUp(
     playPending: Boolean,
@@ -1423,23 +1441,8 @@ class DetailViewModel @Inject constructor(
     private val _downloadProgressState = MutableStateFlow(DetailDownloadProgressState())
     val downloadProgressState = _downloadProgressState.asStateFlow()
 
-    // Detail redesign (Nov 2026) — Cast: the server's chromecast switch
-    // and the network's discoverable receivers, as the ViewModel last saw
-    // them. The same two facts the player gated its button on, minus the
-    // lock (this page has no player lock to honour — the service still
-    // enforces its own gate at transfer time).
-    private var castFeatureEnabled: Boolean = true
-    private var castDevicesAvailable: Boolean = false
     /** DT-3: true once the viewer picked the episode row's season by hand — the default then stops overriding it. */
     private var episodeRowSeasonUserPicked: Boolean = requestedOpenSeason != null
-    private val castAvailabilityTracker = CastAvailabilityTracker(appContext)
-
-    private fun recomputeCastAvailable() {
-        _uiState.update {
-            it.copy(castAvailable = castAvailableFor(castDevicesAvailable, castFeatureEnabled))
-        }
-    }
-
     /**
      * Every face in the one cast row: credited cast, directors, and
      * the scraped cast string. Resolving only the scraped string left
@@ -1504,21 +1507,6 @@ class DetailViewModel @Inject constructor(
                         it.copy(castPhotos = it.castPhotos + (name to photo))
                     }
                 }
-            }
-        }
-    }
-
-    private fun observeCastAvailable() {
-        viewModelScope.launch {
-            settingsRepository.castFeatureEnabled.collect { enabled ->
-                castFeatureEnabled = enabled
-                recomputeCastAvailable()
-            }
-        }
-        viewModelScope.launch {
-            castAvailabilityTracker.devicesAvailable.collect { available ->
-                castDevicesAvailable = available
-                recomputeCastAvailable()
             }
         }
     }
@@ -1633,7 +1621,6 @@ class DetailViewModel @Inject constructor(
         observeFavorite()
         observeEntitlement()
         observeDownloads()
-        observeCastAvailable()
     }
 
     /**
@@ -2729,6 +2716,19 @@ class DetailViewModel @Inject constructor(
                 )
             }
         }
+        // Queued instant-Download tap: layout landed is the whole gate
+        // (the sheet/prepare truth owns the rest, exactly as a loaded
+        // tap). Cleared BEFORE firing so re-entrant publish cannot
+        // double-fire.
+        val afterPlay = _uiState.value
+        if (pendingDownloadShouldFire(
+                downloadPending = afterPlay.downloadPending,
+                hasLayout = afterPlay.layout != null,
+            )
+        ) {
+            _uiState.update { it.copy(downloadPending = false) }
+            onDownloadPrimary()
+        }
     }
 
     /** True when one episode has a copy this viewer may keep. */
@@ -3122,19 +3122,23 @@ class DetailViewModel @Inject constructor(
             }
             // Missing-quality fallback (30 Dec 2026, Ramayana-class
             // no-play): a remembered pick this title cannot play
-            // steps to the highest lower playable band and PLAYS —
-            // dead-ending Play with a message read as "title does
-            // not play". No lower band: Auto/first-tap below.
+            // steps to the LOWEST playable band at/above the pick
+            // and PLAYS — dead-ending Play read as "title does not
+            // play", and the old highest-lower-else-max shape jumped
+            // a lowest-band pick straight to 1080p (P1-7). No
+            // playable band at/above the pick: fall through to
+            // Auto below (manifest playBest / first-tap rung),
+            // never force the max band.
             val unplayablePick = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
                 ?.takeIf { band -> ladder.options.any { sameBand(it.band, band) } }
             if (unplayablePick != null) {
-                val lowerBand = com.raddstream.app.player.ManualQualityFallbackPolicy
-                    .nextLower(unplayablePick, playable.map { it.band })
-                val lower = lowerBand?.let { exactBandOption(playable, it) }
-                    ?: playable.maxByOrNull { bandHeight(it.band) }
-                if (lower != null) {
+                val fallbackBand = lowestPlayableBandAtOrAbove(
+                    unplayablePick, playable.map { it.band },
+                )
+                val fallback = fallbackBand?.let { exactBandOption(playable, it) }
+                if (fallback != null) {
                     beginPlayResolve()
-                    playLadder(lower, explicitPick = false)
+                    playLadder(fallback, explicitPick = false)
                     return
                 }
             }
@@ -3659,6 +3663,13 @@ class DetailViewModel @Inject constructor(
         val state = _uiState.value
         if (state.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
+            return
+        }
+        // Instant header: no layout yet — queue like Play instead of
+        // opening a sheet over nothing. Same-frame Preparing paint via
+        // downloadPending; publishPrimaryActions fires it on landing.
+        if (state.isLoading && state.layout == null) {
+            _uiState.update { it.copy(downloadPending = true) }
             return
         }
         val uri = state.downloadedUri
@@ -4989,6 +5000,7 @@ class DetailViewModel @Inject constructor(
                 error = null,
                 kidsBlocked = true,
                 playPending = false,
+                downloadPending = false,
             )
         }
     }
@@ -5021,6 +5033,7 @@ class DetailViewModel @Inject constructor(
                 detailClockIdentityChanged(it.optimisticDetail?.id, postId)
             it.copy(
                 playStarting = false, playProgress = null, playStage = null, qualitySheet = null,
+                downloadPending = false,
                 optimisticDetail = syncOptimistic
                     ?: it.optimisticDetail?.takeUnless { clockChanged },
                 resume = if (clockChanged) null else it.resume,
@@ -5032,7 +5045,7 @@ class DetailViewModel @Inject constructor(
             )
         }
         if (postId < 0 && workId < 0) {
-            _uiState.update { it.copy(isLoading = false, error = "This title could not be opened.") }
+            _uiState.update { it.copy(isLoading = false, downloadPending = false, error = "This title could not be opened.") }
             return
         }
         viewModelScope.launch {
@@ -5269,6 +5282,7 @@ class DetailViewModel @Inject constructor(
                             error = "This title isn't available right now.",
                             fallbackPost = catalogRepository.cachedPost(postId, workId),
                             playPending = false,
+                            downloadPending = false,
                         )
                     }
                 }
@@ -5289,6 +5303,7 @@ class DetailViewModel @Inject constructor(
                         ),
                         fallbackPost = catalogRepository.cachedPost(postId, workId),
                         playPending = false,
+                        downloadPending = false,
                     )
                 }
             }
@@ -10160,16 +10175,6 @@ fun resumePrintFor(layout: ReleaseLayout, resume: ResumePoint?): RankedPrint? {
         layout.workPrints.maxByOrNull { it.rankKey }
     }
 }
-
-/**
- * Detail redesign (Nov 2026): the Cast icon's gate — a receiver is
- * discoverable on this network AND the server's chromecast switch is on.
- * Either fact alone shows nothing: a switch with no TV is a dead button,
- * and a TV with the switch off is a promise the server will refuse.
- * Pure so a test can pin the gate without a ViewModel.
- */
-internal fun castAvailableFor(devicesAvailable: Boolean, featureEnabled: Boolean): Boolean =
-    devicesAvailable && featureEnabled
 
 /** Perf (29 Dec 2026): cast-photo lookups in flight at once — see loadCastPhotos. */
 internal const val CAST_PHOTO_CONCURRENCY: Int = 4

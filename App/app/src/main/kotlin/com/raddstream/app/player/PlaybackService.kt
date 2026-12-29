@@ -62,9 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Media3 `MediaSessionService` owning the single app-wide [ExoPlayer].
@@ -85,14 +83,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    [AdaptiveQualitySwitcher] through the shared [PlayerSessionStore.autoQuality]
  *    director, and a rung change is applied as a same-position handle swap on our own
  *    redirector — see [evaluateAutoQuality].
- *  - **Cast (MX #9)**: the [MediaSession] player IS the receiver-capable
- *    [CastPlayer] ([CastTransferManager]) — it delegates to the local player
- *    or the receiver internally, so a session opening or ending moves
- *    playback without moving a listener or re-pointing a session, and the
- *    controller, the notification and the lock screen never rebind. While
- *    casting, Auto quality, the playhead pump and the start watchdog are
- *    paused (the phone measures nothing), and a decoder-mode change is
- *    deferred to the return ([pendingDecoderMode]).
  *
  * The UI-side commands arrive through the shared [PlayerSessionStore] (same process) — no
  * Intent serialization. Which container a link is gets declared per item by
@@ -102,19 +92,40 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `media3-exoplayer-dash` are already dependencies.
  */
 @OptIn(UnstableApi::class)
-/** Loader load-control for staged switch/seek (built here: one builder owner). */
-fun preloadLoadControl(onWifi: Boolean, lowTier: Boolean = false): DefaultLoadControl =
+/**
+ * Loader load-control for staged switch/seek + Detail/Live preview
+ * (built here: one builder owner). Capped on every tier — byte cap
+ * honoured (prioritizeTime=false) — so a preload/preview beside the
+ * real player never holds a second full cushion (P0 RAM).
+ * Callers that know the device pass [Context]; the legacy Boolean
+ * shape defaults to the MID cap, never the old uncapped HIGH shape
+ * (no caller ever passed lowTier, so MID/HIGH preload was uncapped).
+ */
+fun preloadLoadControl(onWifi: Boolean, tier: RamTier): DefaultLoadControl =
     DefaultLoadControl.Builder()
-        .setBufferDurationsMs(if (lowTier) 8_000 else 15_000, if (lowTier) 15_000 else 30_000, 250, 1_000)
-        .setTargetBufferBytes((if (lowTier) 12 else 24) * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(!lowTier)
+        .setBufferDurationsMs(
+            PlayerBuffering.preloadMinBufferMs(tier),
+            PlayerBuffering.preloadMaxBufferMs(tier),
+            250, 1_000,
+        )
+        .setTargetBufferBytes(PlayerBuffering.preloadTargetBufferBytes(tier))
+        .setPrioritizeTimeOverSizeThresholds(PlayerBuffering.preloadPrioritizeTime(tier))
         .build()
 
-internal fun Context.isLowTierDevice(): Boolean {
-    val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+fun preloadLoadControl(context: Context, onWifi: Boolean): DefaultLoadControl =
+    preloadLoadControl(onWifi, context.ramTier())
+
+fun preloadLoadControl(onWifi: Boolean, lowTier: Boolean = false): DefaultLoadControl =
+    preloadLoadControl(onWifi, if (lowTier) RamTier.LOW else RamTier.MID)
+
+internal fun Context.ramTier(): RamTier {
+    val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        ?: return RamTier.MID
     val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-    return DeviceTier.isLow(info.totalMem, am.isLowRamDevice, Build.VERSION.SDK_INT)
+    return DeviceTier.tier(info.totalMem, am.isLowRamDevice, Build.VERSION.SDK_INT)
 }
+
+internal fun Context.isLowTierDevice(): Boolean = ramTier() == RamTier.LOW
 
 // Perf: the opportunistic preview seed must not compete with the
 // start it is seeding ahead of. It waits for a rendered first frame
@@ -149,20 +160,12 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     /**
-     * The session player: the CastPlayer when Cast initialised, else the
-     * local ExoPlayer itself. Every position, seek and state read goes
-     * through here — never through [localPlayer] directly, which is the
-     * paused local player even while the TV is playing.
+     * The session player: always the local [ExoPlayer] (Cast removed
+     * 28 Dec 2026 — no receiver ever carries playback). Every position,
+     * seek and state read goes through here.
      */
     private var player: Player? = null
-    /**
-     * The raw local ExoPlayer — the player the CastPlayer wraps. Needed
-     * for the ExoPlayer-only APIs (the analytics listener) and for the
-     * local duration the transfer gate reads; the CastPlayer's own
-     * duration is the remote's while casting. Release ownership: the
-     * CastPlayer's release releases this player too, so the service
-     * releases it directly only when no CastPlayer was built.
-     */
+    /** The same local ExoPlayer, typed for ExoPlayer-only APIs. */
     private var localPlayer: ExoPlayer? = null
     private val store: PlayerSessionStore = PlayerSessionStore.Instance
 
@@ -279,7 +282,7 @@ class PlaybackService : MediaSessionService() {
      * preserved until the playhead is seen at >= guard - 2 s
      * ([ResumeGuard]). Unlike [pendingResumeMs] it is NOT spent by
      * [loadRenditionOf] — a quality fallback, retry, decoder rebuild
-     * or cast hop that lands before the start seek does must reload
+     * or hop that lands before the start seek does must reload
      * at the guard, not at the raw playhead that lost it. Cleared by
      * reaching it, an explicit viewer seek below it, Start over
      * (override 0), or a new title.
@@ -376,28 +379,6 @@ class PlaybackService : MediaSessionService() {
     private var lastNativeSubtitleUrls: Set<String> = emptySet()
     private var nativeSubtitleLegDropped = false
 
-    /**
-     * MX #9 — the Cast transfer manager, or null when this device cannot
-     * initialise Cast (no Play Services). Built in [onCreate]; the session
-     * callbacks below are the only entries that touch it.
-     */
-    private var castTransferManager: CastTransferManager? = null
-
-    /**
-     * MX #9 — a decoder-mode change asked for while casting. Rebuilding
-     * the local player mid-cast would reload the rendition on the
-     * receiver for no reason, so the request waits here and lands in
-     * [onCastSessionUnavailable], on the player that will use it.
-     */
-    private var pendingDecoderMode: DecoderMode? = null
-
-    /**
-     * MX #9 — the return from Cast was caused by a remote error, not a
-     * clean disconnect. The return path reads this so the banner says the
-     * TV failed instead of the plain "back on this device".
-     */
-    private var castReturnFailed = false
-
     /** Thermal listener (API 29+), removed in onDestroy; null on older phones. */
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
 
@@ -412,22 +393,10 @@ class PlaybackService : MediaSessionService() {
         val exo = buildPlayer(currentDecoderMode)
         localPlayer = exo
         exo.addAnalyticsListener(autoQualityListener)
-        // MX #9 — the Cast transfer manager, built around the local
-        // player. The session player is the CastPlayer when Cast
-        // initialises, else the local player itself; the listener and
-        // the MediaSession both attach to the session player, so a Cast
-        // hop never moves them. The callbacks are the service's own
-        // transfer methods: the manager owns the remote player, the
-        // service owns what plays on it and where it resumes.
-        castTransferManager = CastTransferManager(
-            this,
-            exo,
-            onSessionAvailable = { onCastSessionAvailable() },
-            onSessionUnavailable = { onCastSessionUnavailable() },
-        )
-        val sessionPlayer: Player = castTransferManager?.castPlayer ?: exo
-        sessionPlayer.addListener(playerListener)
-        player = sessionPlayer
+        // Cast removed 28 Dec 2026: the local player IS the session
+        // player; listener and MediaSession attach to it directly.
+        exo.addListener(playerListener)
+        player = exo
 
         // 3669 PiP movie Prev/Next: no PiP actions are set anywhere, so
         // the system PiP/notification Prev/Next came from the media
@@ -437,7 +406,7 @@ class PlaybackService : MediaSessionService() {
         // commands to every controller (docs' media-notification
         // recipe, applied uniformly so PiP, notification and lock
         // screen agree); play/pause/seek stay.
-        mediaSession = MediaSession.Builder(this, sessionPlayer)
+        mediaSession = MediaSession.Builder(this, exo)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
                     session: MediaSession,
@@ -457,26 +426,8 @@ class PlaybackService : MediaSessionService() {
             })
             .build()
 
-        // A session already live when the service starts (a restart
-        // mid-cast): the CastPlayer is remote from the first frame and
-        // no device-info change will fire to announce it. With nothing
-        // loaded yet this returns early and the load-time cast check
-        // picks the session up instead.
-        if (castTransferManager?.isSessionAvailable() == true) onCastSessionAvailable()
-
         scope.launch {
             store.decoderMode.collect { mode -> rebuildPlayer(mode) }
-        }
-        // MX #9 — Kids Lock, enforced from the service side too: the
-        // ViewModel clears castAllowed when the player locks, and a
-        // session live at that moment ends at once — the return path
-        // below brings playback home, then the lock applies.
-        scope.launch {
-            store.castAllowed.collect { allowed ->
-                if (!allowed && store.castIsCasting.value) {
-                    castTransferManager?.endSession()
-                }
-            }
         }
         // MX idea #8: the mix, applied live. The processor reads these
         // volatiles on its next queued buffer — a slider move, a preset
@@ -854,18 +805,8 @@ class PlaybackService : MediaSessionService() {
     ) {
         if (mode == currentDecoderMode && !force) return
         val old = player ?: return
-        // MX #9 — a rebuild asked for while casting waits: the local player
-        // is paused and unused, and rebuilding it would reload the
-        // rendition on the receiver for no reason. The request lands in
-        // [onCastSessionUnavailable], on the player that will use it.
-        if (store.castIsCasting.value) {
-            pendingDecoderMode = mode
-            return
-        }
         // An ended player reports the duration as its position; reloading
         // there would end again at once, so a toggle at the end restarts.
-        // A return from Cast hands its own resume in: the remote position,
-        // which the paused local player cannot know.
         // 3487: a rebuild before the resume seek landed read the raw
         // playhead (0:05) and reloaded there, discarding the 1:00
         // resume. The guard floors every rebuild until it is reached.
@@ -891,25 +832,20 @@ class PlaybackService : MediaSessionService() {
         val exo = runCatching { buildPlayer(mode) }.getOrNull() ?: return
         disarmStartWatchdog()
         old.removeListener(playerListener)
-        // The analytics listener lives on the raw local player — it is an
-        // ExoPlayer-only API the session player (a CastPlayer) does not
-        // carry.
+        // The analytics listener is an ExoPlayer-only API.
         oldLocal.removeAnalyticsListener(autoQualityListener)
         localPlayer = exo
         currentDecoderMode = mode
-        val session = castTransferManager?.rebuild(exo) ?: exo
-        session.addListener(playerListener)
+        exo.addListener(playerListener)
         exo.addAnalyticsListener(autoQualityListener)
-        player = session
+        player = exo
         // Rebuilt player starts from default parameters: re-install
         // track intent even when no reload follows.
         applyTrackIntent(exo)
         // The session survives the rebuild: the controller never rebinds.
-        mediaSession?.setPlayer(session)
+        mediaSession?.setPlayer(exo)
         // Old player released last, after nothing points at it.
-        if (castTransferManager?.castPlayer == null) {
-            runCatching { oldLocal.release() }
-        }
+        runCatching { oldLocal.release() }
         if (!reloadActive) return
         val bundle = store.bundle.value
         val index = store.activeRenditionIndex.value
@@ -921,150 +857,11 @@ class PlaybackService : MediaSessionService() {
         resumeGuardMs = resumeMs
         loadRenditionOf(bundle, rendition, countAsAttempt = false)
         // loadRenditionOf always starts playing; a paused viewer stays paused.
-        session.playWhenReady = wasPlaying
+        exo.playWhenReady = wasPlaying
     }
 
-    // ── Cast (MX #9) ─────────────────────────────────────────────────────
-
-    /**
-     * The player carrying playback right now. Since the 2026-11-23
-     * library bump this is the session player itself: the CastPlayer
-     * delegates to the local player or the receiver internally, so
-     * every position, seek and state read that must follow a hop goes
-     * through [player] — never through the raw local player, which is
-     * paused and unused while the TV is playing.
-     */
+    /** The player carrying playback: always the local session player. */
     private fun activePlayer(): Player? = player
-
-    /**
-     * Detail-first Cast (Nov 2026): hand this rendition to the receiver at
-     * [positionMs]. The gate is [decideCastStart] — allowed, session live,
-     * URL present and fresh — and the caller decides what a refusal means:
-     * the mid-play path ends the session (an idle TV beside a playing
-     * phone is the confusion the spike showed), the load-time path just
-     * plays locally. The load goes to the session player, which delegates
-     * to the receiver while a session is live — no listener moves and no
-     * session re-pointing: both already point at the session player.
-     * Returns the decision, so both callers read the same answer the
-     * service acted on.
-     */
-    private fun tryTransferToCast(
-        bundle: PlaybackBundle,
-        rendition: PlaybackRendition,
-        positionMs: Long,
-        playWhenReady: Boolean,
-    ): CastTransferDecision {
-        val manager = castTransferManager ?: return CastTransferDecision.Refuse(CastRefusalReason.NO_SESSION)
-        if (!manager.isSessionAvailable()) return CastTransferDecision.Refuse(CastRefusalReason.NO_SESSION)
-        val decision = decideCastStart(
-            playback = rendition.playback,
-            allowed = store.castAllowed.value,
-            sessionAvailable = true,
-            nowEpochMillis = System.currentTimeMillis(),
-        )
-        if (decision !is CastTransferDecision.Proceed) return decision
-        // The local player's duration, not the session player's: while a
-        // session is live the session player reports the remote's
-        // duration, which is unset until the receiver loads.
-        val local = localPlayer
-        val safePositionMs = castResumePosition(
-            // 3487: never hand the receiver the lost position.
-            ResumeGuard.reloadStartMs(resumeGuardMs, lastKnownPositionMs, positionMs),
-            runCatching { local?.duration ?: 0L }.getOrDefault(0L),
-        )
-        // The CastPlayer already stopped the local player when the
-        // session opened; pausing again is a no-op, kept so a load-time
-        // transfer (session live before the load) pauses it too.
-        local?.pause()
-        lastKnownPositionMs = safePositionMs
-        pendingResumeMs = null
-        if (safePositionMs > 0L) resumeGuardMs = safePositionMs
-        store.setCastState(casting = true, deviceName = manager.deviceName())
-        disarmStartWatchdog()
-        val item = PlaybackMediaItemFactory.build(
-            rendition, bundle.target, titleHint,
-            externalSubtitles = PlaybackMediaItemFactory.externalsFromTracks(rendition.tracks),
-        )
-        manager.transferToCast(item, safePositionMs, playWhenReady)
-        store.announceCastStarted(manager.deviceName())
-        return decision
-    }
-
-    /**
-     * A Cast session just opened — the viewer picked a receiver in the
-     * picker's dialog. The local player pauses and the receiver takes over
-     * the active rendition at the local position, through the same
-     * MediaSession the controller already talks to: play, pause, seek and
-     * volume keep working from our controls, the notification and the lock
-     * screen follow the session, and nothing rebinds.
-     *
-     * A refusal never leaves the session open: an idle TV beside a phone
-     * still playing is the confusion the spike's silent failure mode
-     * already showed. Ending the session fires
-     * [onCastSessionUnavailable], which resumes locally at the same
-     * position — a no-op hop, not a restart.
-     */
-    private fun onCastSessionAvailable() {
-        val manager = castTransferManager ?: return
-        if (!manager.isSessionAvailable()) return
-        if (store.castIsCasting.value) return
-        val bundle = store.bundle.value ?: return
-        val rendition = store.activeRendition() ?: return
-        val local = localPlayer ?: return
-        if (local.mediaItemCount == 0) return
-        when (val decision = tryTransferToCast(
-            bundle = bundle,
-            rendition = rendition,
-            positionMs = runCatching { local.currentPosition }.getOrDefault(0L),
-            playWhenReady = local.playWhenReady,
-        )) {
-            is CastTransferDecision.Refuse -> {
-                store.announceCastRefused(decision.reason)
-                manager.endSession()
-                return
-            }
-            is CastTransferDecision.Proceed -> Unit
-        }
-    }
-
-    /**
-     * The session went away — the viewer disconnected, the receiver was
-     * lost, or the service ended it (a refusal, a remote error, Kids Lock).
-     * Playback comes home at the receiver's last known position, on the
-     * local player, with no restart of the stream where the player
-     * supports it: the rendition reloads at the remote position, and a
-     * decoder-mode change deferred during the cast lands first.
-     */
-    private fun onCastSessionUnavailable() {
-        val manager = castTransferManager ?: return
-        // The CastPlayer already stopped the remote and delegated back
-        // to the local player; the listener and the MediaSession never
-        // moved, so there is nothing to move back. The resume position
-        // comes from the transfer callback's record — a stopped remote
-        // player reports nothing.
-        val remotePositionMs = manager.remotePositionMs()
-        store.setCastState(casting = false, deviceName = null)
-        if (castReturnFailed) {
-            castReturnFailed = false
-            store.announceCastFailed()
-        } else {
-            store.announceCastEnded()
-        }
-        val bundle = store.bundle.value ?: return
-        val rendition = store.activeRendition() ?: return
-        // 3487: a receiver that never reached the resume point must
-        // not hand back the lost position as the local start.
-        val returnMs = ResumeGuard.reloadStartMs(resumeGuardMs, lastKnownPositionMs, remotePositionMs)
-        lastKnownPositionMs = returnMs
-        pendingResumeMs = returnMs.takeIf { it > 0 }
-        val pendingMode = pendingDecoderMode
-        pendingDecoderMode = null
-        if (pendingMode != null && pendingMode != currentDecoderMode) {
-            rebuildPlayer(pendingMode, resumeOverrideMs = returnMs)
-        } else {
-            loadRenditionOf(bundle, rendition, countAsAttempt = false)
-        }
-    }
 
     /**
      * Thermal-aware ABR (Session 126, research item 15): the phone's own thermal
@@ -1104,18 +901,19 @@ class PlaybackService : MediaSessionService() {
         // Strong buffer Wi-Fi and mobile both (26 Dec owner); only the
         // user's Data Saver setting shrinks it.
         val dataSaver = store.dataSaverUserSetting
-        val lowTier = isLowTierDevice()
+        // Real 3-tier policy (P0 RAM): MID must not inherit HIGH.
+        val tier = ramTier()
         return DefaultLoadControl.Builder()
             .setPrioritizeTimeOverSizeThresholds(
-                PlayerBuffering.prioritizeTime(dataSaver, lowTier),
+                PlayerBuffering.prioritizeTime(dataSaver, tier),
             )
             .setTargetBufferBytes(
-                PlayerBuffering.targetBufferBytes(dataSaver, lowTier),
+                PlayerBuffering.targetBufferBytes(dataSaver, tier),
             )
-            .setBackBuffer(if (lowTier) PlayerBuffering.LOW_BACK_BUFFER_MS else 30_000, false)
+            .setBackBuffer(PlayerBuffering.backBufferMs(tier), false)
             .setBufferDurationsMs(
-                PlayerBuffering.minBufferMs(lowTier),
-                PlayerBuffering.maxBufferMs(lowTier),
+                PlayerBuffering.minBufferMs(tier),
+                PlayerBuffering.maxBufferMs(tier),
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_MS,
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
             )
@@ -1236,27 +1034,6 @@ class PlaybackService : MediaSessionService() {
         }
         store.setActiveIndex(start)
         armAutoQuality(bundle, start)
-        // Detail-first Cast (Nov 2026): the viewer may have picked a TV on
-        // the detail page before pressing Play — the session is already live
-        // and no bundle was loaded when it opened, so the session callback
-        // below had nothing to transfer. Check here, at load time, on the
-        // live link (never a kept loopback copy — a loopback address can
-        // never play on a receiver). The flag the gate reads lands from the
-        // ViewModel's settings collect, which the load request can beat by
-        // milliseconds, so wait up to a second for it before deciding; a
-        // refusal here only plays locally, it never ends the session the
-        // viewer just picked.
-        val initialRendition = bundle.renditions.getOrNull(start)
-        if (initialRendition != null && castTransferManager?.isSessionAvailable() == true) {
-            withTimeoutOrNull(1_000L) { store.castAllowed.first { it } }
-            val decision = tryTransferToCast(
-                bundle = bundle,
-                rendition = initialRendition,
-                positionMs = pendingResumeMs ?: 0L,
-                playWhenReady = true,
-            )
-            if (decision is CastTransferDecision.Proceed) return
-        }
         // A kept copy is always the better source, offline or not: no CDN, no redirect, and the
         // bytes are already on this device. Ask before touching the network, and never let a
         // local read failure block the remote one — the failover machine still holds the bundle's
@@ -1545,44 +1322,6 @@ class PlaybackService : MediaSessionService() {
         // early returns, so a load that never reached Media3 leaves the
         // previous load's answer untouched.
         lastLoadedWasLocalCopy = isLocalCopy
-        if (store.castIsCasting.value) {
-            // MX #9 — playback is on the receiver, so the load goes there:
-            // a next episode, a manual rung change, or a hop lands on the
-            // TV at the pending position, not on the paused local player.
-            // A kept copy is a loopback address the receiver can never
-            // fetch: cast the rendition's live redirector URL instead (the
-            // store's rendition still holds it — the copy only ever
-            // rewrote the load's own address). No preview is seeded and no
-            // watchdog is armed: the phone downloads nothing while casting,
-            // and the local player's state says nothing about the remote
-            // load. The beacon keeps the session: the title is being
-            // watched, on the TV.
-            val manager = castTransferManager ?: return
-            val castRendition = if (isLocalCopy) store.activeRendition() ?: rendition else rendition
-            val castItem = if (isLocalCopy) {
-                PlaybackMediaItemFactory.build(
-                    castRendition, bundle.target, titleHint,
-                    externalSubtitles = PlaybackMediaItemFactory.externalsFromTracks(castRendition.tracks),
-                )
-            } else {
-                item
-            }
-            val positionMs = ResumeGuard.reloadStartMs(
-                resumeGuardMs, lastKnownPositionMs, pendingResumeMs ?: 0L,
-            )
-            pendingResumeMs = null
-            lastKnownPositionMs = positionMs
-            if (positionMs > 0L) resumeGuardMs = positionMs
-            lastLoadedWasLocalCopy = false
-            // Track intent before the cast load too: the session
-            // player carries it to the receiver, so Hindi/English
-            // (or Off) is right from the first cast sample, not a
-            // post-load correction.
-            applyTrackIntent(exo)
-            manager.transferToCast(castItem, positionMs, playWhenReady = pendingPlayWhenReady)
-            beginBeaconFor(castRendition, isLocalCopy = false)
-            return
-        }
         // Resume seek (13 Dec 2026 field report): start position rides
         // setMediaItem itself. Seeking only on STATE_READY lost the
         // point on progressive files (seek before seekable = no-op,
@@ -1751,10 +1490,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun armStartWatchdog(bundle: PlaybackBundle, rendition: PlaybackRendition) {
-        // MX #9 — the watchdog watches the local player, whose state says
-        // nothing about a remote load. While casting there is no local
-        // start to time out.
-        if (store.castIsCasting.value) return
         watchdogJob?.cancel()
         val generation = ++watchdogGeneration
         watchdogJob = scope.launch {
@@ -1770,7 +1505,6 @@ class PlaybackService : MediaSessionService() {
                     budget.tick(250L, player?.playWhenReady == true)
                 }
                 if (generation != watchdogGeneration) return@launch
-                if (store.castIsCasting.value) return@launch
                 val exoNow = player ?: return@launch
                 if (!StartDeadline.shouldFailStartWatchdog(exoNow.playWhenReady, firstFrameSeen)) return@launch
                 // Progressing load (media buffered, or bytes still
@@ -1853,7 +1587,6 @@ class PlaybackService : MediaSessionService() {
                     budget.tick(250L, player?.playWhenReady == true)
                 }
                 if (stallGeneration != rungStallGeneration) return@launch
-                if (store.castIsCasting.value) return@launch
                 val exoNow = player ?: return@launch
                 if (!StartDeadline.shouldAbandonRung(
                         StartDeadline.PER_RUNG_STALL_MS,
@@ -2566,11 +2299,6 @@ class PlaybackService : MediaSessionService() {
             var lastReportedMs = -1L
             while (true) {
                 delay(PLAYHEAD_PUMP_MS)
-                // MX #9 — while casting the phone downloads nothing, so
-                // there is no ahead-pass to extend; the local position is
-                // stale besides. The return path reads the remote position
-                // from the CastPlayer instead.
-                if (store.castIsCasting.value) continue
                 val exo = player ?: continue
                 // A paused player has no forward edge to anticipate; a seek still moves the
                 // position, and that is reported on the next tick exactly like playback does.
@@ -2609,11 +2337,10 @@ class PlaybackService : MediaSessionService() {
 
     // Fires the parked seed once, when the gate opens. Called on
     // the first frame and on the 2 s ticker; every other state
-    // (buffering, paused, casting, a load that replaced this one)
+    // (buffering, paused, a load that replaced this one)
     // simply leaves it parked or already cleared.
     private fun evaluatePendingSeed() {
         val rendition = pendingSeedRendition ?: return
-        if (store.castIsCasting.value) return
         val exo = player ?: return
         val positionMs = runCatching { exo.currentPosition }.getOrDefault(0L)
             .coerceAtLeast(0L)
@@ -2678,7 +2405,6 @@ class PlaybackService : MediaSessionService() {
     private fun evaluateNextPreload() {
         val handle = store.nextPreloadHandle ?: return
         if (handle in servicePreloadedHandles) return
-        if (store.castIsCasting.value) return
         val exo = player ?: return
         // Lane 9: never steal current bandwidth — no seed while the
         // playing episode buffers or sits paused.
@@ -2752,11 +2478,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun evaluateAutoQuality() {
-        // MX #9 — while casting the receiver fetches the bytes, so the
-        // phone measures nothing and the director must not move a rung on
-        // a guess. A manual rung change still goes through [switchRungTo]
-        // and lands on the receiver through [loadRenditionOf].
-        if (store.castIsCasting.value) return
         val director = store.autoQuality
         if (!director.isEnabled()) return
         val exo = player ?: return
@@ -2811,8 +2532,7 @@ class PlaybackService : MediaSessionService() {
      * fires during the start (the start watchdog owns that), during a
      * user pause ([playWhenReady] is false), during a seek (the playhead
      * jump restarts the clock, and the watchdog's own grace covers a seek
-     * still in flight), while casting (the local playhead says nothing
-     * about the remote load), or while a hop is already waiting out its
+     * still in flight), or while a hop is already waiting out its
      * backoff. Three consecutive watchdog failovers with no progress
      * between them hand off as [HandoffWhy.STALLED] instead of a fourth
      * hop — the give-up card says playback stalled, plainly.
@@ -2823,9 +2543,6 @@ class PlaybackService : MediaSessionService() {
      * enabled — a stall is not an Auto decision.
      */
     private fun evaluateMidPlayStall() {
-        // MX #9 — while casting the receiver fetches the bytes, so the
-        // local playhead says nothing about the remote load.
-        if (store.castIsCasting.value) return
         // Before the first frame the start watchdog owns the wait, and a
         // hop already waiting out its backoff owns the next load.
         if (!firstFrameSeen) return
@@ -2963,10 +2680,9 @@ class PlaybackService : MediaSessionService() {
         // playing — swapping handles then would pay a reload for a variant Media3
         // can switch to for free. Only Auto may take this path: the director is
         // disabled while a manual pick is active, so a hand-picked band always
-        // keeps its handle swap below. Casting is out too — while the receiver
-        // plays, the local player's tracks say nothing about what is on the TV.
+        // keeps its handle swap below.
         // A master that does not carry the band falls through to the swap.
-        if (director.isEnabled() && !store.castIsCasting.value) {
+        if (director.isEnabled()) {
             val exo = player
             val targetHeight = InManifestVariant.heightForBand(targetBand)
             val override = if (exo != null && targetHeight != null) {
@@ -3115,14 +2831,14 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * Downloads/seed yield truth, from the live player: buffering
-     * with play intent, on this phone (a Cast stall fetches on the
+     * with play intent, on this phone (a stall fetches on the
      * TV — phone downloads owe it nothing). PlaybackService is the
      * gate's only writer; engines read it between chunks.
      */
     private fun publishBufferingYield() {
         val exo = player
         PlaybackBufferingGate.setBuffering(
-            exo != null && !store.castIsCasting.value &&
+            exo != null &&
                 exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady,
         )
     }
@@ -3176,7 +2892,7 @@ class PlaybackService : MediaSessionService() {
                             ?.disabledTrackTypes
                             ?.contains(C.TRACK_TYPE_VIDEO) == true,
                     )
-                    if (knownAudioOnly && !store.castIsCasting.value) {
+                    if (knownAudioOnly) {
                         markFirstFrameRendered()
                     }
                     // 3487: READY below the guard means the start seek
@@ -3207,7 +2923,7 @@ class PlaybackService : MediaSessionService() {
                     if (seekTarget != null && readyPlayer != null &&
                         ResumeGuard.shouldSeekOnReady(
                             readyPosition, seekTarget,
-                            // 3502: seekable flag lags on HLS/CastPlayer;
+                            // 3502: seekable flag lags on HLS;
                             // a seek on truly unseekable media is a
                             // no-op and the guard survives for the
                             // ViewModel ticker retry.
@@ -3283,7 +2999,7 @@ class PlaybackService : MediaSessionService() {
             // the service is destroyed — the failover machine may still hop,
             // and a hop is a new session, not the end of this one.
             beaconRecorder.noteError(beaconErrorCode(error), httpStatusOf(error))
-            // Log before every early return (cast/subtitle/no-bundle):
+            // Log before every early return (subtitle/no-bundle):
             // the raw Media3 code is logcat-only diagnosis and a
             // silent black start must never lose it.
             Log.d("PlaybackService", "player error: ${summarize(error)}")
@@ -3351,18 +3067,6 @@ class PlaybackService : MediaSessionService() {
             }
             val bundle = store.bundle.value ?: return
             lastKnownPositionMs = maxOf(lastKnownPositionMs, errorGetMs())
-            // MX #9 — an error on the receiver is not a local failover:
-            // the failover machine's hops are local loads, and running one
-            // would start the phone playing under a TV showing an error.
-            // The receiver failed — come home, reload locally at the remote
-            // position, and let the local player's own error path judge
-            // the link there. The banner says the TV failed; the viewer
-            // keeps watching, on this phone.
-            if (store.castIsCasting.value) {
-                castReturnFailed = true
-                castTransferManager?.endSession()
-                return
-            }
             // Tracks lane: a native subtitle leg failure must not
             // black-block or abandon the proven video — drop the leg
             // and reload the SAME copy once at the same position.
@@ -3615,7 +3319,7 @@ class PlaybackService : MediaSessionService() {
         // before a first frame is a broken copy, not a finished
         // episode. Failover it as a failed start (guard preserved)
         // instead of offering the next episode over a black screen.
-        if (!firstFrameSeen && !store.castIsCasting.value) {
+        if (!firstFrameSeen) {
             // 3872: ended-before-frame is a refused copy — next host first.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "ended before first frame", preferNextRecipe = true)
@@ -3633,9 +3337,8 @@ class PlaybackService : MediaSessionService() {
             )
             return
         }
-        // MX #9 — the player that ended, local or remote: an in-file seek
-        // belongs to the player carrying playback, and a next-episode load
-        // lands on it through [loadRenditionOf]'s cast branch.
+        // An in-file seek belongs to the local player carrying
+        // playback; a next-episode load lands through [loadRenditionOf].
         val exo = activePlayer() ?: return
         val action = EpisodeProgression.computeNext(
             bundle = bundle,
@@ -3684,14 +3387,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // MX #9 — swiping the app away while casting must not kill the TV:
-        // the receiver keeps playing after the phone app dies, which is
-        // the normal Cast behaviour. The service stays alive while the
-        // session is live and ends with it.
-        if (store.castIsCasting.value) {
-            super.onTaskRemoved(rootIntent)
-            return
-        }
         val p = player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             stopSelf()
@@ -3714,11 +3409,8 @@ class PlaybackService : MediaSessionService() {
             }
             thermalListener = null
         }
-        // The CastPlayer's release releases the local player it wrapped
-        // (see CastTransferManager); when no CastPlayer was ever built,
-        // the session player is the local player itself.
-        runCatching { if (castTransferManager?.castPlayer == null) localPlayer?.release() }
-        runCatching { castTransferManager?.release() }
+        // The session player is the local player itself.
+        runCatching { localPlayer?.release() }
         runCatching { mediaSession?.release() }
         mediaSession = null
         player = null

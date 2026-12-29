@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
@@ -3431,6 +3432,7 @@ private fun lanShareStatusLine(status: LanShareStatus): String = when (status) {
  */
 @Composable
 internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewModel, serverUrl: String) {
+    val focusManager = LocalFocusManager.current
     AlertDialog(
         onDismissRequest = viewModel::closeLinkForm,
         // D-2: one dialog title style everywhere — display family,
@@ -3443,6 +3445,10 @@ internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewM
                     onValueChange = viewModel::onLinkNameChanged,
                     label = { Text(AccountCardCopy.LINK_NAME_LABEL) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -3451,7 +3457,13 @@ internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewM
                     label = { Text(AccountCardCopy.LINK_PHONE_LABEL) },
                     placeholder = { Text("03XXXXXXXXX") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -3465,6 +3477,23 @@ internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewM
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.NumberPassword,
                         autoCorrect = false,
+                        imeAction = ImeAction.Done,
+                    ),
+                    // Done sends exactly when Send is enabled; an
+                    // incomplete form just drops the keyboard so the
+                    // missing field and Send are visible.
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (!account.isLinking &&
+                                account.linkName.isNotBlank() &&
+                                account.linkPhone.isNotBlank() &&
+                                account.linkPin.isNotEmpty()
+                            ) {
+                                viewModel.linkProfile()
+                            } else {
+                                focusManager.clearFocus()
+                            }
+                        },
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )

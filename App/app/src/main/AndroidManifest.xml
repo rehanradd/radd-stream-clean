@@ -90,13 +90,6 @@
             android:authorities="${applicationId}.androidx-startup"
             tools:node="remove" />
 
-        <!-- Chromecast spike (E2 slice 3, 2026-11-18): the Cast framework
-             reads this meta-data to find the OptionsProvider that names the
-             receiver application. The Default Media Receiver (CC1AD845)
-             needs no Cast console registration. Cast route-picker UI
-             was removed 13 Dec 2026 (picker tap exited the app 2/2);
-             transfer code stays for a future safe entry point. -->
-
         <!-- Analytics consent (H-2, 2026-11-24): Firebase collection defaults OFF.
              The first-run dialog promises "nothing is counted, nothing is sent" on a
              decline, and the manifest default is what keeps that promise before the

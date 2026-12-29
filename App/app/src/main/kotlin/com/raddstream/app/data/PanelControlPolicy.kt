@@ -144,7 +144,6 @@ object PanelControlPolicy {
             "prewarm_next" to control.premiumAccessPrewarmNext,
             "fast_start" to control.premiumAccessFastStart,
             "live_tv" to control.premiumAccessLiveTv,
-            "cast" to control.premiumAccessCast,
             "pure_cinema" to control.premiumAccessPureCinema,
         ).mapValues { PanelKnobs.premiumAccessMode(it.value) },
         audioBoostMaxPct = PanelKnobs.audioBoostMaxPct(control),

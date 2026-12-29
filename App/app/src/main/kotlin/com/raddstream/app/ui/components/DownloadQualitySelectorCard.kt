@@ -19,7 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -209,8 +212,10 @@ fun DownloadQualitySelectorHeader(
 
 /**
  * One quality copy as a compact card. [onClick] fires for the whole
- * card (locked cards answer with the caller's upsell, dead cards do
- * not answer). [progress] is the caller's own download-progress
+ * card (locked cards answer with the caller's upsell). A dead card
+ * never selects, but its tap still answers in place — the facts
+ * line names the way out — instead of a silent grey row.
+ * [progress] is the caller's own download-progress
  * block for this rung, painted under the facts line when present.
  */
 @Composable
@@ -226,9 +231,9 @@ fun DownloadQualitySelectorCard(
 ) {
     val model = downloadQualityCardModel(row, measuredBytesPerSec)
     val pressSource = remember { MutableInteractionSource() }
+    var deadTapped by remember(row.band, row.title) { mutableStateOf(false) }
     Surface(
-        onClick = onClick,
-        enabled = !model.isDead,
+        onClick = { if (model.isDead) deadTapped = true else onClick() },
         interactionSource = pressSource,
         shape = RaddTokens.Shape.Group,
         color = if (isSelected || model.isRecommended) {
@@ -298,7 +303,11 @@ fun DownloadQualitySelectorCard(
                     }
                 }
                 val facts = if (model.isDead) {
-                    "No working link"
+                    if (deadTapped) {
+                        "No working link — choose another quality"
+                    } else {
+                        "No working link"
+                    }
                 } else {
                     listOfNotNull(model.sizeText, model.timeText, model.tracksText)
                         .joinToString(" · ")

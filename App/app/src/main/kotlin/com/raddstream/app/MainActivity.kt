@@ -56,6 +56,7 @@ import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.PipModeState
+import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.ui.components.CardAudioPreference
 import com.raddstream.app.ui.navigation.DeepLink
 import com.raddstream.app.ui.navigation.DeepLinks
@@ -132,6 +133,10 @@ class MainActivity : ComponentActivity() {
      * and a failed or degraded fetch keeps the last good config, so a
      * resume never flashes the wrong state.
      */
+    /** P1-5: when PiP last exited; expand config writes stand down briefly. */
+    private var pipExitAtMs: Long = 0L
+    private var wasInPip: Boolean = false
+
     /** Only PiP callback: publish mode; PlayerScreen restores chrome on expand. */
     @android.annotation.TargetApi(26)
     override fun onPictureInPictureModeChanged(
@@ -140,6 +145,13 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         PipModeState.onModeChanged(isInPictureInPictureMode)
+        // P1-5 timestamp: stamp a real PiP exit (expand or close)
+        // so onConfigurationChanged cannot stomp orientation
+        // during the expand transition that follows it.
+        if (wasInPip && !isInPictureInPictureMode) {
+            pipExitAtMs = android.os.SystemClock.elapsedRealtime()
+        }
+        wasInPip = isInPictureInPictureMode
         // User closed PiP (not expanded): lifecycle is below
         // RESUMED. Disarm auto-enter so the backgrounding task
         // does not instantly re-enter PiP (3647 close loop).
@@ -174,7 +186,13 @@ class MainActivity : ComponentActivity() {
         val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
             isInPictureInPictureMode
         // Fold/unfold: re-evaluate phone vs large, never fight player landscape.
+        // P1-5: also stand down through the PiP-expand transition
+        // window — the guard above was already false by then, and
+        // this write landed PORTRAIT over the landscape player.
         if (!inPip && !PipModeState.inPip.value &&
+            !PlayerAuditPolicy.pipExpandConfigWriteSuppressed(
+                android.os.SystemClock.elapsedRealtime(), pipExitAtMs,
+            ) &&
             requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
             requestedOrientation = if (newConfig.smallestScreenWidthDp >= 600) {
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

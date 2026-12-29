@@ -2152,7 +2152,7 @@ internal const val HomeFeedTag = "homeFeed"
 /**
  * The Home header (P0-4, 2027 Home fix): a single-line logo left — the
  * mark at 24dp cap height plus the wordmark on one line — with the escape
- * hatches on the right: search glyph (the Search tab), cast, profile
+ * hatches on the right: search glyph (the Search tab), profile
  * avatar. The centred two-line wordmark is gone: users know what app
  * they opened, and the top bar's job is escape hatches, not brand
  * vanity. The solid background plate once scrolled stays — a transparent
@@ -2409,10 +2409,8 @@ internal fun PremiumCrownGlyph() {
     }
 }
 
-// Cast button removed (13 Dec 2026, build 3487 device test): tapping it
-// exited the app 2/2 - the framework route-picker's own click handler
-// crashes, so no setup guard can save it. Do not re-add a cast
-// route-picker; the transfer code stays for a future safe entry point.
+// Cast removed (owner, 28 Dec 2026; route-picker already gone since
+// 13 Dec after a device tap-exit). Do not re-add a cast entry point.
 
 /**
  * Screens sprint (23 Dec 2026): the one dismissible Home banner.

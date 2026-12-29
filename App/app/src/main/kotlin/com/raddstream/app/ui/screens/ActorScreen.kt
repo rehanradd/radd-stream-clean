@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,7 @@ import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.channelMonogram
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ActorUiState
@@ -143,6 +145,14 @@ internal fun ActorContent(
     var showAllWorks by remember { mutableStateOf(false) }
     val shownWorks = if (showAllWorks) state.visibleWorks else state.visibleWorks.take(12)
     val listState = rememberLazyListState()
+    // Phone 16 / 3-across shipped; wider windows centre a readable
+    // column and add poster columns instead of giant posters.
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val sidePadding = maxOf(
+        16.dp,
+        ResponsiveLayout.readableSidePaddingDp(screenWidthDp).dp,
+    )
+    val posterColumns = ResponsiveLayout.actorPosterColumns(screenWidthDp)
     // MovieBox actor page: hero collapses into a compact bar
     // (back + small avatar + name) once the portrait scrolls away.
     val heroHeightPx = with(LocalDensity.current) {
@@ -190,7 +200,7 @@ internal fun ActorContent(
                 // leaving a gap; an outage says the details are
                 // unavailable — the works below still load either way.
                 Column(
-                    modifier = Modifier.fillMaxWidth().offset(y = (-16).dp).background(MaterialTheme.colorScheme.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(horizontal = 16.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = (-16).dp).background(MaterialTheme.colorScheme.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(horizontal = sidePadding, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                 Text("Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -245,7 +255,7 @@ internal fun ActorContent(
             // premium viewers see nothing unless the panel says so.
             if (design.adPlacementVisible(AdPlacements.PERSON, adViewer)) {
                 item(key = "person-ad") {
-                    Box(Modifier.padding(horizontal = 16.dp)) { PanelAdCard(placement = AdPlacements.PERSON, viewer = adViewer) }
+                    Box(Modifier.padding(horizontal = sidePadding)) { PanelAdCard(placement = AdPlacements.PERSON, viewer = adViewer) }
                 }
             }
 
@@ -259,7 +269,7 @@ internal fun ActorContent(
             item {
                 Text(
                     text = if (state.visibleWorks.isEmpty()) stringResource(R.string.actor_works_title) else "Filmography (${state.visibleWorks.size})",
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = sidePadding),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -271,12 +281,12 @@ internal fun ActorContent(
                 // skeleton, like every other catalog screen — the bare
                 // progress bar was the one loading state in the app that
                 // did not mirror the layout it was about to paint.
-                // Three cells: the grid below is three-across.
-                item { Box(Modifier.padding(horizontal = 16.dp)) { PosterRailSkeleton(cells = 3) } }
+                // Same cell count as the grid below.
+                item { Box(Modifier.padding(horizontal = sidePadding)) { PosterRailSkeleton(cells = posterColumns) } }
             } else if (state.worksError) {
                 item {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = sidePadding),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -297,19 +307,20 @@ internal fun ActorContent(
                 item {
                     Text(
                         text = stringResource(R.string.actor_works_empty),
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = sidePadding),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                // Three-across poster grid, the same PosterCard the search
-                // grid uses. Chunked into triples because a LazyVerticalGrid
-                // cannot live inside this LazyColumn; a triple is one row.
-                items(shownWorks.distinctBy { it.listKey }.chunked(3), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
+                // Poster grid (3-across on phone, more on wider
+                // windows), the same PosterCard the search grid uses.
+                // Chunked because a LazyVerticalGrid cannot live
+                // inside this LazyColumn; one chunk is one row.
+                items(shownWorks.distinctBy { it.listKey }.chunked(posterColumns), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
                     ) {
                         triple.forEach { post ->
                             Column(modifier = Modifier.weight(1f)) {
@@ -338,7 +349,7 @@ internal fun ActorContent(
                                 }
                             }
                         }
-                        repeat(3 - triple.size) {
+                        repeat(posterColumns - triple.size) {
                             Box(modifier = Modifier.weight(1f))
                         }
                     }
@@ -348,7 +359,7 @@ internal fun ActorContent(
             if (state.visibleWorks.size > 12) item {
                 TextButton(
                     onClick = { showAllWorks = !showAllWorks },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding).heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)),
                 ) { Text(if (showAllWorks) "Show Less" else "Show More") }
             }
             if (state.visibleWorks.isNotEmpty()) item {
@@ -358,7 +369,7 @@ internal fun ActorContent(
                     },
                     // Detail review (Nov 2026, P1): the 48dp
                     // touch-target floor.
-                    modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp),
+                    modifier = Modifier.padding(horizontal = sidePadding).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(stringResource(R.string.actor_see_all))
@@ -372,7 +383,7 @@ internal fun ActorContent(
                 item {
                     Text(
                         text = "Related Celebrities",
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = sidePadding),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -380,7 +391,7 @@ internal fun ActorContent(
                 }
                 item {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = sidePadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(related.distinctBy { it.name.lowercase() }, key = { it.name.lowercase() }) { person ->

@@ -21,11 +21,10 @@ package com.raddstream.app.player
  * the exact 2-second rebuffer cycle in the 27 Nov video audit (issue 3, Madani Channel).
  * Three seconds is a whole segment's worth of cushion before the picture restarts.
  *
- * [PRIORITIZE_TIME_OVER_SIZE] decides what happens when the two budgets disagree. A
- * progressive MKV at a high bitrate reaches the default 50 MB byte cap well before it holds
- * fifteen seconds, and a player that stops on the byte cap is a player that re-buffers while
- * it still has bandwidth — which is the exact stutter this whole file exists to remove. Time
- * wins.
+ * [PRIORITIZE_TIME_OVER_SIZE] is the HIGH-tier answer when the two budgets disagree: a
+ * progressive MKV at a high bitrate reaches the byte cap well before it holds the time
+ * cushion, and a HIGH phone can afford to let time win. MID/LOW phones cannot — there
+ * the byte cap is the RAM budget and wins instead (see [prioritizeTime]).
  */
 object PlayerBuffering {
     const val MIN_BUFFER_MS = 60_000
@@ -64,22 +63,100 @@ object PlayerBuffering {
     const val TARGET_BUFFER_BYTES_STRONG = 64 * 1024 * 1024
     const val TARGET_BUFFER_BYTES_DATA_SAVER = 30 * 1024 * 1024
 
+    // P0 RAM (30 Dec 2026): MID (<=5.5 GB, most phones) used to fall
+    // through to the HIGH policy above — 120 s, prioritizeTime=true so
+    // the 64 MB byte cap was ignored, 30 s back-buffer. At 1080p that
+    // is ~150 MB ahead + ~37 MB behind before posters. Three tiers:
+    // HIGH keeps the strong cushion; MID holds 45-60 s with the byte
+    // cap HONOURED (prioritizeTime=false, ~32 MB) and 10 s behind;
+    // LOW keeps its smaller hard-capped cushion. Data Saver only ever
+    // shrinks the byte cap further, on every tier.
+    const val MID_MIN_BUFFER_MS = 45_000
+    const val MID_MAX_BUFFER_MS = 60_000
+    const val MID_BACK_BUFFER_MS = 10_000
+    const val TARGET_BUFFER_BYTES_MID = 32 * 1024 * 1024
+
     // Low tier (2GB/old): smaller cushion, byte cap is hard.
     const val LOW_MIN_BUFFER_MS = 30_000
     const val LOW_MAX_BUFFER_MS = 60_000
     const val LOW_BACK_BUFFER_MS = 10_000
     const val TARGET_BUFFER_BYTES_LOW = 24 * 1024 * 1024
 
-    fun targetBufferBytes(dataSaver: Boolean, lowTier: Boolean = false): Int = when {
-        lowTier -> TARGET_BUFFER_BYTES_LOW
-        dataSaver -> TARGET_BUFFER_BYTES_DATA_SAVER
-        else -> TARGET_BUFFER_BYTES_STRONG
+    const val HIGH_BACK_BUFFER_MS = 30_000
+
+    fun targetBufferBytes(dataSaver: Boolean, tier: RamTier): Int {
+        val tierBytes = when (tier) {
+            RamTier.LOW -> TARGET_BUFFER_BYTES_LOW
+            RamTier.MID -> TARGET_BUFFER_BYTES_MID
+            RamTier.HIGH -> TARGET_BUFFER_BYTES_STRONG
+        }
+        return if (dataSaver) minOf(tierBytes, TARGET_BUFFER_BYTES_DATA_SAVER) else tierBytes
     }
 
-    /** Time wins unless the user turned Data Saver on. */
-    fun prioritizeTime(dataSaver: Boolean, lowTier: Boolean = false): Boolean = !dataSaver && !lowTier
-    fun minBufferMs(lowTier: Boolean): Int = if (lowTier) LOW_MIN_BUFFER_MS else MIN_BUFFER_MS
-    fun maxBufferMs(lowTier: Boolean): Int = if (lowTier) LOW_MAX_BUFFER_MS else MAX_BUFFER_MS
+    /**
+     * Time wins only on HIGH without Data Saver. On MID/LOW the byte
+     * cap is the RAM budget, so it must be honoured, not overridden
+     * by the time cushion.
+     */
+    fun prioritizeTime(dataSaver: Boolean, tier: RamTier): Boolean =
+        !dataSaver && tier == RamTier.HIGH
+
+    fun minBufferMs(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> LOW_MIN_BUFFER_MS
+        RamTier.MID -> MID_MIN_BUFFER_MS
+        RamTier.HIGH -> MIN_BUFFER_MS
+    }
+
+    fun maxBufferMs(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> LOW_MAX_BUFFER_MS
+        RamTier.MID -> MID_MAX_BUFFER_MS
+        RamTier.HIGH -> MAX_BUFFER_MS
+    }
+
+    fun backBufferMs(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> LOW_BACK_BUFFER_MS
+        RamTier.MID -> MID_BACK_BUFFER_MS
+        RamTier.HIGH -> HIGH_BACK_BUFFER_MS
+    }
+
+    // Preload/preview player: capped on EVERY tier (prioritizeTime
+    // false, byte cap honoured) — it proves/previews a rung beside
+    // the real player, so it must never hold a second full cushion.
+    // No second decoder is created here; this is load-control only.
+    fun preloadMinBufferMs(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> 8_000
+        RamTier.MID -> 10_000
+        RamTier.HIGH -> 15_000
+    }
+
+    fun preloadMaxBufferMs(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> 15_000
+        RamTier.MID -> 20_000
+        RamTier.HIGH -> 30_000
+    }
+
+    fun preloadTargetBufferBytes(tier: RamTier): Int = when (tier) {
+        RamTier.LOW -> 12 * 1024 * 1024
+        RamTier.MID -> 16 * 1024 * 1024
+        RamTier.HIGH -> 24 * 1024 * 1024
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun preloadPrioritizeTime(tier: RamTier): Boolean = false
+
+    // Legacy Boolean shape (low vs not-low): kept for existing callers;
+    // not-low means HIGH here, so new code must pass the real tier.
+    fun targetBufferBytes(dataSaver: Boolean, lowTier: Boolean = false): Int =
+        targetBufferBytes(dataSaver, if (lowTier) RamTier.LOW else RamTier.HIGH)
+
+    fun prioritizeTime(dataSaver: Boolean, lowTier: Boolean = false): Boolean =
+        prioritizeTime(dataSaver, if (lowTier) RamTier.LOW else RamTier.HIGH)
+
+    fun minBufferMs(lowTier: Boolean): Int =
+        minBufferMs(if (lowTier) RamTier.LOW else RamTier.HIGH)
+
+    fun maxBufferMs(lowTier: Boolean): Int =
+        maxBufferMs(if (lowTier) RamTier.LOW else RamTier.HIGH)
 
     const val STUCK_AFTER_MS = 5_000
     const val STUCK_AFTER_MS_LIVE = 8_000

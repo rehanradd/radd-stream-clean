@@ -126,24 +126,24 @@ class TrailerAdPremiumPolicyTest {
     @Test fun premiumGatesRespectModesAndPremiumForAll() {
         val gated = AppDesignTokens(premiumAccessModes = mapOf(
             "download_1080" to 1, "audio_boost" to 2,
-            "cast" to 3, "live_tv" to 0))
+            "pure_cinema" to 3, "live_tv" to 0))
         assertFalse(gated.premiumAllowed("download_1080"))
         assertTrue(gated.premiumAllowed("download_1080", isPremium = true))
         assertFalse(gated.premiumAllowed("audio_boost"))
         assertTrue(gated.premiumAllowed("audio_boost", isTrial = true))
-        assertFalse(gated.premiumAllowed("cast", isPremium = true, isTrial = true))
+        assertFalse(gated.premiumAllowed("pure_cinema", isPremium = true, isTrial = true))
         assertTrue(gated.premiumAllowed("live_tv"))
         assertTrue(gated.premiumAllowed("unknown_feature"))
         val free = gated.copy(premiumForAll = true)
         assertTrue(free.premiumAllowed("download_1080"))
-        assertTrue(free.premiumAllowed("cast"))
+        assertTrue(free.premiumAllowed("pure_cinema"))
     }
 
     @Test fun designTokensCarryPanelTrailerAdsPremium() {
         val d = PanelKnobs.designTokens(
             PanelControl(
                 adPlaceDetail = 1, adPlaceHomeRails = 0,
-                premiumAccessLiveTv = 1, premiumAccessCast = 2,
+                premiumAccessLiveTv = 1, premiumAccessPureCinema = 2,
                 premiumForAllEnabled = 0,
             ),
             detail = VipDetailConfig(
@@ -169,7 +169,7 @@ class TrailerAdPremiumPolicyTest {
         assertFalse(bound.adPlacementVisible("home_rails", AdViewerState.Free))
         assertTrue(bound.adPlacementVisible("search_results", AdViewerState.Free))
         assertFalse(d.premiumAllowed("live_tv"))
-        assertTrue(d.premiumAllowed("cast", isTrial = true))
+        assertTrue(d.premiumAllowed("pure_cinema", isTrial = true))
         // Tokens round-trip through the DataStore codec.
         val back = AppDesignTokens.decode(d.encode())
         assertTrue(back.trailerHeroOn("https://youtu.be/abcdefghijk"))

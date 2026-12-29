@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.components.RaddDialogTitle
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.HelpViewModel
@@ -205,7 +207,13 @@ internal fun HelpContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(RaddTokens.Space.Gutter),
+            // Phone gutter shipped; tablet centres a readable column.
+            .padding(
+                start = maxOf(RaddTokens.Space.Gutter, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp),
+                end = maxOf(RaddTokens.Space.Gutter, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp),
+                top = RaddTokens.Space.Gutter,
+                bottom = RaddTokens.Space.Gutter,
+            ),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         // Feedback first: with FAQ expanded the old bottom slot was below

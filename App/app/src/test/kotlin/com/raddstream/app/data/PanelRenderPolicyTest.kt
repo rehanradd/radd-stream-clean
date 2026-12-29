@@ -29,12 +29,11 @@ class PanelRenderPolicyTest {
         assertTrue(AppDesignTokens().featureShown("search"))
         val off = AppDesignTokens(features = mapOf(
             "search" to false, "download" to false,
-            "live_tv" to false, "cast" to false, "my_list" to false,
+            "live_tv" to false, "my_list" to false,
             "trailer" to false,
         ))
         assertFalse(off.featureShown("search"))
         assertFalse(off.featureShown("download"))
-        assertFalse(off.castShown())
         assertFalse(off.trailerShown())
         assertFalse(AppDesignTokens(
             trailerOverride = false).trailerShown())

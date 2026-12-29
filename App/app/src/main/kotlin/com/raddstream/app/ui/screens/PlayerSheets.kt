@@ -1443,15 +1443,24 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
 }
 
 /**
- * The external-player row is enabled only when the playing rendition
- * carries a stream handle to hand over. A local file has none (streamId is
- * blank or "local"). Pure, so the sheet and the tests read the same rule.
- * Share was removed 23 Dec 2026 by owner order and does not return;
- * this gate now serves only the external-player row.
+ * P1-9 unified external-player gate: the row, this check and the
+ * handler must agree. The handler hands over playUrl, so a
+ * streamId alone is not enough (that mismatch was a silent
+ * no-op tap); a local file has neither; and a rendition that
+ * needs http headers/cookies cannot play in another app (the
+ * intent cannot carry them), so it is refused here with a
+ * toast instead of failing silently over there. Pure, so the
+ * sheet and the tests read the same rule. Share was removed
+ * 23 Dec 2026 by owner order and does not return.
  */
 internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
-    val streamId = state.activeRendition?.playback?.streamId?.trim()
-    return !streamId.isNullOrBlank() && streamId != "local"
+    val playback = state.activeRendition?.playback ?: return false
+    val streamId = playback.streamId?.trim()
+    val playUrl = playback.playUrl?.trim()
+    return !streamId.isNullOrBlank() && streamId != "local" &&
+        !playUrl.isNullOrBlank() &&
+        (playUrl.startsWith("https://") || playUrl.startsWith("http://")) &&
+        playback.httpHeaders.isEmpty()
 }
 
 /**
@@ -1470,6 +1479,8 @@ internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
+    val moreContext = LocalContext.current
+    val externalRefusal = stringResource(R.string.detail_sheet_no_working_link)
     PlayerSheet(onDismiss = { vm.hideMoreSheet() }) {
         Column(
             Modifier
@@ -1616,9 +1627,22 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     vm.retryCurrentCandidates()
                 }
             }
-            SheetRow(label = stringResource(R.string.player_open_external_row), enabled = canOpenExternalPlayer(state)) {
-                vm.hideMoreSheet()
-                vm.openWithExternalPlayer()
+            // P1-9: tap always answers. Refused copies (local,
+            // no playUrl, header/cookie host) toast instead of a
+            // dead disabled row; accepted copies pause + bank
+            // first (pauseForPipClose is the pause-and-bank door)
+            // so the other app never plays over our audio.
+            SheetRow(label = stringResource(R.string.player_open_external_row)) {
+                if (canOpenExternalPlayer(state)) {
+                    vm.hideMoreSheet()
+                    vm.pauseForPipClose()
+                    vm.openWithExternalPlayer()
+                } else {
+                    android.widget.Toast.makeText(
+                        moreContext, externalRefusal,
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
             }
             // Visual overhaul (13 Dec 2026): lock + fullscreen left the
             // top bar (title squeeze) and live here as secondary rows.

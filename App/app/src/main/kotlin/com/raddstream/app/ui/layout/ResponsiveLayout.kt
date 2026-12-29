@@ -93,6 +93,29 @@ object ResponsiveLayout {
         return ((available + 8) / (140 + 8)).coerceAtLeast(1)
     }
 
+    /**
+     * Actor filmography posters per row, inside the readable cap.
+     * Phone: shipped 3. Wider windows add columns so a poster stays
+     * near phone size instead of ~410dp on a 1280dp tablet (the cap
+     * alone would still paint ~240dp posters three-across).
+     */
+    fun actorPosterColumns(screenWidthDp: Int): Int = when {
+        screenWidthDp >= EXPANDED_DP -> 6
+        screenWidthDp >= MEDIUM_DP -> 5
+        else -> 3
+    }
+
+    /**
+     * Season episode-number tiles per row, inside the readable cap.
+     * Phone: shipped 6. Wider windows add columns so a number tile
+     * stays a tile (~65-80dp) instead of a ~120dp slab in the cap.
+     */
+    fun seasonTileColumns(screenWidthDp: Int): Int = when {
+        screenWidthDp >= EXPANDED_DP -> 10
+        screenWidthDp >= MEDIUM_DP -> 8
+        else -> 6
+    }
+
     /** Detail "Starring" people per row. Phone: shipped 3. */
     fun peopleColumns(widthDp: Int): Int = when {
         widthDp >= 768 -> 6

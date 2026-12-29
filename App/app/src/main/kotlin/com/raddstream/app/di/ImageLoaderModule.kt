@@ -27,7 +27,9 @@ import okio.Path.Companion.toPath
  * or a different device's storage size could quietly move either. The
  * numbers below are the same ones the spec asked for, now deliberate:
  *
- * - memory: 15% of the app's available memory ([IMAGE_MEMORY_CACHE_PERCENT]).
+ * - memory: a FIXED per-tier cap ([imageMemoryCacheBytes]), never a
+ *   percent of heap — 15% of a largeHeap MID phone held 60-90 MB of
+ *   posters while Detail sat composed under the player (P0 RAM).
  * - disk: a flat 128 MB cap ([IMAGE_DISK_CACHE_MAX_BYTES]), not 2% of
  *   whatever storage the device happens to have free — a phone with a
  *   nearly-full 128 GB disk and one with a fresh 512 GB disk now keep the
@@ -73,12 +75,19 @@ import okio.Path.Companion.toPath
 object ImageLoaderModule {
 
     /**
-     * Memory cache: 15% of the app's available memory. Light-phone
-     * budget (28 Dec 2026 Limrun Build 5103: RAM 0.92-1.3 GB,
-     * heaviness 82/100) — posters re-decode cheaply, RAM does not
-     * come back on a 3-4 GB phone.
+     * Memory cache: fixed cap by RAM tier (LOW 24 / MID 32 / HIGH
+     * 48 MB, owned by [com.raddstream.app.player.DeviceTier]).
+     * Light-phone budget (28 Dec 2026 Limrun Build 5103: RAM
+     * 0.92-1.3 GB, heaviness 82/100) — posters re-decode cheaply
+     * from the disk cache, RAM does not come back on a 3-4 GB
+     * phone, and a percent-of-heap cap grows exactly when
+     * largeHeap makes the heap look bigger than the phone is.
+     * The loader is a singleton built before playback, so the cap
+     * is fixed for the process; that bound is what keeps posters
+     * from competing with the player while it plays.
      */
-    const val IMAGE_MEMORY_CACHE_PERCENT = 0.15
+    fun imageMemoryCacheBytes(tier: com.raddstream.app.player.RamTier): Long =
+        com.raddstream.app.player.DeviceTier.defaults(tier).posterMemoryCapBytes
 
     /**
      * Disk cache: a flat 128 MB cap. Poster, backdrop and cast art
@@ -121,11 +130,12 @@ object ImageLoaderModule {
             .memoryCache {
                 val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                 val total = am?.let { android.app.ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
-                val low = com.raddstream.app.player.DeviceTier.isLow(total, am?.isLowRamDevice == true, android.os.Build.VERSION.SDK_INT)
-                MemoryCache.Builder().apply {
-                    if (low) maxSizeBytes(32L * 1024 * 1024)
-                    else maxSizePercent(context, IMAGE_MEMORY_CACHE_PERCENT)
-                }.build()
+                val tier = com.raddstream.app.player.DeviceTier.tier(
+                    total, am?.isLowRamDevice == true, android.os.Build.VERSION.SDK_INT,
+                )
+                MemoryCache.Builder()
+                    .maxSizeBytes(imageMemoryCacheBytes(tier))
+                    .build()
             }
             .diskCache {
                 DiskCache.Builder()

@@ -18,7 +18,7 @@ package com.raddstream.app.player
  * ([SystemClock.elapsedRealtime] in the service), passed in as [nowMs], so
  * a JVM test can run the whole thirty seconds without waiting for it.
  * The service owns the gates the policy cannot see — first frame seen,
- * playing/buffering (not paused), not casting, no hop pending — and feeds
+ * playing/buffering (not paused), no hop pending — and feeds
  * this class only the playhead and the seek events.
  *
  * WHY POSITION ONLY: the playhead not advancing is the symptom the viewer

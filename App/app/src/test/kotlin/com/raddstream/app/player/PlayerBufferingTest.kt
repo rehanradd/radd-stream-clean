@@ -75,6 +75,53 @@ class PlayerBufferingTest {
         )
     }
 
+    @Test
+    fun `MID tier gets its own capped buffer not the HIGH policy`() {
+        // P0 RAM: MID (<=5.5 GB) fell through to HIGH 120 s /
+        // prioritizeTime=true / 64 MB ignored / 30 s back-buffer.
+        assertEquals(45_000, PlayerBuffering.minBufferMs(RamTier.MID))
+        assertEquals(60_000, PlayerBuffering.maxBufferMs(RamTier.MID))
+        assertFalse(PlayerBuffering.prioritizeTime(dataSaver = false, tier = RamTier.MID))
+        assertEquals(32 * 1024 * 1024, PlayerBuffering.targetBufferBytes(false, RamTier.MID))
+        assertEquals(10_000, PlayerBuffering.backBufferMs(RamTier.MID))
+        // HIGH keeps the strong cushion; LOW keeps its hard cap.
+        assertEquals(60_000, PlayerBuffering.minBufferMs(RamTier.HIGH))
+        assertEquals(120_000, PlayerBuffering.maxBufferMs(RamTier.HIGH))
+        assertTrue(PlayerBuffering.prioritizeTime(dataSaver = false, tier = RamTier.HIGH))
+        assertEquals(30_000, PlayerBuffering.backBufferMs(RamTier.HIGH))
+        assertEquals(30_000, PlayerBuffering.minBufferMs(RamTier.LOW))
+        assertFalse(PlayerBuffering.prioritizeTime(dataSaver = false, tier = RamTier.LOW))
+        assertEquals(24 * 1024 * 1024, PlayerBuffering.targetBufferBytes(false, RamTier.LOW))
+        // Data Saver only shrinks bytes, every tier.
+        assertEquals(30 * 1024 * 1024, PlayerBuffering.targetBufferBytes(true, RamTier.MID))
+        assertFalse(PlayerBuffering.prioritizeTime(dataSaver = true, tier = RamTier.HIGH))
+        // Every tier satisfies Media3's relationship checks.
+        for (tier in RamTier.entries) {
+            assertTrue(PlayerBuffering.BUFFER_FOR_PLAYBACK_MS <= PlayerBuffering.minBufferMs(tier))
+            assertTrue(
+                PlayerBuffering.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS <=
+                    PlayerBuffering.minBufferMs(tier),
+            )
+            assertTrue(PlayerBuffering.minBufferMs(tier) <= PlayerBuffering.maxBufferMs(tier))
+        }
+    }
+
+    @Test
+    fun `preload is byte capped on every tier`() {
+        for (tier in RamTier.entries) {
+            assertFalse(PlayerBuffering.preloadPrioritizeTime(tier))
+            assertTrue(
+                PlayerBuffering.preloadTargetBufferBytes(tier) <= 24 * 1024 * 1024,
+            )
+            assertTrue(
+                PlayerBuffering.preloadMinBufferMs(tier) <=
+                    PlayerBuffering.preloadMaxBufferMs(tier),
+            )
+        }
+        assertEquals(16 * 1024 * 1024, PlayerBuffering.preloadTargetBufferBytes(RamTier.MID))
+        assertEquals(20_000, PlayerBuffering.preloadMaxBufferMs(RamTier.MID))
+    }
+
     /**
      * Video-audit #3 (27 Nov 2026): the old 1 s resume threshold restarted
      * the picture on one second of media, and a live HLS segment is 2–6 s —
@@ -168,7 +215,7 @@ class PlayerBufferingTest {
         )
         assertTrue(
             "the time-over-size switch has to be the owner's value, not a second literal",
-            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(dataSaver, lowTier\),?\s*\)""")
+            Regex("""setPrioritizeTimeOverSizeThresholds\(\s*PlayerBuffering\.prioritizeTime\(dataSaver, tier\),?\s*\)""")
                 .containsMatchIn(policy),
         )
     }
@@ -371,9 +418,9 @@ class PlayerBufferingTest {
     private fun playerConstruction(service: String): String = requireSlice(
         service,
         after = "ExoPlayer.Builder(this)",
-        // Library bump 2026-11-23 (CastPlayer rewrite): buildPlayer() returns
-        // the player now (`return exo` — the only occurrence in the service);
-        // the call sites assign it (`localPlayer = exo`, `player = sessionPlayer`).
+        // buildPlayer() returns the player (`return exo` — the only
+        // occurrence in the service); call sites assign it
+        // (`localPlayer = exo`, `player = exo` — local IS session).
         before = "return exo",
         mustContain = ".build()",
     )

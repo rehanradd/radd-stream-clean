@@ -141,7 +141,6 @@ data class AppDesignTokens(
     val onboardingButton: String = "",
     val footerText: String = "",
     val trailerLabel: String = "",
-    val castLabel: String = "",
     val myListLabel: String = "",
     val retryLabel: String = "",
     val searchHint: String = "",
@@ -201,7 +200,6 @@ data class AppDesignTokens(
     /** Trailer offered only when panel feature + rule override allow. */
     fun trailerShown(): Boolean =
         featureShown("trailer") && trailerOverride != false
-    fun castShown(): Boolean = featureShown("cast")
 
     /** Trailer replaces the Detail hero: panel global on, hero_mode=1,
      *  and this title carries a trailer_url (per-title truth). */
@@ -362,7 +360,7 @@ data class AppDesignTokens(
         put("temptybtn", emptyButton); put("twelcometitle", welcomeTitle)
         put("tonbtitle", onboardingTitle); put("tonbtext", onboardingText)
         put("tonbbtn", onboardingButton); put("bfooter", footerText)
-        put("ttrailer", trailerLabel); put("tcast", castLabel)
+        put("ttrailer", trailerLabel)
         put("tmylist", myListLabel); put("tretry", retryLabel)
         put("tsearchhint", searchHint); put("cfgsig", configSignature)
         put("cfgapply", configApplyRule)
@@ -533,7 +531,6 @@ data class AppDesignTokens(
                 onboardingButton = (m["tonbbtn"] ?: "").take(40),
                 footerText = (m["bfooter"] ?: "").take(200),
                 trailerLabel = (m["ttrailer"] ?: "").take(24),
-                castLabel = (m["tcast"] ?: "").take(24),
                 myListLabel = (m["tmylist"] ?: "").take(24),
                 retryLabel = (m["tretry"] ?: "").take(24),
                 searchHint = (m["tsearchhint"] ?: "").take(24),

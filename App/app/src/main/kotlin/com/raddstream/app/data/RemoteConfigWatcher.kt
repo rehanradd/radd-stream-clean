@@ -463,10 +463,8 @@ class RemoteConfigWatcher @Inject constructor(
         runCatching {
             catalogRepository.storeLastGoodRemoteConfig(config, etagToStore)
         }
-        // MX #9 — `flags.chromecast` IS mirrored now: the cast button exists,
-        // so the switch has a feature to take away. The pureCinema pattern
-        // exactly: the watcher writes the server's answer, the player reads
-        // it live, and a failed poll leaves the last good answer in place.
+        // Cast removed 28 Dec 2026: a panel `chromecast` key is wire
+        // noise now — Gson ignores it, nothing mirrors it.
         val flags = config.featureFlags
         settings.saveRemoteFlags(
             maintenanceMode = config.maintenanceMode,
@@ -477,7 +475,6 @@ class RemoteConfigWatcher @Inject constructor(
             // Premium master OFF (default) = no quality lock either.
             qualityGateEnabled = config.premiumEnabled && flags.qualityGate,
             adsEnabled = config.ads.enabled,
-            castEnabled = flags.chromecast,
         )
         // The theme rides the same successful body: a failed poll leaves the
         // last good theme in place, exactly like the switches above.

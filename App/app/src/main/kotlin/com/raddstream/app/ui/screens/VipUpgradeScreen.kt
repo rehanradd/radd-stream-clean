@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
@@ -63,6 +64,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.VipPendingSubmission
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddCurrent500
@@ -158,7 +160,8 @@ fun VipUpgradeScreen(
                 .padding(contentPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = RaddTokens.Space.Gutter, vertical = RaddTokens.Space.Md),
+                // Phone gutter shipped; tablet centres a readable column.
+                .padding(horizontal = maxOf(RaddTokens.Space.Gutter, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), vertical = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             val premiumGateOn = LocalAppDesign.current.premiumEnabled

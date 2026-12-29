@@ -349,76 +349,6 @@ class PlayerSessionStore(
     // Silent fallback (mockup): a decoder-mode hop announces nothing.
     // The failover log keeps the record for diagnostics only.
 
-    // ── MX #9 (Cast) ─────────────────────────────────────────────────────
-
-    // True while playback is on a Cast receiver. The service is the writer:
-    // it flips this when the session hands playback over and back.
-    private val _castIsCasting = MutableStateFlow(false)
-    val castIsCasting: StateFlow<Boolean> = _castIsCasting.asStateFlow()
-
-    // The receiver's friendly name while casting, null otherwise — the
-    // banner names the TV, never a device id.
-    private val _castDeviceName = MutableStateFlow<String?>(null)
-    val castDeviceName: StateFlow<String?> = _castDeviceName.asStateFlow()
-
-    // Whether casting is allowed right now: the server's chromecast flag
-    // AND the player not being locked. The ViewModel is the writer — it
-    // recomputes this on every lock change and every flag change, so a
-    // locked player never offers Cast and a parent turning Kids Lock on
-    // mid-cast pulls playback home.
-    private val _castAllowed = MutableStateFlow(false)
-    val castAllowed: StateFlow<Boolean> = _castAllowed.asStateFlow()
-
-    /** MX #9 — the service records the transfer state after each hop. */
-    fun setCastState(casting: Boolean, deviceName: String?) {
-        _castIsCasting.value = casting
-        _castDeviceName.value = if (casting) deviceName else null
-    }
-
-    /** MX #9 — the ViewModel's answer for whether the button may show. */
-    fun setCastAllowed(allowed: Boolean) {
-        _castAllowed.value = allowed
-    }
-
-    /**
-     * MX #9 — the banner that says playback moved to the TV. A raw string:
-     * the settled banner is the one place
-     * that may hold a composed sentence (the copy test ratchets
-     * PlayerScreen.kt, not the store).
-     */
-    fun announceCastStarted(deviceName: String?) {
-        val target = deviceName?.takeIf { it.isNotBlank() } ?: "TV"
-        _settledBanner.value = "Casting to $target"
-    }
-
-    /** MX #9 — the banner that says playback is back on this phone. */
-    fun announceCastEnded() {
-        _settledBanner.value = "Back on this phone"
-    }
-
-    /**
-     * MX #9 — the banner that says the receiver failed and playback came
-     * home. The why is unknowable from the sender side (CORS, a dead host,
-     * a receiver error all surface the same way), so the sentence says
-     * what happened and where playback is now, nothing more.
-     */
-    fun announceCastFailed() {
-        _settledBanner.value = "Couldn't play on TV — playing here"
-    }
-
-    /**
-     * MX #9 — the banner that says the transfer was refused and why.
-     * Refusals never become errors: the viewer stays local, watching.
-     */
-    fun announceCastRefused(reason: CastRefusalReason) {
-        _settledBanner.value = when (reason) {
-            CastRefusalReason.NOT_ALLOWED -> "TV play is not available while locked"
-            CastRefusalReason.NO_SESSION -> "No TV found"
-            CastRefusalReason.NO_PLAY_URL -> "This title cannot play on TV"
-            CastRefusalReason.EXPIRED_LINK -> "This copy is too old — tap Play again"
-        }
-    }
-
     /**
      * The viewer's live subtitle sync in milliseconds; positive = text later. Written by the
      * screen on every slider step and read on the playback thread by the decoder wrapper the
@@ -977,7 +907,7 @@ class PlayerSessionStore(
      *
      * Now the mint only STAGES the report under the handle that
      * will load it; the player consumes it on the rendered first
-     * frame (or the audio-only/cast proven start) and only then
+     * frame (or the audio-only proven start) and only then
      * sends `played`. No frame, no report: a failure clears it, a
      * hop to another handle leaves it keyed to the dead handle,
      * and [PENDING_PLAYED_TTL_MS] expires it so a later re-open

@@ -388,7 +388,6 @@ data class PanelControl(
     @SerializedName("ad_show_to_premium") val adShowToPremium: Int? = null,
     @SerializedName("ad_show_to_trial") val adShowToTrial: Int? = null,
     @SerializedName("premium_access_live_tv") val premiumAccessLiveTv: Int? = null,
-    @SerializedName("premium_access_cast") val premiumAccessCast: Int? = null,
     @SerializedName("premium_access_pure_cinema") val premiumAccessPureCinema: Int? = null,
     @SerializedName("design_brand_color") val designBrandColor: String? = null,
     @SerializedName("design_accent_color") val designAccentColor: String? = null,
@@ -429,7 +428,6 @@ data class PanelControl(
     @SerializedName("feature_show_play") val featureShowPlay: Int? = null,
     @SerializedName("feature_show_download") val featureShowDownload: Int? = null,
     @SerializedName("feature_show_trailer") val featureShowTrailer: Int? = null,
-    @SerializedName("feature_show_cast") val featureShowCast: Int? = null,
     @SerializedName("feature_show_my_list") val featureShowMyList: Int? = null,
     @SerializedName("feature_show_search") val featureShowSearch: Int? = null,
     @SerializedName("feature_show_live_tv") val featureShowLiveTv: Int? = null,
@@ -490,10 +488,6 @@ data class PanelControl(
     @SerializedName("ui_icon_btn_trailer_url") val uiIconBtnTrailerUrl: String? = null,
     @SerializedName("ui_icon_btn_trailer_color") val uiIconBtnTrailerColor: String? = null,
     @SerializedName("ui_icon_btn_trailer_show") val uiIconBtnTrailerShow: Int? = null,
-    @SerializedName("ui_icon_btn_cast") val uiIconBtnCast: String? = null,
-    @SerializedName("ui_icon_btn_cast_url") val uiIconBtnCastUrl: String? = null,
-    @SerializedName("ui_icon_btn_cast_color") val uiIconBtnCastColor: String? = null,
-    @SerializedName("ui_icon_btn_cast_show") val uiIconBtnCastShow: Int? = null,
     @SerializedName("ui_icon_btn_my_list") val uiIconBtnMyList: String? = null,
     @SerializedName("ui_icon_btn_my_list_url") val uiIconBtnMyListUrl: String? = null,
     @SerializedName("ui_icon_btn_my_list_color") val uiIconBtnMyListColor: String? = null,
@@ -778,20 +772,21 @@ data class PanelBroadcast(
 )
 
 /**
- * The real server keys are `downloads`, `pure_cinema` and `chromecast`
+ * The real server keys are `downloads` and `pure_cinema`
  * (`Fast_Fetch/admin_panel.py:remote_config`). The brief's `*_enabled` spelling is accepted as
  * an alternate so a future/renamed body still decodes instead of silently turning a switch off.
+ * A retired `chromecast` key in the body is ignored by Gson (Cast removed
+ * 28 Dec 2026) — decoding never depends on it.
  *
- * Every flag defaults to `true`: the server ships them enabled, and a partial body must not
- * remove a surface the app has always had. Only an explicit `false` turns anything off.
+ * Live flags default to `true`: the server ships them enabled, and a partial body must not
+ * remove a surface the app has always had. Removed features (sharing) default
+ * `false` instead — an absent key must never promise a surface the app no longer has.
  */
 data class VipRemoteFeatureFlags(
     @SerializedName(value = "downloads", alternate = ["downloads_enabled"])
     val downloads: Boolean = true,
     @SerializedName("pure_cinema")
     val pureCinema: Boolean = true,
-    @SerializedName("chromecast")
-    val chromecast: Boolean = true,
     // Share removed 23 Dec: absent flag means off, never on.
     @SerializedName(value = "sharing", alternate = ["sharing_enabled"])
     val sharing: Boolean = false,

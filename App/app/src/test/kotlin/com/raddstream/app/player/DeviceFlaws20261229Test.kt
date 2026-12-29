@@ -20,8 +20,10 @@ class DeviceFlaws20261229Test {
         assertTrue(vm.contains("seekHopCount = 0\n                            directSeekReloadUsed = false"))
         // No once-only proactive reload gate for direct prints.
         assertTrue(!vm.contains("if (direct && proactive && directSeekReloadUsed) return false"))
-        // Far in-buffer jump on a direct print reloads at target.
-        assertTrue(vm.contains("targetMs > bufferedOf(c) + 1_000L || directProgressive"))
+        // P0 seek (30 Dec) supersedes in-buffer reload: in-buffer
+        // seeks direct, only past-edge far jumps reload up front.
+        assertTrue(!vm.contains("targetMs > bufferedOf(c) + 1_000L || directProgressive"))
+        assertTrue(vm.contains("seekTargetInBuffer(targetMs, bufferedOf(c))"))
     }
 
     @Test fun mintWarmCopyIdentityAndBoundedPlayJoin() {
