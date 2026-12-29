@@ -640,7 +640,7 @@ fun HeroCarousel(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = com.raddstream.app.ui.layout.ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card; width cap keeps tablet title off the full bleed
             ) {

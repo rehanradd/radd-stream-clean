@@ -74,6 +74,7 @@ import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.ProfileSkeleton
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.pressScale
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 
@@ -280,10 +281,18 @@ fun ProfileContent(
                         .padding(
                             // Aligns with the hub column below at
                             // every width (phone gutter 12 shipped).
-                            start = com.raddstream.app.ui.layout.ResponsiveLayout
-                                .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
-                            end = com.raddstream.app.ui.layout.ResponsiveLayout
-                                .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                            start = maxOf(
+                                RaddTokens.Space.Gutter,
+                                ResponsiveLayout.readableSidePaddingDp(
+                                    LocalConfiguration.current.screenWidthDp,
+                                ).dp,
+                            ),
+                            end = maxOf(
+                                RaddTokens.Space.Gutter,
+                                ResponsiveLayout.readableSidePaddingDp(
+                                    LocalConfiguration.current.screenWidthDp,
+                                ).dp,
+                            ),
                             top = RaddTokens.Space.Sm,
                             bottom = RaddTokens.Space.Lg,
                         ),
@@ -339,10 +348,18 @@ fun ProfileContent(
                 .padding(
                     // Phone gutter 12 (shipped); foldable/tablet centre
                     // a readable hub column (ResponsiveLayout).
-                    start = com.raddstream.app.ui.layout.ResponsiveLayout
-                        .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
-                    end = com.raddstream.app.ui.layout.ResponsiveLayout
-                        .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                    start = maxOf(
+                        RaddTokens.Space.Gutter,
+                        ResponsiveLayout.readableSidePaddingDp(
+                            LocalConfiguration.current.screenWidthDp,
+                        ).dp,
+                    ),
+                    end = maxOf(
+                        RaddTokens.Space.Gutter,
+                        ResponsiveLayout.readableSidePaddingDp(
+                            LocalConfiguration.current.screenWidthDp,
+                        ).dp,
+                    ),
                     top = RaddTokens.Space.Md,
                     // BottomClearance + Scaffold's reserved bottom-bar
                     // height: Browse Titles scrolls fully clear of the

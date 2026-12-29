@@ -36,7 +36,12 @@ class CatalogGridRuleTest {
         assertEquals(
             "a second column rule is a second answer to how many posters fit, and the skeleton " +
                 "will disagree with a grid again: $declarations",
-            listOf("src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Adaptive", "src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Fixed"),
+            // Both shared rules are Adaptive now: catalog posters and live
+            // wide cards (140dp min keeps phone 2-up, tablet adds columns
+            // instead of fixed-2 giant cards). Still exactly two
+            // declarations, both owned by CommonUi — a third anywhere
+            // (or a re-declared Fixed) fails this list.
+            listOf("src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Adaptive", "src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Adaptive"),
             declarations,
         )
 

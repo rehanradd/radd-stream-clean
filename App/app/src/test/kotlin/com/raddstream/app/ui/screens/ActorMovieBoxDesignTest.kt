@@ -31,9 +31,12 @@ class ActorMovieBoxDesignTest {
         assertTrue(cast.contains("aspectRatio(CardGeometry.PERSON_PHOTO_ASPECT)"))
         // Detail v8 exact More sheet lives in DetailScreen itself:
         // poster/title/meta, Storyline, Details, Starring cast cards
-        // in a 3-column grid (compact, recommendations stay reachable).
+        // in a 3-column grid on phone (compact, recommendations stay
+        // reachable); wider windows add people columns via the shared
+        // ResponsiveLayout rule (phone 3 pinned in ResponsiveLayoutTest).
         assertTrue(detail.contains("private fun DetailMoreSheet("))
-        assertTrue(detail.contains("people.chunked(3)"))
+        assertTrue(detail.contains("ResponsiveLayout.peopleColumns("))
+        assertTrue(detail.contains("people.chunked(peopleColumns)"))
         assertTrue(detail.contains("DetailCastCard("))
     }
     @Test fun filmographyDedupesSameWork() {

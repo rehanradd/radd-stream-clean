@@ -115,9 +115,13 @@ class Lane9PosterStyleTest {
         // Downloads poster is 56 wide (84 tall at the poster
         // aspect, screens sprint), and the percent line stays one
         // clear thick line beside the row text.
+        // Phone keeps three posters per row: posterColumns is 3 below
+        // the medium breakpoint (pinned in ResponsiveLayoutTest with
+        // the exact 360dp card width); wider windows add columns
+        // instead of stretching the poster.
         assertTrue(
-            "search keeps three posters per row",
-            "(screenWidthDp - 40) / 3" in search,
+            "search keeps three posters per row on phone via shared columns",
+            "(screenWidthDp - 40) / ResponsiveLayout.posterColumns(screenWidthDp)" in search,
         )
         assertEquals(52, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(
@@ -308,11 +312,17 @@ class Lane9PosterStyleTest {
             "liveTv grid raw insets are back",
             "PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp)" in liveTv,
         )
+        // Top/bottom stay Space tokens; start/end keep the shipped
+        // Space.Md (12) phone margin as a floor and widen only via
+        // the shared ResponsiveLayout gutter on foldable/tablet.
         assertTrue(
             "liveTv grid insets read Space tokens",
-            "PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, " +
-                // 25 Dec: list/inline margin is 12 (Space.Md), pills removed.
-                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Md)" in liveTv,
+            "top = RaddTokens.Space.Sm" in liveTv &&
+                "bottom = RaddTokens.Space.Xl" in liveTv &&
+                Regex(
+                    Regex.escape("maxOf(") + "\\s*RaddTokens\\.Space\\.Md,\\s*" +
+                        "ResponsiveLayout\\.gutterDp",
+                ).findAll(liveTv).count() == 2,
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",

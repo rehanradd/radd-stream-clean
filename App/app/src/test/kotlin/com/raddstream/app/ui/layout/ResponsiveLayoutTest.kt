@@ -121,8 +121,13 @@ class ResponsiveLayoutTest {
         assertTrue(common.contains("LiveWideGridColumns: GridCells = GridCells.Adaptive(minSize = 140.dp)"))
         val live = mainSource("com/raddstream/app/ui/screens/LiveTvScreen.kt")
         assertTrue(live.contains("columns = com.raddstream.app.ui.components.LiveWideGridColumns"))
-        // Bottom nav centres a capped tab row on wide windows.
+        // Bottom nav centres a capped tab row on wide windows; the
+        // cap is the shared ResponsiveLayout constant (640), also
+        // used by the hero title block — never a raw literal again.
+        assertEquals(640, ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP)
         val nav = mainSource("com/raddstream/app/ui/navigation/NavGraph.kt")
-        assertTrue(nav.contains(".widthIn(max = 640.dp)"))
+        assertTrue(nav.contains(".widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)"))
+        val heroTitle = mainSource("com/raddstream/app/ui/components/HeroCarousel.kt")
+        assertTrue(heroTitle.contains("ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp"))
     }
 }

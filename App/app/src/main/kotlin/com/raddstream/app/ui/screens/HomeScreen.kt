@@ -1641,12 +1641,16 @@ internal fun HomeContent(
         // while the feed is scrolled anchors the hero and leaves the
         // banner off-screen above the viewport (Build 4933 airplane proof).
         if (heroMax > 0 && "hero" !in design.hiddenSections) {
-            if (screenHeightDp < 480) {
+            // Landscape only: a short PORTRAIT window (split-screen,
+            // small phone) keeps the shipped full-bleed hero under the
+            // floating chrome — the spacer there pushed the first rail
+            // off-screen (HomeAuditFixes Trending Now node lost).
+            if (screenWidthDp > screenHeightDp && screenHeightDp < 480) {
                 item(key = "chromeSpacerLandscape") {
                     val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
                         WindowInsets.statusBars.getTop(this).toDp()
                     }
-                    Spacer(Modifier.height(112.dp + statusTop)) // token-exempt: header 60 + tabs 48 + 4 gap + status
+                    Spacer(Modifier.height(RaddTokens.Component.HomeChromeSpacerHeight + statusTop))
                 }
             }
             if (displayHeroItems.isNotEmpty()) {
@@ -1708,7 +1712,7 @@ internal fun HomeContent(
                 val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
                     WindowInsets.statusBars.getTop(this).toDp()
                 }
-                Spacer(Modifier.height(112.dp + statusTop)) // token-exempt: header 60 + tabs 48 + 4 gap + status; 88 overlapped Categories on Trending (4941)
+                Spacer(Modifier.height(RaddTokens.Component.HomeChromeSpacerHeight + statusTop)) // header 60 + tabs 48 + 4 gap + status; 88 overlapped Categories on Trending (4941)
             }
         }
         item(key = "categories") {

@@ -135,6 +135,7 @@ import com.raddstream.app.ui.screens.SetupScreen
 import com.raddstream.app.ui.screens.VipUpgradeScreen
 import com.raddstream.app.ui.screens.WatchHistoryScreen
 import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddTokens
 
 private data class BottomNavItem(
@@ -381,7 +382,7 @@ internal fun RaddBottomBar(
                     // instead of spreading to the screen edges;
                     // phone width is below the cap, unchanged.
                     .align(Alignment.Center)
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .heightIn(min = RaddTokens.Touch.NavTabHeight)
                     .padding(bottom = RaddTokens.Space.Xs)

@@ -184,6 +184,8 @@ object RaddTokens {
      * percent line stays [ProgressBar.Download] (8dp exact).
      */
     object Component {
+        /** Home floating chrome clearance: header 60 + tabs 48 + 4 gap. */
+        val HomeChromeSpacerHeight: Dp = 112.dp
         /** Downloads pull-to-refresh disc holding the [Spinner.Pull] ring: 40dp. */
         val DownloadsPullRefreshDiscSize: Dp = 40.dp
         /** Downloads simple-row icon action (play/pause/delete) target: 52dp. */

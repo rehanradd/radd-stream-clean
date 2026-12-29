@@ -827,8 +827,14 @@ internal fun LiveTvChannelGrid(
             contentPadding = PaddingValues(
                 top = RaddTokens.Space.Sm,
                 bottom = RaddTokens.Space.Xl,
-                start = ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
-                end = ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
+                start = maxOf(
+                    RaddTokens.Space.Md,
+                    ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
+                ),
+                end = maxOf(
+                    RaddTokens.Space.Md,
+                    ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
+                ),
             ),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),

@@ -146,6 +146,7 @@ import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddChipBorderSoft
 import com.raddstream.app.ui.theme.RaddCoral400
 import com.raddstream.app.ui.theme.RaddTextFamily
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.AccountCardCopy
@@ -832,10 +833,18 @@ internal fun SettingsContent(
                     // a readable settings column (ResponsiveLayout) so
                     // label/value rows stay in one glance.
                     .padding(
-                        start = com.raddstream.app.ui.layout.ResponsiveLayout
-                            .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
-                        end = com.raddstream.app.ui.layout.ResponsiveLayout
-                            .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                        start = maxOf(
+                            RaddTokens.Space.Gutter,
+                            ResponsiveLayout.readableSidePaddingDp(
+                                LocalConfiguration.current.screenWidthDp,
+                            ).dp,
+                        ),
+                        end = maxOf(
+                            RaddTokens.Space.Gutter,
+                            ResponsiveLayout.readableSidePaddingDp(
+                                LocalConfiguration.current.screenWidthDp,
+                            ).dp,
+                        ),
                         top = RaddTokens.Space.Md,
                         bottom = 96.dp, // token-exempt: last card/Kids Lock clear nav+gesture
                     )

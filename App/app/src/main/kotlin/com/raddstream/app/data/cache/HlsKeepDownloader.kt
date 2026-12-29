@@ -82,6 +82,7 @@ enum class HlsKeepYieldAction { NONE, PAUSE_FOR_YIELD, RESUME_AFTER_YIELD }
  * only a yield-paused keep resumes when the stall ends — a user
  * pause taken during the yield is never undone here.
  */
+@OptIn(UnstableApi::class)
 fun hlsKeepYieldAction(
     yielding: Boolean,
     stopReason: Int,

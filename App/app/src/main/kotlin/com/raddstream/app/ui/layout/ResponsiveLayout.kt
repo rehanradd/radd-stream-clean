@@ -30,6 +30,13 @@ object ResponsiveLayout {
     /** Material expanded window: tablet landscape, large foldable. */
     const val EXPANDED_DP: Int = 840
 
+    /**
+     * Cap for wide-window rows that centre instead of stretching:
+     * bottom-nav tab row and the hero title block. Phone widths are
+     * below it, so phone portrait is unchanged.
+     */
+    const val WIDE_ROW_MAX_WIDTH_DP: Int = 640
+
     /** Page gutter for full-width grid screens. Phone: shipped 12. */
     fun gutterDp(screenWidthDp: Int): Int = when {
         screenWidthDp >= EXPANDED_DP -> 32
