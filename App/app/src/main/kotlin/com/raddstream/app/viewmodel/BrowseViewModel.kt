@@ -156,6 +156,7 @@ class BrowseViewModel @Inject constructor(
      * newest-first, exactly as the rail it came from would.
      */
     fun setSort(sort: SearchSort) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("browse", "sort")
         if (sort.wireValue == _sort.value) return
         _sort.value = sort.wireValue
         savedStateHandle[ARG_SORT] = sort.wireValue

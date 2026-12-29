@@ -2296,6 +2296,7 @@ class HomeViewModel @Inject constructor(
      * place that can say why.
      */
     fun toggleFavorite(post: Post) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("home", "favorite-toggle")
         viewModelScope.launch {
             val target = resolveV1Post(post) ?: return@launch
             if (favoritesRepository.isFavorite(target.id).first()) {
@@ -2326,6 +2327,7 @@ class HomeViewModel @Inject constructor(
     private var lastRemovedTile: ResumeTile? = null
 
     fun removeFromContinueWatching(tile: ResumeTile) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("home", "continue-remove")
         lastRemovedTile = tile
         _uiState.update { it.copy(removedResumeTitle = tile.post.title) }
         viewModelScope.launch {
@@ -2420,6 +2422,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("home", "refresh")
         loadAll(force = true)
         loadFacets()
         // FIX 9: a manual refresh asks the watcher to re-read

@@ -16,6 +16,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.CrashRecorder
+import com.raddstream.app.data.CrashReportUploader
 import com.raddstream.app.data.CrashReporting
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.PlaybackBeacons
@@ -71,6 +72,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
 
     @Inject
     lateinit var settingsRepository: ServerSettingsRepository
+
+    @Inject
+    lateinit var apiProvider: com.raddstream.app.network.ApiProvider
 
     @Inject
     lateinit var remoteConfigWatcher: RemoteConfigWatcher
@@ -284,9 +288,31 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // killer. See CrashRecorder.
         CrashRecorder.install(this)
         CrashRecorder.breadcrumb("launch: crash handlers installed")
+        // Every-screen breadcrumb: activity resume/pause plus
+        // orientation, so any crash trail names the last screen.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) {
+                CrashRecorder.breadcrumb(
+                    "screen-resume " + activity.javaClass.simpleName +
+                        " orientation=" + activity.resources.configuration.orientation,
+                )
+            }
+            override fun onActivityPaused(activity: android.app.Activity) {
+                CrashRecorder.breadcrumb("screen-pause " + activity.javaClass.simpleName)
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
+            override fun onActivityStarted(a: android.app.Activity) = Unit
+            override fun onActivityStopped(a: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(a: android.app.Activity) = Unit
+        })
         PlaybackBeacons.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
             runCatching { Telemetry.refresh(settingsRepository) }
+            // Automatic crash reports: queue from previous process
+            // (JVM files + native exit) flushes after consent refresh;
+            // offline failure keeps the queue for next launch.
+            runCatching { CrashReportUploader.flush(this@RaddStreamApplication, apiProvider) }
             runCatching {
                 PlaybackBeacons.setPanelTracking(
                     settingsRepository.panelControl.first()

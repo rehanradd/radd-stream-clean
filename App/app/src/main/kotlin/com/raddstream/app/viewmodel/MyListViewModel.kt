@@ -545,6 +545,7 @@ class MyListViewModel @Inject constructor(
      * what renders.
      */
     fun refresh() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("mylist", "refresh")
         if (isRefreshingFlow.value) return
         viewModelScope.launch {
             isRefreshingFlow.value = true
@@ -678,6 +679,7 @@ class MyListViewModel @Inject constructor(
      * Detail runs the same resolution and is the place that can say why.
      */
     fun toggleFavorite(post: Post) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("mylist", "favorite-toggle")
         viewModelScope.launch {
             val target = resolveV1Post(post)
             if (target == null) {

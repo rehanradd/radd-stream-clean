@@ -71,16 +71,12 @@ object DiagnosticsBus {
         /** Copy host name when known (28 Dec 2026); null = never guessed. */
         host: String? = null,
     ) {
-        // Breadcrumb every action (28 Dec 2026): crash trail was
-        // near-empty (launch only). Debug-only: release NoOp means
-        // isEnabled() false, no file write. Summary/detail only —
-        // callers pass no URL/token; capped so one row stays a line.
-        if (isEnabled()) {
-            runCatching {
-                CrashRecorder.breadcrumb(
-                    (summary + " " + (detail ?: "")).trim().take(240),
-                )
-            }
+        // Breadcrumb every action in EVERY build (29 Dec 2026):
+        // diagnostics is NoOp in release, so gating on isEnabled()
+        // left real users with an empty crash trail. CrashRecorder
+        // sanitizes (no URL path, email, token, handle) and dedupes.
+        runCatching {
+            CrashRecorder.breadcrumb(type.name.lowercase() + " " + summary + " " + (detail ?: ""))
         }
         record(
             DiagnosticsEvent(
@@ -201,12 +197,13 @@ object DiagnosticsBus {
     )
 
     fun recordNavigation(route: String?) {
-        if (isEnabled()) {
-            runCatching {
-                CrashRecorder.breadcrumb(
-                    "navigation " + (route?.substringBefore('?') ?: "none").take(120),
-                )
-            }
+        runCatching {
+            // Route template only: strip query AND argument values
+            // (ids/titles) so the trail names the screen, not content.
+            val clean = (route?.substringBefore('?') ?: "none")
+                .replace(Regex("/[0-9]+(?=/|$)"), "/{id}")
+                .replace(Regex("\\{[^}]+\\}"), "{arg}")
+            CrashRecorder.breadcrumb("screen " + clean.take(120))
         }
         instance.recordNavigation(route)
     }
@@ -221,9 +218,7 @@ object DiagnosticsBus {
         durationMs: Long? = null,
         host: String? = null,
     ) {
-        if (isEnabled()) runCatching {
-            CrashRecorder.breadcrumb(("playback " + summary + " " + (detail ?: "")).trim().take(240))
-        }
+        runCatching { CrashRecorder.breadcrumb("playback " + summary + " " + (detail ?: "")) }
         instance.recordPlayback(severity, summary, title, quality, detail, error, durationMs, host)
     }
 
@@ -236,9 +231,7 @@ object DiagnosticsBus {
         error: String? = null,
         host: String? = null,
     ) {
-        if (isEnabled()) runCatching {
-            CrashRecorder.breadcrumb(("download " + summary + " " + (detail ?: "")).trim().take(240))
-        }
+        runCatching { CrashRecorder.breadcrumb("download " + summary + " " + (detail ?: "")) }
         instance.recordDownload(severity, summary, title, quality, detail, error, host)
     }
 

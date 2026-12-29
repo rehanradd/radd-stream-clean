@@ -225,6 +225,22 @@ data class ProgressRequest(
 )
 
 /** Body of POST api/v2/playback/beacon: beacons only, nothing else. */
+/**
+ * Body of POST api/v2/crash-report (29 Dec 2026): anonymous crash
+ * facts only. No account, install/device id, title, query or URL.
+ */
+data class CrashReportWire(
+    @SerializedName("kind") val kind: String,
+    @SerializedName("crash_time_ms") val crashTimeMs: Long,
+    @SerializedName("app_version") val appVersion: String,
+    @SerializedName("version_code") val versionCode: Int,
+    @SerializedName("android_sdk") val androidSdk: Int,
+    @SerializedName("device_class") val deviceClass: String,
+    @SerializedName("thread") val thread: String,
+    @SerializedName("stack") val stack: String,
+    @SerializedName("breadcrumbs") val breadcrumbs: List<String>,
+)
+
 data class PlaybackBeaconBatch(
     @SerializedName("playback_beacon")
     val playbackBeacon: List<PlaybackBeacon>,

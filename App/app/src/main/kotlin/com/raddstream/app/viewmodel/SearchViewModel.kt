@@ -1258,6 +1258,7 @@ class SearchViewModel @Inject constructor(
      * Recents record submitted searches only, never typed prefixes.
      */
     fun submitCurrentQuery(submitted: String? = null) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("search", "submit")
         // 3872: an explicit blank submit is blank — never fall back to
         // the VM's lagging prefix and record it as a recent.
         val text = if (submitted != null) submitted.trim() else _uiState.value.query
@@ -1315,6 +1316,7 @@ class SearchViewModel @Inject constructor(
      * never reseed/strand the field mid-edit.
      */
     fun clearQuery() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("search", "clear")
         suggestJob?.cancel()
         localSearchJob?.cancel()
         searchJob?.cancel()
@@ -1425,6 +1427,7 @@ class SearchViewModel @Inject constructor(
      */
     /** MovieBox Recent header Clear: drop every recent at once. */
     fun clearRecents() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("search", "recents-clear")
         if (_uiState.value.recents.isEmpty()) return
         _uiState.update { it.copy(recents = emptyList()) }
         viewModelScope.launch {
@@ -1576,6 +1579,7 @@ class SearchViewModel @Inject constructor(
      * reason: a "clear" that keeps a non-default sort is not a clear.
      */
     fun resetFilters() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("search", "filters-reset")
         _uiState.update {
             it.copy(
                 filters = SearchFilters(),

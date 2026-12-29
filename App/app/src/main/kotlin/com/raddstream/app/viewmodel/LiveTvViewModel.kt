@@ -196,6 +196,7 @@ class LiveTvViewModel @Inject constructor(
     private var refreshJob: Job? = null
 
     fun refresh() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("livetv", "refresh")
         // A refresh before any surface asked to load is still a
         // load: start the collectors + cache paint with it, once.
         if (!loadStarted) {
@@ -377,6 +378,7 @@ class LiveTvViewModel @Inject constructor(
 
     /** Stars or unstars the channel; the Room flow above repaints the grid. */
     fun toggleFavorite(channelId: Int) {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("livetv", "favorite-toggle")
         viewModelScope.launch {
             favouritesRepository.toggleFavorite(channelId)
         }

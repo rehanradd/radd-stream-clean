@@ -843,6 +843,7 @@ class DownloadsViewModel @Inject constructor(
      * owns its rows; this screen only re-reads what it already holds.
      */
     fun refresh() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "refresh")
         if (_uiState.value.loadError != null) collectTasks()
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, loadError = null, storage = readStorage()) }
@@ -981,6 +982,7 @@ class DownloadsViewModel @Inject constructor(
      * button explains instead of deleting.
      */
     fun freeUpSpace() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "free-space")
         viewModelScope.launch {
             val downloadsBytes = _uiState.value.deviceDownloads.sumOf { it.bytesDownloaded } +
                 _uiState.value.items.sumOf { it.bytesDownloaded }
@@ -1248,6 +1250,7 @@ class DownloadsViewModel @Inject constructor(
 
     /** Pause every moving/queued download; each row keeps its own pause path. */
     fun pauseAll() {
+        com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "pause-all")
         val state = _uiState.value
         state.deviceDownloads.filter { it.canPause }.forEach { deviceDownloads.requestPause(it.id) }
         state.items

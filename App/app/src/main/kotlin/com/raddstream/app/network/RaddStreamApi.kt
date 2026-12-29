@@ -662,6 +662,12 @@ interface RaddStreamApi {
      * progress so a beacon can never be tied to a sync account,
      * and guests (no sync key) still flush.
      */
+    /** POST /api/v2/crash-report — anonymous, consent-gated queue flush. */
+    @POST("api/v2/crash-report")
+    suspend fun reportCrash(
+        @Body body: com.raddstream.app.network.models.CrashReportWire,
+    ): Response<Unit>
+
     @POST("api/v2/playback/beacon")
     suspend fun reportPlaybackBeacons(
         @Header("X-Device-Token") deviceToken: String?,

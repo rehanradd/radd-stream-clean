@@ -45,7 +45,7 @@ object CrashRecorder {
     private const val BREADCRUMB_FILE = "breadcrumbs.txt"
     private const val CRASH_PREFIX = "crash-"
     private const val MAX_CRASH_FILES = 10
-    private const val MAX_BREADCRUMBS = 50
+    private const val MAX_BREADCRUMBS = 100
     private const val MAX_BREADCRUMB_FILE_BYTES = 64L * 1024L
 
     private val breadcrumbs = ConcurrentLinkedQueue<String>()
@@ -104,8 +104,33 @@ object CrashRecorder {
      * a death that never reaches the uncaught-exception handler. A call
      * before [install] still lands in the ring; it only misses the file.
      */
+    @Volatile private var lastBreadcrumb: String = ""
+    @Volatile private var lastBreadcrumbMs: Long = 0L
+
+    /**
+     * Privacy scrub for every breadcrumb, in every build (29 Dec 2026):
+     * URLs keep scheme+host only, emails, bearer and key=value secrets,
+     * long hex/base64 tokens and file paths never reach the trail.
+     * Counts, screen names, action names and host names survive, which
+     * is exactly what a crash replay needs.
+     */
+    internal fun sanitizeBreadcrumb(raw: String): String {
+        var s = raw.replace(Regex("https?://([A-Za-z0-9.\-]+)(?:/[^\s)]*)?"), "https://$1/[redacted]")
+        s = s.replace(Regex("[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"), "[email]")
+        s = s.replace(Regex("(?i)(bearer|token|password|secret|cookie|authorization|api[_-]?key|vip|handle|stream_id|device_id|install_id)(\s*[:=]\s*|\s+)[^\s,;]+"), "$1=[redacted]")
+        s = s.replace(Regex("/(?:data|storage|sdcard|home|Users)/[^\s)]+"), "[path]")
+        s = s.replace(Regex("\b[0-9a-fA-F]{24,}\b"), "[token]")
+        s = s.replace(Regex("\b[A-Za-z0-9_\-]{40,}\b"), "[token]")
+        return s.replace(Regex("\s+"), " ").trim().take(240)
+    }
+
     fun breadcrumb(message: String) {
-        val line = "${timeStamp()} $message"
+        val clean = sanitizeBreadcrumb(message)
+        if (clean.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (clean == lastBreadcrumb && now - lastBreadcrumbMs < 2_000L) return
+        lastBreadcrumb = clean; lastBreadcrumbMs = now
+        val line = "${timeStamp()} $clean"
         breadcrumbs.add(line)
         while (breadcrumbs.size > MAX_BREADCRUMBS) breadcrumbs.poll()
         val context = appContext ?: return
