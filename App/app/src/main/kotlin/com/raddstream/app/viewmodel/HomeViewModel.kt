@@ -104,6 +104,16 @@ import kotlinx.coroutines.withContext
 internal fun homeRailShouldRetry(attempt: Int, hasItems: Boolean): Boolean =
     attempt < 2 && !hasItems
 
+/**
+ * Rows that count as a live answer for the retry gate: seeded
+ * (bundled) or restored (disk cache) rows are a first-paint bridge,
+ * not the server's answer — counting them suppressed the silent
+ * retry, so one transient failure painted an error over the bridge
+ * rows and hid the rail. Pure.
+ */
+internal fun homeRailHasLiveItems(section: HomeSection): Boolean =
+    section.items.isNotEmpty() && !section.seeded && !section.restored
+
 /** Backoff before rail retry [attempt] + 1: short, then longer. */
 internal fun homeRailRetryDelayMs(attempt: Int): Long =
     if (attempt <= 0) 700L else 1_800L
@@ -1032,6 +1042,27 @@ internal fun withMockupSections(sections: List<HomeSection>): List<HomeSection> 
     return if (missing.isEmpty()) sections else sections + missing
 }
 
+/**
+ * Cache/seed restore backfill: a rail missing from the saved payload
+ * (panel-owned last session, so never cached; or a rail this build
+ * added after the cache was written) must still exist, or loadAll —
+ * which only loads sections present — never loads it and the rail is
+ * gone for the whole session. Missing initial rails slot back at
+ * their initial index; restored rows keep their order and items.
+ * A panel twin (panel:<key>) counts as present. Pure.
+ */
+internal fun withInitialSections(sections: List<HomeSection>): List<HomeSection> {
+    val present = sections.map { it.key.removePrefix("panel:") }.toSet()
+    val missing = initialHomeSections().withIndex()
+        .filter { it.value.key !in present }
+    if (missing.isEmpty()) return sections
+    val out = sections.toMutableList()
+    for ((index, section) in missing) {
+        out.add(index.coerceAtMost(out.size), section)
+    }
+    return out
+}
+
 internal fun withRegionalSections(sections: List<HomeSection>): List<HomeSection> {
     val regionalKeys = regionalHomeSections().map { it.key }.toSet()
     val existingRegional = sections.filter { it.key in regionalKeys }
@@ -1138,7 +1169,11 @@ internal fun mergePanelFeed(
             panelManaged = true,
         )
     }.filter { it.items.isNotEmpty() }
-    val panelKeys = config.sections.map { it.key }.toSet()
+    // Only a panel rail that actually paints owns its built-in
+    // twin: an empty (or all-future-filtered / all-hidden) panel
+    // section used to delete the built-in rail too, leaving no
+    // rail at all for that key.
+    val panelKeys = panelSections.map { it.key.removePrefix("panel:") }.toSet()
     val builtIn = current
         .filter { !it.panelManaged && it.key !in panelKeys }
         // The built-ins carry their raw order names ("Most copies"); the
@@ -2188,7 +2223,7 @@ class HomeViewModel @Inject constructor(
             // immutable snapshot even when a merge step returns its
             // input list unchanged.
             val merged = withContext(Dispatchers.Default) {
-                withMockupSections(withRegionalSections(restoreHomeSections(paintable))).toList()
+                withMockupSections(withRegionalSections(withInitialSections(restoreHomeSections(paintable)))).toList()
             }
             _uiState.update {
                 it.copy(sections = merged, lastHomeSyncMs = paintable.updatedAtMs)
@@ -2198,7 +2233,7 @@ class HomeViewModel @Inject constructor(
         // Asset read + seed Gson decode on IO, never Main.
         val seed = BundledHomeSeed.loadOffMain(readJson = { bundledSeedSource?.readJson() }) ?: return
         val merged = withContext(Dispatchers.Default) {
-            withMockupSections(withRegionalSections(restoreSeedSections(seed))).toList()
+            withMockupSections(withRegionalSections(withInitialSections(restoreSeedSections(seed)))).toList()
         }
         _uiState.update { it.copy(sections = merged) }
     }
@@ -3032,7 +3067,7 @@ class HomeViewModel @Inject constructor(
                 reloadStaleSectionOnce(section, token, staleReloads)
                 return
             }
-            if (homeRailShouldRetry(attempt, section.items.isNotEmpty())) {
+            if (homeRailShouldRetry(attempt, homeRailHasLiveItems(section))) {
                 delay(homeRailRetryDelayMs(attempt))
                 // The retry is a continuation of this load, so it
                 // carries the same token: if a newer load claimed

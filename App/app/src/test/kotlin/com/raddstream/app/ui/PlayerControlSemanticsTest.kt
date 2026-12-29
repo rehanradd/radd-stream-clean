@@ -742,9 +742,10 @@ class PlayerControlSemanticsTest {
         val vmSource = playerViewModel.readText()
         val refreshStart = vmSource.indexOf("fun refreshKeepState()")
         assertTrue("refreshKeepState is missing", refreshStart >= 0)
-        val keepCurrentStart = vmSource.indexOf("fun keepCurrent()", refreshStart)
-        assertTrue("keepCurrent must follow refreshKeepState", keepCurrentStart > refreshStart)
-        val refresh = vmSource.substring(refreshStart, keepCurrentStart)
+        val nextStart = vmSource.indexOf("private var latestSnapshot", refreshStart)
+        assertTrue("latestSnapshot must follow refreshKeepState", nextStart > refreshStart)
+        val refresh = vmSource.substring(refreshStart, nextStart)
+        assertFalse("dead keepCurrent handler must stay deleted", vmSource.contains("fun keepCurrent()"))
         assertTrue(
             "refreshKeepState must reset keepRequested before re-attaching",
             refresh.contains("it.copy(keepRequested = false)"),

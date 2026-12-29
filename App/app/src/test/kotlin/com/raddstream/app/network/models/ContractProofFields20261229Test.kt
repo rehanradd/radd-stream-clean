@@ -93,6 +93,32 @@ class ContractProofFields20261229Test {
         assertFalse(option.canDownload)
     }
 
+    @Test fun playTierCanDownloadAgreesWithOtherReaders() {
+        // Same copy, same verdict at every door: conditional /
+        // unproven / dead serving truth and negative proof refuse
+        // the tier exactly as they refuse a download option.
+        val tier = WirePlayTier(band = "720p", canDownloadWire = true)
+        assertTrue(tier.canServe)
+        assertTrue(tier.canDownload)
+        for (bad in listOf(
+            tier.copy(servingStatus = "conditional"),
+            tier.copy(servingStatus = "unproven"),
+            tier.copy(servingStatus = "dead"),
+            tier.copy(linkProven = false),
+            tier.copy(hostProven = false),
+            tier.copy(proofLevel = "D"),
+            tier.copy(linkStatus = "blocked"),
+            tier.copy(hostStatus = "unavailable"),
+            tier.copy(servingConflict = true),
+            tier.copy(canDownloadWire = false),
+            tier.copy(downloadableWire = false),
+        )) {
+            assertFalse(bad.canDownload)
+        }
+        // canDownloadProven false alone demotes proof, never blocks.
+        assertTrue(tier.copy(canDownloadProven = false).canDownload)
+    }
+
     @Test fun recipeHostGateFatalAndConditionalStale() {
         val base = WireRecipe(
             recipeId = "r1",

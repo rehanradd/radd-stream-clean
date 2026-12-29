@@ -71,6 +71,44 @@ class HomeRowsTest {
         assertEquals(listOf("loading", "error", "real"), kept.map { it.key })
     }
 
+    @Test
+    fun `restore backfills initial rails missing from the payload`() {
+        // Panel-owned last session (never cached) or added by this
+        // build: a missing initial rail must exist again, at its
+        // initial slot, or loadAll never loads it.
+        val restored = listOf(
+            section(NEW_RELEASES_SECTION_KEY).copy(restored = true),
+            section("recent").copy(restored = true),
+            section("panel:series").copy(panelManaged = true),
+        )
+        val filled = withInitialSections(restored)
+        assertEquals(
+            listOf(NEW_RELEASES_SECTION_KEY, "recent", "movie", "panel:series", "season", "most_sources"),
+            filled.map { it.key },
+        )
+        // Restored rows keep items; backfilled rails load fresh.
+        assertTrue(filled[0].restored)
+        assertTrue(filled.first { it.key == "movie" }.loading)
+        // Complete payload passes through unchanged (same list).
+        val complete = withInitialSections(initialHomeSections())
+        assertEquals(initialHomeSections().map { it.key }, complete.map { it.key })
+    }
+
+    @Test
+    fun `seeded or restored rows do not suppress the silent retry`() {
+        val live = section("movie")
+        assertTrue(homeRailHasLiveItems(live))
+        assertFalse(homeRailShouldRetry(attempt = 0, homeRailHasLiveItems(live)))
+        val seeded = live.copy(seeded = true)
+        val restored = live.copy(restored = true)
+        assertFalse(homeRailHasLiveItems(seeded))
+        assertFalse(homeRailHasLiveItems(restored))
+        assertTrue(homeRailShouldRetry(attempt = 0, homeRailHasLiveItems(seeded)))
+        assertTrue(homeRailShouldRetry(attempt = 1, homeRailHasLiveItems(restored)))
+        assertFalse(homeRailShouldRetry(attempt = 2, homeRailHasLiveItems(seeded)))
+        assertFalse(homeRailHasLiveItems(live.copy(items = emptyList())))
+    }
+
     // Small-flaws lane: empty New Releases must surface the section
     // error row (header + Retry), not vanish; one silent auto-retry
     // first. Ordinary/panel/For-you empty rails keep dropping.

@@ -86,6 +86,26 @@ class PanelFeedMergeTest {
     }
 
     @Test
+    fun `an empty panel section does not delete its built-in twin`() {
+        // Empty, all-hidden, or all-future-filtered: a panel rail
+        // that paints nothing must not own (and so delete) the
+        // built-in rail for the same key.
+        val (sections, _) = mergePanelFeed(
+            builtIn,
+            VipRemoteConfig(
+                sections = listOf(
+                    PanelSection(key = "movie", title = "Movies", items = emptyList()),
+                    PanelSection(key = "recent", title = "Recently added", items = listOf(post(2))),
+                ),
+                hiddenWorkIds = listOf(2),
+            ),
+            dismissedBroadcastIds = emptySet(),
+        )
+        assertEquals(listOf("recent", "movie", "series"), sections.map { it.key })
+        assertEquals(listOf(1), sections[0].items.map { it.id })
+    }
+
+    @Test
     fun `a second merge never duplicates a panel rail`() {
         val first = mergePanelFeed(builtIn, configWithPicks(), dismissedBroadcastIds = emptySet()).first
         val (second, _) = mergePanelFeed(first, configWithPicks(), dismissedBroadcastIds = emptySet())

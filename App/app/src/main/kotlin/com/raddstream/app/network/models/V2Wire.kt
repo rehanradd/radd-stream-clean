@@ -575,12 +575,22 @@ data class WirePlayTier(
     @SerializedName("server_time") val serverTime: Long? = null,
     @SerializedName("report_endpoint") val reportEndpoint: String? = null,
 ) {
-    // Explicit download verdict only; absent stays eligible
-    // for logic to weigh with proof, never a refusal alone.
+    // Same proof gate as a verified download quality / download
+    // option: this reader used to ignore conditional/unproven/
+    // dead serving truth and negative link/host proof, so the
+    // same copy read canDownload here and refused at the other
+    // doors. Absent proof stays the legacy unknown and serves;
+    // canDownloadProven false alone only demotes proof tier.
+    val canServe: Boolean get() =
+        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
+            linkProven != false && hostProven != false &&
+            proofLevel?.trim()?.uppercase() != "D" &&
+            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            servingStatus?.trim()?.lowercase() !in
+                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
     val canDownload: Boolean get() =
-        canDownloadWire != false && downloadableWire != false &&
-            servingConflict != true && hostsEnabled != false &&
-            registryEnabled != false
+        canServe && canDownloadWire != false && downloadableWire != false
 }
 
 /**

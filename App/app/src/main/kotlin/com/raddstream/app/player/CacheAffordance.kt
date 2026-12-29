@@ -1,7 +1,5 @@
 package com.raddstream.app.player
 
-import com.raddstream.app.data.downloads.DownloadScope
-
 import com.raddstream.app.brand.Brand
 
 /**
@@ -34,20 +32,6 @@ sealed class KeepUiState {
 }
 
 object CacheAffordance {
-
-    /**
-     * Byte estimate from time progress when the engine has not adopted the session yet:
-     * `floor(bufferedFraction × totalBytes)` — conservative (never overstates what was saved).
-     * Returns null when the total size is unknown.
-     */
-    fun estimateBytesSaved(bufferedMs: Long, durationMs: Long, totalBytes: Long?): Long? {
-        if (totalBytes == null || totalBytes <= 0 || durationMs <= 0) return null
-        val fraction = (bufferedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-        return (fraction * totalBytes).toLong()
-    }
-
-    fun remaining(savedBytes: Long, totalBytes: Long?): Long? =
-        totalBytes?.let { (it - savedBytes).coerceAtLeast(0) }
 
     /**
      * SC.7: the living progress of a Keep, 0..1 — the ring drawn on the poster while
@@ -113,41 +97,6 @@ object CacheAffordance {
             )
             CacheState.FAILED -> KeepUiState.Blocked(CacheState.FAILED, "Saving stopped")
         }
-    }
-
-    /** Build the adopt handoff from live player numbers. See contract rules in CacheContract.kt. */
-    fun buildAdoptRequest(
-        key: CacheSessionKey,
-        snapshot: CacheSnapshot?,
-        positionMs: Long,
-        bufferedMs: Long,
-        durationMs: Long,
-        expectedTotalBytes: Long?,
-        resumable: Boolean,
-        printLabel: String,
-        title: String = "",
-        postId: Int = 0,
-        scope: DownloadScope? = null,
-    ): AdoptRequest {
-        val authoritative = snapshot?.takeIf { !it.isEstimate }?.bytesSaved
-        val estimate = estimateBytesSaved(bufferedMs, durationMs, expectedTotalBytes ?: snapshot?.totalBytes)
-        val bytes = authoritative ?: estimate ?: 0L
-        return AdoptRequest(
-            key = key,
-            url = key.url,
-            fetchedBytesSoFar = bytes,
-            isByteCursorKnown = authoritative != null,
-            positionMs = positionMs,
-            bufferedMs = bufferedMs,
-            durationMs = durationMs,
-            expectedTotalBytes = expectedTotalBytes ?: snapshot?.totalBytes,
-            resumable = resumable,
-            printLabel = printLabel,
-            title = title,
-            sharesCacheStorage = snapshot != null,
-            postId = postId,
-            scope = scope,
-        )
     }
 
     // Same decimal shape as Downloads/QualityOption (3856).

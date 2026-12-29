@@ -80,7 +80,6 @@ import com.raddstream.app.player.CacheSessionKey
 import com.raddstream.app.player.PreviewRequest
 import com.raddstream.app.player.CacheEngineHolder
 import com.raddstream.app.player.CacheSnapshot
-import com.raddstream.app.player.CacheState
 import com.raddstream.app.player.CalibrationState
 import com.raddstream.app.player.CastAvailabilityTracker
 import com.raddstream.app.player.DataSaver
@@ -95,7 +94,6 @@ import com.raddstream.app.player.EpisodeGuideNextPolicy
 import com.raddstream.app.player.EpisodeProgression
 import com.raddstream.app.player.ExternalSubtitle
 import com.raddstream.app.player.HandoffWhy
-import com.raddstream.app.player.KeepResult
 import com.raddstream.app.player.KeepUiState
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.InManifestVariant
@@ -424,7 +422,7 @@ class PlayerViewModel @Inject constructor(
 
     /**
      * The operator's `feature_flags.downloads`, on until the board says otherwise. It decides
-     * whether this player offers a keep at all — see [refreshKeepState] and [keepCurrent].
+     * whether this player offers a download at all — see [refreshKeepState] and [downloadCurrentCopy].
      */
     private var downloadsAllowed: Boolean = true
 
@@ -10207,114 +10205,6 @@ class PlayerViewModel @Inject constructor(
             workType = sync?.workType ?: target?.workType,
             localOnly = sync?.localOnly ?: false,
         ).normalized()
-    }
-
-    fun keepCurrent() {
-        // PL-5: a local file is already on this device — there is nothing to keep, and
-        // the tap says so instead of offering a download of a file that is already here.
-        if (store.bundle.value?.target?.kind == "local") {
-            viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Already on this phone"))
-            }
-            return
-        }
-        if (!downloadsAllowed) {
-            viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Downloads are switched off right now"))
-            }
-            return
-        }
-        // Session 123: the same Wi-Fi-only gate the detail screen's Keep
-        // honours. A hundreds-of-megabytes download starting on mobile data
-        // because the viewer tapped Keep mid-playback is the expensive
-        // mistake the switch exists to prevent — the message says where the
-        // switch lives, so the tap is never left guessing.
-        if (DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, connectivityProbe.current() == NetworkClass.WIFI)) {
-            viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Wi-Fi only is on — connect to Wi-Fi to download this title. You can change it in Settings."))
-            }
-            return
-        }
-        val engine = CacheEngineHolder.engine
-        val key = store.cacheKey()
-        val c = controller
-        if (engine == null || key == null) {
-            viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Downloads are not available right now."))
-            }
-            return
-        }
-        val rendition = store.activeRendition() ?: return
-        _ui.update { it.copy(keepRequested = true) }
-        viewModelScope.launch {
-            val request = CacheAffordance.buildAdoptRequest(
-                key = key,
-                snapshot = latestSnapshot,
-                positionMs = c?.currentPosition ?: _ui.value.positionMs,
-                bufferedMs = c?.bufferedPosition ?: _ui.value.positionMs,
-                durationMs = _ui.value.durationMs,
-                expectedTotalBytes = rendition.print.sizeBytes.takeIf { it > 0 },
-                resumable = rendition.playback.resumable || rendition.playback.acceptsRanges == true,
-                printLabel = rendition.viewerLabel(),
-                // DL-4 (7 Dec 2026): the keep carries the title being kept —
-                // the staged title first, then the catalog post the sync
-                // scope names (an in-memory lookup, never a fetch), so a
-                // keep started where the staged title never landed still
-                // names its work instead of reading "Untitled download".
-                // A title that is still unknown stays blank: the row falls
-                // back honestly rather than wearing a quality label as a name.
-                title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() }
-                    ?: store.currentSyncScope()?.postId?.takeIf { it > 0 }
-                        ?.let { catalogRepository.cachedPost(it) }
-                        ?.let { it.cleanTitle?.takeIf { t -> t.isNotBlank() } ?: it.title.takeIf { t -> t.isNotBlank() } }
-                    .orEmpty(),
-                // The staged sync scope carries this work's post id (Detail
-                // staged it at play time); without it the keep can never be
-                // matched by the Downloads auto-delete sweep, so it is kept.
-                postId = store.currentSyncScope()?.postId ?: 0,
-                scope = currentDownloadScope(),
-            )
-            val result = try {
-                engine.adopt(request)
-            } catch (t: Throwable) {
-                KeepResult.Failed("Couldn't save this — try again.")
-            }
-            _ui.update { it.copy(keep = keepUiFor(result), keepRequested = result is KeepResult.Stored) }
-            _events.emit(PlayerEvent.Message(keepMessage(result)))
-        }
-    }
-
-    private fun keepUiFor(result: KeepResult): KeepUiState = when (result) {
-        is KeepResult.Stored -> KeepUiState.Stored(result.playableOffline, null)
-        is KeepResult.OnlyPlayableInApp -> KeepUiState.Blocked(
-            CacheState.APP_PRIVATE_ONLY,
-            // A null window is the pinned answer the tap above produced — no auto-delete — so it
-            // gets the words that are true for it. "TTL unknown" would describe a missing number
-            // with the vocabulary of a promise kept forever.
-            "Kept — playable in ${Brand.shortName} only" +
-                (result.ttlSeconds?.let { " (${it / 3600} h)" } ?: " until you delete it"),
-        )
-        is KeepResult.StorageFull -> KeepUiState.Blocked(
-            CacheState.STORAGE_FULL,
-            "Phone full: need ${CacheAffordance.formatBytes(result.requiredBytes)}, " +
-                "${CacheAffordance.formatBytes(result.availableBytes)} free",
-        )
-        is KeepResult.Interrupted -> KeepUiState.Blocked(
-            CacheState.INTERRUPTED,
-            "Stopped at ${CacheAffordance.formatBytes(result.fetchedBytes)}" +
-                (if (result.willAutoResume) " — resuming" else ""),
-        )
-        is KeepResult.Failed -> KeepUiState.Blocked(CacheState.FAILED, result.message)
-        KeepResult.EngineNotWired -> KeepUiState.Unavailable
-    }
-
-    private fun keepMessage(result: KeepResult): String = when (result) {
-        is KeepResult.Stored -> "Saved without internet"
-        is KeepResult.OnlyPlayableInApp -> "Kept — file is app-private (playable here only)"
-        is KeepResult.StorageFull -> "Phone full — free space and save again"
-        is KeepResult.Interrupted -> "Saving stopped — will continue"
-        is KeepResult.Failed -> "Saving stopped: ${result.message}"
-        KeepResult.EngineNotWired -> "Downloads are not available right now"
     }
 
     // ── GiveUp / external handoff helpers for the screen ────────────────────────

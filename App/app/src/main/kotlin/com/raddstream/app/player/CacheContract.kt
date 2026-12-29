@@ -65,15 +65,12 @@ enum class StoragePressure { OK, NEAR_FULL, FULL }
  * it), time-based estimate second, so the engine can choose its resume strategy honestly.
  *
  * WHICH CURSOR IS REAL — and it is not this record's byte fields. [fetchedBytesSoFar],
- * [isByteCursorKnown], [bufferedMs] and [sharesCacheStorage] are assembled by
- * [CacheAffordance.buildAdoptRequest] from the player's *buffer-time* estimate and are read by
- * nothing in the engine: [com.raddstream.app.data.cache.OfflineCacheEngine] resumes from its own
+ * [isByteCursorKnown], [bufferedMs] and [sharesCacheStorage] are read by nothing in the
+ * engine: [com.raddstream.app.data.cache.OfflineCacheEngine] resumes from its own
  * committed-range ledger ([com.raddstream.app.data.cache.ByteRangeManifestDao]), which is exact
  * where a time-derived figure is only a guess, and a second owner for the resume cursor is exactly
- * how a byte gets fetched twice. They are disclosed here rather than quietly kept: four fields the
- * receiving side ignores, left in place because deleting them this pass would also delete
- * [CacheAffordance.estimateBytesSaved] and its cases, and this pass cannot compile to prove the cut
- * is clean. Requirement 2 below is satisfied by the ledger, not by them.
+ * how a byte gets fetched twice. They stay only because the Detail keep door still fills
+ * them (with zeros/false); requirement 2 below is satisfied by the ledger, not by them.
  */
 data class AdoptRequest(
     val key: CacheSessionKey,
