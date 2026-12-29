@@ -1,5 +1,6 @@
 package com.raddstream.app.player
 
+import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import java.net.URLEncoder
 import com.raddstream.app.network.models.CoverageType
@@ -507,6 +508,52 @@ data class Coverage(
             episodes.firstOrNull { it.number == episodeNumber }?.offsetSeconds
                 ?: offsetSeconds.takeIf { episodeNumber == ordinal }
         else -> offsetSeconds
+    }
+
+    /** Packed range truth: does this file hold [episode] of [season]? */
+    fun coversEpisode(season: Int, episode: Int): Boolean {
+        if (episode <= 0) return false
+        val packed = isPacked() || type() == CoverageType.WHOLE_WORK
+        if (!packed && !needsOffsetCalibration) return false
+        if (this.season > 0 && season > 0 && this.season != season) {
+            return false
+        }
+        if (episodes.any { it.number == episode }) return true
+        val first = firstEpisode.takeIf { it > 0 } ?: 1
+        return episode >= first &&
+            (lastEpisode <= 0 || episode <= lastEpisode)
+    }
+}
+
+/**
+ * Coverage persistence for a downloaded pack file: the full
+ * coverage the Player door knew, or the partial packed identity
+ * Detail knew (type/season/range, no invented offsets). Only
+ * packed or calibration coverage is stored; a single-episode
+ * file needs none. Corrupt or blank JSON decodes null, never a
+ * guessed pack.
+ */
+object CoverageCodec {
+    private val gson = Gson()
+
+    fun encode(coverage: Coverage?): String? {
+        if (coverage == null) return null
+        if (!coverage.isPacked() &&
+            coverage.type() != CoverageType.WHOLE_WORK &&
+            !coverage.needsOffsetCalibration
+        ) return null
+        return runCatching { gson.toJson(coverage) }.getOrNull()
+    }
+
+    fun decode(json: String?): Coverage? {
+        val clean = json?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val coverage = runCatching {
+            gson.fromJson(clean, Coverage::class.java)
+        }.getOrNull() ?: return null
+        return coverage.takeIf {
+            it.isPacked() || it.type() == CoverageType.WHOLE_WORK ||
+                it.needsOffsetCalibration
+        }
     }
 }
 

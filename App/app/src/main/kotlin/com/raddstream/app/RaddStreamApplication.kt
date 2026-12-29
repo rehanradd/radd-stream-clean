@@ -180,6 +180,41 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                     runCatching { probeCoordinator.runSessionSlice() }
                 }
             },
+            {
+                // Learned pack offsets persist across restarts:
+                // bounded JSON in prefs, corrupt data drops, never
+                // blocks first frame or playback.
+                runCatching {
+                    val prefs = getSharedPreferences(
+                        "learned_offsets", Context.MODE_PRIVATE,
+                    )
+                    val gson = com.google.gson.Gson()
+                    val type = object :
+                        com.google.gson.reflect.TypeToken<
+                            List<com.raddstream.app.player.OffsetReport>>(
+                        ) {}.type
+                    val store = com.raddstream.app.player
+                        .PlayerSessionStore.Instance.learnedOffsets
+                    val saved: List<
+                        com.raddstream.app.player.OffsetReport>? =
+                        prefs.getString("reports", null)?.let {
+                            runCatching {
+                                gson.fromJson<List<
+                                    com.raddstream.app.player.OffsetReport>>(
+                                    it, type,
+                                )
+                            }.getOrNull()
+                        }
+                    if (!saved.isNullOrEmpty()) store.restore(saved)
+                    store.saver = { reports ->
+                        runCatching {
+                            prefs.edit().putString(
+                                "reports", gson.toJson(reports),
+                            ).apply()
+                        }
+                    }
+                }
+            },
         ),
     )
 

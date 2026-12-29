@@ -1,5 +1,7 @@
 package com.raddstream.app.data.downloads
 
+import com.raddstream.app.player.CoverageCodec
+
 /**
  * Exact-scope READY download resolution.
  *
@@ -102,8 +104,21 @@ object DownloadedLocalResolver {
         val season = query.season?.takeIf { it > 0 }
         val episode = query.episode?.takeIf { it > 0 }
         if (season == null || episode == null) {
-            // Movie/title scope: a known episode file never answers.
+            // Movie/title scope: a known episode file never answers,
+            // and a packed episode file never answers a movie query.
+            if (CoverageCodec.decode(row.coverageJson) != null) return false
             return scope.episode <= 0
+        }
+        // Packed file: coverage range is the episode truth. A pack
+        // saved for E1 answers E3 inside its range; outside the
+        // range, or a season conflict, is a miss. Ambiguity with
+        // another matching row stays a miss in singleDistinctUri.
+        val coverage = CoverageCodec.decode(row.coverageJson)
+        if (coverage != null) {
+            if (scope.season > 0 && scope.season != season &&
+                coverage.season <= 0
+            ) return false
+            return coverage.coversEpisode(season, episode)
         }
         if (scope.season > 0 || scope.episode > 0) {
             return scope.season == season && scope.episode == episode

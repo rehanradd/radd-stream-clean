@@ -234,8 +234,10 @@ class BatchDDownloadLocalWatchdog20261229Test {
                 postId = 7,
             ),
         )
-        assertEquals(2, scope?.season)
-        assertEquals(3, scope?.episode)
+        // Staged target wins season/episode (pack row opens the
+        // asked episode); row identity still wins postId.
+        assertEquals(1, scope?.season)
+        assertEquals(1, scope?.episode)
         assertEquals(42, scope?.postId)
         assertEquals("work-ref", scope?.workRef)
         assertTrue(scope?.localOnly == true)

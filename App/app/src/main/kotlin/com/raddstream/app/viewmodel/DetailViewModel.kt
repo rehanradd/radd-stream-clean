@@ -720,6 +720,8 @@ data class PendingKeep(
     val recipeId: String? = null,
     /** 27 Dec: display metadata rides to enqueue, not only preparing row. */
     val metadata: DownloadMetadataSnapshot? = null,
+    /** Partial packed identity JSON; null = single/unknown print. */
+    val coverageJson: String? = null,
 )
 
 /**
@@ -795,6 +797,8 @@ data class SeasonKeepItem(
      * saver and must refuse at the enqueue gate, not enqueue
      * shapeless). Null = unproven. */
     val protocol: String? = null,
+    /** Pack-fallback item only: partial packed identity JSON. */
+    val coverageJson: String? = null,
 )
 
 /**
@@ -1013,6 +1017,9 @@ internal fun seasonKeepPlan(
                             .filter { it.isNotBlank() && it != link.streamId },
                         band = pack.resolution.wire,
                         protocol = link.protocol,
+                        coverageJson = partialPackedCoverageJson(
+                            pack, season.number, pack.episodeFrom ?: 0,
+                        ),
                     ),
                 ),
                 lockedCount = locked,
@@ -4372,7 +4379,7 @@ class DetailViewModel @Inject constructor(
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
                     // defers in the service, never refuses here.
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -4411,7 +4418,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -4499,7 +4506,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick())) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(choice.handle, downloadScope(target.season, target.episode)))) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -5597,6 +5604,7 @@ class DetailViewModel @Inject constructor(
         // 27 Dec: rung track truth for the metadata snapshot;
         // single keep used to pass option=null and lose it.
         metadataOption: QualityOption? = null,
+        coverageJson: String? = null,
     ) {
         // Unknown band truth: unknown/standard is no band, never a
         // wanted height 0 that refuses every substituted copy.
@@ -5645,6 +5653,11 @@ class DetailViewModel @Inject constructor(
             _uiState.value.post, metadataOption,
             scope.season.takeIf { it > 0 }, scope.episode.takeIf { it > 0 },
         )
+        // Partial packed identity Detail knows (type/season/range,
+        // calibration needed, NO invented offsets). Caller truth
+        // wins; else the layout print carrying this handle, only
+        // when unambiguous.
+        val coverageJson = coverageJson ?: packedCoverageJsonFor(handle, scope)
         val preparingId = runCatching {
             deviceDownloads.beginPreparingDownload(
                 handle = handle,
@@ -5663,6 +5676,7 @@ class DetailViewModel @Inject constructor(
                 metadata = metadataSnapshot,
                 selectedAudioLanguage = effectiveDetailAudioPick(),
                 selectedSubtitleLanguage = selectedSubtitlePick(),
+                coverageJson = coverageJson,
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -5726,6 +5740,7 @@ class DetailViewModel @Inject constructor(
                         copyId = copyId,
                         recipeId = recipeId,
                         metadata = metadataSnapshot,
+                        coverageJson = coverageJson,
                     ),
                 )
                 return@launch
@@ -5764,6 +5779,7 @@ class DetailViewModel @Inject constructor(
                         copyId = copyId,
                         recipeId = recipeId,
                         metadata = metadataSnapshot,
+                        coverageJson = coverageJson,
                     ),
                 )
                 return@launch
@@ -5800,6 +5816,8 @@ class DetailViewModel @Inject constructor(
                         copyId = copyId?.takeIf { playingChoice.handle == handle },
                         recipeId = recipeId?.takeIf { playingChoice.handle == handle },
                         metadata = metadataSnapshot,
+                        coverageJson = coverageJson
+                            ?.takeIf { playingChoice.handle == handle },
                     ),
                 )
                 return@launch
@@ -5863,6 +5881,10 @@ class DetailViewModel @Inject constructor(
                     copyId = copyId?.takeIf { choice.handle == handle },
                     recipeId = recipeId?.takeIf { choice.handle == handle },
                     metadata = metadataSnapshot,
+                    // Substituted runner-up: coverage clears unless
+                    // it is the same handle/copy.
+                    coverageJson = coverageJson
+                        ?.takeIf { choice.handle == handle },
                 ),
             )
           } catch (cancelled: CancellationException) {
@@ -6098,6 +6120,7 @@ class DetailViewModel @Inject constructor(
                     metadata = pending.metadata,
                     selectedAudioLanguage = effectiveDetailAudioPick(),
                     selectedSubtitleLanguage = selectedSubtitlePick(),
+                    coverageJson = pending.coverageJson,
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -6127,6 +6150,7 @@ class DetailViewModel @Inject constructor(
                     metadata = pending.metadata,
                     selectedAudioLanguage = effectiveDetailAudioPick(),
                     selectedSubtitleLanguage = selectedSubtitlePick(),
+                    coverageJson = pending.coverageJson,
                 )
             }
             when (outcome) {
@@ -8513,6 +8537,30 @@ class DetailViewModel @Inject constructor(
      * hand-picked band is a decision, and a decision outranks any throughput estimate: the
      * director then reports the rung and never moves it.
      */
+    /** Partial packed identity for [handle], unambiguous only. */
+    private fun packedCoverageJsonFor(
+        handle: String, scope: DownloadScope,
+    ): String? {
+        val layout = _uiState.value.layout ?: return null
+        val all = layout.workPrints +
+            layout.seasons.flatMap { s ->
+                s.episodes.flatMap { it.prints } + s.packedPrints
+            }
+        val packed = all.filter { print ->
+            print.links.any { it.streamId == handle } &&
+                partialPackedCoverageJson(
+                    print, scope.season, scope.episode,
+                ) != null
+        }
+        val identities = packed.map {
+            listOf(it.coverage, it.season, it.episodeFrom, it.episodeTo)
+        }.distinct()
+        if (identities.size != 1) return null
+        return partialPackedCoverageJson(
+            packed.first(), scope.season, scope.episode,
+        )
+    }
+
     /** The layout print carrying [handle], preferring the named scope. */
     private fun printForHandle(handle: String, season: Int?, episode: Int?): RankedPrint? {
         val layout = _uiState.value.layout ?: return null
@@ -9543,6 +9591,9 @@ class DetailViewModel @Inject constructor(
             // substitutes to a file runner-up or refuses at the
             // gate — never enqueues as a shapeless file.
             protocol = link.protocol,
+            coverageJson = partialPackedCoverageJson(
+                print, print.season ?: 0, print.episodeFrom ?: 0,
+            ),
         )
     }
 
@@ -10272,4 +10323,41 @@ internal fun episodeRaceOrder(current: Int, total: Int): List<Int> {
     val firstSeven = (1..minOf(7, total)).toList()
     val neighbours = listOf(current + 1, current - 1).filter { it in 1..total }
     return (neighbours + firstSeven).distinct().filter { it != current }
+}
+
+/**
+ * Partial packed identity Detail knows for a print: type, season
+ * and episode range, calibration needed, NO invented offsets.
+ * Null for a single-episode/unknown print. Pure.
+ */
+internal fun partialPackedCoverageJson(
+    print: RankedPrint, scopeSeason: Int, scopeEpisode: Int,
+): String? {
+    val from = print.episodeFrom ?: 0
+    val to = print.episodeTo ?: 0
+    val range = to > from && from > 0
+    val packed = print.coverage.isPacked ||
+        print.coverage == com.raddstream.app.network.models.CoverageType.EPISODE_RANGE ||
+        range
+    if (!packed) return null
+    val typeWire = when {
+        print.coverage.isPacked ||
+            print.coverage ==
+            com.raddstream.app.network.models.CoverageType.EPISODE_RANGE ->
+            print.coverage.wire
+        else -> "episode_range"
+    }
+    return com.raddstream.app.player.CoverageCodec.encode(
+        com.raddstream.app.player.Coverage(
+            typeWire = typeWire,
+            season = print.season ?: scopeSeason,
+            ordinal = scopeEpisode,
+            offsetSeconds = null,
+            needsOffsetCalibration = true,
+            packWarning = null,
+            firstEpisode = from,
+            lastEpisode = to,
+            episodes = emptyList(),
+        ),
+    )
 }

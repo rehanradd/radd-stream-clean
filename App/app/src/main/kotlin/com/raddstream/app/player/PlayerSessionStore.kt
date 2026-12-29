@@ -816,7 +816,8 @@ class PlayerSessionStore(
     fun stageCoverage(streamId: String, coverage: Coverage) {
         if (streamId.isBlank()) return
         stagedCoverages.remove(streamId)
-        if (coverage.episodes.isNotEmpty() || coverage.offsetSeconds != null) {
+        if (coverage.isPacked() || coverage.needsOffsetCalibration ||
+            coverage.episodes.isNotEmpty() || coverage.offsetSeconds != null) {
             stagedCoverages[streamId] = coverage
         }
         while (stagedCoverages.size > MAX_STAGED_FAILOVERS) {

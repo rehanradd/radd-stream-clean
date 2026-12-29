@@ -247,6 +247,8 @@ data class DeviceDownload(
     /** Rename to proven container failed; file name/MIME may lie. */
     val renameWarning: String? = null,
     val metadata: DownloadMetadataSnapshot? = null,
+    /** Packed-file coverage JSON for local play; null = single/unknown. */
+    val coverageJson: String? = null,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
@@ -701,6 +703,8 @@ data class DeviceDownloadEntity(
     // Null on old rows: manifest DEFAULT choice, as before.
     val selectedAudioLanguage: String? = null,
     val selectedSubtitleLanguage: String? = null,
+    /** Packed coverage JSON; Gson old rows decode null. */
+    val coverageJson: String? = null,
 ) {
     fun httpValidator(): HttpValidator? =
         httpValidatorFromHeaders(httpEtag, httpLastModified)
@@ -1053,6 +1057,7 @@ class DeviceDownloadsRepository @Inject constructor(
         metadata: DownloadMetadataSnapshot? = null,
         selectedAudioLanguage: String? = null,
         selectedSubtitleLanguage: String? = null,
+        coverageJson: String? = null,
     ): String? {
         if (handle.isBlank()) return null
         // DASH gate at the tap door: a proven-DASH copy has no
@@ -1120,6 +1125,7 @@ class DeviceDownloadsRepository @Inject constructor(
             metadataJson = DownloadMetadataSnapshotCodec.encode(metadata),
             selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() },
             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() },
+            coverageJson = coverageJson?.trim()?.takeIf { it.isNotBlank() },
         )
         val updated = entries + entry
         persist(updated)
@@ -1251,6 +1257,7 @@ class DeviceDownloadsRepository @Inject constructor(
         metadata: DownloadMetadataSnapshot? = null,
         selectedAudioLanguage: String? = null,
         selectedSubtitleLanguage: String? = null,
+        coverageJson: String? = null,
     ): DeviceDownloadResult {
         // DASH gate, the main door (Detail single/batch, Player,
         // Smart all land here): proven DASH has no saver and is
@@ -1281,7 +1288,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 sizeBytes = sizeBytes, metadata = metadata,
                 selectedAudioLanguage = selectedAudioLanguage,
                 selectedSubtitleLanguage = selectedSubtitleLanguage,
-                protocol = effectiveProtocol)
+                protocol = effectiveProtocol,
+                coverageJson = coverageJson)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
@@ -1289,7 +1297,8 @@ class DeviceDownloadsRepository @Inject constructor(
             recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
             sizeBytes = sizeBytes, metadata = metadata,
             selectedAudioLanguage = selectedAudioLanguage,
-            selectedSubtitleLanguage = selectedSubtitleLanguage)
+            selectedSubtitleLanguage = selectedSubtitleLanguage,
+            coverageJson = coverageJson)
     }
 
     /**
@@ -1417,6 +1426,7 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
         metadata: DownloadMetadataSnapshot? = null,
         selectedAudioLanguage: String? = null, selectedSubtitleLanguage: String? = null,
+        coverageJson: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1476,6 +1486,10 @@ class DeviceDownloadsRepository @Inject constructor(
                                 ?.takeIf { it.isNotBlank() } ?: row.selectedAudioLanguage,
                             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()
                                 ?.takeIf { it.isNotBlank() } ?: row.selectedSubtitleLanguage,
+                            coverageJson = if (zeroBytes) {
+                                coverageJson?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: row.coverageJson
+                            } else row.coverageJson,
                         )
                     }
                 }
@@ -1675,6 +1689,13 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: preparing?.selectedAudioLanguage,
             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedSubtitleLanguage,
+            // Substitution clears coverage unless same copy/recipe
+            // (preparingSubstituted is false only then): a runner-up
+            // file must not wear the primary pack's episodes.
+            coverageJson = if (substituted) null else {
+                coverageJson?.trim()?.takeIf { it.isNotBlank() }
+                    ?: preparing?.coverageJson
+            },
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -1761,6 +1782,7 @@ class DeviceDownloadsRepository @Inject constructor(
         selectedAudioLanguage: String? = null,
         selectedSubtitleLanguage: String? = null,
         protocol: String? = null,
+        coverageJson: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1839,6 +1861,13 @@ class DeviceDownloadsRepository @Inject constructor(
                             totalApprox = it.totalApprox || it.bytesTotal <= 0L &&
                                 ((sizeBytes ?: 0L) > 0L ||
                                     (preparing?.bytesTotal ?: 0L) > 0L),
+                            coverageJson = if (it.bytesDownloaded > 0L) {
+                                it.coverageJson
+                            } else {
+                                coverageJson?.trim()
+                                    ?.takeIf { c -> c.isNotBlank() }
+                                    ?: it.coverageJson
+                            },
                         )
                     }
                 }
@@ -1994,6 +2023,10 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: preparing?.selectedAudioLanguage,
             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedSubtitleLanguage,
+            coverageJson = if (substituted) null else {
+                coverageJson?.trim()?.takeIf { it.isNotBlank() }
+                    ?: preparing?.coverageJson
+            },
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -3756,6 +3789,7 @@ class DeviceDownloadsRepository @Inject constructor(
         exactTotalBytes = exactTotalBytes,
         renameWarning = renameWarning,
         metadata = DownloadMetadataSnapshotCodec.decode(metadataJson),
+        coverageJson = coverageJson,
         )
     }
 

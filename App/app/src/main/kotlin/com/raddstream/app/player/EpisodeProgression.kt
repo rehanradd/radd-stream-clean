@@ -107,11 +107,16 @@ object EpisodeProgression {
         bundle: PlaybackBundle,
         rendition: PlaybackRendition?,
         learned: LearnedOffsetStore,
+        seasonOverride: Int = 0,
+        currentEpisodeOverride: Int = 0,
     ): NextEpisodeAction.InFileSeek? {
         val target = bundle.target
         val coverage = rendition?.coverage ?: return null
         if (coverage.type() != CoverageType.EPISODE_RANGE && coverage.type() != CoverageType.SEASON_PACK) return null
-        val current = target.episode.takeIf { it > 0 } ?: coverage.ordinal
+        // Degraded bundle target (0) must not break pack Prev:
+        // the caller knows season/current from UI/scope truth.
+        val current = currentEpisodeOverride.takeIf { it > 0 }
+            ?: target.episode.takeIf { it > 0 } ?: coverage.ordinal
         val previous = current - 1
         if (previous <= 0) return null
         if (coverage.type() == CoverageType.EPISODE_RANGE &&
@@ -120,7 +125,8 @@ object EpisodeProgression {
         if (coverage.type() == CoverageType.SEASON_PACK &&
             coverage.lastEpisode > 0 && previous > coverage.lastEpisode
         ) return null
-        val season = coverage.season.takeIf { it > 0 } ?: target.season
+        val season = seasonOverride.takeIf { it > 0 }
+            ?: coverage.season.takeIf { it > 0 } ?: target.season
         val learnedOffset = learned.lookup(target.workKey, season, previous, rendition.print.label)
             ?.takeIf { it > 0 || previous <= 1 }
         val serverOffset = coverage.episodes.firstOrNull { it.number == previous }
@@ -132,6 +138,18 @@ object EpisodeProgression {
                 NextEpisodeAction.InFileSeek(0L, previous, false)
             else -> null
         }
+    }
+
+    /**
+     * Next-in-pack start: pack offset composed with the next
+     * episode's own resume. A resume already file-absolute
+     * (at/past the offset) is kept, never double-added; an
+     * episode-relative resume lands offset + resume.
+     */
+    fun packNextStartMs(offsetMs: Long, resumeMs: Long): Long = when {
+        resumeMs <= 0L -> offsetMs.coerceAtLeast(0L)
+        resumeMs >= offsetMs -> resumeMs
+        else -> offsetMs + resumeMs
     }
 
     /** `cat_works.work_type` values that have episodes at all (catalog_v2._SERIES_TYPES). */

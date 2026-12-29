@@ -121,6 +121,7 @@ import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
+import com.raddstream.app.player.CoverageCodec
 import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.SessionInfo
 import com.raddstream.app.player.PlayerUiState
@@ -3241,7 +3242,10 @@ class PlayerViewModel @Inject constructor(
                 PlaybackRendition(
                     rank = 1,
                     print = PrintInfo(
-                        label = "Saved",
+                        // Row print label is the learned-offset
+                        // key; "Saved" only when the row has none.
+                        label = localRow?.printLabel
+                            ?.takeIf { it.isNotBlank() } ?: "Saved",
                         resolution = localRow?.band
                             ?: localRow?.metadata?.qualityBand,
                         sizeBytes = localRow?.exactTotalBytes
@@ -3249,6 +3253,8 @@ class PlayerViewModel @Inject constructor(
                             ?: localRow?.bytesTotal?.takeIf { it > 0L }
                             ?: 0L,
                     ),
+                    coverage = CoverageCodec.decode(localRow?.coverageJson)
+                        ?: com.raddstream.app.player.Coverage(),
                     playback = PlaybackInfo(
                         playUrl = clean,
                         streamId = "local",
@@ -5301,23 +5307,47 @@ class PlayerViewModel @Inject constructor(
         // the initial door, so it resolves here once. A quality
         // switch keeps its absolute scene position, live keeps
         // zero, and an unknown offset invents nothing.
-        val packStartMs = if (stagedLiveChannel || isQualitySwitch) {
+        val packResolution = if (stagedLiveChannel || isQualitySwitch) {
             null
         } else {
             bundle.renditions.firstOrNull()?.let { rendition ->
-                EpisodeOffsets.initialStartMs(
-                    resolution = EpisodeOffsets.resolveStart(
-                        rendition = rendition,
-                        target = bundle.target,
-                        learned = store.learnedOffsets,
-                        episodeRelativeResumeMs =
-                            if (overrideMs == null) resume.takeIf { it > 0L }
-                            else null,
-                    ),
-                    resumeMs = if (overrideMs == null) resume else null,
-                    overrideMs = overrideMs,
+                EpisodeOffsets.resolveStart(
+                    rendition = rendition,
+                    target = bundle.target,
+                    learned = store.learnedOffsets,
+                    episodeRelativeResumeMs =
+                        if (overrideMs == null) resume.takeIf { it > 0L }
+                        else null,
                 )
             }
+        }
+        // Unknown pack offset: load at resume/0 (never block the
+        // load) and ask where the episode starts. A known start
+        // clears any stale calibration from the previous file.
+        if (!isQualitySwitch && !stagedLiveChannel) {
+            val rendition = bundle.renditions.firstOrNull()
+            if (packResolution is
+                com.raddstream.app.player.StartResolution.NeedsCalibration
+            ) {
+                val ep = effectiveEpisode.takeIf { it > 0 }
+                    ?: rendition?.coverage?.ordinal ?: 0
+                _ui.update {
+                    it.copy(calibration = CalibrationState(
+                        targetEpisode = ep,
+                        warning = rendition?.coverage?.packWarning
+                            ?: "Packed file — where does Episode $ep start?",
+                    ))
+                }
+            } else if (rendition?.coverage?.isPacked() == true) {
+                _ui.update { it.copy(calibration = null) }
+            }
+        }
+        val packStartMs = packResolution?.let { resolution ->
+            EpisodeOffsets.initialStartMs(
+                resolution = resolution,
+                resumeMs = if (overrideMs == null) resume else null,
+                overrideMs = overrideMs,
+            )
         }
         val effectiveResume = packStartMs ?: resume
         when {
@@ -6689,6 +6719,9 @@ class PlayerViewModel @Inject constructor(
                     ).sanitized(),
                     selectedAudioLanguage = selectedAudio,
                     selectedSubtitleLanguage = selectedSubtitle,
+                    // Full coverage the player door knows, so the
+                    // saved pack opens at the right episode offline.
+                    coverageJson = CoverageCodec.encode(rendition.coverage),
                 )
             }.getOrNull()
             _events.emit(PlayerEvent.Message(when (outcome) {
@@ -7224,6 +7257,7 @@ class PlayerViewModel @Inject constructor(
         val (season, prev) = inSeason
         val packAction = EpisodeProgression.computePreviousInFile(
             bundle, store.activeRendition(), store.learnedOffsets,
+            seasonOverride = season, currentEpisodeOverride = prev + 1,
         )
         if (packAction != null) {
             openPackEpisode(season, prev, packAction.positionMs)
@@ -7295,7 +7329,15 @@ class PlayerViewModel @Inject constructor(
         if (packAction is NextEpisodeAction.InFileSeek &&
             (packAction.fromLearned || store.activeRendition()?.coverage?.episodes?.any { it.number == nextEpisode && it.offsetSeconds != null } == true)
         ) {
-            openPackEpisode(season, nextEpisode, packAction.positionMs)
+            val nextResume = activeResumeKey?.let { key ->
+                resumeByTarget[resumeMapKey(key, scopeForNext, season, nextEpisode)]
+            } ?: 0L
+            openPackEpisode(
+                season, nextEpisode,
+                EpisodeProgression.packNextStartMs(
+                    packAction.positionMs, nextResume,
+                ),
+            )
             return
         }
         viewModelScope.launch {
@@ -10706,8 +10748,9 @@ internal fun downloadSnapshotLanguages(
 }
 
 // Batch D local scope: the download row's persisted scope is
-// the file truth; a staged scope only fills what the row does
-// not know (work ref, type, local-only). Pure.
+// the file identity truth; the STAGED target episode wins
+// season/episode (a pack row saved for E1 must open E3 when E3
+// was asked for). Pure.
 internal fun localScopeForDownloadRow(
     rowScope: DownloadScope?,
     staged: PlayerSessionStore.SyncScope?,
@@ -10720,8 +10763,8 @@ internal fun localScopeForDownloadRow(
         ?: return staged
     return PlayerSessionStore.SyncScope(
         workRef = workRef,
-        season = row.season.takeIf { it > 0 } ?: staged?.season ?: 0,
-        episode = row.episode.takeIf { it > 0 } ?: staged?.episode ?: 0,
+        season = staged?.season?.takeIf { it > 0 } ?: row.season,
+        episode = staged?.episode?.takeIf { it > 0 } ?: row.episode,
         postId = row.postId.takeIf { it > 0 } ?: staged?.postId ?: 0,
         workType = row.workType ?: staged?.workType,
         workId = row.workId.takeIf { it > 0L } ?: staged?.workId ?: 0L,

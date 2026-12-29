@@ -28,11 +28,17 @@ data class OffsetKey(
 
 /** Payload mirroring `catalog_v2.record_offset()` arguments. */
 data class OffsetReport(
+    @com.google.gson.annotations.SerializedName("work_key")
     val workKey: String,
+    @com.google.gson.annotations.SerializedName("season_number")
     val seasonNumber: Int,
+    @com.google.gson.annotations.SerializedName("episode_number")
     val episodeNumber: Int,
+    @com.google.gson.annotations.SerializedName("release_label")
     val releaseLabel: String,
+    @com.google.gson.annotations.SerializedName("offset_seconds")
     val offsetSeconds: Int,
+    @com.google.gson.annotations.SerializedName("chapter_title")
     val chapterTitle: String? = null,
 )
 
@@ -73,9 +79,42 @@ class LearnedOffsetStore {
     private val offsets = java.util.concurrent.ConcurrentHashMap<OffsetKey, Entry>()
     private val clock = java.util.concurrent.atomic.AtomicLong(0)
 
+    /**
+     * Persistence hook (app wires SharedPreferences): called
+     * with the bounded report list after every learn/restore.
+     * Must never throw into playback; the store guards it.
+     */
+    @Volatile var saver: ((List<OffsetReport>) -> Unit)? = null
+
     fun learn(report: OffsetReport, reporter: OffsetReporter) {
+        if (!valid(report)) return
         offsets[normalizeKey(report)] = Entry(report, clock.incrementAndGet())
+        persist()
         reporter.report(report) // may buffer/queue; must never throw here
+    }
+
+    /** Restore persisted reports; corrupt/oversized rows drop. */
+    fun restore(reports: List<OffsetReport>) {
+        reports.filter { valid(it) }.takeLast(MAX_ENTRIES).forEach {
+            offsets[normalizeKey(it)] = Entry(it, clock.incrementAndGet())
+        }
+    }
+
+    private fun valid(r: OffsetReport): Boolean =
+        r.workKey.isNotBlank() && r.episodeNumber > 0 &&
+            r.seasonNumber >= 0 && r.offsetSeconds in 0..MAX_OFFSET_SECONDS
+
+    private fun persist() {
+        val save = saver ?: return
+        runCatching {
+            save(offsets.values.sortedBy { it.seq }
+                .takeLast(MAX_ENTRIES).map { it.report })
+        }
+    }
+
+    companion object {
+        const val MAX_ENTRIES = 200
+        const val MAX_OFFSET_SECONDS = 24 * 60 * 60
     }
 
     /** Exact print-label row first, then the release-agnostic row; newest write wins. */

@@ -62,6 +62,9 @@
 # this against mapping.txt so a future rule edit cannot regress.
 -keep class com.raddstream.app.player.recipe.RecipePlan { *; }
 -keep class com.raddstream.app.data.downloads.DeviceDownloadEntity { *; }
+-keep class com.raddstream.app.player.Coverage { *; }
+-keep class com.raddstream.app.player.EpisodeCoverage { *; }
+-keep class com.raddstream.app.player.OffsetReport { *; }
 -keep class com.raddstream.app.data.downloads.DownloadMetadataSnapshot { *; }
 -keep class com.raddstream.app.data.PlaybackBeacon { *; }
 -keep class com.raddstream.app.viewmodel.CachedHomePayload { *; }
