@@ -1385,10 +1385,19 @@ class DownloadsViewModel @Inject constructor(
         // with a notice naming it. A device row that is still writing is
         // removed by the service; the pending entry keeps the row hidden
         // until the service confirms it is gone.
-        // Snapshot for Undo, hide the row at once (DL-6), then delete.
-        deviceDownloads.snapshotRemoved(item.id)
+        // Device flaw (29 Dec 2026): snapshot/load/deleteOutput/persist
+        // ran synchronously on the main thread, so the confirm dialog
+        // could not even paint its dismissal — Delete read unresponsive
+        // and rows accumulated. Hide first, delete on IO.
         acknowledgeRemoval(item.id, item.title, item.printLabel, isKeep = false)
-        deviceDownloads.requestRemove(item.id)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // Snapshot for Undo before any delete path runs.
+            deviceDownloads.snapshotRemoved(item.id)
+            if (deviceDownloads.canUndoRemove()) {
+                _uiState.update { it.copy(canUndoRemove = true) }
+            }
+            deviceDownloads.requestRemove(item.id)
+        }
     }
 
     /**

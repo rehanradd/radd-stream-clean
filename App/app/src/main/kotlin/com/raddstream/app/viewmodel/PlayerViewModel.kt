@@ -2183,6 +2183,12 @@ class PlayerViewModel @Inject constructor(
                             if (pendingSeekTargetMs < resumeGuardMs) resumeGuardMs = 0L
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
+                            // A landed seek refunds the hop budget:
+                            // successful far seeks must not spend the
+                            // recovery allowance for the rest of the
+                            // title (device flaw 29 Dec 2026).
+                            seekHopCount = 0
+                            directSeekReloadUsed = false
                         }
                         val guardHop = resumeGuardMs > 0L &&
                             !_ui.value.firstFrameRendered &&
@@ -5144,8 +5150,17 @@ class PlayerViewModel @Inject constructor(
         // 7 Dec 2026 (build 2817): a new address is a new item — its
         // seekability is unknown until it reports, so the latch resets here.
         seekableLatch = false
-        // Batch7: resume/quality loads (override>0) proxy in service.
-        seekProxyActive = (overrideMs ?: 0L) > 0L
+        // Batch7: resume/quality loads (override>0) proxy in service —
+        // but only when the address really is our stream route. A
+        // direct recipe print resumed at >0 was marked proxied, which
+        // blocked both the proactive far-seek reload and ticker
+        // recovery, so a midpoint tap issued a direct Range seek the
+        // host hung on (device flaw 29 Dec 2026).
+        seekProxyActive = (overrideMs ?: 0L) > 0L && bundle.renditions.any {
+            it.playback.streamId != "local" &&
+                !it.playback.isHls() && !it.playback.isDash() &&
+                it.playback.playUrl?.contains("/api/v1/stream") == true
+        }
         directSeekReloadUsed = false
         // B5: starting any playback is the first play — the first-run Pick 3
         // card waits for it, so a first play from Live TV or a detail page
@@ -6054,7 +6069,10 @@ class PlayerViewModel @Inject constructor(
         // Bounded by the hop cap like manifests; proactive use once
         // per bundle, recovery may re-use the remaining hops.
         val direct = !manifest && !proxy
-        if (direct && proactive && directSeekReloadUsed) return false
+        // Every far direct seek may reload: the once-only gate sent
+        // the second midpoint tap to a direct Range seek past the
+        // buffered edge, which hosts hang on. The hop cap bounds a
+        // single seek's attempts and landing refunds it (ticker).
         if ((manifest || direct) && seekHopCount >= ResumeGuard.MAX_SEEK_HOPS) return false
         if (stagedKind == StagedKind.SEEK) cancelStagedSwitch()
         resumeGuardMs = targetMs
@@ -6209,10 +6227,19 @@ class PlayerViewModel @Inject constructor(
         // target > buffered, contradicting the Batch7 note above:
         // an in-buffer MKV scrub still issues the upstream Range
         // for cues and froze/restarted on Endgame.
+        // Device flaw 29 Dec 2026: a midpoint tap on a short direct
+        // print is "in-buffer" (whole file buffered) yet the direct
+        // seek stalled/paused at the pre-seek position on several
+        // hosts. A far jump on a direct progressive print reloads at
+        // the target whether or not the target is inside the buffered
+        // edge; manifest/local/proxy seeks keep their instant paths.
+        val directProgressive = s.activeRendition?.playback?.let {
+            it.streamId != "local" && !it.isHls() && !it.isDash() &&
+                it.playUrl?.contains("/api/v1/stream") != true
+        } == true
         if (!seekProxyActive &&
             kotlin.math.abs(targetMs - c.currentPosition) > 5_000L &&
-            // Instant seek: in-buffer target seeks in place, no reload.
-            targetMs > bufferedOf(c) + 1_000L &&
+            (targetMs > bufferedOf(c) + 1_000L || directProgressive) &&
             seekReload(targetMs, bankDurable, proactive = true)
         ) {
             clearPreFrameSeek()
