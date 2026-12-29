@@ -41,8 +41,16 @@ class MegaDecryptProxy(
     private val size: Long,
     private val contentType: String = "application/octet-stream",
     private val fetcher: MegaCiphertextFetcher,
-    private val windowBytes: Long = DEFAULT_WINDOW_BYTES,
+    windowBytes: Long = DEFAULT_WINDOW_BYTES,
 ) : AutoCloseable {
+
+    /** Cache window hard-capped: a caller/config value can never
+     *  turn the one decrypted window into an OOM allocation. */
+    private val windowBytes: Long = windowBytes.coerceIn(MIN_WINDOW_BYTES, MAX_WINDOW_BYTES)
+
+    init {
+        require(size >= 0L) { "MEGA size negative" }
+    }
 
     /** Fetches ciphertext for an inclusive byte range; throws on any failure. */
     fun interface MegaCiphertextFetcher {
@@ -96,7 +104,8 @@ class MegaDecryptProxy(
      * which the player's recovery treats as a failed rendition.
      */
     fun readPlain(start: Long, length: Int): ByteArray {
-        require(start >= 0 && length >= 0 && start + length <= size) {
+        require(length in 0..MAX_READ_PLAIN_BYTES) { "readPlain length over cap" }
+        require(start >= 0 && start <= size && length.toLong() <= size - start) {
             "readPlain [$start, ${start + length}) outside file size $size"
         }
         val out = ByteArray(length)
@@ -274,6 +283,11 @@ class MegaDecryptProxy(
 
     override fun close() {
         running = false
+        // Drop decrypted cache bytes with the session.
+        synchronized(windowLock) {
+            windowStart = -1L
+            windowPlain = ByteArray(0)
+        }
         runCatching { server.close() }
         runCatching { worker.interrupt() }
     }
@@ -283,6 +297,10 @@ class MegaDecryptProxy(
         const val BLOCK_BYTES = 16L
         /** Aligned sliding window: one MEGA fetch per 2 MB of sequential play. */
         const val DEFAULT_WINDOW_BYTES = 2L * 1024 * 1024
+        const val MIN_WINDOW_BYTES = 16L * 1024
+        const val MAX_WINDOW_BYTES = 4L * 1024 * 1024
+        /** One readPlain allocation cap (streaming uses 64 KB). */
+        const val MAX_READ_PLAIN_BYTES = 1024 * 1024
         /** Bytes the key check reads to recognise a container. */
         const val HEAD_CHECK_BYTES = 64L
 
@@ -294,6 +312,9 @@ class MegaDecryptProxy(
          */
         fun okHttpFetcher(gUrl: String, client: OkHttpClient): MegaCiphertextFetcher =
             MegaCiphertextFetcher { start, end ->
+                require(start >= 0L && end >= start && end - start + 1 <= MAX_WINDOW_BYTES) {
+                    "MEGA fetch range over window cap"
+                }
                 val request = Request.Builder()
                     .url(gUrl)
                     .header("Range", "bytes=$start-$end")

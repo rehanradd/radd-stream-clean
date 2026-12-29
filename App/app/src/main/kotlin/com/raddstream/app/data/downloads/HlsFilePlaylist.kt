@@ -97,6 +97,57 @@ internal const val HLS_FILE_SEGMENT_MAX_BYTES: Long = 64L * 1024L * 1024L
 /** How many playlist levels the downloader follows (master → variant → variant). */
 internal const val HLS_FILE_MAX_PLAYLIST_LEVELS: Int = 3
 
+/** Segment-count cap: a 4 MB playlist can name ~100k segments and
+ *  turn package-playlist rewrites/checkpoints into disk churn. */
+internal const val HLS_FILE_MAX_SEGMENTS: Int = 20_000
+
+/** Distinct EXT-X-MAP inits prefetched/held: MAP rotation is rare. */
+internal const val HLS_FILE_MAX_DISTINCT_INITS: Int = 64
+
+/** Distinct AES keys cached for one transfer. */
+internal const val HLS_FILE_MAX_DISTINCT_KEYS: Int = 256
+
+/** Init segment cap: an fMP4 init is small, never a whole film. */
+internal const val HLS_FILE_INIT_MAX_BYTES: Long = 16L * 1024L * 1024L
+
+/** Whole-transfer cap, aligned with the storage per-file cap. */
+internal const val HLS_FILE_TOTAL_MAX_BYTES: Long = 10L * 1024L * 1024L * 1024L
+
+/** Free-space reserve kept after every append, so a download can
+ *  never be the thing that fills the phone to zero. */
+internal const val HLS_FILE_DISK_RESERVE_BYTES: Long = 128L * 1024L * 1024L
+
+/**
+ * Ordered-window width from the largest segment size known/observed.
+ * Unknown-size segments start narrow (2): six unknown segments could
+ * each be the 64 MB cap in RAM at once. Once real sizes are observed
+ * small, the window widens back up. Pure.
+ */
+internal fun hlsSegmentWindowFor(largestKnownBytes: Long, requestedWindow: Int): Int {
+    val bySize = when {
+        largestKnownBytes <= 0L -> 2
+        largestKnownBytes > 16L * 1024 * 1024 -> 1
+        largestKnownBytes > 8L * 1024 * 1024 -> 2
+        largestKnownBytes > 4L * 1024 * 1024 -> 3
+        else -> HLS_SEGMENT_WINDOW
+    }
+    return minOf(bySize, requestedWindow).coerceIn(1, HLS_SEGMENT_WINDOW)
+}
+
+/** True when appending [nextBytes] keeps the disk reserve + total cap. Pure. */
+internal fun hlsDiskAllowsAppend(
+    downloadedBytes: Long,
+    nextBytes: Long,
+    availableBytes: Long?,
+): Boolean {
+    if (nextBytes < 0L || downloadedBytes < 0L) return false
+    if (downloadedBytes > HLS_FILE_TOTAL_MAX_BYTES - nextBytes) return false
+    if (availableBytes != null &&
+        availableBytes < nextBytes + HLS_FILE_DISK_RESERVE_BYTES
+    ) return false
+    return true
+}
+
 /**
  * 3856 Keep total before bytes move: exact when every segment is a
  * byte range (manifest segment total), else duration x declared

@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import android.content.Context
+import android.os.StatFs
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
@@ -335,6 +336,17 @@ class HlsKeepDownloader(private val context: Context) {
                             pause(id)
                             return HlsKeepDriveOutcome.SourceDead
                         }
+                        // Keep-cache cap: the shared cache evictor is
+                        // NoOp (a keep must never be evicted), so an
+                        // unknown-total HLS stream could fill the
+                        // phone. Poll-time cap pauses it instead.
+                        val freeBytes = runCatching {
+                            StatFs(appContext.filesDir.absolutePath).availableBytes
+                        }.getOrNull()
+                        if (hlsKeepOverCap(download!!.bytesDownloaded, freeBytes)) {
+                            pause(id)
+                            return HlsKeepDriveOutcome.Failed("hls_storage_full")
+                        }
                         onProgress(
                             download!!.bytesDownloaded,
                             download.contentLength.coerceAtLeast(0L),
@@ -422,6 +434,17 @@ class HlsKeepDownloader(private val context: Context) {
          * behind another keep is honest queueing, not a hang.
          */
         const val NO_PROGRESS_WATCHDOG_MS = 100_000L
+
+        /** One keep hard cap, aligned with the per-file storage cap. */
+        const val MAX_KEEP_BYTES: Long = 10L * 1024L * 1024L * 1024L
+
+        /** Free-space reserve a keep may never eat into. */
+        const val KEEP_DISK_RESERVE_BYTES: Long = 128L * 1024L * 1024L
+
+        /** Pure cap verdict: over total cap, or free space under reserve. */
+        internal fun hlsKeepOverCap(bytesDownloaded: Long, freeBytes: Long?): Boolean =
+            bytesDownloaded > MAX_KEEP_BYTES ||
+                (freeBytes != null && freeBytes < KEEP_DISK_RESERVE_BYTES)
 
         /** Pure watchdog verdict, unit-tested without a DownloadManager. */
         internal fun hlsKeepWatchdogExpired(

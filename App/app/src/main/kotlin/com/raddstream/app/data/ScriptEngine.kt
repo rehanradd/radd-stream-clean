@@ -53,9 +53,13 @@ object ScriptSafety {
         scriptVersion: Int = 0,
         testMode: Boolean = false,
     ): Reject? = when {
+        // Char count first: UTF-8 bytes are never fewer than chars,
+        // so an oversize script is refused without copying it.
+        script.length > MAX_SCRIPT_BYTES -> Reject.TOO_BIG
         script.toByteArray(Charsets.UTF_8).size > MAX_SCRIPT_BYTES -> Reject.TOO_BIG
-        apisUsed.any { it !in WHITELIST_APIS } -> Reject.UNKNOWN_API
-        actionCount > MAX_ACTIONS -> Reject.TOO_MANY_ACTIONS
+        apisUsed.size > MAX_ACTIONS -> Reject.TOO_MANY_ACTIONS
+        apisUsed.any { it.length > 64 || it !in WHITELIST_APIS } -> Reject.UNKNOWN_API
+        actionCount < 0 || actionCount > MAX_ACTIONS -> Reject.TOO_MANY_ACTIONS
         scriptVersion in 1..killedVersion -> Reject.KILLED
         testMode -> Reject.TEST_MODE
         else -> null
@@ -75,9 +79,10 @@ object ScriptSafety {
 
     /** Effective helper daily cap: panel cap, probe cap and data cap. */
     fun helperDailyCap(panelCap: Int, probeCap: Int, dataMbDay: Int): Int {
-        val byData = if (dataMbDay <= 0) 0
-            else (dataMbDay * 1024) / ESTIMATED_KB_PER_HELPER_TASK
-        return minOf(panelCap, probeCap, byData).coerceAtLeast(0)
+        val byData = if (dataMbDay <= 0) 0L
+            else (dataMbDay.toLong() * 1024L) / ESTIMATED_KB_PER_HELPER_TASK
+        return minOf(panelCap.toLong(), probeCap.toLong(), byData)
+            .coerceIn(0L, DEFAULT_DAILY_TASK_BUDGET.toLong() * 20L).toInt()
     }
 }
 
@@ -154,7 +159,7 @@ data class ScriptCounters(
             ok = ok + if (result == ScriptResult.OK) 1 else 0,
             slow = slow + if (result == ScriptResult.SLOW) 1 else 0,
             crashes = crashes + if (crashed) 1 else 0,
-            totalRunMs = totalRunMs + runMs.coerceAtLeast(0),
+            totalRunMs = totalRunMs + runMs.coerceIn(0L, 60_000L),
             maxScriptBytes = maxOf(maxScriptBytes, scriptBytes),
             killedVersion = if (kill) maxOf(killedVersion, scriptVersion)
                 else killedVersion,
@@ -297,6 +302,13 @@ fun helperPremiumHours(
 
 object WhitelistScriptRunner {
     const val MAX_STEPS = 200
+    /** Expression nesting cap: recursion can never stack-overflow. */
+    const val MAX_EXPR_DEPTH = 32
+    /** One script value (string) cap: concat doubling cannot OOM. */
+    const val MAX_VALUE_CHARS = ScriptSafety.MAX_OUTPUT_BYTES
+    const val MAX_VARS = 64
+    const val MAX_ARGS = 16
+    const val MAX_HOST_CALLS = 32
     private val banned = Regex(
         """\b(import|from|while|for|eval|exec|open|fetch|XMLHttpRequest|require|process|document|window|localStorage|sessionStorage|WebSocket|navigator|location|indexedDB|constructor|prototype|__\w+__|os|sys|subprocess|socket|globals|locals|getattr|setattr|Function|importScripts)\b"""
     )
@@ -304,6 +316,7 @@ object WhitelistScriptRunner {
 
     /** Harmful/unknown check. Null = clean. Pure, no host access. */
     fun refuseReason(source: String): String? {
+        if (source.length > ScriptSafety.MAX_SCRIPT_BYTES) return "harmful"
         // Strip string literals first so words inside text are fine.
         val noStrings = source.replace(Regex("""'[^']*'|"[^"]*""""), "''")
         if (banned.containsMatchIn(noStrings)) return "harmful"
@@ -403,9 +416,14 @@ object WhitelistScriptRunner {
                         if (!Regex("""[A-Za-z_][A-Za-z0-9_]*""").matches(name)) {
                             return no("harmful")
                         }
-                        vars[name] = evalExpr(
+                        if (name !in vars && vars.size >= MAX_VARS) return no("harmful")
+                        val value = evalExpr(
                             line.substringAfter("=").trim(), vars, host, apisUsed,
                         ) { reported = it }
+                        if (value is String && value.length > MAX_VALUE_CHARS) {
+                            return no("harmful")
+                        }
+                        vars[name] = value
                     }
                     else -> result = evalExpr(line, vars, host, apisUsed) { reported = it }
                 }
@@ -414,6 +432,8 @@ object WhitelistScriptRunner {
             if (runMs > deadlineMs) return ScriptRunOutcome(false, "timeout", steps = steps, runMs = runMs)
             return ScriptRunOutcome(true, "ok", result, reported, steps, runMs, apisUsed)
         } catch (e: IllegalArgumentException) {
+            return ScriptRunOutcome(false, "harmful", steps = steps, apisUsed = apisUsed)
+        } catch (_: StackOverflowError) {
             return ScriptRunOutcome(false, "harmful", steps = steps, apisUsed = apisUsed)
         } catch (e: Exception) {
             return ScriptRunOutcome(false, "crash", steps = steps, apisUsed = apisUsed)
@@ -424,6 +444,7 @@ object WhitelistScriptRunner {
 
     private fun statements(source: String): List<String> {
         val out = mutableListOf<String>()
+        if (source.length > ScriptSafety.MAX_SCRIPT_BYTES) return out
         val indents = ArrayDeque<Int>()
         for (rawLine in source.lines()) {
             // Python blocks: dedent closes the if/else block.
@@ -460,6 +481,7 @@ object WhitelistScriptRunner {
                 if (s.isNotEmpty()) out += s
             }
             if (rawLine.trim() == "}") out += "}"
+            if (out.size > MAX_STEPS * 4) break
         }
         return out
     }
@@ -474,18 +496,22 @@ object WhitelistScriptRunner {
     private fun evalExpr(
         exprIn: String, vars: Map<String, Any?>, host: HelperHostApi,
         apisUsed: MutableList<String>, onReport: (Any?) -> Unit,
+        depth: Int = 0,
     ): Any? {
+        if (depth > MAX_EXPR_DEPTH || exprIn.length > ScriptSafety.MAX_SCRIPT_BYTES) {
+            throw IllegalArgumentException("expr over cap")
+        }
         var expr = exprIn.trim()
         if (expr.startsWith("await ")) expr = expr.removePrefix("await ").trim()
         if (expr.startsWith("not ") || expr.startsWith("!")) {
-            return !truthy(evalExpr(expr.removePrefix("not ").removePrefix("!").trim(), vars, host, apisUsed, onReport))
+            return !truthy(evalExpr(expr.removePrefix("not ").removePrefix("!").trim(), vars, host, apisUsed, onReport, depth + 1))
         }
         // Comparisons (if conditions).
         for (op in listOf("==", "!=", ">=", "<=", ">", "<")) {
             val idx = topLevelIndex(expr, op)
             if (idx > 0) {
-                val l = evalExpr(expr.substring(0, idx), vars, host, apisUsed, onReport)
-                val r = evalExpr(expr.substring(idx + op.length), vars, host, apisUsed, onReport)
+                val l = evalExpr(expr.substring(0, idx), vars, host, apisUsed, onReport, depth + 1)
+                val r = evalExpr(expr.substring(idx + op.length), vars, host, apisUsed, onReport, depth + 1)
                 return when (op) {
                     "==" -> looseEq(l, r); "!=" -> !looseEq(l, r)
                     ">=" -> num(l) >= num(r); "<=" -> num(l) <= num(r)
@@ -496,10 +522,12 @@ object WhitelistScriptRunner {
         // String/number concat with top-level +.
         val plus = topLevelIndex(expr, "+")
         if (plus > 0) {
-            val l = evalExpr(expr.substring(0, plus), vars, host, apisUsed, onReport)
-            val r = evalExpr(expr.substring(plus + 1), vars, host, apisUsed, onReport)
-            return if (l is Number && r is Number) l.toDouble() + r.toDouble()
-                else "${l ?: ""}${r ?: ""}"
+            val l = evalExpr(expr.substring(0, plus), vars, host, apisUsed, onReport, depth + 1)
+            val r = evalExpr(expr.substring(plus + 1), vars, host, apisUsed, onReport, depth + 1)
+            if (l is Number && r is Number) return l.toDouble() + r.toDouble()
+            val joined = "${l ?: ""}${r ?: ""}"
+            if (joined.length > MAX_VALUE_CHARS) throw IllegalArgumentException("value over cap")
+            return joined
         }
         // helper.api(args)
         val call = Regex("""^helper\.([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$""", RegexOption.DOT_MATCHES_ALL)
@@ -509,9 +537,19 @@ object WhitelistScriptRunner {
             if (api !in HELPER_SCRIPT_APIS) throw IllegalArgumentException(api)
             val argText = call.groupValues[2].trim()
             val args = if (argText.isEmpty()) emptyList() else
-                splitArgs(argText).map { evalExpr(it, vars, host, apisUsed, onReport) }
+                splitArgs(argText).also { if (it.size > MAX_ARGS) throw IllegalArgumentException("args") }.map { evalExpr(it, vars, host, apisUsed, onReport, depth + 1) }
+            if (apisUsed.size >= MAX_HOST_CALLS) throw IllegalArgumentException("host calls")
             apisUsed += api
             val out = host.call(api, args)
+            if (out is String && out.length > MAX_VALUE_CHARS) {
+                throw IllegalArgumentException("host value over cap")
+            }
+            if (out is Collection<*> && out.size > 256) {
+                throw IllegalArgumentException("host value over cap")
+            }
+            if (out is Map<*, *> && out.size > 256) {
+                throw IllegalArgumentException("host value over cap")
+            }
             if (api == "report_result") onReport(args.firstOrNull() ?: out)
             return out
         }
@@ -596,16 +634,17 @@ fun scriptPackageFromConfig(helper: Map<String, Any?>?): ScriptPackage? {
     fun str(k: String) = script[k]?.toString() ?: ""
     fun num(k: String, d: Long) = (script[k] as? Number)?.toLong() ?: d
     val source = str("source")
-    if (source.isEmpty()) return null
+    if (source.isEmpty() || source.length > ScriptSafety.MAX_SCRIPT_BYTES) return null
     return ScriptPackage(
-        name = str("name"),
+        name = str("name").take(128),
         lang = if (str("lang") == "js") ScriptLang.JS else ScriptLang.PYTHON,
         version = num("version", 0).toInt(),
-        source = source, sha256 = str("sha256"),
+        source = source, sha256 = str("sha256").take(128),
         mode = str("mode").ifEmpty { "published" },
         masterEnabled = true, killSwitch = false,
-        schedule = helper["schedule"]?.toString() ?: "manual",
-        sizeCapBytes = num("size_cap_bytes", ScriptSafety.MAX_SCRIPT_BYTES.toLong()).toInt(),
-        timeoutMs = num("timeout_ms", 5_000L),
+        schedule = (helper["schedule"]?.toString() ?: "manual").take(32),
+        sizeCapBytes = num("size_cap_bytes", ScriptSafety.MAX_SCRIPT_BYTES.toLong())
+            .coerceIn(1L, ScriptSafety.MAX_SCRIPT_BYTES.toLong()).toInt(),
+        timeoutMs = num("timeout_ms", 5_000L).coerceIn(100L, 10_000L),
     )
 }

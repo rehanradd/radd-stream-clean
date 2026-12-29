@@ -831,8 +831,9 @@ class PlaybackService : MediaSessionService() {
      * happen here on the main thread), so the MediaController the screen
      * holds keeps working through the session and never rebinds.
      *
-     * The old player is released before the new one is built, so only one
-     * decoder set is ever alive. The reload is the active rendition from
+     * The new player is built (unprepared, no codec yet) before the old
+     * is released, so a build failure never strands the session on a
+     * released player and only one decoder set is ever prepared. The reload is the active rendition from
      * the bundle (the live link — a kept copy that was playing reloads from
      * the server instead; the bytes are the same, only the source changes).
      * Nothing is reloaded before the first load: a rebuild with no bundle
@@ -872,18 +873,21 @@ class PlaybackService : MediaSessionService() {
             )
         }
         val wasPlaying = old.playWhenReady
+        val oldLocal = localPlayer ?: (old as? ExoPlayer) ?: return
+        // Rebuild order safety: build the replacement FIRST, while the
+        // old player is still intact and wired. The new player is
+        // unprepared (no media, no codec allocated), so two decoder
+        // sets never run together; but if building throws, the old
+        // player, its listener, the watchdog and the MediaSession
+        // all stay exactly as they were instead of pointing at a
+        // released player. Only after the swap is the old released.
+        val exo = runCatching { buildPlayer(mode) }.getOrNull() ?: return
         disarmStartWatchdog()
         old.removeListener(playerListener)
         // The analytics listener lives on the raw local player — it is an
         // ExoPlayer-only API the session player (a CastPlayer) does not
-        // carry. Releasing the old session player releases the old local
-        // player it wrapped (see CastTransferManager), so the old local
-        // player is released separately only when no CastPlayer was
-        // ever built around it.
-        val oldLocal = localPlayer ?: (old as? ExoPlayer) ?: return
+        // carry.
         oldLocal.removeAnalyticsListener(autoQualityListener)
-        if (castTransferManager?.castPlayer == null) oldLocal.release()
-        val exo = buildPlayer(mode)
         localPlayer = exo
         currentDecoderMode = mode
         val session = castTransferManager?.rebuild(exo) ?: exo
@@ -892,6 +896,10 @@ class PlaybackService : MediaSessionService() {
         player = session
         // The session survives the rebuild: the controller never rebinds.
         mediaSession?.setPlayer(session)
+        // Old player released last, after nothing points at it.
+        if (castTransferManager?.castPlayer == null) {
+            runCatching { oldLocal.release() }
+        }
         if (!reloadActive) return
         val bundle = store.bundle.value
         val index = store.activeRenditionIndex.value

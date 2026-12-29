@@ -3,8 +3,8 @@ package com.raddstream.app.network
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.diagnostics.DiagnosticsBus
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -59,6 +59,33 @@ open class DynamicServerDiscovery @Inject constructor(
     companion object {
         /** Minimum gap between recovery attempts, so a long outage stays quiet. */
         const val RECOVERY_COOLDOWN_MS: Long = 30L * 60_000L
+
+        /** Gateway body cap: a server list is tiny; a hostile/hijacked
+         *  page must never OOM the phone with an endless body. */
+        const val MAX_GATEWAY_BODY_BYTES: Int = 256 * 1024
+
+        /** Candidate cap: probing is sequential network work, so a
+         *  page naming thousands of nodes cannot pin recovery. */
+        const val MAX_GATEWAY_CANDIDATES: Int = 8
+
+        /** One candidate URL cap, applied before any probe/persist. */
+        const val MAX_CANDIDATE_URL_CHARS: Int = 2048
+
+        /** Read at most [maxBytes]+1; null when the body is over cap. Pure-ish. */
+        fun readCappedText(input: InputStream, maxBytes: Int = MAX_GATEWAY_BODY_BYTES): String? {
+            val cap = maxBytes.coerceIn(1, MAX_GATEWAY_BODY_BYTES)
+            val out = ByteArrayOutputStream(minOf(cap, 16 * 1024))
+            val buffer = ByteArray(8 * 1024)
+            while (true) {
+                val want = minOf(buffer.size, cap + 1 - out.size())
+                if (want <= 0) return null
+                val read = input.read(buffer, 0, want)
+                if (read == -1) break
+                out.write(buffer, 0, read)
+                if (out.size() > cap) return null
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
 
         /**
          * The host the shipped default pointed at before the .cc move
@@ -160,14 +187,15 @@ open class DynamicServerDiscovery @Inject constructor(
          * meta-tag shape instead of treating a wrong page as an empty server list.
          */
         fun parseJsonNodes(raw: String): Pair<String?, List<String>> {
-            val primary = JSON_PRIMARY_REGEX.find(raw)
+            val primary = JSON_PRIMARY_REGEX.find(raw.take(MAX_GATEWAY_BODY_BYTES))
                 ?.groupValues?.get(1)?.let(::unescapeJsonString)?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            val backupsBlock = JSON_BACKUPS_REGEX.find(raw)?.groupValues?.get(1)
+                ?.takeIf { it.isNotEmpty() && it.length <= MAX_CANDIDATE_URL_CHARS }
+            val backupsBlock = JSON_BACKUPS_REGEX.find(raw.take(MAX_GATEWAY_BODY_BYTES))?.groupValues?.get(1)
             val backups = backupsBlock
                 ?.let { block -> JSON_STRING_REGEX.findAll(block).map { unescapeJsonString(it.groupValues[1]).trim() }.toList() }
                 .orEmpty()
-                .filter { it.isNotEmpty() }
+                .filter { it.isNotEmpty() && it.length <= MAX_CANDIDATE_URL_CHARS }
+                .take(MAX_GATEWAY_CANDIDATES)
             if (primary == null && backups.isEmpty()) return Pair(null, emptyList())
             return Pair(primary, backups.distinct())
         }
@@ -179,7 +207,8 @@ open class DynamicServerDiscovery @Inject constructor(
             var primary: String? = null
             val backups = mutableListOf<String>()
 
-            META_CONTENT_FIRST_REGEX.findAll(rawHtml).forEach { match ->
+            META_CONTENT_FIRST_REGEX.findAll(rawHtml.take(MAX_GATEWAY_BODY_BYTES)).forEach { match ->
+                if (backups.size >= MAX_GATEWAY_CANDIDATES && primary != null) return@forEach
                 val url = match.groupValues[1].trim()
                 val type = match.groupValues[2].lowercase()
                 if (type == "primary") {
@@ -189,7 +218,8 @@ open class DynamicServerDiscovery @Inject constructor(
                 }
             }
 
-            META_NAME_FIRST_REGEX.findAll(rawHtml).forEach { match ->
+            META_NAME_FIRST_REGEX.findAll(rawHtml.take(MAX_GATEWAY_BODY_BYTES)).forEach { match ->
+                if (backups.size >= MAX_GATEWAY_CANDIDATES && primary != null) return@forEach
                 val type = match.groupValues[1].lowercase()
                 val url = match.groupValues[2].trim()
                 if (type == "primary") {
@@ -199,7 +229,11 @@ open class DynamicServerDiscovery @Inject constructor(
                 }
             }
 
-            return Pair(primary, backups.distinct())
+            return Pair(
+                primary?.takeIf { it.length <= MAX_CANDIDATE_URL_CHARS },
+                backups.filter { it.length <= MAX_CANDIDATE_URL_CHARS }
+                    .distinct().take(MAX_GATEWAY_CANDIDATES),
+            )
         }
 
         /**
@@ -315,8 +349,11 @@ open class DynamicServerDiscovery @Inject constructor(
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", Brand.userAgent)
             }
-            conn.inputStream.use { stream ->
-                BufferedReader(InputStreamReader(stream)).readText()
+            try {
+                conn.inputStream.use { stream -> readCappedText(stream) }
+                    ?: return@withContext DiscoveryResult(null, emptyList(), null)
+            } finally {
+                conn.disconnect()
             }
         } catch (_: Exception) {
             return@withContext DiscoveryResult(null, emptyList(), null)
@@ -326,7 +363,9 @@ open class DynamicServerDiscovery @Inject constructor(
         val candidates = (listOfNotNull(primary) + backups)
             .distinct()
             .filter { !isPlaceholderCandidate(it) }
+            .filter { it.length <= MAX_CANDIDATE_URL_CHARS }
             .filter { hostOf(it) != null && hostOf(it) != gatewayHost }
+            .take(MAX_GATEWAY_CANDIDATES)
         var working: String? = null
         for (candidate in candidates) {
             if (probeNodeHealth(candidate)) {
@@ -353,6 +392,7 @@ open class DynamicServerDiscovery @Inject constructor(
         // exactly the "server unreachable" signal diagnostics most
         // needs, and it used to leave no trace at all. In release the
         // bus is the no-op, so this costs one dead call.
+        if (serverUrl.length > MAX_CANDIDATE_URL_CHARS) return false
         val testUrl = serverUrl.trim().trimEnd('/') + "/api/v1/posts?limit=1"
         val startedNs = System.nanoTime()
         var status: Int? = null
@@ -366,9 +406,13 @@ open class DynamicServerDiscovery @Inject constructor(
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", Brand.userAgent)
             }
-            val code = conn.responseCode
-            status = code
-            probeStatusHealthy(code)
+            try {
+                val code = conn.responseCode
+                status = code
+                probeStatusHealthy(code)
+            } finally {
+                conn.disconnect()
+            }
         } catch (e: Exception) {
             failureName = e::class.java.simpleName
             false

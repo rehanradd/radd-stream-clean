@@ -673,6 +673,10 @@ class HlsFileDownloader(
     private val headersProvider: HlsFileHeadersProvider,
     /** Lane3: segment window shrinks when titles download in parallel. */
     private val segmentWindow: Int = HLS_SEGMENT_WINDOW,
+    /** Free bytes on the download volume, null when unknown. Checked
+     *  before every append so an unknown-total stream stops with a
+     *  storage failure instead of filling the phone. */
+    private val availableBytes: () -> Long? = { null },
 ) {
 
     /**
@@ -725,6 +729,12 @@ class HlsFileDownloader(
                 if (playlist.segments.isEmpty()) {
                     return HlsFileOutcome.Refused(
                         "This copy has no video in it. Try another copy.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
+                if (playlist.segments.size > HLS_FILE_MAX_SEGMENTS) {
+                    return HlsFileOutcome.Refused(
+                        "This copy is too large to save. Try another copy.",
                         DeviceDownloadErrorKind.INCOMPLETE_FILE,
                     )
                 }
@@ -805,7 +815,9 @@ class HlsFileDownloader(
                         )
                     }
                     val renditionPlaylist = HlsFilePlaylist.parseMediaPlaylist(fetched.text)
-                    if (!renditionPlaylist.isVod || renditionPlaylist.segments.isEmpty()) {
+                    if (!renditionPlaylist.isVod || renditionPlaylist.segments.isEmpty() ||
+                        renditionPlaylist.segments.size > HLS_FILE_MAX_SEGMENTS
+                    ) {
                         if (!rendition.isAudio) continue
                         return HlsFileOutcome.Refused(
                             "This video's sound cannot be saved as a download.",
@@ -929,6 +941,12 @@ class HlsFileDownloader(
                         firstUse >= startIndex &&
                             !(startIndex == 0 && downloaded > 0L && firstUse == 0)
                     }
+                if (owedInitIdentities.size > HLS_FILE_MAX_DISTINCT_INITS) {
+                    return HlsFileOutcome.Refused(
+                        "This copy cannot be saved as a download. Try another copy.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
                 val prefetchedInits = HashMap<String, ByteArray>()
                 for (identity in owedInitIdentities) {
                     val firstSegment = playlist.segments.first {
@@ -945,7 +963,9 @@ class HlsFileDownloader(
                         is SegmentBytes.Failed ->
                             return HlsFileOutcome.Failed(init.reason, init.errorKind)
                         is SegmentBytes.Bytes -> {
-                            if (!segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)) {
+                            if (init.bytes.size.toLong() > HLS_FILE_INIT_MAX_BYTES ||
+                                !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
+                            ) {
                                 return HlsFileOutcome.Failed(
                                     "This copy is not a video file. Try another copy.",
                                     DeviceDownloadErrorKind.TRANSFER_FAILED,
@@ -988,6 +1008,20 @@ class HlsFileDownloader(
                     )
                 }
                 writeVideoPlaylist(endList = false)
+                val diskGuard: (Long) -> HlsFileOutcome.Failed? = { nextBytes ->
+                    if (hlsDiskAllowsAppend(
+                            downloaded + sidecarDownloaded, nextBytes,
+                            runCatching { availableBytes() }.getOrNull(),
+                        )
+                    ) {
+                        null
+                    } else {
+                        HlsFileOutcome.Failed(
+                            "Not enough free space to save this video. Free up space and tap Continue.",
+                            DeviceDownloadErrorKind.TRANSFER_FAILED,
+                        )
+                    }
+                }
                 val mainFailed = downloadSegmentsOrdered(
                     playlist.segments.filter { it.index >= startIndex },
                     media.finalUrl, playlist.mediaSequence, keyCache,
@@ -995,6 +1029,7 @@ class HlsFileDownloader(
                     onFetched = { segment, fetched ->
                         noteFetched(segment.index, fetched, appendedSegments)
                     },
+                    beforeAppend = diskGuard,
                 ) { segment, decrypted ->
                     synchronized(inFlightBySegment) { inFlightBySegment.remove(segment.index) }
                     // MAP change at this segment: its init lands
@@ -1032,7 +1067,13 @@ class HlsFileDownloader(
                         downloaded += decrypted.bytes.size
                     }
                     appendedSegments = segment.index + 1
-                    writeVideoPlaylist(endList = false)
+                    // Package playlist rewrite is O(segments) disk
+                    // work; every segment made it O(n^2). The byte
+                    // checkpoint is the resume proof, so a rewrite
+                    // every 16 segments (and at the end) is enough.
+                    if (appendedSegments % 16 == 0) {
+                        writeVideoPlaylist(endList = false)
+                    }
                     emitProgress(segment.index + 1)
                 }
                 if (mainFailed != null) return mainFailed
@@ -1147,6 +1188,15 @@ class HlsFileDownloader(
                     var sidecarFailed = false
                     val renditionInitIdentities = renditionPlaylist.segments
                         .mapNotNull { hlsPackageInitIdentity(it) }.distinct()
+                    if (renditionInitIdentities.size > HLS_FILE_MAX_DISTINCT_INITS) {
+                        if (rendition.isAudio) {
+                            return HlsFileOutcome.Refused(
+                                "This video's sound cannot be saved as a download.",
+                                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                            )
+                        }
+                        continue
+                    }
                     for (identity in renditionInitIdentities) {
                         val firstSegment = renditionPlaylist.segments.first {
                             hlsPackageInitIdentity(it) == identity
@@ -1166,8 +1216,9 @@ class HlsFileDownloader(
                                 sidecarFailed = true
                             }
                             is SegmentBytes.Bytes -> {
-                                if (!rendition.isSubtitles &&
-                                    !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
+                                if (init.bytes.size.toLong() > HLS_FILE_INIT_MAX_BYTES ||
+                                    (!rendition.isSubtitles &&
+                                        !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4))
                                 ) {
                                     if (rendition.isAudio) {
                                         return HlsFileOutcome.Failed(
@@ -1201,6 +1252,7 @@ class HlsFileDownloader(
                                 playlist.segments.size,
                             )
                         },
+                        beforeAppend = diskGuard,
                     ) { segment, decrypted ->
                         synchronized(inFlightBySegment) {
                             inFlightBySegment.remove(1_000_000 + segment.index)
@@ -1236,7 +1288,9 @@ class HlsFileDownloader(
                                 subtitleTooLarge = true
                             }
                             renditionAppended = segment.index + 1
-                            writeRenditionPlaylist(endList = false)
+                            if (renditionAppended % 16 == 0) {
+                                writeRenditionPlaylist(endList = false)
+                            }
                             emitProgress(playlist.segments.size)
                         } else {
                             if (initBytes != null) appendSidecar(initBytes)
@@ -1402,22 +1456,22 @@ class HlsFileDownloader(
         keyCache: MutableMap<String, ByteArray>,
         family: HlsSegmentFamily = HlsSegmentFamily.OTHER,
         onFetched: (HlsFileSegment, Long) -> Unit = { _, _ -> },
+        beforeAppend: (Long) -> HlsFileOutcome.Failed? = { null },
         onSegment: (HlsFileSegment, SegmentBytes.Bytes) -> Unit,
     ): HlsFileOutcome.Failed? = coroutineScope {
         val window = ArrayDeque<kotlinx.coroutines.Deferred<SegmentBytes>>()
         var next = 0
         // Crash scan: segments live in RAM. Known-large byte-range
         // segments shrink the window so 6 x 64 MB can never be in
-        // flight at once on a low-RAM phone.
-        val largestKnown = segments.maxOfOrNull { it.byteRange?.length ?: 0L } ?: 0L
-        val effectiveWindow = when {
-            largestKnown > 16L * 1024 * 1024 -> 1
-            largestKnown > 8L * 1024 * 1024 -> 2
-            largestKnown > 4L * 1024 * 1024 -> 3
-            else -> segmentWindow
-        }.coerceIn(1, HLS_SEGMENT_WINDOW)
+        // flight at once on a low-RAM phone. Unknown-size segments
+        // (no byte range) start at window 2 and only widen once
+        // observed segment sizes prove small.
+        var largestKnown = segments.maxOfOrNull { it.byteRange?.length ?: 0L } ?: 0L
+        var observedAny = largestKnown > 0L
+        fun effectiveWindow(): Int =
+            hlsSegmentWindowFor(if (observedAny) largestKnown else 0L, segmentWindow)
         fun fill() {
-            while (window.size < effectiveWindow && next < segments.size) {
+            while (window.size < effectiveWindow() && next < segments.size) {
                 val segment = segments[next++]
                 window.addLast(async {
                     val segmentUrl = HlsAheadBuffer.resolveUrl(baseUrl, segment.uri)
@@ -1441,6 +1495,8 @@ class HlsFileDownloader(
                 }
                 is SegmentBytes.Bytes -> fetched.bytes
             }
+            if (raw.size.toLong() > largestKnown) largestKnown = raw.size.toLong()
+            observedAny = true
             fill()
             val decrypted = when (val result = decryptIfNeeded(segment, raw, baseUrl, mediaSequence, keyCache)) {
                 is SegmentBytes.Failed -> {
@@ -1460,6 +1516,10 @@ class HlsFileDownloader(
                     "Part of this download wasn't video. Try again.",
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
+            }
+            beforeAppend(decrypted.storedBytes.size.toLong())?.let { refused ->
+                window.forEach { it.cancel() }
+                return@coroutineScope refused
             }
             onSegment(segment, decrypted)
         }
@@ -1781,6 +1841,12 @@ class HlsFileDownloader(
             "This copy cannot be saved as a download. Try another copy.",
             DeviceDownloadErrorKind.TRANSFER_FAILED,
         )
+        if (keyUri !in keyCache && keyCache.size >= HLS_FILE_MAX_DISTINCT_KEYS) {
+            return SegmentBytes.Failed(
+                "This copy cannot be saved as a download. Try another copy.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
         val keyBytes = keyCache[keyUri] ?: run {
             val fetched = fetchKey(HlsAheadBuffer.resolveUrl(playlistUrl, keyUri))
             when (fetched) {

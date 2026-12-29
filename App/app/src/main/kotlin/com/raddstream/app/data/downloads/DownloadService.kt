@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
+import android.os.StatFs
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
@@ -1612,6 +1613,12 @@ class DownloadService : Service() {
                 OkHttpHlsFileFetcher(id),
                 HlsFileHeadersProvider { playlistHeaders },
                 segmentWindow = DownloadConcurrency.hlsWindowPerTitle(parallelLimit),
+                availableBytes = {
+                    runCatching {
+                        StatFs((getExternalFilesDir(null) ?: filesDir).absolutePath)
+                            .availableBytes
+                    }.getOrNull()
+                },
             )
             // 3956 speed: progress fires per 64 KB chunk from up to 6
             // fetchers, under the downloader's progress lock. Doing a
