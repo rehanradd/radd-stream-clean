@@ -114,7 +114,9 @@ class SeekbarOwnClock20261227Test {
         assertTrue(player.contains("setHorizontal(false)"))
         assertTrue(player.contains("testTag(\"same-player-box\")"))
         // Both seekbars paint own-start display truth, locked layout.
-        assertEquals(2, chrome.split("positionMs = state.displayPositionMs,").size - 1)
+        // Third positionMs is double-tap honestSeekDeltaMs, also
+        // own-clock (never shared), so 3 not 2.
+        assertEquals(3, chrome.split("positionMs = state.displayPositionMs,").size - 1)
         assertEquals(2, chrome.split("bufferedMs = state.displayBufferedMs,").size - 1)
     }
 

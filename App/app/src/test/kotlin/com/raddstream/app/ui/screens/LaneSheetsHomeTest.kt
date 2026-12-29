@@ -78,11 +78,15 @@ class LaneSheetsHomeTest {
         val audio = sheets.substringAfter("internal fun TracksSheet")
             .substringBefore("internal fun canOpenExternalPlayer")
         assertTrue(audio.contains("vm.showEqSheet()"))
-        assertTrue(audio.contains("Sound timing"))
+        assertTrue(audio.contains("R.string.player_sound_timing"))
         val more = sheets.substringAfter("internal fun MoreSheet")
             .substringBefore("internal fun PrintLogSheet")
         assertFalse(more.contains("vm.showEqSheet()"))
-        assertFalse(more.contains("player_lock"))
+        // Lock/Quality restored as More secondary rows (always
+        // reachable); EQ stays in Sound only.
+        assertTrue(more.contains("R.string.player_lock"))
+        assertTrue(more.contains("vm.setLocked(true)"))
+        assertTrue(more.contains("vm.showQualitySheet()"))
         val print = sheets.substringAfter("internal fun PrintLogSheet")
             .substringBefore("private fun SheetTitle")
         assertFalse(print.contains("vm.showQualitySheet()"))

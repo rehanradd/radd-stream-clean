@@ -446,7 +446,7 @@ internal fun BoostBadge(speed: Float? = null, released: Boolean = false) {
                 Text(
                     label,
                     color = Color.Black,
-                    fontSize = brandSp(13),
+                    fontSize = brandSp(14),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clearAndSetSemantics {},
                 )

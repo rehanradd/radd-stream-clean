@@ -144,14 +144,14 @@ class PlayerReviewFixesTest {
     }
 
     @Test
-    fun `quality lives on the top pill, not duplicated in More`() {
+    fun `quality lives on the top pill and as a More secondary row`() {
         assertFalse("the Quality pill is back", playerScreen.contains("fun QualityPill("))
         assertFalse("the speed pill is back", playerScreen.contains("fun SpeedPill("))
         val moreStart = playerScreen.indexOf("fun MoreSheet(")
         assertTrue("MoreSheet is gone", moreStart >= 0)
         val moreEnd = playerScreen.indexOf("\n@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)", moreStart)
         val more = playerScreen.substring(moreStart, moreEnd)
-        assertFalse("More duplicates the top quality pill", more.contains("vm.showQualitySheet()"))
+        assertTrue("More lost its Quality secondary row", more.contains("vm.showQualitySheet()"))
     }
 
     @Test

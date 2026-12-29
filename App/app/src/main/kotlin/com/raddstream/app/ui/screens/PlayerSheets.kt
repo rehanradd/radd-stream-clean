@@ -1395,7 +1395,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
             )
             // Sound timing + EQ live with the sound they change —
             // out of the subtitle sheet and out of More.
-            SheetRow(label = "Sound timing: " + AudioOffset.format(state.audioDelayMs)) {
+            SheetRow(label = stringResource(R.string.player_sound_timing, AudioOffset.format(state.audioDelayMs))) {
                 vm.hideTracksSheet()
                 vm.showSubtitleOffsetSheet()
             }
@@ -1431,7 +1431,9 @@ internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
  * the same ViewModel function its button used to call. A row that opens another
  * sheet or dialog hides More first (the PrintLogSheet pattern), so two sheets never
  * stack; a row that acts directly closes More too, so the viewer sees the picture,
- * not the menu, after the tap. Lock is not here — it lives in the top bar already.
+ * not the menu, after the tap. Lock and Quality are secondary rows here too:
+ * top/edge seats can be hidden (horizontal pane, chrome faded), so More is
+ * the always-reachable overflow for both. EQ stays in Sound only.
  * The 0–200% audio boost lives in Settings → Audio now (P1-15, audit B-18),
  * not in the player at all.
  */
@@ -1449,6 +1451,14 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
             if (!state.isLive) SheetRow(label = stringResource(R.string.player_speed_label, state.speed)) {
                 vm.hideMoreSheet()
                 vm.showSpeedSheet()
+            }
+            SheetRow(
+                label = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }?.let {
+                    stringResource(R.string.player_quality_label, it)
+                } ?: stringResource(R.string.player_quality_title),
+            ) {
+                vm.hideMoreSheet()
+                vm.showQualitySheet()
             }
             // 3926: Download the copy playing, from the player itself.
             if (!state.isLive) SheetRow(label = stringResource(R.string.player_download)) {
@@ -1581,7 +1591,11 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 vm.openWithExternalPlayer()
             }
             // Visual overhaul (13 Dec 2026): lock + fullscreen left the
-            // top bar (title squeeze) and live here.
+            // top bar (title squeeze) and live here as secondary rows.
+            SheetRow(label = stringResource(R.string.player_lock)) {
+                vm.hideMoreSheet()
+                vm.setLocked(true)
+            }
             SheetRow(
                 label = stringResource(
                     if (state.fullscreen) R.string.player_exit_fullscreen

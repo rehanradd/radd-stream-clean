@@ -44,7 +44,7 @@ class PlayerDuplicateButtonsTest {
         val more = sheets.substringAfter("internal fun MoreSheet")
             .substringBefore("internal fun PrintLogSheet")
         listOf(
-            "vm.showQualitySheet()", "vm.showQueueSheet()", "onEnterPip()",
+            "vm.showQueueSheet()", "onEnterPip()",
             "vm.cycleAspect()", "vm.showSubtitleSheet()", "vm.showTracksSheet()",
             "vm.cycleAudioTrack()", "vm.toggleAudioOnly()", "vm.toggleStereoOnly()",
             "vm.showSubtitleOffsetSheet()",
@@ -55,5 +55,9 @@ class PlayerDuplicateButtonsTest {
         // (lane SHEETS/HOME) — More must not duplicate it.
         assertFalse(more.contains("vm.showEqSheet()"))
         assertTrue(more.contains("vm.showSpeedSheet()"))
+        // Lock/Quality are More secondary rows by design: top/edge
+        // seats hide, overflow must always reach them.
+        assertTrue(more.contains("vm.showQualitySheet()"))
+        assertTrue(more.contains("vm.setLocked(true)"))
     }
 }

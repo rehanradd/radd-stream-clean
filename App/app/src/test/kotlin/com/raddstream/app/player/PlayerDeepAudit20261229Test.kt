@@ -161,7 +161,10 @@ class PlayerDeepAudit20261229Test {
         assertFalse(screen.contains("val centerFeedback"))
         assertFalse(screen.contains("hud = Hud.Boost"))
         val gestures = File(base + "ui/screens/PlayerGestures.kt").readText()
-        assertTrue(gestures.contains("cumulativeZoom >= 1.15f"))
+        // Threshold lives in player pinchCause; UI feeds cumulative.
+        assertTrue(gestures.contains("pinchCause(cumulativeZoom, pinchEmitted)"))
+        val pinch = File(base + "player/PlayerGestures.kt").readText()
+        assertTrue(pinch.contains("cumulativeZoom >= 1.15f"))
         assertTrue(gestures.contains("latestOnScrubCancel()"))
         val sheets = File(base + "ui/screens/PlayerSheets.kt").readText()
         assertEquals(1, sheets.split("player_subtitles_title").size - 1)
