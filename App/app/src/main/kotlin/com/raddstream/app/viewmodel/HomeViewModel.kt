@@ -134,6 +134,20 @@ internal fun homeNewReleasesShouldAutoRetryEmpty(
     hasItems: Boolean,
 ): Boolean = attempt < 2 && homeNewReleasesEmptyError(section, hasItems) != null
 
+/**
+ * A generation/server flip mid-load makes the token stale while it is
+ * still the rail's latest load. That is not a failure: re-begin under
+ * the new generation and reload once. A superseded load (not latest),
+ * a second flip, a vanished rail, or a panel-managed rail must not
+ * reload — the newer load / panel owns it, and one bound stops loops.
+ */
+internal fun homeStaleReloadShouldRun(
+    isLatest: Boolean,
+    staleReloads: Int,
+    sectionExists: Boolean,
+    panelManaged: Boolean,
+): Boolean = isLatest && staleReloads == 0 && sectionExists && !panelManaged
+
 fun visibleHomeRows(sections: List<HomeSection>, hasContinueWatching: Boolean): List<HomeSection> {
     val contentRows = if (hasContinueWatching) MAX_HOME_ROWS - 1 else MAX_HOME_ROWS
     // 3941 flaw 7: the cap counts CONTENT rails only. Loading/error
@@ -2820,6 +2834,7 @@ class HomeViewModel @Inject constructor(
         section: HomeSection,
         token: HomeSectionLoadToken,
         attempt: Int = 0,
+        staleReloads: Int = 0,
     ) {
         if (section.panelManaged) return
         // "For you" is computed from history, never loaded: a posts call
@@ -2831,7 +2846,7 @@ class HomeViewModel @Inject constructor(
         // switch intervened): skip the fetch, touch no state — the
         // newer load owns the rail's loading flag.
         if (!markSectionIfCurrent(token) { it.copy(loading = true, error = null) }) {
-            dropStaleSectionLoad(token)
+            reloadStaleSectionOnce(section, token, staleReloads)
             return
         }
         try {
@@ -2980,11 +2995,11 @@ class HomeViewModel @Inject constructor(
             // head rail, and a second empty answer must not vanish.
             if (homeNewReleasesShouldAutoRetryEmpty(section, attempt, results.isNotEmpty())) {
                 if (!isCurrentSectionLoad(token)) {
-                    dropStaleSectionLoad(token)
+                    reloadStaleSectionOnce(section, token, staleReloads)
                     return
                 }
                 delay(homeRailRetryDelayMs(attempt))
-                loadSection(section, token, attempt + 1)
+                loadSection(section, token, attempt + 1, staleReloads)
                 return
             }
             // A live answer replaces the rail whole — including a seeded
@@ -3006,7 +3021,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             ) {
-                dropStaleSectionLoad(token)
+                reloadStaleSectionOnce(section, token, staleReloads)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -3014,7 +3029,7 @@ class HomeViewModel @Inject constructor(
             // A stale load neither retries nor paints its error
             // over the newer load's rail.
             if (!isCurrentSectionLoad(token)) {
-                dropStaleSectionLoad(token)
+                reloadStaleSectionOnce(section, token, staleReloads)
                 return
             }
             if (homeRailShouldRetry(attempt, section.items.isNotEmpty())) {
@@ -3023,16 +3038,47 @@ class HomeViewModel @Inject constructor(
                 // carries the same token: if a newer load claimed
                 // the rail during the delay, the retry's start
                 // guard drops it instead of superseding the newer.
-                loadSection(section, token, attempt + 1)
+                loadSection(section, token, attempt + 1, staleReloads)
                 return
             }
             if (!markSectionIfCurrent(token) {
                     it.copy(loading = false, error = friendlyNetworkError(error, "Could not load this row."))
                 }
             ) {
-                dropStaleSectionLoad(token)
+                reloadStaleSectionOnce(section, token, staleReloads)
             }
         }
+    }
+
+    /**
+     * Generation flip mid-load: this load is still the rail's latest,
+     * but the cache generation moved under it (cold-start reconcile
+     * sets it async, including to ""), so its answer cannot paint and
+     * the old code painted "Could not load this row." even though the
+     * fetch succeeded — the slowest rail (New Releases) hit it every
+     * cold start, manual Retry then worked. Re-begin a fresh token
+     * under the new generation and reload once; otherwise drop stale
+     * exactly as before. Server switch clears latest, so it never
+     * reloads here — the switch reloads Home itself.
+     */
+    private suspend fun reloadStaleSectionOnce(
+        section: HomeSection,
+        token: HomeSectionLoadToken,
+        staleReloads: Int,
+    ) {
+        val current = _uiState.value.sections.firstOrNull { it.key == section.key }
+        if (!homeStaleReloadShouldRun(
+                isLatest = sectionLoadTokens.isLatest(token),
+                staleReloads = staleReloads,
+                sectionExists = current != null && !current.forYou,
+                panelManaged = current?.panelManaged ?: true,
+            )
+        ) {
+            dropStaleSectionLoad(token)
+            return
+        }
+        val fresh = beginSectionLoad(section.key)
+        loadSection(current!!, fresh, attempt = 0, staleReloads = staleReloads + 1)
     }
 
     private fun markSection(key: String, transform: (HomeSection) -> HomeSection) {

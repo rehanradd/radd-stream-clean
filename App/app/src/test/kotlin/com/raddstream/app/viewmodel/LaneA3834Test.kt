@@ -70,6 +70,15 @@ class LaneA3834Test {
     }
 
     @Test
+    fun `generation flip while latest reloads once never loops`() {
+        assertTrue(homeStaleReloadShouldRun(true, 0, true, false))
+        assertFalse(homeStaleReloadShouldRun(true, 1, true, false))
+        assertFalse(homeStaleReloadShouldRun(false, 0, true, false))
+        assertFalse(homeStaleReloadShouldRun(true, 0, false, false))
+        assertFalse(homeStaleReloadShouldRun(true, 0, true, true))
+    }
+
+    @Test
     fun `home empty rail retries twice with backoff`() {
         assertTrue(homeRailShouldRetry(attempt = 0, hasItems = false))
         assertTrue(homeRailShouldRetry(attempt = 1, hasItems = false))
