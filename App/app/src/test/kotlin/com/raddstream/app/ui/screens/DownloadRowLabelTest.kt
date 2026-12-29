@@ -288,4 +288,29 @@ class DownloadRowLabelTest {
         compose.onNode(hasContentDescription("Cancel Poison")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Poison")).assertIsDisplayed()
     }
+
+    @Test
+    fun readyDeviceRowHasExactlyOnePlayControl() {
+        // One control per action: the Play pill is the play door,
+        // as on the Keep row. The whole card was a second Play tap
+        // target ("Play X without internet") for the same onPlay.
+        compose.setContent {
+            RaddStreamTheme {
+                DeviceDownloadRow(
+                    item = failedFile("d9", "Dune", "1080p").copy(
+                        state = DeviceDownloadState.READY,
+                        bytesDownloaded = 1_000L,
+                        bytesTotal = 1_000L,
+                        localUri = "file:///tmp/dune.mp4",
+                    ),
+                    onPlay = {}, onPause = {}, onResume = {}, onRemove = {},
+                )
+            }
+        }
+        compose.onAllNodes(hasContentDescription("Play Dune"))
+            .assertCountEquals(1)
+        compose.onAllNodes(
+            hasContentDescription("Play Dune without internet"),
+        ).assertCountEquals(0)
+    }
 }

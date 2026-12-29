@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.navigation
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -141,6 +142,33 @@ class DoubleTapNavTest {
                 "SystemClock at 0, so a 0L start swallows the first tap " +
                 "in unit tests (CI run 48080822975, 6 failures)",
             posterSource.contains("mutableStateOf<Long?>(null)"),
+        )
+    }
+
+    @Test
+    fun `post-play preview stored id routes v2 sentinel by work id`() {
+        // A v2 related row's id is -workId; routing it as a post id
+        // opened Detail on "no post". The fullscreen and inline
+        // player preview doors both read this one helper.
+        assertEquals(
+            Screen.Detail.createRouteForWork(42L),
+            detailRouteForStoredPostId(-42),
+        )
+        assertEquals(
+            DetailRouteIdentity(postId = 0, workId = 42L),
+            detailIdentityForStoredPostId(-42),
+        )
+        assertEquals(
+            Screen.Detail.createRoute(42),
+            detailRouteForStoredPostId(42),
+        )
+        assertEquals(
+            DetailRouteIdentity(postId = 42, workId = -1L),
+            detailIdentityForStoredPostId(42),
+        )
+        assertTrue(
+            "inline player preview door must be wired in NavGraph",
+            source.contains("onPlayerOpenPost = { postId ->"),
         )
     }
 }

@@ -733,6 +733,22 @@ internal data class DetailRouteIdentity(
     )
 }
 
+/**
+ * A stored/preview post id as a Detail route: a negative id is the
+ * v2 work sentinel (-workId, see Post.workId), never a v1 post id —
+ * the post-play preview tiles carry the related row's raw id, so
+ * routing it as a post opened Detail on "no post". Watch History
+ * already branches this way; every stored-id door reads this.
+ */
+internal fun detailRouteForStoredPostId(postId: Int): String =
+    if (postId < 0) Screen.Detail.createRouteForWork(-postId.toLong())
+    else Screen.Detail.createRoute(postId)
+
+/** The [DetailRouteIdentity] [detailRouteForStoredPostId] names. */
+internal fun detailIdentityForStoredPostId(postId: Int): DetailRouteIdentity =
+    if (postId < 0) DetailRouteIdentity(postId = 0, workId = -postId.toLong())
+    else DetailRouteIdentity(postId = postId, workId = -1L)
+
 /** The identity [this] entry was opened with, or null off-stack. */
 private fun androidx.navigation.NavBackStackEntry?.detailRouteIdentity(): DetailRouteIdentity? =
     this?.let { entry ->
@@ -2228,6 +2244,19 @@ fun RaddStreamNavGraph(
                         navController.navigate(Screen.Search.createRoute(genre = genre)) { launchSingleTop = true }
                     },
                     onPostClick = { similar -> navController.navigateToPost(similar, posterPrefetch = posterPrefetchViewModel) },
+                    // Inline/expanded player post-play tile: the same
+                    // stored-id door as the fullscreen player (a v2
+                    // tile's negative id routes by work id). It was
+                    // unwired here, so the tile tap did nothing.
+                    onPlayerOpenPost = { postId ->
+                        navController.navigate(detailRouteForStoredPostId(postId)) {
+                            launchSingleTop = shouldSingleTopDetail(
+                                currentRoute = navController.currentBackStackEntry?.destination?.route,
+                                current = navController.currentBackStackEntry.detailRouteIdentity(),
+                                target = detailIdentityForStoredPostId(postId),
+                            )
+                        }
+                    },
                     onOpenLanguages = { navController.navigate(Screen.Languages.route) { launchSingleTop = true } },
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // Round 6 motion infra: the shared-transition scopes —
@@ -2292,6 +2321,7 @@ fun RaddStreamNavGraph(
                 SeasonScreen(
                     seasonNumber = seasonNumber,
                     onBackClick = { navController.popBackStack() },
+                    onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onPlayStream = { streamId, title, audio ->
                         navController.navigate(
                             Screen.Player.createRoute(streamId, title, audio.orEmpty()),
@@ -2416,11 +2446,13 @@ fun RaddStreamNavGraph(
                     // title's Detail, leaving the player behind exactly as
                     // the next-episode advance does.
                     onOpenPost = { postId ->
-                        navController.navigate(Screen.Detail.createRoute(postId)) {
+                        // A v2 related row's id is the negative work
+                        // sentinel — route by work id, never as a post.
+                        navController.navigate(detailRouteForStoredPostId(postId)) {
                             launchSingleTop = shouldSingleTopDetail(
                                 currentRoute = navController.previousBackStackEntry?.destination?.route,
                                 current = navController.previousBackStackEntry.detailRouteIdentity(),
-                                target = DetailRouteIdentity(postId = postId, workId = -1L),
+                                target = detailIdentityForStoredPostId(postId),
                             )
                             popUpTo(Screen.Player.route) { inclusive = true }
                         }

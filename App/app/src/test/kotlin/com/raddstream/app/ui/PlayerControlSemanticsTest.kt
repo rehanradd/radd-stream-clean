@@ -441,6 +441,69 @@ class PlayerControlSemanticsTest {
     }
 
     @Test
+    fun `the More sheet has exactly one download action row`() {
+        // One control per action: Download and the old
+        // save-for-offline row were the same action under two
+        // labels. Only the Download row remains, and the gates the
+        // removed row carried now guard its handler.
+        val sheet = moreSheetBody()
+        assertEquals(
+            "More must offer exactly one download row",
+            1,
+            sheet.split("R.string.player_download)").size - 1,
+        )
+        assertEquals(
+            "More must call the download handler exactly once",
+            1,
+            sheet.split("vm.downloadCurrentCopy()").size - 1,
+        )
+        assertFalse(
+            "the duplicate save-for-offline row is back in More",
+            sheet.contains("R.string.player_keep_offline"),
+        )
+        assertFalse(
+            "More must not call the old keep handler",
+            sheet.contains("vm.keepCurrent()"),
+        )
+        assertFalse(
+            "the removed row's string must not linger unused",
+            stringsSource.contains("player_keep_offline"),
+        )
+        val door = playerViewModel.readText()
+            .substringAfter("fun downloadCurrentCopy()")
+            .substringBefore("private fun currentRecipePlan()")
+        assertTrue(
+            "the downloads-off gate must guard the one download row",
+            door.contains("if (!downloadsAllowed)"),
+        )
+        assertTrue(
+            "the downloads-off message must survive the unification",
+            door.contains("Downloads are switched off right now"),
+        )
+        assertTrue(
+            "the Wi-Fi-only gate must guard the one download row",
+            door.contains(
+                "DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, " +
+                    "connectivityProbe.current() == NetworkClass.WIFI)",
+            ),
+        )
+        assertTrue(
+            "the Wi-Fi-only message must survive the unification",
+            door.contains(
+                "Wi-Fi only is on — connect to Wi-Fi to download this title. " +
+                    "You can change it in Settings.",
+            ),
+        )
+        assertTrue(
+            "both gates must run before any enqueue",
+            door.indexOf("if (!downloadsAllowed)") in 0 until
+                door.indexOf("deviceDownloads.enqueue") &&
+                door.indexOf("DataSaver.wifiOnlyBlocks") in 0 until
+                door.indexOf("deviceDownloads.enqueue"),
+        )
+    }
+
+    @Test
     fun `the thirty-second give-up shows no card`() {
         // No-card rule: deadline/give-up failure is only the inline
         // bottom Retry + Change quality row — no timeout title, no

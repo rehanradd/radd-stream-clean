@@ -20,6 +20,8 @@ import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.SeasonGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,5 +179,38 @@ class SeasonScreenTest {
         assertEquals("b.jpg", seasonHeaderArt(null, "b.jpg", "p.jpg"))
         assertEquals("p.jpg", seasonHeaderArt(" ", null, "p.jpg"))
         assertNull(seasonHeaderArt(null, null, null))
+    }
+
+    @Test
+    fun seasonDoorsCarryTheSamePremiumGuardsAsDetail() {
+        // Detail guards every play/download door with
+        // PremiumLockPolicy; this page guarded none, so a locked
+        // title/season/episode/quality played and downloaded freely
+        // from here. The screen needs the shared DetailViewModel to
+        // compose, so the wiring is pinned over the source (the
+        // NavTabHomeTest pattern): every door names its guard, and
+        // the quality sheet receives the locked sets Detail passes.
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "brand.properties").isFile) {
+            dir = dir.parentFile
+        }
+        val source = File(
+            dir,
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SeasonScreen.kt",
+        ).readText()
+        for (door in listOf(
+            "guardPremiumEpisode(season.number, target.number)",
+            "guardPremiumSeason { viewModel.openDownloadSeasonSheet(season) }",
+            "guardPremiumEpisode(season.number, latest)",
+            "guardPremiumPack { viewModel.playPrint(packPrint) }",
+            "guardPremiumEpisode(season.number, tile.number)",
+            "guardPremiumEpisode(row.season, row.episode)",
+            "premiumLockedBands = premiumLockedBands",
+            "lockedEpisodeNumbers = state.layout?.seasons",
+            "onStartBatch = { band, targets ->",
+            "PremiumLockSheet(",
+        )) {
+            assertTrue("Season door missing premium guard: $door", door in source)
+        }
     }
 }

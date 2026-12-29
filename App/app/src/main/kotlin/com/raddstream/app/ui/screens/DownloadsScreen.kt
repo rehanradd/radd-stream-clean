@@ -1517,7 +1517,6 @@ internal fun DeviceDownloadRow(
     val resumeSource = remember { MutableInteractionSource() }
     val downloadNowSource = remember { MutableInteractionSource() }
     val removeSource = remember { MutableInteractionSource() }
-    val cardSource = remember { MutableInteractionSource() }
     DownloadLibraryRowShell(
         posterUrl = item.posterUrl,
         title = cleanTitle,
@@ -1530,14 +1529,9 @@ internal fun DeviceDownloadRow(
             metaSegments = downloadMetadataSegments(cleanTitle, languageLabel, item.metadata),
         ),
         cardBackground = !inMergedCard,
-        cardModifier = Modifier
-            .clickable(
-                interactionSource = cardSource,
-                enabled = item.playing,
-                onClickLabel = if (item.playing) "Play $cleanTitle without internet" else null,
-                onClick = onPlay,
-            )
-            .pressScale(cardSource, enabled = item.playing),
+        // One control per action: the Play pill is the row's play
+        // door, exactly as on the Keep row. The whole card used to
+        // be a second Play tap target for the same onPlay.
         body = {
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
@@ -1654,7 +1648,6 @@ internal fun DeviceDownloadRow(
             PressHaptics(pauseSource)
             PressHaptics(resumeSource)
             PressHaptics(downloadNowSource)
-            PressHaptics(cardSource)
             PressHaptics(removeSource)
             },
         )

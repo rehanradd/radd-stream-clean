@@ -43,3 +43,21 @@
 # to strip — source-set exclusion is the mechanism, and this is belt and
 # braces so a future reference warns instead of breaking the release build.
 -dontwarn com.raddstream.app.diagnostics.debug.**
+
+# Gson models outside network.models (e.g. PlaybackBeacon,
+# DownloadMetadataSnapshot): field names are the wire contract, R8
+# renaming them silently breaks serialization in release only.
+-keepclassmembers,allowobfuscation class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepattributes *Annotation*
+# Gson generic signatures / TypeToken
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-dontwarn com.google.gson.**
+
+# HiltWorker (CacheSweepWorker): instantiated by WorkManager via
+# generated factory + class name; keep worker constructors.
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(android.content.Context, androidx.work.WorkerParameters);
+}

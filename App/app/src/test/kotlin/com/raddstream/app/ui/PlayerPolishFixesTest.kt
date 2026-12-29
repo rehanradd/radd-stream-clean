@@ -242,9 +242,20 @@ class PlayerPolishFixesTest {
         assertFalse(chrome.contains("keepStatusVisible"))
         assertFalse(chrome.contains("keepBlockedVisible"))
         assertFalse(chrome.contains("onKeepCurrent"))
-        assertTrue(
-            "the keep action must still exist in the player, in More",
+        // One control per action: the save-for-offline row duplicated
+        // More's Download row, so it is gone; the single Download
+        // row is the player's offline-save action now.
+        assertFalse(
+            "the duplicate save-for-offline row is back in More",
             sheets.contains("R.string.player_keep_offline"),
+        )
+        assertFalse(
+            "More must not call the old keep handler",
+            sheets.contains("vm.keepCurrent()"),
+        )
+        assertTrue(
+            "the one download action must still exist in the player, in More",
+            sheets.contains("R.string.player_download)"),
         )
     }
 }

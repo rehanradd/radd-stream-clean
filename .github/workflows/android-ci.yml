@@ -69,6 +69,70 @@ jobs:
           path: App/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           compression-level: 0
+  # Release size proof, parallel to build/test/lint/paparazzi so the
+  # debug job (universal, ~92 MB) is unchanged and never waits on R8.
+  # Release is minified + resource-shrunk in build.gradle.kts;
+  # -PabiSplits=true emits per-ABI APKs with no universal, and
+  # -PinterimDebugSigning=true signs with the CI debug key because
+  # this job passes no KEYSTORE_BASE64 — interim only, never a store
+  # release. Only the arm64-v8a split is uploaded and size-gated.
+  release-arm64:
+    if: ${{ inputs.test_filter == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install Android SDK packages
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
+      - name: Stamp version
+        run: |
+          base="$(grep -E '^identity\.version\.name=' brand.properties | tail -1 | cut -d= -f2 | tr -d ' \r' | cut -d- -f1)"
+          [ -n "$base" ] || base="0.1.0"
+          echo "VERSION_CODE=$((3996 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${base}.${{ github.run_number }}+$(echo "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_ENV"
+          echo "BUILD_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
+          echo "Stamped VERSION_CODE=$((3996 + ${{ github.run_number }})) VERSION_NAME=${base}.${{ github.run_number }}+$(echo "${{ github.sha }}" | cut -c1-7)"
+      - name: build release arm64 split (minified)
+        working-directory: App
+        run: ./gradlew :app:assembleRelease -PabiSplits=true -PinterimDebugSigning=true --parallel --build-cache
+      # Upload before the size gate so an oversize APK is still
+      # downloadable for inspection when the gate turns the job red.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app-release-arm64-apk
+          path: App/app/build/outputs/apk/release/*arm64*.apk
+          if-no-files-found: error
+          compression-level: 0
+      - name: Gate arm64 release APK size (< 30 MiB)
+        run: |
+          shopt -s nullglob
+          apks=(App/app/build/outputs/apk/release/*arm64*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 arm64 release APK, found ${#apks[@]}: ${apks[*]:-none}"
+            exit 1
+          fi
+          apk="${apks[0]}"
+          size="$(stat -c%s "$apk")"
+          limit=31457280
+          echo "arm64 release APK: $apk"
+          echo "Exact size: $size bytes ($(awk -v s="$size" 'BEGIN { printf "%.2f", s / 1048576 }') MiB); limit: < $limit bytes (30 MiB)"
+          if [ "$size" -ge "$limit" ]; then
+            echo "::error::arm64 release APK is $size bytes, at or over the 31457280-byte (30 MiB) limit"
+            exit 1
+          fi
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

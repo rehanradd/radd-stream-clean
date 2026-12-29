@@ -6575,6 +6575,28 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
+        // One download control in More: the gates the removed
+        // save-for-offline row carried live here, so unifying the
+        // rows loses no safety check. Already-saved and live above
+        // return first — neither starts a transfer to gate.
+        if (!downloadsAllowed) {
+            viewModelScope.launch {
+                _events.emit(PlayerEvent.Message("Downloads are switched off right now"))
+            }
+            return
+        }
+        // Session 123: the same Wi-Fi-only gate the detail screen's
+        // download honours. A hundreds-of-megabytes download starting
+        // on mobile data because the viewer tapped Download
+        // mid-playback is the expensive mistake the switch exists to
+        // prevent — the message says where the switch lives, so the
+        // tap is never left guessing.
+        if (DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, connectivityProbe.current() == NetworkClass.WIFI)) {
+            viewModelScope.launch {
+                _events.emit(PlayerEvent.Message("Wi-Fi only is on — connect to Wi-Fi to download this title. You can change it in Settings."))
+            }
+            return
+        }
         // Batch D: pin the copy actually playing. A redirector
         // address (primary or backup hop) is that handle's copy;
         // the bundle/staged recipe plan is only a fallback pool

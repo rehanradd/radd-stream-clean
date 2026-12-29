@@ -1462,16 +1462,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 vm.hideMoreSheet()
                 vm.openWithExternalPlayer()
             }
-            // Removal candidate 14 (player polish): the keep status line
-            // under the scrubber is gone — it duplicated the Downloads
-            // tab — but the keep ACTION stays reachable in the player.
-            // "Keep for offline" starts the same keep the time row's tap
-            // used to start; its progress lives in Downloads, where it
-            // always did.
-            if (!state.isLive) SheetRow(label = stringResource(R.string.player_keep_offline)) {
-                vm.hideMoreSheet()
-                vm.keepCurrent()
-            }
             // Visual overhaul (13 Dec 2026): lock + fullscreen left the
             // top bar (title squeeze) and live here.
             SheetRow(

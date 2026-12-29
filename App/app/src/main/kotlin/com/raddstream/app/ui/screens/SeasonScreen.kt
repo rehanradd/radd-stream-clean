@@ -65,7 +65,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.components.NotificationPermissionAsk
+import com.raddstream.app.ui.components.PremiumLockSheet
 import com.raddstream.app.ui.components.RaddChip
+import com.raddstream.app.ui.components.premiumRules
+import com.raddstream.app.ui.components.premiumViewerIsVip
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.CatalogImage
@@ -78,7 +81,11 @@ import com.raddstream.app.viewmodel.DetailNavigationEvent
 import com.raddstream.app.viewmodel.DetailViewModel
 import com.raddstream.app.viewmodel.EpisodeDownloadRow
 import com.raddstream.app.viewmodel.EpisodeProgress
+import com.raddstream.app.viewmodel.PremiumLockPolicy
+import com.raddstream.app.viewmodel.PremiumLockSheetState
 import com.raddstream.app.viewmodel.SeasonGroup
+import com.raddstream.app.viewmodel.detailWarmAudio
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 
 /**
@@ -221,9 +228,104 @@ fun SeasonScreen(
     onPlayLocal: (uri: String, title: String, startMs: Long) -> Unit = { _, _, _ -> },
     /** 2-button detail (Nov 2026): jump to another season of this title, when it has more than one. */
     onOpenSeason: (Int) -> Unit = {},
+    /** Premium lock sheet buy/restore door (existing VIP route), as on Detail. */
+    onOpenVipUpgrade: () -> Unit = {},
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    // Premium locks: the same policy and sheet Detail guards every
+    // door with. This page guarded none of them — a locked title /
+    // season / episode / quality played and downloaded freely from
+    // here while Detail answered with the premium sheet.
+    val design = LocalAppDesign.current
+    val premiumIsVip = premiumViewerIsVip()
+    val premiumRules = design.premiumRules()
+    val premiumTitleId = ((state.post ?: state.optimisticDetail)
+        ?.let { it.id.toLong() } ?: 0L).toInt()
+    val premiumTitleLocked = PremiumLockPolicy.titleLocked(
+        design.premiumEnabled, premiumIsVip, design.premiumForAll,
+        premiumRules, premiumTitleId)
+    val premiumLockedBands = state.qualityOptions.map { it.band }
+        .filter { band ->
+            PremiumLockPolicy.qualityLocked(
+                design.premiumEnabled, premiumIsVip,
+                design.premiumForAll, premiumRules, band)
+        }.toSet()
+    val premiumFreeBands = state.qualityOptions.map { it.band }
+        .filter { it !in premiumLockedBands &&
+            it !in state.lockedQualityBands }
+        .distinct()
+    val premiumFreeEpisodes = premiumRules.freeEpisodes
+        .filter { it.startsWith("$premiumTitleId:") }
+        .map { key ->
+            val parts = key.split(":")
+            "Season ${parts.getOrNull(1)} Episode ${parts.getOrNull(2)} free"
+        }
+    fun premiumEpisodeLocked(season: Int, episode: Int): Boolean =
+        PremiumLockPolicy.episodeLocked(
+            design.premiumEnabled, premiumIsVip,
+            design.premiumForAll, premiumRules,
+            premiumTitleId, season, episode)
+    fun premiumSeasonLocked(season: Int): Boolean =
+        PremiumLockPolicy.seasonLocked(
+            design.premiumEnabled, premiumIsVip,
+            design.premiumForAll, premiumRules,
+            premiumTitleId, season)
+    var premiumSheet by remember {
+        mutableStateOf<PremiumLockSheetState?>(null)
+    }
+    fun showPremiumSheet(what: String, free: List<String>) {
+        premiumSheet = PremiumLockSheetState.forLock(
+            masterEnabled = design.premiumEnabled,
+            isVip = premiumIsVip,
+            premiumForAll = design.premiumForAll,
+            locked = true, what = what, freeOptions = free)
+    }
+    fun guardPremiumEpisode(season: Int, episode: Int, action: () -> Unit) {
+        if (premiumEpisodeLocked(season, episode)) {
+            showPremiumSheet(
+                "Season $season Episode $episode",
+                premiumFreeEpisodes +
+                    premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
+    // Whole-season doors: a free episode in this season is still a
+    // way in (the sheet's selection excludes locked episodes), so
+    // only a season with no free episode answers with the sheet.
+    // The season pack is one file for every episode — a free
+    // episode never unlocks it, so its guard is strict.
+    fun guardPremiumSeason(action: () -> Unit) {
+        val freeInSeason = premiumRules.freeEpisodes.any {
+            it.startsWith("$premiumTitleId:$seasonNumber:")
+        }
+        if (premiumSeasonLocked(seasonNumber) && !freeInSeason) {
+            showPremiumSheet(
+                "Season $seasonNumber",
+                premiumFreeEpisodes +
+                    premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
+    fun guardPremiumPack(action: () -> Unit) {
+        if (premiumSeasonLocked(seasonNumber)) {
+            showPremiumSheet(
+                "Season $seasonNumber",
+                premiumFreeEpisodes +
+                    premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
+    premiumSheet?.let { sheetState ->
+        PremiumLockSheet(
+            state = sheetState,
+            onDismiss = { premiumSheet = null },
+            onOpenPremium = onOpenVipUpgrade,
+        )
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -495,7 +597,22 @@ fun SeasonScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 shape = RaddTokens.Shape.Pill,
-                                onClick = { viewModel.playSeason(season.number) },
+                                onClick = {
+                                    // Play Season plays the next
+                                    // unwatched (else first playable)
+                                    // episode — guard that episode.
+                                    val target = tiles.firstOrNull { it.isNext }
+                                        ?: tiles.firstOrNull { it.playable }
+                                    if (target != null) {
+                                        guardPremiumEpisode(season.number, target.number) {
+                                            viewModel.playSeason(season.number)
+                                        }
+                                    } else {
+                                        guardPremiumSeason {
+                                            viewModel.playSeason(season.number)
+                                        }
+                                    }
+                                },
                                 enabled = !state.playStarting,
                                 // Detail review (Nov 2026, P1): the 48dp touch-target floor.
                                 modifier = Modifier
@@ -512,7 +629,7 @@ fun SeasonScreen(
                             }
                             if (!state.kidsMode) {
                                 OutlinedButton(
-                                    onClick = { viewModel.openDownloadSeasonSheet(season) },
+                                    onClick = { guardPremiumSeason { viewModel.openDownloadSeasonSheet(season) } },
                                     // Detail review (Nov 2026, P1): the 48dp touch-target floor.
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -592,7 +709,7 @@ fun SeasonScreen(
                                 }
                                 latestPlayable?.let { latest ->
                                     TextButton(
-                                        onClick = { viewModel.playEpisodeAtPreferredBand(season.number, latest) },
+                                        onClick = { guardPremiumEpisode(season.number, latest) { viewModel.playEpisodeAtPreferredBand(season.number, latest) } },
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
                                         Text(stringResource(R.string.detail_latest_episode))
@@ -610,10 +727,12 @@ fun SeasonScreen(
                         item {
                             SeasonPackRow(
                                 season = season,
-                                onPlay = { viewModel.playPrint(packPrint) },
+                                onPlay = { guardPremiumPack { viewModel.playPrint(packPrint) } },
                                 onKeep = {
-                                    downloadWithStoragePermission {
-                                        viewModel.keepPrint(packPrint)
+                                    guardPremiumPack {
+                                        downloadWithStoragePermission {
+                                            viewModel.keepPrint(packPrint)
+                                        }
                                     }
                                 },
                             )
@@ -645,7 +764,9 @@ fun SeasonScreen(
                                             // pick, the Video-row pick,
                                             // then Auto — not always the
                                             // best print.
-                                            viewModel.playEpisodeAtPreferredBand(season.number, tile.number)
+                                            guardPremiumEpisode(season.number, tile.number) {
+                                                viewModel.playEpisodeAtPreferredBand(season.number, tile.number)
+                                            }
                                         } else {
                                             // 2-button detail (Nov 2026): a
                                             // dimmed tile says so instead of
@@ -701,11 +822,20 @@ fun SeasonScreen(
                         rows = viewModel.episodeDownloadRows(season.number),
                         selected = selectedEpisodes,
                         onToggle = { row ->
-                            val key = row.season to row.episode
-                            selectedEpisodes = if (selectedEpisodes.contains(key)) {
-                                selectedEpisodes - key
+                            // A locked episode never ticks into a
+                            // batch — the tap answers with the
+                            // premium sheet, as on Detail.
+                            if (premiumEpisodeLocked(row.season, row.episode) &&
+                                (row.season to row.episode) !in selectedEpisodes
+                            ) {
+                                guardPremiumEpisode(row.season, row.episode) {}
                             } else {
-                                selectedEpisodes + key
+                                val key = row.season to row.episode
+                                selectedEpisodes = if (selectedEpisodes.contains(key)) {
+                                    selectedEpisodes - key
+                                } else {
+                                    selectedEpisodes + key
+                                }
                             }
                         },
                         onDownloadOne = { row ->
@@ -715,16 +845,27 @@ fun SeasonScreen(
                             // recommended band silently. The sheet's own
                             // row taps go through the storage-permission
                             // wrapper, so opening the sheet needs none.
-                            showEpisodeSheet = false
-                            viewModel.openEpisodeDownloadSheet(row.season, row.episode)
+                            guardPremiumEpisode(row.season, row.episode) {
+                                showEpisodeSheet = false
+                                viewModel.openEpisodeDownloadSheet(row.season, row.episode)
+                            }
                         },
                         onDownloadSelected = {
                             val targets = selectedEpisodes
                                 .map { (s, e) -> BatchEpisodeTarget(s, e) }
                                 .sortedWith(compareBy({ it.season }, { it.episode }))
-                            showEpisodeSheet = false
-                            selectedEpisodes = emptySet()
-                            viewModel.openBatchDownloadSheet(targets)
+                            val lockedTarget = targets.firstOrNull {
+                                premiumEpisodeLocked(it.season, it.episode)
+                            }
+                            if (lockedTarget != null) {
+                                guardPremiumEpisode(
+                                    lockedTarget.season, lockedTarget.episode,
+                                ) {}
+                            } else {
+                                showEpisodeSheet = false
+                                selectedEpisodes = emptySet()
+                                viewModel.openBatchDownloadSheet(targets)
+                            }
                         },
                         onDismiss = { showEpisodeSheet = false },
                     )
@@ -732,20 +873,94 @@ fun SeasonScreen(
                 state.qualitySheet?.let { sheet ->
                     DetailQualitySheet(
                         sheet = sheet,
-                        onPlayOption = { option -> viewModel.playSheetOption(option) },
+                        // Same premium guards + sheet truth Detail
+                        // passes: locked bands/episodes crown and
+                        // answer with the sheet, the season episode
+                        // list and batch doors are wired, and the
+                        // language chips start on the Detail pick.
+                        onPlayOption = { option ->
+                            if (option.band in premiumLockedBands ||
+                                premiumTitleLocked
+                            ) {
+                                showPremiumSheet(
+                                    "This quality",
+                                    premiumFreeBands.map { "$it quality" })
+                            } else {
+                                viewModel.playSheetOption(option)
+                            }
+                        },
                         onDownloadOption = { option ->
-                            downloadWithStoragePermission { viewModel.downloadSheetOption(option) }
+                            if (option.band in premiumLockedBands ||
+                                premiumTitleLocked
+                            ) {
+                                showPremiumSheet(
+                                    "This quality",
+                                    premiumFreeBands.map { "$it quality" })
+                            } else {
+                                downloadWithStoragePermission {
+                                    viewModel.downloadSheetOption(option)
+                                }
+                            }
                         },
                         onSeriesRow = { kind ->
-                            // Opens the next choice sheet; the
-                            // notification prompt rides the actual
-                            // start inside it.
-                            viewModel.downloadSeriesRow(kind)
+                            guardPremiumSeason {
+                                viewModel.downloadSeriesRow(kind)
+                            }
                         },
-                        onLockedRow = viewModel::onLockedQualityRow,
+                        onLockedRow = {
+                            if (premiumLockedBands.isNotEmpty() ||
+                                premiumTitleLocked
+                            ) {
+                                showPremiumSheet(
+                                    "This quality",
+                                    premiumFreeBands.map { "$it quality" })
+                            } else {
+                                viewModel.onLockedQualityRow()
+                            }
+                        },
                         onDismiss = viewModel::dismissQualitySheet,
+                        seasonEpisodes = state.layout?.seasons
+                            ?.firstOrNull {
+                                it.number == (sheet.wholeSeasonNumber ?: sheet.season)
+                            }?.episodes.orEmpty(),
+                        seasonMissingNote = state.layout?.seasons
+                            ?.firstOrNull {
+                                it.number == (sheet.wholeSeasonNumber ?: sheet.season)
+                            }?.missingEpisodesNote,
+                        episodeDownloadable = viewModel::episodeHasDownloadCopy,
+                        onSelectEpisodes = viewModel::openBatchDownloadSheet,
+                        onStartBatch = { band, targets ->
+                            if (band in premiumLockedBands || premiumTitleLocked) {
+                                showPremiumSheet(
+                                    "This quality",
+                                    premiumFreeBands.map { "$it quality" })
+                            } else downloadWithStoragePermission {
+                                viewModel.startBatchDownload(band, targets)
+                            }
+                        },
                         posterUrl = state.post?.posterUrl,
                         posterTitle = sheet.title ?: state.post?.title,
+                        originalLanguage = state.post?.originalLanguage,
+                        selectedAudio = state.openAudioLanguage ?: state.post?.openAudio
+                            ?: detailWarmAudio(state.region) ?: state.post?.cardLanguage,
+                        premiumLockedBands = premiumLockedBands,
+                        lockedEpisodeNumbers = state.layout?.seasons
+                            ?.firstOrNull {
+                                it.number == (sheet.wholeSeasonNumber ?: sheet.season)
+                            }?.episodes.orEmpty()
+                            .map { it.numberWithinSeason }
+                            .filter { episode ->
+                                premiumEpisodeLocked(
+                                    sheet.wholeSeasonNumber ?: sheet.season ?: 0,
+                                    episode,
+                                )
+                            }.toSet(),
+                        onLockedEpisode = { episode ->
+                            showPremiumSheet(
+                                "Season ${sheet.wholeSeasonNumber ?: sheet.season ?: 0} Episode $episode",
+                                premiumFreeEpisodes +
+                                    premiumFreeBands.map { "$it quality" })
+                        },
                     )
                 }
             }
