@@ -813,6 +813,25 @@ internal fun backReturnsHome(route: String?): Boolean = route in setOf(
     Screen.Profile.route,
 )
 
+/** Revyl Detail back: pop to the surface that opened Detail
+ * (Search query/scroll kept); Home only when nothing to pop
+ * (deep link). The old door always went Home, losing Search. */
+internal enum class DetailBackAction { Pop, Home }
+internal fun detailBackAction(hasPrevious: Boolean): DetailBackAction =
+    if (hasPrevious) DetailBackAction.Pop else DetailBackAction.Home
+
+/** Revyl Home tap stale Profile: after the tab-root navigate,
+ * if the live destination is still not the target, pop to it;
+ * if it is absent from the stack, push fresh above the graph
+ * start — never leave the stale tab visible, never inclusive-
+ * pop the anchor (that exited the app). Pure. */
+internal enum class TabRootFallback { Done, PopToTarget, PushFresh }
+internal fun tabRootFallback(currentRoute: String?, targetRoute: String, targetInStack: Boolean): TabRootFallback = when {
+    currentRoute == targetRoute -> TabRootFallback.Done
+    targetInStack -> TabRootFallback.PopToTarget
+    else -> TabRootFallback.PushFresh
+}
+
 internal fun homeBackAction(
     nowMs: Long,
     lastWarnMs: Long,
@@ -857,21 +876,26 @@ private fun NavHostController.navigateToTabRoot(
         launchSingleTop = true
         restoreState = tabRestoreState(routePattern)
     }
-    if (currentDestination?.route != routePattern) {
-        popBackStack(routePattern, false)
-    }
-    if (currentDestination?.route != routePattern) {
-        // APK4740 Home bottom exit: the fallback used to popUpTo
-        // Home INCLUSIVE when Home was the target. If Home was not
-        // in the stack (deep-link/restored segment), that emptied
-        // the back stack and the activity finished — tapping the
-        // Home tab exited the app. Never inclusive-pop the anchor:
-        // a plain single-top push lands on the tab root and can
-        // never empty the stack.
-        navigate(navigateRoute) {
+    // Revyl stale-tab: a restored segment can leave the old tab
+    // (Profile) on top after the navigate above. Verify the
+    // LIVE destination and force the target: pop to it when it
+    // is in the stack, else push fresh. Never inclusive-pop
+    // the anchor (APK4740: that emptied the stack and exited).
+    when (tabRootFallback(
+        currentDestination?.route, routePattern,
+        targetInStack = runCatching {
+            getBackStackEntry(routePattern); true
+        }.getOrDefault(false),
+    )) {
+        TabRootFallback.Done -> Unit
+        TabRootFallback.PopToTarget -> popBackStack(routePattern, false)
+        TabRootFallback.PushFresh -> navigate(navigateRoute) {
             launchSingleTop = true
             restoreState = false
         }
+    }
+    if (currentDestination?.route != routePattern) {
+        popBackStack(routePattern, false)
     }
 }
 
@@ -2128,8 +2152,22 @@ fun RaddStreamNavGraph(
                     // other route leaves it false (the hero's Watch Now
                     // and the shuffle land on the two buttons).
                     autoplay = backStackEntry.arguments?.getBoolean(Screen.Detail.ARG_AUTOPLAY) ?: false,
-                    // APK4761: Detail back (arrow + system) = Home.
-                    onBackClick = { navController.navigateToTabRoot(Screen.Home.route) },
+                    // Revyl: Detail back pops to its opener
+                    // (Search kept); Home only for a deep link
+                    // with nothing beneath. System Back already
+                    // popped — arrow and system now agree.
+                    onBackClick = {
+                        when (detailBackAction(
+                            navController.previousBackStackEntry != null,
+                        )) {
+                            DetailBackAction.Pop ->
+                                if (!navController.popBackStack()) {
+                                    navController.navigateToTabRoot(Screen.Home.route)
+                                }
+                            DetailBackAction.Home ->
+                                navController.navigateToTabRoot(Screen.Home.route)
+                        }
+                    },
                     onPlayStream = { streamId, title, audio ->
                         navController.navigate(
                             Screen.Player.createRoute(streamId, title, audio.orEmpty()),

@@ -201,12 +201,16 @@ data class QualityOption(
             val low = sizeEstimateLowBytes?.takeIf { it >= 1_000_000 }
             val high = sizeEstimateHighBytes?.takeIf { it >= 1_000_000 }
             val size = sizeBytes ?: 0L
+            val approx = sizeTruth?.contains("estimate") == true ||
+                sizeTruth == "unknown_or_estimate" ||
+                (low != null && high != null && low < high)
+            val labelled = if (approx) "≈ $point" else point
             if (low != null && high != null && low < size && size < high &&
                 high > low * 13 / 10
             ) {
-                "$point (${formatBytes(low)}–${formatBytes(high)})"
+                "$labelled (${formatBytes(low)}–${formatBytes(high)})"
             } else {
-                point
+                labelled
             }
         }
     }
@@ -226,7 +230,7 @@ data class QualityOption(
 
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { if (it.startsWith("Copy size")) it else "≈ $it" },
+            sizeLine?.let { if (it.startsWith("Copy size") || it.startsWith("≈")) it else "≈ $it" },
             when {
                 hasPlayableCopy -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY

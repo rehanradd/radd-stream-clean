@@ -3217,7 +3217,7 @@ class PlayerViewModel @Inject constructor(
         ) { awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true; return }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
-        val (localProtocol, mime) = localPlaybackProtocolMime(clean)
+        val (localProtocol, mime) = localPlaybackProtocolMime(clean, localRow?.fileName, localRow?.mimeType)
         val localSidecars = if (localRow == null) {
             store.peekOfflineSidecars(clean)
         } else {
@@ -3256,14 +3256,10 @@ class PlayerViewModel @Inject constructor(
                         streamId = "local",
                         label = "Saved on phone",
                         protocol = localProtocol,
-                        mimeType = if (localProtocol == "hls" ||
-                            localProtocol == "dash"
-                        ) {
-                            mime
-                        } else {
-                            localRow?.mimeType
-                                ?.takeIf { it.isNotBlank() } ?: mime
-                        },
+                        // Classified mime only: the raw row MIME
+                        // may be a manifest word from enqueue and
+                        // must never relabel the saved file.
+                        mimeType = mime,
                         resumable = true,
                         kind = "direct",
                         playabilityWire = "stream",

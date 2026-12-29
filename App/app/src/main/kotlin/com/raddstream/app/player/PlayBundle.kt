@@ -365,9 +365,28 @@ internal fun streamUrlForHandle(
  * mode. Classify from the address itself; unknown stays unknown
  * with no mime so Media3 sniffs the container bytes. Pure.
  */
-internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
+internal fun localPlaybackProtocolMime(
+    uri: String,
+    fileName: String? = null,
+    rowMimeType: String? = null,
+): Pair<String, String?> {
     val clean = uri.trim().lowercase().substringBefore('#')
-    val path = clean.substringBefore('?')
+    // Revyl offline flaw: a MediaStore content URI carries no
+    // extension, so classification fell to unknown and the row's
+    // stored MIME decided the reader — a manifest MIME left from
+    // enqueue sent merged TS bytes to the HLS reader, stuck
+    // Loading with --:-- in airplane mode. The row fileName
+    // carries the proven container extension; classify by it
+    // when the address itself is extensionless, and never let a
+    // manifest MIME label a local file whose name/address does
+    // not prove a playlist.
+    val uriPath = clean.substringBefore('?')
+    val namePath = fileName?.trim()?.lowercase()?.substringBefore('#')
+        ?.substringBefore('?').orEmpty()
+    val path = if ('.' in uriPath.substringAfterLast('/')) uriPath else namePath
+    val rowMime = rowMimeType?.trim()?.lowercase()
+        ?.substringBefore(';')?.trim()
+        ?.takeIf { it.startsWith("video/") && "mpegurl" !in it && "mpd" !in it }
     // Batch B: a remote address alone proves no shape. Unknown
     // stays unknown (no MIME, Media3 sniffs) instead of being
     // crowned HLS; only a playlist path proves HLS here.
@@ -386,7 +405,8 @@ internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
         path.endsWith(".avi") -> "progressive" to "video/x-msvideo"
         path.endsWith(".mp4") || path.endsWith(".m4v") ->
             "progressive" to "video/mp4"
-        else -> "unknown" to null
+        else -> if (rowMime != null) "progressive" to rowMime
+        else "unknown" to null
     }
 }
 

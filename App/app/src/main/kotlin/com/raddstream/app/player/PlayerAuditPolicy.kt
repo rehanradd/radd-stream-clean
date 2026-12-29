@@ -95,7 +95,12 @@ object PlayerAuditPolicy {
         if (candidate <= 0L) return previous
         if (previous <= 0L) return candidate
         if (kotlin.math.abs(candidate - previous) <= 1_000L) return previous
-        if (candidate < previous && candidate > previous / 2) return previous
+        // Revyl duration variance: a candidate within 10% of the
+        // previous value is this print's real duration (catalog
+        // runtime vs measured file differed by minutes and the
+        // stale longer value never converged). Only a candidate
+        // far below previous is a partial manifest and keeps it.
+        if (candidate < previous * 9 / 10) return previous
         return candidate
     }
 
