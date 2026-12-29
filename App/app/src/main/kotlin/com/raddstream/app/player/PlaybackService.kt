@@ -1375,7 +1375,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Install the store track intent atomically on [exo]. */
-    private fun applyTrackIntent(exo: ExoPlayer) {
+    private fun applyTrackIntent(exo: Player) {
         val intent = store.trackIntent.value
         runCatching {
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
