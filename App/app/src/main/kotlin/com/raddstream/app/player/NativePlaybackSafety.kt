@@ -1,3 +1,4 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.raddstream.app.player
 
 import androidx.media3.exoplayer.DefaultRenderersFactory
