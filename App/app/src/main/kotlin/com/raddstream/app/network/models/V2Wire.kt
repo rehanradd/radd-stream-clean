@@ -290,6 +290,7 @@ data class VerifiedDownloadQuality(
     @SerializedName("quality_category") val qualityCategory: String? = null,
     @SerializedName("mint_band") val mintBand: String? = null,
     @SerializedName("exact_band") val exactBand: String? = null,
+    @SerializedName("quality_truth") val qualityTruth: String? = null,
 ) {
     // Phase A serving truth plus contract proof: explicit
     // conflict/disabled/dead never serves, and when proof is

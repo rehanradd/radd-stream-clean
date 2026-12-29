@@ -1386,6 +1386,20 @@ fun downloadTapAction(prepare: DownloadPrepareState, hasLoadError: Boolean): Dow
  * restarted every resume from near zero for exactly this reason.
  * A band with no ladder entry keeps no backups, as before.
  */
+/**
+ * Plan band for a prepare quality: a claimed/seed label with no
+ * exact tier truth must not exact-lock the mint (seed 720p label,
+ * real tier 540p, host refuses, Failed 0% after prepare 200).
+ * Null plan band lets mint seed-retry; row/sheet label stays.
+ */
+fun preparePlanBand(quality: VerifiedDownloadQuality, band: String): String? {
+    val truth = quality.qualityTruth?.trim()?.lowercase()
+    val claimed = truth in setOf("claimed_band_unproven", "seed_unproven", "unknown")
+    val hasExact = quality.exactHeight != null ||
+        !quality.mintBand.isNullOrBlank() || !quality.exactBand.isNullOrBlank()
+    return if (claimed && !hasExact) null else band
+}
+
 fun verifiedDownloadOptions(
     qualities: List<VerifiedDownloadQuality>,
     backupsByBand: Map<String, List<String>> = emptyMap(),
@@ -1446,7 +1460,7 @@ fun verifiedDownloadOptions(
                 RecipePlan(
                     recipes = recipes,
                     releaseId = quality.releaseId?.toLong(),
-                    band = band,
+                    band = preparePlanBand(quality, band),
                     serverTimeSeconds = quality.serverTime,
                     reportEndpoint = quality.reportEndpoint,
                     recommendedRecipeId = quality.recommendedRecipeId ?: quality.recipeId,
@@ -1484,7 +1498,7 @@ fun verifiedDownloadOptions(
             RecipePlan(
                 recipes = recipes,
                 releaseId = quality.releaseId?.toLong(),
-                band = band,
+                band = preparePlanBand(quality, band),
                 serverTimeSeconds = quality.serverTime,
                 reportEndpoint = quality.reportEndpoint,
                 recommendedRecipeId = quality.recommendedRecipeId ?: quality.recipeId,

@@ -154,4 +154,27 @@ class DownloadBandTruth20261229Test {
         assertEquals("HD", QualityCategory.wireQualityOrNull("HD"))
         assertNull(QualityCategory.wireQualityOrNull("Weird Label"))
     }
+
+    @Test
+    fun `claimed seed label never exact locks mint`() {
+        val seed = VerifiedDownloadQuality(
+            quality = "720p", streamId = "h",
+            qualityTruth = "claimed_band_unproven",
+        )
+        assertNull(preparePlanBand(seed, "720p"))
+        assertEquals(
+            "720p",
+            preparePlanBand(seed.copy(exactHeight = 720), "720p"),
+        )
+        assertEquals(
+            "540p",
+            preparePlanBand(
+                VerifiedDownloadQuality(quality = "540p", streamId = "h"),
+                "540p",
+            ),
+        )
+        // Null plan band stays null at drive: row label is a guess.
+        val plan = RecipePlan(recipes = emptyList(), band = null)
+        assertNull(downloadPlanForRowBand(plan, "720p").band)
+    }
 }

@@ -108,6 +108,9 @@ internal fun downloadPlanForRowBand(
     plan: com.raddstream.app.player.recipe.RecipePlan,
     rowBand: String?,
 ): com.raddstream.app.player.recipe.RecipePlan {
+    // Null plan band is deliberate (claimed/seed label, auto):
+    // stamping the row label would exact-lock a guessed tier.
+    if (plan.band == null) return plan
     val band = rowBand?.trim()?.takeIf {
         it.isNotEmpty() && it.lowercase() !in setOf("unknown", "unspecified", "auto", "standard")
     } ?: return plan
