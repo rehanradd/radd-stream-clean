@@ -5001,7 +5001,9 @@ class PlayerViewModel @Inject constructor(
         // No enhancement/delay processors: those are service-owned
         // singletons and must never be shared with a second sink.
         val renderersFactory = DefaultRenderersFactory(appContext)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF,
+            )
         val player = ExoPlayer.Builder(appContext)
             .setRenderersFactory(renderersFactory)
             .setMediaSourceFactory(

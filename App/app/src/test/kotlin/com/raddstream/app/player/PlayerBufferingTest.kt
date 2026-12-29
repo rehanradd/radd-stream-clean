@@ -62,7 +62,7 @@ class PlayerBufferingTest {
     fun `strong buffer both networks, data saver only user setting`() {
         // 26 Dec owner: PK Wi-Fi slow, mobile fast big packages.
         assertEquals(60_000, PlayerBuffering.MIN_BUFFER_MS)
-        assertEquals(180_000, PlayerBuffering.MAX_BUFFER_MS)
+        assertEquals(120_000, PlayerBuffering.MAX_BUFFER_MS)
         assertTrue(PlayerBuffering.prioritizeTime(dataSaver = false))
         assertFalse(PlayerBuffering.prioritizeTime(dataSaver = true))
         assertEquals(

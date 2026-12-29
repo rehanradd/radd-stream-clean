@@ -353,6 +353,20 @@ class CodecPackWorker(
             val dir = File(context.filesDir, "codec-pack")
             if (ensureLoadedFailedForDir == dir.absolutePath) return false
             val loaded = runCatching {
+                // Native safety: a bundled build already ships these
+                // SONAMEs; loading a second pack copy mid-process is a
+                // duplicate-FFmpeg-globals crash setup. Pack is only
+                // for codec-pack-base builds without bundled libs.
+                val bundled = File(
+                    context.applicationInfo.nativeLibraryDir,
+                    "libmedia3ext.so",
+                )
+                if (bundled.isFile) return@runCatching false
+                val abi = File(dir, "installed-abi.txt")
+                    .takeIf { it.isFile }?.readText()?.trim()
+                if (abi == null || abi !in Build.SUPPORTED_ABIS) {
+                    return@runCatching false
+                }
                 val manifestFile = File(dir, "installed-manifest.txt")
                 if (!manifestFile.isFile) return@runCatching false
                 val manifest = CodecPackInstaller.parseManifest(

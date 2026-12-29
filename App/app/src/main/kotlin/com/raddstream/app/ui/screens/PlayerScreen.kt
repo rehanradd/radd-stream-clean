@@ -1651,7 +1651,7 @@ private fun PlayerSurface(
     onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     // P2-5: the sprite captures copy frames off this view's surface, so the
     // screen keeps the view itself.
-    onPlayerView: ((PlayerView) -> Unit)? = null,
+    onPlayerView: ((PlayerView?) -> Unit)? = null,
 ) {
     val player by vm.player.collectAsState()
     AndroidView(
@@ -1706,6 +1706,12 @@ private fun PlayerSurface(
                 .resizeMode
             if (view.resizeMode != mode) { view.resizeMode = mode; view.requestLayout() } // b3765 PiP expand stale surface
             styleNativeSubtitles(view, state, inPip, subtitleClearanceDp)
+        },
+        onRelease = { view ->
+            // Native safety: detach surface before dispose so no
+            // stale PlayerView/surface survives into the next player.
+            view.player = null
+            onPlayerView?.invoke(null)
         },
     )
 }

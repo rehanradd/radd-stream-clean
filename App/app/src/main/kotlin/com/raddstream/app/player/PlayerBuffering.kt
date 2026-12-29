@@ -29,7 +29,7 @@ package com.raddstream.app.player
  */
 object PlayerBuffering {
     const val MIN_BUFFER_MS = 60_000
-    const val MAX_BUFFER_MS = 180_000
+    const val MAX_BUFFER_MS = 120_000
     const val BUFFER_FOR_PLAYBACK_MS = 250
     const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
     const val PRIORITIZE_TIME_OVER_SIZE = true
@@ -61,7 +61,7 @@ object PlayerBuffering {
     // 26 Dec owner: Pakistan Wi-Fi slow, mobile fast big packages —
     // strong buffer on BOTH. Only the user's own Data Saver setting
     // shrinks it; network type / metered flag alone never does.
-    const val TARGET_BUFFER_BYTES_STRONG = 120 * 1024 * 1024
+    const val TARGET_BUFFER_BYTES_STRONG = 64 * 1024 * 1024
     const val TARGET_BUFFER_BYTES_DATA_SAVER = 30 * 1024 * 1024
 
     fun targetBufferBytes(dataSaver: Boolean): Int =

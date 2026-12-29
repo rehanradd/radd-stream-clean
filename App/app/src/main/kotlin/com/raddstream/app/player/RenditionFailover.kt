@@ -312,8 +312,8 @@ sealed class FailoverDecision {
      * MX idea #1 (2026-11-18): a decode failure is a decoder problem, not a dead copy.
      * Retry the SAME rendition once with the software (FFmpeg) decoder before hopping
      * to another copy. The service reloads the same rendition at the same position;
-     * the player was built with EXTENSION_RENDERER_MODE_PREFER, so the fresh prepare
-     * re-runs renderer selection with the FFmpeg audio renderer first. (It claims
+     * the service rebuilds FFmpeg-first for this one rescue
+     * (NativePlaybackSafety), so renderer selection puts FFmpeg audio first. (It claims
      * AAC and the other common formats too, not only AC-3/E-AC-3/DTS/TrueHD/MLP —
      * see the MX #1 comment at PlaybackService.buildPlayer.) One per rendition: a
      * second decode failure falls through to the ordinary hop path. No backoff —

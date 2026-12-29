@@ -102,8 +102,8 @@ fun preloadLoadControl(onWifi: Boolean): DefaultLoadControl =
     // Instant seek/switch staging: strong both networks (26 Dec owner),
     // onWifi kept for call-site truth, no longer shrinks mobile.
     DefaultLoadControl.Builder()
-        .setBufferDurationsMs(30_000, 60_000, 250, 1_000)
-        .setTargetBufferBytes(48 * 1024 * 1024)
+        .setBufferDurationsMs(15_000, 30_000, 250, 1_000)
+        .setTargetBufferBytes(24 * 1024 * 1024)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
@@ -189,6 +189,9 @@ class PlaybackService : MediaSessionService() {
      */
     private var currentDecoderMode: DecoderMode = DecoderMode.HARDWARE
 
+    /** Native safety: FFmpeg-first only for the bounded decode rescue. */
+    private var preferFfmpegAudio: Boolean = false
+
     /**
      * MX idea #8: the one enhancement processor for the life of the
      * service. It is injected into every player build (see the
@@ -197,7 +200,7 @@ class PlaybackService : MediaSessionService() {
      * rebuild, and a slider move applies live through the store
      * collection in [onCreate] with no rebuild at all.
      */
-    private val enhancementProcessor = EnhancementAudioProcessor()
+    private var enhancementProcessor = EnhancementAudioProcessor()
 
     /**
      * REA #3 (VLC, Nov 2026): the one delay processor for the life of
@@ -207,7 +210,7 @@ class PlaybackService : MediaSessionService() {
      * the store collection in [onCreate], and a rebuild reuses the same
      * instance, so the offset survives a decoder switch.
      */
-    private val delayProcessor = DelayAudioProcessor()
+    private var delayProcessor = DelayAudioProcessor()
 
     /** The beacon recorder: one finished session's measurements, per load. */
     private val beaconRecorder = PlaybackBeaconRecorder()
@@ -698,14 +701,24 @@ class PlaybackService : MediaSessionService() {
             com.raddstream.app.work.CodecPackWorker
                 .ensureLoaded(applicationContext)
         }
+        // Native safety: fresh processors per build. Old player
+        // teardown is async on its playback thread; sharing one
+        // processor instance across old/new sinks races queueInput.
+        enhancementProcessor = EnhancementAudioProcessor().also {
+            it.setSettings(store.audioEnhancement.value)
+        }
+        delayProcessor = DelayAudioProcessor().also {
+            it.setDelayMs(store.audioDelayMs.value)
+        }
         val renderersFactory = RaddRenderersFactory(
             context = this,
             subtitleOffsetMs = { store.subtitleOffsetMs },
             enhancementProcessor = enhancementProcessor,
             delayProcessor = delayProcessor,
         )
-        // MX idea #1 (2026-11-18): the FFmpeg software audio decoder. PREFER
-        // puts FfmpegAudioRenderer ahead of MediaCodecAudioRenderer. The
+        // MX idea #1 (2026-11-18): the FFmpeg software audio decoder. Native safety
+        // (29 Dec 2026): platform MediaCodec first by default; FFmpeg-first
+        // only for the bounded decode rescue (NativePlaybackSafety). The
         // NextLib FFmpeg build claims MORE than the exotic formats — AAC,
         // MP3, FLAC, Opus included (Robo v11, Discover Pakistan, 2026-11-20:
         // it decoded the AAC stream) — so most audio goes through FFmpeg
@@ -719,12 +732,12 @@ class PlaybackService : MediaSessionService() {
         // silently skipped when absent), so a build without FFmpeg plays
         // exactly as today.
         renderersFactory.setExtensionRendererMode(
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER,
+            NativePlaybackSafety.extensionRendererMode(preferFfmpegAudio),
         )
         // MX idea #3: the decoder mode is a factory choice. Hardware is
         // Media3's own default selector; software only offers the platform
         // software decoders (see SoftwareMediaCodecSelector). The FFmpeg
-        // audio extension stays PREFER in both modes (see the comment
+        // audio extension stays platform-first in both modes (see the comment
         // above): this selector moves the VIDEO decoder path only.
         renderersFactory.setMediaCodecSelector(mediaCodecSelectorFor(mode))
         renderersFactory.setEnableDecoderFallback(mode == DecoderMode.HARDWARE_PLUS)
@@ -823,8 +836,13 @@ class PlaybackService : MediaSessionService() {
      * Nothing is reloaded before the first load: a rebuild with no bundle
      * just swaps the idle player.
      */
-    private fun rebuildPlayer(mode: DecoderMode, resumeOverrideMs: Long? = null) {
-        if (mode == currentDecoderMode) return
+    private fun rebuildPlayer(
+        mode: DecoderMode,
+        resumeOverrideMs: Long? = null,
+        force: Boolean = false,
+        reloadActive: Boolean = true,
+    ) {
+        if (mode == currentDecoderMode && !force) return
         val old = player ?: return
         // MX #9 — a rebuild asked for while casting waits: the local player
         // is paused and unused, and rebuilding it would reload the
@@ -872,6 +890,7 @@ class PlaybackService : MediaSessionService() {
         player = session
         // The session survives the rebuild: the controller never rebinds.
         mediaSession?.setPlayer(session)
+        if (!reloadActive) return
         val bundle = store.bundle.value
         val index = store.activeRenditionIndex.value
         val rendition = bundle?.renditions?.getOrNull(index) ?: return
@@ -1072,7 +1091,7 @@ class PlaybackService : MediaSessionService() {
             .setTargetBufferBytes(
                 PlayerBuffering.targetBufferBytes(dataSaver),
             )
-            .setBackBuffer(30_000, true)
+            .setBackBuffer(30_000, false)
             .setBufferDurationsMs(
                 PlayerBuffering.MIN_BUFFER_MS,
                 PlayerBuffering.MAX_BUFFER_MS,
@@ -1090,6 +1109,12 @@ class PlaybackService : MediaSessionService() {
         if (request.bundleIdentity != null &&
             request.bundleIdentity != bundleIdentity(bundle)
         ) return // stale request for a previous title; its successor load follows
+        // Native safety: a fresh title starts platform-decoder-first.
+        // The FFmpeg-first rescue never carries across titles.
+        if (preferFfmpegAudio) {
+            preferFfmpegAudio = false
+            rebuildPlayer(currentDecoderMode, force = true, reloadActive = false)
+        }
         val exo = player ?: return
         exo.pause()
         // Batch B: session age alone never blocks a playable
@@ -2094,14 +2119,25 @@ class PlaybackService : MediaSessionService() {
             is FailoverDecision.RetryWithSoftwareDecoder -> {
                 // MX idea #1: same rendition, same position, fresh prepare —
                 // no backoff, the decoder is the problem, not the network.
-                // The player was built with EXTENSION_RENDERER_MODE_PREFER,
+                // The rescue rebuilds FFmpeg-first (NativePlaybackSafety),
                 // so the fresh prepare re-runs renderer selection with the
                 // FFmpeg audio renderer first. (It claims AAC and the other
                 // common formats too, not only AC-3/DTS — see the MX #1
                 // comment at buildPlayer.)
                 store.appendFailover(listOf(decision.record))
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
-                loadRendition(bundle, decision.index)
+                if (!preferFfmpegAudio) {
+                    // Bounded rescue: rebuild FFmpeg-first once. The
+                    // next title load resets to platform-first.
+                    preferFfmpegAudio = true
+                    rebuildPlayer(
+                        currentDecoderMode,
+                        resumeOverrideMs = preservePositionMs,
+                        force = true,
+                    )
+                } else {
+                    loadRendition(bundle, decision.index)
+                }
             }
             is FailoverDecision.RetryWithOtherDecoderMode -> {
                 // MX idea #3: same rendition, same position, rebuilt player —

@@ -4993,6 +4993,12 @@ private fun DetailInlineTitlePlayer(
             transferred = true
             playing = false
             player?.playWhenReady = false
+            // Native safety: stop the inline decoder before the
+            // fullscreen service player starts its own. Two live
+            // decoder sets on one stream is a native-crash risk;
+            // resume tap reloads inline at the banked position.
+            player?.stop()
+            player?.clearMediaItems()
             // No frame yet: hand over this title's own start/resume
             // (positionMs seed), never 0 — fullscreen must continue
             // the same place horizontal was loading, not restart.
@@ -5082,6 +5088,7 @@ private fun DetailInlineTitlePlayer(
                             player?.playWhenReady = false
                         }
                         DetailInlineTapAction.RESUME -> {
+                            if (transferred) retryTick++
                             userStarted = true
                             muted = false
                             if (capped) {

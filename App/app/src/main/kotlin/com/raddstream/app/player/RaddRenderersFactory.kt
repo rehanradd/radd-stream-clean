@@ -28,7 +28,7 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
  * subtitle-offset text renderer and the enhancement/delay audio sink.
  * Everything else is exactly as NextLib's factory builds it, including the
  * FfmpegAudioRenderer (AC-3, E-AC-3, DTS, TrueHD, MLP) under
- * EXTENSION_RENDERER_MODE_PREFER.
+ * EXTENSION_RENDERER_MODE_ON by default (NativePlaybackSafety).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class RaddRenderersFactory(

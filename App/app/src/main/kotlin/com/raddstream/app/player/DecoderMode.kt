@@ -14,7 +14,7 @@ package com.raddstream.app.player
  * fallback enabled, so a failing hardware codec falls through to the
  * next decoder instead of erroring.
  *
- * The FFmpeg audio extension stays PREFER in both modes: it is audio-only
+ * The FFmpeg audio extension is platform-first (ON) in both modes: it is audio-only
  * (AC-3 / E-AC-3 / DTS / TrueHD / MLP), and the automatic software retry
  * from MX idea #1 depends on it. This switch moves the VIDEO decoder path;
  * the audio path is the same in both modes. That is also why the switch is
