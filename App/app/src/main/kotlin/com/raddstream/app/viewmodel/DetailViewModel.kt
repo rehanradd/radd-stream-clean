@@ -2714,11 +2714,11 @@ class DetailViewModel @Inject constructor(
             val episodePrints = layout.seasons.firstOrNull { it.number == next.first }
                 ?.episodes?.firstOrNull { it.numberWithinSeason == next.second }
                 ?.prints.orEmpty()
-            episodePrints.flatMap { it.links }.map { it.streamId } + bannerHandles
+            episodePrints.flatMap { it.links }.map { it.streamId } + bannerHandles.toList()
         } else {
             // Same handle set as progress: layout + prepare +
             // substituted/banner handles, so READY never hides.
-            titleDownloadHandles()
+            titleDownloadHandles().toList()
         }
         val next = if (layout.isSeriesLike) primaryScope(layout, state) else null
         return downloadedLocalForScope(next?.first, next?.second, handles)?.localUri

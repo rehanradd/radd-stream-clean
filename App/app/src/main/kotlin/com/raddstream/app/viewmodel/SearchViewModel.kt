@@ -2207,7 +2207,7 @@ internal data class CompletedSearchKey(
  * refetches), so moving it must neither strand the loaded rows nor
  * count as a new search. [normalized] is the only comparison form.
  */
-internal data class SearchLoadedKey(
+data class SearchLoadedKey(
     val query: String,
     val filters: SearchFilters,
     val sort: SearchSort,

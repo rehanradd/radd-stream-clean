@@ -375,7 +375,7 @@ class SegmentFetchException(
 /**
  * What the 1-byte probe learned: whether Range works, the total,
  * and the content type. [totalBytes] 0 with [rangeSupported] true
- * is the legal `bytes 0-0/*` answer — Range works, total unknown.
+ * is the legal `bytes 0-0/STAR` answer — Range works, total unknown.
  */
 data class RangeProbe(
     val rangeSupported: Boolean,
@@ -953,13 +953,13 @@ internal fun contentRangeMatchesRange(
  * exactly `Range: bytes=0-0`, so only a 206 naming exactly that
  * range may be trusted:
  *  - `bytes 0-0/<total>` (total > 0) returns the proven total;
- *  - `bytes 0-0/*` is legal — the server honours Range but will
+ *  - `bytes 0-0/STAR` is legal — the server honours Range but will
  *    not name a total — and returns 0, the unknown total. The
  *    caller then leaves the download to the single connection;
  *    it must never read the 1-byte body's Content-Length as a
  *    1-byte file (that invented total then "proved" a different
  *    copy and discarded the saved parts);
- *  - anything else — wrong start, wrong end, `bytes */<total>`,
+ *  - anything else — wrong start, wrong end, `bytes STAR/<total>`,
  *    a missing/malformed header, a non-numeric or non-positive
  *    total — returns null: rejected, never trusted as Range
  *    support and never as a total.

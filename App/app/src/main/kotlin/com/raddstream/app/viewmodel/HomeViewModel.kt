@@ -2147,7 +2147,7 @@ class HomeViewModel @Inject constructor(
             return
         }
         // Asset read + seed Gson decode on IO, never Main.
-        val seed = BundledHomeSeed.loadOffMain { bundledSeedSource?.readJson() } ?: return
+        val seed = BundledHomeSeed.loadOffMain(readJson = { bundledSeedSource?.readJson() }) ?: return
         val merged = withContext(Dispatchers.Default) {
             withMockupSections(withRegionalSections(restoreSeedSections(seed))).toList()
         }

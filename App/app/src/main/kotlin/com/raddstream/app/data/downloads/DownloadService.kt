@@ -2599,7 +2599,7 @@ class DownloadService : Service() {
      * keeps the bytes as PARTIAL, never READY. An approximate
      * total is never proof and never reaches here.
      */
-    private fun finishCompleteOnDisk(
+    private suspend fun finishCompleteOnDisk(
         id: String,
         entry: DeviceDownloadEntity,
         target: OutputTarget,
@@ -3998,7 +3998,7 @@ class DownloadService : Service() {
             ?.let { completeDownloadOnDisk(downloaded, it, onDisk) }
             ?: false
 
-        /** The total a 416 `Content-Range: bytes */<total>` names, or null. Pure. */
+        /** The total a 416 `Content-Range: bytes STAR/<total>` names, or null. Pure. */
         internal fun rangeNotSatisfiableTotal(header: String?): Long? =
             header?.trim()
                 ?.removePrefix("bytes")?.trim()

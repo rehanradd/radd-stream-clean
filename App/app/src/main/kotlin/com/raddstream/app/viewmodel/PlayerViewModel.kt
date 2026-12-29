@@ -7420,19 +7420,19 @@ class PlayerViewModel @Inject constructor(
         // Guide/play shape truth rides every rung: bundle
         // rendition first, then plan/recipe word. Shapeless
         // rungs classified progressive at the bundle door.
-        val guidePlayback = result.bundle.renditions.firstOrNull()?.playback
-        val guideProtocol = guidePlayback?.resolvedProtocol()
+        val guideRendition = result.bundle.renditions.firstOrNull()
+        val guideProtocol = guideRendition?.protocol?.wire
+            ?.takeIf { it != "unknown" }
             ?: plan?.protocol
             ?: recipes.firstOrNull()?.protocol
-        val guideMime = guidePlayback?.resolvedMimeType()
+        val guideMime = guideRendition?.mimeType
         val rungs = bands.map { band ->
             LadderRung(
                 band = band,
                 streamId = handle,
                 backupHandles = backups,
                 label = band,
-                isHls = guidePlayback?.isHls()
-                    ?: guideProtocol?.let {
+                isHls = guideProtocol?.let {
                         com.raddstream.app.network.models.WireRecipe
                             .normalizeProtocol(it) == "hls"
                     },
