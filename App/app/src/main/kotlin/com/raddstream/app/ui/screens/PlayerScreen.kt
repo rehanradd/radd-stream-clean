@@ -1396,7 +1396,10 @@ internal fun PlayerScreenContent(
         // Ghost / locked). It dies on first frame: startPhase clears
         // and buffering ends. Deadline/give-up cards above still own
         // a truly failed start.
-        if (!inPipState && !blockingCardVisible &&
+        // Horizontal already narrates loading in its one centre
+        // seat; this top pill is landscape-only, never a second
+        // loader over the minimal horizontal skin.
+        if (!horizontal && !inPipState && !blockingCardVisible &&
             (state.startPhase != StartPhase.NONE || state.isBuffering || state.isBufferingPaused) &&
             !(chromeVisible && !state.pureCinema && !state.locked)
         ) {
@@ -1559,7 +1562,17 @@ internal fun PlayerScreenContent(
             }
         }
 
-        if (horizontal) {
+        // Skin change crossfades: horizontal fades out on the same
+        // alpha-only timing the landscape chrome fades in with.
+        // Same surface/controller/clock underneath — no reload,
+        // seek or pause; landscape seats and look are untouched.
+        val skinReduceMotion = rememberReduceMotion()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = horizontal,
+            enter = if (skinReduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects()),
+            exit = if (skinReduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             HorizontalPlayerControls(
                 state = state,
                 onBack = onBackClick,

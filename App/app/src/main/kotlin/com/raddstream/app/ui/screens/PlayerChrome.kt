@@ -1022,6 +1022,15 @@ internal fun horizontalCentreIcon(
     else -> HorizontalCentreIcon.PLAY
 }
 
+/**
+ * Tap truth while the centre seat is loading: keep the play intent
+ * so the title auto-plays the moment it is ready. A tap on the
+ * loader must never pause a start the viewer already asked for.
+ * Pure.
+ */
+internal fun horizontalTapKeepsPlayIntent(centreIcon: HorizontalCentreIcon): Boolean =
+    centreIcon == HorizontalCentreIcon.LOADING
+
 internal fun horizontalActuallyPlaying(
     isPlaying: Boolean,
     playWhenReady: Boolean,
@@ -1033,7 +1042,10 @@ internal fun horizontalActuallyPlaying(
     isPlaying, playWhenReady, firstFrameRendered, isBuffering, startPhaseActive, isEnded,
 ) == HorizontalCentreIcon.PAUSE
 
-/** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only. */
+/** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
+ * Minimal by design (29 Dec 2026): no feature rows here — landscape
+ * is the full cinematic skin. One centre seat morphs play -> loader
+ * -> pause; no second loader pill narrates the same wait. */
 @Composable
 internal fun HorizontalPlayerControls(
     state: com.raddstream.app.player.PlayerUiState,
@@ -1070,12 +1082,22 @@ internal fun HorizontalPlayerControls(
         userRequested = userRequested,
         autoHideElapsed = autoHideElapsed,
     )
+    // Same alpha-only fade as the landscape chrome (seats never
+    // move), so show/hide and the horizontal<->landscape skin
+    // change feel like one player, not two.
+    val reduceMotion = rememberReduceMotion()
+    val controlsEnter = if (reduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects())
+    val controlsExit = if (reduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects())
+    val centreFadeMs = if (reduceMotion) 30 else 160
     Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")) {
-        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying) {
+        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying, centreIcon) {
             detectTapGestures(
                 onDoubleTap = { onFullscreen() },
                 onTap = {
-                    if (actuallyPlaying && !controlsVisible) {
+                    if (horizontalTapKeepsPlayIntent(centreIcon) ||
+                        (actuallyPlaying && !controlsVisible)
+                    ) {
+                        // Loading: keep play intent, auto-play on ready.
                         userRequested = true
                     } else {
                         onTogglePlayPause()
@@ -1083,43 +1105,52 @@ internal fun HorizontalPlayerControls(
                 },
             )
         })
-        if (controlsVisible) {
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = controlsEnter,
+            exit = controlsExit,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+          Box(Modifier.fillMaxSize()) {
             if (showBack) IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
                 Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
             }
             IconButton(
-                onClick = onTogglePlayPause,
+                onClick = {
+                    if (horizontalTapKeepsPlayIntent(centreIcon)) {
+                        userRequested = true
+                    } else {
+                        onTogglePlayPause()
+                    }
+                },
                 modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = when (centreIcon) {
                         HorizontalCentreIcon.LOADING -> "Loading"
                         HorizontalCentreIcon.PAUSE -> "Pause"
                         HorizontalCentreIcon.PLAY -> "Play"
                     } },
             ) {
-                if (centreIcon == HorizontalCentreIcon.LOADING) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(RaddTokens.Spinner.Append).testTag("horizontal-player-loading"),
-                        color = Color.White,
-                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                    )
-                } else {
-                    Icon(painterResource(if (centreIcon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                // One seat, one part: the play glyph crossfades into
+                // the loader inside the same ring, then into pause
+                // when the first frame lands. No pill below it.
+                AnimatedContent(
+                    targetState = centreIcon,
+                    transitionSpec = {
+                        fadeIn(tween(centreFadeMs)) togetherWith fadeOut(tween(centreFadeMs))
+                    },
+                    label = "horizontal-centre-play-loader",
+                ) { icon ->
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        if (icon == HorizontalCentreIcon.LOADING) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Append).testTag("horizontal-player-loading"),
+                                color = Color.White,
+                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                            )
+                        } else {
+                            Icon(painterResource(if (icon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                        }
+                    }
                 }
-            }
-            if (centreIcon == HorizontalCentreIcon.LOADING) {
-                Text(
-                    text = com.raddstream.app.player.loaderLabel(
-                        stringResource(R.string.player_buffering),
-                        com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying),
-                        state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps,
-                        state.displayBufferedMs, state.displayPositionMs,
-                    ),
-                    color = Color.White, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.align(Alignment.Center).padding(top = 84.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .testTag("horizontal-loader-bytes"),
-                )
             }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
@@ -1151,6 +1182,7 @@ internal fun HorizontalPlayerControls(
                     Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
                 }
             }
+          }
         }
     }
 }

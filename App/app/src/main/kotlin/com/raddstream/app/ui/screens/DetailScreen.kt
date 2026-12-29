@@ -10,6 +10,7 @@ import android.os.StatFs
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -26,6 +27,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.BorderStroke
@@ -4197,30 +4199,31 @@ private fun DetailHeroSection(
                             contentDescription = if (heroLoading) "Loading" else "Play"
                         },
                 ) {
-                    if (heroLoading && !nextTapLoading) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Page)
-                                    .testTag("detail-play-loading"),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                            )
-                            Text(
-                                text = "Loading",
-                                color = Color.White,
-                                fontSize = brandSp(11),
-                                lineHeight = brandSp(12),
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
+                    // One disc, one part: tap crossfades play into
+                    // the loader in the same ring; no Loading word
+                    // stacked inside it. Auto-play follows on ready.
+                    AnimatedContent(
+                        targetState = heroLoading && !nextTapLoading,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
+                        label = "detail-poster-play-loader",
+                    ) { loading ->
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(RaddTokens.Spinner.Page)
+                                        .testTag("detail-play-loading"),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                                )
+                            } else {
+                                Icon(
+                                    painterResource(R.drawable.ic_player_play_filled),
+                                    contentDescription = null,
+                                    tint = if (heroPlayEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
+                                )
+                            }
                         }
-                    } else {
-                        Icon(
-                            painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = if (heroPlayEnabled) Color.White else Color.White.copy(alpha = 0.35f),
-                            modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
-                        )
                     }
                 }
                 }
@@ -4723,6 +4726,9 @@ private fun DetailOnePlayerSurface(
         HorizontalPlayerControls(
             state = state,
             onBack = onBack,
+            // Detail Scaffold top bar already owns the one back
+            // seat over this corner — never a second arrow.
+            showBack = false,
             onTogglePlayPause = { if (state.isEnded) playerViewModel.playFrom(0) else playerViewModel.togglePlayPause() },
             onSeekTo = { playerViewModel.seekTo(it, immediate = true) },
             onFullscreen = onExpand,
@@ -4752,12 +4758,9 @@ private fun DetailOnePlayerSurface(
                     ) { Text(stringResource(R.string.detail_try_again), color = Color.White, fontWeight = FontWeight.SemiBold) }
                 }
             }
-        } else if (visual == DetailHorizontalPlayVisual.POSTER_LOADING) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(modifier = Modifier.size(RaddTokens.Spinner.Page), color = MaterialTheme.colorScheme.primary, strokeWidth = RaddTokens.Spinner.StrokeLarge)
-                Text("Loading", color = Color.White, fontSize = brandSp(11), fontWeight = FontWeight.SemiBold)
-            }
         }
+        // POSTER_LOADING paints nothing extra: HorizontalPlayerControls'
+        // centre seat is already the one loader for this wait.
     }
 }
 
@@ -5146,33 +5149,31 @@ private fun DetailInlineTitlePlayer(
                         }
                     },
             ) {
-                if (centreLoading) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(RaddTokens.Spinner.Page)
-                                .testTag(if (nextLoading) "detail-next-loading" else "detail-play-loading"),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                        )
-                        Text(
-                            text = "Loading",
-                            color = Color.White,
-                            fontSize = brandSp(11),
-                            lineHeight = brandSp(12),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
+                AnimatedContent(
+                    targetState = centreLoading,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
+                    label = "detail-inline-play-loader",
+                ) { loading ->
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Page)
+                                    .testTag(if (nextLoading) "detail-next-loading" else "detail-play-loading"),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                            )
+                        } else {
+                            Icon(
+                                painterResource(
+                                    if (started && playing) R.drawable.ic_player_pause
+                                    else R.drawable.ic_player_play_filled,
+                                ),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
+                            )
+                        }
                     }
-                } else {
-                    Icon(
-                        painterResource(
-                            if (started && playing) R.drawable.ic_player_pause
-                            else R.drawable.ic_player_play_filled,
-                        ),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp), // token-exempt: mockup play glyph
-                    )
                 }
             }
         }

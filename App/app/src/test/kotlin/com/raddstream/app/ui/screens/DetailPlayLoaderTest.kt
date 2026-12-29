@@ -28,7 +28,7 @@ class DetailPlayLoaderTest {
         )
         assertTrue(detail.contains("testTag(\"detail-play-loading\")"))
         assertTrue(detail.contains("\"detail-next-loading\""))
-        assertTrue(detail.contains("text = \"Loading\""))
+        assertFalse(detail.contains("text = \"Loading\""))
         assertTrue(detail.contains("color = MaterialTheme.colorScheme.primary"))
         assertTrue(detail.contains("enabled = heroPlayEnabled && !heroLoading"))
         assertTrue(detail.contains("nextTapLoading = true"))
