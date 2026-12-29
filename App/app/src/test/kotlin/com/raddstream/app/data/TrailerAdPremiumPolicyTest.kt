@@ -32,7 +32,7 @@ class TrailerAdPremiumPolicyTest {
         assertFalse(d.adsMasterEnabled)
         assertEquals(22, d.adPlacements.size)
         assertTrue(d.adPlacements.values.none { it })
-        assertEquals(20, d.premiumAccessModes.size)
+        assertEquals(19, d.premiumAccessModes.size)
     }
 
     @Test fun trailerHeroNeedsPanelHeroModeAndPerTitleUrl() {

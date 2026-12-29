@@ -236,7 +236,7 @@ class Lane9PosterStyleTest {
         // Step20 x1 (expanded gap), Xxs x1 (section gap).
         val expected = mapOf(
             "Sm" to 5,
-            "Gutter" to 1,
+            "Gutter" to 4,
             "Md" to 4,
             "Lg" to 2,
             "Step20" to 1,

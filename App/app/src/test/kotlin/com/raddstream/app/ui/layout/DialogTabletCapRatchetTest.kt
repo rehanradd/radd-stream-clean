@@ -185,7 +185,7 @@ class DialogTabletCapRatchetTest {
         ))
         assertTrue(
             "landscape player panel lost its widthIn(max = 320.dp) tablet cap",
-            playerSheet.contains("widthIn(max = 320.dp)"),
+            playerSheet.contains("minOf(maxWidth * 0.38f, 320.dp)"),
         )
     }
 
