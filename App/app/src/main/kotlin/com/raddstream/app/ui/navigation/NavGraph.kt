@@ -970,6 +970,14 @@ fun RaddStreamNavGraph(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    var lastBackPopAtMs by remember { mutableStateOf(0L) }
+    val safePopBackStack: () -> Unit = {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastBackPopAtMs >= 350L) {
+            lastBackPopAtMs = nowMs
+            navController.popBackStack()
+        }
+    }
 
     // APK4740 Home exit: Back on the Home root warns first, exits
     // only on a second press inside the window. Every other route
@@ -1672,7 +1680,7 @@ fun RaddStreamNavGraph(
                 ),
             ) {
                 BrowseScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onFilterClick = { navController.navigate(Screen.Search.createRoute(focusOnEntry = false)) { launchSingleTop = true } },
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                 )
@@ -1680,14 +1688,14 @@ fun RaddStreamNavGraph(
 
             composable(route = Screen.Ranking.route) {
                 RankingScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onBrowseType = { type, sort -> navController.navigate(Screen.Browse.createRoute(type, sort)) { launchSingleTop = true } },
                 )
             }
 
             composable(route = Screen.Collection.route) {
                 CollectionScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onBrowseType = { type, sort -> navController.navigate(Screen.Browse.createRoute(type, sort)) { launchSingleTop = true } },
                     onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
                 )
@@ -1707,7 +1715,7 @@ fun RaddStreamNavGraph(
                 )
                 NetworkScreen(
                     networkName = networkName,
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onOpenNetworkTitles = { network ->
                         navController.navigate(Screen.Search.createRoute(network = network)) { launchSingleTop = true }
                     },
@@ -1802,7 +1810,7 @@ fun RaddStreamNavGraph(
                     // its route is not in tabRoutes, so the bar is hidden
                     // here. Passing null left no visible way back — wire
                     // the same pop every other pushed screen gets.
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     // Round 6 motion infra: the shared-transition scopes —
                     // My List's posters animate into Detail's hero on this key.
@@ -1884,14 +1892,14 @@ fun RaddStreamNavGraph(
                         viewModel = kidsLockViewModel,
                         verify = { pin -> kidsLockViewModel.verifyPin(pin) },
                         onSuccess = { adultUnlocked = true },
-                        onDismiss = { navController.popBackStack() },
+                        onDismiss = safePopBackStack,
                     )
                 } else {
                     SettingsScreen(
                     features = features,
                     // P0-1: Settings is a push destination from the Profile
                     // hub now, not a tab — it needs a way back.
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onOpenDownloads = {
                         // 3694: Downloads is a tab — open it as the tab
                         // root, never pushed on Detail/Season/Settings
@@ -1924,13 +1932,13 @@ fun RaddStreamNavGraph(
             if (BuildConfig.DEBUG) {
                 composable(Screen.ResolveTest.route) {
                     ResolveTestScreen(
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = safePopBackStack,
                         onOpenPressTest = { navController.navigate(Screen.PressTest.route) { launchSingleTop = true } },
                     )
                 }
                 composable(Screen.PressTest.route) {
                     PressTestScreen(
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = safePopBackStack,
                     )
                 }
             }
@@ -1939,7 +1947,7 @@ fun RaddStreamNavGraph(
 
             composable(Screen.Help.route) {
                 HelpScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     // Settings review (Nov 2026, D2): the Contact row sends
                     // the viewer to the contact card in Settings with it
                     // already in view — not to the top of the screen.
@@ -1962,12 +1970,12 @@ fun RaddStreamNavGraph(
             }
 
             composable(Screen.Languages.route) {
-                LanguagesScreen(onBackClick = { navController.popBackStack() })
+                LanguagesScreen(onBackClick = safePopBackStack)
             }
 
             composable(Screen.WatchHistory.route) {
                 WatchHistoryScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     // A negative postId is the v2 work sentinel (-workId)
                     // stored when the detail had no v1 post id.
                     onPostClick = { postId ->
@@ -1996,7 +2004,7 @@ fun RaddStreamNavGraph(
 
             composable(Screen.VipUpgrade.route) {
                 VipUpgradeScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                 )
             }
 
@@ -2008,7 +2016,7 @@ fun RaddStreamNavGraph(
             // or Dashboard.
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onOpenProfile = { navController.navigateToTabRoot(Screen.Profile.route) },
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // Screenshot pass 2, issue 10 (30 Nov 2026): the
@@ -2102,7 +2110,7 @@ fun RaddStreamNavGraph(
                     onHeaderSearch = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
                     onHeaderTab = { f -> headerTab(navController, context, f) },
                     onHeaderLive = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     // 3834: tab root (Home underneath) shows no back
                     // arrow; a pushed Downloads still does.
                     showBack = navController.previousBackStackEntry
@@ -2132,7 +2140,7 @@ fun RaddStreamNavGraph(
 
             composable(Screen.LocalFiles.route) {
                 LocalFilesScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onPlayLocal = { uri, title ->
                         navController.navigate(Screen.PlayerLocal.createRoute(uri, title)) {
                             launchSingleTop = true
@@ -2298,7 +2306,7 @@ fun RaddStreamNavGraph(
             ) {
                 ActorScreen(
                     kidsMode = kidsMode,
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     onOpenSearch = { query ->
                         navController.navigate(Screen.Search.createRoute(query)) { launchSingleTop = true }
@@ -2333,7 +2341,7 @@ fun RaddStreamNavGraph(
                 val seasonNumber = backStackEntry.arguments?.getInt(Screen.DetailSeason.ARG_SEASON) ?: 1
                 SeasonScreen(
                     seasonNumber = seasonNumber,
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = safePopBackStack,
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onPlayStream = { streamId, title, audio ->
                         navController.navigate(
@@ -2547,7 +2555,7 @@ fun RaddStreamNavGraph(
                     navArgument(Screen.Embed.ARG_TITLE) { type = NavType.StringType },
                 ),
             ) {
-                EmbedWebViewScreen(onBack = { navController.popBackStack() })
+                EmbedWebViewScreen(onBack = safePopBackStack)
             }
 
             composable(

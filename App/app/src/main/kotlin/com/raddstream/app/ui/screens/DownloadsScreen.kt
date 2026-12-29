@@ -525,7 +525,7 @@ fun DownloadsScreen(
                         }
                     }
                 }
-                val sectionedRows = sectionedDownloadRows(state.allDownloads)
+                val sectionedRows = sectionedDownloadRows(state.allDownloads).distinctBy { downloadRowKey(it) }
                 itemsIndexed(
                     sectionedRows,
                     // P2-12: the row key is [downloadRowKey] — the same

@@ -1749,7 +1749,7 @@ internal fun LocalSearchResults(
         contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
-        itemsIndexed(results, key = { i, r -> "$i|${r.title.lowercase()}|${r.type}|${r.year}" }) { _, result ->
+        items(results.distinctBy { "${it.title.lowercase()}|${it.type}|${it.year}" }, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
             // Row label, not the rail group label: the server row
             // that replaces this instant row paints "2023 \u00b7 Movie",
             // never the group header's "Movies".
@@ -3136,7 +3136,7 @@ internal fun SearchContent(
                     }
                 }
                 if (!state.kidsMode) {
-                    itemsIndexed(liveChannelMatches(state.query, liveChannels), key = { i, c -> "$i|liveChannel_${c.streamId}" }) { _, channel ->
+                    items(liveChannelMatches(state.query, liveChannels).distinctBy { it.streamId }, key = { "liveChannel_${it.streamId}" }) { channel ->
                         LiveChannelSearchRow(channel) { dismissKeyboard(); onPlayLiveChannel(channel.streamId, channel.name) }
                     }
                 }
@@ -3248,7 +3248,7 @@ internal fun SearchContent(
                     // id, so the season is part of the cell key or lazy
                     // keys collide — and opening Season 2 opens Season 2.
                     items(
-                        group.items,
+                        group.items.distinctBy { searchResultCellKey(group.typeKey, it) },
                         key = { post -> searchResultCellKey(group.typeKey, post) },
                     ) { post ->
                         val cellKey = searchResultCellKey(group.typeKey, post)

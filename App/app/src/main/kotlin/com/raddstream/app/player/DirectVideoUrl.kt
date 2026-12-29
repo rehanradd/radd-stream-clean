@@ -32,6 +32,7 @@ sealed interface PastedText {
 }
 
 fun classifyPastedText(raw: String): PastedText {
+    if (raw.length > 8192) return PastedText.NotAUrl
     val text = raw.trim()
     if (text.isBlank()) return PastedText.NotAUrl
     val uri = try {

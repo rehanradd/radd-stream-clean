@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -310,7 +309,7 @@ internal fun LocalFolderListContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(folders, key = { i, f -> "$i|${f.path}" }) { _, folder ->
+        items(folders.distinctBy { it.path }, key = { it.path }) { folder ->
             LocalFolderRow(
                 folder = folder,
                 thumbnail = thumbnails[folder.path],
@@ -421,7 +420,7 @@ internal fun LocalFolderVideosContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(folder.videos, key = { i, v -> "$i|${v.uri}" }) { _, file ->
+        items(folder.videos.distinctBy { it.uri }, key = { it.uri }) { file ->
             LocalVideoRow(
                 file = file,
                 onPlay = { onPlay(file) },

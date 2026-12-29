@@ -120,7 +120,7 @@ fun KidsForgotPinDialog(
                         )
                         OutlinedTextField(
                             value = code,
-                            onValueChange = { code = it },
+                            onValueChange = { code = it.take(512) },
                             label = { Text("Account code") },
                             singleLine = true,
                             enabled = !busy && !lockedOut,

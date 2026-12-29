@@ -236,8 +236,8 @@ class PressTestViewModel @Inject constructor(
         if (current.results.isEmpty()) return
         val json = PressTestExport.buildJson(header, current.results)
         try {
-            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("press_test", json))
+            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("press_test", json)) }
             _state.update { it.copy(notice = appContext.getString(R.string.press_test_copied)) }
         } catch (_: Exception) {
             _state.update { it.copy(notice = appContext.getString(R.string.press_test_export_failed)) }

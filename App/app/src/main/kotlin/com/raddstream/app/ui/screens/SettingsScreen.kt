@@ -1310,7 +1310,7 @@ internal fun SettingsContent(
                                 // D2: copying ends the reveal (see above).
                                 TextButton(
                                     onClick = {
-                                        clipboard.setText(AnnotatedString(key))
+                                        runCatching { clipboard.setText(AnnotatedString(key)) }
                                         actions.onHideRevealedKey()
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp),
@@ -3590,7 +3590,7 @@ internal fun ContactDialog(
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .clickable(
                             role = Role.Button,
-                        ) { clipboard.setText(AnnotatedString(shownEmail)) }
+                        ) { runCatching { clipboard.setText(AnnotatedString(shownEmail)) } }
                         .semantics { contentDescription = "Copy email address" }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,

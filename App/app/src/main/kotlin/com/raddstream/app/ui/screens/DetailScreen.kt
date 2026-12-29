@@ -7850,7 +7850,7 @@ internal fun DetailQualitySheetContent(
                         )
                     }
                     items(
-                        chipBands,
+                        chipBands.distinct(),
                         key = { "dl-chip-$it" },
                     ) { band ->
                         val bandLocked = band in premiumLockedBands
@@ -8131,7 +8131,7 @@ internal fun DetailQualitySheetContent(
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                             items(
-                                movieLanguageChips,
+                                movieLanguageChips.distinctBy { it.label },
                                 key = { "movie-dl-lang-${it.label}" },
                             ) { chip ->
                                 FilterChip(
@@ -9463,7 +9463,7 @@ internal fun SeasonDropdown(
             modifier = Modifier.fillMaxWidth(),
         )
         if (!compact && seasons.size > 1) {
-            val ordered = seasons.sortedBy { it.number }
+            val ordered = seasons.distinctBy { it.number }.sortedBy { it.number }
             val railState = rememberLazyListState()
             LaunchedEffect(selectedSeason) {
                 val index = ordered.indexOfFirst { it.number == selectedSeason }

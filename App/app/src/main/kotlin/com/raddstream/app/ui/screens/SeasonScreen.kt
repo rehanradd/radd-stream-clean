@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -752,7 +751,7 @@ fun SeasonScreen(
                             )
                         }
                     }
-                    itemsIndexed(pageTiles.chunked(6), key = { i, row -> "$i|tile-row-${row.firstOrNull()?.number}" }) { _, row ->
+                    items(pageTiles.chunked(6), key = { row -> "tile-row-${row.first().number}" }) { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { tile ->
                                 EpisodeTile(
@@ -1089,7 +1088,7 @@ internal fun EpisodeDownloadSheet(
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            itemsIndexed(rows, key = { i, row -> "$i|dl-${row.season}-${row.episode}" }) { _, row ->
+            items(rows.distinctBy { it.season to it.episode }, key = { row -> "dl-${row.season}-${row.episode}" }) { row ->
                 val key = row.season to row.episode
                 Row(
                     modifier = Modifier

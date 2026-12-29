@@ -242,7 +242,7 @@ fun VipUpgradeScreen(
                     PaymentSection(
                         state = state,
                         onCopy = { label, value ->
-                            clipboard.setText(AnnotatedString(value))
+                            runCatching { clipboard.setText(AnnotatedString(value)) }
                             scope.launch { snackbarHostState.showRaddSnackbar("$label copied") }
                         },
                     )

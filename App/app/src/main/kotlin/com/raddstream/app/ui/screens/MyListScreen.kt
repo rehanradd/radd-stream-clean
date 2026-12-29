@@ -590,7 +590,7 @@ internal fun MyListLoadedContent(
                 // grid — 16dp now, the Lg token.
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             ) {
-                itemsIndexed(visible, key = { i, post -> "$i|${myListTileKey(post)}" }) { index, post ->
+                itemsIndexed(visible.distinctBy { myListTileKey(it) }, key = { _, post -> myListTileKey(post) }) { index, post ->
                     // Round 6 (§4): the grid stagger — each tile enters
                     // with the expressive spatial spring (fade + scale),
                     // staggered by position and capped at 400ms. The

@@ -30,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +70,10 @@ fun PinPadDialog(
     onForgotPin: (() -> Unit)? = null,
 ) {
     var digits by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    LaunchedEffect(submitting) {
+        if (submitting) { delay(700L); submitting = false }
+    }
     // The caller reads the lockout once per composition; without a tick
     // the pad stayed disabled at "30 seconds" forever (PIN exit dead
     // until Cancel/reopen). Count down locally and re-enable at zero —
@@ -164,8 +171,11 @@ fun PinPadDialog(
                                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                     )
                                     .then(
-                                        if (key == null || lockedOut) Modifier
-                                        else Modifier.clickable(role = Role.Button) {
+                                        if (key == null || lockedOut || submitting) Modifier.semantics {
+                                            if (key != null) contentDescription = if (key == "⌫") "Delete digit" else "Digit $key"
+                                            disabled()
+                                        }
+                                        else Modifier.semantics { contentDescription = if (key == "⌫") "Delete digit" else "Digit $key" }.clickable(role = Role.Button) {
                                             when (key) {
                                                 "⌫" -> digits = digits.dropLast(1)
                                                 else -> {
@@ -173,6 +183,7 @@ fun PinPadDialog(
                                                         val next = digits + key
                                                         digits = next
                                                         if (next.length == KidsLock.PIN_LENGTH) {
+                                                            submitting = true
                                                             onPinComplete(next)
                                                             digits = ""
                                                         }

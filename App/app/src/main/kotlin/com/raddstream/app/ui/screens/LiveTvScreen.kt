@@ -63,6 +63,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
@@ -98,6 +99,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -1193,7 +1196,7 @@ internal fun LiveTvCategoryRow(
         }
         // Batch 0.1 crash guard: stable key (order fn already dedupes).
         items(
-            liveTvCategoryOrder(categories),
+            liveTvCategoryOrder(categories).distinctBy { it.lowercase() },
             key = { "live-cat-" + it.lowercase() },
         ) { category ->
             RaddChip(
@@ -1912,8 +1915,8 @@ internal fun LiveTvInlinePlayer(
     val liveConfig = LocalConfiguration.current
     // Fullscreen = SAME inline player expanded landscape, same
     // ExoPlayer/copy/position; never a second player resolve.
-    var fullscreen by remember { mutableStateOf(false) }
-    val activity = context as? android.app.Activity
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    val activity = remember(context) { context.findActivity() }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     LaunchedEffect(fullscreen) {
         activity?.requestedOrientation = if (fullscreen) {
@@ -2066,7 +2069,7 @@ internal fun LiveTvInlinePlayer(
             }
             if (!showError) Box(
                 modifier = Modifier.align(Alignment.Center).size(64.dp) // token-exempt: mockup 64dp play disc
-                    .border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").pointerInput(fullscreen) { detectTapGestures(onDoubleTap = { fullscreen = !fullscreen; onFullscreen() }, onTap = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying }) }.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live" },
+                    .border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("liveTv_inlinePlayPause").pointerInput(fullscreen) { detectTapGestures(onDoubleTap = { fullscreen = !fullscreen; onFullscreen() }, onTap = { livePlaying = !livePlaying; player?.playWhenReady = livePlaying }) }.semantics { contentDescription = if (livePlaying) "Pause live" else "Play live"; role = androidx.compose.ui.semantics.Role.Button; onClick(label = if (livePlaying) "Pause live" else "Play live") { livePlaying = !livePlaying; player?.playWhenReady = livePlaying; true } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(if (livePlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) // token-exempt: mockup play glyph

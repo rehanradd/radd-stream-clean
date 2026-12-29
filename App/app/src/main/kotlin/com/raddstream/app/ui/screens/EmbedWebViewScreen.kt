@@ -118,10 +118,10 @@ fun EmbedWebViewScreen(
         val full = customView
         when {
             full != null -> {
-                exitCustomView?.invoke()
+                runCatching { exitCustomView?.invoke() }
                 customView = null
             }
-            webView?.canGoBack() == true -> webView?.goBack()
+            runCatching { webView?.canGoBack() == true }.getOrDefault(false) -> runCatching { webView?.goBack() }
             else -> onBack()
         }
     }
@@ -242,7 +242,7 @@ fun EmbedWebViewScreen(
                                         (created as? WebView)?.apply {
                                     configureAsProviderView()
                                     webViewClient = providerWebViewClient(
-                                        onProgress = { progress = it },
+                                        onProgress = { progress = it.coerceIn(0, 100) },
                                         onFail = { loadFailure = true },
                                         onBlocked = { blockedScheme = true },
                                     )
@@ -286,9 +286,9 @@ fun EmbedWebViewScreen(
                                     // redirector request as a header — never in the
                                     // URL, never in history. Empty for guests.
                                     if (state.headers.isNotEmpty()) {
-                                        view.loadUrl(target, state.headers)
+                                        runCatching { view.loadUrl(target, state.headers) }.onFailure { loadFailure = true }
                                     } else {
-                                        view.loadUrl(target)
+                                        runCatching { view.loadUrl(target) }.onFailure { loadFailure = true }
                                     }
                                 }
                             },

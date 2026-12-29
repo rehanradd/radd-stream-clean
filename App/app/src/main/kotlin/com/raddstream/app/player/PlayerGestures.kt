@@ -65,7 +65,7 @@ sealed class PinchCommand {
 
 /** Which third of the width a point falls in (MX uses halves for vertical, thirds for taps). */
 fun tapZone(x: Float, widthPx: Float): ScreenZone {
-    require(widthPx > 0f)
+    if (!x.isFinite() || !widthPx.isFinite() || widthPx <= 0f) return ScreenZone.CENTER
     val third = widthPx / 3f
     return when {
         x < third -> ScreenZone.LEFT
@@ -102,16 +102,18 @@ fun initialBrightnessBase(windowBrightness: Float, systemBrightness01: Float?): 
 const val EDGE_DEAD_ZONE_DP = 24f
 
 fun isInEdgeDeadZone(xPx: Float, widthPx: Float, deadZonePx: Float): Boolean =
-    xPx < deadZonePx || xPx > widthPx - deadZonePx
+    !xPx.isFinite() || !widthPx.isFinite() || widthPx <= 0f || xPx < deadZonePx || xPx > widthPx - deadZonePx
 
 /** Which half of the width a vertical-drag point falls in (LEFT=volume, RIGHT=brightness). */
 fun dragHalfZone(x: Float, widthPx: Float): ScreenZone =
-    if (x < widthPx / 2f) ScreenZone.LEFT else ScreenZone.RIGHT
+    if (!x.isFinite() || !widthPx.isFinite() || widthPx <= 0f) ScreenZone.CENTER
+    else if (x < widthPx / 2f) ScreenZone.LEFT else ScreenZone.RIGHT
 
 /** Sensible dead-zone: gestures that are mostly horizontal must not trigger vertical HUD. */
 enum class DominantAxis { NONE, HORIZONTAL, VERTICAL }
 
 fun dominantAxis(dxPx: Float, dyPx: Float, slopPx: Float = 16f): DominantAxis = when {
+    !dxPx.isFinite() || !dyPx.isFinite() -> DominantAxis.NONE
     kotlin.math.abs(dxPx) < slopPx && kotlin.math.abs(dyPx) < slopPx -> DominantAxis.NONE
     kotlin.math.abs(dxPx) >= kotlin.math.abs(dyPx) -> DominantAxis.HORIZONTAL
     else -> DominantAxis.VERTICAL
@@ -165,10 +167,10 @@ object GestureMapper {
         heightPx: Float,
         settings: GestureSettings,
     ): DragCommand {
-        if (!settings.verticalGesturesEnabled || settings.lockGestures || heightPx <= 0f) {
+        if (!settings.verticalGesturesEnabled || settings.lockGestures || !dyPx.isFinite() || !heightPx.isFinite() || heightPx <= 0f) {
             return DragCommand.None
         }
-        val fraction = (-dyPx / heightPx)
+        val fraction = (-dyPx / heightPx).coerceIn(-2f, 2f)
         return when (xZone) {
             // Volume range is 0..2 (200%): a full swipe spans it.
             ScreenZone.LEFT -> DragCommand.VolumeDelta(fraction * 2f)
@@ -191,7 +193,7 @@ object GestureMapper {
         durationMs: Long,
         settings: GestureSettings,
     ): DragCommand {
-        if (!settings.horizontalScrubEnabled || settings.lockGestures || widthPx <= 0f) {
+        if (!settings.horizontalScrubEnabled || settings.lockGestures || !dxPx.isFinite() || !widthPx.isFinite() || widthPx <= 0f) {
             return DragCommand.None
         }
         // Batch8 (3621 Endgame): 10% of a 3h film is 18 min per swipe —
@@ -201,7 +203,7 @@ object GestureMapper {
         // same prints whose seekbar read 0:00). The cap alone is the
         // scale then — a relative jump, clamped only at the start.
         val fullSwipeMs = if (durationMs > 0L) minOf(durationMs / 10L, 180_000L) else 180_000L
-        val deltaMs = (dxPx / widthPx * fullSwipeMs).toLong()
+        val deltaMs = (dxPx.coerceIn(-widthPx, widthPx) / widthPx * fullSwipeMs).toLong()
         val target = if (durationMs > 0L) {
             (basePositionMs + deltaMs).coerceIn(0, durationMs)
         } else {
@@ -238,7 +240,7 @@ object GestureMapper {
     fun snapSpeed(speed: Float): Float =
         SHEET_PRESETS.minByOrNull { kotlin.math.abs(it - speed) } ?: 1.0f
 
-    fun clampedSpeed(speed: Float): Float = speed.coerceIn(0.25f, 4.0f)
+    fun clampedSpeed(speed: Float): Float = if (speed.isFinite()) speed.coerceIn(0.25f, 4.0f) else 1.0f
 }
 
 /**
@@ -269,7 +271,7 @@ const val SUBTITLE_ZONE_BOTTOM_FRACTION = 0.30f
  * and no gesture-plane scrub may start there. The seekbar wins.
  */
 fun isInBottomChromeZone(y: Float, heightPx: Float, bottomChromePx: Float): Boolean {
-    if (heightPx <= 0f || bottomChromePx <= 0f) return false
+    if (!y.isFinite() || !heightPx.isFinite() || heightPx <= 0f || bottomChromePx <= 0f) return false
     return y >= heightPx - bottomChromePx
 }
 
@@ -285,7 +287,7 @@ fun isInSubtitleZone(
     heightPx: Float,
     excludedBottomPx: Float = 0f,
 ): Boolean {
-    if (widthPx <= 0f || heightPx <= 0f) return false
+    if (!x.isFinite() || !y.isFinite() || !widthPx.isFinite() || !heightPx.isFinite() || widthPx <= 0f || heightPx <= 0f) return false
     if (isInBottomChromeZone(y, heightPx, excludedBottomPx)) return false
     val third = widthPx / 3f
     return x in third..(2 * third) && y >= heightPx * (1f - SUBTITLE_ZONE_BOTTOM_FRACTION)
@@ -298,8 +300,8 @@ fun isInSubtitleZone(
  * Partial travel is no step — truncating toward zero, so a 15%-width swipe is one step.
  */
 fun subtitleRetimeSteps(dxPx: Float, widthPx: Float): Int {
-    if (widthPx <= 0f) return 0
-    return (dxPx / widthPx / 0.10f).toInt()
+    if (!dxPx.isFinite() || !widthPx.isFinite() || widthPx <= 0f) return 0
+    return (dxPx.coerceIn(-widthPx, widthPx) / widthPx / 0.10f).toInt()
 }
 
 /**
@@ -316,8 +318,8 @@ fun subtitleSizeDelta(zoom: Float): Int {
 
 /** Vertical drag on the strip: fraction of pane height the seat moves (up = higher). */
 fun subtitleMoveFraction(dyPx: Float, heightPx: Float): Float {
-    if (heightPx <= 0f) return 0f
-    return -dyPx / heightPx
+    if (!dyPx.isFinite() || !heightPx.isFinite() || heightPx <= 0f) return 0f
+    return (-dyPx / heightPx).coerceIn(-1f, 1f)
 }
 
 /** A flick is short, far, and fast — a slow deliberate drag is none of those. */

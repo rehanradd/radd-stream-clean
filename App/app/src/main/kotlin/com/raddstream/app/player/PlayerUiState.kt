@@ -918,8 +918,8 @@ const val MAX_VIDEO_PAN_FRACTION = 0.25f
  * surface size is the composable's, not the ViewModel's.
  */
 fun clampVideoPan(pan: Offset): Offset = Offset(
-    x = pan.x.coerceIn(-MAX_VIDEO_PAN_FRACTION, MAX_VIDEO_PAN_FRACTION),
-    y = pan.y.coerceIn(-MAX_VIDEO_PAN_FRACTION, MAX_VIDEO_PAN_FRACTION),
+    x = if (pan.x.isFinite()) pan.x.coerceIn(-MAX_VIDEO_PAN_FRACTION, MAX_VIDEO_PAN_FRACTION) else 0f,
+    y = if (pan.y.isFinite()) pan.y.coerceIn(-MAX_VIDEO_PAN_FRACTION, MAX_VIDEO_PAN_FRACTION) else 0f,
 )
 
 
