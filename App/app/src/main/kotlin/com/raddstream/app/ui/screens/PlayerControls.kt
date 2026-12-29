@@ -28,6 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -256,12 +259,30 @@ internal fun Scrubber(
     onScrubCommit: (Long) -> Unit = onSeek,
     onScrubCancel: () -> Unit = {},
     onActivity: () -> Unit,
+    playing: Boolean = false,
+    speed: Float = 1f,
     // Title/episode identity: a drag target from the previous title
     // must never paint on the next title's line (27 Dec 2026).
     identityKey: String = "",
 ) {
     var draggingTargetMs by remember(identityKey) { mutableStateOf<Long?>(null) }
-    val displayPositionMs = seekbarDisplayPositionMs(draggingTargetMs ?: positionMs, durationMs)
+    // Smooth thumb between 200ms ticker publishes: interpolate
+    // locally per frame (only this subtree recomposes), never by
+    // publishing VM state at frame rate.
+    var framePositionMs by remember(identityKey) { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, playing, speed, durationMs, draggingTargetMs) {
+        framePositionMs = positionMs
+        if (!playing || draggingTargetMs != null || durationMs <= 0L) return@LaunchedEffect
+        val baseMs = positionMs
+        val startFrameMs = withFrameMillis { it }
+        while (true) {
+            val frameMs = withFrameMillis { it }
+            framePositionMs = interpolatedSeekbarMs(
+                baseMs, frameMs - startFrameMs, speed, durationMs,
+            )
+        }
+    }
+    val displayPositionMs = seekbarDisplayPositionMs(draggingTargetMs ?: framePositionMs, durationMs)
     val displayBufferedMs = seekbarDisplayBufferedMs(bufferedMs, displayPositionMs, durationMs)
     val seekDescription = stringResource(
         R.string.player_seek,
@@ -483,4 +504,16 @@ internal fun UnlockFab(onUnlock: () -> Unit) {
             }
         }
     }
+}
+
+/** Seekbar interpolation between ticker publishes. Pure. */
+internal fun interpolatedSeekbarMs(
+    baseMs: Long,
+    elapsedMs: Long,
+    speed: Float,
+    durationMs: Long,
+): Long {
+    val rate = if (speed.isFinite() && speed > 0f) speed else 1f
+    val advanced = baseMs + (elapsedMs.coerceAtLeast(0L) * rate).toLong()
+    return if (durationMs > 0L) advanced.coerceIn(0L, durationMs) else advanced.coerceAtLeast(0L)
 }

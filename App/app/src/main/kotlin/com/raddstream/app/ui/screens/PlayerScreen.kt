@@ -1041,7 +1041,9 @@ internal fun PlayerScreenContent(
                     }.getOrNull()
                     brightnessHolder[0] = initialBrightnessBase(windowBrightness, system01)
                 }
-                brightnessHolder[0] = (brightnessHolder[0] + frac).coerceIn(0f, 1f)
+                // Floor above black: a full swipe down must not
+                // shade the picture into a black screen.
+                brightnessHolder[0] = (brightnessHolder[0] + frac).coerceIn(0.05f, 1f)
                 brightness = brightnessHolder[0]
                 hud = Hud.Brightness(brightness)
                 // Player review D6: a brightness drag is activity — the chrome
@@ -1727,9 +1729,11 @@ private fun PlayerSurface(
             // theme/surface reset can paint the pillarbox grey. Any
             // grey left is source colour/HDR or emulator surface,
             // verified on device, never a colour change here.
-            view.setShutterBackgroundColor(android.graphics.Color.BLACK)
-            view.setBackgroundColor(android.graphics.Color.BLACK)
-            if (view.player !== player) view.player = player
+            if (view.player !== player) {
+                view.setShutterBackgroundColor(android.graphics.Color.BLACK)
+                view.setBackgroundColor(android.graphics.Color.BLACK)
+                view.player = player
+            }
             // 3694 PiP clip: ZOOM/FILL/FIXED crop in the small
             // window; PiP always FITs the whole picture, the
             // viewer's aspect returns on expand.

@@ -2294,7 +2294,9 @@ class PlayerViewModel @Inject constructor(
                             isBufferingPaused = c.playbackState == Player.STATE_BUFFERING &&
                                 !c.playWhenReady,
                             startElapsedMs = if (c.isPlaying) 0 else it.startElapsedMs,
-                            loaderBytes = store.loaderBytesTransferred.get(),
+                            // Quantized: raw byte count changed every
+                            // 200ms tick and recomposed whole chrome.
+                            loaderBytes = store.loaderBytesTransferred.get() / 65_536L * 65_536L,
                             loaderSpeedBps = com.raddstream.app.player.loaderSpeedBps(
                                 loaderPrevBytes, loaderPrevAtMs,
                                 store.loaderBytesTransferred.get(), now,
@@ -2325,7 +2327,7 @@ class PlayerViewModel @Inject constructor(
                             bufferedMs = tickerClockMs(
                                 it.firstFrameRendered || provenNoFrameStart,
                                 it.ownStartPositionMs,
-                                bufferedOf(c),
+                                bufferedOf(c) / 1_000L * 1_000L,
                             ),
                             durationMs = duration,
                             // F29 (Batch B): the live flag rides the same tick
@@ -2340,7 +2342,8 @@ class PlayerViewModel @Inject constructor(
                             // holds a URL) says. Zero until a load is
                             // requested, and zero again after a first frame.
                             startRequestElapsedMs = loadRequestedAtMs?.let { requestedAt ->
-                                (SystemClock.elapsedRealtime() - requestedAt).coerceAtLeast(0)
+                                (SystemClock.elapsedRealtime() - requestedAt)
+                                    .coerceAtLeast(0) / 1_000L * 1_000L
                             } ?: 0,
                             // MX #4: the Skip button follows the playhead —
                             // the segment whose window holds this position,

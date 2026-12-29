@@ -3,6 +3,7 @@ package com.raddstream.app.player
 import androidx.media3.common.Format
 import androidx.media3.common.TrackGroup
 import com.raddstream.app.ui.screens.bottomChromeExclusionDp
+import com.raddstream.app.ui.screens.interpolatedSeekbarMs
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +100,13 @@ class PlayerDeepAudit20261229Test {
         assertEquals(0f, SubtitleUiSettings(bottomFraction = -1f).clamped().bottomFraction)
     }
 
+    @Test fun seekbarInterpolationSmoothAndClamped() {
+        assertEquals(1_200L, interpolatedSeekbarMs(1_000L, 200L, 1f, 60_000L))
+        assertEquals(1_400L, interpolatedSeekbarMs(1_000L, 200L, 2f, 60_000L))
+        assertEquals(60_000L, interpolatedSeekbarMs(59_900L, 500L, 1f, 60_000L))
+        assertEquals(1_000L, interpolatedSeekbarMs(1_000L, -50L, 1f, 60_000L))
+    }
+
     @Test fun wiringPins() {
         val base = "src/main/kotlin/com/raddstream/app/"
         val service = File(base + "player/PlaybackService.kt").readText()
@@ -118,5 +126,9 @@ class PlayerDeepAudit20261229Test {
         assertTrue(gestures.contains("latestOnScrubCancel()"))
         val sheets = File(base + "ui/screens/PlayerSheets.kt").readText()
         assertEquals(1, sheets.split("player_subtitles_title").size - 1)
+        assertTrue(screen.contains("coerceIn(0.05f, 1f)"))
+        val chrome = File(base + "ui/screens/PlayerChrome.kt").readText()
+        assertTrue(chrome.contains("maxLines = 2"))
+        assertTrue(chrome.contains("effectiveAspectMode("))
     }
 }

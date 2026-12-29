@@ -192,13 +192,16 @@ internal fun TopBar(
     // the middle third of the scrim was a flat dark band — a visible
     // horizontal stripe over the blurred poster on first buffering.
     // One smooth ramp, no plateau, no hard edge.
-    val topGradient = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0f to Color.Black.copy(alpha = 0.38f),
-            0.45f to Color.Black.copy(alpha = 0.20f),
-            1f to Color.Transparent,
+    val topGradient = remember {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0f to Color.Black.copy(alpha = 0.38f),
+                0.45f to Color.Black.copy(alpha = 0.20f),
+                0.8f to Color.Black.copy(alpha = 0.06f),
+                1f to Color.Transparent,
+            ),
         )
-    )
+    }
     // P4 (player fixes): the bar follows the title — 56dp for a one-line
     // title, 72dp for a two-line one. The height is a floor; content taller
     // than the floor grows the box on its own, so a wrapping title is never
@@ -294,7 +297,7 @@ internal fun TopBar(
                     // under reduced motion it must never run; two-line static text
                     // is the same title on every device. Ellipsis only if it still
                     // overflows at two lines.
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { titleLines = it.lineCount },
                 )
@@ -746,14 +749,19 @@ internal fun BottomControls(
     val chrome = PlayerChromeTheme.Default
     // Resolved at composition time: stringResource cannot run inside
     // the semantics lambda below (same rule as CenterSpinner).
-    val aspectLabel = stringResource(R.string.player_aspect_label, state.aspect.label)
+    val effectiveAspect = com.raddstream.app.player.PlayerAuditPolicy
+        .effectiveAspectMode(state.aspect, state.videoAspectRatio, false)
+    val aspectLabel = stringResource(R.string.player_aspect_label, effectiveAspect.label)
     var aspectToast by remember { mutableStateOf<AspectMode?>(null) }
     var aspectToastTick by remember { mutableStateOf(0) }
     LaunchedEffect(aspectToastTick) {
         if (aspectToastTick > 0) { kotlinx.coroutines.delay(1200); aspectToast = null }
     }
     val cycleAspectWithToast = {
-        aspectToast = AspectMode.nextOf(state.aspect); aspectToastTick++
+        aspectToast = com.raddstream.app.player.PlayerAuditPolicy.effectiveAspectMode(
+            AspectMode.nextOf(state.aspect), state.videoAspectRatio, false,
+        )
+        aspectToastTick++
         onActivity(); onCycleAspect()
     }
     val rail = playerChromeRail()
@@ -776,13 +784,16 @@ internal fun BottomControls(
         .reservePrevNextSlots(state.isLive, state.isSeriesScope, effectiveEpisode, effectiveSeason)
     // 3694: smooth ramp matching the top scrim (no banding stripe
     // over the first-buffering poster).
-    val bottomGradient = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0f to Color.Transparent,
-            0.55f to Color.Black.copy(alpha = 0.20f),
-            1f to Color.Black.copy(alpha = 0.38f),
+    val bottomGradient = remember {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0f to Color.Transparent,
+                0.2f to Color.Black.copy(alpha = 0.06f),
+                0.55f to Color.Black.copy(alpha = 0.20f),
+                1f to Color.Black.copy(alpha = 0.38f),
+            ),
         )
-    )
+    }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val compactBottom = maxWidth < 600.dp
         val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
@@ -860,6 +871,8 @@ internal fun BottomControls(
                         onScrubCommit = onScrubCommit,
                         onScrubCancel = onScrubCancel,
                         onActivity = onActivity,
+                        playing = state.isPlaying,
+                        speed = state.speed,
                     )
                     Text(
                         if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, state.displayPositionMs).formatTime() else "--:--",
@@ -872,7 +885,7 @@ internal fun BottomControls(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
-                    AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
+                    AspectButton(effectiveAspect, aspectLabel, cycleAspectWithToast)
                 }
             } else {
                 // Live bottom: LIVE mark + FIT only. Live play/pause is
@@ -883,7 +896,7 @@ internal fun BottomControls(
                 ) {
                     LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
                     Spacer(Modifier.weight(1f))
-                    AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
+                    AspectButton(effectiveAspect, aspectLabel, cycleAspectWithToast)
                 }
             }
         }
@@ -1214,6 +1227,8 @@ internal fun HorizontalPlayerControls(
                     onScrubCommit = onScrubCommit ?: onSeekTo,
                     onScrubCancel = onScrubCancel,
                     onActivity = { userRequested = true },
+                    playing = actuallyPlaying,
+                    speed = state.speed,
                 )
                 IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
                     Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
