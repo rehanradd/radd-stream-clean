@@ -75,7 +75,6 @@ import com.raddstream.app.ui.screens.MyListRailsErrorCard
 import com.raddstream.app.viewmodel.MyListFilter
 import com.raddstream.app.ui.screens.PlayerFailureActions
 import com.raddstream.app.ui.screens.TopBar
-import com.raddstream.app.ui.screens.ZoomResetChip
 import com.raddstream.app.ui.screens.SearchContent
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.EpisodeGroup
@@ -1799,18 +1798,9 @@ class PaparazziPreviewTest {
         }
     }
 
-    // Round 3 (P10 render proof): the zoom-reset chip — the visible way
-    // back to Fit while zoomed. The chip itself is the zoomed state's
-    // marker; the two-finger pan is a runtime gesture on the video frame,
-    // which Paparazzi cannot render, and it is test-pinned already.
-    @Test
-    fun playerZoomResetChip() {
-        paparazzi.snapshot {
-            themed {
-                ZoomResetChip(onReset = {})
-            }
-        }
-    }
+    // The zoom-reset chip snapshot is gone with the chip: it was the
+    // hidden-chrome duplicate aspect button. Aspect feedback is the
+    // big centre word; pinch/button both speak through it.
 
     // P2 (Nov 2026): the chip-row end state — the last chip fully
     // visible. The row carries the Home filter row's chip set,

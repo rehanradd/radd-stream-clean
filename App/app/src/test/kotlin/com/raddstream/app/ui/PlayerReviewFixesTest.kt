@@ -290,9 +290,12 @@ class PlayerReviewFixesTest {
         compose.onNodeWithText("45:30").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.player_more)).assertDoesNotExist()
         // Restored Gemini landscape bottom: prev/play/next, times, seek,
-        // -remaining, FIT. No duplicate more/fullscreen control in row.
+        // -remaining, icon-only aspect. No duplicate more/fullscreen row.
         compose.onNodeWithContentDescription(context.getString(R.string.player_pause_centre)).assertIsDisplayed()
-        compose.onNodeWithText("FIT").assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.player_aspect_label, "Whole picture"),
+        ).assertIsDisplayed()
+        compose.onNodeWithText("FIT").assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_exit_fullscreen)).assertDoesNotExist()
     }
 
@@ -319,10 +322,13 @@ class PlayerReviewFixesTest {
                 BottomControls(state = liveBase(isPlaying = false), onSeekTo = {}, onActivity = {}, onScrubCommit = {})
             }
         }
-        // Live play/pause is centre-only; bottom is paused mark + FIT.
+        // Live play/pause is centre-only; bottom is paused mark + aspect icon.
         compose.onNodeWithContentDescription(context.getString(R.string.player_play_centre)).assertDoesNotExist()
         compose.onNodeWithText("PAUSED").assertIsDisplayed()
-        compose.onNodeWithText("FIT").assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.player_aspect_label, "Whole picture"),
+        ).assertIsDisplayed()
+        compose.onNodeWithText("FIT").assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_rewind_seconds, 10)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.player_forward_seconds, 10)).assertDoesNotExist()
     }

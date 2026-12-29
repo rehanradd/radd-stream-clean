@@ -211,4 +211,53 @@ class PlayerGesturesTest {
         assertEquals(1f, initialBrightnessBase(1.4f, null), 0f)
         assertEquals(0f, initialBrightnessBase(-1f, -0.3f), 0f)
     }
+
+    @Test
+    fun `double tap delta is honest at the file boundary`() {
+        assertEquals(10_000L, honestSeekDeltaMs(60_000L, 120_000L, 10_000L))
+        assertEquals(3_500L, honestSeekDeltaMs(116_500L, 120_000L, 10_000L))
+        assertEquals(0L, honestSeekDeltaMs(120_000L, 120_000L, 10_000L))
+        assertEquals(-4_000L, honestSeekDeltaMs(4_000L, 120_000L, -10_000L))
+        assertEquals(0L, honestSeekDeltaMs(0L, 120_000L, -10_000L))
+        // Unknown duration bounds only the start.
+        assertEquals(10_000L, honestSeekDeltaMs(60_000L, 0L, 10_000L))
+        assertEquals(-60_000L, honestSeekDeltaMs(60_000L, 0L, -90_000L))
+    }
+
+    @Test
+    fun `boost speed is honest and never slows the viewer`() {
+        assertEquals(2.0f, boostSpeedFor(1.0f), 0.001f)
+        assertEquals(2.0f, boostSpeedFor(0.5f), 0.001f)
+        assertEquals(3.0f, boostSpeedFor(3.0f), 0.001f)
+        assertEquals(4.0f, boostSpeedFor(9.0f), 0.001f)
+        assertEquals("2\u00D7", formatSpeedLabel(2.0f))
+        assertEquals("1\u00D7", formatSpeedLabel(1.0f))
+        assertEquals("1.5\u00D7", formatSpeedLabel(1.5f))
+        assertEquals("0.25\u00D7", formatSpeedLabel(0.25f))
+    }
+
+    @Test
+    fun `slow pinch accumulates to one verdict`() {
+        var cumulative = 1f
+        repeat(14) { cumulative *= 1.01f }
+        assertEquals("", pinchCause(cumulative, alreadyEmitted = false))
+        cumulative *= 1.01f
+        assertEquals("out", pinchCause(cumulative, alreadyEmitted = false))
+        // One verdict per pinch, however far it keeps spreading.
+        assertEquals("", pinchCause(2.0f, alreadyEmitted = true))
+        assertEquals("in", pinchCause(0.87f, alreadyEmitted = false))
+        assertEquals("", pinchCause(0.88f, alreadyEmitted = false))
+        assertEquals("", pinchCause(Float.NaN, alreadyEmitted = false))
+    }
+
+    @Test
+    fun `subtitle size follows cumulative pinch not per-frame rounding`() {
+        // 1.004/frame alone rounds to 0; the product moves the size.
+        var cumulative = 1f
+        repeat(25) { cumulative *= 1.004f }
+        assertEquals(110, subtitleSizeForCumulative(100, cumulative))
+        assertEquals(50, subtitleSizeForCumulative(60, 0.5f))
+        assertEquals(200, subtitleSizeForCumulative(190, 1.5f))
+        assertEquals(100, subtitleSizeForCumulative(100, Float.NaN))
+    }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +44,12 @@ import com.raddstream.app.player.dominantAxis
 import com.raddstream.app.player.isInEdgeDeadZone
 import com.raddstream.app.player.subtitleMoveFraction
 import com.raddstream.app.player.subtitleRetimeSteps
-import com.raddstream.app.player.subtitleSizeDelta
+import com.raddstream.app.player.boostSpeedFor
+import com.raddstream.app.player.honestSeekDeltaMs
+import com.raddstream.app.player.pinchCause
+import com.raddstream.app.player.subtitleSizeForCumulative
 import com.raddstream.app.viewmodel.PlayerViewModel
+import kotlinx.coroutines.delay
 
 
 /**
@@ -107,6 +112,7 @@ internal fun GestureOverlay(
     val latestSettings by rememberUpdatedState(settings)
     val latestDuration by rememberUpdatedState(state.displayDurationMs)
     val latestPosition by rememberUpdatedState(state.positionMs)
+    val latestDisplayPosition by rememberUpdatedState(state.displayPositionMs)
     val latestSubtitle by rememberUpdatedState(state.subtitle)
     val latestCustomSubtitleLoaded by rememberUpdatedState(state.customSubtitleLoaded)
     val latestSubtitleActive by rememberUpdatedState(
@@ -157,6 +163,23 @@ internal fun GestureOverlay(
     val pointerCount = remember { IntArray(1) }
     var paneSizeState by remember { mutableStateOf(IntSize.Zero) }
     val latestPaneSize by rememberUpdatedState(paneSizeState)
+    // Boost release feedback: when a real boost ends, the same top
+    // slider briefly shows the restored own speed, so release is as
+    // visible as the hold. Only a boost that actually started
+    // (state.boosting) earns the release word.
+    var wasBoosting by remember { mutableStateOf(false) }
+    var releaseSpeed by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(state.boosting) {
+        if (state.boosting) {
+            wasBoosting = true
+            releaseSpeed = null
+        } else if (wasBoosting) {
+            wasBoosting = false
+            releaseSpeed = state.speed
+            delay(900)
+            releaseSpeed = null
+        }
+    }
 
     Box(
         Modifier
@@ -206,10 +229,17 @@ internal fun GestureOverlay(
                         when (val cmd = GestureMapper.onTwoFingerTap(latestSettings)) {
                             is TapCommand.SeekWithRipple -> {
                                 twoFingerStamp[0] = System.nanoTime()
-                                // PL-13: the ripple is feedback for a seek
-                                // that landed — on unseekable media the pill
-                                // must not promise a jump that never happens.
-                                if (vm.seekBy(cmd.deltaMs)) vm.showRipple(cmd.zone, cmd.deltaMs)
+                                // PL-13: feedback only for a seek that
+                                // landed, and only the honest clamped
+                                // delta (near the start, less than asked).
+                                val honest = honestSeekDeltaMs(
+                                    latestDisplayPosition, latestDuration, cmd.deltaMs,
+                                )
+                                if (honest == 0L) {
+                                    vm.showRipple(cmd.zone, 0L)
+                                } else if (vm.seekBy(honest)) {
+                                    vm.showRipple(cmd.zone, honest)
+                                }
                             }
                             else -> Unit
                         }
@@ -285,9 +315,20 @@ internal fun GestureOverlay(
                             GestureMapper.onDoubleTap(offset.x, latestPaneSize.width.toFloat().coerceAtLeast(1f), latestSettings)
                         }) {
                             is TapCommand.SeekWithRipple -> {
-                                // PL-13: see Lane E — the ripple only shows
-                                // when the seek actually landed.
-                                if (vm.seekBy(cmd.deltaMs)) vm.showRipple(cmd.zone, cmd.deltaMs)
+                                // PL-13 + honest boundary: the
+                                // semicircle accumulates what actually
+                                // moved (+10/+20/+40 mid-file, less at
+                                // the edge, 0 at the very edge — shown,
+                                // not silently swallowed, and no seek
+                                // is fired for a 0 that could reload).
+                                val honest = honestSeekDeltaMs(
+                                    latestDisplayPosition, latestDuration, cmd.deltaMs,
+                                )
+                                if (honest == 0L) {
+                                    vm.showRipple(cmd.zone, 0L)
+                                } else if (vm.seekBy(honest)) {
+                                    vm.showRipple(cmd.zone, honest)
+                                }
                             }
                             TapCommand.TogglePlayPause -> vm.togglePlayPause()
                             TapCommand.ToggleControls -> latestOnToggleControls()
@@ -371,10 +412,11 @@ internal fun GestureOverlay(
                     // gesture — a drag that starts inside the edge dead zone
                     // is the system gesture, not a scrub. PL-19 (player
                     // polish): the old code gated the VERTICAL branch on
-                    // this, which killed the right-edge volume swipe (a
-                    // swipe starting at the extreme right edge is inside
-                    // the zone) while the left-edge brightness swipe worked
-                    // — its tester started inboard, in the pillarbox bar.
+                    // this, which killed the left-edge volume swipe (a
+                    // swipe starting at the extreme left edge is inside
+                    // the zone) while the right-edge brightness swipe
+                    // worked — its tester started inboard, in the
+                    // pillarbox bar. (Volume LEFT, brightness RIGHT.)
                     // The back gesture is horizontal, so the dead zone
                     // gates the horizontal branch only; a vertical drag
                     // from the edge is a brightness/volume change, never a
@@ -393,7 +435,13 @@ internal fun GestureOverlay(
                             val event = awaitPointerEvent(PointerEventPass.Main)
                             if (event.changes.count { it.pressed } > 1) break
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) { releasedNormally = true; break }
+                            if (!change.pressed) {
+                                // Cancel = cancel: a cancelled pointer
+                                // also reports !pressed, but it must
+                                // clear the scrub preview, never commit.
+                                releasedNormally = !change.isCanceled
+                                break
+                            }
                             // B3634: separate pointerInput lanes — the tap
                             // lane consuming the down must not starve this
                             // drag lane (volume/brightness showed no HUD).
@@ -430,8 +478,9 @@ internal fun GestureOverlay(
                                     // horizontal, so a scrub starting at the
                                     // extreme edge is the system gesture. The
                                     // vertical branch is ungated (see H5
-                                    // above): a volume swipe from the right
-                                    // edge must reach the gesture.
+                                    // above): a volume swipe from the left
+                                    // edge (brightness from the right) must
+                                    // reach the gesture.
                                     if (!inEdgeDeadZone && !inBottomChrome) {
                                         when (val cmd = GestureMapper.onHorizontalScrub(basePosition, totalDx, paneSize.width.toFloat(), latestDuration, latestSettings)) {
                                             is DragCommand.ScrubTarget -> {
@@ -458,7 +507,7 @@ internal fun GestureOverlay(
                                 latestOnScrubCancel()
                             }
                         }
-                        if (axis == DominantAxis.VERTICAL && inSubtitleZone && !latestSettings.lockGestures) {
+                        if (releasedNormally && axis == DominantAxis.VERTICAL && inSubtitleZone && !latestSettings.lockGestures) {
                             val durationMs = System.currentTimeMillis() - subtitleDragStartMs
                             if (isSubtitleFling(durationMs, subtitleTotalDy)) {
                                 // Undo the live move first, then jump: up = next line, down =
@@ -490,8 +539,14 @@ internal fun GestureOverlay(
                 // reset by setAspect) never resumes from a stale sum.
                 var retimeAccumPx = 0f
                 var lastTransformMs = 0L
+                var subtitleBaseSize = 0
                 var subtitleSize = 0
                 var videoPanAccum = Offset.Zero
+                // Pan preserved across a pinch out/in cycle: leaving ZOOM
+                // resets the live pan in the VM, so the lane banks it
+                // here and restores it on the next pinch back to ZOOM
+                // instead of erasing the viewer's framing.
+                var savedPan = Offset.Zero
                 var transformInSubtitleZone: Boolean? = null
                 var cumulativeZoom = 1f
                 var pinchEmitted = false
@@ -505,8 +560,15 @@ internal fun GestureOverlay(
                     if (nowMs - lastTransformMs > 500L) {
                         transformInSubtitleZone = null
                         retimeAccumPx = 0f
-                        subtitleSize = latestSubtitle.sizePercent
-                        videoPanAccum = latestVideoPan
+                        subtitleBaseSize = latestSubtitle.sizePercent
+                        subtitleSize = subtitleBaseSize
+                        // In ZOOM the live pan is truth; outside it the
+                        // banked pan is, ready to restore on pinch-out.
+                        videoPanAccum = if (latestAspect == AspectMode.ZOOM) {
+                            latestVideoPan
+                        } else {
+                            savedPan
+                        }
                         cumulativeZoom = 1f
                         pinchEmitted = false
                     }
@@ -529,9 +591,12 @@ internal fun GestureOverlay(
                         excludedBottomPx = bottomChromePx,
                     ).also { transformInSubtitleZone = it })
                     if (inSubtitle && !latestSettings.lockGestures) {
-                        val sizeDelta = subtitleSizeDelta(zoom)
-                        if (sizeDelta != 0) {
-                            subtitleSize = (subtitleSize + sizeDelta).coerceIn(50, 200)
+                        // Cumulative size: a slow pinch's per-frame zoom
+                        // rounds to zero alone; the product since the
+                        // gesture started moves the size honestly.
+                        val targetSize = subtitleSizeForCumulative(subtitleBaseSize, cumulativeZoom)
+                        if (targetSize != subtitleSize) {
+                            subtitleSize = targetSize
                             vm.setSubtitleSettings(latestSubtitle.copy(sizePercent = subtitleSize))
                             latestOnSubtitleHud(SubtitleHudValue.Size(subtitleSize))
                         }
@@ -549,13 +614,12 @@ internal fun GestureOverlay(
                         }
                         return@detectTransformGestures
                     }
-                    // P10 (round 2): while zoomed, two fingers drag the
-                    // picture. The pan is a fraction of the pane, clamped
-                    // to ±0.25 in the ViewModel, so the picture can be
-                    // dragged but never lost off-screen. Leaving ZOOM
-                    // resets it (see setAspect) — and a pinch below that
-                    // toggles out of ZOOM resets it with it, so the pan
-                    // write above is undone in the same gesture. Locked:
+                    // While zoomed, two fingers drag the picture. The
+                    // pan is a fraction of the pane, clamped to ±0.25,
+                    // so it can be dragged but never lost. Every pan
+                    // write also banks savedPan, so a pinch that leaves
+                    // ZOOM (VM resets the live pan) does not erase the
+                    // framing — pinch back out and it returns. Locked:
                     // no pan, like no pinch.
                     if (latestAspect == AspectMode.ZOOM && !latestSettings.lockGestures) {
                         if (pan.x != 0f || pan.y != 0f) {
@@ -565,30 +629,43 @@ internal fun GestureOverlay(
                                     y = pan.y / paneSize.height.toFloat(),
                                 ),
                             )
+                            savedPan = videoPanAccum
                             vm.setVideoPan(videoPanAccum)
                         }
                     }
-                    // Cumulative from gesture start, once: per-
-                    // callback thresholds flooded toasts and flipped
-                    // modes repeatedly inside one pinch.
-                    val cause = when {
-                        pinchEmitted -> ""
-                        cumulativeZoom >= 1.15f -> "out"
-                        cumulativeZoom <= 0.87f -> "in"
-                        else -> ""
-                    }
+                    // Cumulative from gesture start, once (pinchCause):
+                    // per-callback thresholds missed slow pinches and
+                    // flooded feedback inside one fast pinch.
+                    val cause = pinchCause(cumulativeZoom, pinchEmitted)
                     if (cause.isNotEmpty()) pinchEmitted = true
                     when (GestureMapper.onPinch(cause, latestSettings)) {
-                        // PL-4 (player polish): the pinch path announces
-                        // the zoom (see setAspectFromPinch) — an accidental
-                        // pinch used to flip FIT ↔ ZOOM with zero
-                        // on-screen acknowledgment. The zoom chip and the
-                        // More sheet keep the silent setAspect.
-                        PinchCommand.ZoomFill -> vm.setAspectFromPinch(AspectMode.ZOOM)
-                        PinchCommand.ZoomFit -> vm.setAspectFromPinch(AspectMode.FIT)
+                        // One narrator: the big centre word, same as the
+                        // aspect button. No snackbar ("tap Fit to
+                        // reset" named a chip that no longer exists).
+                        PinchCommand.ZoomFill -> {
+                            vm.setAspect(AspectMode.ZOOM)
+                            if (savedPan != Offset.Zero) vm.setVideoPan(savedPan)
+                            videoPanAccum = savedPan
+                            AspectFeedback.show(AspectMode.ZOOM)
+                        }
+                        PinchCommand.ZoomFit -> {
+                            savedPan = videoPanAccum
+                            vm.setAspect(AspectMode.FIT)
+                            AspectFeedback.show(AspectMode.FIT)
+                        }
                         else -> Unit
                     }
                 }
             },
-    )
+    ) {
+        // One aspect narrator (big centre word) and one boost seat
+        // (top slider/label), composed here because the gesture plane
+        // is always on screen while the chrome auto-hides. Neither is
+        // clickable, so taps pass to the lanes above.
+        AspectCentreWord()
+        BoostBadge(
+            speed = if (state.boosting) boostSpeedFor(state.speed) else releaseSpeed,
+            released = !state.boosting,
+        )
+    }
 }

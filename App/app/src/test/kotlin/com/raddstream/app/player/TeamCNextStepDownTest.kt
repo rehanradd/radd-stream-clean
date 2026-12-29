@@ -67,11 +67,11 @@ class TeamCNextStepDownTest {
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
         )
         // Exact Gemini landscape (27 Dec 2026): every seat present —
-        // PiP never width-gated away; flexible title/buffering seats
+        // PiP never width-gated away; fixed title/buffering seats
         // absorb narrow widths so music/CC/film/PiP/720P/dots never
         // clip. No gear icon in the player top bar.
         assertFalse(chrome.contains("topBarSecondaryToolsVisible(chromeMode)"))
-        assertTrue(chrome.contains("weight(3f, fill = false).widthIn(max = seatBudget.titleMaxDp.dp)"))
+        assertTrue(chrome.contains("Modifier.width(seatBudget.titleMaxDp.dp).height(48.dp)"))
         assertTrue(chrome.contains("ic_player_pip"))
         assertTrue(chrome.contains("ic_player_more"))
         assertFalse(chrome.contains("ic_tab_settings"))

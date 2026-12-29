@@ -77,7 +77,7 @@ fun tapZone(x: Float, widthPx: Float): ScreenZone {
 /**
  * PL-9: the brightness drag's starting point. The old code assumed 0.5f on first use,
  * so a viewer whose screen was already at 20% (or 90%) felt the brightness JUMP the
- * moment they touched the left half. The drag must start where the screen already is:
+ * moment they touched the right half. The drag must start where the screen already is:
  * the window's own `screenBrightness` first (what the player last set, -1f when the
  * window never set one), then the system brightness in 0..1 (Settings.System
  * SCREEN_BRIGHTNESS / 255), and only when neither answers does the drag fall back to
@@ -244,10 +244,76 @@ object GestureMapper {
 }
 
 /**
+ * The delta a double-tap can honestly claim: the requested jump clamped to
+ * the file. At 3 s from the end a +10 tap moves 3 s, so the semicircle must
+ * say +3, never +10; at the very end it says 0. Unknown duration clamps
+ * only at the start (a forward jump cannot be bounded by a total nobody
+ * measured). Pure.
+ */
+fun honestSeekDeltaMs(positionMs: Long, durationMs: Long, deltaMs: Long): Long {
+    val from = positionMs.coerceAtLeast(0L)
+    val target = if (durationMs > 0L) {
+        (from + deltaMs).coerceIn(0L, durationMs)
+    } else {
+        (from + deltaMs).coerceAtLeast(0L)
+    }
+    return target - from
+}
+
+/**
+ * The speed a long-press boost actually runs at: boost never slows the
+ * viewer, so a 3x viewer boosts to 3x (not a dishonest "2x"), and the
+ * label the top slider shows is this value. Mirrors the ViewModel's
+ * target rule. Pure.
+ */
+fun boostSpeedFor(userSpeed: Float, boostSpeed: Float = 2.0f): Float {
+    val own = if (userSpeed.isFinite()) userSpeed else 1.0f
+    val boost = if (boostSpeed.isFinite()) boostSpeed else 2.0f
+    return maxOf(own, boost).coerceIn(0.25f, 4.0f)
+}
+
+/** "2x" / "1.5x" / "0.25x" — whole speeds carry no decimal tail. Pure. */
+fun formatSpeedLabel(speed: Float): String {
+    val safe = if (speed.isFinite()) speed.coerceIn(0.25f, 4.0f) else 1.0f
+    val text = if (safe == safe.toInt().toFloat()) {
+        safe.toInt().toString()
+    } else {
+        safe.toString().trimEnd('0').trimEnd('.')
+    }
+    return text + "×"
+}
+
+/**
+ * Pinch verdict from the CUMULATIVE zoom since the gesture started, once.
+ * A slow pinch reports ~1.01 per callback; a per-callback threshold never
+ * fires for it, while the product crosses 1.15 after ~15 frames. After
+ * one verdict the same pinch stays silent ([alreadyEmitted]) so one
+ * gesture cannot flip FIT/Crop repeatedly or flood feedback. Pure.
+ */
+fun pinchCause(cumulativeZoom: Float, alreadyEmitted: Boolean): String = when {
+    alreadyEmitted || !cumulativeZoom.isFinite() -> ""
+    cumulativeZoom >= 1.15f -> "out"
+    cumulativeZoom <= 0.87f -> "in"
+    else -> ""
+}
+
+/**
+ * Subtitle size from the cumulative pinch, not per-callback deltas: a
+ * gentle pinch reporting 1.004 per frame rounded every callback to zero
+ * and the size never moved. The product since gesture start is the truth;
+ * the result clamps to the same 50..200 the settings hold. Pure.
+ */
+fun subtitleSizeForCumulative(basePercent: Int, cumulativeZoom: Float): Int {
+    val base = basePercent.coerceIn(50, 200)
+    if (!cumulativeZoom.isFinite() || cumulativeZoom <= 0f) return base
+    return (base + ((cumulativeZoom - 1f) * 100f).roundToInt()).coerceIn(50, 200)
+}
+
+/**
  * Subtitle gestures (MX idea #5). All four live inside the subtitle strip — the bottom 30% of
  * the pane, centre third — where the text sits and where a viewer's thumb already is when they
  * are looking at the subtitles. A vertical drag anywhere else keeps its old meaning
- * (brightness/volume), a pinch anywhere else keeps zoom/fit, and a horizontal drag anywhere
+ * (volume left / brightness right), a pinch anywhere else keeps zoom/fit, and a horizontal drag anywhere
  * else keeps scrubbing. Gated on `lockGestures` only — they work in Ghost mode too, where
  * there is no sheet to reach for.
  *

@@ -5,7 +5,11 @@ import com.raddstream.app.ui.screens.EdgeKind
 import com.raddstream.app.ui.screens.EdgeSide
 import com.raddstream.app.ui.screens.Hud
 import com.raddstream.app.ui.screens.SubtitleHudValue
+import com.raddstream.app.player.ScreenZone
 import com.raddstream.app.ui.screens.edgeIndicatorSpec
+import com.raddstream.app.ui.screens.nextEpisodePillBottomDp
+import com.raddstream.app.ui.screens.rippleLabel
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -72,12 +76,27 @@ class CinemaChromeTest {
         assertEquals(0.3f, spec?.fraction ?: -1f, 0.001f) // 200% scale: 60% is 30% of track
     }
 
+    // Boost has no edge readout: its one seat is the top slider/label.
+    // (Hud.Boost / EdgeKind.BOOST were deleted with the duplicate.)
+
     @Test
-    fun boostRidesTheRightEdgeAtFull() {
-        val spec = edgeIndicatorSpec(Hud.Boost)
-        assertEquals(EdgeSide.RIGHT, spec?.side)
-        assertEquals(EdgeKind.BOOST, spec?.kind)
-        assertEquals(1f, spec?.fraction ?: -1f, 0.001f)
+    fun rippleLabelIsAccumulatedTotalWithHonestBoundary() {
+        assertEquals("+10s", rippleLabel(ScreenZone.RIGHT, 10_000L))
+        assertEquals("+20s", rippleLabel(ScreenZone.RIGHT, 20_000L))
+        assertEquals("+40s", rippleLabel(ScreenZone.RIGHT, 40_000L))
+        assertEquals("\u221210s", rippleLabel(ScreenZone.LEFT, -10_000L))
+        // Boundary-clamped jumps say what actually moved.
+        assertEquals("+3.5s", rippleLabel(ScreenZone.RIGHT, 3_500L))
+        assertEquals("+0s", rippleLabel(ScreenZone.RIGHT, 0L))
+        assertEquals("\u22120s", rippleLabel(ScreenZone.LEFT, 0L))
+    }
+
+    @Test
+    fun nextPillSeatNeverCoversSkipOrChrome() {
+        // Alone: same 120dp seat as Skip. Above Skip: 180dp
+        // (120 + 52 pill + 8 gap). Legacy caller values map up.
+        assertEquals(120.dp, nextEpisodePillBottomDp(84.dp))
+        assertEquals(180.dp, nextEpisodePillBottomDp(132.dp))
     }
 
     @Test

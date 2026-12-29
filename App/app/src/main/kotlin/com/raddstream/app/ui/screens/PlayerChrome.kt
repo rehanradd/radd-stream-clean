@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -83,6 +82,7 @@ import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.AudioTrackLabelPolicy
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.GestureSettings
+import com.raddstream.app.player.honestSeekDeltaMs
 import com.raddstream.app.player.PlayerStatusWord
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.liveMarkPaused
@@ -95,13 +95,11 @@ import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.PlayerChromeTheme
 import com.raddstream.app.ui.theme.PlayerOnVideo
-import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.MxBlue
 import com.raddstream.app.ui.theme.RaddCurrent500
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.theme.paint
-import com.raddstream.app.ui.theme.pressScale
 import com.raddstream.app.viewmodel.PlayerViewModel
 import com.raddstream.app.viewmodel.formatTime
 
@@ -202,11 +200,9 @@ internal fun TopBar(
             ),
         )
     }
-    // P4 (player fixes): the bar follows the title — 56dp for a one-line
-    // title, 72dp for a two-line one. The height is a floor; content taller
-    // than the floor grows the box on its own, so a wrapping title is never
-    // clipped by the bar, at 1.3x font or any other size.
-    var titleLines by remember { mutableStateOf(1) }
+    // Fixed seat height: the bar is one height whether the title takes
+    // one line or two and whether buffering shows, so corner buttons
+    // never move vertically. The title truncates inside its seat.
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -225,18 +221,25 @@ internal fun TopBar(
             )
             // Cinema (Nov 2026): 56dp — the 48dp icon row + 6dp of padding.
             // The press targets stay 48dp; only the bar gets shorter.
-            .heightIn(min = if (titleLines > 1) CinemaChrome.TOP_BAR_TWO_LINE_DP.dp else CinemaChrome.TOP_BAR_MIN_DP.dp)
+            .heightIn(min = CinemaChrome.TOP_BAR_MIN_DP.dp)
             // 3487: back sat clipped against the frame edge/cutout —
             // the row gets real top/start breathing room (the 48dp
             // press target itself is unchanged).
             .padding(top = 8.dp, bottom = 12.dp), // b3753 top row centre ~28dp immersive
     ) {
+    // Fixed seats: the budget is read as if buffering were showing,
+    // always. Reading it with the live buffering flag shrank the title
+    // cap and grew the buffering seat the moment buffering started, so
+    // the title rewrapped and neighbours shifted; now title and
+    // buffering seats are reserved at one width per pane width and
+    // buffering text truncates inside its own seat.
     val seatBudget = com.raddstream.app.player.PlayerAuditPolicy
-        .topBarSeatBudget(maxWidth.value.toInt(), bufferingNow)
+        .topBarSeatBudget(maxWidth.value.toInt(), buffering = true)
     val targetSize = seatBudget.targetDp.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(48.dp)
             .padding(start = seatBudget.sidePadDp.dp, end = seatBudget.sidePadDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -253,10 +256,13 @@ internal fun TopBar(
             )
         }
         Spacer(Modifier.width(6.dp))
-        // Gemini exact seats, logic only: title flexes (max 320dp) so
+        // Gemini exact seats: title seat is fixed per pane width so
         // buffering + music/CC/film/PiP/720P/dots never clip off the
-        // right edge on narrower landscape widths.
-        Column(Modifier.weight(3f, fill = false).widthIn(max = seatBudget.titleMaxDp.dp)) {
+        // right edge and never move when buffering starts/stops.
+        Column(
+            Modifier.width(seatBudget.titleMaxDp.dp).height(48.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -290,7 +296,7 @@ internal fun TopBar(
                 Text(
                     title,
                     color = PlayerOnVideo.text,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = brandSp(20)),
                     fontWeight = FontWeight.SemiBold,
                     // P4 (player fixes): the full title, up to two lines — static
                     // text, never a marquee. A marquee is a motion affordance, and
@@ -299,7 +305,6 @@ internal fun TopBar(
                     // overflows at two lines.
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { titleLines = it.lineCount },
                 )
             }
             if (print != null) {
@@ -336,12 +341,11 @@ internal fun TopBar(
         // blue dot + Buffering... immediately next to title, left
         // side; reserved fixed width so nothing shifts; right side
         // only music/CC/film/PiP/quality pill/dots (sleep inside More).
-        // 3791: reserve buffering width ONLY while buffering — the
-        // always-132dp reserve squeezed the quality pill to a clipped
-        // "720P" (AUTO hidden) and its tap landed on neighbours.
-        // Buffering cap comes from the seat budget: the label
-        // truncates before any fixed tool seat moves.
-        Box(Modifier.widthIn(max = seatBudget.bufferingMaxDp.dp), contentAlignment = Alignment.CenterStart) {
+        // The buffering seat is reserved at its budgeted width even
+        // while empty (the budget already protects the quality pill),
+        // and the label truncates inside it — nothing beside it moves
+        // when buffering appears, grows, or clears.
+        Box(Modifier.width(seatBudget.bufferingMaxDp.dp).height(48.dp), contentAlignment = Alignment.CenterStart) {
             if (bufferingNow && seatBudget.bufferingMaxDp > 0) {
                 val tightBuffering = seatBudget.bufferingMaxDp < 110
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -350,15 +354,14 @@ internal fun TopBar(
                     Spacer(Modifier.width(if (tightBuffering) 6.dp else 12.dp))
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
                     Spacer(Modifier.width(if (tightBuffering) 4.dp else 8.dp))
-                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs, compact = seatBudget.bufferingMaxDp < 220), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("player-loader-bytes"))
+                    Text(com.raddstream.app.player.loaderLabel(stringResource(R.string.player_buffering), com.raddstream.app.player.loaderMintState(state.startPhase, state.autoWavePending, state.isBuffering, state.isPlaying), state.startElapsedMs, state.loaderBytes, state.loaderSpeedBps, state.displayBufferedMs, state.displayPositionMs, compact = seatBudget.bufferingMaxDp < 220), color = Color.White, fontSize = brandSp(14), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("player-loader-bytes"))
                 }
             }
         }
-        // Locked seats: the weighted spacer absorbs every title /
-        // buffering-label width change at EVERY width, so the tool
-        // row is always anchored to the right edge and no icon
-        // moves when buffering appears, grows, or clears. The seat
-        // budget caps title+buffering so this spacer never goes
+        // Locked seats: title and buffering seats are fixed widths;
+        // the weighted spacer absorbs only pane-width remainder, so
+        // the tool row is always anchored to the right edge. The
+        // seat budget caps title+buffering so this spacer never goes
         // negative and tools never clip off.
         Spacer(Modifier.weight(1f))
         // Gemini landscape mockup (Rehan confirmed 27 Dec 2026,
@@ -688,21 +691,14 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
     AspectMode.FIXED_HEIGHT -> R.drawable.ic_player_aspect_fill_height
 }
 
-internal fun aspectSeatLabelRes(mode: AspectMode): Int = when (mode) {
-    AspectMode.FIT -> R.string.player_aspect_fit
-    AspectMode.ZOOM -> R.string.player_aspect_crop
-    AspectMode.FILL -> R.string.player_aspect_stretch
-    AspectMode.FIXED_WIDTH -> R.string.player_aspect_fill_w
-    AspectMode.FIXED_HEIGHT -> R.string.player_aspect_fill_h
-}
-
 @Composable
 private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     Row(
-        // Exact seat sized for the widest label (STRETCH): cycling
-        // FIT -> CROP -> STRETCH -> FILL W/H must not move the
-        // remaining-time text or shrink the seekbar. Content is
-        // end-anchored so the glyph+label keep the right-edge seat.
+        // Icon-only (MX): the seat keeps its exact 88dp width so the
+        // seekbar and remaining-time never move, the glyph keeps the
+        // right-edge seat, and the mode word is said once, big, in the
+        // centre (AspectCentreWord) — never as button text plus toast
+        // plus snackbar plus chip. TalkBack still hears the full label.
         Modifier.height(48.dp).width(88.dp)
             .clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label }
@@ -711,20 +707,65 @@ private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(stringResource(aspectSeatLabelRes(mode)), color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * The one aspect narrator: a big centre word, MX-style. Shared state so
+ * every aspect path — the bottom button and the pinch — speaks through
+ * this single seat, composed by the gesture plane which is always on
+ * screen (the bottom chrome that owns the button auto-hides). No
+ * snackbar, no chip, no button text repeats it.
+ */
+internal object AspectFeedback {
+    var mode by mutableStateOf<AspectMode?>(null)
+        private set
+    var tick by mutableStateOf(0)
+        private set
+
+    fun show(shown: AspectMode) {
+        mode = shown
+        tick++
+    }
+
+    fun clear() {
+        mode = null
     }
 }
 
 @Composable
-private fun AspectToast(mode: AspectMode?) {
-    AnimatedVisibility(visible = mode != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(180))) {
-        Box(Modifier.fillMaxSize().padding(bottom = 72.dp), contentAlignment = Alignment.BottomCenter) {
-            Surface(color = Color.Black.copy(alpha = 0.72f), shape = RoundedCornerShape(999.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                Text(mode?.label.orEmpty(), color = Color.White, fontSize = brandSp(12),
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+internal fun AspectCentreWord() {
+    val mode = AspectFeedback.mode
+    val tick = AspectFeedback.tick
+    LaunchedEffect(tick) {
+        if (tick > 0) {
+            delay(1200)
+            AspectFeedback.clear()
+        }
+    }
+    val reduceMotion = rememberReduceMotion()
+    AnimatedVisibility(
+        visible = mode != null,
+        enter = fadeIn(tween(if (reduceMotion) REDUCED_MOTION_FADE_MS else 120)),
+        exit = fadeOut(tween(if (reduceMotion) REDUCED_MOTION_FADE_MS else 180)),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                },
+            ) {
+                Text(
+                    mode?.label.orEmpty(),
+                    color = Color.White,
+                    fontSize = brandSp(32),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                )
             }
         }
     }
@@ -752,16 +793,13 @@ internal fun BottomControls(
     val effectiveAspect = com.raddstream.app.player.PlayerAuditPolicy
         .effectiveAspectMode(state.aspect, state.videoAspectRatio, false)
     val aspectLabel = stringResource(R.string.player_aspect_label, effectiveAspect.label)
-    var aspectToast by remember { mutableStateOf<AspectMode?>(null) }
-    var aspectToastTick by remember { mutableStateOf(0) }
-    LaunchedEffect(aspectToastTick) {
-        if (aspectToastTick > 0) { kotlinx.coroutines.delay(1200); aspectToast = null }
-    }
     val cycleAspectWithToast = {
-        aspectToast = com.raddstream.app.player.PlayerAuditPolicy.effectiveAspectMode(
-            AspectMode.nextOf(state.aspect), state.videoAspectRatio, false,
+        // One big centre word, the effective mode actually shown.
+        AspectFeedback.show(
+            com.raddstream.app.player.PlayerAuditPolicy.effectiveAspectMode(
+                AspectMode.nextOf(state.aspect), state.videoAspectRatio, false,
+            ),
         )
-        aspectToastTick++
         onActivity(); onCycleAspect()
     }
     val rail = playerChromeRail()
@@ -797,7 +835,6 @@ internal fun BottomControls(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val compactBottom = maxWidth < 600.dp
         val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
-        AspectToast(aspectToast)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -966,54 +1003,20 @@ internal fun subtitleStatusLabel(state: PlayerUiState, offWord: String): String 
         } ?: offWord
 
 /**
- * P10 (round 2) — the zoom reset chip. Pinch is the only on-screen path
- * out of ZOOM today, and it is not discoverable; while zoomed, this chip
- * is the one visible tap back to Fit. The screen composes it only while
- * the aspect is not FIT, the player is not locked, and Ghost mode is
- * off — the chip itself never decides visibility.
+ * Removed: the zoom-reset chip was the hidden-chrome extra button —
+ * a second aspect control floating over clean cinema while the real
+ * icon-only aspect seat sat in the bottom chrome, repeating what the
+ * centre word already said. It renders nothing now; the signature
+ * stays only until the PlayerScreen call site (outside this lane) is
+ * deleted. Pinch back in or cycle the aspect button to return to Fit.
  */
 @Composable
 internal fun ZoomResetChip(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // stringResource is a @Composable call — it cannot run inside the
-    // semantics block below (not a @Composable context), so the
-    // description is read here, in the composable body.
-    val resetDescription = stringResource(R.string.player_zoom_reset)
-    // Round 6: the chip presses with the same default-effects spring +
-    // haptic tick as the other controls — until now it pressed with no
-    // scale and no tick. The clickable keeps no ripple (borderless
-    // chip), but shares its interaction source with pressScale so the
-    // scale tracks the real press state.
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        color = Color.Black.copy(alpha = 0.18f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier
-            .semantics { contentDescription = resetDescription }
-            // Spacious pass: the chip is a full 48dp target now — the old
-            // ~28dp chip (12/6dp padding on 12sp text) was the second
-            // sub-48dp target this pass fixes. The corner seat is unchanged.
-            .heightIn(min = MinControlTarget)
-            .pressScale(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onReset,
-            ),
-    ) {
-        PressHaptics(interactionSource)
-        Text(
-            text = AspectMode.FIT.label,
-            color = Color.White,
-            fontSize = brandSp(12),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
+    // Intentionally empty: one function, one seat (see above).
 }
-
 
 /** Controls clear while playing; a tap brings them back, never pauses. Pure. */
 internal fun horizontalControlsVisible(
@@ -1128,12 +1131,18 @@ internal fun HorizontalPlayerControls(
                     val seek = onDoubleTapSideSeek
                     if (seek != null && zone != com.raddstream.app.player.ScreenZone.CENTER) {
                         userRequested = true
+                        // Honest boundary: near the start/end the
+                        // semicircle total is what can actually move.
                         seek(
-                            if (zone == com.raddstream.app.player.ScreenZone.LEFT) {
-                                -state.seekStepMs
-                            } else {
-                                state.seekStepMs
-                            },
+                            honestSeekDeltaMs(
+                                positionMs = state.displayPositionMs,
+                                durationMs = state.displayDurationMs,
+                                deltaMs = if (zone == com.raddstream.app.player.ScreenZone.LEFT) {
+                                    -state.seekStepMs
+                                } else {
+                                    state.seekStepMs
+                                },
+                            ),
                             zone,
                         )
                     } else {

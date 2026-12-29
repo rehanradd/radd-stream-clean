@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +57,7 @@ import com.raddstream.app.player.MediaSegmentType
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.showInPlaybackNext
 import com.raddstream.app.player.ScreenZone
+import com.raddstream.app.player.formatSpeedLabel
 import com.raddstream.app.player.ScrubThumbnails
 import com.raddstream.app.player.subtitles.SubtitleOffset
 import com.raddstream.app.ui.components.rememberReduceMotion
@@ -61,7 +65,6 @@ import com.raddstream.app.ui.theme.MxBlue
 import com.raddstream.app.ui.theme.MxVolumeHot
 import com.raddstream.app.ui.theme.RaddCurrent500
 import com.raddstream.app.ui.theme.RaddMotion
-import com.raddstream.app.ui.theme.PlayerChromeTheme
 import com.raddstream.app.ui.theme.RaddHudPillIdle
 import com.raddstream.app.ui.theme.RaddHudToast
 import com.raddstream.app.ui.theme.brandSp
@@ -74,34 +77,48 @@ import kotlin.math.roundToInt
 
 // ── 4. Transient feedback ──────────────────────────────────────────────────────
 
+/**
+ * The accumulated double-tap total as words: sign from the SIDE tapped
+ * (a boundary-clamped 0 still knows its direction), seconds honest to
+ * a tenth when the file edge cut the jump short ("+3.5s", never a
+ * rounded-up "+4s" or a stale "+10s"). Pure.
+ */
+internal fun rippleLabel(zone: ScreenZone, deltaMs: Long): String {
+    val sign = if (zone == ScreenZone.LEFT) "\u2212" else "+"
+    val absMs = kotlin.math.abs(deltaMs)
+    val seconds = if (absMs % 1000L == 0L) {
+        (absMs / 1000L).toString()
+    } else {
+        (absMs / 1000L).toString() + "." + ((absMs % 1000L) / 100L).toString()
+    }
+    return sign + seconds + "s"
+}
+
 @Composable
 internal fun DoubleTapRipple(state: PlayerUiState) {
     // A held copy, not the live state: the 900 ms lifetime ends by setting the ripple to null,
-    // and the pill that is fading out still has to name the side and the seconds it was showing.
-    // Reading the live value first means the frame a tap lands on is never the previous pill's.
+    // and the semicircle that is fading out still has to name the side and the total it showed.
+    // Reading the live value first means the frame a tap lands on is never the previous one's.
     var held by remember { mutableStateOf(state.ripple) }
     val ripple = state.ripple ?: held ?: return
     state.ripple?.let { held = it }
-    val forward = ripple.deltaMs >= 0
-    val chrome = PlayerChromeTheme.Default
-    val label = (if (forward) "+" else "−") + (kotlin.math.abs(ripple.deltaMs) / 1000L) + "s"
+    val forward = ripple.zone != ScreenZone.LEFT
+    val label = rippleLabel(ripple.zone, ripple.deltaMs)
     val alignment = when (ripple.zone) {
         ScreenZone.LEFT -> Alignment.CenterStart
         ScreenZone.RIGHT -> Alignment.CenterEnd
         ScreenZone.CENTER -> Alignment.Center
     }
+    // MX side semicircle: flat against the tapped edge, round toward the
+    // picture, one accumulated total (+10, +20, +40 as taps stack). The
+    // old pill floated inset with a fixed "10" icon that lied at every
+    // total past the first tap; the fast-forward glyph carries no number.
+    val shape = when (ripple.zone) {
+        ScreenZone.LEFT -> RoundedCornerShape(topEnd = 72.dp, bottomEnd = 72.dp)
+        ScreenZone.RIGHT -> RoundedCornerShape(topStart = 72.dp, bottomStart = 72.dp)
+        ScreenZone.CENTER -> RoundedCornerShape(999.dp)
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = alignment) {
-        // P-3 (emulator audit): the HUD itself is a plain conditional in
-        // main now, so this ripple pill is the last fade in the player —
-        // and it ignored Reduce Motion. Under reduced motion it crossfades
-        // in 30 ms (the NavGraph pattern) instead of riding the effects
-        // springs. The acknowledgement still appears rather than arrives:
-        // quick in, slow out, so a double-tap over a dark scene is never
-        // a flash.
-        // P5 (player fixes) — BLOCKED on the pinned BOM: MaterialTheme.motionScheme
-        // is internal in material3 1.4.0, so the fades ride the same M3 Expressive
-        // effects token values via RaddMotion (fastEffects in, defaultEffects out),
-        // with the same 30ms crossfade under reduced motion ([REDUCED_MOTION_FADE_MS]).
         val reduceMotion = rememberReduceMotion()
         AnimatedVisibility(
             visible = state.ripple != null,
@@ -109,22 +126,36 @@ internal fun DoubleTapRipple(state: PlayerUiState) {
             exit = fadeOut(if (reduceMotion) tween(REDUCED_MOTION_FADE_MS) else RaddMotion.defaultEffects()),
         ) {
             Surface(
-                color = chrome.card,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.padding(horizontal = 34.dp),
+                color = Color.Black.copy(alpha = 0.45f),
+                shape = shape,
+                modifier = Modifier
+                    .size(width = 84.dp, height = 144.dp)
+                    .semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = label
+                    },
             ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        painter = if (forward) painterResource(R.drawable.ic_player_forward_10) else painterResource(R.drawable.ic_player_replay_10),
+                        painter = painterResource(R.drawable.ic_player_fast_forward),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer { if (!forward) scaleX = -1f },
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        label,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                 }
             }
         }
@@ -134,7 +165,6 @@ internal fun DoubleTapRipple(state: PlayerUiState) {
 internal sealed class Hud {
     data class Brightness(val value: Float) : Hud()
     data class Volume(val value: Float) : Hud()
-    object Boost : Hud()
     /** A subtitle-gesture readout, shown as a pill. The value travels; the label is
      *  formatted where it is drawn, because the gesture lanes cannot call stringResource. */
     data class Subtitle(val value: SubtitleHudValue) : Hud()
@@ -150,7 +180,7 @@ internal sealed class Hud {
 internal object CinemaChrome {
     const val TOP_BAR_MIN_DP = 56
     /** P4 (player fixes): the top bar for a two-line title — 2×20sp title + 12sp subtitle + padding. */
-    const val TOP_BAR_TWO_LINE_DP = 72
+    const val TOP_BAR_TWO_LINE_DP = 72 // legacy: bar height is fixed now, title lines never grow it
     /** Visual overhaul (13 Dec 2026): one seek row only — 48dp scrubber
      * touch height + 8dp bottom padding. Transport is centre-only and
      * tools are in the top bar, so no second row is budgeted. */
@@ -167,11 +197,13 @@ internal object CinemaChrome {
     }
 }
 
-/** Which screen edge a gesture readout rides. Brightness is the left half's
- *  gesture, volume the right half's — the indicator sits on the same side. */
+/** Which screen edge a gesture readout rides. Volume is the LEFT half's
+ *  gesture, brightness the RIGHT half's — the indicator sits on the same
+ *  side as the finger. Boost has no edge readout: its one seat is the
+ *  top slider (BoostBadge). */
 internal enum class EdgeSide { LEFT, RIGHT }
 
-internal enum class EdgeKind { BRIGHTNESS, VOLUME, BOOST }
+internal enum class EdgeKind { BRIGHTNESS, VOLUME }
 
 /** The paint-only shape of the edge indicator: side, level, kind. The subtitle
  *  readout is a centred pill, never an edge line, so it maps to null. */
@@ -184,7 +216,6 @@ internal data class EdgeIndicatorSpec(
 internal fun edgeIndicatorSpec(hud: Hud): EdgeIndicatorSpec? = when (hud) {
     is Hud.Brightness -> EdgeIndicatorSpec(EdgeSide.RIGHT, hud.value.coerceIn(0f, 1f), EdgeKind.BRIGHTNESS)
     is Hud.Volume -> EdgeIndicatorSpec(EdgeSide.LEFT, (hud.value / 2f).coerceIn(0f, 1f), EdgeKind.VOLUME)
-    is Hud.Boost -> EdgeIndicatorSpec(EdgeSide.RIGHT, 1f, EdgeKind.BOOST)
     is Hud.Subtitle -> null
 }
 
@@ -201,16 +232,13 @@ internal sealed interface SubtitleHudValue {
 
 /**
  * Gesture feedback as a slim line on the screen edge — never a card in the middle of the
- * picture. Brightness rides the LEFT edge, volume the RIGHT (the gesture halves); the
- * long-press speed boost rides the right edge in jade. The 800 ms lifetime lives in the
- * caller's `LaunchedEffect(hud)`, so this is paint only: a tiny 16dp icon over a 3dp
- * vertical track, nothing else to read while a movie is playing. Cinema (Nov 2026):
- * the old 12sp text label is gone — the bar is the level, the icon says which one.
- * PL-19 (player polish): the number is back, under the track — a swipe that shows
- * no number leaves the viewer guessing whether it moved at all. The Boost strip
- * has no number: a boost is on or off, never a percentage. The number is visual
- * only (`clearAndSetSemantics`): the icon's spoken label ("Volume 80%") already
- * carries it, and reading both would say it twice.
+ * picture. Volume rides the LEFT edge, brightness the RIGHT (the gesture halves, owner MX
+ * mapping). MX order: the percentage on TOP, then the icon, then the track — the number is
+ * the first thing read, not a footnote under the bar. The lifetime lives in the caller's
+ * `LaunchedEffect(hud)`, so this is paint only. The number is visual only
+ * (`clearAndSetSemantics`): the icon's spoken label ("Volume 80%") already carries it.
+ * Horizontal minimal: a short pane (the 16:9 horizontal skin) gets a short track, so the
+ * readout never towers over the small picture; landscape height is unchanged.
  */
 @Composable
 internal fun EdgeFeedbackLine(hud: Hud) {
@@ -219,37 +247,46 @@ internal fun EdgeFeedbackLine(hud: Hud) {
     val label = when (hud) {
         is Hud.Brightness -> stringResource(R.string.player_brightness, (hud.value * 100).roundToInt())
         is Hud.Volume -> stringResource(R.string.player_volume, (hud.value * 100).roundToInt())
-        is Hud.Boost -> "2×"
         is Hud.Subtitle -> "" // unreachable: the spec is null above; the when must stay exhaustive
     }
     val icon = when (spec.kind) {
         EdgeKind.BRIGHTNESS -> painterResource(R.drawable.ic_player_brightness_medium)
-        EdgeKind.VOLUME -> painterResource(R.drawable.ic_player_volume_up)
-        EdgeKind.BOOST -> painterResource(R.drawable.ic_player_fast_forward)
+        EdgeKind.VOLUME -> painterResource(
+            if (hud is Hud.Volume && hud.value <= 0f) {
+                R.drawable.ic_player_volume_muted
+            } else {
+                R.drawable.ic_player_volume_up
+            },
+        )
     }
-    val trackColor = if (spec.kind == EdgeKind.BOOST) RaddCurrent500 else Color.White
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize(),
         contentAlignment = if (spec.side == EdgeSide.LEFT) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
+        val trackHeight = if (maxHeight < 300.dp) 56.dp else 96.dp
         Column(
-            // F-04: the edge readout is transient paint — without a live
-            // region TalkBack never announces a brightness/volume/boost
-            // change as it happens. Polite, merged so the icon's spoken
-            // label ("Volume 80%") is the announced text.
+            // F-04: transient paint with a polite live region, merged so
+            // the icon's spoken label ("Volume 80%") is the announced text.
             Modifier
                 .padding(horizontal = 12.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The spoken label stays as the content description so the string is
-            // still used and a screen reader can name the indicator.
+            // MX: % on top.
+            Text(
+                text = stringResource(R.string.player_percent, ((if (spec.kind == EdgeKind.VOLUME) spec.fraction * 2f else spec.fraction) * 100).roundToInt()),
+                color = Color.White,
+                fontSize = brandSp(12),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            Spacer(Modifier.height(6.dp))
             Icon(painter = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(16.dp))
             Spacer(Modifier.height(6.dp))
             Box(
                 Modifier
-                    .width(6.dp) // batch4b
-                    .height(96.dp)
+                    .width(6.dp)
+                    .height(trackHeight)
                     .background(Color.White.copy(alpha = 0.25f)),
             ) {
                 Box(
@@ -259,17 +296,8 @@ internal fun EdgeFeedbackLine(hud: Hud) {
                         .align(Alignment.BottomCenter)
                         .background(
                             if (spec.kind == EdgeKind.VOLUME) Brush.verticalGradient(listOf(MxVolumeHot, MxBlue))
-                            else Brush.verticalGradient(listOf(trackColor, trackColor)),
+                            else Brush.verticalGradient(listOf(Color.White, Color.White)),
                         ),
-                )
-            }
-            if (spec.kind != EdgeKind.BOOST) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.player_percent, ((if (spec.kind == EdgeKind.VOLUME) spec.fraction * 2f else spec.fraction) * 100).roundToInt()),
-                    color = Color.White,
-                    fontSize = brandSp(12),
-                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
         }
@@ -283,18 +311,21 @@ internal fun ScrubToast(
     /** The sprite-sheet frame for the target's bucket, or null when that stretch was never watched. */
     thumbnail: Bitmap?,
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // Horizontal minimal: in the short 16:9 pane the 160x90 thumbnail
+        // would cover the picture and the 108dp seat sits mid-frame — the
+        // time pill alone, just above the 54dp bottom row. Landscape
+        // (tall pane) keeps the thumbnail seat unchanged.
+        val compactPane = maxHeight < 300.dp
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            // Cinema (Nov 2026): the seat clears the slimmer bottom bar (96dp)
-            // with the same 12dp of air the old 130dp seat left over the 136dp bar.
-            modifier = Modifier.padding(bottom = 108.dp),
+            modifier = Modifier.padding(bottom = if (compactPane) 64.dp else 108.dp),
         ) {
             // The thumbnail: a captured cell of the sprite sheet, shown only
             // when the target's bucket has a frame (P2-5, B-23 — no second
             // player any more). Until then, or when the stretch was never
             // watched, only the time shows — never a frame from another scene.
-            if (thumbnail != null) {
+            if (thumbnail != null && !compactPane) {
                 Image(
                     bitmap = thumbnail.asImageBitmap(),
                     contentDescription = null,
@@ -347,16 +378,18 @@ internal fun SubtitleToast(value: SubtitleHudValue) {
             if (value.next) R.string.player_subtitle_next_line else R.string.player_subtitle_previous_line,
         )
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Surface(
             color = RaddHudToast,
             shape = MaterialTheme.shapes.small,
-            // Cinema (Nov 2026): same 116dp seat as the scrub toast — above the
-            // slimmer bottom bar, not floating mid-picture.
+            // Landscape seat 116dp (above the bottom bar, clear of the
+            // scrub pill's 108dp centre seat by width, not height: the
+            // subtitle pill is narrow and centred, skip/next own the
+            // right). Short horizontal pane: 64dp, above its bottom row.
             // F-04: polite live region, merged so the pill's own text is
             // what TalkBack announces when a subtitle gesture lands.
             modifier = Modifier
-                .padding(bottom = 116.dp)
+                .padding(bottom = if (maxHeight < 300.dp) 64.dp else 116.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
             Text(
@@ -369,23 +402,69 @@ internal fun SubtitleToast(value: SubtitleHudValue) {
     }
 }
 
+/**
+ * The ONE boost feedback: a top slider + honest speed label in a single
+ * pill. The old shape narrated twice — a top badge saying only "Faster"
+ * plus a right-edge strip — and neither named the speed, so a 3x viewer
+ * boosted to 3x read the same as a 2x boost. [speed] is the speed
+ * actually running (boostSpeedFor while held, the restored own speed
+ * for the brief release feedback); the slider fill is speed/4, the
+ * player's own ceiling. A null [speed] renders nothing: the legacy
+ * PlayerScreen call site (`if (boosting) BoostBadge()`) is the duplicate
+ * this removes — the live one is composed by the gesture plane, which
+ * knows the speed and the release moment. Caller cleanup is owed there.
+ */
 @Composable
-internal fun BoostBadge() {
+internal fun BoostBadge(speed: Float? = null, released: Boolean = false) {
+    val shown = speed ?: return
+    val label = formatSpeedLabel(shown)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Surface(
-            color = RaddCurrent500,
+            color = RaddCurrent500.copy(alpha = if (released) 0.75f else 1f),
             shape = MaterialTheme.shapes.small,
-            // Cinema (Nov 2026): the seat clears the slimmer top bar (56dp).
-            // F-04: polite live region, merged so the badge text is what
-            // TalkBack announces when the speed boost starts.
+            // Seat clears the top bar (64dp, as the old badge).
+            // F-04: polite live region, merged so the speed label is
+            // what TalkBack announces when boost starts and releases.
             modifier = Modifier
                 .padding(top = 64.dp)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = label
+                },
         ) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painter = painterResource(R.drawable.ic_player_fast_forward), contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.player_boost_badge), color = Color.Black, fontSize = brandSp(12), fontWeight = FontWeight.Bold)
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_fast_forward),
+                    contentDescription = null,
+                    tint = Color.Black,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    label,
+                    color = Color.Black,
+                    fontSize = brandSp(13),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Spacer(Modifier.width(8.dp))
+                // The slider: one track, fill = speed against the 4x ceiling.
+                Box(
+                    Modifier
+                        .width(96.dp)
+                        .height(4.dp)
+                        .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(999.dp)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((shown / 4f).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(Color.Black, RoundedCornerShape(999.dp)),
+                    )
+                }
             }
         }
     }
@@ -464,13 +543,23 @@ internal fun SkipSegmentButton(
 }
 
 /**
+ * De-collided pill seats, bottom-right stack: Skip owns 120dp; Next
+ * alone takes the same 120dp seat, and above Skip it takes 180dp
+ * (120 + 52 pill + 8 gap). The caller's legacy 84/132dp values put
+ * Next over the bottom chrome/subtitles alone and over Skip itself
+ * (132 < 120+52) when both showed. Pure.
+ */
+internal fun nextEpisodePillBottomDp(requested: Dp): Dp =
+    if (requested > 100.dp) 180.dp else 120.dp
+
+/**
  * REA #1: the in-playback Next Episode pill — the same bottom-right seat
- * as [SkipSegmentButton] (120 dp above the controls), dark instead of
- * jade so the two never read as the same action. Shown only in the last
- * 30 s with a prepared successor (see [showInPlaybackNext]); the tap is
- * the same path as the end card's Next button. [bottomPadding] is 156 dp
- * when the Skip button is showing (120 + ~28 pill + 8 gap) and 120 dp
- * when it is not, so the pill never covers the Skip button. PL-3 (player
+ * as [SkipSegmentButton], dark instead of jade so the two never read
+ * as the same action. Shown only in the last 30 s with a prepared
+ * successor (see [showInPlaybackNext]); the tap is the same path as
+ * the end card's Next button. The seat is de-collided by
+ * [nextEpisodePillBottomDp]: 120 dp alone, 180 dp above Skip, so the
+ * two pills never cover each other or the subtitle seat. PL-3 (player
  * polish): the X dismisses the pill WITHOUT advancing — the old pill
  * could only be dismissed by tapping it, which changed episode.
  */
@@ -485,14 +574,14 @@ internal fun NextEpisodePill(
             color = Color.Black.copy(alpha = 0.55f),
             shape = RoundedCornerShape(999.dp),
             border = androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f)),
-            modifier = Modifier.padding(end = 24.dp, bottom = bottomPadding),
+            modifier = Modifier.padding(end = 16.dp, bottom = nextEpisodePillBottomDp(bottomPadding)),
         ) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    Modifier.clickableNoRipple { onClick() },
+                    Modifier.heightIn(min = 48.dp).clickableNoRipple { onClick() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(painter = painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))

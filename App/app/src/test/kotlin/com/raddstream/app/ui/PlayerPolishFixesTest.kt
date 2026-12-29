@@ -112,17 +112,20 @@ class PlayerPolishFixesTest {
     }
 
     @Test
-    fun `the pinch path announces the zoom and the chip stays while zoomed`() {
-        assertTrue("pinch must go through the announcing path", gestures.contains("vm.setAspectFromPinch(AspectMode.ZOOM)"))
-        assertTrue("pinch back to fit must announce too", gestures.contains("vm.setAspectFromPinch(AspectMode.FIT)"))
-        assertTrue(viewModel.contains("fun setAspectFromPinch(mode: AspectMode)"))
-        assertTrue(
-            "the zoom chip must stay visible while zoomed, not ride the chrome",
-            screen.contains("aspectResetChipVisible("),
-        )
+    fun `pinch speaks through the one centre word and no chip floats`() {
+        // One narrator: pinch and the aspect button both show the big
+        // centre word; the snackbar path and the hidden-chrome chip
+        // duplicate are gone.
+        assertTrue(gestures.contains("AspectFeedback.show(AspectMode.ZOOM)"))
+        assertTrue(gestures.contains("AspectFeedback.show(AspectMode.FIT)"))
         assertFalse(
-            "the zoom chip must not hide with the chrome after 3 s",
-            screen.contains("chromeVisible && state.aspect"),
+            "pinch must not fire the duplicate snackbar",
+            gestures.contains("setAspectFromPinch"),
+        )
+        assertTrue(chrome.contains("internal fun AspectCentreWord()"))
+        assertFalse(
+            "the zoom chip must render nothing (one function, one seat)",
+            chrome.contains("player_zoom_reset"),
         )
     }
 
@@ -183,14 +186,14 @@ class PlayerPolishFixesTest {
         )
     }
 
-    // PL-19 — the right edge is volume again; volume is a slider, not mute-only.
+    // PL-19 — volume LEFT edge, brightness RIGHT; volume is a slider, not mute-only.
 
     @Test
     fun `the edge dead zone gates scrub, not the volume swipe`() {
         val verticalBranch = gestures.substringAfter("DominantAxis.VERTICAL ->")
             .substringBefore("DominantAxis.HORIZONTAL ->")
         assertFalse(
-            "a vertical drag from the right edge must reach the volume gesture",
+            "a vertical drag from the left edge must reach the volume gesture",
             verticalBranch.contains("inEdgeDeadZone"),
         )
         assertTrue(
@@ -201,8 +204,8 @@ class PlayerPolishFixesTest {
 
     @Test
     fun `no duplicate volume button under the seek bar`() {
-        // Visual overhaul (13 Dec 2026): volume is the right-edge gesture
-        // only; the bottom is one clean seek row.
+        // Volume is the left-edge gesture only; the bottom is one
+        // clean seek row.
         assertFalse("duplicate volume slider is back", chrome.contains("showVolumeSlider"))
         assertTrue("the edge feedback must show the level as a number", hud.contains("spec.fraction * 2f"))
     }
