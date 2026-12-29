@@ -94,10 +94,19 @@ import kotlinx.coroutines.withContext
  * A panel that publishes 12 sections does not get 12 rails on a phone —
  * the cap is the phone's, and the first rails win.
  */
-/** 3834: one retry for an empty rail — catalog connections drop
- * mid-body; a single failure must not paint catalog-trouble. */
+/** 3834: retry an empty/failed rail — catalog connections drop
+ * mid-body; a single failure must not paint catalog-trouble.
+ * 29 Dec Revyl first load: New Releases failed twice inside the
+ * cold-start burst (snapshot/config/browse competing) and painted
+ * "Could not load this row" while a manual Retry seconds later
+ * recovered. Two silent retries with growing backoff ride out
+ * that burst; a third failure is honest trouble. */
 internal fun homeRailShouldRetry(attempt: Int, hasItems: Boolean): Boolean =
-    attempt == 0 && !hasItems
+    attempt < 2 && !hasItems
+
+/** Backoff before rail retry [attempt] + 1: short, then longer. */
+internal fun homeRailRetryDelayMs(attempt: Int): Long =
+    if (attempt <= 0) 700L else 1_800L
 
 /**
  * Small-flaws lane: New Releases answering empty (server empty, or
@@ -123,7 +132,7 @@ internal fun homeNewReleasesShouldAutoRetryEmpty(
     section: HomeSection,
     attempt: Int,
     hasItems: Boolean,
-): Boolean = attempt == 0 && homeNewReleasesEmptyError(section, hasItems) != null
+): Boolean = attempt < 2 && homeNewReleasesEmptyError(section, hasItems) != null
 
 fun visibleHomeRows(sections: List<HomeSection>, hasContinueWatching: Boolean): List<HomeSection> {
     val contentRows = if (hasContinueWatching) MAX_HOME_ROWS - 1 else MAX_HOME_ROWS
@@ -2974,7 +2983,7 @@ class HomeViewModel @Inject constructor(
                     dropStaleSectionLoad(token)
                     return
                 }
-                delay(700)
+                delay(homeRailRetryDelayMs(attempt))
                 loadSection(section, token, attempt + 1)
                 return
             }
@@ -3009,7 +3018,7 @@ class HomeViewModel @Inject constructor(
                 return
             }
             if (homeRailShouldRetry(attempt, section.items.isNotEmpty())) {
-                delay(700)
+                delay(homeRailRetryDelayMs(attempt))
                 // The retry is a continuation of this load, so it
                 // carries the same token: if a newer load claimed
                 // the rail during the delay, the retry's start

@@ -70,9 +70,11 @@ class LaneA3834Test {
     }
 
     @Test
-    fun `home empty rail retries once only`() {
+    fun `home empty rail retries twice with backoff`() {
         assertTrue(homeRailShouldRetry(attempt = 0, hasItems = false))
-        assertFalse(homeRailShouldRetry(attempt = 1, hasItems = false))
+        assertTrue(homeRailShouldRetry(attempt = 1, hasItems = false))
+        assertFalse(homeRailShouldRetry(attempt = 2, hasItems = false))
         assertFalse(homeRailShouldRetry(attempt = 0, hasItems = true))
+        assertTrue(homeRailRetryDelayMs(1) > homeRailRetryDelayMs(0))
     }
 }

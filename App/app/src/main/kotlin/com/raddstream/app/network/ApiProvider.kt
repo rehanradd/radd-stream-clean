@@ -55,6 +55,11 @@ internal fun readTimeoutSecondsForPath(path: String): Int {
         // default on a slow path (Home skeleton >28 s, search error)
         // while the same endpoints answered 200. Slow is not dead.
         api in CATALOG_READ_PATHS -> 30
+        // Download prepare verifies server-side inside Detail's
+        // 16s-per-request / 20s-chain budget; the 15s default
+        // killed answers the server completed at 15-16s and
+        // Detail read them as "no verified copy".
+        api == "/api/v2/download/prepare" -> 20
         else -> DEFAULT_READ_TIMEOUT_SECONDS
     }
 }

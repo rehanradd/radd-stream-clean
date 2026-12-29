@@ -41,6 +41,12 @@ class ApiProviderTimeoutTest {
     }
 
     @Test
+    fun downloadPrepareGets20Seconds() {
+        assertEquals(20, readTimeoutSecondsForPath("/api/v2/download/prepare"))
+        assertEquals(20, readTimeoutSecondsForPath("/sample/api/v2/download/prepare"))
+    }
+
+    @Test
     fun streamAndPlayStayOnThe15SecondDefault() {
         assertEquals(15, readTimeoutSecondsForPath("/api/v1/stream"))
         assertEquals(15, readTimeoutSecondsForPath("/api/v2/play"))

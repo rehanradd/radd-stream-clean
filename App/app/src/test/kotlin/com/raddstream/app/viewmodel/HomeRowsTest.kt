@@ -83,7 +83,8 @@ class HomeRowsTest {
         assertTrue(homeNewReleasesEmptyError(newReleases, hasItems = false) != null)
         assertNull(homeNewReleasesEmptyError(newReleases, hasItems = true))
         assertTrue(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 0, hasItems = false))
-        assertFalse(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 1, hasItems = false))
+        assertTrue(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 1, hasItems = false))
+        assertFalse(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 2, hasItems = false))
         assertFalse(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 0, hasItems = true))
 
         val ordinary = HomeSection(key = "movie", title = "Movies", type = "movie")
