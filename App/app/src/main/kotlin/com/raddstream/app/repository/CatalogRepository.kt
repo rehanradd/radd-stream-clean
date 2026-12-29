@@ -2430,8 +2430,14 @@ internal fun prepareTopLevelIsSameCopy(
 ): Boolean {
     val topCopy = response.copyId ?: response.linkId
         ?: return response.qualities.size <= 1
-    return quality.copyId == topCopy || quality.linkId == topCopy ||
-        quality.copyId == response.linkId || quality.linkId == response.copyId ||
+    // Null never matches null: an anonymous quality beside
+    // siblings is not the named copy, and a sibling naming
+    // only linkId is not absolved by an absent top linkId.
+    fun sameId(a: Long?, b: Long?): Boolean = a != null && a == b
+    return sameId(quality.copyId, topCopy) ||
+        sameId(quality.linkId, topCopy) ||
+        sameId(quality.copyId, response.linkId) ||
+        sameId(quality.linkId, response.copyId) ||
         response.qualities.size <= 1
 }
 

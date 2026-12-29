@@ -17,7 +17,8 @@ import org.junit.Test
  * tap now stages the manifest MIME ([PlayerSessionStore.stageManifestMime])
  * and [PlayerViewModel.startStreamHandle] hands it to the bundle — this is
  * the truth table for that handoff, plus the no-regression half: a bare
- * handle with no staged entry still builds progressive.
+ * handle with no staged entry keeps unknown shape (never a
+ * synthesized progressive claim) while staying playable.
  */
 @OptIn(UnstableApi::class)
 class LiveTvHlsDeclareTest {
@@ -62,7 +63,7 @@ class LiveTvHlsDeclareTest {
     }
 
     @Test
-    fun bareHandleStaysProgressive() {
+    fun bareHandleStaysUnknownShape() {
         val bundle = PlaybackBundle.forStreamHandle(
             streamId = "abc123",
             playUrl = playUrl,
@@ -70,7 +71,10 @@ class LiveTvHlsDeclareTest {
         )
         val playback = bundle.renditions.first().playback
         assertFalse(playback.isHls())
-        assertEquals("progressive", playback.protocol)
+        // Unknown shape stays unknown; explicit handle is
+        // still a playable candidate for the failover machine.
+        assertNull(playback.protocol)
+        assertEquals("stream", playback.playabilityWire)
         assertNull(PlaybackMediaItemFactory.manifestMimeType(playback))
     }
 

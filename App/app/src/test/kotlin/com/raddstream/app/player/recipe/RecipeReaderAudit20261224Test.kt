@@ -481,11 +481,13 @@ class RecipeReaderAudit20261224Test {
         assertEquals("720p", conditional.bandSeed)
         val proven = conditional.copy(
             recipeId = "p1", servingStatus = "proven",
-            linkProven = true, proofLevel = "B", rank = 9,
+            linkProven = true, hostProven = true,
+            proofLevel = "B", rank = 9,
         )
         val unknown = conditional.copy(
             recipeId = "u1", servingStatus = null,
-            linkProven = null, proofLevel = null, rank = 1,
+            linkProven = null, hostProven = null,
+            proofLevel = null, rank = 1,
         )
         val ordered = RecipePlan(listOf(conditional, unknown, proven)).ordered()
         assertEquals(listOf("p1", "u1", "c1"), ordered.map { it.recipeId })

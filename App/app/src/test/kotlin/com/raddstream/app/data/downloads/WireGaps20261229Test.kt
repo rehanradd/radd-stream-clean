@@ -60,7 +60,11 @@ class WireGaps20261229Test {
     @Test
     fun `hls mint fallback converts before deleting partial`() {
         val service = source("data/downloads/DownloadService.kt")
-        val body = service.substringAfter("val fallback = if (allowCrossProtocol)")
+        // HLS mint-failure site specifically: the first
+        // cross-protocol fallback in the file is the
+        // progressive site, which deletes nothing.
+        val body = service
+            .substringAfter("crossProtocolDownloadFallback(\"hls\"")
             .substringBefore("val mintKind")
         val convertAt = body.indexOf("convertProtocolForFallback")
         val deleteAt = body.indexOf("deleteOutput")

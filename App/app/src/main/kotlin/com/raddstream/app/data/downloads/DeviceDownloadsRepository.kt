@@ -3600,8 +3600,12 @@ internal fun downloadProtocolVerdict(
         else -> null
     }
     val eligible = planRecipes.filter { it.downloadEligible() }
-    val conditional = eligible.isNotEmpty() &&
-        eligible.all { it.conditionalDownload }
+    // Conditional flag: only a proven saver clears it. An
+    // unknown-truth recipe beside a conditional one does not
+    // cancel the flag -- the download may still crown the
+    // conditional copy, and unknown alone is not conditional.
+    val conditional = eligible.any { it.conditionalDownload } &&
+        eligible.none { it.downloadProofTier() == 0 }
     val verdict = saverFor(explicit) ?: saverFor(planProtocol)
         ?: DownloadProtocolVerdict(mixedSaver, refused = false)
     return verdict.copy(conditional = conditional && !verdict.refused)

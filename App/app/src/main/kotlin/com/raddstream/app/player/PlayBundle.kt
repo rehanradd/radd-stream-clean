@@ -695,7 +695,20 @@ data class PlaybackBundle(
                             streamId = streamId,
                             label = label,
                             kind = classified.kind.wire,
-                            playabilityWire = classified.playability.wire,
+                            // Explicit play handle: unknown shape
+                            // (protocol null above) is not an
+                            // unplayable verdict. Our redirector
+                            // handle was tapped/staged to play;
+                            // only a known download/page/none
+                            // verdict keeps its own word.
+                            playabilityWire = if (
+                                classified.playability ==
+                                com.raddstream.app.network.models.Playability.UNKNOWN
+                            ) {
+                                "stream"
+                            } else {
+                                classified.playability.wire
+                            },
                             mimeType = ladderMimeFor(resolvedProtocol, mimeType),
                             resumable = resumable,
                             ephemeral = ephemeral,
@@ -764,7 +777,18 @@ data class PlaybackBundle(
                         streamId = rung.streamId,
                         label = rung.label,
                         kind = classified.kind.wire,
-                        playabilityWire = classified.playability.wire,
+                        // Staged ladder rung: unknown shape stays
+                        // unknown (protocol below), but the rung
+                        // is a playable candidate or failover
+                        // skips every unknown-shape rung.
+                        playabilityWire = if (
+                            classified.playability ==
+                            com.raddstream.app.network.models.Playability.UNKNOWN
+                        ) {
+                            "stream"
+                        } else {
+                            classified.playability.wire
+                        },
                         // Preserved protocol + MIME verbatim: a
                         // DASH rung stays dash + dash+xml here,
                         // never hls (isHls=true) or progressive.

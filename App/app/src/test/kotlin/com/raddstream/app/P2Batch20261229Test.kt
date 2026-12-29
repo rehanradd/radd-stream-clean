@@ -112,6 +112,19 @@ class P2Batch20261229Test {
             "hls", RecipePlan(recipes = listOf(recipe("u"))),
         )
         assertFalse(unknown.conditional)
+        // Unknown beside conditional does not cancel the
+        // flag; only a proven saver above cleared it.
+        val unknownConditional = downloadProtocolVerdict(
+            "hls",
+            RecipePlan(
+                recipes = listOf(
+                    recipe("u"),
+                    recipe("c", servingStatus = "conditional"),
+                ),
+                protocol = "hls",
+            ),
+        )
+        assertTrue(unknownConditional.conditional)
         // Prepare door: conditional saves flagged, dead refuses.
         val quality = VerifiedDownloadQuality(
             quality = "720p", streamId = "h", protocol = "hls",

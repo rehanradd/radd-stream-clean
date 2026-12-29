@@ -98,8 +98,9 @@ class PlayerIdentityBatch20261229Test {
         assertNull(unknown.seekable)
         assertNull(unknown.acceptsRanges)
         assertFalse(unknown.resumable)
-        // No TTL named: no invented expiry epoch.
-        assertNull(unknown.expiresAt)
+        // No TTL named: bounded default stamp, never null
+        // (null reads as durable forever for a minted URL).
+        assertEquals(1_700_000_000L + 300L, unknown.expiresAt)
         assertTrue(unknown.ephemeral)
     }
 
