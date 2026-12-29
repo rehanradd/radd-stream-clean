@@ -3605,7 +3605,7 @@ class PlayerViewModel @Inject constructor(
         // Latest-event local choice: history row and local-file
         // row compare by write time, never max position.
         val historyEvent = if (history != null && historyMs != null) {
-            ResumeSeed.ResumeEvent(historyMs, history.updatedAt)
+            ResumeSeed.ResumeEvent(historyMs ?: 0L, history.updatedAt)
         } else {
             null
         }

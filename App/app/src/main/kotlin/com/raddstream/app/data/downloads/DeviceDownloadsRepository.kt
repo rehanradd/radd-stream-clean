@@ -1597,7 +1597,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     DownloadMetadataSnapshotCodec
                         .decode(preparing?.metadataJson)
                         ?.backfilledWith(metadata) ?: metadata
-                },
+                }
             ),
             selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedAudioLanguage,
@@ -1886,7 +1886,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     DownloadMetadataSnapshotCodec
                         .decode(preparing?.metadataJson)
                         ?.backfilledWith(metadata) ?: metadata
-                },
+                }
             ),
             selectedAudioLanguage = selectedAudioLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedAudioLanguage,

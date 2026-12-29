@@ -2833,7 +2833,9 @@ class DownloadService : Service() {
         // 3956: bounded in-drive transient retries (Range-resume from
         // the saved offset) before the row fails and burns an attempt.
         driveRetriesUsed: Int = 0,
+        generation: Long? = null,
     ): Unit = withContext(Dispatchers.IO) {
+        val gen = generation ?: repo.driveGeneration(id)
         var downloaded = entry.bytesDownloaded.coerceAtLeast(0L)
         var total = entry.bytesTotal
         var target: OutputTarget? = null
