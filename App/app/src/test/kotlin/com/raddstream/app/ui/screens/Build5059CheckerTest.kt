@@ -136,6 +136,49 @@ class Build5059CheckerTest {
         assertFalse(chrome.contains("internal fun CenterTransport("))
     }
 
+    @Test fun lockedSeatsNeverMoveWithBufferingQualityOrAspect() {
+        // Fixed tool geometry is identical buffering on/off at
+        // every width: only the flexible title/buffering caps
+        // trade width, so right-anchored tools cannot move.
+        for (width in listOf(360, 479, 480, 568, 599, 600, 640, 720, 800, 900, 1200)) {
+            val on = PlayerAuditPolicy.topBarSeatBudget(width, buffering = true)
+            val off = PlayerAuditPolicy.topBarSeatBudget(width, buffering = false)
+            assertEquals("width $width target", on.targetDp, off.targetDp)
+            assertEquals("width $width sidePad", on.sidePadDp, off.sidePadDp)
+            assertEquals("width $width quality", on.qualityMinDp, off.qualityMinDp)
+            assertEquals("width $width fixed", on.fixedDp, off.fixedDp)
+        }
+        val chrome = source(
+            "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
+        )
+        // Weighted spacer at every width absorbs title/buffering
+        // growth; no compact fixed spacer that let tools drift.
+        assertTrue(chrome.contains("Spacer(Modifier.weight(1f))"))
+        assertFalse(chrome.contains("if (wideChrome) Spacer"))
+        // Exact seats: quality pill, aspect button, both times.
+        assertTrue(chrome.contains(".width(seatBudget.qualityMinDp.dp)"))
+        assertFalse(chrome.contains(".widthIn(min = seatBudget.qualityMinDp.dp)"))
+        assertTrue(chrome.contains("Modifier.height(48.dp).width(88.dp)"))
+        assertTrue(chrome.contains("modifier = Modifier.width(56.dp)"))
+        assertTrue(chrome.contains("modifier = Modifier.width(64.dp)"))
+        // Buffering stays beside the title, centre clear.
+        assertTrue(chrome.contains("player-loader-bytes"))
+        assertFalse(chrome.contains("internal fun CenterTransport("))
+        // Chrome fade never scales: icons hold position in every
+        // frame of appear/hide.
+        val screen = source(
+            "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt",
+        )
+        assertFalse(screen.contains("scaleIn("))
+        assertFalse(screen.contains("scaleOut("))
+        // Error row: fixed thirds, Next presence moves nothing.
+        val notices = source(
+            "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerNotices.kt",
+        )
+        assertEquals(3, notices.split("Modifier.weight(1f).heightIn(min = 48.dp)").size - 1)
+        assertEquals(2, notices.split("Spacer(Modifier.weight(1f))").size - 1)
+    }
+
     // ── Section 5: episode identity token ───────────────────────
 
     @Test fun rapidE1E3E4OnlyLatestTapCrowns() {

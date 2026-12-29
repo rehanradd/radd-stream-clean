@@ -227,8 +227,6 @@ internal fun TopBar(
     ) {
     val seatBudget = com.raddstream.app.player.PlayerAuditPolicy
         .topBarSeatBudget(maxWidth.value.toInt(), bufferingNow)
-    val wideChrome = seatBudget.mode ==
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL
     val targetSize = seatBudget.targetDp.dp
     Row(
         modifier = Modifier
@@ -350,8 +348,13 @@ internal fun TopBar(
                 }
             }
         }
-        // Narrow: no weighted spacer stealing the title's last width.
-        if (wideChrome) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(4.dp))
+        // Locked seats: the weighted spacer absorbs every title /
+        // buffering-label width change at EVERY width, so the tool
+        // row is always anchored to the right edge and no icon
+        // moves when buffering appears, grows, or clears. The seat
+        // budget caps title+buffering so this spacer never goes
+        // negative and tools never clip off.
+        Spacer(Modifier.weight(1f))
         // Gemini landscape mockup (Rehan confirmed 27 Dec 2026,
         // restored from pre-c9f7359d git history): top right =
         // music audio / CC / film queue / PiP / quality pill / dots.
@@ -392,7 +395,9 @@ internal fun TopBar(
         Box(
             modifier = Modifier
                 .height(targetSize)
-                .widthIn(min = seatBudget.qualityMinDp.dp)
+                // Exact seat: 480P -> 1080P -> icon must not shift
+                // the neighbouring tool icons.
+                .width(seatBudget.qualityMinDp.dp)
                 .clickable(onClick = { onActivity(); onShowQualitySheet() }, role = Role.Button)
                 .padding(vertical = 10.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
@@ -409,6 +414,8 @@ internal fun TopBar(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
             } else {
                 Icon(
@@ -686,9 +693,15 @@ internal fun aspectSeatLabelRes(mode: AspectMode): Int = when (mode) {
 @Composable
 private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.height(48.dp).clickable(onClick = onClick, role = Role.Button)
+        // Exact seat sized for the widest label (STRETCH): cycling
+        // FIT -> CROP -> STRETCH -> FILL W/H must not move the
+        // remaining-time text or shrink the seekbar. Content is
+        // end-anchored so the glyph+label keep the right-edge seat.
+        Modifier.height(48.dp).width(88.dp)
+            .clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label }
             .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
@@ -825,7 +838,10 @@ internal fun BottomControls(
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         // Reserved time width: 9:59 -> 10:00 must not
                         // move the seekbar (compact; wide unchanged).
-                        modifier = Modifier.widthIn(min = 44.dp), // reserved always: digit growth must not shift scrubber
+                        // Exact seat: 9:59 -> 1:02:03 must not shift
+                        // the scrubber or the transport buttons.
+                        modifier = Modifier.width(56.dp),
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Scrubber(
                         modifier = Modifier.weight(1f).padding(horizontal = if (compactBottom) 8.dp else 12.dp),
@@ -845,7 +861,10 @@ internal fun BottomControls(
                         color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,
-                        modifier = Modifier.widthIn(min = 52.dp), // reserved always: digit growth must not shift scrubber
+                        // Exact seat: -9:59 -> -1:02:03 / --:-- must
+                        // not shift the scrubber or the FIT seat.
+                        modifier = Modifier.width(64.dp),
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
                     AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)

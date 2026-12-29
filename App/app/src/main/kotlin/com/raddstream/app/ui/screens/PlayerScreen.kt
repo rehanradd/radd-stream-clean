@@ -19,8 +19,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -1129,17 +1126,15 @@ internal fun PlayerScreenContent(
             resumeOfferVisible = state.resumeOfferMs != null,
         )
         val reduceMotion = rememberReduceMotion()
-        // Round 6: the chrome fades AND scales (expressive effects spec) —
-        // the bars settle in from 0.97 instead of only fading. Under
-        // reduced motion the scale is dropped (30ms crossfade only). The
-        // settled state is unchanged (alpha 1, scale 1), so the Paparazzi
-        // goldens do not move.
-        val chromeEnter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_FADE_MS)) else fadeIn(RaddMotion.fastEffects()) + scaleIn(RaddMotion.fastEffects(), initialScale = 0.97f)
-        val chromeExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects()) + scaleOut(RaddMotion.defaultEffects(), targetScale = 0.97f)
-        // The zoom chip pops a little harder (0.9, anchored top-end) so its
-        // appear/disappear reads on a small target.
-        val chipEnter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_FADE_MS)) else fadeIn(RaddMotion.fastEffects()) + scaleIn(RaddMotion.fastEffects(), initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f))
-        val chipExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects()) + scaleOut(RaddMotion.defaultEffects(), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f))
+        // Locked seats: chrome fades only, never scales. A scale
+        // settle moved every icon/button while the bars appeared
+        // or hid, so a tap aimed at a settled seat could land
+        // beside it. Settled design is unchanged (alpha only);
+        // positions are identical in every frame of the fade.
+        val chromeEnter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_FADE_MS)) else fadeIn(RaddMotion.fastEffects())
+        val chromeExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects())
+        val chipEnter = chromeEnter
+        val chipExit = chromeExit
         if (!state.locked) {
             if (state.pureCinema) {
                 androidx.compose.animation.AnimatedVisibility(

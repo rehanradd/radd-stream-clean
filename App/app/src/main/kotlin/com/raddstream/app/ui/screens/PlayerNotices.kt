@@ -3,6 +3,8 @@ package com.raddstream.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -40,13 +42,17 @@ internal fun PlayerFailureActions(
             .padding(horizontal = 16.dp, vertical = 20.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        // Locked seats: each action owns a fixed third of the row
+        // whether Next exists or not, so Retry / Change quality
+        // never move when the Next seat appears or clears.
         Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
                 onClick = onRetry,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Text(
                     stringResource(R.string.player_retry),
@@ -56,10 +62,10 @@ internal fun PlayerFailureActions(
                     maxLines = 1,
                 )
             }
-            onNextEpisode?.let { nextEpisode ->
+            if (onNextEpisode != null) {
                 TextButton(
-                    onClick = nextEpisode,
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = onNextEpisode,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     Text(
                         stringResource(R.string.player_next_episode),
@@ -69,11 +75,13 @@ internal fun PlayerFailureActions(
                         maxLines = 1,
                     )
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
-            onChangeQuality?.let { changeQuality ->
+            if (onChangeQuality != null) {
                 TextButton(
-                    onClick = changeQuality,
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = onChangeQuality,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     Text(
                         stringResource(R.string.player_manual_quality),
@@ -83,6 +91,8 @@ internal fun PlayerFailureActions(
                         maxLines = 1,
                     )
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
         }
     }
