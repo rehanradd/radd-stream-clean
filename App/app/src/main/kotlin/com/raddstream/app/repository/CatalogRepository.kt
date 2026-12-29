@@ -1229,7 +1229,9 @@ open class CatalogRepository @Inject constructor(
         // same query, or paging back to a page already walked, answers
         // from the cache. A null (any failure) still stores nothing.
         val key = listCacheKey(
-            "search:v3-slim1", cacheServer(), query.trim(), sort, limit, cursor,
+            // v4: drop cached empty pages from before the backend
+            // open-sample v2 search gate fix (29 Dec 2026).
+            "search:v4-slim1", cacheServer(), query.trim(), sort, limit, cursor,
             type, genres, industries, network, qualities, languages,
         )
         return cachedFetch(key, SEARCH_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
