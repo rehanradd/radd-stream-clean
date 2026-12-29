@@ -370,9 +370,11 @@ class SmartDownloadsRunner @Inject constructor(
         }?.firstOrNull {
             candidate.band == null || it.band == candidate.band || it.quality == candidate.band
         }
-        // Prepare answered but no downloadable copy at this band:
-        // skip, never resolve a play-only copy into a download.
-        if (prepared?.ok == true && quality == null) return SeriesOutcome.Skipped
+        // Fail-closed: no proven non-conditional quality means
+        // skip, whatever prepare did (null, refused, conditional
+        // only, play-only). Smart never falls through to resolving
+        // the unverified candidate handle into a download.
+        if (quality == null) return SeriesOutcome.Skipped
         val qualityProtocol = ladderProtocolFor(
             quality?.protocol, quality?.mimeType,
             playUrl = quality?.downloadUrl,

@@ -7,6 +7,7 @@ import com.raddstream.app.network.models.LinkClassification
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.ProviderPageLinks
 import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.network.models.conditionalProof
 import com.raddstream.app.network.models.WireTrack
 import com.raddstream.app.player.recipe.RecipePlan
 
@@ -114,6 +115,12 @@ data class QualityOption(
     // a live recipe/backup is a different copy and must be
     // promoted as primary, not borrowed by the dead rung.
     val winnerDead: Boolean = false,
+    // Conditional/unproven download proof for THIS primary copy
+    // (tier/link or prepare quality truth). A saver may still
+    // exist through recipes; preflight ORs this with the recipe
+    // verdict, Auto prefers a non-conditional copy, and the
+    // sheet labels it Unverified. False = proven or unknown.
+    val downloadConditional: Boolean = false,
 ) {
     // Only aes-ctr is a decrypt scheme this app can run. Any
     // other non-blank scheme is ciphertext we cannot open:
@@ -1045,6 +1052,18 @@ object QualityLadder {
             protocol = resolvedProtocol,
             mimeType = resolvedMime,
             winnerDead = winnerDead && winnerIsPrimary,
+            downloadConditional = conditionalProof(
+                servingStatus ?: winner?.servingStatus,
+                linkProven ?: winner?.linkProven,
+                hostProven ?: winner?.hostProven,
+                proofLevel ?: winner?.proofLevel,
+                canDownloadProven ?: winner?.canDownloadProven,
+                soleConditional ?: winner?.soleConditional,
+            ) || conditionalProof(
+                winner?.servingStatus, winner?.linkProven,
+                winner?.hostProven, winner?.proofLevel,
+                winner?.canDownloadProven, winner?.soleConditional,
+            ),
         )
     }
 }

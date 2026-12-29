@@ -40,9 +40,11 @@ class ContractProofFields20261229Test {
         assertEquals("D", same.proofLevel)
         assertEquals("host-a", same.host)
         assertEquals("ready", same.reason)
-        // Proof present and negative: no legacy-pass.
-        assertFalse(same.canServe)
-        assertFalse(same.canDownload)
+        // Conditional proof is not fatal: it serves and may
+        // download, flagged conditionalDownload (Unverified).
+        assertTrue(same.canServe)
+        assertTrue(same.canDownload)
+        assertTrue(same.conditionalDownload)
         val sibling = copyPrepareTopLevelTruth(response.qualities[1], response)
         assertNull(sibling.linkProven)
         assertNull(sibling.host)
@@ -88,35 +90,52 @@ class ContractProofFields20261229Test {
         val option = response.downloadOptions.single()
         assertEquals("540p", option.band)
         assertEquals(true, option.canDownloadWire)
-        // Host unproven gates the download option.
-        assertFalse(option.canServe)
-        assertFalse(option.canDownload)
+        // Host unproven flags conditional, never fatal.
+        assertTrue(option.canServe)
+        assertTrue(option.canDownload)
+        assertTrue(option.conditionalDownload)
     }
 
     @Test fun playTierCanDownloadAgreesWithOtherReaders() {
-        // Same copy, same verdict at every door: conditional /
-        // unproven / dead serving truth and negative proof refuse
-        // the tier exactly as they refuse a download option.
+        // canServe is not-fatal only at every door: conditional
+        // proof serves flagged; fatal truth never serves.
         val tier = WirePlayTier(band = "720p", canDownloadWire = true)
         assertTrue(tier.canServe)
         assertTrue(tier.canDownload)
-        for (bad in listOf(
+        assertFalse(tier.conditionalDownload)
+        for (cond in listOf(
             tier.copy(servingStatus = "conditional"),
             tier.copy(servingStatus = "unproven"),
-            tier.copy(servingStatus = "dead"),
             tier.copy(linkProven = false),
             tier.copy(hostProven = false),
             tier.copy(proofLevel = "D"),
+            tier.copy(canDownloadProven = false),
+            tier.copy(soleConditional = true),
+        )) {
+            assertTrue(cond.canServe)
+            assertTrue(cond.canDownload)
+            assertTrue(cond.conditionalDownload)
+        }
+        for (bad in listOf(
+            tier.copy(servingStatus = "dead"),
             tier.copy(linkStatus = "blocked"),
             tier.copy(hostStatus = "unavailable"),
             tier.copy(servingConflict = true),
-            tier.copy(canDownloadWire = false),
-            tier.copy(downloadableWire = false),
+            tier.copy(hostsEnabled = false),
+            tier.copy(registryEnabled = false),
         )) {
+            assertFalse(bad.canServe)
             assertFalse(bad.canDownload)
         }
-        // canDownloadProven false alone demotes proof, never blocks.
-        assertTrue(tier.copy(canDownloadProven = false).canDownload)
+        assertFalse(tier.copy(canDownloadWire = false).canDownload)
+        assertFalse(tier.copy(downloadableWire = false).canDownload)
+        // sole_conditional parses on all three wire classes.
+        val parsed = gson.fromJson(
+            "{\"sole_conditional\":true}",
+            VerifiedDownloadQuality::class.java,
+        )
+        assertEquals(true, parsed.soleConditional)
+        assertTrue(parsed.conditionalDownload)
     }
 
     @Test fun recipeHostGateFatalAndConditionalStale() {

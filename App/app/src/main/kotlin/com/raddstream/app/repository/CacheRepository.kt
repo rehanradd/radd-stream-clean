@@ -153,7 +153,14 @@ class CacheRepository @Inject constructor(
         recipePlan: RecipePlan? = null,
         band: String? = null,
         protocol: String? = null,
-    ): KeepOutcome = enqueue(
+    ): KeepOutcome {
+        // Automatic keep refuses a conditional-only copy: an
+        // unverified last resort is a manual choice, never bytes
+        // fetched silently. Explicit keep() stays available.
+        if (downloadProtocolVerdict(protocol, recipePlan).conditional) {
+            return KeepOutcome.Unavailable
+        }
+        return enqueue(
         handle = handle,
         title = title,
         sizeBytes = sizeBytes,
@@ -166,7 +173,8 @@ class CacheRepository @Inject constructor(
         recipePlan = recipePlan,
         band = band,
         protocol = protocol,
-    )
+        )
+    }
 
     /**
      * The player is watching [handle], so the engine would like bytes ahead of the playhead.

@@ -4,6 +4,42 @@ import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 import com.raddstream.app.network.streamRedirectUrl
 
+// Conditional proof truth, one predicate for every wire copy:
+// conditional/unproven serving, unproven link/host, proof D, an
+// unproven download verdict, or the server naming this the sole
+// conditional copy. Conditional is NOT fatal -- the copy may
+// serve and may download as a flagged last resort -- so canServe
+// below excludes only fatal truth (conflict, disabled, dead).
+internal fun conditionalProof(
+    servingStatus: String?,
+    linkProven: Boolean?,
+    hostProven: Boolean?,
+    proofLevel: String?,
+    canDownloadProven: Boolean?,
+    soleConditional: Boolean?,
+): Boolean =
+    servingStatus?.trim()?.lowercase() in setOf("conditional", "unproven") ||
+        linkProven == false || hostProven == false ||
+        proofLevel?.trim()?.uppercase() == "D" ||
+        canDownloadProven == false || soleConditional == true
+
+internal fun fatalServing(
+    servingConflict: Boolean?,
+    hostsEnabled: Boolean?,
+    registryEnabled: Boolean?,
+    linkStatus: String?,
+    hostStatus: String?,
+    servingStatus: String?,
+): Boolean =
+    servingConflict == true || hostsEnabled == false ||
+        registryEnabled == false ||
+        linkStatus?.trim()?.lowercase() in
+            setOf("dead", "blocked", "disabled", "unavailable") ||
+        hostStatus?.trim()?.lowercase() in
+            setOf("dead", "blocked", "disabled", "unavailable") ||
+        servingStatus?.trim()?.lowercase() in
+            setOf("blocked", "dead", "disabled", "unavailable")
+
 // Signed premium permission: shape is server-owned (token string
 // today, object tomorrow), so it rides as JsonElement and only a
 // plain string / named token field is ever extracted. Unknown
@@ -190,6 +226,7 @@ data class DownloadPrepareResponse(
     val downloadable: Boolean? = null,
     @SerializedName("link_id") val linkId: Long? = null,
     val band: String? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
 )
 
 data class VerifiedDownloadQuality(
@@ -260,6 +297,7 @@ data class VerifiedDownloadQuality(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
     /** Server download verdict for THIS copy. Explicit false = the
      * copy may play but must never be offered as a download (the
      * Dhurandhar attempt-6 class: a play-only copy queued, then
@@ -299,14 +337,17 @@ data class VerifiedDownloadQuality(
     // download. Legacy payloads (proof all null) keep serving;
     // canDownloadProven false alone never blocks here, it only
     // demotes the download proof tier.
-    val canServe: Boolean get() =
-        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
-            linkProven != false && hostProven != false &&
-            proofLevel?.trim()?.uppercase() != "D" &&
-            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            servingStatus?.trim()?.lowercase() !in
-                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
+    // canServe is not-fatal only: conditional/unproven proof
+    // still serves, flagged by conditionalDownload. Fatal truth
+    // (conflict/disabled/dead/blocked) never serves.
+    val canServe: Boolean get() = !fatalServing(
+        servingConflict, hostsEnabled, registryEnabled,
+        linkStatus, hostStatus, servingStatus,
+    )
+    val conditionalDownload: Boolean get() = conditionalProof(
+        servingStatus, linkProven, hostProven, proofLevel,
+        canDownloadProven, soleConditional,
+    )
     val canDownload: Boolean get() =
         canServe && canDownloadWire != false && downloadableWire != false
 }
@@ -537,6 +578,7 @@ data class WirePlayTier(
     @SerializedName("can_download") val canDownloadWire: Boolean? = null,
     @SerializedName("downloadable") val downloadableWire: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
     @SerializedName("size_bytes") val sizeBytes: Long? = null,
     @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
@@ -581,14 +623,17 @@ data class WirePlayTier(
     // same copy read canDownload here and refused at the other
     // doors. Absent proof stays the legacy unknown and serves;
     // canDownloadProven false alone only demotes proof tier.
-    val canServe: Boolean get() =
-        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
-            linkProven != false && hostProven != false &&
-            proofLevel?.trim()?.uppercase() != "D" &&
-            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            servingStatus?.trim()?.lowercase() !in
-                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
+    // canServe is not-fatal only: conditional/unproven proof
+    // still serves, flagged by conditionalDownload. Fatal truth
+    // (conflict/disabled/dead/blocked) never serves.
+    val canServe: Boolean get() = !fatalServing(
+        servingConflict, hostsEnabled, registryEnabled,
+        linkStatus, hostStatus, servingStatus,
+    )
+    val conditionalDownload: Boolean get() = conditionalProof(
+        servingStatus, linkProven, hostProven, proofLevel,
+        canDownloadProven, soleConditional,
+    )
     val canDownload: Boolean get() =
         canServe && canDownloadWire != false && downloadableWire != false
 }
@@ -701,6 +746,7 @@ data class WirePlayCandidate(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
     // Download-option truth: download_options rows carry band/
     // mode/can-download/track/size truth the candidate reader
     // used to drop. Absent = unknown, legacy rows unchanged.
@@ -741,14 +787,17 @@ data class WirePlayCandidate(
     // Same proof gate as a verified download quality: proof
     // present and negative never serves; absent proof is the
     // legacy unknown and keeps serving.
-    val canServe: Boolean get() =
-        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
-            linkProven != false && hostProven != false &&
-            proofLevel?.trim()?.uppercase() != "D" &&
-            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
-            servingStatus?.trim()?.lowercase() !in
-                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
+    // canServe is not-fatal only: conditional/unproven proof
+    // still serves, flagged by conditionalDownload. Fatal truth
+    // (conflict/disabled/dead/blocked) never serves.
+    val canServe: Boolean get() = !fatalServing(
+        servingConflict, hostsEnabled, registryEnabled,
+        linkStatus, hostStatus, servingStatus,
+    )
+    val conditionalDownload: Boolean get() = conditionalProof(
+        servingStatus, linkProven, hostProven, proofLevel,
+        canDownloadProven, soleConditional,
+    )
     val canDownload: Boolean get() =
         canServe && canDownloadWire != false && downloadableWire != false
 

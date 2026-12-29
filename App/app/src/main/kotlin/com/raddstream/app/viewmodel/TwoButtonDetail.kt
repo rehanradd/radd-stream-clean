@@ -187,7 +187,10 @@ fun downloadPreflight(option: QualityOption): DownloadPreflight {
     if (verdict.refused) {
         return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
     }
-    return DownloadPreflight(true, conditional = verdict.conditional)
+    return DownloadPreflight(
+        true,
+        conditional = verdict.conditional || option.downloadConditional,
+    )
 }
 
 /**
@@ -232,7 +235,8 @@ fun verifiedQualityDownloadVerdict(
             setOf("conditional", "unproven") ||
         quality.linkProven == false || quality.hostProven == false ||
         quality.proofLevel?.trim()?.uppercase() == "D" ||
-        quality.canDownloadProven == false
+        quality.canDownloadProven == false ||
+        quality.soleConditional == true
     return DownloadPreflight(true, conditional = conditional)
 }
 
@@ -613,6 +617,10 @@ fun sheetRowsFor(
                 .thenByDescending { mode != QualitySheetMode.DOWNLOAD && carriesWanted(it) }
                 .thenByDescending { it.playsHere }
                 .thenByDescending { it.hasDownloadCopy }
+                .thenByDescending {
+                    mode != QualitySheetMode.DOWNLOAD ||
+                        !downloadPreflight(it).conditional
+                }
                 .thenByDescending { it.recipePlan != null }
                 .thenByDescending { bandHeight(it.band) },
         ).first().let { rep ->
@@ -661,6 +669,9 @@ fun sheetRowsFor(
                 // True quality/language/size before Start; the
                 // preflight reason replaces it when unsaveable.
                 downloadPreflight(option).reason ?: downloadIdentityLine(option) +
+                    (if (downloadPreflight(option).conditional) {
+                        " · Unverified copy"
+                    } else "") +
                     if (hls) " · Saves in app for offline" else ""
             } else {
                 null
@@ -674,7 +685,13 @@ fun sheetRowsFor(
     // category copy; hosts stay background. Category rows remain
     // for a manual pick, star moves to Auto only.
     if (mode == QualitySheetMode.DOWNLOAD) {
-        val rec = rows.firstOrNull { it.isRecommended && !it.isDead && !it.isLocked }
+        val rec = rows.firstOrNull {
+            it.isRecommended && !it.isDead && !it.isLocked &&
+                it.option?.let { o -> !downloadPreflight(o).conditional } == true
+        } ?: rows.firstOrNull {
+            !it.isDead && !it.isLocked &&
+                it.option?.let { o -> !downloadPreflight(o).conditional } == true
+        } ?: rows.firstOrNull { it.isRecommended && !it.isDead && !it.isLocked }
             ?: rows.firstOrNull { !it.isDead && !it.isLocked }
         if (rec != null) {
             val demoted = rows.map { if (it.isRecommended) it.copy(isRecommended = false) else it }
@@ -684,7 +701,12 @@ fun sheetRowsFor(
                 // Team B (APK4480): Auto names the band it will
                 // really save — a bare "Auto · Recommended" hid a
                 // 1080p / 952 MB start behind a friendly word.
-                title = "Auto · Recommended · ${shortBandLabel(rec.band)}",
+                title = "Auto · Recommended · ${shortBandLabel(rec.band)}" +
+                    if (rec.option?.let { downloadPreflight(it).conditional } == true) {
+                        " · Unverified"
+                    } else {
+                        ""
+                    },
                 isAuto = true,
                 isRecommended = true,
             ))
@@ -1278,7 +1300,13 @@ fun downloadButtonState(
             // verified tap saves 480p. Bare Download hid the band.
             readyLabel ?: legacyLabel.takeIf { it.startsWith("Download") } ?: "Download",
             true,
-            if (isSeriesLike) {
+            run {
+                val saveable = prepare.qualities
+                    .map { verifiedQualityDownloadVerdict(it) }
+                    .filter { it.canSave }
+                val unverified = saveable.isNotEmpty() &&
+                    saveable.all { it.conditional }
+                if (isSeriesLike) {
                 // Season-scope prepare: the hint names what the tap can
                 // actually save. When the next episode itself verified,
                 // both rows are on offer; when only a later episode
@@ -1289,8 +1317,11 @@ fun downloadButtonState(
                     "Save the whole season."
                 } else {
                     "Save the next episode or the whole season."
-                }
-            } else null,
+                } + if (unverified) " Unverified copy — download may fail." else ""
+                } else if (unverified) {
+                    "Unverified copy — download may fail."
+                } else null
+            },
         )
         // None stays tappable: a cold-title timeout is not proof
         // no copy exists, and a disabled pill gave no retry path
@@ -1572,6 +1603,8 @@ fun verifiedDownloadOptions(
                 ?: quality.recipes.firstOrNull { it.recipeId == quality.recipeId }?.copyId,
             recipeId = quality.recipeId,
             winnerPlayable = recipePlan == null && !handle.startsWith("recipe-"),
+            downloadConditional =
+                verifiedQualityDownloadVerdict(quality).conditional,
             mimeType = ladderMimeFor(
                 protocol ?: when (effectiveCategory?.container) {
                     "DASH" -> "dash"
@@ -1648,6 +1681,8 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
                 primary.recipePlan?.mergedWith(other.recipePlan) ?: other.recipePlan
             },
             protocol = mergedProtocol,
+            downloadConditional = primary.downloadConditional ||
+                (sameCopy && other.downloadConditional),
             mimeType = ladderMimeFor(
                 mergedProtocol,
                 primary.mimeType ?: if (sameCopy) other.mimeType else null,
@@ -1685,7 +1720,10 @@ fun verifiedDownloadLadder(
     val options = verifiedDownloadOptions(qualities, backupsByBand, sizeByBand = sizeByBand, categoryByBand = categoryByBand)
     return LadderForScope(
         options = options,
-        autoBand = options.firstOrNull { it.playsHere }?.band
+        autoBand = options.firstOrNull {
+            it.playsHere && !downloadPreflight(it).conditional
+        }?.band ?: options.firstOrNull { it.playsHere }?.band
+            ?: options.firstOrNull { !downloadPreflight(it).conditional }?.band
             ?: options.firstOrNull()?.band,
         downloadOnlyBands = options
             .filter { !it.playsHere && !it.isProviderPage }.map { it.band },
@@ -1745,7 +1783,18 @@ fun directDownloadOption(
     val capped = com.raddstream.app.player.DataSaver.capBand(
         recommended, keepable.map { it.band }, dataSaver, onWifi,
     )
-    return keepable.firstOrNull { sameBand(it.band, capped) } ?: keepable.first()
+    val chosen = keepable.firstOrNull { sameBand(it.band, capped) }
+        ?: keepable.first()
+    if (!downloadPreflight(chosen).conditional) return chosen
+    // Auto prefers a proven copy: a conditional pick yields to a
+    // non-conditional keepable at or below the capped height
+    // (never above a Data Saver cap). Manual picks returned
+    // above, exact and untouched.
+    val capHeight = bandHeight(capped)
+    return keepable
+        .filter { !downloadPreflight(it).conditional }
+        .filter { capHeight <= 0 || bandHeight(it.band) <= capHeight }
+        .maxByOrNull { bandHeight(it.band) } ?: chosen
 }
 
 /**

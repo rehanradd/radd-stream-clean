@@ -6695,6 +6695,14 @@ class PlayerViewModel @Inject constructor(
                 is DeviceDownloadResult.Enqueued ->
                     if (outcome.download.state == DeviceDownloadState.READY) {
                         "Already saved — plays without internet"
+                    } else if (com.raddstream.app.data.downloads
+                            .downloadProtocolVerdict(
+                                rendition.playback.resolvedProtocol()
+                                    ?: plan?.protocol,
+                                plan,
+                            ).conditional
+                    ) {
+                        "Downloading unverified copy — see Downloads"
                     } else {
                         "Downloading — see Downloads"
                     }

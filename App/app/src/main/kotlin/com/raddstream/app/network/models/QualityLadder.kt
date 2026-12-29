@@ -76,6 +76,7 @@ data class LadderLink(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
     /** Server protocol truth for THIS winner copy (`hls` |
      * `progressive` | `dash`), when served on the link itself.
      * Unread, a DASH winner whose tier named no protocol lost
@@ -170,6 +171,7 @@ data class LadderTier(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
     /** Tier-level probe MIME (`application/dash+xml`, …) when
      * served on the tier itself — recipe tiers have no winner
      * link to carry it, and unread it left a DASH tier with a

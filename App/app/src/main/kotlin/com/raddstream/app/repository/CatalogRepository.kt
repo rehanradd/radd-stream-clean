@@ -2465,6 +2465,7 @@ internal fun copyPrepareTopLevelTruth(
         hostsEnabled = quality.hostsEnabled ?: top(response.hostsEnabled),
         servingConflict = quality.servingConflict ?: top(response.servingConflict),
         downloadableWire = quality.downloadableWire ?: top(response.downloadable),
+        soleConditional = quality.soleConditional ?: top(response.soleConditional),
         linkId = quality.linkId ?: top(response.linkId),
         band = quality.band ?: top(response.band),
         reason = quality.reason ?: response.reason,
