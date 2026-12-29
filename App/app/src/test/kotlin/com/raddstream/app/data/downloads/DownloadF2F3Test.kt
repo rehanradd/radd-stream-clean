@@ -207,10 +207,15 @@ class DownloadF2F3Test {
         assertTrue(rename.contains("finalFileName(entry.fileName)"))
         assertTrue(rename.contains("lengthAfter == lengthBefore"))
 
-        // Every markReady is preceded in its drive by the probe
-        // and the rename: no READY over an unproven .part.
-        assertEquals(4, service.split("repo.markReady(").size - 1)
+        // Every merged-file markReady is preceded in its drive by
+        // the probe and the rename: no READY over an unproven
+        // .part. The two extra markReady calls are the local HLS
+        // package paths (package download + legacy wrap), whose
+        // proof is package validation, not a container rename.
+        assertEquals(6, service.split("repo.markReady(").size - 1)
         assertEquals(4, service.split("renameToProvenContainer(id, entry, target)").size - 1)
+        assertTrue(service.contains("packageSink.validate()"))
+        assertTrue(service.contains("wrapLegacyMergedIntoPackage("))
         assertTrue(service.contains("publishSidecar(sidecar.target)"))
     }
 }

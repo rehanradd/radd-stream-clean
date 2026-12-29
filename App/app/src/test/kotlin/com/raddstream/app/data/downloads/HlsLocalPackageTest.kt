@@ -385,11 +385,11 @@ class HlsLocalPackageTest {
             packet[3] = 0x20 // adaptation field only
             packet[4] = 7 // adaptation length
             packet[5] = 0x10 // PCR flag
-            var value = pcrBase shl 1
-            for (i in 10 downTo 6) {
-                packet[i] = (value and 0xFF).toByte()
-                value = value ushr 8
-            }
+            packet[6] = (pcrBase ushr 25).toByte()
+            packet[7] = (pcrBase ushr 17).toByte()
+            packet[8] = (pcrBase ushr 9).toByte()
+            packet[9] = (pcrBase ushr 1).toByte()
+            packet[10] = (((pcrBase and 1L) shl 7) or 0x7EL).toByte()
             return packet
         }
         val head = pcrPacket(90_000L) + tsSegment(0x11)
