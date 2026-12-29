@@ -129,7 +129,18 @@ object ArtUrlPolicy {
      * configured with — refusing our own other host blanked Recently
      * added / Pick 3 posters while TMDB-backed Movies loaded (3472).
      */
-    fun isAllowed(url: String?, serverHost: String?, ourHosts: Collection<String> = emptyList()): Boolean {
+    fun isAllowed(url: String?, serverHost: String?, ourHosts: Collection<String> = emptyList()): Boolean =
+        isAllowed(url, serverHost, ourHosts, depth = 0)
+
+    private fun isAllowed(
+        url: String?,
+        serverHost: String?,
+        ourHosts: Collection<String>,
+        depth: Int,
+    ): Boolean {
+        // Crash scan 29 Dec: a crafted proxy URL nesting itself must
+        // refuse, never recurse until the stack dies in composition.
+        if (depth > 4) return false
         if (url.isNullOrBlank()) return false
         // Bundled art is not a fetch at all: the bytes are already on the
         // device, inside this APK, so no host is ever contacted and the
@@ -143,10 +154,13 @@ object ArtUrlPolicy {
         if (ourHosts.any { it.trim().lowercase().trimEnd('.') == host }) return true
         if (host in PUBLIC_IMAGE_HOSTS) return true
         if (host in IMAGE_PROXY_HOSTS) {
+            // Malformed % escape in a scraped poster URL threw
+            // IllegalArgumentException out of image composition.
             val inner = uri.rawQuery?.split('&')?.firstOrNull { it.startsWith("url=") }
-                ?.removePrefix("url=")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                ?.removePrefix("url=")
+                ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
                 ?.let { if (it.startsWith("http")) it else "https://$it" }
-            return inner != null && isAllowed(inner, serverHost, ourHosts)
+            return inner != null && isAllowed(inner, serverHost, ourHosts, depth + 1)
         }
         if (host in NEUTRAL_UPLOAD_HOSTS) return true
         if (host == "googleusercontent.com" || host.endsWith(GOOGLE_USER_CONTENT_SUFFIX)) return true

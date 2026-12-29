@@ -56,14 +56,21 @@ object LiveTvCache {
         return runCatching {
             val cached = gson.fromJson(json, CachedList::class.java)
                 ?: return null
-            if (cached.channels.isEmpty()) {
+            // Crash scan 29 Dec: Gson writes nulls past Kotlin
+            // non-null types — a corrupt cache with null lists or
+            // null rows decoded "fine" and NPE'd in the grid.
+            val channels = (cached.channels as List<LiveTvChannel?>?)
+                ?.filterNotNull().orEmpty()
+            val categories = (cached.categories as List<String?>?)
+                ?.filterNotNull().orEmpty()
+            if (channels.isEmpty()) {
                 null
             } else {
                 // Copy out of Gson's mutable lists: what the grid
                 // publishes is an immutable snapshot.
                 DecodedCache(
-                    cached.channels.toList(),
-                    cached.categories.toList(),
+                    channels.toList(),
+                    categories.toList(),
                     cached.savedAtMillis,
                 )
             }

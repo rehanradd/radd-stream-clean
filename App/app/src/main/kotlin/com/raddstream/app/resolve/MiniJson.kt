@@ -20,6 +20,9 @@ sealed interface JsonValue {
 object MiniJson {
 
     fun parse(text: String): JsonValue? {
+        // Crash scan 29 Dec: hostile/huge reply must be bad_json,
+        // never OOM or stack overflow in the recursive descent.
+        if (text.length > MAX_INPUT_CHARS) return null
         val parser = Parser(text)
         val value = parser.parseValue() ?: return null
         parser.skipWhitespace()
@@ -41,8 +44,12 @@ object MiniJson {
     fun JsonValue.array(key: String): List<JsonValue>? =
         (obj(key) as? JsonValue.Arr)?.items
 
+    private const val MAX_INPUT_CHARS = 2_000_000
+    private const val MAX_DEPTH = 64
+
     private class Parser(private val text: String) {
         private var pos = 0
+        private var depth = 0
 
         fun atEnd(): Boolean = pos >= text.length
 
@@ -53,6 +60,7 @@ object MiniJson {
         fun parseValue(): JsonValue? {
             skipWhitespace()
             if (atEnd()) return null
+            if (depth > MAX_DEPTH) return null
             return when (val c = text[pos]) {
                 '{' -> parseObject()
                 '[' -> parseArray()
@@ -80,6 +88,15 @@ object MiniJson {
         }
 
         private fun parseObject(): JsonValue? {
+            depth++
+            try {
+                return parseObjectInner()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseObjectInner(): JsonValue? {
             pos++ // {
             val map = LinkedHashMap<String, JsonValue>()
             skipWhitespace()
@@ -109,6 +126,15 @@ object MiniJson {
         }
 
         private fun parseArray(): JsonValue? {
+            depth++
+            try {
+                return parseArrayInner()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseArrayInner(): JsonValue? {
             pos++ // [
             val items = ArrayList<JsonValue>()
             skipWhitespace()
