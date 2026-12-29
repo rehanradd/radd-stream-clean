@@ -303,6 +303,14 @@ class PlaybackService : MediaSessionService() {
     private val midPlayWatchdog = MidPlayStallWatchdog()
     private var localStallReloadUsedFor: String? = null
 
+    /** The media-source factory of the current player build, for
+     *  local stall recovery dropping merged sidecar legs. */
+    private var offlineSidecarFactory: OfflineSidecarMediaSourceFactory? = null
+
+    /** Local start-stall recovery stage per file URI: 1 = merged
+     *  legs dropped, 2 = also restarted at 0. Bounded, per file. */
+    private val localStartRecoveryStage = HashMap<String, Int>()
+
     /**
      * A2 (9 Dec 2026): the band an in-manifest Auto move pinned, and the video track
      * group it pinned. The rendition still names the old rung after such a move — no
@@ -606,7 +614,7 @@ class PlaybackService : MediaSessionService() {
         // One listener slot, two jobs: count transferred bytes for
         // the start timers' progress signal, and keep the Data
         // Saver network counting exactly as before.
-        dataFactory.setTransferListener(object : TransferListener {
+        val transferListener = object : TransferListener {
             override fun onTransferInitializing(
                 source: DataSource, dataSpec: DataSpec, isNetwork: Boolean,
             ) {
@@ -664,7 +672,14 @@ class PlaybackService : MediaSessionService() {
             ) {
                 dataUsageListener?.onTransferEnd(source, dataSpec, isNetwork)
             }
-        })
+        }
+        dataFactory.setTransferListener(transferListener)
+        // Local reads count too: the start watchdog's byte-progress
+        // extension read only the network factory, so a downloaded
+        // file preparing (moov/cues/duration scan) looked byte-dead
+        // and the rung stall abandoned it at ten seconds.
+        val localDataFactory = DefaultDataSource.Factory(this)
+            .setTransferListener(transferListener)
 
         // TextRenderer is the one renderer we replace: it is final and knows no
         // subtitle offset, so its decoder gets a wrapper that holds each cue block back by
@@ -735,8 +750,11 @@ class PlaybackService : MediaSessionService() {
                 OfflineSidecarMediaSourceFactory(
                     DefaultMediaSourceFactory(dataFactory, buildSchemeAwarePlayerExtractorsFactory())
                         .setLoadErrorHandlingPolicy(RedirectorLoadErrorPolicy()),
-                    sidecarsForUri = { uri -> offlineSidecarsFor(uri) }, localDelegate = DefaultMediaSourceFactory(DefaultDataSource.Factory(this), buildSchemeAwarePlayerExtractorsFactory()),
-                ),
+                    sidecarsForUri = { uri -> offlineSidecarsFor(uri) },
+                    localDelegate = DefaultMediaSourceFactory(
+                        localDataFactory, buildSchemeAwarePlayerExtractorsFactory(),
+                    ),
+                ).also { offlineSidecarFactory = it },
             )
             .setLoadControl(loadControl())
             // 3819 seek stall: in-manifest ABR was uncapped/default.
@@ -1539,6 +1557,60 @@ class PlaybackService : MediaSessionService() {
      * bucket, and no 429 ever surfaced as a player error for the
      * 429-as-pause path to catch.
      */
+    /**
+     * Downloaded-file start recovery, two bounded stages, before
+     * the failover machine gives up on the only copy there is:
+     * stage 1 drops the merged legs (audio sidecar + native
+     * subtitles) — one unprepared leg holds a MergingMediaSource
+     * at Loading with duration --:-- while the video file itself
+     * is fine; stage 2 also restarts at 0 — a resume seek into an
+     * unseekable merged TS/fMP4 (unknown duration) can pin the
+     * loader discarding toward a target it cannot jump to.
+     * Position stays banked in history either way. True when a
+     * recovery load started; false when both stages are spent or
+     * this is not a local file. Pure stage choice:
+     * [localStartRecoveryNextStage].
+     */
+    private fun tryLocalStartRecovery(
+        bundle: PlaybackBundle,
+        rendition: PlaybackRendition,
+    ): Boolean {
+        val active = store.activeRendition() ?: rendition
+        val uri = active.playback.playUrl?.takeIf { it.isNotBlank() } ?: return false
+        if (!isLocalPlaybackUri(uri)) return false
+        val stage = localStartRecoveryNextStage(localStartRecoveryStage[uri] ?: 0)
+            ?: return false
+        localStartRecoveryStage[uri] = stage
+        offlineSidecarFactory?.dropSidecarsFor(uri)
+        if (stage >= 2) {
+            pendingResumeMs = null
+            resumeGuardMs = 0L
+            lastKnownPositionMs = 0L
+        } else {
+            pendingResumeMs = lastKnownPositionMs.takeIf { it > 0L }
+        }
+        store.appendFailover(
+            listOf(
+                FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    "downloaded copy stuck loading",
+                    if (stage >= 2) {
+                        "reloading the file alone from the start"
+                    } else {
+                        "reloading the file without merged tracks"
+                    },
+                ),
+            ),
+        )
+        loadRenditionOf(
+            bundle, active,
+            countAsAttempt = false,
+            isLocalCopy = lastLoadedWasLocalCopy,
+            dropNativeSubtitles = true,
+        )
+        return true
+    }
+
     private fun armStartWatchdog(bundle: PlaybackBundle, rendition: PlaybackRendition) {
         // MX #9 — the watchdog watches the local player, whose state says
         // nothing about a remote load. While casting there is no local
@@ -1585,6 +1657,7 @@ class PlaybackService : MediaSessionService() {
                 budget = PlayingTimeBudget(extension)
             }
             val exo = player ?: return@launch
+            if (tryLocalStartRecovery(bundle, rendition)) return@launch
             // 3864: start timeout = try next host/band, not only machine hops.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "start timed out", preferNextRecipe = true)
@@ -1653,6 +1726,7 @@ class PlaybackService : MediaSessionService() {
                 budget = PlayingTimeBudget(extension)
             }
             player ?: return@launch
+            if (tryLocalStartRecovery(bundle, rendition)) return@launch
             // 3864: rung stall = try next host/band first.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "rung stalled", preferNextRecipe = true)
@@ -2815,6 +2889,12 @@ class PlaybackService : MediaSessionService() {
     private fun markFirstFrameRendered() {
         if (firstFrameSeen) return
         firstFrameSeen = true
+        // A rendered frame spends the recovery need, not the
+        // stages: a later fresh play of the same file gets its
+        // bounded stages back.
+        store.activeRendition()?.playback?.playUrl?.let {
+            localStartRecoveryStage.remove(it)
+        }
         disarmStartWatchdog()
         beaconRecorder.noteFirstFrame()
         beaconRecorder.noteBufferingEnded()

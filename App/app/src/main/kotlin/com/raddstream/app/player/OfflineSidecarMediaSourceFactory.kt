@@ -35,6 +35,21 @@ class OfflineSidecarMediaSourceFactory(
     private val localDelegate: MediaSourceFactory? = null,
 ) : MediaSourceFactory {
 
+    /**
+     * URIs whose merged legs proved to hold the source unprepared
+     * (local stall recovery): the video file alone must still
+     * play, silent, rather than Loading forever beside a sidecar
+     * the extractor cannot prepare.
+     */
+    private val droppedSidecarUris = HashSet<String>()
+
+    fun dropSidecarsFor(uri: String?) {
+        if (!uri.isNullOrBlank()) droppedSidecarUris += uri
+    }
+
+    fun sidecarsDroppedFor(uri: String?): Boolean =
+        uri != null && uri in droppedSidecarUris
+
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val uri = mediaItem.localConfiguration?.uri?.toString()
         // A downloaded copy is a local URI, so the local factory must
@@ -45,8 +60,12 @@ class OfflineSidecarMediaSourceFactory(
             if (localDelegate != null && isLocalPlaybackUri(uri)) localDelegate else delegate
         val videoSource = baseFactory.createMediaSource(mediaItem)
         if (uri == null) return videoSource
-        val audioSidecars = sidecarsForUri(uri)
-            .filter { it.kind == OfflineSidecarKind.AUDIO }
+        val audioSidecars = if (sidecarsDroppedFor(uri)) {
+            emptyList()
+        } else {
+            sidecarsForUri(uri)
+                .filter { it.kind == OfflineSidecarKind.AUDIO }
+        }
         if (audioSidecars.isEmpty()) return videoSource
         val audioSources = audioSidecars.map { sidecar ->
             baseFactory.createMediaSource(PlaybackMediaItemFactory.sidecarAudioItem(sidecar))

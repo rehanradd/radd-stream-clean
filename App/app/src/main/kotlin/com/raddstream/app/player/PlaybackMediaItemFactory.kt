@@ -55,7 +55,14 @@ object PlaybackMediaItemFactory {
             )
 
         // A manifest must be told what it is before the reader is chosen: see manifestMimeType.
-        manifestMimeType(rendition.playback)?.let { builder.setMimeType(it) }
+        // A downloaded local file must be told too: its proven
+        // container MIME was classified at bundle build and then
+        // dropped here, so an extensionless MediaStore URI reached
+        // Media3 with no type at all and the reader choice fell to
+        // sniff order alone. Network progressive stays undeclared
+        // (redirector address, container sniffs) exactly as before.
+        (manifestMimeType(rendition.playback) ?: localMimeType(rendition.playback))
+            ?.let { builder.setMimeType(it) }
 
         // Stable cache key (14 Dec 2026): the playback cache keyed
         // bytes by the full signed/redirector URL, so a re-watch, a
@@ -159,6 +166,37 @@ object PlaybackMediaItemFactory {
             else -> null
         }
     }
+
+    /**
+     * The proven container MIME of a downloaded local copy, or
+     * null: only a local address (content/file/loopback) with a
+     * non-manifest video MIME declares. A manifest word on a
+     * local file is enqueue residue, never the saved container —
+     * [manifestMimeType] already judged proven playlists above.
+     * Pure.
+     */
+    fun localMimeType(playback: PlaybackInfo): String? {
+        if (!isLocalPlaybackUri(playback.playUrl)) return null
+        val declared = playback.mimeType?.lowercase()?.trim()
+            ?.substringBefore(';')?.trim().orEmpty()
+        return declared.takeIf {
+            it.startsWith("video/") && "mpegurl" !in it && "mpd" !in it
+        }
+    }
+
+    /** Proven MIME for a downloaded audio sidecar, by its format. Pure. */
+    fun sidecarAudioMimeType(format: String): String? =
+        when (format.trim().lowercase().removePrefix(".")) {
+            "m4a", "mp4", "cmfa" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "mp3" -> "audio/mpeg"
+            "ogg", "oga", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            "ts", "m2ts", "mts" -> "video/mp2t"
+            "mka" -> "audio/x-matroska"
+            else -> null
+        }
 
     private val hlsManifestMimes: Set<String> = setOf(
         MimeTypes.APPLICATION_M3U8.lowercase(),
@@ -279,6 +317,11 @@ object PlaybackMediaItemFactory {
     fun sidecarAudioItem(sidecar: OfflineSidecar): MediaItem =
         MediaItem.Builder()
             .setUri(sidecar.uri)
+            // Extensionless MediaStore sidecar: declare the proven
+            // container or the merged audio leg reader is a guess —
+            // one unprepared leg holds the whole merged source at
+            // Loading with no duration.
+            .apply { sidecarAudioMimeType(sidecar.format)?.let { setMimeType(it) } }
             .setMediaId("offline-audio-${sidecar.language ?: "und"}-${sidecar.fileName}")
             .setMediaMetadata(
                 MediaMetadata.Builder().setTitle(sidecar.label).build(),

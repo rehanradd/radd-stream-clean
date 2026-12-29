@@ -9,6 +9,9 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ts.TsExtractor
 
 /**
  * The Matroska flags the app player runs with.
@@ -40,9 +43,41 @@ internal val playerMatroskaExtractorFlags: Int =
  * addresses) to the player's media source factory at build time.
  */
 @OptIn(UnstableApi::class)
+/**
+ * TS / fMP4 flags matching Media3's own HLS extractor factory.
+ * A downloaded HLS copy is the SAME segment bytes the HLS reader
+ * played online, concatenated into one file — but the progressive
+ * reader ran TsExtractor with flags 0. HLS TS segments do not
+ * guarantee PES-aligned access units or IDR keyframes, so the
+ * unflagged extractor could sit in prepare/buffering forever
+ * (Loading, duration --:--) on a file the HLS path played fine.
+ * Edit-list workarounds likewise match the HLS fMP4 reader: a
+ * merged init segment's edit list must not offset the first frame
+ * out of reach. Pure constants so tests pin them.
+ */
+@OptIn(UnstableApi::class)
+internal val playerTsExtractorFlags: Int =
+    TsExtractor.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+        TsExtractor.FLAG_DETECT_ACCESS_UNITS
+
+@OptIn(UnstableApi::class)
+internal val playerFragmentedMp4ExtractorFlags: Int =
+    FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
+
+@OptIn(UnstableApi::class)
+internal val playerMp4ExtractorFlags: Int =
+    Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
+
+@OptIn(UnstableApi::class)
+internal fun DefaultExtractorsFactory.withHlsSegmentFlags(): DefaultExtractorsFactory =
+    setTsExtractorFlags(playerTsExtractorFlags)
+        .setFragmentedMp4ExtractorFlags(playerFragmentedMp4ExtractorFlags)
+        .setMp4ExtractorFlags(playerMp4ExtractorFlags)
+
 fun buildPlayerExtractorsFactory(): DefaultExtractorsFactory =
     DefaultExtractorsFactory()
         .setMatroskaExtractorFlags(playerMatroskaExtractorFlags)
+        .withHlsSegmentFlags()
 
 /** Schemes that address a file on this device, not the network. */
 private val LOCAL_MEDIA_SCHEMES = setOf("content", "file")
@@ -82,7 +117,7 @@ internal fun isLocalMediaUri(uri: Uri): Boolean {
 internal class SchemeAwarePlayerExtractorsFactory : ExtractorsFactory {
 
     private val networkFactory = buildPlayerExtractorsFactory()
-    private val localFactory = DefaultExtractorsFactory()
+    private val localFactory = DefaultExtractorsFactory().withHlsSegmentFlags()
 
     override fun createExtractors(
         uri: Uri,

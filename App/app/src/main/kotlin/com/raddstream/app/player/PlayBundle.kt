@@ -410,6 +410,19 @@ internal fun localPlaybackProtocolMime(
     }
 }
 
+/**
+ * Next local start-recovery stage for a downloaded file stuck at
+ * Loading: 0 -> 1 (drop merged sidecar/subtitle legs), 1 -> 2
+ * (also restart at 0, escaping a resume seek into an unseekable
+ * merged file), 2 -> null (spent; honest give-up). Pure.
+ */
+internal fun localStartRecoveryNextStage(currentStage: Int): Int? =
+    when (currentStage) {
+        0 -> 1
+        1 -> 2
+        else -> null
+    }
+
 /** True when [uri] addresses bytes on this device (no network needed). Pure. */
 internal fun isLocalPlaybackUri(uri: String?): Boolean {
     val clean = uri?.trim()?.lowercase().orEmpty()
