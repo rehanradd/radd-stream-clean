@@ -225,7 +225,7 @@ internal fun settingsHelperStyle(): TextStyle = TextStyle(
  * inline literal, so the round-3 test can pin the value directly.
  * Internal for the same reason as the type styles above.
  */
-internal const val SettingsGroupStaggerMs = 70L
+internal const val SettingsGroupStaggerMs = 0L
 
 /**
  * ST5: the search match — a card matches when the query is blank (everything
@@ -2483,7 +2483,7 @@ private fun SettingsGroup(
     // slide and the expressive effects spring for the fade. Same token
     // values RaddMotion carried, now read from the M3 contract itself.
     val motionScheme = MaterialTheme.motionScheme
-    var entered by remember { mutableStateOf(inInspectionMode || reduceMotion || index == 0) }
+    var entered by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (inInspectionMode || reduceMotion) return@LaunchedEffect
         delay(minOf(index, 4) * SettingsGroupStaggerMs)

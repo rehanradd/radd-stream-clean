@@ -1403,7 +1403,7 @@ fun RaddStreamNavGraph(
             startDestination = startDestination,
             modifier = Modifier.padding(bottom = if (showBottomBar) innerPadding.calculateBottomPadding() else 0.dp),
             enterTransition = {
-                if (targetState.destination.route == Screen.Detail.route) {
+                if (targetState.destination.route == Screen.Detail.route || targetState.destination.route == Screen.Settings.route) {
                     // Instant opaque Detail; shared poster morphs.
                     EnterTransition.None
                 } else if (reduceMotion) {

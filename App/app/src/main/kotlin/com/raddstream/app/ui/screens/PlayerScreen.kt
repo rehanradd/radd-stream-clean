@@ -635,22 +635,8 @@ internal fun PlayerScreenContent(
             // rest of the app is not forced portrait forever. The delayed
             // post survives the composition (it is tied to the decor view,
             // not the composable) and is a no-op on a finishing activity.
+            // Portrait app, landscape player only: exit stays portrait.
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            activity?.window?.decorView?.postDelayed(
-                {
-                    // 3956: only release if still in the exit portrait
-                    // ask — re-entering the player within the second
-                    // sets sensor-landscape, and the stale release
-                    // then flipped it back (landscape glitch).
-                    if (activity?.requestedOrientation ==
-                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    ) {
-                        activity?.requestedOrientation =
-                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                },
-                1_000L,
-            )
         }
     }
 

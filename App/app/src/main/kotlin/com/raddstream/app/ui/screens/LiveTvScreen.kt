@@ -79,6 +79,7 @@ import androidx.media3.ui.PlayerView
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
+import com.raddstream.app.player.RedirectorLoadErrorPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
@@ -1776,7 +1777,7 @@ internal fun LiveTvInlinePlayer(
                                 resolver = { currentHeaders },
                             ),
                         ),
-                    ),
+                    ).setLoadErrorHandlingPolicy(RedirectorLoadErrorPolicy()),
                 )
                 .build()
                 .apply {
@@ -1920,9 +1921,9 @@ internal fun LiveTvInlinePlayer(
     BackHandler(enabled = fullscreen) { fullscreen = false }
     LaunchedEffect(fullscreen) {
         activity?.requestedOrientation = if (fullscreen) {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         // Immersive fullscreen: system bars hide, swipe brings
         // them back for a moment; exit/Back restores them.
@@ -1940,7 +1941,7 @@ internal fun LiveTvInlinePlayer(
     DisposableEffect(Unit) {
         onDispose {
             activity?.requestedOrientation =
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             activity?.window?.let { window ->
                 androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
                     .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -1952,7 +1953,7 @@ internal fun LiveTvInlinePlayer(
             Modifier
                 .align(Alignment.CenterHorizontally)
                 .then(
-                    if (fullscreen) Modifier.fillMaxWidth().height(liveConfig.screenHeightDp.dp)
+                    if (fullscreen) Modifier.fillMaxSize()
                     else Modifier.width(
                         liveInlineVideoWidthDp(
                             liveConfig.screenWidthDp,

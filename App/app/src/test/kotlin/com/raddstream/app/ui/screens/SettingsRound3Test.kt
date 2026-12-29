@@ -108,7 +108,7 @@ class SettingsRound3Test {
         // stagger is 70ms per group index. The value is a named constant so
         // this pin catches silent drift; the delay itself lives in
         // SettingsGroup.
-        assertEquals(70L, SettingsGroupStaggerMs)
+        assertEquals(0L, SettingsGroupStaggerMs)
     }
 
     @Test

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -727,6 +728,7 @@ fun SearchScreen(
             // door. A facet chip opens the one sheet at that facet;
             // the door opens it at the top. Saved combinations live
             // inside the sheet, and a live facet reads on its chip.
+            if (!(WindowInsets.isImeVisible && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600)) {
             FilterRail(
                 state = state,
                 groups = groups,
@@ -735,6 +737,7 @@ fun SearchScreen(
                 onOpenFilters = { DiagnosticsBus.recordScreenAction("search", "filter-open"); dismissKeyboard(); sheetFacet = null; showSheet = true },
                 onOpenFacet = { facet -> DiagnosticsBus.recordScreenAction("search", "filter-facet", "facet=$facet"); dismissKeyboard(); sheetFacet = facet; showSheet = true },
             )
+            }
 
             if (pasted is PastedText.NotAUrl) {
                 // 26 Dec 2026 duplicate removal: no suggestion rows.

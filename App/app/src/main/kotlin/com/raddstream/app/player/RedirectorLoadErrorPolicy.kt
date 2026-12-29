@@ -44,6 +44,11 @@ internal fun isOwnRedirectorUri(uri: String?): Boolean {
 internal fun terminalRedirectorDelayMs(responseCode: Int?, uri: String?): Long? =
     if (isOwnRedirectorUri(uri)) redirectorRetryDelayMs(responseCode) else null
 
+/** 502 stuck: Media3 default retries 5xx forever, starving onPlayerError
+ *  host failover. Cap server errors at 3 attempts, any URI. */
+internal fun serverErrorRetryDelayMs(responseCode: Int?, errorCount: Int): Long? =
+    if (responseCode != null && responseCode in 500..599 && errorCount >= 3) C.TIME_UNSET else null
+
 /**
  * Media3's load-error policy for the player, wrapping the default: a
  * terminal answer from our own redirector is never retried by the
@@ -64,7 +69,9 @@ class RedirectorLoadErrorPolicy : LoadErrorHandlingPolicy {
     private val fallback = DefaultLoadErrorHandlingPolicy()
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        val terminal = terminalRedirectorDelayMs(invalidResponseCode(loadErrorInfo.exception), loadErrorInfo.loadEventInfo.uri.toString())
+        val code = invalidResponseCode(loadErrorInfo.exception)
+        val terminal = terminalRedirectorDelayMs(code, loadErrorInfo.loadEventInfo.uri.toString())
+            ?: serverErrorRetryDelayMs(code, loadErrorInfo.errorCount)
         if (terminal != null) return terminal
         return fallback.getRetryDelayMsFor(loadErrorInfo)
     }

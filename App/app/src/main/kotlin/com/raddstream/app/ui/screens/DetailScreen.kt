@@ -4047,7 +4047,11 @@ private fun DetailHeroSection(
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier.fillMaxWidth()
-                .aspectRatio(CardGeometry.DETAIL_PLAYER_ASPECT)
+                .then(
+                    if (heroLandscape) Modifier.height(
+                        (LocalConfiguration.current.screenHeightDp * 0.62f).dp,
+                    ) else Modifier.aspectRatio(CardGeometry.DETAIL_PLAYER_ASPECT),
+                )
                 .background(MaterialTheme.colorScheme.surfaceContainer) // Lane6: never black blank
                 .testTag("detail-inline-player"),
             contentAlignment = Alignment.Center,

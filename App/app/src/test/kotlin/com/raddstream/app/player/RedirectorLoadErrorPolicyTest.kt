@@ -69,4 +69,12 @@ class RedirectorLoadErrorPolicyTest {
     fun `no status defers to the default policy`() {
         assertNull(redirectorRetryDelayMs(null))
     }
+
+    @Test fun `502 caps after 3 attempts`() {
+        assertNull(serverErrorRetryDelayMs(502, 1))
+        assertNull(serverErrorRetryDelayMs(502, 2))
+        assertEquals(C.TIME_UNSET, serverErrorRetryDelayMs(502, 3))
+        assertEquals(C.TIME_UNSET, serverErrorRetryDelayMs(503, 4))
+        assertNull(serverErrorRetryDelayMs(404, 9))
+    }
 }
