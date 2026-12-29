@@ -533,7 +533,14 @@ fun CatalogImage(
     // is an image to describe (the run-7 ShimmerBox pattern); on success it
     // appears with its content description, and on error the fallback card
     // speaks instead. Keyed on the request, so a new URL starts hidden again.
-    var loaded by remember(request) { mutableStateOf(false) }
+    val memoryHit = remember(request) {
+        runCatching {
+            val loader = imageLoader ?: SingletonImageLoader.get(context)
+            val key = request.memoryCacheKey
+            key != null && loader.memoryCache?.get(coil3.memory.MemoryCache.Key(key)) != null
+        }.getOrDefault(false)
+    }
+    var loaded by remember(request) { mutableStateOf(memoryHit) }
 
     // Video audit issue 22 (Nov 2026): the delayed-retry budget. The
     // immediate retries above all fire inside the same bad moment, so a
