@@ -15,9 +15,10 @@ class PlayerDeepAudit20261229Test {
 
     private fun option(
         id: String, label: String, raw: String, channels: Int = 0, role: Int = 0,
+        language: String = "en",
     ) = TrackUiOption(
         id = id, group = TrackGroup(Format.Builder().build()), trackIndex = 0,
-        label = label, language = "en", supported = true, selected = false,
+        label = label, language = language, supported = true, selected = false,
         rawLabel = raw, roleFlags = role, channelCount = channels,
     )
 
@@ -43,6 +44,20 @@ class PlayerDeepAudit20261229Test {
         )
         val kept = dedupeTrackRows(rows, { trackDedupeKey(it) }, { it.selected }, { it.supported })
         assertEquals(4, kept.size)
+        // Every dimension separates: raw label, exact channels,
+        // exact role, declared tag. Only true duplicates collapse.
+        val separate = listOf(
+            option("a", "Hindi", "Hindi Dubbed", channels = 6),
+            option("b", "Hindi", "Hindi Original", channels = 6),
+            option("c", "Hindi", "Hindi Dubbed", channels = 8),
+            option("d", "Hindi", "Hindi Dubbed", channels = 6, role = 2),
+            option("e", "Hindi", "Hindi Dubbed", channels = 6, language = "hi"),
+            option("f", "Hindi", "Hindi Dubbed", channels = 6),
+        )
+        assertEquals(
+            5,
+            dedupeTrackRows(separate, { trackDedupeKey(it) }, { it.selected }, { it.supported }).size,
+        )
         assertEquals(" (5.1)", trackLabelSuffix(rows[0]))
         assertEquals(" (Stereo, Commentary)", trackLabelSuffix(rows[3]))
     }
@@ -105,6 +120,30 @@ class PlayerDeepAudit20261229Test {
         assertEquals(1_400L, interpolatedSeekbarMs(1_000L, 200L, 2f, 60_000L))
         assertEquals(60_000L, interpolatedSeekbarMs(59_900L, 500L, 1f, 60_000L))
         assertEquals(1_000L, interpolatedSeekbarMs(1_000L, -50L, 1f, 60_000L))
+        // Bounded: a static playing state (compose test) settles
+        // after one ticker interval instead of animating forever.
+        assertEquals(1_300L, interpolatedSeekbarMs(1_000L, 60_000L, 1f, 600_000L))
+    }
+
+    @Test fun checkedIsActualNotStaleCustomIntent() {
+        val rows = listOf(
+            AudioTrackRow("g0-t0", "eng", "English", selected = true),
+            AudioTrackRow("g0-t1", "hin", "Hindi", selected = false),
+        )
+        // Stale custom flag + native intent id: actual wins.
+        assertEquals(
+            "g0-t0",
+            reconcileSelectedTrackId("g0-t1", rows, customOverlayLoaded = true),
+        )
+        assertEquals(
+            "g0-t0",
+            reconcileSelectedTrackId(null, rows, customOverlayLoaded = true),
+        )
+        // A real overlay id keeps its check.
+        assertEquals(
+            "custom-external",
+            reconcileSelectedTrackId("custom-external", rows, customOverlayLoaded = true),
+        )
     }
 
     @Test fun wiringPins() {
@@ -130,5 +169,17 @@ class PlayerDeepAudit20261229Test {
         val chrome = File(base + "ui/screens/PlayerChrome.kt").readText()
         assertTrue(chrome.contains("maxLines = 2"))
         assertTrue(chrome.contains("effectiveAspectMode("))
+        // Bounded seekbar: no infinite frame loop (AppNotIdle).
+        val controls = File(base + "ui/screens/PlayerControls.kt").readText()
+        assertTrue(controls.contains("while (elapsedMs < SEEK_INTERPOLATION_MAX_MS)"))
+        // Intent before cast load and before band re-prepare.
+        val castSegment = service.substring(
+            service.indexOf("store.castIsCasting.value"),
+            service.indexOf("manager.transferToCast"),
+        )
+        assertTrue(castSegment.contains("applyTrackIntent(exo)"))
+        // Subtitle leak / Off / custom-silences-native wiring.
+        assertTrue(vm.contains("subtitleScopeChanged"))
+        assertTrue(vm.contains("textDisabled = subtitleOff || state.customSubtitleLoaded != null"))
     }
 }

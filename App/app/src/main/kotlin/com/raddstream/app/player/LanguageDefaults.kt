@@ -36,13 +36,12 @@ object LanguageDefaults {
     /** The subtitle language in force: the stored pick, or the region's default when never set. */
     fun effectiveSubtitleLanguage(stored: String?, regionId: String): String? {
         stored?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        // Owner rule: Desi (Pakistan/India first users) subtitle
-        // default selection is Hindi when available; English only
-        // when the viewer selects it. Other regions keep their
-        // card. Explicit Off/stored pick above always wins.
+        // Desi default intent: Hindi audio + English subtitles —
+        // exactly what the region card promises. The card's own
+        // subtitle language is the default; a card with no stance
+        // still gets English. Explicit Off/stored pick above wins.
         val region = RegionChoices.byId(regionId)
-        return if (region.id == com.raddstream.app.data.UserRegion.DESI_DUBS) "Hindi"
-        else region.subtitleLanguage ?: "English"
+        return region.subtitleLanguage ?: "English"
     }
 
     /**

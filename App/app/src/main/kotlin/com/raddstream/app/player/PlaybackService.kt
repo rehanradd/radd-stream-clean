@@ -1550,6 +1550,11 @@ class PlaybackService : MediaSessionService() {
             lastKnownPositionMs = positionMs
             if (positionMs > 0L) resumeGuardMs = positionMs
             lastLoadedWasLocalCopy = false
+            // Track intent before the cast load too: the session
+            // player carries it to the receiver, so Hindi/English
+            // (or Off) is right from the first cast sample, not a
+            // post-load correction.
+            applyTrackIntent(exo)
             manager.transferToCast(castItem, positionMs, playWhenReady = pendingPlayWhenReady)
             beginBeaconFor(castRendition, isLocalCopy = false)
             return
@@ -1988,8 +1993,12 @@ class PlaybackService : MediaSessionService() {
                     resumeGuardMs = maxOf(resumeGuardMs, lastKnownPositionMs)
                     runCatching { exo.seekTo(lastKnownPositionMs) }
                 }
-                exo.prepare()
+                // Re-prepare is a prepare: track intent and play
+                // intent land before it (video pin above survives —
+                // applyTrackIntent clears only audio/text).
+                applyTrackIntent(exo)
                 exo.playWhenReady = pendingPlayWhenReady
+                exo.prepare()
                 armStartWatchdog(bundle, active)
                 return true
             }

@@ -5446,6 +5446,8 @@ class PlayerViewModel @Inject constructor(
             (loadTarget?.season ?: 0).toString(),
             (loadTarget?.episode ?: 0).toString(), title,
         ).joinToString("|")
+        val subtitleScopeChanged = lastScopeIdentityKey != null &&
+            scopeIdentityKey != lastScopeIdentityKey
         if (scopeIdentityKey != lastScopeIdentityKey) {
             lastScopeIdentityKey = scopeIdentityKey
             noFrameWatchdogFires = 0
@@ -5536,14 +5538,19 @@ class PlayerViewModel @Inject constructor(
         // PL-3: ask the probe at the moment of the load — offline at start shows the
         // offline card with Retry at once, not the 30-second deadline card. A retry
         // re-asks, so the card clears the moment the network is back.
-        // 3729: a fresh title must not render the last title's bundle
-        // subtitle while its own tracks are still unknown. A quality
-        // switch is the same scene and keeps it; a viewer-picked file
-        // is theirs and stays.
-        if (!isQualitySwitch && customSubtitleFromBundle) {
+        // 3729 + leak truth: a fresh title/episode must not render
+        // the last title's subtitle — bundle OR viewer-picked file —
+        // and an overlay fetch still in flight for the old title
+        // must never land on this one. Same-scope retry/quality
+        // switch keeps the viewer's file; a fresh same-scope load
+        // still retires the bundle overlay for re-pick.
+        if (subtitleScopeChanged) invalidateSubtitleLoads()
+        if (subtitleScopeChanged || (!isQualitySwitch && customSubtitleFromBundle)) {
             customSubtitleFile = null
             customSubtitleFromBundle = false
+            manualBundleSubtitleFor = null
             _ui.update { it.copy(customSubtitleLoaded = null, selectedSubtitleId = null) }
+            publishTrackIntent()
         }
         // 3926: a downloaded/kept copy needs no network — the offline
         // card must never cover it in airplane mode.
@@ -5596,6 +5603,13 @@ class PlayerViewModel @Inject constructor(
                 nativeCuesPresent = false,
                 nativeCueTexts = emptyList(),
                 nativeCuesUsePill = false,
+                // Native-external rows belong to the title they
+                // were added on; never list them on the next one.
+                nativeExternals = if (subtitleScopeChanged) {
+                    emptyList()
+                } else {
+                    it.nativeExternals
+                },
             )
         }
         activeResumeKey = resumeKey
@@ -9086,9 +9100,10 @@ class PlayerViewModel @Inject constructor(
                 ),
                 textTag = if (subtitleOff) null else
                     AudioTrackMatcher.preferredTextLanguageTag(subtitle),
-                textDisabled = subtitleOff || (state.customSubtitleLoaded != null &&
-                    (state.selectedSubtitleId == "custom-external" ||
-                        state.selectedSubtitleId?.startsWith("bundle-sub-") == true)),
+                // Any loaded overlay silences native text on the
+                // next prepare, whatever the checked id says — a
+                // stale id must not let two subtitles render.
+                textDisabled = subtitleOff || state.customSubtitleLoaded != null,
                 stereoOnly = state.stereoOnly,
                 audioOnly = state.audioOnly,
             ),
@@ -9266,6 +9281,18 @@ class PlayerViewModel @Inject constructor(
                 .setPreferredTextLanguage(textLanguage)
                 .build()
         }
+        // Off outranks every overlay even when this file carries
+        // no native text track to turn off.
+        if (effectiveSubtitle.equals(
+                ServerSettingsRepository.SUBTITLE_OFF, ignoreCase = true,
+            ) && (customSubtitleFile != null || state.customSubtitleLoaded != null)
+        ) {
+            customSubtitleFile = null
+            customSubtitleFromBundle = false
+            manualBundleSubtitleFor = null
+            _ui.update { it.copy(customSubtitleLoaded = null, selectedSubtitleId = null) }
+            publishTrackIntent()
+        }
         // Before the gate: a file with no text tracks has nothing to pick and nothing to
         // silence, and it must not spend the pair a file that has tracks will need.
         if (state.subtitleTracks.isEmpty()) return
@@ -9315,17 +9342,46 @@ class PlayerViewModel @Inject constructor(
                 )
             ) return
         }
+        // A viewer-picked overlay owns the subtitle seat: the
+        // preference auto-apply must not crown a native track over
+        // it (double subtitles) — native stays silenced. Off is
+        // the one preference that outranks it, handled below.
+        if (customSubtitleFile != null && !customSubtitleFromBundle &&
+            decision !is SubtitleTrackDecision.TurnOff
+        ) {
+            if (!c.trackSelectionParameters.disabledTrackTypes
+                    .contains(C.TRACK_TYPE_TEXT)
+            ) {
+                c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+            }
+            return
+        }
         when (decision) {
-            SubtitleTrackDecision.TurnOff -> selectSubtitleTrack(null, persist = false)
+            SubtitleTrackDecision.TurnOff -> {
+                // Off truth: no overlay of any source keeps
+                // rendering under a checked Off.
+                if (customSubtitleFile != null || state.customSubtitleLoaded != null) {
+                    customSubtitleFile = null
+                    customSubtitleFromBundle = false
+                    manualBundleSubtitleFor = null
+                    _ui.update { it.copy(customSubtitleLoaded = null) }
+                }
+                selectSubtitleTrack(null, persist = false)
+                publishTrackIntent()
+            }
             SubtitleTrackDecision.LeaveAlone -> Unit
             is SubtitleTrackDecision.Select -> {
                 val option = state.subtitleTracks.firstOrNull { it.id == decision.id } ?: return
-                if (customSubtitleFromBundle) {
+                if (customSubtitleFile != null) {
                     customSubtitleFile = null
                     customSubtitleFromBundle = false
+                    manualBundleSubtitleFor = null
                     _ui.update { it.copy(customSubtitleLoaded = null) }
                 }
                 selectSubtitleTrack(option, persist = false)
+                publishTrackIntent()
             }
         }
     }
@@ -9392,13 +9448,30 @@ class PlayerViewModel @Inject constructor(
             // a hand pick in flight is the viewer's newer act
             // and keeps its generation.
             if (manualSubtitleLoadGeneration == null) invalidateSubtitleLoads()
-            if (customSubtitleFromBundle && bundleSubtitleBundleKey == bundleKey) {
+            // Off truth: every overlay source retires and its
+            // checked id goes with it — Off and a bundle row must
+            // never both read checked.
+            if (customSubtitleFile != null || state.customSubtitleLoaded != null) {
                 customSubtitleFile = null
                 customSubtitleFromBundle = false
-                _ui.update { it.copy(customSubtitleLoaded = null) }
+                manualBundleSubtitleFor = null
+                _ui.update {
+                    it.copy(
+                        customSubtitleLoaded = null,
+                        selectedSubtitleId = it.selectedSubtitleId
+                            ?.takeUnless { id ->
+                                id.startsWith("bundle-sub-") || id == "custom-external"
+                            },
+                    )
+                }
+                publishTrackIntent()
             }
             return
         }
+        // A viewer-picked file owns the seat: the bundle auto-pick
+        // must not silently replace it on a tracks re-report.
+        // (After Off above: Off outranks every overlay source.)
+        if (customSubtitleFile != null && !customSubtitleFromBundle) return
         // URLs in the key, not only row ids: bundle-sub-0 on a
         // fallback copy is a different file than bundle-sub-0 on
         // the copy before it, and the gate must not skip its load.
@@ -9833,6 +9906,20 @@ class PlayerViewModel @Inject constructor(
                     title = _ui.value.pendingTitle ?: rendition.viewerLabel(),
                     externalSubtitles = natives,
                 )
+                // One subtitle at a time: a native external replaces
+                // any overlay, and the text renderer a custom file
+                // silenced is re-enabled BEFORE prepare or the new
+                // track can never show.
+                customSubtitleFile = null
+                customSubtitleFromBundle = false
+                manualBundleSubtitleFor = null
+                if (c.trackSelectionParameters.disabledTrackTypes
+                        .contains(C.TRACK_TYPE_TEXT)
+                ) {
+                    c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .build()
+                }
                 // 3487: replace the CURRENT item (the rendition index
                 // is not a media-item index) and restore the guarded
                 // switch position, not the raw UI position that may
@@ -9840,7 +9927,10 @@ class PlayerViewModel @Inject constructor(
                 c.replaceMediaItem(c.currentMediaItemIndex, item)
                 c.seekTo(switchPositionMs())
                 c.prepare()
-                _ui.update { it.copy(nativeExternals = natives) }
+                _ui.update {
+                    it.copy(nativeExternals = natives, customSubtitleLoaded = null)
+                }
+                publishTrackIntent()
             }
         }
     }

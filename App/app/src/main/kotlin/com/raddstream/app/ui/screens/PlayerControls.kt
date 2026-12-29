@@ -268,17 +268,23 @@ internal fun Scrubber(
     var draggingTargetMs by remember(identityKey) { mutableStateOf<Long?>(null) }
     // Smooth thumb between 200ms ticker publishes: interpolate
     // locally per frame (only this subtree recomposes), never by
-    // publishing VM state at frame rate.
+    // publishing VM state at frame rate. BOUNDED to one ticker
+    // interval plus slack: the next publish relaunches this effect
+    // with a fresh base, so a static position (paused flag stale,
+    // compose test with isPlaying=true) settles and the app goes
+    // idle instead of animating forever (CI AppNotIdle 60s).
     var framePositionMs by remember(identityKey) { mutableLongStateOf(positionMs) }
     LaunchedEffect(positionMs, playing, speed, durationMs, draggingTargetMs) {
         framePositionMs = positionMs
         if (!playing || draggingTargetMs != null || durationMs <= 0L) return@LaunchedEffect
         val baseMs = positionMs
         val startFrameMs = withFrameMillis { it }
-        while (true) {
+        var elapsedMs = 0L
+        while (elapsedMs < SEEK_INTERPOLATION_MAX_MS) {
             val frameMs = withFrameMillis { it }
+            elapsedMs = frameMs - startFrameMs
             framePositionMs = interpolatedSeekbarMs(
-                baseMs, frameMs - startFrameMs, speed, durationMs,
+                baseMs, elapsedMs, speed, durationMs,
             )
         }
     }
@@ -506,7 +512,10 @@ internal fun UnlockFab(onUnlock: () -> Unit) {
     }
 }
 
-/** Seekbar interpolation between ticker publishes. Pure. */
+/** One 200ms ticker interval plus slack; interpolation never runs past it. */
+internal const val SEEK_INTERPOLATION_MAX_MS: Long = 300L
+
+/** Seekbar interpolation between ticker publishes. Pure, bounded. */
 internal fun interpolatedSeekbarMs(
     baseMs: Long,
     elapsedMs: Long,
@@ -514,6 +523,7 @@ internal fun interpolatedSeekbarMs(
     durationMs: Long,
 ): Long {
     val rate = if (speed.isFinite() && speed > 0f) speed else 1f
-    val advanced = baseMs + (elapsedMs.coerceAtLeast(0L) * rate).toLong()
+    val advanced = baseMs +
+        (elapsedMs.coerceIn(0L, SEEK_INTERPOLATION_MAX_MS) * rate).toLong()
     return if (durationMs > 0L) advanced.coerceIn(0L, durationMs) else advanced.coerceAtLeast(0L)
 }

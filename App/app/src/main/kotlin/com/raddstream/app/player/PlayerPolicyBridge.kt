@@ -57,7 +57,13 @@ data class AudioTrackRow(
  */
 fun reconcileSelectedTrackId(intentId: String?, rows: List<AudioTrackRow>, customOverlayLoaded: Boolean = false): String? =
     when {
-        customOverlayLoaded -> intentId
+        // A loaded overlay owns the check only while the intent
+        // actually names that overlay (bundle/custom id, never a
+        // native row id or null): a stale custom flag must not
+        // check a native row Media3 did not select, nor hide the
+        // native track that is really playing.
+        customOverlayLoaded && intentId != null &&
+            rows.none { it.id == intentId } -> intentId
         // 3856 truth: Media3's actual selection wins over intent.
         // Keeping intent checked Hindi while another language played.
         rows.any { it.selected } -> rows.firstOrNull { it.selected }?.id
@@ -73,31 +79,37 @@ fun <T> dedupeTrackRows(rows: List<T>, label: (T) -> String, selected: (T) -> Bo
     }
 
 /**
- * Dedupe identity for a track row: canonical effective language +
- * label language + role + channels + codec family. Same-tag
- * Hindi/English dubs, 5.1 vs stereo and commentary vs main are
- * different rows and must never collapse into one.
+ * Dedupe identity for a track row: every dimension that makes two
+ * tracks a different choice keeps them separate — declared tag,
+ * raw muxer label, exact channel count, exact role flags (plus a
+ * commentary word in the raw label), and codec family. Only rows
+ * identical on ALL of them collapse (true duplicates). Same-tag
+ * Hindi/English dubs, 5.1 vs 7.1 vs stereo, commentary vs main,
+ * and "Hindi Dubbed" vs "Hindi Original" are different rows and
+ * must never merge into one checked row.
  */
 fun trackDedupeKey(option: TrackUiOption): String {
-    val effective = AudioTrackMatcher.effectiveLanguageCode(option.language, option.rawLabel ?: option.label)
-    val labelCode = AudioTrackMatcher.languageCodeFromLabel(option.rawLabel ?: option.label)
-    val role = when {
-        option.roleFlags and 8 != 0 -> "commentary" // C.ROLE_FLAG_COMMENTARY
-        (option.rawLabel ?: option.label).contains("commentary", ignoreCase = true) -> "commentary"
-        option.roleFlags != 0 -> "role" + option.roleFlags
-        else -> "main"
-    }
+    val raw = option.rawLabel?.trim()?.lowercase()
+        ?.replace(Regex("\\s+"), " ").orEmpty()
+    val tag = AudioTrackMatcher.canonicalLanguageCode(option.language)
+        ?: option.language?.trim()?.lowercase().orEmpty()
     val channels = when {
-        option.channelCount >= 6 -> "5.1"
-        option.channelCount == 2 -> "stereo"
         option.channelCount > 0 -> option.channelCount.toString() + "ch"
-        (option.rawLabel ?: "").contains("5.1") -> "5.1"
-        (option.rawLabel ?: "").contains("stereo", ignoreCase = true) -> "stereo"
+        raw.contains("7.1") -> "8ch"
+        raw.contains("5.1") -> "6ch"
+        raw.contains("stereo") -> "2ch"
+        raw.contains("mono") -> "1ch"
         else -> ""
     }
+    val role = option.roleFlags.toString() +
+        if (raw.contains("commentary")) "+commentary" else ""
     val codec = option.codecs?.substringBefore('.')?.lowercase().orEmpty()
-    return listOf(effective.orEmpty(), labelCode.orEmpty(), role, channels, codec,
-        if (effective == null && labelCode == null) option.label.lowercase() else "").joinToString("|")
+    return listOf(
+        tag, raw, channels, role, codec,
+        // Untagged + unlabeled rows are told apart by their
+        // numbered display label (Sound 1 vs Sound 2).
+        if (tag.isEmpty() && raw.isEmpty()) option.label.lowercase() else "",
+    ).joinToString("|")
 }
 
 /** Display suffix keeping 5.1/stereo/commentary distinct in the row label. */
