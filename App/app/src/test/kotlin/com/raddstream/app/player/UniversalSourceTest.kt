@@ -112,10 +112,10 @@ class UniversalSourceTest {
     fun theFactoryBuildsTheTypeIntoTheItemItReturns() {
         val source = File(FACTORY_PATH).readText()
         assertTrue(
-            "manifestMimeType must be applied to the builder on the way out, or the inference " +
+            "manifestMimeType, falling back to localMimeType for a downloaded local copy, " +
+                "must be applied to the builder on the way out, or the inference " +
                 "path is unchanged and the fix is a function nobody calls",
-            Regex("""manifestMimeType\(rendition\.playback\)\?\.let\s*\{\s*builder\.setMimeType\(it\)""")
-                .containsMatchIn(source),
+            Regex(APPLICATION_PATTERN).containsMatchIn(source),
         )
         // toList() is not decoration: walkTopDown() hands back a Sequence, and assertEquals on a
         // Sequence compares an unbounded lazy view to a List and fails on the shape, not the
@@ -135,15 +135,22 @@ class UniversalSourceTest {
     /** The guard needs a guard: the scanner must separate an applied declaration from a stated one. */
     @Test
     fun `the application scan tells a wired declaration from a dead helper`() {
-        val applied = "        manifestMimeType(rendition.playback)?.let { builder.setMimeType(it) }"
+        val applied = "        (manifestMimeType(rendition.playback) ?: localMimeType(rendition.playback))\n" +
+            "            ?.let { builder.setMimeType(it) }"
+        val manifestOnly = "        manifestMimeType(rendition.playback)?.let { builder.setMimeType(it) }"
         val computedAndIgnored = "        val mime = manifestMimeType(rendition.playback)\n" +
             "        builder.setMediaId(\"x\")"
         assertTrue("the real call shape is found", Regex(APPLICATION_PATTERN).containsMatchIn(applied))
+        assertTrue(
+            "manifest-only wiring drops the downloaded local copy's proven container",
+            !Regex(APPLICATION_PATTERN).containsMatchIn(manifestOnly),
+        )
         assertTrue("a value computed and never installed is not", !Regex(APPLICATION_PATTERN).containsMatchIn(computedAndIgnored))
     }
 
     private companion object {
-        const val APPLICATION_PATTERN = """manifestMimeType\(rendition\.playback\)\?\.let\s*\{\s*builder\.setMimeType\(it\)"""
+        const val APPLICATION_PATTERN =
+            """\(manifestMimeType\(rendition\.playback\)\s*\?:\s*localMimeType\(rendition\.playback\)\)\s*\?\.let\s*\{\s*builder\.setMimeType\(it\)"""
         const val BASE = "https://cdn.invalid/stream/season-1"
         const val HANDLE = "/api/v1/stream?id=abc123"
         const val FACTORY_PATH = "src/main/kotlin/com/raddstream/app/player/PlaybackMediaItemFactory.kt"
