@@ -1646,7 +1646,7 @@ internal fun HomeContent(
                     val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
                         WindowInsets.statusBars.getTop(this).toDp()
                     }
-                    Spacer(Modifier.height(112.dp + statusTop))
+                    Spacer(Modifier.height(112.dp + statusTop)) // token-exempt: header 60 + tabs 48 + 4 gap + status
                 }
             }
             if (displayHeroItems.isNotEmpty()) {
