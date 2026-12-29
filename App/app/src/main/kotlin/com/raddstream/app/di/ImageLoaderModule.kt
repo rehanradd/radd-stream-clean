@@ -119,9 +119,13 @@ object ImageLoaderModule {
         migrateLegacyImageCache(context)
         return ImageLoader.Builder(context)
             .memoryCache {
-                MemoryCache.Builder()
-                    .maxSizePercent(context, IMAGE_MEMORY_CACHE_PERCENT)
-                    .build()
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val total = am?.let { android.app.ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
+                val low = com.raddstream.app.player.DeviceTier.isLow(total, am?.isLowRamDevice == true, android.os.Build.VERSION.SDK_INT)
+                MemoryCache.Builder().apply {
+                    if (low) maxSizeBytes(32L * 1024 * 1024)
+                    else maxSizePercent(context, IMAGE_MEMORY_CACHE_PERCENT)
+                }.build()
             }
             .diskCache {
                 DiskCache.Builder()

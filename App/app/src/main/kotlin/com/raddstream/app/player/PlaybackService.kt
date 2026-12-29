@@ -2,6 +2,7 @@ package com.raddstream.app.player
 
 import com.raddstream.app.data.CrashRecorder
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -100,14 +101,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @OptIn(UnstableApi::class)
 /** Loader load-control for staged switch/seek (built here: one builder owner). */
-fun preloadLoadControl(onWifi: Boolean): DefaultLoadControl =
-    // Instant seek/switch staging: strong both networks (26 Dec owner),
-    // onWifi kept for call-site truth, no longer shrinks mobile.
+fun preloadLoadControl(onWifi: Boolean, lowTier: Boolean = false): DefaultLoadControl =
     DefaultLoadControl.Builder()
-        .setBufferDurationsMs(15_000, 30_000, 250, 1_000)
-        .setTargetBufferBytes(24 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(true)
+        .setBufferDurationsMs(if (lowTier) 8_000 else 15_000, if (lowTier) 15_000 else 30_000, 250, 1_000)
+        .setTargetBufferBytes((if (lowTier) 12 else 24) * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(!lowTier)
         .build()
+
+internal fun Context.isLowTierDevice(): Boolean {
+    val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    return DeviceTier.isLow(info.totalMem, am.isLowRamDevice, Build.VERSION.SDK_INT)
+}
 
 // Perf: the opportunistic preview seed must not compete with the
 // start it is seeding ahead of. It waits for a rendered first frame
@@ -1097,17 +1102,18 @@ class PlaybackService : MediaSessionService() {
         // Strong buffer Wi-Fi and mobile both (26 Dec owner); only the
         // user's Data Saver setting shrinks it.
         val dataSaver = store.dataSaverUserSetting
+        val lowTier = isLowTierDevice()
         return DefaultLoadControl.Builder()
             .setPrioritizeTimeOverSizeThresholds(
-                PlayerBuffering.prioritizeTime(dataSaver),
+                PlayerBuffering.prioritizeTime(dataSaver, lowTier),
             )
             .setTargetBufferBytes(
-                PlayerBuffering.targetBufferBytes(dataSaver),
+                PlayerBuffering.targetBufferBytes(dataSaver, lowTier),
             )
-            .setBackBuffer(30_000, false)
+            .setBackBuffer(if (lowTier) PlayerBuffering.LOW_BACK_BUFFER_MS else 30_000, false)
             .setBufferDurationsMs(
-                PlayerBuffering.MIN_BUFFER_MS,
-                PlayerBuffering.MAX_BUFFER_MS,
+                if (lowTier) PlayerBuffering.LOW_MIN_BUFFER_MS else PlayerBuffering.MIN_BUFFER_MS,
+                if (lowTier) PlayerBuffering.LOW_MAX_BUFFER_MS else PlayerBuffering.MAX_BUFFER_MS,
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_MS,
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
             )

@@ -986,11 +986,11 @@ internal fun audioStatusLabel(state: PlayerUiState): String? =
  * read only while the inventory is still unknown.
  */
 internal fun checkedAudioId(state: PlayerUiState): String? =
-    if (state.tracksKnown) state.actualSelectedAudioId
+    state.pendingAudioId ?: if (state.tracksKnown) state.actualSelectedAudioId
     else state.selectedAudioId
 
 internal fun checkedSubtitleId(state: PlayerUiState): String? =
-    if (state.tracksKnown) state.actualSelectedSubtitleId
+    state.pendingSubtitleId ?: if (state.tracksKnown) state.actualSelectedSubtitleId
     else state.selectedSubtitleId
 
 // 3729: Media3 actual first; intent only while inventory unknown.

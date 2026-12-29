@@ -4347,6 +4347,7 @@ class PlayerViewModel @Inject constructor(
         stepDownFromBand: String? = null,
         unavailableFromBand: String? = null,
     ) {
+        if (!fromStepDown) _ui.update { it.copy(pendingQualityBand = band) }
         val plan = ladderPlan
         if (plan == null) {
             // Never a silent dead tap: close the sheet so the message
@@ -9584,6 +9585,7 @@ class PlayerViewModel @Inject constructor(
         // not claim the new bundle's manual guard, and must
         // not save its language as the standing preference.
         val bundleKey = bingeBundleKey(store.bundle.value).orEmpty()
+        _ui.update { it.copy(pendingSubtitleId = option.id) }
         val loadGeneration = beginSubtitleLoad(manual = true)
         viewModelScope.launch {
             val file = bundleSubtitleFiles.fileFor(option)
@@ -9703,6 +9705,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun selectTrack(trackType: Int, option: TrackUiOption?, persist: Boolean = true, announce: Boolean = false) {
+        // Feedback first: checked row moves this frame; work follows.
+        if (announce) _ui.update {
+            if (trackType == C.TRACK_TYPE_AUDIO) it.copy(pendingAudioId = option?.id)
+            else it.copy(pendingSubtitleId = option?.id)
+        }
         val c = controller ?: return
         // B3634: never install an override Media3 cannot decode — it froze
         // playback / went silent while the sheet checked the language.
@@ -9755,8 +9762,8 @@ class PlayerViewModel @Inject constructor(
             c.trackSelectionParameters = builder.build()
         }
         _ui.update {
-            if (trackType == C.TRACK_TYPE_AUDIO) it.copy(selectedAudioId = option?.id)
-            else it.copy(selectedSubtitleId = option?.id)
+            if (trackType == C.TRACK_TYPE_AUDIO) it.copy(selectedAudioId = option?.id, pendingAudioId = null)
+            else it.copy(selectedSubtitleId = option?.id, pendingSubtitleId = null)
         }
         // PL-15: a policy re-application (persist = false) must never
         // write back to Settings — only the viewer's own pick may. And a

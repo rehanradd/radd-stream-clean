@@ -153,6 +153,7 @@ internal suspend fun prefetchPosterArt(
             // Same size, scale and memory/disk keys as the tile's
             // own request, or the warm is a second copy, not a hit.
             val spec = posterPrefetchRequestSpec(sized, widthPx, decision.heightPx, fitWideArt)
+            if (loader.memoryCache?.get(coil3.memory.MemoryCache.Key(spec.memoryCacheKey)) != null) return@forEach
             loader.enqueue(
                 ImageRequest.Builder(context)
                     .data(sized)

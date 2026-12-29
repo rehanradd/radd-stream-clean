@@ -537,6 +537,10 @@ data class PlayerUiState(
      */
     val bundleSubtitleTracks: List<BundleSubtitleOption> = emptyList(),
     val selectedAudioId: String? = null,
+    /** Feedback-first: pick shown checked same-frame while Media3 confirms. */
+    val pendingAudioId: String? = null,
+    val pendingSubtitleId: String? = null,
+    val pendingQualityBand: String? = null,
     /**
      * 3902: server-proven audio languages of the playing copy
      * (`audio_languages` on the chosen rung/print, manifest-proven

@@ -505,7 +505,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.
-                        selected = !state.qualityAuto && if (actualRungExists) {
+                        selected = if (state.pendingQualityBand != null) {
+                            rung.band.equals(state.pendingQualityBand, ignoreCase = true)
+                        } else !state.qualityAuto && if (actualRungExists) {
                             com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
                         } else if (actualBand != null) {
                             false

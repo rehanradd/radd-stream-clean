@@ -5860,9 +5860,9 @@ private fun PosterHeader(
                     url = usablePoster,
                     contentDescription = "${detailDisplayTitle(post)} poster",
                     modifier = Modifier.fillMaxSize(),
-                    // Speed audit S-7 (Dec 2026): the detail header poster
-                    // is the screen's focal poster — 720 px wide.
-                    surface = ImageSurface.DetailPoster,
+                    // Light cache: slot is ~100dp; Rail 360px is the exact
+                    // tapped-tile bitmap — instant reuse, no re-download/decode.
+                    surface = ImageSurface.Rail,
                     // Video-audit #32 class (Nov 2026, same fix as
                     // SearchResultRow): no monogram — the title block
                     // beside the poster already carries the title, so

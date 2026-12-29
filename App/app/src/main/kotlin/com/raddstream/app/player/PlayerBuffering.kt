@@ -64,11 +64,20 @@ object PlayerBuffering {
     const val TARGET_BUFFER_BYTES_STRONG = 64 * 1024 * 1024
     const val TARGET_BUFFER_BYTES_DATA_SAVER = 30 * 1024 * 1024
 
-    fun targetBufferBytes(dataSaver: Boolean): Int =
-        if (dataSaver) TARGET_BUFFER_BYTES_DATA_SAVER else TARGET_BUFFER_BYTES_STRONG
+    // Low tier (2GB/old): smaller cushion, byte cap is hard.
+    const val LOW_MIN_BUFFER_MS = 30_000
+    const val LOW_MAX_BUFFER_MS = 60_000
+    const val LOW_BACK_BUFFER_MS = 10_000
+    const val TARGET_BUFFER_BYTES_LOW = 24 * 1024 * 1024
+
+    fun targetBufferBytes(dataSaver: Boolean, lowTier: Boolean = false): Int = when {
+        lowTier -> TARGET_BUFFER_BYTES_LOW
+        dataSaver -> TARGET_BUFFER_BYTES_DATA_SAVER
+        else -> TARGET_BUFFER_BYTES_STRONG
+    }
 
     /** Time wins unless the user turned Data Saver on. */
-    fun prioritizeTime(dataSaver: Boolean): Boolean = !dataSaver
+    fun prioritizeTime(dataSaver: Boolean, lowTier: Boolean = false): Boolean = !dataSaver && !lowTier
 
     const val STUCK_AFTER_MS = 5_000
     const val STUCK_AFTER_MS_LIVE = 8_000
