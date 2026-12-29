@@ -3710,7 +3710,7 @@ class PlayerViewModel @Inject constructor(
         // Not resumable (restart or finished) is still an
         // event: tombstone 0 at its write time.
         val historyEvent = if (history != null) {
-            ResumeSeed.ResumeEvent(historyMs ?: 0L, history.updatedAt)
+            ResumeSeed.ResumeEvent(historyMs ?: 0L, history.updatedAt ?: 0L)
         } else {
             null
         }
