@@ -32,7 +32,6 @@ import androidx.media3.extractor.ts.TsExtractor
  * synthetic tail-cued MKV: unflagged it seeks to 973,456,274 and emits
  * no sample; flagged it seeks nowhere and emits a sample.
  */
-@OptIn(UnstableApi::class)
 internal val playerMatroskaExtractorFlags: Int =
     MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES
 
@@ -42,7 +41,6 @@ internal val playerMatroskaExtractorFlags: Int =
  * [buildSchemeAwarePlayerExtractorsFactory] hands it (for network
  * addresses) to the player's media source factory at build time.
  */
-@OptIn(UnstableApi::class)
 /**
  * TS / fMP4 flags matching Media3's own HLS extractor factory.
  * A downloaded HLS copy is the SAME segment bytes the HLS reader
@@ -55,20 +53,16 @@ internal val playerMatroskaExtractorFlags: Int =
  * merged init segment's edit list must not offset the first frame
  * out of reach. Pure constants so tests pin them.
  */
-@OptIn(UnstableApi::class)
 internal val playerTsExtractorFlags: Int =
     TsExtractor.FLAG_ALLOW_NON_IDR_KEYFRAMES or
         TsExtractor.FLAG_DETECT_ACCESS_UNITS
 
-@OptIn(UnstableApi::class)
 internal val playerFragmentedMp4ExtractorFlags: Int =
     FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
 
-@OptIn(UnstableApi::class)
 internal val playerMp4ExtractorFlags: Int =
     Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
 
-@OptIn(UnstableApi::class)
 internal fun DefaultExtractorsFactory.withHlsSegmentFlags(): DefaultExtractorsFactory =
     setTsExtractorFlags(playerTsExtractorFlags)
         .setFragmentedMp4ExtractorFlags(playerFragmentedMp4ExtractorFlags)
@@ -113,7 +107,6 @@ internal fun isLocalMediaUri(uri: Uri): Boolean {
  * The scheme decides, never the extension: the downloaded file is
  * named `.mp4` and its bytes are Matroska.
  */
-@OptIn(UnstableApi::class)
 internal class SchemeAwarePlayerExtractorsFactory : ExtractorsFactory {
 
     private val networkFactory = buildPlayerExtractorsFactory()
@@ -151,6 +144,5 @@ internal class SchemeAwarePlayerExtractorsFactory : ExtractorsFactory {
  * cue-seek flag for network addresses, a plain factory for files on
  * this device — so a downloaded tail-cued MKV stays seekable.
  */
-@OptIn(UnstableApi::class)
 fun buildSchemeAwarePlayerExtractorsFactory(): ExtractorsFactory =
     SchemeAwarePlayerExtractorsFactory()
