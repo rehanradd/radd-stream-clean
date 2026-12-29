@@ -95,6 +95,25 @@ internal class DownloadHttpException(
 /** True when an HTTP code is worth one more try: 429, or any 5xx. */
 internal fun isTransientHttpCode(code: Int): Boolean = code == 429 || code in 500..599
 
+/**
+ * Row band is the picked quality truth at drive time. A sheet row
+ * expanded from a proven tier inside a higher-band copy (240p tier
+ * in a 1080p copy) inherits the parent plan, whose band still names
+ * the parent tier; minting that exact band failed at 0% after a
+ * prepare 200 and reported the failure under the wrong quality.
+ * Stamp the row's own band onto the plan for every mint/remint so
+ * already-queued rows heal too. Blank/unknown row band keeps plan.
+ */
+internal fun downloadPlanForRowBand(
+    plan: com.raddstream.app.player.recipe.RecipePlan,
+    rowBand: String?,
+): com.raddstream.app.player.recipe.RecipePlan {
+    val band = rowBand?.trim()?.takeIf {
+        it.isNotEmpty() && it.lowercase() !in setOf("unknown", "unspecified", "auto", "standard")
+    } ?: return plan
+    return if (plan.band == band) plan else plan.copy(band = band)
+}
+
 /** P2 bounded join: cancel/pause never wait forever on a drive
  *  stuck in a socket read. Generation is bumped first, so a drive
  *  that outlives the budget cannot write marks after it. */
@@ -939,9 +958,12 @@ class DownloadService : Service() {
         // Wave-2: copies that already failed this download are
         // excluded; same-copy pin only stands for an untried copy.
         val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)?.let { raw ->
-            downloadPlanExcludingFailed(
-                raw, entry.failedRecipeIds, entry.failedCopyIds,
-            ) ?: raw
+            downloadPlanForRowBand(
+                downloadPlanExcludingFailed(
+                    raw, entry.failedRecipeIds, entry.failedCopyIds,
+                ) ?: raw,
+                entry.band,
+            )
         }
         if (recipePlan != null) {
             when (val attempt = recipeRunner().mintForDownload(
@@ -1262,9 +1284,12 @@ class DownloadService : Service() {
             current.state == DeviceDownloadState.READY
         ) return null
         val plan = RecipePlanCodec.decode(current.recipePlanJson)?.let { raw ->
-            downloadPlanExcludingFailed(
-                raw, current.failedRecipeIds, current.failedCopyIds,
-            ) ?: raw
+            downloadPlanForRowBand(
+                downloadPlanExcludingFailed(
+                    raw, current.failedRecipeIds, current.failedCopyIds,
+                ) ?: raw,
+                current.band,
+            )
         } ?: return if (downloaded > 0L && repo.reMintSameHandle(id)) {
             repo.entity(id)?.copy(bytesDownloaded = downloaded)
         } else {
@@ -1306,11 +1331,14 @@ class DownloadService : Service() {
         val rawPlan = RecipePlanCodec.decode(current.recipePlanJson) ?: return false
         // The failed shape's copy is excluded from the other shape
         // too when it is the same copy; a different copy may land.
-        val plan = downloadPlanExcludingFailed(
-            rawPlan,
-            current.failedRecipeIds.orEmpty() + listOfNotNull(current.recipeId),
-            current.failedCopyIds.orEmpty() + listOfNotNull(current.copyId),
-        ) ?: rawPlan
+        val plan = downloadPlanForRowBand(
+            downloadPlanExcludingFailed(
+                rawPlan,
+                current.failedRecipeIds.orEmpty() + listOfNotNull(current.recipeId),
+                current.failedCopyIds.orEmpty() + listOfNotNull(current.copyId),
+            ) ?: rawPlan,
+            current.band,
+        )
         val fallback = plan.crossProtocolDownloadFallback(
             currentProtocol, bytesDownloaded,
         ) ?: return false
@@ -1395,9 +1423,12 @@ class DownloadService : Service() {
                 entry.copyId, entry.recipeId, entry.handle,
             )
             val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)?.let { raw ->
-                downloadPlanExcludingFailed(
-                    raw, entry.failedRecipeIds, entry.failedCopyIds,
-                ) ?: raw
+                downloadPlanForRowBand(
+                    downloadPlanExcludingFailed(
+                        raw, entry.failedRecipeIds, entry.failedCopyIds,
+                    ) ?: raw,
+                    entry.band,
+                )
             }
             if (recipePlan != null) {
                 when (val attempt = recipeRunner().mintForDownload(

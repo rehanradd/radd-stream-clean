@@ -9022,7 +9022,7 @@ class DetailViewModel @Inject constructor(
         val explicitOption = pending?.let { band ->
             exactBandOption(scopeLadder.options, band)
                 ?: (rungForBand(scopeLadder, print.resolution.wire) ?: scopeLadder.autoOption)
-                    ?.copy(band = band, title = bandDisplayName(band), sizeBytes = null, backupHandles = emptyList())
+                    ?.let { it.copy(band = band, title = bandDisplayName(band), sizeBytes = null, backupHandles = emptyList(), recipePlan = it.recipePlan?.copy(band = band)) }
         }
         if (explicitOption != null) {
             stageAutoLadder(explicitOption, scopeLadder, explicitStart = true, directKey = directKey, extraBackupHandles = fallbackPrintHandles(print))
@@ -9041,6 +9041,7 @@ class DetailViewModel @Inject constructor(
                 ?: baseOption.copy(
                     band = winnerBand, title = bandDisplayName(winnerBand),
                     sizeBytes = null, backupHandles = emptyList(),
+                    recipePlan = baseOption.recipePlan?.copy(band = winnerBand),
                 )
             stageAutoLadder(
                 winnerOption, scopeLadder, explicitStart = false,

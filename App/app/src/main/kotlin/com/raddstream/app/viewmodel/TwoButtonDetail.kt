@@ -297,6 +297,10 @@ fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>)
                 sizeBytes = null,
                 backupHandles = emptyList(),
                 copies = 1,
+                // Plan band must move with the rung band, or the
+                // download drive mints the parent tier exact and
+                // fails at 0% after a prepare 200.
+                recipePlan = winner.recipePlan?.copy(band = band),
             )
         }
     if (added.isEmpty()) return ladder
@@ -870,6 +874,7 @@ fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
                 sizeTruth = null,
                 backupHandles = emptyList(),
                 copies = 1,
+                recipePlan = option.recipePlan?.copy(band = band),
             )
         }
     }

@@ -5,6 +5,7 @@ import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
 import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import com.raddstream.app.data.QualityCategory
 import java.lang.reflect.Type
 import java.util.Calendar
 import java.util.Locale
@@ -1312,9 +1313,19 @@ data class StreamResponse(
         // pick is refused however it is spelled, and a same-height
         // substitution stands however it is spelled. An unnamed or
         // unmeasurable quality is refused: unknown is not exact.
-        val wanted = qualityHeightOf(band)
-        val got = qualityHeightOf(resolvedQuality)
-        return wanted > 0 && got == wanted
+        // Category rule (29 Dec 2026): labels are categories, not
+        // exact heights. A 540p file is the 480p category the user
+        // picked, a 692p file is 720p; exact-height equality refused
+        // both and the download failed at 0% after prepare 200.
+        // Same category stands, any other category (never a step
+        // up) refuses, unknown refuses.
+        val wanted = QualityCategory.labelOf(band)
+            ?: qualityHeightOf(band).takeIf { it > 0 }
+                ?.let { QualityCategory.labelForHeight(it) }
+        val got = QualityCategory.labelOf(resolvedQuality)
+            ?: qualityHeightOf(resolvedQuality).takeIf { it > 0 }
+                ?.let { QualityCategory.labelForHeight(it) }
+        return wanted != null && got == wanted
     }
 
     /** Expiry of the handle in epoch millis, or null when the link is durable. */
@@ -1341,7 +1352,12 @@ internal fun qualityHeightOf(quality: String?): Int {
         "360" in text -> 360
         text == "hd" -> 720
         text == "sd" -> 480
-        else -> 0
+        // Any other exact tier (540p, 692p, 240p, 144p...) names
+        // its own height; highest marker wins for packs.
+        else -> Regex("""(\d{3,4})p""").findAll(text)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .filter { it in 100..4320 }
+            .maxOrNull() ?: 0
     }
 }
 

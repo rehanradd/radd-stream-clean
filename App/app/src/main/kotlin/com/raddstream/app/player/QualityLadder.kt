@@ -814,8 +814,23 @@ object QualityLadder {
             "", "unknown", "unspecified", "none", "auto" ->
                 titleFromLabel(title) ?: title.trim()
                     .ifBlank { "Quality unknown" }
-            else -> titleFromLabel(title) ?: title.trim()
-                .ifBlank { "Quality unknown" }
+            // Any other readable band (240p/360p/540p/144p/692p...)
+            // titles itself by category. The label is a pointer to
+            // the copy's top tier, never this rung: a 240p rung in a
+            // 1080p copy painted "1080p Full HD" beside the 240p
+            // size, and the download card lied about the pick.
+            else -> when (QualityCategory.labelOf(band)) {
+                "2160p" -> "4K Ultra HD"
+                "1080p" -> "1080p Full HD"
+                "720p" -> "720p HD"
+                "480p" -> "480p"
+                "360p" -> "360p"
+                "240p" -> "240p"
+                "144p" -> "144p"
+                "1440p" -> "1440p"
+                else -> titleFromLabel(title) ?: title.trim()
+                    .ifBlank { "Quality unknown" }
+            }
         }
 
     /** Resolution words in a raw server label, or null when the label names no resolution. */

@@ -10,6 +10,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import com.raddstream.app.data.CrashRecorder
+import com.raddstream.app.data.QualityCategory
 import com.raddstream.app.data.cache.CacheCoordinator
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.data.cache.MegaProxyHolder
@@ -414,6 +415,27 @@ internal const val DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES: Long = 500L * 1024L * 1024
 
 /** Real progress in one drive: this many new bytes resets the failure cap. */
 internal const val ATTEMPT_PROGRESS_RESET_BYTES: Long = 16L * 1024L * 1024L
+
+/**
+ * The `&quality=` word for a download URL: the picked BAND, never
+ * the display label. "720p HD" / "1080p Full HD" / "4K Ultra HD"
+ * are paint words; a band-vocabulary parser misses them and the
+ * download can fail at 0 bytes after a prepare 200. Band first,
+ * label category only when no band was named, else no quality.
+ */
+internal fun downloadQualityParam(band: String?, printLabel: String?): String? {
+    val wire = QualityCategory.wireQualityOrNull(band)
+    // Exact tier stays exact (540p is not the 480p tier); word
+    // bands (HD/FHD/4K) name their category height instead.
+    if (wire != null) {
+        return if (Regex("""\d{3,4}p""").matches(wire.trim().lowercase())) {
+            wire.trim().lowercase()
+        } else {
+            QualityCategory.labelOf(wire) ?: wire
+        }
+    }
+    return QualityCategory.labelOf(printLabel)
+}
 
 /**
  * 3956 attempt-6 fix: the cap bounds CONSECUTIVE failures without
@@ -1547,7 +1569,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 // `/api/v1/download` endpoint, not the play redirector and
                 // never a browser — the server 302s to the file and the
                 // download service follows it with Range resume.
-                downloadRedirectUrl(baseUrl, handle, printLabel),
+                downloadRedirectUrl(baseUrl, handle, downloadQualityParam(band, printLabel)),
                 // Session 123: the same VIP pass rides the download URL, so
                 // a VIP download of a premium print saves instead of 402ing.
                 syncAccountRepository.currentVipPass(),
@@ -1888,7 +1910,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     "Connect to the internet before downloading.",
                 )
             withVipPass(
-                downloadRedirectUrl(baseUrl, handle, printLabel),
+                downloadRedirectUrl(baseUrl, handle, downloadQualityParam(band, printLabel)),
                 syncAccountRepository.currentVipPass(),
             )
         }
@@ -2175,9 +2197,9 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull() ?: return null
         return withVipPass(
-            // Same-copy quality carry: enqueue names the print label
-            // in &quality=, a re-resolve must name the same label or
-            // the server may serve its own default print instead.
+            // Same-copy quality carry: enqueue names the picked
+            // band in &quality=, a re-resolve must name the same
+            // band or the server may serve its default print.
             downloadRedirectUrl(baseUrl, handle, qualityLabel),
             syncAccountRepository.currentVipPass(),
         )
@@ -2228,7 +2250,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (meta == null || !meta.success || meta.streamId == null) return@withContext false
         if (!meta.substitutionAcceptableFor(current.handle, current.band)) return@withContext false
         if (!isSameFileAsRow(meta, current)) return@withContext false
-        val downloadUrl = freshDownloadUrl(current.handle, meta, current.printLabel.ifBlank { current.band }) ?: return@withContext false
+        val downloadUrl = freshDownloadUrl(current.handle, meta, downloadQualityParam(current.band, current.printLabel)) ?: return@withContext false
         update(id) {
             it.copy(
                 url = downloadUrl,
@@ -2296,7 +2318,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (current?.hlsFile != true && videoMime(meta.mimeType, meta.kind) == null) {
             return false
         }
-        val downloadUrl = freshDownloadUrl(handle, meta, current?.printLabel?.ifBlank { band } ?: band) ?: return false
+        val downloadUrl = freshDownloadUrl(handle, meta, downloadQualityParam(band ?: current?.band, current?.printLabel)) ?: return false
         // Restart from zero, unless this is the same-handle expiry retry
         // and the fresh resolve names the same file: then the offset is
         // kept and the download resumes from it. resetResume also clears
