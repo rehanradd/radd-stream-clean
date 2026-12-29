@@ -40,5 +40,51 @@ enum class DecoderMode {
         /** Storage contract: an unknown or absent name is the mode nobody opted into. */
         fun fromName(name: String?): DecoderMode =
             entries.firstOrNull { it.name == name } ?: HARDWARE
+
+        /**
+         * Software decoding is a per-title rescue, never a standing
+         * preference (30 Dec 2026): a title the hardware decoder
+         * choked on says nothing about the next title, and a
+         * persisted SW silently taxed every later title's CPU —
+         * freeze/voice-without-video on exactly the low-end phones
+         * SW was meant to rescue. So SW is never written to storage
+         * and a legacy stored SW reads back as hardware; HW/HW+
+         * persist as chosen. The live session keeps SW until the
+         * title changes (PlaybackService resets it on a new title).
+         */
+        fun persistedName(mode: DecoderMode): String =
+            if (mode == SOFTWARE) HARDWARE.name else mode.name
+
+        /** The mode a stored name may restore: never software. */
+        fun fromPersistedName(name: String?): DecoderMode =
+            fromName(name).takeIf { it != SOFTWARE } ?: HARDWARE
+
+        /**
+         * Software-decode height cap: platform SW decoders stutter
+         * or drop frames above 720p on low-end phones, and a stall
+         * step-down then chases a decoder problem with network
+         * remedies. In SW the ABR pin caps at 720p (a sole taller
+         * variant still plays — Media3's constraint is a ceiling
+         * with a fallback, never a black screen); hardware is
+         * uncapped here, the band pin alone governs it.
+         */
+        const val SOFTWARE_MAX_HEIGHT: Int = 720
+
+        /** [height] under [mode]'s cap; null height in SW caps at the ceiling. */
+        fun cappedHeight(mode: DecoderMode, height: Int?): Int? = when {
+            mode != SOFTWARE -> height
+            height == null -> SOFTWARE_MAX_HEIGHT
+            else -> minOf(height, SOFTWARE_MAX_HEIGHT)
+        }
+
+        /** A (maxWidth, maxHeight) ABR constraint under [mode]'s cap. */
+        fun cappedConstraint(
+            mode: DecoderMode,
+            size: Pair<Int, Int>?,
+        ): Pair<Int, Int>? {
+            if (mode != SOFTWARE) return size
+            val height = cappedHeight(mode, size?.second) ?: SOFTWARE_MAX_HEIGHT
+            return (size?.first ?: Int.MAX_VALUE) to height
+        }
     }
 }

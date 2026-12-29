@@ -193,6 +193,12 @@ object SharedDownloadGate {
         val id = "$owner:$key"
         synchronized(lock) {
             claims[id]?.let { return it }
+            // Buffering yield: no NEW title starts into a player
+            // stall. A held claim above is never refused — its
+            // transfer yields between chunks (PlaybackYield).
+            // Queued titles wake when buffering clears or the
+            // episode cap is spent (PlaybackBufferingGate).
+            if (PlaybackBufferingGate.isYielding()) return null
             if (claims.size >= this.limit) return null
             val token = ++nextClaimToken
             claims[id] = token

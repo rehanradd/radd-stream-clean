@@ -41,6 +41,8 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.PlaybackBeacons
 import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
+import com.raddstream.app.data.downloads.PlaybackBufferingGate
+import com.raddstream.app.data.downloads.SharedDownloadGate
 import com.raddstream.app.data.probe.ProbePlaybackGate
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.MediaDownloadCache
@@ -1134,6 +1136,22 @@ class PlaybackService : MediaSessionService() {
             preferFfmpegAudio = false
             rebuildPlayer(currentDecoderMode, force = true, reloadActive = false)
         }
+        // Software decoder is a per-title rescue, never carried
+        // across titles (30 Dec 2026): a new title/episode starts
+        // on hardware; the decode failover re-earns SW on this
+        // title only if this title needs it. Same-title loads
+        // (quality switch, retry, seek reload) keep the mode.
+        // Rebuild BEFORE the store write so the decoderMode
+        // collector sees mode == current and never reloads the
+        // old title under the new mode.
+        val decoderTargetKey =
+            "${bundle.target.kind}:${bundle.target.id}:${bundle.target.season}:${bundle.target.episode}:${request.title}"
+        if (currentDecoderMode == DecoderMode.SOFTWARE &&
+            decoderTargetKey != lastKnownPositionTarget
+        ) {
+            rebuildPlayer(DecoderMode.HARDWARE, reloadActive = false)
+            store.setDecoderMode(DecoderMode.HARDWARE)
+        }
         val exo = player ?: return
         exo.pause()
         // Batch B: session age alone never blocks a playable
@@ -1980,7 +1998,12 @@ class PlaybackService : MediaSessionService() {
                 }
                 val builder = exo.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                    .setMaxVideoSize(Int.MAX_VALUE, height)
+                    // One ABR owner: the SW cap rides this pin too,
+                    // not only the VM's tracks-report re-assertion.
+                    .setMaxVideoSize(
+                        Int.MAX_VALUE,
+                        DecoderMode.cappedHeight(currentDecoderMode, height) ?: height,
+                    )
                 if (override != null) builder.setOverrideForType(override)
                 exo.trackSelectionParameters = builder.build()
                 inManifestBand = lowerBand
@@ -2502,6 +2525,13 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             while (true) {
                 delay(AUTO_QUALITY_TICK_MS)
+                // Buffering yield: re-publish from the live player
+                // (catches any missed listener edge) and wake
+                // queued downloads once a stall outlives the cap.
+                publishBufferingYield()
+                if (PlaybackBufferingGate.consumeCapExpiryWake()) {
+                    SharedDownloadGate.wakeAll()
+                }
                 evaluateAutoQuality()
                 // The mid-play stall watchdog rides the same 2 s tick: a
                 // thirty-second threshold does not need a faster clock.
@@ -3083,6 +3113,20 @@ class PlaybackService : MediaSessionService() {
         evaluatePendingSeed()
     }
 
+    /**
+     * Downloads/seed yield truth, from the live player: buffering
+     * with play intent, on this phone (a Cast stall fetches on the
+     * TV — phone downloads owe it nothing). PlaybackService is the
+     * gate's only writer; engines read it between chunks.
+     */
+    private fun publishBufferingYield() {
+        val exo = player
+        PlaybackBufferingGate.setBuffering(
+            exo != null && !store.castIsCasting.value &&
+                exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady,
+        )
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             markFirstFrameRendered()
@@ -3100,9 +3144,11 @@ class PlaybackService : MediaSessionService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val now = SystemClock.elapsedRealtime()
             if (playWhenReady) midPlayWatchdog.noteResumed(now) else midPlayWatchdog.notePaused(now)
+            publishBufferingYield()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            publishBufferingYield()
             when (playbackState) {
                 Player.STATE_READY -> {
                     // P0-2: READY is NOT a rendered frame. A copy can sit
@@ -3680,6 +3726,8 @@ class PlaybackService : MediaSessionService() {
         // The prober's yield gate dies with the service: a dead player
         // must never keep the prober parked.
         ProbePlaybackGate.isPlaybackActive = false
+        // Same for the downloads buffering-yield gate.
+        PlaybackBufferingGate.setBuffering(false)
         super.onDestroy()
     }
 

@@ -299,14 +299,14 @@ internal fun SpeedSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     cells = row.map { preset ->
                         SheetSegmentedCell(
                             label = stringResource(R.string.player_speed_short, preset),
-                            selected = state.speed == preset,
+                            selected = (state.pendingSpeed ?: state.speed) == preset,
                         ) { vm.setSpeed(preset); vm.hideSpeedSheet() }
                     },
                 )
             }
             // MX speed slider 0.25x–4x under the preset grid.
             Slider(
-                value = state.speed,
+                value = state.pendingSpeed ?: state.speed,
                 onValueChange = { vm.setSpeed(GestureMapper.snapSpeed(it)) },
                 valueRange = 0.25f..4f,
                 colors = SliderDefaults.colors(
@@ -483,7 +483,8 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                 QualityRow(
                     title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
                     sizeText = stringResource(R.string.player_quality_auto_note),
-                    selected = state.qualityAuto,
+                    selected = state.pendingQualityBand?.equals("auto", ignoreCase = true)
+                        ?: state.qualityAuto,
                     badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto", dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                     onClick = { vm.selectQualityBand("auto") },
                 )
@@ -527,7 +528,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     QualityRow(
                         title = option.label,
                         sizeText = stringResource(R.string.detail_sheet_no_working_link),
-                        selected = false,
+                        selected = option.label.equals(
+                            state.pendingQualityBand, ignoreCase = true,
+                        ),
                         // APK4503 Naruto 480: a disabled row ate the
                         // tap with no toast. Keep it tappable so the
                         // VM explains / steps to the highest lower.
@@ -960,9 +963,13 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 // selection (checkedSubtitleId), never intent — an
                 // English intent Media3 never selected reads Off,
                 // honestly. A bundle overlay pick still counts.
-                selectedSubtitleId = checkedSubtitleId(state)
-                    ?: state.bundleSubtitleTracks
-                        .firstOrNull { it.id == state.selectedSubtitleId }?.id,
+                selectedSubtitleId = if (state.pendingSubtitleOff) {
+                    null
+                } else {
+                    checkedSubtitleId(state)
+                        ?: state.bundleSubtitleTracks
+                            .firstOrNull { it.id == state.selectedSubtitleId }?.id
+                },
                 // APK4643 same-copy: the rung of the copy actually
                 // playing (active handle first), never another
                 // same-band copy's claim.
@@ -982,18 +989,35 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     !state.isPlaying && state.positionMs <= 0L,
             )
             val subtitleOn = subtitleAppearanceVisible(
-                checkedTrackId = checkedSubtitleId(state),
-                selectedBundleId = state.bundleSubtitleTracks
-                    .firstOrNull { it.id == state.selectedSubtitleId }?.id,
-                customLoaded = state.customSubtitleLoaded != null,
-                nativeExternalCount = state.nativeExternals.size,
+                checkedTrackId = if (state.pendingSubtitleOff) {
+                    null
+                } else {
+                    checkedSubtitleId(state)
+                },
+                selectedBundleId = if (state.pendingSubtitleOff) {
+                    null
+                } else {
+                    state.bundleSubtitleTracks
+                        .firstOrNull { it.id == state.selectedSubtitleId }?.id
+                },
+                customLoaded = !state.pendingSubtitleOff &&
+                    state.customSubtitleLoaded != null,
+                nativeExternalCount = if (state.pendingSubtitleOff) {
+                    0
+                } else {
+                    state.nativeExternals.size
+                },
             )
             // SAF/custom checked row (bundle rows check themselves
             // in TRACKS): a loaded file is a visible selection.
             if (state.customSubtitleLoaded != null &&
                 state.bundleSubtitleTracks.none { it.id == state.selectedSubtitleId }
             ) {
-                SubtitlePillRow(label = state.customSubtitleLoaded ?: "", selected = true) {
+                SubtitlePillRow(
+                    label = state.customSubtitleLoaded ?: "",
+                    selected = state.pendingSubtitleId == null &&
+                        !state.pendingSubtitleOff,
+                ) {
                     vm.hideSubtitleSheet()
                 }
             }
@@ -1011,7 +1035,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // One heading only: SheetTitle above.
                         SubtitlePillRow(
                             label = stringResource(R.string.player_off_label),
-                            selected = ccPlan.offSelected,
+                            selected = state.pendingSubtitleOff || ccPlan.offSelected,
                         ) {
                             vm.selectSubtitleTrack(null, announce = true); vm.hideSubtitleSheet()
                         }
@@ -1040,7 +1064,8 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             // the supported gate above.
                             SubtitlePillRow(
                                 label = track.label,
-                                selected = track.id == checkedSubtitleId(state),
+                                selected = !state.pendingSubtitleOff &&
+                                    track.id == checkedSubtitleId(state),
                                 enabled = true,
                             ) {
                                 vm.selectSubtitleTrack(track, announce = true); vm.hideSubtitleSheet()
@@ -1067,7 +1092,10 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             .forEach { track ->
                             SubtitlePillRow(
                                 label = track.label,
-                                selected = track.id == state.selectedSubtitleId,
+                                selected = track.id == state.pendingSubtitleId ||
+                                    (state.pendingSubtitleId == null &&
+                                        !state.pendingSubtitleOff &&
+                                        track.id == state.selectedSubtitleId),
                             ) {
                                 vm.selectBundleSubtitle(track, announce = true); vm.hideSubtitleSheet()
                             }

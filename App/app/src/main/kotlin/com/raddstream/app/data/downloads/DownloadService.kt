@@ -2130,6 +2130,8 @@ class DownloadService : Service() {
                     body.byteStream().use { input ->
                         while (true) {
                             coroutineContext.ensureActive()
+                            // Buffering yield between segment chunks.
+                            PlaybackBufferingGate.awaitYield()
                             val read = input.read(buffer)
                             if (read < 0) break
                             total += read
@@ -3273,6 +3275,10 @@ class DownloadService : Service() {
                         var lastNotify = 0L
                         while (true) {
                             coroutineContext.ensureActive()
+                            // Buffering yield: single-connection
+                            // downloads hold their next chunk while
+                            // the player stalls (PlaybackYield).
+                            PlaybackBufferingGate.awaitYield()
                             val read = input.read(buffer)
                             if (read < 0) break
                             stream.write(buffer, 0, read)

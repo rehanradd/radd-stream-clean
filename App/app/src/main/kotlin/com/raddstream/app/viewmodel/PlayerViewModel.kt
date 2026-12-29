@@ -145,16 +145,15 @@ import com.raddstream.app.player.TracksInfo
 import com.raddstream.app.player.ViewMode
 import com.raddstream.app.player.abRepeatWithA
 import com.raddstream.app.player.abRepeatWithB
+import com.raddstream.app.player.abrConstraint
 import com.raddstream.app.player.categoryCeilingHeightForBand
 import com.raddstream.app.player.clampVideoPan
 import com.raddstream.app.player.isStuckBuffering
-import com.raddstream.app.player.lockedAutoPinBand
 import com.raddstream.app.player.lockedVideoConstraint
 import com.raddstream.app.player.loopTargetMs
 import com.raddstream.app.player.mergePostPlayPreviews
 import com.raddstream.app.player.manualVideoConstraint
 import com.raddstream.app.player.maxVideoHeightForBand
-import com.raddstream.app.player.maxVideoSizeForBand
 import com.raddstream.app.player.resolveStartBand
 import com.raddstream.app.player.resolveStartBandDetailed
 import com.raddstream.app.player.resolveStagedStart
@@ -955,13 +954,19 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(viewMode = ViewMode.fromName(name)) }
             }
         }
-        // MX idea #3: the persisted decoder mode — the store is the
-        // in-process truth the service builds its player from, so the
-        // stored choice lands there (the service rebuilds if it already
-        // built the other mode, before the first play).
+        // MX idea #3 + 30 Dec 2026: the persisted decoder mode lands
+        // ONCE, at player open, and software never restores (a
+        // per-title rescue, not a standing preference). Later
+        // DataStore emissions are echoes of our own writes — saving
+        // SW stores HARDWARE, so applying the echo would flip the
+        // live SW pick straight back. The store is the truth after
+        // the first landing; the service resets SW on a new title.
         viewModelScope.launch {
+            var persistedDecoderApplied = false
             settingsRepository.decoderMode.collect { name ->
-                store.setDecoderMode(DecoderMode.fromName(name))
+                if (persistedDecoderApplied) return@collect
+                persistedDecoderApplied = true
+                store.setDecoderMode(DecoderMode.fromPersistedName(name))
             }
         }
         // The stored subtitle look. Nothing is written back: the sync offset belongs to this
@@ -1510,7 +1515,12 @@ class PlayerViewModel @Inject constructor(
                 // ui.speed made endBoost restore 2.0x (it restores
                 // ui.speed) — long-press boost stuck forever. While
                 // boosting, ui.speed stays the viewer's own speed.
-                if (it.boosting) it else it.copy(speed = playbackParameters.speed)
+                if (it.boosting) it else it.copy(
+                    speed = playbackParameters.speed,
+                    // The pick is confirmed once Media3 reports it.
+                    pendingSpeed = it.pendingSpeed
+                        ?.takeUnless { pending -> pending == playbackParameters.speed },
+                )
             }
         }
     }
@@ -4353,6 +4363,7 @@ class PlayerViewModel @Inject constructor(
         if (!fromStepDown) _ui.update { it.copy(pendingQualityBand = band) }
         val plan = ladderPlan
         if (plan == null) {
+            _ui.update { it.copy(pendingQualityBand = null) }
             // Never a silent dead tap: close the sheet so the message
             // is visible (a snackbar under the sheet dialog is not).
             hideQualitySheet()
@@ -4400,6 +4411,7 @@ class PlayerViewModel @Inject constructor(
             }
         }
         if (rung == null) {
+            _ui.update { it.copy(pendingQualityBand = null) }
             // Audit bug (b): the old code returned silently, so a tap on a band the
             // scope does not offer did nothing at all — no switch, no message. The
             // viewer is told, in the same snackbar every other player message uses.
@@ -4420,11 +4432,13 @@ class PlayerViewModel @Inject constructor(
                     qualitySheetVisible = false,
                     qualityBand = rung.band,
                     qualityAuto = false,
+                    pendingQualityBand = null,
                 )
             }
             return
         }
         if (!VipQualityGate.allowsBand(rung.band, premiumAccess, freeQualityCap)) {
+            _ui.update { it.copy(pendingQualityBand = null) }
             hideQualitySheet()
             viewModelScope.launch {
                 _events.emit(PlayerEvent.Message(VipQualityGate.lockedMessage(freeQualityCap)))
@@ -4640,6 +4654,9 @@ class PlayerViewModel @Inject constructor(
         stepDownFromBand: String? = null,
         unavailableFromBand: String? = null,
     ) {
+        if (_ui.value.pendingQualityBand != null) {
+            _ui.update { it.copy(pendingQualityBand = null) }
+        }
         // Lane C1: the new band has shown no frame yet. The old
         // attempt's rendered frame kept this true across a quality
         // switch (startStreamHandle skips the reset for switches),
@@ -4820,6 +4837,12 @@ class PlayerViewModel @Inject constructor(
         unavailableFromBand: String? = null,
     ) {
         cancelStagedSwitch()
+        // Pending pick stays checked while staging proves the rung.
+        if (!fromStepDown) {
+            _ui.update {
+                it.copy(pendingQualityBand = if (auto) "auto" else rung.band)
+            }
+        }
         val generation = ++stagedGeneration
         stagedKind = StagedKind.QUALITY
         stagedJob = viewModelScope.launch {
@@ -4884,6 +4907,13 @@ class PlayerViewModel @Inject constructor(
         stagedJob = null
         stagedKind = null
         stagedSeekTargetMs = null
+        // A pending quality pick lives only while its switch is
+        // staging/committing; abandoning staging settles the sheet
+        // back to the actual band instead of checking a dead pick
+        // forever. stageQualitySwitch re-arms it after cancelling.
+        if (_ui.value.pendingQualityBand != null) {
+            _ui.update { it.copy(pendingQualityBand = null) }
+        }
         releasePreloadPlayer()
     }
 
@@ -4892,6 +4922,9 @@ class PlayerViewModel @Inject constructor(
         stagedJob = null
         stagedKind = null
         stagedSeekTargetMs = null
+        if (_ui.value.pendingQualityBand != null) {
+            _ui.update { it.copy(pendingQualityBand = null) }
+        }
         releasePreloadPlayer()
     }
 
@@ -5121,8 +5154,15 @@ class PlayerViewModel @Inject constructor(
         cancelStagedSwitch()
         armQualityChoices()
         decoderMode = mode
+        _ui.update { it.copy(decoderMode = mode) }
         store.setDecoderMode(mode)
-        viewModelScope.launch { settingsRepository.saveDecoderMode(mode.name) }
+        // SW is never persisted (per-title rescue); HW/HW+ are.
+        viewModelScope.launch {
+            settingsRepository.saveDecoderMode(DecoderMode.persistedName(mode))
+        }
+        // The SW 720p cap (or its removal) rides the one ABR
+        // constraint now, not only the next tracks report.
+        applyManualVideoConstraint()
         hideDecoderSheet()
     }
 
@@ -5246,6 +5286,11 @@ class PlayerViewModel @Inject constructor(
                     bufferedMs = bankedSeekForBundle ?: 0L,
                     isPlaying = false, playWhenReady = false,
                     isBuffering = false, isEnded = false,
+                    // Pending picks belong to the old title: a check
+                    // left pending there must never paint this one.
+                    pendingAudioId = null, pendingSubtitleId = null,
+                    pendingSubtitleOff = false, pendingQualityBand = null,
+                    pendingSpeed = null,
                 )
             }
             lastAbLoopAtMs = null
@@ -6460,13 +6505,25 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setSpeed(speed: Float) {
-        val c = controller ?: return
         val speedCap = panelSpeedMax.takeIf { it.isFinite() }?.coerceIn(1f, 4f) ?: 4f
         val clamped = if (speed.isFinite()) speed.coerceIn(0.25f, speedCap) else 1f
+        // Feedback first, controller or not: the pick shows
+        // selected same-frame and rides the store, so a pick made
+        // before the controller connects still lands on connect
+        // (loadNow re-applies store.playbackSpeed). Before this a
+        // controller-less tap closed the sheet and did nothing.
         store.setPlaybackSpeed(clamped)
         viewModelScope.launch { settingsRepository.savePlaybackSpeed(clamped) }
-        _ui.update { it.copy(boosting = false, speed = clamped) }
-        c.playbackParameters = PlaybackParameters(clamped)
+        _ui.update { it.copy(boosting = false, speed = clamped, pendingSpeed = clamped) }
+        val c = controller
+        if (c != null) {
+            c.playbackParameters = PlaybackParameters(clamped)
+            if (c.playbackParameters.speed == clamped) {
+                _ui.update {
+                    if (it.pendingSpeed == clamped) it.copy(pendingSpeed = null) else it
+                }
+            }
+        }
         // PL-4 (player polish): a speed pick used to apply with no word —
         // the viewer could not tell whether the tap had landed. The toast
         // names the speed ("1×", never "1.0×").
@@ -8968,7 +9025,7 @@ class PlayerViewModel @Inject constructor(
      * A1 (9 Dec 2026): the band the viewer picked by hand — the pin
      * [applyManualVideoConstraint] re-asserts on every tracks report.
      * Null while Auto owns the choice: the locked Auto band is then
-     * pinned instead (see [lockedAutoPinBand]) so Media3 ABR cannot
+     * pinned instead (see [abrConstraint]) so Media3 ABR cannot
      * ramp quality up/down inside the manifest mid-video. Set in
      * [selectQualityBand] and [armQualityChoices], cleared on a new bundle
      * and for a local file — a pin from one title never leaks into the next.
@@ -8990,8 +9047,11 @@ class PlayerViewModel @Inject constructor(
     private fun applyVideoSizeConstraint(size: Pair<Int, Int>?) {
         val c = controller ?: return
         val params = c.trackSelectionParameters
-        val wantWidth = size?.first ?: Format.NO_VALUE
-        val wantHeight = size?.second ?: Format.NO_VALUE
+        // One ABR owner: every VM cap write passes the SW ceiling,
+        // so no caller can install a taller cap in software mode.
+        val capped = DecoderMode.cappedConstraint(decoderMode, size)
+        val wantWidth = capped?.first ?: Format.NO_VALUE
+        val wantHeight = capped?.second ?: Format.NO_VALUE
         if (params.maxVideoWidth == wantWidth && params.maxVideoHeight == wantHeight) return
         c.trackSelectionParameters = params.buildUpon()
             .setMaxVideoSize(wantWidth, wantHeight)
@@ -9016,22 +9076,43 @@ class PlayerViewModel @Inject constructor(
         // Auto-quality-lock: a locked Auto choice pins its band inside
         // the manifest too — clearing the pin under Auto let Media3 ABR
         // start low and ramp up/down while the label read one band.
+        // One ABR owner: band + ceiling + SW cap resolve in
+        // abrConstraint, the same constraint every writer installs.
         val director = store.autoQuality
-        val band = lockedAutoPinBand(
+        val constraint = abrConstraint(
             manualBand = manualVideoBand,
             refusedBand = refused,
             qualityAuto = _ui.value.qualityAuto,
             directorAuto = director.isAuto(),
             directorLocked = director.isLocked,
             directorBand = director.currentBand,
+            decoderMode = decoderMode,
         )
-        val autoLockedOnly = manualVideoBand == null && refused == null && band != null
+        val band = constraint.band
         val height = band?.let {
             maxVideoHeightForBand(it)
         }
-        val exact = if (band != null && height != null) {
+        val categoryExact = if (band != null && height != null) {
             lastTracks?.let { InManifestVariant.categoryOverrideForHeight(it, height) }
         } else null
+        // SW cap over the exact pin: a category variant above the
+        // ceiling (1080 band, or an 800p variant in the 720
+        // category) must not pin in software mode — pin the best
+        // variant at/under the cap instead, or fall to the cap.
+        val exact = if (
+            decoderMode == DecoderMode.SOFTWARE &&
+            (height == null || height > DecoderMode.SOFTWARE_MAX_HEIGHT ||
+                band?.let { categoryCeilingHeightForBand(it) }
+                    ?.let { it > DecoderMode.SOFTWARE_MAX_HEIGHT } == true)
+        ) {
+            lastTracks?.let {
+                InManifestVariant.overrideForHeight(
+                    it, DecoderMode.SOFTWARE_MAX_HEIGHT,
+                )
+            }
+        } else {
+            categoryExact
+        }
         if (exact != null) {
             // 3831 audit: manual pick pins the exact variant, not a
             // max cap Media3 can adapt below. No-op when already set.
@@ -9057,15 +9138,12 @@ class PlayerViewModel @Inject constructor(
                     .build()
             }
         }
-        // No in-category variant to pin: a locked Auto band caps at its
-        // category ceiling (never the exact label height, which would
-        // exclude 540/692 variants); a hand pick keeps its exact cap.
+        // No exact variant to pin: install the one constraint's
+        // ceiling (category ceiling for locked Auto, exact height
+        // for a hand pick, SW cap over both, SW-only ceiling when
+        // no band owns the choice).
         applyVideoSizeConstraint(
-            if (autoLockedOnly) {
-                categoryCeilingHeightForBand(band)?.let { Int.MAX_VALUE to it }
-            } else {
-                maxVideoSizeForBand(band)
-            },
+            constraint.maxHeight?.let { Int.MAX_VALUE to it },
         )
     }
 
@@ -9607,16 +9685,28 @@ class PlayerViewModel @Inject constructor(
         // not claim the new bundle's manual guard, and must
         // not save its language as the standing preference.
         val bundleKey = bingeBundleKey(store.bundle.value).orEmpty()
-        _ui.update { it.copy(pendingSubtitleId = option.id) }
+        _ui.update { it.copy(pendingSubtitleId = option.id, pendingSubtitleOff = false) }
         val loadGeneration = beginSubtitleLoad(manual = true)
         viewModelScope.launch {
             val file = bundleSubtitleFiles.fileFor(option)
             if (!subtitleLoadStillCurrent(loadGeneration, bundleKey)) {
                 finishManualSubtitleLoad(loadGeneration)
+                // Stale pick: clear only our own pending check — a
+                // newer pick's pending row is not ours to clear.
+                _ui.update {
+                    if (it.pendingSubtitleId == option.id) {
+                        it.copy(pendingSubtitleId = null)
+                    } else it
+                }
                 return@launch
             }
             finishManualSubtitleLoad(loadGeneration)
             if (file == null || file.cueBoundaries().isEmpty()) {
+                _ui.update {
+                    if (it.pendingSubtitleId == option.id) {
+                        it.copy(pendingSubtitleId = null)
+                    } else it
+                }
                 _events.emit(PlayerEvent.Message("Could not load subtitle file: ${option.label}"))
                 return@launch
             }
@@ -9625,7 +9715,14 @@ class PlayerViewModel @Inject constructor(
             val stillCurrent = (store.activeRendition()
                 ?: store.bundle.value?.renditions?.firstOrNull())
                 ?.tracks?.subtitles?.any { it.url == option.url } == true
-            if (!stillCurrent) return@launch
+            if (!stillCurrent) {
+                _ui.update {
+                    if (it.pendingSubtitleId == option.id) {
+                        it.copy(pendingSubtitleId = null)
+                    } else it
+                }
+                return@launch
+            }
             // Only now — after the new file is in hand — does the native
             // text track go quiet: a failed fetch leaves the previous
             // subtitle playing instead of silence.
@@ -9641,7 +9738,14 @@ class PlayerViewModel @Inject constructor(
             }
             val label = AudioTrackPolicy.nameFor(option.language)
                 ?: AudioTrackMatcher.displayableLanguageTag(option.language) ?: option.label
-            _ui.update { it.copy(customSubtitleLoaded = label, selectedSubtitleId = option.id) }
+            _ui.update {
+                it.copy(
+                    customSubtitleLoaded = label,
+                    selectedSubtitleId = option.id,
+                    pendingSubtitleId = null,
+                    pendingSubtitleOff = false,
+                )
+            }
             publishTrackIntent()
             if (announce) {
                 _events.emit(PlayerEvent.Message("Subtitles: $label"))
@@ -9728,15 +9832,32 @@ class PlayerViewModel @Inject constructor(
 
     private fun selectTrack(trackType: Int, option: TrackUiOption?, persist: Boolean = true, announce: Boolean = false) {
         // Feedback first: checked row moves this frame; work follows.
+        // An Off pick carries its own flag — null id alone reads as
+        // "nothing pending" and the Off row never checked.
         if (announce) _ui.update {
             if (trackType == C.TRACK_TYPE_AUDIO) it.copy(pendingAudioId = option?.id)
-            else it.copy(pendingSubtitleId = option?.id)
+            else it.copy(
+                pendingSubtitleId = option?.id,
+                pendingSubtitleOff = option == null,
+            )
         }
-        val c = controller ?: return
+        val c = controller ?: run {
+            // No player to confirm against: the pending check must
+            // not outlive the tap that could not land.
+            if (announce) _ui.update {
+                if (trackType == C.TRACK_TYPE_AUDIO) it.copy(pendingAudioId = null)
+                else it.copy(pendingSubtitleId = null, pendingSubtitleOff = false)
+            }
+            return
+        }
         // B3634: never install an override Media3 cannot decode — it froze
         // playback / went silent while the sheet checked the language.
         // Sheets disable these rows; this is the VM door behind them.
         if (option != null && !option.supported && trackType != C.TRACK_TYPE_TEXT) {
+            if (announce) _ui.update {
+                if (trackType == C.TRACK_TYPE_AUDIO) it.copy(pendingAudioId = null)
+                else it.copy(pendingSubtitleId = null, pendingSubtitleOff = false)
+            }
             if (announce) {
                 val name = AudioTrackMatcher.displayAudioName(option.language, option.label) ?: option.label
                 viewModelScope.launch { _events.emit(PlayerEvent.Message("$name does not work on this phone")) }
@@ -9785,7 +9906,11 @@ class PlayerViewModel @Inject constructor(
         }
         _ui.update {
             if (trackType == C.TRACK_TYPE_AUDIO) it.copy(selectedAudioId = option?.id, pendingAudioId = null)
-            else it.copy(selectedSubtitleId = option?.id, pendingSubtitleId = null)
+            else it.copy(
+                selectedSubtitleId = option?.id,
+                pendingSubtitleId = null,
+                pendingSubtitleOff = false,
+            )
         }
         // PL-15: a policy re-application (persist = false) must never
         // write back to Settings — only the viewer's own pick may. And a
@@ -9880,6 +10005,11 @@ class PlayerViewModel @Inject constructor(
         // and legitimately survives a bundle change, but a
         // newer subtitle act still outranks this fetch.
         val pickedTitle = _ui.value.pendingTitle.orEmpty()
+        // Feedback first: the pick is pending same-frame, like
+        // every other subtitle door; exits below settle/clear it.
+        _ui.update {
+            it.copy(pendingSubtitleId = "custom-external", pendingSubtitleOff = false)
+        }
         val loadGeneration = if (ext.customRendered) {
             beginSubtitleLoad(manual = true)
         } else {
@@ -9891,10 +10021,16 @@ class PlayerViewModel @Inject constructor(
                 val text = fetchSubtitleText(url)
                 if (loadGeneration != subtitleLoadGeneration) {
                     finishManualSubtitleLoad(loadGeneration)
+                    _ui.update {
+                        if (it.pendingSubtitleId == "custom-external") {
+                            it.copy(pendingSubtitleId = null)
+                        } else it
+                    }
                     return@launch
                 }
                 if (text == null) {
                     finishManualSubtitleLoad(loadGeneration)
+                    _ui.update { it.copy(pendingSubtitleId = null) }
                     _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
                     return@launch
                 }
@@ -9912,6 +10048,7 @@ class PlayerViewModel @Inject constructor(
                 if (file == null || file.cueBoundaries().isEmpty()) {
                     // Empty/invalid file rejected; previous
                     // subtitle (native or overlay) stays playing.
+                    _ui.update { it.copy(pendingSubtitleId = null) }
                     _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
                     return@launch
                 }
@@ -9920,7 +10057,11 @@ class PlayerViewModel @Inject constructor(
                 customSubtitleFile = file
                 customSubtitleFromBundle = false
                 _ui.update {
-                    it.copy(customSubtitleLoaded = label, selectedSubtitleId = "custom-external")
+                    it.copy(
+                        customSubtitleLoaded = label,
+                        selectedSubtitleId = "custom-external",
+                        pendingSubtitleId = null,
+                    )
                 }
                 publishTrackIntent()
                 // 3892 remember device subtitle choice for the
@@ -9934,7 +10075,11 @@ class PlayerViewModel @Inject constructor(
                 val index = store.activeRenditionIndex.value
                 val rendition = bundle?.renditions?.getOrNull(index)
                 val c = controller
-                if (bundle == null || rendition == null || c == null || c.mediaItemCount == 0) return@launch
+                if (bundle == null || rendition == null || c == null || c.mediaItemCount == 0) {
+                    _ui.update { it.copy(pendingSubtitleId = null) }
+                    _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
+                    return@launch
+                }
                 val natives = _ui.value.nativeExternals + ext
                 val item = PlaybackMediaItemFactory.build(
                     rendition = rendition,
@@ -9964,7 +10109,11 @@ class PlayerViewModel @Inject constructor(
                 c.seekTo(switchPositionMs())
                 c.prepare()
                 _ui.update {
-                    it.copy(nativeExternals = natives, customSubtitleLoaded = null)
+                    it.copy(
+                        nativeExternals = natives,
+                        customSubtitleLoaded = null,
+                        pendingSubtitleId = null,
+                    )
                 }
                 publishTrackIntent()
             }
@@ -9983,6 +10132,8 @@ class PlayerViewModel @Inject constructor(
         _ui.update { state ->
             state.copy(
                 customSubtitleLoaded = null,
+                pendingSubtitleId = null,
+                pendingSubtitleOff = false,
                 selectedSubtitleId = state.selectedSubtitleId
                     ?.takeUnless { it.startsWith("bundle-sub-") || it == "custom-external" },
             )

@@ -73,6 +73,28 @@ data class HlsKeepCompletionEvidence(
             !manifestUrl.isNullOrBlank()
 }
 
+/** What one drive poll does about the buffering yield. Pure. */
+enum class HlsKeepYieldAction { NONE, PAUSE_FOR_YIELD, RESUME_AFTER_YIELD }
+
+/**
+ * Buffering yield for a Media3 keep: while the player stalls, the
+ * keep pauses under its OWN stop reason (never the user's), and
+ * only a yield-paused keep resumes when the stall ends — a user
+ * pause taken during the yield is never undone here.
+ */
+fun hlsKeepYieldAction(
+    yielding: Boolean,
+    stopReason: Int,
+    yieldPausedByUs: Boolean,
+): HlsKeepYieldAction = when {
+    yielding && stopReason == Download.STOP_REASON_NONE ->
+        HlsKeepYieldAction.PAUSE_FOR_YIELD
+    !yielding && yieldPausedByUs &&
+        stopReason == HlsKeepDownloader.STOP_REASON_BUFFERING_YIELD ->
+        HlsKeepYieldAction.RESUME_AFTER_YIELD
+    else -> HlsKeepYieldAction.NONE
+}
+
 /**
  * The bridge between [CacheCoordinator] and Media3's [DownloadManager] for
  * HLS keeps (R3 — the MochiTV model).
@@ -296,10 +318,48 @@ class HlsKeepDownloader(private val context: Context) {
         var lastProgressBytes = -1L
         var lastProgressAtMs = System.currentTimeMillis()
         var pausedPolls = 0
+        var yieldPausedByUs = false
         try {
             while (true) {
                 coroutineContext.ensureActive()
                 val download = manager.downloadIndex.getDownload(id)
+                // Buffering yield: pause this keep under its own
+                // stop reason while the player stalls, resume only
+                // that pause when the stall ends (PlaybackYield).
+                if (download != null) {
+                    when (hlsKeepYieldAction(
+                        yielding = com.raddstream.app.data.downloads
+                            .PlaybackBufferingGate.isYielding(),
+                        stopReason = download.stopReason,
+                        yieldPausedByUs = yieldPausedByUs,
+                    )) {
+                        HlsKeepYieldAction.PAUSE_FOR_YIELD -> {
+                            yieldPausedByUs = true
+                            runCatching {
+                                DownloadService.sendSetStopReason(
+                                    appContext,
+                                    Media3HlsDownloadService::class.java,
+                                    id,
+                                    STOP_REASON_BUFFERING_YIELD,
+                                    /* foreground = */ true,
+                                )
+                            }
+                        }
+                        HlsKeepYieldAction.RESUME_AFTER_YIELD -> {
+                            yieldPausedByUs = false
+                            runCatching {
+                                DownloadService.sendSetStopReason(
+                                    appContext,
+                                    Media3HlsDownloadService::class.java,
+                                    id,
+                                    Download.STOP_REASON_NONE,
+                                    /* foreground = */ true,
+                                )
+                            }
+                        }
+                        HlsKeepYieldAction.NONE -> Unit
+                    }
+                }
                 val state = download?.let { mapHlsKeepState(it.state, it.stopReason) }
                     ?: HlsKeepDownloadState.NOT_STARTED
                 when (state) {
@@ -320,7 +380,13 @@ class HlsKeepDownloader(private val context: Context) {
                             lastProgressBytes = download.bytesDownloaded
                             lastProgressAtMs = nowMs
                         }
-                        if (state == HlsKeepDownloadState.PAUSED) {
+                        if (state == HlsKeepDownloadState.PAUSED && yieldPausedByUs) {
+                            // Our own yield pause: not stuck, and the
+                            // no-progress watchdog clock restarts so a
+                            // long stall cannot kill the keep.
+                            pausedPolls = 0
+                            lastProgressAtMs = nowMs
+                        } else if (state == HlsKeepDownloadState.PAUSED) {
                             // Paused outside our cancellation path: do not
                             // spin forever; hand back for a fresh drive.
                             if (++pausedPolls > MAX_PAUSED_POLLS) {
@@ -417,6 +483,9 @@ class HlsKeepDownloader(private val context: Context) {
     companion object {
         /** Stop reason for a user-paused keep — any non-zero app reason pauses the download. */
         const val STOP_REASON_USER_PAUSED = 1
+
+        /** Stop reason for a buffering-yield pause; only the drive that set it clears it. */
+        const val STOP_REASON_BUFFERING_YIELD = 2
 
         private const val POLL_INTERVAL_MS = 1_000L
 

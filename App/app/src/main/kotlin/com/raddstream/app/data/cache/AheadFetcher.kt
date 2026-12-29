@@ -194,6 +194,10 @@ class AheadFetcher(
                 var cursor = range.start
                 while (cursor < range.end) {
                     coroutineContext.ensureActive()
+                    // Buffering yield: seed/keep chunks wait out a
+                    // player stall before opening the next request
+                    // (bounded per episode, PlaybackYield).
+                    com.raddstream.app.data.downloads.PlaybackBufferingGate.awaitYield()
                     val pieceEnd = minOf(cursor + chunkBytes, range.end)
 
                     // Gate every write: never be the reason the phone fills up.

@@ -1386,6 +1386,10 @@ class OkHttpSegmentFetcher(
                         body.byteStream().use { input ->
                             while (true) {
                                 coroutineContext.ensureActive()
+                                // Buffering yield: hold this segment's
+                                // next chunk while the player stalls
+                                // (bounded per episode, PlaybackYield).
+                                PlaybackBufferingGate.awaitYield()
                                 val want = minOf(
                                     buffer.size.toLong(),
                                     range.endExclusive - start - written,

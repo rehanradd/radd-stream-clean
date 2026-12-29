@@ -115,6 +115,9 @@ class HlsAheadBuffer(
             val url = resolveUrl(media.finalUrl, seg.uri)
             var outcome = SegmentOutcome.Failed
             for (attempt in 1..HLS_SEGMENT_ATTEMPTS) {
+                // Buffering yield: seed segments wait out a player
+                // stall (bounded per episode, PlaybackYield).
+                com.raddstream.app.data.downloads.PlaybackBufferingGate.awaitYield()
                 outcome = downloadSegment(url, localFile, manifestHeaders)
                 if (outcome == SegmentOutcome.Saved ||
                     outcome == SegmentOutcome.Cancelled

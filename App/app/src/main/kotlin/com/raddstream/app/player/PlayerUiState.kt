@@ -540,7 +540,15 @@ data class PlayerUiState(
     /** Feedback-first: pick shown checked same-frame while Media3 confirms. */
     val pendingAudioId: String? = null,
     val pendingSubtitleId: String? = null,
+    /**
+     * An Off pick is a pick: pendingSubtitleId=null alone cannot
+     * tell "Off just tapped" from "nothing pending", so the Off
+     * row never showed checked same-frame. This flag is that half.
+     */
+    val pendingSubtitleOff: Boolean = false,
     val pendingQualityBand: String? = null,
+    /** Speed pick shown selected same-frame; null = settled on [speed]. */
+    val pendingSpeed: Float? = null,
     /**
      * 3902: server-proven audio languages of the playing copy
      * (`audio_languages` on the chosen rung/print, manifest-proven

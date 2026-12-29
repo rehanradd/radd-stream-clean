@@ -1680,21 +1680,24 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /**
-     * MX idea #3: the decoder mode the viewer chose — [com.raddstream.app.player.DecoderMode]
-     * enum name, `HARDWARE` unless they tapped the top-bar chip to software. Persisted for
-     * the same reason as the chrome mode above — a viewer who watches in software every
-     * night should not have to re-tap it for every episode, and a player that forgets it
-     * is a control that lies. An unreadable stored name is [DEFAULT_DECODER_MODE], never a
-     * guess. The automatic failover never writes here: a fallback is ephemeral, and the
-     * next title starts in the mode the viewer chose.
+     * MX idea #3 decoder mode, with the 30 Dec 2026 correction:
+     * SOFTWARE is a per-title rescue and is NEVER persisted — a
+     * stored SW taxed every later title's CPU until the viewer
+     * found the chip again. Only HW/HW+ persist; a legacy stored
+     * SOFTWARE reads back as HARDWARE (see
+     * [com.raddstream.app.player.DecoderMode.fromPersistedName]),
+     * and saving SOFTWARE stores HARDWARE so the DataStore echo
+     * can never resurrect it. An unreadable stored name is
+     * [DEFAULT_DECODER_MODE], never a guess.
      */
     val decoderMode: Flow<String> = dataStore.safeData().map { preferences ->
-        preferences[DECODER_MODE_KEY]?.takeIf { it == DECODER_MODE_HARDWARE || it == DECODER_MODE_SOFTWARE }
-            ?: DEFAULT_DECODER_MODE
+        com.raddstream.app.player.DecoderMode
+            .fromPersistedName(preferences[DECODER_MODE_KEY]).name
     }
 
     suspend fun saveDecoderMode(name: String) {
-        val safe = if (name == DECODER_MODE_SOFTWARE) DECODER_MODE_SOFTWARE else DECODER_MODE_HARDWARE
+        val safe = com.raddstream.app.player.DecoderMode
+            .persistedName(com.raddstream.app.player.DecoderMode.fromName(name))
         dataStore.edit { preferences -> preferences[DECODER_MODE_KEY] = safe }
     }
 
@@ -2172,6 +2175,8 @@ class ServerSettingsRepository @Inject constructor(
 
         /** [com.raddstream.app.player.DecoderMode] enum names — the storage contract for the row above. */
         const val DECODER_MODE_HARDWARE = "HARDWARE"
+        const val DECODER_MODE_HARDWARE_PLUS = "HARDWARE_PLUS"
+        // Legacy only: never written, reads back as HARDWARE.
         const val DECODER_MODE_SOFTWARE = "SOFTWARE"
         const val DEFAULT_DECODER_MODE = DECODER_MODE_HARDWARE
     }

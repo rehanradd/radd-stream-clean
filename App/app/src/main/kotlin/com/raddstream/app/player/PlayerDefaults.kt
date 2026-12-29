@@ -373,3 +373,53 @@ fun playingVideoVariantLabel(height: Int?, bitrate: Int?): String? {
     )
     return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
 }
+
+/**
+ * One ABR owner (30 Dec 2026): the single constraint every writer
+ * installs — manual band, refused-band step-down, locked Auto band,
+ * and the software-decoder cap, resolved in ONE pure function.
+ * Before this the VM pin, the service's refused-band pin and the
+ * quality-pick write each computed their own cap, so a cap added
+ * to one (SW 720p) silently missed the others and Media3 ABR
+ * climbed back through the gap. The director itself never moves a
+ * rung after the start lock (AutoQualityDirector.isEnabled is
+ * false once locked); this constraint, re-asserted on every tracks
+ * report, is the whole adaptive policy. [band] is the band whose
+ * in-manifest variant may be pinned exactly; [maxHeight] is the
+ * ceiling when no exact variant exists (category ceiling for a
+ * locked Auto band, exact height for a hand pick, SW cap over
+ * both). Null band + a height is the SW-only ceiling.
+ */
+data class AbrConstraint(
+    val band: String?,
+    val maxHeight: Int?,
+)
+
+fun abrConstraint(
+    manualBand: String?,
+    refusedBand: String?,
+    qualityAuto: Boolean,
+    directorAuto: Boolean,
+    directorLocked: Boolean,
+    directorBand: String?,
+    decoderMode: DecoderMode,
+): AbrConstraint {
+    val band = lockedAutoPinBand(
+        manualBand = manualBand,
+        refusedBand = refusedBand,
+        qualityAuto = qualityAuto,
+        directorAuto = directorAuto,
+        directorLocked = directorLocked,
+        directorBand = directorBand,
+    )
+    val autoLockedOnly = manualBand == null && refusedBand == null && band != null
+    val bandCeiling = if (autoLockedOnly) {
+        categoryCeilingHeightForBand(band)
+    } else {
+        maxVideoHeightForBand(band)
+    }
+    return AbrConstraint(
+        band = band,
+        maxHeight = DecoderMode.cappedHeight(decoderMode, bandCeiling),
+    )
+}

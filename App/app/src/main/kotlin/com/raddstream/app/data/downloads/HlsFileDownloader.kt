@@ -1474,6 +1474,9 @@ class HlsFileDownloader(
             while (window.size < effectiveWindow() && next < segments.size) {
                 val segment = segments[next++]
                 window.addLast(async {
+                    // Buffering yield: no new segment request opens
+                    // into a player stall (PlaybackYield).
+                    PlaybackBufferingGate.awaitYield()
                     val segmentUrl = HlsAheadBuffer.resolveUrl(baseUrl, segment.uri)
                     val range = segment.byteRange?.let { br ->
                         val start = br.offset ?: 0L
