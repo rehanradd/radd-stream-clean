@@ -1384,15 +1384,51 @@ class DownloadService : Service() {
         var written = downloaded
         var lastRecorded = downloaded
         val sidecarOutputs = ArrayList<SidecarOutput>()
+        // Local HLS package mode is the default shape now: segment
+        // files + local playlists in hls-pkg-<id>, never one merged
+        // file. The one exception is a legacy merged partial whose
+        // checkpoint bytes are already on disk as a merged file —
+        // it finishes merged (no bytes thrown away) and is
+        // wrap-repaired into a package at completion.
+        val packageDir = File(
+            appPrivateFile("package").parentFile,
+            hlsPackageDirName(id),
+        )
+        val packageSink = FileHlsPackageSink(packageDir)
+        var packageMode = true
         try {
             target = prepareOutput(entry)
-            repo.setOutputUri(id, target.uri.toString())
+            val onDisk = outputLength(target)
+            val legacyMergedPartial = downloaded > 0 &&
+                !isHlsPackageUri(entry.localUri) &&
+                onDisk == downloaded
+            packageMode = !legacyMergedPartial
+            if (packageMode) {
+                if (downloaded == 0L) {
+                    // Fresh package drive: a stale package or merged
+                    // partial from an earlier copy must not leak
+                    // segment files into this copy's playlist.
+                    packageDir.deleteRecursively()
+                    if (!isHlsPackageUri(entry.localUri)) {
+                        repo.deleteOutput(entry.copy(sidecarUris = emptyList()))
+                    }
+                }
+                packageDir.mkdirs()
+                target = OutputTarget(
+                    Uri.fromFile(File(packageDir, HLS_PACKAGE_MASTER)), false,
+                )
+                repo.setOutputUri(id, target.uri.toString())
+                repo.updateHlsFileContainer(id, entry.fileName, HLS_PACKAGE_MIME)
+            } else {
+                repo.setOutputUri(id, target.uri.toString())
+            }
             // A resume is only safe when the stored offset is the destination's EXACT
             // length — the same rule as the single path, without its total-based half
             // (an HLS-file total is an estimate, so "downloaded >= total" proves
             // nothing here). A mismatch restarts from zero, honestly.
-            val onDisk = outputLength(target)
-            if (downloaded > 0 && onDisk >= 0 && onDisk != downloaded) {
+            // Package resumes are judged by the downloader against
+            // the segment files the checkpoint names.
+            if (!packageMode && downloaded > 0 && onDisk >= 0 && onDisk != downloaded) {
                 repo.resetResume(id)
                 downloaded = 0L
                 written = 0L
@@ -1410,6 +1446,7 @@ class DownloadService : Service() {
             val sink = object : HlsFileSink {
                 override fun length(): Long = written
                 override fun append(bytes: ByteArray) {
+                    check(!packageMode) { "package mode writes segment files" }
                     val out = output ?: openOutput(sinkTarget.uri, resumeAppend)
                         .also { output = it }
                     out.write(bytes)
@@ -1577,7 +1614,8 @@ class DownloadService : Service() {
                 sidecarStem = entry.fileName.substringBeforeLast('.', entry.fileName),
                 selectedAudioLanguage = entry.selectedAudioLanguage,
                 selectedSubtitleLanguage = entry.selectedSubtitleLanguage,
-                sidecarProvider = HlsSidecarSinkProvider { fileName, mimeType ->
+                packageSink = if (packageMode) packageSink else null,
+                sidecarProvider = if (packageMode) null else HlsSidecarSinkProvider { fileName, mimeType ->
                     // A retry redoes sidecars from zero: drop the
                     // previous attempt's files first, never duplicate.
                     if (sidecarOutputs.isEmpty()) {
@@ -1606,6 +1644,7 @@ class DownloadService : Service() {
                     }
                 },
                 onProgress = { progress ->
+                    written = progress.videoBytesDownloaded
                     if (progress.nextSegmentIndex != lastCheckpointIndex ||
                         progress.videoBytesDownloaded != lastCheckpointBytes
                     ) {
@@ -1665,6 +1704,43 @@ class DownloadService : Service() {
                         totalExact = true,
                     )
                     notifyProgress(id, entry, outcome.bytesDownloaded, outcome.bytesDownloaded)
+                    if (packageMode) {
+                        // Package completion proof replaces the
+                        // merged-file container/extractor gates:
+                        // master + media playlists parse, every
+                        // referenced segment/init/key file exists
+                        // non-empty, nothing references the network.
+                        // Segment bytes were sniffed before writing.
+                        val problems = packageSink.validate()
+                        val packageTotal = packageSink.totalBytes()
+                        if (problems.isNotEmpty() ||
+                            packageTotal < outcome.bytesDownloaded
+                        ) {
+                            markPartialKeepBytes(
+                                id, written, written,
+                                "Saved download could not be checked. Tap Continue to try again.",
+                                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                            )
+                            return@withContext
+                        }
+                        // Renditions live in the master playlist;
+                        // no merged sidecar files to stage.
+                        repo.updateSidecars(id, emptyList(), emptyList())
+                        repo.updateHlsFileContainer(
+                            id, entry.fileName, HLS_PACKAGE_MIME,
+                        )
+                        // Actual package bytes (segments + inits +
+                        // keys + playlists): exact final size.
+                        repo.markReady(
+                            id, packageTotal, packageTotal,
+                            target.uri.toString(),
+                        )
+                        repo.clearHlsFileCheckpoint(id)
+                        dataUsageTracker.flush()
+                        serverSettingsRepository.clearDownloadDeferral(id)
+                        notifyCompleted(entry)
+                        return@withContext
+                    }
                     // Lane 5: durable before the playable gates and
                     // the READY stamp judge these bytes.
                     syncOutput(output)
@@ -1736,11 +1812,41 @@ class DownloadService : Service() {
                         outcome.sidecars.map { it.fileName },
                         publishedSidecars.map { it.toString() },
                     )
-                    // Actual saved bytes (video + sidecars): exact final size.
-                    repo.markReady(
-                        id, outcome.bytesDownloaded, outcome.bytesDownloaded,
-                        finalUri.toString(),
-                    )
+                    // Legacy merged partial finished merged: wrap
+                    // it into a local HLS package now (byte-range
+                    // playlist over the same bytes, no re-download)
+                    // so READY always names a package. A wrap that
+                    // cannot prove shape/duration keeps the merged
+                    // READY exactly as before; migration retries.
+                    val wrapped = if (finalUri.scheme == "file") {
+                        repo.wrapLegacyMergedIntoPackage(
+                            repo.entity(id) ?: entry,
+                            File(requireNotNull(finalUri.path)),
+                            outcome.sidecars.mapIndexedNotNull { index, sidecar ->
+                                publishedSidecars.getOrNull(index)
+                                    ?.takeIf { it.scheme == "file" }
+                                    ?.path?.let { sidecar.fileName to File(it) }
+                            },
+                            DownloadMetadataSnapshotCodec.decode(entry.metadataJson)
+                                ?.runtimeMinutes?.takeIf { it > 0 }
+                                ?.times(60.0),
+                        )
+                    } else {
+                        null
+                    }
+                    if (wrapped != null) {
+                        repo.updateSidecars(id, emptyList(), emptyList())
+                        repo.updateHlsFileContainer(
+                            id, entry.fileName, HLS_PACKAGE_MIME,
+                        )
+                        repo.markReady(id, wrapped.second, wrapped.second, wrapped.first)
+                    } else {
+                        // Actual saved bytes (video + sidecars): exact final size.
+                        repo.markReady(
+                            id, outcome.bytesDownloaded, outcome.bytesDownloaded,
+                            finalUri.toString(),
+                        )
+                    }
                     repo.clearHlsFileCheckpoint(id)
                     dataUsageTracker.flush()
                     serverSettingsRepository.clearDownloadDeferral(id)

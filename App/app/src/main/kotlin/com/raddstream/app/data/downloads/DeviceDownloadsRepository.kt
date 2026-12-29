@@ -24,6 +24,8 @@ import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.withVipPass
 import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.OfflineSidecarKind
+import com.raddstream.app.player.classifyOfflineSidecar
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.player.directVideoMime
@@ -875,6 +877,10 @@ class DeviceDownloadsRepository @Inject constructor(
     fun autoResumeInterrupted() {
         var loadedCount: Int? = null
         runCatching {
+            // Legacy merged HLS files wrap into local packages
+            // before the ledger emits, so Detail/Downloads local
+            // play already names the package playlist.
+            runCatching { migrateLegacyMergedHlsDownloads() }
             val loaded = load()
             val inFlight = synchronized(preparingInFlight) { preparingInFlight.toSet() }
             val (expired, expiredIds) =
@@ -2590,9 +2596,11 @@ class DeviceDownloadsRepository @Inject constructor(
      * Returns how many rows were corrected. Call off the main thread.
      */
     internal fun reconcileReadyFiles(): Int {
+        runCatching { migrateLegacyMergedHlsDownloads() }
         var corrected = 0
         for (entry in load().filter { it.state == DeviceDownloadState.READY }) {
             val exists = readyFileExists(entry.localUri)
+                ?.let { it && packageFilesComplete(entry) }
             if (!readyFileMissing(entry.state, entry.localUri, exists)) continue
             clearSegmentJournal(entry.id)
             clearHlsFileCheckpoint(entry.id)
@@ -3214,6 +3222,300 @@ class DeviceDownloadsRepository @Inject constructor(
         emit(remaining)
     }
 
+
+    /**
+     * True when a READY package row's playlists and every file
+     * they reference are still on disk. Non-package rows are
+     * judged by [readyFileExists] alone. Call off the main thread.
+     */
+    private fun packageFilesComplete(entry: DeviceDownloadEntity): Boolean {
+        if (!isHlsPackageUri(entry.localUri)) return true
+        val master = entry.localUri?.let {
+            runCatching { Uri.parse(it).path }.getOrNull()
+        }?.let { File(it) } ?: return false
+        val dir = master.parentFile ?: return false
+        return runCatching { FileHlsPackageSink(dir).validate().isEmpty() }
+            .getOrDefault(false)
+    }
+
+    /**
+     * Migration repair for legacy merged HLS downloads: every
+     * READY hlsFile row still naming a merged .ts/.mp4 file is
+     * wrapped into a local HLS package (byte-range playlist over
+     * the same bytes, sidecars become renditions) and the ledger
+     * repoints at the master playlist. No re-download, no byte
+     * copy. A row whose shape/duration cannot be proven stays
+     * merged and playable as before. Returns rows repaired.
+     * Call off the main thread.
+     */
+    @Synchronized
+    internal fun migrateLegacyMergedHlsDownloads(): Int {
+        var repaired = 0
+        for (entry in load()) {
+            if (!isLegacyMergedHlsRow(
+                    entry.hlsFile,
+                    entry.state == DeviceDownloadState.READY,
+                    entry.localUri,
+                )
+            ) {
+                continue
+            }
+            val mediaPath = runCatching {
+                Uri.parse(entry.localUri).takeIf { it.scheme == "file" }?.path
+            }.getOrNull() ?: continue
+            val sidecarFiles = entry.sidecarFileNames.zip(entry.sidecarUris)
+                .mapNotNull { (name, raw) ->
+                    runCatching { Uri.parse(raw) }.getOrNull()
+                        ?.takeIf { it.scheme == "file" }?.path
+                        ?.let { name to File(it) }
+                }
+            val wrapped = runCatching {
+                wrapLegacyMergedIntoPackage(
+                    entry,
+                    File(mediaPath),
+                    sidecarFiles,
+                    DownloadMetadataSnapshotCodec.decode(entry.metadataJson)
+                        ?.runtimeMinutes?.takeIf { it > 0 }?.times(60.0),
+                )
+            }.getOrNull() ?: continue
+            // Sidecars that could not move into the package
+            // (public content URIs) stay ledger sidecars and keep
+            // merging at play time exactly as before.
+            val movedNames = sidecarFiles.map { it.first }.toSet()
+            val remaining = entry.sidecarFileNames.zip(entry.sidecarUris)
+                .filter { it.first !in movedNames }
+            update(entry.id) {
+                if (it.state != DeviceDownloadState.READY ||
+                    it.localUri != entry.localUri
+                ) {
+                    it
+                } else {
+                    it.copy(
+                        localUri = wrapped.first,
+                        mimeType = HLS_PACKAGE_MIME,
+                        bytesDownloaded = wrapped.second,
+                        bytesTotal = wrapped.second,
+                        exactTotalBytes = wrapped.second,
+                        sidecarFileNames = remaining.map { pair -> pair.first },
+                        sidecarUris = remaining.map { pair -> pair.second },
+                    )
+                }
+            }
+            repaired++
+        }
+        return repaired
+    }
+
+    /**
+     * Wrap one merged HLS file (plus its merged audio/subtitle
+     * sidecar files) into a local package directory beside it:
+     * media and sidecars move in by rename, playlists reference
+     * them by byte range / single segment, and the package is
+     * validated before the caller repoints the ledger. Null when
+     * shape or duration cannot be proven, or any move fails —
+     * moves roll back, the merged file stays exactly as it was.
+     * Returns (master playlist URI, package total bytes).
+     */
+    internal fun wrapLegacyMergedIntoPackage(
+        entity: DeviceDownloadEntity,
+        mediaFile: File,
+        sidecarFiles: List<Pair<String, File>>,
+        declaredDurationSeconds: Double?,
+    ): Pair<String, Long>? {
+        val parent = mediaFile.parentFile ?: return null
+        if (parent.name.startsWith(HLS_PACKAGE_DIR_PREFIX)) {
+            val sink = FileHlsPackageSink(parent)
+            return if (sink.validate().isEmpty()) {
+                Uri.fromFile(File(parent, HLS_PACKAGE_MASTER)).toString() to
+                    sink.totalBytes()
+            } else {
+                null
+            }
+        }
+        val packageDir = File(parent, hlsPackageDirName(entity.id))
+        // Crash-window recovery: a previous wrap moved the media
+        // in but died before the ledger update. The package media
+        // file is then the source, not the missing merged path.
+        val recoveredMedia = listOf("media.ts", "media.mp4")
+            .map { File(packageDir, it) }
+            .firstOrNull { it.isFile && it.length() > 0L }
+        val sourceMedia = when {
+            mediaFile.isFile && mediaFile.length() > 0L -> mediaFile
+            recoveredMedia != null -> recoveredMedia
+            else -> return null
+        }
+        val head = readFileSample(sourceMedia, fromStart = true)
+        val tail = readFileSample(sourceMedia, fromStart = false)
+        val boxes = scanMp4BoxHeaders(sourceMedia)
+        val plan = legacyMergedWrapPlan(
+            mediaFileName = "media." +
+                if (boxes.any { it.type == "moof" }) "mp4" else "ts",
+            head = head,
+            tail = tail,
+            fileLength = sourceMedia.length(),
+            declaredDurationSeconds = declaredDurationSeconds,
+            boxes = boxes,
+        ) ?: return null
+        val mediaName = "media." + when (plan.kind) {
+            LegacyMergedKind.TS -> "ts"
+            LegacyMergedKind.FMP4 -> "mp4"
+            LegacyMergedKind.UNKNOWN -> return null
+        }
+        // Re-plan under the proven name so entries name the file
+        // that will actually sit in the package.
+        val namedPlan = legacyMergedWrapPlan(
+            mediaName, head, tail, sourceMedia.length(),
+            declaredDurationSeconds, boxes,
+        ) ?: return null
+        // Classify per file, paired by construction: the list
+        // classifier drops unclassifiable entries, which would
+        // shift every later sidecar onto the wrong source file.
+        val classified = sidecarFiles.map { (name, file) ->
+            classifyOfflineSidecar(name, Uri.fromFile(file).toString())
+        }
+        val moves = ArrayList<Pair<File, File>>()
+        fun rollback() {
+            for ((src, dst) in moves.asReversed()) {
+                if (dst.exists() && !src.exists()) {
+                    runCatching { dst.renameTo(src) }
+                }
+            }
+            runCatching { packageDir.deleteRecursively() }
+        }
+        packageDir.mkdirs()
+        val mediaTarget = File(packageDir, mediaName)
+        if (sourceMedia.absolutePath != mediaTarget.absolutePath) {
+            if (mediaTarget.exists()) mediaTarget.delete()
+            if (!sourceMedia.renameTo(mediaTarget)) {
+                rollback()
+                return null
+            }
+            moves += sourceMedia to mediaTarget
+        }
+        val renditionEntries = ArrayList<LocalHlsRenditionEntry>()
+        val sink = FileHlsPackageSink(packageDir)
+        val usedNames = HashSet<String>()
+        for ((index, sidecarOrNull) in classified.withIndex()) {
+            val sidecar = sidecarOrNull ?: continue
+            val source = sidecarFiles.getOrNull(index)?.second ?: continue
+            val ext = sidecar.format.ifBlank {
+                source.extension.lowercase().ifBlank { "bin" }
+            }
+            val stem = if (sidecar.kind == OfflineSidecarKind.AUDIO) {
+                "audio"
+            } else {
+                "sub-" + (sidecar.language ?: "und").lowercase()
+            }
+            var fileName = "$stem.$ext"
+            var counter = 2
+            while (fileName in usedNames) {
+                fileName = "$stem$counter.$ext"
+                counter++
+            }
+            usedNames += fileName
+            val target = File(packageDir, fileName)
+            val alreadyMoved = !source.exists() && target.isFile
+            if (!alreadyMoved) {
+                if (!source.isFile) continue
+                if (target.exists()) target.delete()
+                if (!source.renameTo(target)) continue
+                moves += source to target
+            }
+            val playlistName = "$stem.m3u8"
+            sink.writeFile(
+                playlistName,
+                buildLocalMediaPlaylist(
+                    listOf(
+                        LocalHlsSegmentEntry(
+                            fileName = fileName,
+                            durationSeconds = namedPlan.durationSeconds,
+                        ),
+                    ),
+                    endList = true,
+                ).toByteArray(Charsets.UTF_8),
+            )
+            renditionEntries += LocalHlsRenditionEntry(
+                type = if (sidecar.kind == OfflineSidecarKind.AUDIO) {
+                    "AUDIO"
+                } else {
+                    "SUBTITLES"
+                },
+                groupId = if (sidecar.kind == OfflineSidecarKind.AUDIO) {
+                    "audio"
+                } else {
+                    "subs"
+                },
+                name = sidecar.label,
+                language = sidecar.language,
+                playlistFileName = playlistName,
+                isDefault = renditionEntries.none {
+                    it.type == if (sidecar.kind == OfflineSidecarKind.AUDIO) {
+                        "AUDIO"
+                    } else {
+                        "SUBTITLES"
+                    }
+                },
+            )
+        }
+        sink.writeFile(
+            HLS_PACKAGE_VIDEO,
+            buildLocalMediaPlaylist(namedPlan.entries, endList = true)
+                .toByteArray(Charsets.UTF_8),
+        )
+        sink.writeFile(
+            HLS_PACKAGE_MASTER,
+            buildLocalMasterPlaylist(renditions = renditionEntries)
+                .toByteArray(Charsets.UTF_8),
+        )
+        if (sink.validate().isNotEmpty()) {
+            rollback()
+            return null
+        }
+        return Uri.fromFile(File(packageDir, HLS_PACKAGE_MASTER)).toString() to
+            sink.totalBytes()
+    }
+
+    /** Head or tail sample of a file, capped; empty on failure. */
+    private fun readFileSample(file: File, fromStart: Boolean): ByteArray =
+        runCatching {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                val length = raf.length()
+                val count = minOf(length, 256L * 1024L).toInt()
+                if (count <= 0) return@use ByteArray(0)
+                if (!fromStart) raf.seek(length - count)
+                val bytes = ByteArray(count)
+                raf.readFully(bytes)
+                bytes
+            }
+        }.getOrDefault(ByteArray(0))
+
+    /**
+     * Top-level MP4 box headers by seeking, so an init segment
+     * larger than the head sample still proves its length. Stops
+     * at the first media box; empty for non-MP4 files.
+     */
+    private fun scanMp4BoxHeaders(file: File): List<Mp4Box> = runCatching {
+        val out = ArrayList<Mp4Box>()
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            var offset = 0L
+            while (offset + 8 <= raf.length() && out.size < 64) {
+                raf.seek(offset)
+                val header = ByteArray(16)
+                val read = raf.read(header)
+                if (read < 8) break
+                val boxes = parseMp4Boxes(header.copyOf(read), offset)
+                val box = boxes.firstOrNull() ?: break
+                // A largesize box needs its 16-byte header; the
+                // sample parse already handled it when present.
+                if (box.size < 8L) break
+                out += box
+                if (box.type == "moof" || box.type == "styp") break
+                offset += box.size
+            }
+        }
+        out
+    }.getOrDefault(emptyList())
+
     internal fun deleteOutput(entity: DeviceDownloadEntity) {
         // 3902: sidecars go with the video — no orphan audio/subtitle
         // files left behind by a remove/retry cleanup.
@@ -3224,8 +3526,17 @@ class DeviceDownloadsRepository @Inject constructor(
                 // F3: both siblings go — the .part partial and a
                 // renamed-but-unstamped final — never an orphan.
                 "file" -> uri.path?.let { path ->
-                    partSiblingPaths(path).forEach { sibling ->
-                        runCatching { File(sibling).delete() }
+                    if (isHlsPackageUri(raw)) {
+                        // Local HLS package: the whole directory
+                        // (playlists, segments, inits, keys,
+                        // renditions) goes with the row.
+                        File(path).parentFile
+                            ?.takeIf { it.name.startsWith(HLS_PACKAGE_DIR_PREFIX) }
+                            ?.let { dir -> runCatching { dir.deleteRecursively() } }
+                    } else {
+                        partSiblingPaths(path).forEach { sibling ->
+                            runCatching { File(sibling).delete() }
+                        }
                     }
                 }
             }

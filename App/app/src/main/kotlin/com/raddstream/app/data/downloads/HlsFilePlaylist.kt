@@ -69,6 +69,11 @@ data class HlsFileSegment(
     val durationSeconds: Double,
     val byteRange: HlsFileByteRange?,
     val key: HlsFileKey?,
+    /** EXT-X-DISCONTINUITY preceded this segment. */
+    val discontinuity: Boolean = false,
+    /** EXT-X-MAP init in force for this segment (changes mid-playlist). */
+    val initSegmentUri: String? = null,
+    val initByteRange: HlsFileByteRange? = null,
 )
 
 /**
@@ -384,6 +389,7 @@ object HlsFilePlaylist {
         var vod = false
         var pendingDuration = 0.0
         var pendingByteRange: HlsFileByteRange? = null
+        var pendingDiscontinuity = false
         var currentKey: HlsFileKey? = null
         // Last sub-range end per file, for offset-less BYTERANGE continuation.
         val lastEndByUri = HashMap<String, Long>()
@@ -411,6 +417,7 @@ object HlsFilePlaylist {
                         HlsFileKey(method = method, uri = attrs["URI"], ivHex = attrs["IV"])
                     }
                 }
+                line == "#EXT-X-DISCONTINUITY" -> pendingDiscontinuity = true
                 line.startsWith("#EXT-X-BYTERANGE:") -> {
                     pendingByteRange = parseByteRange(line.substringAfter(':'))
                 }
@@ -436,19 +443,26 @@ object HlsFilePlaylist {
                             durationSeconds = pendingDuration,
                             byteRange = range,
                             key = currentKey,
+                            discontinuity = pendingDiscontinuity,
+                            initSegmentUri = initSegmentUri,
+                            initByteRange = initByteRange,
                         ),
                     )
                     index++
                     pendingDuration = 0.0
                     pendingByteRange = null
+                    pendingDiscontinuity = false
                 }
             }
         }
         return HlsFileMediaPlaylist(
             segments = segments,
             mediaSequence = mediaSequence,
-            initSegmentUri = initSegmentUri,
-            initByteRange = initByteRange,
+            // First MAP in force, not the last: a mid-playlist MAP
+            // change belongs to its segments (each carries its own
+            // init above); the playlist-level init is segment 0's.
+            initSegmentUri = segments.firstOrNull()?.initSegmentUri ?: initSegmentUri,
+            initByteRange = segments.firstOrNull()?.initByteRange ?: initByteRange,
             isVod = vod,
         )
     }
@@ -472,7 +486,11 @@ object HlsFilePlaylist {
                 append(seg.index).append(':')
                 append(String.format(java.util.Locale.US, "%.3f", seg.durationSeconds)).append(':')
                 append(seg.byteRange?.length).append(':').append(seg.byteRange?.offset).append(':')
-                append(seg.key?.method).append(';')
+                append(seg.key?.method).append(':')
+                append(if (seg.discontinuity) 1 else 0).append(':')
+                append(seg.initSegmentUri != null).append(':')
+                append(seg.initByteRange?.length).append(':')
+                append(seg.initByteRange?.offset).append(';')
             }
         }
         digest.update(shape.toByteArray(Charsets.UTF_8))

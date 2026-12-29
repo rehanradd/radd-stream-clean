@@ -556,6 +556,118 @@ internal fun stripVttSegmentHeader(bytes: ByteArray, first: Boolean): ByteArray 
     return out.toByteArray(Charsets.UTF_8)
 }
 
+/**
+ * Local HLS package plan for one media playlist: deterministic
+ * segment/init/key file names and the playlist entries that name
+ * them. Deterministic names are the resume proof — a resumed
+ * drive recomputes the same names and verifies the same files
+ * the checkpoint counted. Pure.
+ */
+internal data class HlsPackagePlan(
+    val entries: List<LocalHlsSegmentEntry>,
+    val segmentNames: List<String>,
+    /** Init identity (uri + range) -> package init file name. */
+    val initNames: Map<String, String>,
+    /** Key URI -> package key file name. */
+    val keyNames: Map<String, String>,
+)
+
+internal fun hlsPackageInitIdentity(segment: HlsFileSegment): String? =
+    segment.initSegmentUri?.let { uri ->
+        uri + "|" + (segment.initByteRange?.length ?: "") +
+            "@" + (segment.initByteRange?.offset ?: "")
+    }
+
+internal fun hlsPackageSegmentExtension(
+    segment: HlsFileSegment,
+    fallback: String,
+): String {
+    val ext = segment.uri.substringBefore('?').substringBefore('#')
+        .substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "ts", "m2ts", "mts", "m4s", "mp4", "m4v", "cmfv", "cmfa",
+        "aac", "mp3", "vtt", "srt" -> ext
+        else -> fallback
+    }
+}
+
+internal fun hlsPackagePlan(
+    playlist: HlsFileMediaPlaylist,
+    prefix: String,
+    fallbackExtension: String,
+): HlsPackagePlan {
+    val initNames = LinkedHashMap<String, String>()
+    val keyNames = LinkedHashMap<String, String>()
+    val segmentNames = ArrayList<String>()
+    val entries = playlist.segments.map { segment ->
+        val name = localHlsSegmentFileName(
+            prefix, segment.index,
+            hlsPackageSegmentExtension(segment, fallbackExtension),
+        )
+        segmentNames += name
+        val initName = hlsPackageInitIdentity(segment)?.let { identity ->
+            initNames.getOrPut(identity) {
+                localHlsInitFileName(prefix, initNames.size)
+            }
+        }
+        val key = segment.key?.takeIf {
+            it.method.equals("AES-128", ignoreCase = true) && it.uri != null
+        }
+        val keyName = key?.uri?.let { uri ->
+            keyNames.getOrPut(uri) { localHlsKeyFileName(prefix, keyNames.size) }
+        }
+        val ivHex = key?.let {
+            it.ivHex ?: ("0x" + HlsFileDownloader.sequenceIv(
+                playlist.mediaSequence.toLong() + segment.index,
+            ).joinToString("") { byte -> "%02x".format(byte) })
+        }
+        LocalHlsSegmentEntry(
+            fileName = name,
+            durationSeconds = segment.durationSeconds,
+            discontinuity = segment.discontinuity,
+            initFileName = initName,
+            keyFileName = keyName,
+            keyIvHex = ivHex,
+        )
+    }
+    return HlsPackagePlan(entries, segmentNames, initNames, keyNames)
+}
+
+/**
+ * Bytes a package resume checkpoint must prove on disk: segment
+ * files before [nextSegmentIndex] plus the init files those
+ * segments need (and the first init alone when the checkpoint
+ * stopped after it, before segment 0). Null when any named file
+ * is missing/empty — the caller restarts instead of splicing.
+ * Key files are not counted: the checkpoint counts media bytes.
+ * Pure given the length lookup.
+ */
+internal fun hlsPackageResumeBytes(
+    plan: HlsPackagePlan,
+    nextSegmentIndex: Int,
+    checkpointBytes: Long,
+    fileLength: (String) -> Long,
+): Long? {
+    var total = 0L
+    for (index in 0 until nextSegmentIndex) {
+        val length = fileLength(plan.segmentNames[index])
+        if (length <= 0L) return null
+        total += length
+    }
+    val initNames = plan.entries.take(nextSegmentIndex)
+        .mapNotNull { it.initFileName }.distinct().toMutableList()
+    if (nextSegmentIndex == 0 && checkpointBytes > 0L) {
+        plan.entries.firstOrNull()?.initFileName?.let { initNames += it }
+    }
+    for (name in initNames.distinct()) {
+        val length = fileLength(name)
+        if (length <= 0L) return null
+        total += length
+    }
+    return total
+}
+
+
 class HlsFileDownloader(
     private val fetcher: HlsFileFetcher,
     private val headersProvider: HlsFileHeadersProvider,
@@ -587,10 +699,16 @@ class HlsFileDownloader(
         // choice; null keeps the previous default-first choice.
         selectedAudioLanguage: String? = null,
         selectedSubtitleLanguage: String? = null,
+        // Local HLS package mode: segments/init/keys/renditions
+        // land as separate local files with local playlists
+        // instead of one merged file. Null keeps the legacy
+        // merged-file transfer (old partials finish that way and
+        // are wrap-repaired at completion).
+        packageSink: HlsPackageSink? = null,
         onProgress: (HlsFileProgress) -> Unit,
     ): HlsFileOutcome {
         val media = loadMediaPlaylist(
-            playlistUrl, band, sidecarProvider != null,
+            playlistUrl, band, sidecarProvider != null || packageSink != null,
             selectedAudioLanguage, selectedSubtitleLanguage,
         )
         when (media) {
@@ -613,7 +731,9 @@ class HlsFileDownloader(
                 // 3902: separate renditions are part of the save plan
                 // from the start — never discovered missing at the end.
                 val renditions = media.renditions
-                if (renditions.isNotEmpty() && sidecarProvider == null) {
+                if (renditions.isNotEmpty() && sidecarProvider == null &&
+                    packageSink == null
+                ) {
                     val what = renditions.joinToString(" and ") {
                         if (it.isAudio) "separate sound" else "separate subtitles"
                     }
@@ -623,19 +743,35 @@ class HlsFileDownloader(
                     )
                 }
                 val signature = HlsFilePlaylist.playlistSignature(media.finalUrl, media.text)
+                val containerExtensionEarly = HlsFilePlaylist.containerExtension(playlist)
+                val videoPackagePlan = if (packageSink != null) {
+                    hlsPackagePlan(playlist, "", containerExtensionEarly)
+                } else {
+                    null
+                }
                 val startIndex: Int
                 var downloaded: Long
                 if (resume != null) {
+                    val onDiskBytes = if (packageSink != null && videoPackagePlan != null) {
+                        hlsPackageResumeBytes(
+                            videoPackagePlan, resume.nextSegmentIndex,
+                            resume.downloadedBytes,
+                        ) { packageSink.fileLength(it) }
+                    } else {
+                        sink.length()
+                    }
                     if (resume.signature != signature ||
                         resume.nextSegmentIndex !in 0..playlist.segments.size ||
-                        sink.length() != resume.downloadedBytes
+                        onDiskBytes == null || onDiskBytes != resume.downloadedBytes
                     ) {
                         return HlsFileOutcome.StaleResume
                     }
                     startIndex = resume.nextSegmentIndex
                     downloaded = resume.downloadedBytes
                 } else {
-                    if (sink.length() != 0L) return HlsFileOutcome.StaleResume
+                    if (packageSink == null && sink.length() != 0L) {
+                        return HlsFileOutcome.StaleResume
+                    }
                     startIndex = 0
                     downloaded = 0L
                 }
@@ -772,15 +908,42 @@ class HlsFileDownloader(
                     emitProgress(segmentsDone)
                     }
                 }
-                // The init segment opens a fresh file; a resume already holds it.
-                if (downloaded == 0L && playlist.initSegmentUri != null) {
-                    val initUrl = HlsAheadBuffer.resolveUrl(media.finalUrl, playlist.initSegmentUri)
-                    val initRange = playlist.initByteRange?.let { br ->
+                // Init segments: every distinct EXT-X-MAP in force
+                // (a MAP can change mid-playlist — the merged file
+                // used to keep only one init and land unparseable).
+                // Prefetch the ones still owed; each is written /
+                // appended at its first segment boundary and counted
+                // then, so the checkpoint byte count always names
+                // exactly the init+segment files on disk.
+                val owedInitIdentities = playlist.segments
+                    .filter { it.index >= startIndex }
+                    .mapNotNull { hlsPackageInitIdentity(it) }
+                    .distinct()
+                    .filter { identity ->
+                        // Resume already holds inits of appended
+                        // segments; an init-only checkpoint (0
+                        // segments, bytes > 0) holds the first init.
+                        val firstUse = playlist.segments.first {
+                            hlsPackageInitIdentity(it) == identity
+                        }.index
+                        firstUse >= startIndex &&
+                            !(startIndex == 0 && downloaded > 0L && firstUse == 0)
+                    }
+                val prefetchedInits = HashMap<String, ByteArray>()
+                for (identity in owedInitIdentities) {
+                    val firstSegment = playlist.segments.first {
+                        hlsPackageInitIdentity(it) == identity
+                    }
+                    val initUrl = HlsAheadBuffer.resolveUrl(
+                        media.finalUrl, firstSegment.initSegmentUri!!,
+                    )
+                    val initRange = firstSegment.initByteRange?.let { br ->
                         val start = br.offset ?: 0L
                         start..(start + br.length - 1)
                     }
                     when (val init = fetchSegmentBytes(initUrl, initRange)) {
-                        is SegmentBytes.Failed -> return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                        is SegmentBytes.Failed ->
+                            return HlsFileOutcome.Failed(init.reason, init.errorKind)
                         is SegmentBytes.Bytes -> {
                             if (!segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)) {
                                 return HlsFileOutcome.Failed(
@@ -788,14 +951,43 @@ class HlsFileDownloader(
                                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                                 )
                             }
-                            sink.append(init.bytes)
-                            downloaded += init.bytes.size
-                            emitProgress(0)
+                            prefetchedInits[identity] = init.bytes
                         }
+                    }
+                }
+                // Init-only checkpoint shape, preserved: a fresh
+                // drive writes the first init before segment 0 and
+                // checkpoints it, exactly as the merged path did.
+                if (downloaded == 0L && playlist.segments.isNotEmpty()) {
+                    val firstIdentity = hlsPackageInitIdentity(playlist.segments.first())
+                    val firstInit = firstIdentity?.let { prefetchedInits[it] }
+                    if (firstIdentity != null && firstInit != null) {
+                        if (packageSink != null && videoPackagePlan != null) {
+                            packageSink.writeFile(
+                                videoPackagePlan.initNames.getValue(firstIdentity),
+                                firstInit,
+                            )
+                        } else {
+                            sink.append(firstInit)
+                        }
+                        downloaded += firstInit.size
+                        prefetchedInits.remove(firstIdentity)
+                        emitProgress(0)
                     }
                 }
                 val keyCache = HashMap<String, ByteArray>()
                 var appendedSegments = startIndex
+                fun writeVideoPlaylist(endList: Boolean) {
+                    if (packageSink == null || videoPackagePlan == null) return
+                    packageSink.writeFile(
+                        HLS_PACKAGE_VIDEO,
+                        buildLocalMediaPlaylist(
+                            videoPackagePlan.entries.take(appendedSegments),
+                            endList = endList,
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+                writeVideoPlaylist(endList = false)
                 val mainFailed = downloadSegmentsOrdered(
                     playlist.segments.filter { it.index >= startIndex },
                     media.finalUrl, playlist.mediaSequence, keyCache,
@@ -803,14 +995,48 @@ class HlsFileDownloader(
                     onFetched = { segment, fetched ->
                         noteFetched(segment.index, fetched, appendedSegments)
                     },
-                ) { segment, plain ->
+                ) { segment, decrypted ->
                     synchronized(inFlightBySegment) { inFlightBySegment.remove(segment.index) }
-                    sink.append(plain)
-                    downloaded += plain.size
+                    // MAP change at this segment: its init lands
+                    // first (package file / merged append).
+                    val identity = hlsPackageInitIdentity(segment)
+                    val initBytes = identity?.let { prefetchedInits.remove(it) }
+                    if (identity != null && initBytes != null) {
+                        if (packageSink != null && videoPackagePlan != null) {
+                            packageSink.writeFile(
+                                videoPackagePlan.initNames.getValue(identity),
+                                initBytes,
+                            )
+                        } else {
+                            sink.append(initBytes)
+                        }
+                        downloaded += initBytes.size
+                    }
+                    if (packageSink != null && videoPackagePlan != null) {
+                        // Key file beside the segments it decrypts,
+                        // written once per key rotation.
+                        val keyUri = segment.key?.uri
+                        val keyName = keyUri?.let { videoPackagePlan.keyNames[it] }
+                        if (keyName != null && decrypted.keyBytes != null &&
+                            packageSink.fileLength(keyName) <= 0L
+                        ) {
+                            packageSink.writeFile(keyName, decrypted.keyBytes)
+                        }
+                        packageSink.writeFile(
+                            videoPackagePlan.segmentNames[segment.index],
+                            decrypted.storedBytes,
+                        )
+                        downloaded += decrypted.storedBytes.size
+                    } else {
+                        sink.append(decrypted.bytes)
+                        downloaded += decrypted.bytes.size
+                    }
                     appendedSegments = segment.index + 1
+                    writeVideoPlaylist(endList = false)
                     emitProgress(segment.index + 1)
                 }
                 if (mainFailed != null) return mainFailed
+                writeVideoPlaylist(endList = true)
                 // 3902: sidecars after the video. A retry redoes them
                 // from zero (provider truncates); the video checkpoint
                 // already names every segment done, so no video byte
@@ -823,6 +1049,10 @@ class HlsFileDownloader(
                 // a name and its URI always pair by index.
                 val publishedSidecarNames = HashSet<String>()
                 var sidecarKeptBytes = 0L
+                // Package mode: kept renditions become EXT-X-MEDIA
+                // entries in the local master playlist.
+                val keptRenditionEntries = ArrayList<LocalHlsRenditionEntry>()
+                val usedRenditionPrefixes = HashSet<String>()
                 for (plan in sidecarPlans) {
                     val rendition = plan.rendition
                     val ext = sidecarExtension(plan.playlist, rendition)
@@ -834,14 +1064,14 @@ class HlsFileDownloader(
                     // sink. Audio streams straight to its sink --
                     // an audio failure aborts the whole save, so
                     // nothing publishes beside a failed audio.
-                    val subtitleBuffer = if (rendition.isSubtitles) {
+                    val subtitleBuffer = if (rendition.isSubtitles && packageSink == null) {
                         java.io.ByteArrayOutputStream()
                     } else {
                         null
                     }
                     var subtitleTooLarge = false
                     var publishedFileName: String? = null
-                    val sidecarSink = if (subtitleBuffer == null) {
+                    val sidecarSink = if (packageSink == null && subtitleBuffer == null) {
                         val name = uniqueSidecarFileName(
                             baseFileName, publishedSidecarNames,
                         )
@@ -862,18 +1092,69 @@ class HlsFileDownloader(
                             } else if (!subtitleTooLarge) {
                                 subtitleBuffer.write(bytes)
                             }
-                        } else {
-                            sidecarSink!!.append(bytes)
+                        } else if (sidecarSink != null) {
+                            sidecarSink.append(bytes)
                         }
                         sidecarBytes += bytes.size
                         sidecarDownloaded += bytes.size
                         emitProgress(playlist.segments.size)
                     }
                     val renditionPlaylist = plan.playlist
+                    // Package rendition identity: deterministic
+                    // prefix/playlist names, unique per rendition.
+                    val renditionPrefix = if (packageSink != null) {
+                        val base = if (rendition.isAudio) {
+                            "audio-"
+                        } else {
+                            "sub-" + (rendition.language ?: "und")
+                                .replace(Regex("[^A-Za-z0-9._-]"), "_") + "-"
+                        }
+                        var candidate = base
+                        var counter = 2
+                        while (candidate in usedRenditionPrefixes) {
+                            candidate = base.removeSuffix("-") + counter + "-"
+                            counter++
+                        }
+                        usedRenditionPrefixes += candidate
+                        candidate
+                    } else {
+                        ""
+                    }
+                    val renditionPlaylistName =
+                        renditionPrefix.removeSuffix("-") + ".m3u8"
+                    val renditionPackagePlan = if (packageSink != null) {
+                        hlsPackagePlan(
+                            renditionPlaylist, renditionPrefix,
+                            HlsFilePlaylist.containerExtension(renditionPlaylist),
+                        )
+                    } else {
+                        null
+                    }
+                    var renditionAppended = 0
+                    fun writeRenditionPlaylist(endList: Boolean) {
+                        if (packageSink == null || renditionPackagePlan == null) return
+                        packageSink.writeFile(
+                            renditionPlaylistName,
+                            buildLocalMediaPlaylist(
+                                renditionPackagePlan.entries.take(renditionAppended),
+                                endList = endList,
+                            ).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+                    // Every distinct rendition init, prefetched;
+                    // written/appended at its segment boundary.
+                    val renditionInits = HashMap<String, ByteArray>()
                     var sidecarFailed = false
-                    if (renditionPlaylist.initSegmentUri != null) {
-                        val initUrl = HlsAheadBuffer.resolveUrl(plan.finalUrl, renditionPlaylist.initSegmentUri)
-                        val initRange = renditionPlaylist.initByteRange?.let { br ->
+                    val renditionInitIdentities = renditionPlaylist.segments
+                        .mapNotNull { hlsPackageInitIdentity(it) }.distinct()
+                    for (identity in renditionInitIdentities) {
+                        val firstSegment = renditionPlaylist.segments.first {
+                            hlsPackageInitIdentity(it) == identity
+                        }
+                        val initUrl = HlsAheadBuffer.resolveUrl(
+                            plan.finalUrl, firstSegment.initSegmentUri!!,
+                        )
+                        val initRange = firstSegment.initByteRange?.let { br ->
                             val start = br.offset ?: 0L
                             start..(start + br.length - 1)
                         }
@@ -896,10 +1177,11 @@ class HlsFileDownloader(
                                     }
                                     sidecarFailed = true
                                 } else {
-                                    appendSidecar(init.bytes)
+                                    renditionInits[identity] = init.bytes
                                 }
                             }
                         }
+                        if (sidecarFailed) break
                     }
                     val sideFailed = if (sidecarFailed) {
                         HlsFileOutcome.Failed(
@@ -919,17 +1201,55 @@ class HlsFileDownloader(
                                 playlist.segments.size,
                             )
                         },
-                    ) { segment, plain ->
+                    ) { segment, decrypted ->
                         synchronized(inFlightBySegment) {
                             inFlightBySegment.remove(1_000_000 + segment.index)
                         }
-                        appendSidecar(
-                            if (rendition.isSubtitles && ext == "vtt") {
-                                stripVttSegmentHeader(plain, first = segment.index == 0)
-                            } else {
-                                plain
-                            },
-                        )
+                        val identity = hlsPackageInitIdentity(segment)
+                        val initBytes = identity?.let { renditionInits.remove(it) }
+                        if (packageSink != null && renditionPackagePlan != null) {
+                            if (identity != null && initBytes != null) {
+                                packageSink.writeFile(
+                                    renditionPackagePlan.initNames.getValue(identity),
+                                    initBytes,
+                                )
+                                sidecarBytes += initBytes.size
+                                sidecarDownloaded += initBytes.size
+                            }
+                            val keyName = segment.key?.uri?.let {
+                                renditionPackagePlan.keyNames[it]
+                            }
+                            if (keyName != null && decrypted.keyBytes != null &&
+                                packageSink.fileLength(keyName) <= 0L
+                            ) {
+                                packageSink.writeFile(keyName, decrypted.keyBytes)
+                            }
+                            packageSink.writeFile(
+                                renditionPackagePlan.segmentNames[segment.index],
+                                decrypted.storedBytes,
+                            )
+                            sidecarBytes += decrypted.storedBytes.size
+                            sidecarDownloaded += decrypted.storedBytes.size
+                            if (rendition.isSubtitles &&
+                                sidecarBytes > SUBTITLE_SIDECAR_BUFFER_MAX_BYTES
+                            ) {
+                                subtitleTooLarge = true
+                            }
+                            renditionAppended = segment.index + 1
+                            writeRenditionPlaylist(endList = false)
+                            emitProgress(playlist.segments.size)
+                        } else {
+                            if (initBytes != null) appendSidecar(initBytes)
+                            appendSidecar(
+                                if (rendition.isSubtitles && ext == "vtt") {
+                                    stripVttSegmentHeader(
+                                        decrypted.bytes, first = segment.index == 0,
+                                    )
+                                } else {
+                                    decrypted.bytes
+                                },
+                            )
+                        }
                     }
                     // A kept sidecar must hold real bytes: an empty
                     // rendition (or a subtitle past the buffer cap)
@@ -952,6 +1272,17 @@ class HlsFileDownloader(
                             )
                         }
                         sidecarDownloaded -= sidecarBytes
+                        if (packageSink != null && renditionPackagePlan != null) {
+                            // A dropped rendition leaves no files
+                            // the master could ever reference.
+                            renditionPackagePlan.segmentNames
+                                .forEach { packageSink.deleteFile(it) }
+                            renditionPackagePlan.initNames.values
+                                .forEach { packageSink.deleteFile(it) }
+                            renditionPackagePlan.keyNames.values
+                                .forEach { packageSink.deleteFile(it) }
+                            packageSink.deleteFile(renditionPlaylistName)
+                        }
                         // Dropped sidecar leaves the denominator too,
                         // so bytes==total and the row reads Finishing.
                         frozenEstimate = frozenEstimate
@@ -964,7 +1295,23 @@ class HlsFileDownloader(
                     // here, once, in kept order -- the same order
                     // the outcome lists -- so name and URI pairing
                     // holds by construction.
-                    val keptFileName = if (subtitleBuffer != null) {
+                    val keptFileName = if (packageSink != null &&
+                        renditionPackagePlan != null
+                    ) {
+                        writeRenditionPlaylist(endList = true)
+                        keptRenditionEntries += LocalHlsRenditionEntry(
+                            type = rendition.type,
+                            groupId = if (rendition.isAudio) "audio" else "subs",
+                            name = rendition.name.ifBlank {
+                                rendition.language ?: rendition.type
+                            },
+                            language = rendition.language,
+                            playlistFileName = renditionPlaylistName,
+                            isDefault = rendition.isDefault,
+                            forced = rendition.forced,
+                        )
+                        renditionPlaylistName
+                    } else if (subtitleBuffer != null) {
                         val name = uniqueSidecarFileName(
                             baseFileName, publishedSidecarNames,
                         )
@@ -1017,9 +1364,24 @@ class HlsFileDownloader(
                         )
                     }
                 }
+                if (packageSink != null) {
+                    packageSink.writeFile(
+                        HLS_PACKAGE_MASTER,
+                        buildLocalMasterPlaylist(
+                            renditions = keptRenditionEntries,
+                            bandwidth = media.bandwidth,
+                            width = media.width,
+                            height = media.height,
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
                 return HlsFileOutcome.Complete(
                     downloaded + sidecarKeptBytes, container, playlist.segments.size,
-                    containerExtension = containerExtension,
+                    containerExtension = if (packageSink != null) {
+                        "m3u8"
+                    } else {
+                        containerExtension
+                    },
                     sidecars = sidecars,
                 )
             }
@@ -1040,7 +1402,7 @@ class HlsFileDownloader(
         keyCache: MutableMap<String, ByteArray>,
         family: HlsSegmentFamily = HlsSegmentFamily.OTHER,
         onFetched: (HlsFileSegment, Long) -> Unit = { _, _ -> },
-        onSegment: (HlsFileSegment, ByteArray) -> Unit,
+        onSegment: (HlsFileSegment, SegmentBytes.Bytes) -> Unit,
     ): HlsFileOutcome.Failed? = coroutineScope {
         val window = ArrayDeque<kotlinx.coroutines.Deferred<SegmentBytes>>()
         var next = 0
@@ -1070,13 +1432,14 @@ class HlsFileDownloader(
                 is SegmentBytes.Bytes -> fetched.bytes
             }
             fill()
-            val plain = when (val decrypted = decryptIfNeeded(segment, raw, baseUrl, mediaSequence, keyCache)) {
+            val decrypted = when (val result = decryptIfNeeded(segment, raw, baseUrl, mediaSequence, keyCache)) {
                 is SegmentBytes.Failed -> {
                     window.forEach { it.cancel() }
-                    return@coroutineScope HlsFileOutcome.Failed(decrypted.reason, decrypted.errorKind)
+                    return@coroutineScope HlsFileOutcome.Failed(result.reason, result.errorKind)
                 }
-                is SegmentBytes.Bytes -> decrypted.bytes
+                is SegmentBytes.Bytes -> result
             }
+            val plain = decrypted.bytes
             // 3956 OT-8: never append proven-non-media bytes (200
             // error page, wrong container). The checkpoint still
             // names the previous segment, so a resume re-fetches
@@ -1088,7 +1451,7 @@ class HlsFileDownloader(
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
             }
-            onSegment(segment, plain)
+            onSegment(segment, decrypted)
         }
         null
     }
@@ -1170,6 +1533,8 @@ class HlsFileDownloader(
             val averageBandwidth: Long = 0L,
             /** 3902: separate renditions the chosen variant needs, URIs resolved. */
             val renditions: List<HlsMediaRendition> = emptyList(),
+            val width: Int = 0,
+            val height: Int = 0,
         ) : MediaLoad
         data class Failed(val reason: String, val errorKind: String) : MediaLoad
         data class Refused(val reason: String, val errorKind: String) : MediaLoad
@@ -1186,6 +1551,8 @@ class HlsFileDownloader(
         var level = 0
         var bandwidth = 0L
         var averageBandwidth = 0L
+        var variantWidth = 0
+        var variantHeight = 0
         var renditions: List<HlsMediaRendition> = emptyList()
         while (true) {
             coroutineContext.ensureActive()
@@ -1219,6 +1586,8 @@ class HlsFileDownloader(
                     bandwidth,
                     averageBandwidth,
                     renditions,
+                    variantWidth,
+                    variantHeight,
                 )
             }
             if (++level >= HLS_FILE_MAX_PLAYLIST_LEVELS) {
@@ -1232,6 +1601,8 @@ class HlsFileDownloader(
             if (variantObj != null) {
                 bandwidth = variantObj.bandwidth
                 averageBandwidth = variantObj.averageBandwidth
+                variantWidth = variantObj.width
+                variantHeight = variantObj.height
                 // 3902: the variant's separate audio/subtitles, URIs
                 // resolved against THIS master (they are relative to
                 // it, not to the variant playlist).
@@ -1276,7 +1647,19 @@ class HlsFileDownloader(
     }
 
     private sealed interface SegmentBytes {
-        data class Bytes(val bytes: ByteArray) : SegmentBytes
+        /**
+         * [bytes] is the plain (decrypted) segment the media sniff
+         * judges. [storedBytes] is what a local package writes:
+         * the original ciphertext when AES-128 encrypted (the key
+         * file rides beside it, [keyBytes]/[keyIvHex]), else the
+         * same plain bytes. The merged file always appends plain.
+         */
+        data class Bytes(
+            val bytes: ByteArray,
+            val storedBytes: ByteArray = bytes,
+            val keyBytes: ByteArray? = null,
+            val keyIvHex: String? = null,
+        ) : SegmentBytes
         data class Failed(val reason: String, val errorKind: String) : SegmentBytes
     }
 
@@ -1416,7 +1799,12 @@ class HlsFileDownloader(
             sequenceIv(mediaSequence.toLong() + segment.index)
         }
         return try {
-            SegmentBytes.Bytes(decryptAes128Cbc(keyBytes, iv, bytes))
+            SegmentBytes.Bytes(
+                bytes = decryptAes128Cbc(keyBytes, iv, bytes),
+                storedBytes = bytes,
+                keyBytes = keyBytes,
+                keyIvHex = "0x" + iv.joinToString("") { "%02x".format(it) },
+            )
         } catch (_: Exception) {
             SegmentBytes.Failed(
                 "This copy cannot be saved as a download. Try another copy.",
