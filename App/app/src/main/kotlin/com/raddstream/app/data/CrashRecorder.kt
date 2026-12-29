@@ -115,13 +115,13 @@ object CrashRecorder {
      * is exactly what a crash replay needs.
      */
     internal fun sanitizeBreadcrumb(raw: String): String {
-        var s = raw.replace(Regex("https?://([A-Za-z0-9.\-]+)(?:/[^\s)]*)?"), "https://$1/[redacted]")
-        s = s.replace(Regex("[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"), "[email]")
-        s = s.replace(Regex("(?i)(bearer|token|password|secret|cookie|authorization|api[_-]?key|vip|handle|stream_id|device_id|install_id)(\s*[:=]\s*|\s+)[^\s,;]+"), "$1=[redacted]")
-        s = s.replace(Regex("/(?:data|storage|sdcard|home|Users)/[^\s)]+"), "[path]")
-        s = s.replace(Regex("\b[0-9a-fA-F]{24,}\b"), "[token]")
-        s = s.replace(Regex("\b[A-Za-z0-9_\-]{40,}\b"), "[token]")
-        return s.replace(Regex("\s+"), " ").trim().take(240)
+        var s = raw.replace(Regex("""https?://([A-Za-z0-9.\-]+)(?:/[^\s)]*)?"""), "https://$1/[redacted]")
+        s = s.replace(Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"""), "[email]")
+        s = s.replace(Regex("""(?i)(bearer|token|password|secret|cookie|authorization|api[_-]?key|vip|handle|stream_id|device_id|install_id)(\s*[:=]\s*|\s+)[^\s,;]+"""), "$1=[redacted]")
+        s = s.replace(Regex("""/(?:data|storage|sdcard|home|Users)/[^\s)]+"""), "[path]")
+        s = s.replace(Regex("""\b[0-9a-fA-F]{24,}\b"""), "[token]")
+        s = s.replace(Regex("""\b[A-Za-z0-9_\-]{40,}\b"""), "[token]")
+        return s.replace(Regex("""\s+"""), " ").trim().take(240)
     }
 
     fun breadcrumb(message: String) {
