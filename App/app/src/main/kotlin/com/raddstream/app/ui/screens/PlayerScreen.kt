@@ -53,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -467,10 +468,9 @@ internal fun PlayerScreenContent(
                         androidx.media3.common.Player.STATE_READY,
                 )
             ) {
-                view.requestLayout()
-                view.invalidate()
-                view.player = null
-                view.player = bound
+                // Tearing fix: never null/rebind player here — that
+                // destroyed the surface frame (tear/black) on every
+                // sheet close incl. quality switch. Layout only.
                 view.requestLayout()
                 view.invalidate()
             }
@@ -1039,9 +1039,13 @@ internal fun PlayerScreenContent(
                 },
                 onScrubCancel = { scrubPreviewMs = null },
                 onDoubleTapSideSeek = { deltaMs, zone ->
-                    if (vm.seekBy(deltaMs)) vm.showRipple(zone, deltaMs)
+                    // Overlay first, same frame; correct to 0 if refused.
+                    vm.showRipple(zone, deltaMs)
+                    if (!vm.seekBy(deltaMs)) vm.showRipple(zone, 0L)
                     interactTick = System.nanoTime()
                 },
+                onBoostStart = { vm.beginBoost(); interactTick = System.nanoTime() },
+                onBoostEnd = vm::endBoost,
                 onFullscreen = {
                     // Same player, shape only: no guard seek, no
                     // reload, no pause — position/time continue.
@@ -1135,7 +1139,6 @@ internal fun PlayerScreenContent(
                 thumbnail = spriteFrame,
             )
         }
-        if (!inPipState && state.boosting) BoostBadge()
 
         // MX #4 — the Skip button. It lives with the transient layers, not
         // in the chrome: the chrome auto-hides mid-intro, and a button that
@@ -1778,7 +1781,7 @@ private fun PlayerSurface(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                setKeepContentOnPlayerReset(false) // previous title frame never leaks
+                setKeepContentOnPlayerReset(true) // quality switch keeps last frame, no tear/black; poster seed covers new title
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,

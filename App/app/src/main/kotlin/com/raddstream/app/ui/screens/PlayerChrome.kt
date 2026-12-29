@@ -694,16 +694,16 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
 @Composable
 private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     Row(
-        // Icon-only (MX): the seat keeps its exact 88dp width so the
-        // seekbar and remaining-time never move, the glyph keeps the
-        // right-edge seat, and the mode word is said once, big, in the
+        // Icon-only (MX): exact 48dp seat, glyph centred — the old
+        // 88dp mostly-empty seat pushed the glyph to the extreme
+        // right edge where it read missing/clipped. Mode word once, big, in the
         // centre (AspectCentreWord) — never as button text plus toast
         // plus snackbar plus chip. TalkBack still hears the full label.
-        Modifier.height(48.dp).width(88.dp)
+        Modifier.height(48.dp).width(48.dp)
             .clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label }
             .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
@@ -1085,6 +1085,8 @@ internal fun HorizontalPlayerControls(
     onScrubCommit: ((Long) -> Unit)? = null,
     onScrubCancel: () -> Unit = {},
     onDoubleTapSideSeek: ((Long, com.raddstream.app.player.ScreenZone) -> Unit)? = null,
+    onBoostStart: () -> Unit = {},
+    onBoostEnd: () -> Unit = {},
 ) {
     var userRequested by remember { mutableStateOf(true) }
     var paneWidthPx by remember { mutableStateOf(0) }
@@ -1151,6 +1153,16 @@ internal fun HorizontalPlayerControls(
                     } else {
                         onFullscreen()
                     }
+                },
+                onLongPress = {
+                    // Long-press overlay was landscape-only; horizontal
+                    // had no boost at all. Same VM boost + top slider.
+                    userRequested = true
+                    onBoostStart()
+                },
+                onPress = {
+                    tryAwaitRelease()
+                    onBoostEnd()
                 },
                 onTap = {
                     if (horizontalTapKeepsPlayIntent(centreIcon) ||

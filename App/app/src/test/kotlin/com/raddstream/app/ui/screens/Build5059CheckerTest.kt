@@ -158,7 +158,7 @@ class Build5059CheckerTest {
         // Exact seats: quality pill, aspect button, both times.
         assertTrue(chrome.contains(".width(seatBudget.qualityMinDp.dp)"))
         assertFalse(chrome.contains(".widthIn(min = seatBudget.qualityMinDp.dp)"))
-        assertTrue(chrome.contains("Modifier.height(48.dp).width(88.dp)"))
+        assertTrue(chrome.contains("Modifier.height(48.dp).width(48.dp)"))
         assertTrue(chrome.contains("modifier = Modifier.width(56.dp)"))
         assertTrue(chrome.contains("modifier = Modifier.width(64.dp)"))
         // Buffering stays beside the title, centre clear.

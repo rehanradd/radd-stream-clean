@@ -2385,7 +2385,7 @@ internal fun MainPageHeader(
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
 internal fun PremiumCrownGlyph() {
-    Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: crown reads beside 36dp R plate
+    Canvas(modifier = Modifier.size(26.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: crown reads beside 36dp R plate
         val w = size.width
         val h = size.height
         // Lane A: glyph inset inside its canvas — tips at the very

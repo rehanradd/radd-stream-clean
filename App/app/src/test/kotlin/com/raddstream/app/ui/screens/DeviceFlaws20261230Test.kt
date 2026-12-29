@@ -74,6 +74,28 @@ class DeviceFlaws20261230Test {
         assertTrue(vm.contains("nextLower(unplayablePick"))
     }
 
+    @Test fun aspectSeatIs48CentredNot88Edge() {
+        val chrome = source(
+            "src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
+        )
+        assertTrue(chrome.contains("Modifier.height(48.dp).width(48.dp)"))
+        assertTrue(chrome.contains("onLongPress"))
+    }
+
+    @Test fun pipExpandConfigDoesNotWritePortrait() {
+        val main = source("src/main/kotlin/com/raddstream/app/MainActivity.kt")
+        assertTrue(main.contains("isInPictureInPictureMode"))
+        assertTrue(main.contains("!PipModeState.inPip.value"))
+    }
+
+    @Test fun qualitySwitchKeepsLastFrameNoSurfaceRebind() {
+        val screen = source(
+            "src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt",
+        )
+        assertTrue(screen.contains("setKeepContentOnPlayerReset(true)"))
+        assertTrue(!screen.contains("view.player = bound"))
+    }
+
     @Test fun qualityRowsHavePressFeedback() {
         val utils = source(
             "src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreenUtils.kt",

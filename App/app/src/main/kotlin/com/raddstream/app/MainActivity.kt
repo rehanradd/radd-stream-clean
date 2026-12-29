@@ -168,8 +168,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        // PiP expand fail root: PiP window config change wrote
+        // PORTRAIT over the landscape player before its re-assert.
+        // Never write orientation while in PiP / expanding from it.
+        val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            isInPictureInPictureMode
         // Fold/unfold: re-evaluate phone vs large, never fight player landscape.
-        if (requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+        if (!inPip && !PipModeState.inPip.value &&
+            requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
             requestedOrientation = if (newConfig.smallestScreenWidthDp >= 600) {
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             } else {

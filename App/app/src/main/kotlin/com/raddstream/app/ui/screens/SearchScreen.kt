@@ -2244,7 +2244,13 @@ internal fun SearchDiscoveryContent(
     val continueTiles = state.visibleContinueWatching.take(3)
     val trending = state.visibleTrending.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
     val recommended = state.visibleRecommended.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
-    if (state.discoveryLoading) {
+    // Blank-initial fix: skeleton until first discovery content
+    // actually exists — settled-empty (both loads failed/empty)
+    // falls through to the honest empty state below, never blank.
+    if (state.discoveryLoading &&
+        state.visibleRecents.isEmpty() && trending.isEmpty() &&
+        recommended.isEmpty() && continueTiles.isEmpty()
+    ) {
         SearchDiscoverySkeleton(modifier)
         return
     }

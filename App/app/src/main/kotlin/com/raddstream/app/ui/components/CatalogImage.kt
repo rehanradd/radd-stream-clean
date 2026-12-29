@@ -858,12 +858,13 @@ internal fun shouldAutoRetryImage(attempt: Int, maxAutoRetries: Int = MAX_IMAGE_
  */
 internal const val DELAYED_IMAGE_RETRY_MS: Long = 3_000L
 
-/** Silent backoff between delayed retries: 3s, 6s, 12s, 20s. */
+/** Silent backoff: 1s, 2.5s, 5s, 10s — broken poster recovers
+ *  while viewer still looking, not 20s later. */
 internal fun delayedRetryDelayMs(delayedAttempts: Int): Long = when (delayedAttempts) {
-    0 -> 3_000L
-    1 -> 6_000L
-    2 -> 12_000L
-    else -> 20_000L
+    0 -> 1_000L
+    1 -> 2_500L
+    2 -> 5_000L
+    else -> 10_000L
 }
 
 internal const val MAX_DELAYED_IMAGE_RETRIES = 4
