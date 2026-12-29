@@ -11,7 +11,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
-import androidx.media3.extractor.ts.TsExtractor
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 /**
  * The Matroska flags the app player runs with.
@@ -54,8 +54,8 @@ internal val playerMatroskaExtractorFlags: Int =
  * out of reach. Pure constants so tests pin them.
  */
 internal val playerTsExtractorFlags: Int =
-    TsExtractor.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-        TsExtractor.FLAG_DETECT_ACCESS_UNITS
+    DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
 
 internal val playerFragmentedMp4ExtractorFlags: Int =
     FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
