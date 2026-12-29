@@ -7,6 +7,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -270,7 +271,9 @@ class WebViewEngine(
         val bridgeHost = hostOf(sample.bridgeUrl) ?: return Result.Failed("bad_bridge_url", Challenge.NONE, null)
         wipeState()
         val state = AttemptState(bridgeHost, sample.blocklist, blocklist)
-        val webView = WebView(appContext)
+        val webView = runCatching { WebView(appContext) }.getOrElse {
+            return Result.Failed("webview_unavailable", Challenge.NONE, null)
+        }
         try {
             webView.clearCache(true)
             configure(webView, state)
@@ -430,6 +433,15 @@ class WebViewEngine(
                 }
                 if (isMediaUrl(url)) state.candidates.add(url)
                 return null
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                state.aborted = "renderer_gone"
+                runCatching { view?.destroy() }
+                return true
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {

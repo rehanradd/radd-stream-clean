@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -392,6 +393,15 @@ private fun TrailerWebView(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) markFailed()
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: RenderProcessGoneDetail?,
+                        ): Boolean {
+                            runCatching { view?.destroy() }
+                            markFailed()
+                            return true
                         }
 
                         override fun onReceivedHttpError(

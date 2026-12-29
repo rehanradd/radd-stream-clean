@@ -63,8 +63,10 @@ object CodecPackInstaller {
                 if (entry.isDirectory) continue
                 val name = entry.name.replace('\\', '/')
                 if (name == "pack.json") {
-                    val text = zf.getInputStream(entry)
-                        .readBytes().decodeToString()
+                    if (entry.size > 64 * 1024) return null
+                    val bytes = zf.getInputStream(entry).use { it.readBytes() }
+                    if (bytes.size > 64 * 1024) return null
+                    val text = bytes.decodeToString()
                     val packAbi = Regex("\"abi\"\\s*:\\s*\"([^\"]+)\"")
                         .find(text)?.groupValues?.get(1)
                     if (packAbi != null && packAbi != abi) return null

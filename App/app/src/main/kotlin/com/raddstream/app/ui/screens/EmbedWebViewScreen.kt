@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -397,6 +398,17 @@ private fun providerWebViewClient(
 
     override fun onPageFinished(view: WebView?, url: String?) {
         onProgress(100)
+    }
+
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        // Crash scan 29 Dec: renderer OOM/crash default kills the
+        // whole app process. Destroy the dead view, show failure.
+        runCatching { view?.destroy() }
+        onFail()
+        return true
     }
 }
 

@@ -7,6 +7,7 @@ import java.io.RandomAccessFile
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets.UTF_8
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -50,6 +51,9 @@ class LanShareServer(
     private val catalogProvider: () -> Map<String, ShareTarget>,
 ) : AutoCloseable {
 
+    // Crash scan 29 Dec: LAN scan/reconnect storm must not spawn
+    // unlimited threads. Same cap shape as loopback proxies.
+    private val connectionSlots = Semaphore(MAX_CONCURRENT)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     @Volatile private var running = false
@@ -110,7 +114,17 @@ class LanShareServer(
             } catch (_: Exception) {
                 break
             }
-            thread(isDaemon = true) { handle(socket) }
+            if (!connectionSlots.tryAcquire()) {
+                runCatching { socket.close() }
+                continue
+            }
+            thread(isDaemon = true) {
+                try {
+                    handle(socket)
+                } finally {
+                    connectionSlots.release()
+                }
+            }
         }
         runCatching { srv.close() }
     }
@@ -244,6 +258,7 @@ class LanShareServer(
         private const val JOIN_MILLIS = 2_000L
         private const val READ_TIMEOUT_MILLIS = 10_000
         private const val COPY_BUFFER_BYTES = 8_192
+        private const val MAX_CONCURRENT = 8
 
         /**
          * Applies the same token rules as the protocol: a path that is not one clean
