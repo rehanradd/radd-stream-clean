@@ -47,7 +47,16 @@ object QualityCategory {
     fun wireQualityOrNull(band: String?): String? {
         val key = band?.trim()?.lowercase()?.replace('_', ' ')?.replace('-', ' ').orEmpty()
         if (key.isEmpty() || key in setOf("unknown", "unspecified", "standard", "quality unknown", "auto")) return null
-        return band?.trim()?.takeIf { it.isNotEmpty() }
+        // Display labels are paint words, never wire quality: the
+        // server full-matches NNNp and 400s "1080p Full HD"
+        // (invalid_quality). Exact tier token wins, word bands
+        // keep their word, anything unreadable sends no quality
+        // (all bands) instead of a certain refusal.
+        if (key in setOf("sd", "hd", "fhd", "full hd", "4k", "uhd", "480p or lower")) {
+            return band?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        Regex("""\b(\d{3,4})p\b""").find(key)?.let { return "${it.groupValues[1]}p" }
+        return labelOf(band)
     }
 
     // Exact tier identity, distinct from the user category:

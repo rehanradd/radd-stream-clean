@@ -1,8 +1,10 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.QualityCategory
 import com.raddstream.app.data.downloads.downloadPlanForRowBand
 import com.raddstream.app.data.downloads.downloadQualityParam
 import com.raddstream.app.network.models.StreamResponse
+import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.network.models.WireQualityOption
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.LadderForScope
@@ -110,5 +112,46 @@ class DownloadBandTruth20261229Test {
         assertFalse(sub("2160p").substitutionAcceptableFor("a", "720p"))
         assertFalse(sub("720p").substitutionAcceptableFor("a", "480p"))
         assertFalse(sub(null).substitutionAcceptableFor("a", "480p"))
+    }
+
+    @Test
+    fun `prepare exact mint tier wins inside its category label`() {
+        // Backend: 540p file labelled 480p, mint_band kept because
+        // it differs. Minting label-exact 480p failed at 0%.
+        assertEquals(
+            "540p",
+            verifiedActualBand(
+                VerifiedDownloadQuality(
+                    quality = "480p", streamId = "h",
+                    mintBand = "540p", exactHeight = 540,
+                ),
+            ),
+        )
+        assertEquals(
+            "692p",
+            verifiedActualBand(
+                VerifiedDownloadQuality(
+                    quality = "720p", streamId = "h", exactBand = "692p",
+                ),
+            ),
+        )
+        // Different-category mint word never steps the pick up.
+        assertEquals(
+            "480p",
+            verifiedActualBand(
+                VerifiedDownloadQuality(
+                    quality = "480p", streamId = "h", mintBand = "720p",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `wire quality never sends display label`() {
+        assertEquals("1080p", QualityCategory.wireQualityOrNull("1080p Full HD"))
+        assertEquals("720p", QualityCategory.wireQualityOrNull("720p HD"))
+        assertEquals("540p", QualityCategory.wireQualityOrNull("540p"))
+        assertEquals("HD", QualityCategory.wireQualityOrNull("HD"))
+        assertNull(QualityCategory.wireQualityOrNull("Weird Label"))
     }
 }

@@ -1132,6 +1132,45 @@ fun verifiedActualBand(quality: VerifiedDownloadQuality): String? {
         quality.band?.trim()?.takeIf { it.isNotEmpty() },
         ceiling,
     )
+    // Exact mint tier truth (29 Dec 2026): prepare quality/band
+    // are CATEGORY labels (540p file labelled 480p, 692p labelled
+    // 720p) and mint_band/exact_band/exact_height ride only when
+    // they differ from the label. Ignoring them minted the label
+    // tier exact (480p) on a host whose tier is 540p -> Failed 0%
+    // after prepare 200. Same-category exact tier is the band;
+    // a different-category mint word never steps the pick up.
+    val labelWords = listOfNotNull(
+        quality.quality?.trim()?.takeIf { it.isNotEmpty() },
+        quality.band?.trim()?.takeIf { it.isNotEmpty() },
+    )
+    val labelCategory = labelWords
+        .mapNotNull { com.raddstream.app.data.QualityCategory.labelOf(it) }
+        .minByOrNull { com.raddstream.app.data.QualityCategory.heightOf(it) ?: Int.MAX_VALUE }
+    val exactTier = listOfNotNull(
+        quality.mintBand?.trim()?.takeIf { it.isNotEmpty() },
+        quality.exactBand?.trim()?.takeIf { it.isNotEmpty() },
+        quality.exactHeight?.takeIf { it > 0 }?.let { "${it}p" },
+    ).firstOrNull { word ->
+        val cat = com.raddstream.app.data.QualityCategory.labelOf(word)
+        cat != null && (labelCategory == null || cat == labelCategory)
+    }
+    if (exactTier != null) {
+        val ceilingCat = ceiling?.let {
+            com.raddstream.app.data.QualityCategory.labelOf(it)
+        }
+        val exactCat = com.raddstream.app.data.QualityCategory.labelOf(exactTier)
+        val ceilingHeight = ceilingCat?.let {
+            com.raddstream.app.data.QualityCategory.heightOf(it)
+        }
+        val exactHeight = exactCat?.let {
+            com.raddstream.app.data.QualityCategory.heightOf(it)
+        }
+        // Proven ceiling below the exact tier caps it (pointer lie).
+        if (ceiling != null && ceilingHeight != null &&
+            exactHeight != null && ceilingHeight < exactHeight
+        ) return ceiling
+        return exactTier
+    }
     if (words.isEmpty()) return null
     // The lowest proven word wins; a word with no readable height
     // (unknown/unspecified) never caps a readable one.
