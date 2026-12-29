@@ -1325,9 +1325,9 @@ class PlaybackService : MediaSessionService() {
         if (rendition.playback.isExpired(System.currentTimeMillis())) {
             // Never play a rotted URL silently — §5: re-request instead.
             // 9 Dec 2026 (re-mint, G2): the machine re-presses the SAME
-            // handle first (the redirector mints fresh per request) and
-            // only hands off as EXPIRED_LINK (NAV-4) once the re-mints are
-            // spent, so the card names the expired link, not a dead print.
+            // handle first (the redirector mints fresh per request); once
+            // the re-mints are spent it advances to the next rank, handing
+            // off as EXPIRED_LINK (NAV-4) only when no candidate remains.
             failover?.let { machine ->
                 val decision = machine.onFailure("link expired before load", isExpiry = true)
                 applyDecision(bundle, decision, preservePositionMs = lastKnownPositionMs)
@@ -1905,8 +1905,9 @@ class PlaybackService : MediaSessionService() {
                 // the redirector mints a fresh upstream URL for the handle.
                 // Same mechanics as RetrySame (the load is the same address,
                 // the position is preserved, the watchdog is disarmed for the
-                // wait); the cap lives in the machine, which hands off as
-                // EXPIRED_LINK once the re-mints are spent.
+                // wait); the cap lives in the machine, which advances to
+                // the next rank once the re-mints are spent (EXPIRED_LINK
+                // handoff only when no candidate remains).
                 store.appendFailover(listOf(decision.record))
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
                 disarmStartWatchdog()
@@ -3117,6 +3118,10 @@ class PlaybackService : MediaSessionService() {
                 val reportClass = midPlaybackReportClass(
                     decision,
                     isDeadHandle = deadHandle,
+                    // An expired mint's 403/410 also reads as a dead
+                    // handle; the expiry flag keeps a spent-re-mint
+                    // advance from striking a live source.
+                    isExpiry = expiredMidPlay,
                     isGateRefusal = gateRefusal,
                     isRateLimited = rateLimited,
                     isDecodingFailed = isDecodingFailed,

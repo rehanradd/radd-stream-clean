@@ -159,23 +159,27 @@ class MidPlaybackReportTest {
     }
 
     @Test
-    fun `the machine's expired-link handoff classifies as nothing`() {
+    fun `the machine's expired-link advance classifies as nothing`() {
         val subject = machine(rung(1, "h-a"), rung(2, "h-b"))
         assertEquals(0, subject.selectInitial())
-        // 9 Dec 2026 (re-mint, G2): an expiry re-mints first — the handoff
+        // 9 Dec 2026 (re-mint, G2): an expiry re-mints first — the advance
         // only arrives once the re-mints are spent — and neither the
-        // re-mints nor the handoff report anything: the token rotted, not
-        // the source, and reporting it dead would strike a live copy.
+        // re-mints nor the advance report anything: the token rotted, not
+        // the source, and reporting it dead would strike a live copy. The
+        // caller passes isExpiry (an Advance carries no HandoffWhy), and
+        // it wins over isDeadHandle: an expired mint's 403/410 sets both.
         repeat(FailoverStateMachine.MAX_REMINT_ATTEMPTS) {
             val reMint = subject.onFailure("link expired before load", isExpiry = true)
             assertTrue(reMint is FailoverDecision.ReMint)
-            assertNull(midPlaybackReportClass(reMint, isDeadHandle = true))
+            assertNull(midPlaybackReportClass(reMint, isDeadHandle = true, isExpiry = true))
         }
-        // Cap spent: advances to the backup rank, still reports
-        // nothing (token rotted, not the source).
+        // Cap spent: advances to the backup rank (the EXPIRED_LINK
+        // handoff is only for no candidate left / max_ranks), still
+        // reports nothing (token rotted, not the source).
         val decision = subject.onFailure("link expired before load", isExpiry = true)
         decision as FailoverDecision.Advance
         assertEquals(1, decision.index)
-        assertNull(midPlaybackReportClass(decision, isDeadHandle = true))
+        assertNull(midPlaybackReportClass(decision, isDeadHandle = true, isExpiry = true))
+        assertNull(midPlaybackReportClass(decision, isExpiry = true))
     }
 }

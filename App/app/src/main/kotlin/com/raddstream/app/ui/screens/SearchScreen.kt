@@ -81,7 +81,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.key
+import androidx.compose.runtime.key as composeKey
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -921,7 +921,7 @@ private fun SearchTopBar(
             // Logo: back while searching, hidden surprise on discovery.
             onLogoClick = if (showBack) onBack else onLogoSurprise,
             searchContent = {
-                key("search-field") {
+                composeKey("search-field") {
                     SearchField(
                         query = query,
                         queryEpoch = queryEpoch,

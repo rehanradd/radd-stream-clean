@@ -226,9 +226,9 @@ class DownloadApproxLinkExpiredHlsRefusedTest {
                 IOException("No space left on device"),
             ),
         )
-        assertFalse(DownloadService.isTransientHttpCode(403))
-        assertFalse(DownloadService.isTransientHttpCode(404))
-        assertFalse(DownloadService.isTransientHttpCode(410))
+        assertFalse(isTransientHttpCode(403))
+        assertFalse(isTransientHttpCode(404))
+        assertFalse(isTransientHttpCode(410))
     }
 
     @Test

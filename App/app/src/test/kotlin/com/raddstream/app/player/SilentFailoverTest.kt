@@ -60,11 +60,14 @@ class SilentFailoverTest {
     }
 
     @Test
-    fun `an expired handle hands off as expired once the re-mints are spent`() {
+    fun `an expired handle advances to the next rank once the re-mints are spent`() {
         // 9 Dec 2026 (re-mint, G2): three re-mints per rendition per session
-        // (MAX_REMINT_ATTEMPTS); the fourth expiry is the handle, not the
-        // clock, and hands off as EXPIRED_LINK — the honest "this link is
-        // dead" card survives for a genuinely dead handle.
+        // (MAX_REMINT_ATTEMPTS); the fourth expiry spends this copy only, so
+        // the machine advances to the next rank instead of handing off while
+        // a candidate remains. It does not hop to this rung's runner-ups:
+        // they are the same rotted handle wearing different addresses. The
+        // EXPIRED_LINK handoff survives only when no candidate is left (or
+        // max_ranks is reached) — see RenditionFailoverStartTest.
         val subject = machine(
             rung(1, "h-a", backups = listOf("b-a1", "b-a2")),
             rung(2, "h-b"),
@@ -75,8 +78,9 @@ class SilentFailoverTest {
             assertTrue(decision is FailoverDecision.ReMint)
         }
         val decision = subject.onFailure("link expired before load", isExpiry = true)
-        decision as FailoverDecision.Handoff
-        assertEquals(HandoffWhy.EXPIRED_LINK, decision.why)
+        decision as FailoverDecision.Advance
+        assertEquals(1, decision.index)
+        assertEquals(1, subject.activeIndex)
     }
 
     @Test

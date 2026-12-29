@@ -12,7 +12,8 @@ import org.junit.Test
  * upstream URL per request — and resumes from the last position, instead of
  * handing off or hopping to a different rendition. The re-mints are capped
  * per rendition per play session, with doubling backoff, so a dead handle
- * cannot spin forever; past the cap the honest EXPIRED_LINK handoff survives.
+ * cannot spin forever; past the cap the machine advances to the next rank,
+ * and the honest EXPIRED_LINK handoff survives only when no candidate remains.
  */
 class ReMintFailoverTest {
 

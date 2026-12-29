@@ -303,7 +303,8 @@ sealed class FailoverDecision {
      * retry re-presses a load that failed, a re-mint re-presses a mint that
      * expired. Capped at [FailoverStateMachine.MAX_REMINT_ATTEMPTS] per
      * rendition per play session, with doubling backoff, so a dead handle
-     * cannot spin forever; past the cap the machine hands off as EXPIRED_LINK.
+     * cannot spin forever; past the cap the machine advances to the next
+     * rank, handing off as EXPIRED_LINK only when no candidate remains.
      */
     data class ReMint(val index: Int, val backoffMs: Long, val record: FailoverRecord) : FailoverDecision()
 
@@ -596,13 +597,18 @@ private val JSON_ERROR_BODY = Regex("""[a-z][a-z0-9_]*""")
  * The class names the failure for the server, which decides what strikes: only `dead_handle` —
  * a 404/403/410 from OUR redirector — writes the negative cache. `network` is the default for
  * an unclassified mid-play load error (transport, never a strike), `decode` is a decoder problem,
- * `gate` and `rate_limited` are our own decisions. An [FailoverDecision.Handoff] for an expired
- * link reports nothing: the token rotted, not the source — the next press re-resolves for a fresh
- * token, and a 12-hour negative-cache strike would wrongly bury a live source.
+ * `gate` and `rate_limited` are our own decisions. An expired link reports nothing, whether
+ * the spent re-mints advance to the next rank or hand off as [HandoffWhy.EXPIRED_LINK] when no
+ * candidate remains: the token rotted, not the source — the next press re-resolves for a fresh
+ * token, and a 12-hour negative-cache strike would wrongly bury a live source. [isExpiry] must
+ * be passed by the caller because an [FailoverDecision.Advance] carries no [HandoffWhy], and
+ * the 403/410 that marks an expired mint also marks a dead handle — without the flag the
+ * advance would be misreported as `dead_handle`.
  */
 internal fun midPlaybackReportClass(
     decision: FailoverDecision,
     isDeadHandle: Boolean = false,
+    isExpiry: Boolean = false,
     isGateRefusal: Boolean = false,
     isRateLimited: Boolean = false,
     isDecodingFailed: Boolean = false,
@@ -611,6 +617,7 @@ internal fun midPlaybackReportClass(
         decision is FailoverDecision.AdvanceBackup ||
         decision is FailoverDecision.Handoff
     if (!abandons) return null
+    if (isExpiry) return null
     if (decision is FailoverDecision.Handoff && decision.why == HandoffWhy.EXPIRED_LINK) return null
     return when {
         isDeadHandle -> "dead_handle"
@@ -636,8 +643,9 @@ class FailoverStateMachine(
 
         /**
          * 9 Dec 2026 (re-mint, G2): how many times one rendition may be
-         * re-minted in one play session before the machine admits the handle
-         * is genuinely dead and hands off as EXPIRED_LINK. Three re-mints
+         * re-minted in one play session before the machine gives up on this
+         * copy and advances to the next rank (EXPIRED_LINK handoff only when
+         * no candidate remains). Three re-mints
          * cover a mint that expires mid-movie and a slow re-resolve; a fourth
          * failure is the handle, not the clock.
          */
@@ -764,8 +772,10 @@ class FailoverStateMachine(
      * same rotted handle (the same failure wearing a different address) — the
      * machine re-presses the SAME handle (the redirector mints fresh per
      * request) up to [MAX_REMINT_ATTEMPTS] times per rendition per session, and
-     * only then hands off with [HandoffWhy.EXPIRED_LINK], so the card can say
-     * the link expired instead of the generic "nothing playable".
+     * only then advances to the next rank — handing off with
+     * [HandoffWhy.EXPIRED_LINK] only when no candidate remains (or max_ranks
+     * is reached), so the card can say the link expired instead of the
+     * generic "nothing playable".
      *
      * [isGateRefusal] marks a 402 from our own redirector: the quality gate refused this
      * rung, and every copy of the rung shares the refusal (the gate is per print band,
@@ -891,9 +901,8 @@ class FailoverStateMachine(
             // request, so re-pressing the SAME handle heals it. The
             // machine re-mints (same rendition, same position) up to
             // MAX_REMINT_ATTEMPTS per rendition per session, with
-            // doubling backoff; only when those are spent does it hand
-            // off as EXPIRED_LINK, keeping the honest "this link is dead"
-            // card for a handle that is genuinely dead. The pre-load
+            // doubling backoff; only when those are spent does it give
+            // up on this copy (advance below). The pre-load
             // check and a mid-play 403/410 both arrive here.
             val usedSoFar = (reMintAttemptsByIndex[index] ?: 0) + 1
             reMintAttemptsByIndex[index] = usedSoFar
