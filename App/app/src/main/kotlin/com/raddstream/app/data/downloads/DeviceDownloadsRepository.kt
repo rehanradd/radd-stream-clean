@@ -20,6 +20,7 @@ import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.buildRaddGson
 import com.raddstream.app.network.downloadRedirectUrl
 import com.raddstream.app.network.models.StreamResponse
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.withVipPass
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
@@ -889,6 +890,12 @@ class DeviceDownloadsRepository @Inject constructor(
         metadata: DownloadMetadataSnapshot? = null,
     ): String? {
         if (handle.isBlank()) return null
+        // DASH gate at the tap door: a proven-DASH copy has no
+        // saver, so no preparing row promises a download that
+        // can never land (the enqueue door refuses it in words;
+        // a mixed hls+dash plan still prepares, as hls).
+        val protocolVerdict = downloadProtocolVerdict(protocol, recipePlan)
+        if (protocolVerdict.refused) return null
         val entries = load()
         if (findDuplicateDownload(entries, handle, title, fileName, backupHandles, scope, band) != null) {
             return null
@@ -934,8 +941,7 @@ class DeviceDownloadsRepository @Inject constructor(
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
             recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
             recipePlanJson = RecipePlanCodec.encode(recipePlan),
-            hlsFile = com.raddstream.app.network.models.WireRecipe.normalizeProtocol(protocol) == "hls" ||
-                com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan?.protocol) == "hls",
+            hlsFile = protocolVerdict.saverProtocol == "hls",
             httpHeaders = recipePlan?.recommendedRecipe()?.headers.orEmpty(),
             metadataJson = DownloadMetadataSnapshotCodec.encode(metadata),
         )
@@ -1071,8 +1077,16 @@ class DeviceDownloadsRepository @Inject constructor(
         sizeBytes: Long? = null,
         metadata: DownloadMetadataSnapshot? = null,
     ): DeviceDownloadResult {
+        // DASH gate, the main door (Detail single/batch, Player,
+        // Smart all land here): proven DASH has no saver and is
+        // refused before any row/byte; a mixed hls+dash plan
+        // saves the hls copy through the HLS door below.
+        val protocolVerdict = downloadProtocolVerdict(protocol, recipePlan)
+        if (protocolVerdict.refused) {
+            return DeviceDownloadResult.Refused(DASH_NOT_DOWNLOADABLE_MESSAGE)
+        }
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
-        if (recipePlan != null && (com.raddstream.app.network.models.WireRecipe.normalizeProtocol(protocol) == "hls" || com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan.protocol) == "hls")) {
+        if (recipePlan != null && protocolVerdict.saverProtocol == "hls") {
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
@@ -1357,6 +1371,15 @@ class DeviceDownloadsRepository @Inject constructor(
         // fetches exactly as before. A loopback decrypt-proxy URL
         // registers nothing (see UrlHeaderRegistry.register).
         UrlHeaderRegistry.shared.register(downloadUrl, meta.headers)
+        // Preparing identity: a substituted runner-up inherits
+        // work fields only — the primary's copy/recipe/plan/
+        // exact total/size/host/headers and snapshot tracks
+        // are cleared below, never worn by a different file.
+        val substituted = preparingSubstituted(
+            preparing, handle,
+            copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId ?: recipePlan?.pinnedRecipeId(),
+        )
         val entry = DeviceDownloadEntity(
             // 3714: adopt the preparing row — same id the viewer has
             // been looking at in Downloads since the tap.
@@ -1371,7 +1394,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: uniqueFileName(cleanTitle, cleanLabel, extensionFor(mime), otherEntries),
             bytesTotal = meta.fileSizeBytes?.takeIf { it > 0L }
                 ?: sizeBytes?.takeIf { it > 0L }
-                ?: preparing?.bytesTotal?.takeIf { it > 0L } ?: 0L,
+                ?: preparing?.takeUnless { substituted }
+                    ?.bytesTotal?.takeIf { it > 0L } ?: 0L,
             state = DeviceDownloadState.QUEUED,
             enqueuedAt = preparing?.enqueuedAt ?: System.currentTimeMillis(),
             // D12: the first start is attempt 1 — every resume after it counts up from here.
@@ -1384,7 +1408,8 @@ class DeviceDownloadsRepository @Inject constructor(
             // Defect C (8 Dec 2026): the band rides along too — it is the
             // only thing that survives a restart and lets a resume tell a
             // same-quality substitution from a quality change.
-            band = band?.trim()?.takeIf { it.isNotBlank() } ?: preparing?.band,
+            band = band?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.takeUnless { substituted }?.band,
             season = scope?.normalized()?.season ?: preparing?.season ?: 0,
             episode = scope?.normalized()?.episode ?: preparing?.episode ?: 0,
             postId = scope?.normalized()?.postId ?: preparing?.postId ?: 0,
@@ -1393,19 +1418,36 @@ class DeviceDownloadsRepository @Inject constructor(
             workType = scope?.normalized()?.workType ?: preparing?.workType,
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
             recipePlanJson = RecipePlanCodec.encode(recipePlan)
-                ?: preparing?.recipePlanJson,
+                ?: preparing?.takeUnless { substituted }?.recipePlanJson,
             httpHeaders = recipePlan?.remintRecipe()?.headers
-                ?.takeIf { it.isNotEmpty() } ?: preparing?.httpHeaders.orEmpty(),
-            hostName = recipePlan?.hostName() ?: preparing?.hostName,
+                ?.takeIf { it.isNotEmpty() }
+                ?: preparing?.takeUnless { substituted }
+                    ?.httpHeaders.orEmpty(),
+            hostName = recipePlan?.hostName()
+                ?: preparing?.takeUnless { substituted }?.hostName,
             totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
             totalApprox = (meta.fileSizeBytes ?: 0L) <= 0L &&
-                ((sizeBytes ?: 0L) > 0L || (preparing?.bytesTotal ?: 0L) > 0L),
-            copyId = copyId ?: preparing?.copyId,
-            recipeId = recipeId ?: preparing?.recipeId,
-            exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: preparing?.exactTotalBytes,
+                ((sizeBytes ?: 0L) > 0L ||
+                    (!substituted && (preparing?.bytesTotal ?: 0L) > 0L)),
+            copyId = copyId
+                ?: preparing?.takeUnless { substituted }?.copyId,
+            recipeId = recipeId
+                ?: preparing?.takeUnless { substituted }?.recipeId,
+            exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L }
+                ?: preparing?.takeUnless { substituted }?.exactTotalBytes,
             metadataJson = DownloadMetadataSnapshotCodec.encode(
-                DownloadMetadataSnapshotCodec.decode(preparing?.metadataJson)
-                    ?.backfilledWith(metadata) ?: metadata,
+                if (substituted) {
+                    // Work fields only, from either snapshot:
+                    // audio/subtitle/band were the primary's.
+                    DownloadMetadataSnapshotCodec
+                        .decode(preparing?.metadataJson)?.workOnly()
+                        ?.backfilledWith(metadata?.workOnly())
+                        ?: metadata?.workOnly()
+                } else {
+                    DownloadMetadataSnapshotCodec
+                        .decode(preparing?.metadataJson)
+                        ?.backfilledWith(metadata) ?: metadata
+                },
             ),
         )
         // Single-writer: recompute against the CURRENT ledger under
@@ -1491,6 +1533,16 @@ class DeviceDownloadsRepository @Inject constructor(
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
         )
+        // DASH gate, HLS door: a direct caller handing this door
+        // a proven-DASH plan (dash label, no hls/progressive
+        // recipe, or every recipe dash) is refused — the HLS
+        // segment saver cannot save an MPD. Mixed hls+dash
+        // proceeds and the mint waves exclude the dash recipes.
+        if (downloadProtocolVerdict(null, recipePlan).refused) {
+            return@withContext DeviceDownloadResult.Refused(
+                DASH_NOT_DOWNLOADABLE_MESSAGE,
+            )
+        }
         if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
 
         val entries = load()
@@ -1603,6 +1655,13 @@ class DeviceDownloadsRepository @Inject constructor(
                 syncAccountRepository.currentVipPass(),
             )
         }
+        // Preparing identity, as in enqueueProgressive: a
+        // substituted runner-up inherits work fields only.
+        val substituted = preparingSubstituted(
+            preparing, handle,
+            copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId ?: recipePlan?.pinnedRecipeId(),
+        )
         val entry = DeviceDownloadEntity(
             id = preparing?.id ?: UUID.randomUUID().toString(),
             handle = handle,
@@ -1619,7 +1678,8 @@ class DeviceDownloadsRepository @Inject constructor(
             // was a wandering estimate). No named size = 0, estimate
             // learns segment by segment inside the ±5% clamp.
             bytesTotal = sizeBytes?.takeIf { it > 0L }
-                ?: preparing?.bytesTotal?.takeIf { it > 0 } ?: 0L,
+                ?: preparing?.takeUnless { substituted }
+                    ?.bytesTotal?.takeIf { it > 0 } ?: 0L,
             state = DeviceDownloadState.QUEUED,
             enqueuedAt = preparing?.enqueuedAt ?: System.currentTimeMillis(),
             attempts = 1,
@@ -1627,12 +1687,14 @@ class DeviceDownloadsRepository @Inject constructor(
             // No backup failover: a different copy is a different playlist, and the
             // signature resume is only valid for this handle's playlist.
             backupHandles = emptyList(),
-            band = band?.trim()?.takeIf { it.isNotBlank() } ?: preparing?.band,
+            band = band?.trim()?.takeIf { it.isNotBlank() }
+                ?: preparing?.takeUnless { substituted }?.band,
             hlsFile = true,
             httpHeaders = headers.ifEmpty {
                 recipePlan?.remintRecipe()?.headers.orEmpty()
             },
-            recipePlanJson = recipePlanJson ?: preparing?.recipePlanJson,
+            recipePlanJson = recipePlanJson
+                ?: preparing?.takeUnless { substituted }?.recipePlanJson,
             season = scope?.normalized()?.season ?: preparing?.season ?: 0,
             episode = scope?.normalized()?.episode ?: preparing?.episode ?: 0,
             postId = scope?.normalized()?.postId ?: preparing?.postId ?: 0,
@@ -1640,16 +1702,28 @@ class DeviceDownloadsRepository @Inject constructor(
             workRef = scope?.normalized()?.workRef ?: preparing?.workRef,
             workType = scope?.normalized()?.workType ?: preparing?.workType,
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
-            hostName = recipePlan?.hostName() ?: preparing?.hostName,
+            hostName = recipePlan?.hostName()
+                ?: preparing?.takeUnless { substituted }?.hostName,
             totalFrozen = false,
             totalApprox = (sizeBytes ?: 0L) > 0L ||
-                (preparing?.bytesTotal ?: 0L) > 0L,
-            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
-            recipeId = recipeId ?: recipePlan?.pinnedRecipeId() ?: preparing?.recipeId,
-            exactTotalBytes = preparing?.exactTotalBytes,
+                (!substituted && (preparing?.bytesTotal ?: 0L) > 0L),
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId
+                ?: preparing?.takeUnless { substituted }?.copyId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId()
+                ?: preparing?.takeUnless { substituted }?.recipeId,
+            exactTotalBytes =
+                preparing?.takeUnless { substituted }?.exactTotalBytes,
             metadataJson = DownloadMetadataSnapshotCodec.encode(
-                DownloadMetadataSnapshotCodec.decode(preparing?.metadataJson)
-                    ?.backfilledWith(metadata) ?: metadata,
+                if (substituted) {
+                    DownloadMetadataSnapshotCodec
+                        .decode(preparing?.metadataJson)?.workOnly()
+                        ?.backfilledWith(metadata?.workOnly())
+                        ?: metadata?.workOnly()
+                } else {
+                    DownloadMetadataSnapshotCodec
+                        .decode(preparing?.metadataJson)
+                        ?.backfilledWith(metadata) ?: metadata
+                },
             ),
         )
         // Single-writer: recompute against the CURRENT ledger under
@@ -3078,6 +3152,95 @@ internal const val PREPARING_TIMEOUT_MS = 120_000L
 
 /** Past this age the row admits it is taking longer than usual. */
 internal const val PREPARING_SLOW_MS = 30_000L
+
+/**
+ * DASH protocol gate (downloadability, every enqueue door):
+ * there is no DASH saver, so a copy proven DASH — by the caller's
+ * protocol label, the plan label, or every recipe in the plan —
+ * is refused at the door instead of minting an MPD no saver can
+ * save. A mixed plan still saves: dash+hls saves as hls,
+ * dash+progressive as progressive (the mint waves exclude the
+ * dash recipes). Unknown protocol with no plan stays allowed:
+ * the legacy descriptor/mime gates and the download probe body
+ * verdict decide that copy. [saverProtocol] null + not refused
+ * = unknown, the door's existing routing stands. Pure.
+ */
+internal data class DownloadProtocolVerdict(
+    val saverProtocol: String?,
+    val refused: Boolean,
+)
+
+internal fun downloadProtocolVerdict(
+    protocol: String?,
+    recipePlan: RecipePlan?,
+): DownloadProtocolVerdict {
+    val explicit = WireRecipe.normalizeProtocol(protocol)
+    val planProtocol = WireRecipe.normalizeProtocol(recipePlan?.protocol)
+    val recipeProtocols = recipePlan?.recipes.orEmpty()
+        .filterNotNull().map { WireRecipe.normalizeProtocol(it.protocol) }
+    // Every recipe proven DASH: no saver shape exists in this
+    // plan, whatever label the caller carried.
+    if (recipeProtocols.isNotEmpty() &&
+        recipeProtocols.all { it == "dash" }
+    ) return DownloadProtocolVerdict(null, refused = true)
+    val mixedSaver = when {
+        "hls" in recipeProtocols -> "hls"
+        "progressive" in recipeProtocols -> "progressive"
+        else -> null
+    }
+    return when {
+        explicit == "hls" || explicit == "progressive" ->
+            DownloadProtocolVerdict(explicit, refused = false)
+        explicit == "dash" ->
+            if (mixedSaver != null) {
+                DownloadProtocolVerdict(mixedSaver, refused = false)
+            } else {
+                DownloadProtocolVerdict(null, refused = true)
+            }
+        planProtocol == "hls" || planProtocol == "progressive" ->
+            DownloadProtocolVerdict(planProtocol, refused = false)
+        planProtocol == "dash" ->
+            if (mixedSaver != null) {
+                DownloadProtocolVerdict(mixedSaver, refused = false)
+            } else {
+                DownloadProtocolVerdict(null, refused = true)
+            }
+        else -> DownloadProtocolVerdict(null, refused = false)
+    }
+}
+
+/** Viewer words for the DASH gate refusal, one spelling. */
+internal const val DASH_NOT_DOWNLOADABLE_MESSAGE =
+    "This copy cannot be saved as a download. Try another copy."
+
+/**
+ * Preparing identity inheritance: true when the enqueue adopting
+ * a preparing row lands a DIFFERENT copy than the tap pinned
+ * (a substituted runner-up). Proven same copy wins over handle
+ * spelling (effective handle vs verified stream id); a proven
+ * different copy id is substitution whatever the handle says;
+ * otherwise a different handle is a different copy. When true,
+ * adoption inherits WORK fields only (scope/poster/title row)
+ * and clears the primary's copy/recipe/plan/exact total, its
+ * size/host/headers, and the snapshot's audio/subtitle/band —
+ * the runner-up is a different file and must not wear them.
+ * Pure.
+ */
+internal fun preparingSubstituted(
+    preparing: DeviceDownloadEntity?,
+    handle: String,
+    copyId: Long?,
+    recipeId: String?,
+): Boolean {
+    if (preparing == null) return false
+    if (copyId != null && preparing.copyId != null) {
+        return copyId != preparing.copyId
+    }
+    val recipe = recipeId?.takeIf { it.isNotBlank() }
+    val preparingRecipe = preparing.recipeId?.takeIf { it.isNotBlank() }
+    if (recipe != null && recipe == preparingRecipe) return false
+    return handle != preparing.handle
+}
 
 /** Pure stale check: still preparing and older than the cap. A row
  *  with no enqueue time (old ledger) is never guessed stale. */

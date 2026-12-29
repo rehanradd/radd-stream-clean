@@ -42,6 +42,19 @@ data class DownloadMetadataSnapshot(
         return if (empty) null else out
     }
 
+    /**
+     * Work truth only: audio/subtitle languages and the quality
+     * band belong to the COPY that was tapped, so a substituted
+     * runner-up must never inherit them from the primary's
+     * snapshot. Year/runtime/genre/rating/type/original
+     * language/cast/synopsis describe the work and survive.
+     */
+    fun workOnly(): DownloadMetadataSnapshot? = copy(
+        audioLanguages = emptyList(),
+        subtitleLanguages = emptyList(),
+        qualityBand = null,
+    ).sanitized()
+
     /** Fill-null only; track lists only when existing empty, so another
      * copy's audio is never borrowed. */
     fun backfilledWith(new: DownloadMetadataSnapshot?): DownloadMetadataSnapshot? {

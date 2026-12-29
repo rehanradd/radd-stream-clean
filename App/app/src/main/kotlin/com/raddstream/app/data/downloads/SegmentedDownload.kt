@@ -1,7 +1,6 @@
 package com.raddstream.app.data.downloads
 
 import com.raddstream.app.data.cache.NetworkClass
-import com.raddstream.app.data.cache.RangeByteFetcher
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.UrlHeaderRegistry
@@ -373,7 +372,11 @@ class SegmentFetchException(
     message: String? = null,
 ) : IOException(message ?: kind.name)
 
-/** What the 1-byte probe learned: whether Range works, the total, and the content type. */
+/**
+ * What the 1-byte probe learned: whether Range works, the total,
+ * and the content type. [totalBytes] 0 with [rangeSupported] true
+ * is the legal `bytes 0-0/*` answer — Range works, total unknown.
+ */
 data class RangeProbe(
     val rangeSupported: Boolean,
     val totalBytes: Long,
@@ -413,6 +416,38 @@ interface SegmentFetcher {
     ): Long = fetch(url, range, alreadyDone, write)
 }
 
+/**
+ * What a [SegmentedOutcome.Failed] may do with the bytes already on
+ * disk. Deleting downloaded bytes is irreversible, so the default is
+ * to keep them: the service keeps the temp file, persists the
+ * journal durably, and paints the row PARTIAL (with the failure's
+ * reason/kind) so a retry resumes the missing segments once the
+ * cause — a dead link re-resolved, space freed after ENOSPC, a
+ * rate limit lifted — is gone. The resume gates still re-prove the
+ * copy before any kept byte is trusted, so keeping is never a
+ * splice. The one exception is a proven different copy: the
+ * journal's bytes provably belong to another file, can never
+ * resume, and only then may the service clear temp + journal and
+ * paint FAILED. Pure classification, pinned by unit tests.
+ */
+enum class SegmentedFailureDisposition {
+    /** Keep temp + journal; the row ends PARTIAL, never deleted. */
+    KEEP_AS_PARTIAL,
+
+    /** Proven different copy — the saved parts can never resume. */
+    DISCARD_DIFFERENT_COPY,
+}
+
+/** The failure-keep verdict: only a proven different copy discards bytes. */
+internal fun segmentedFailureDisposition(
+    provenDifferentCopy: Boolean,
+): SegmentedFailureDisposition =
+    if (provenDifferentCopy) {
+        SegmentedFailureDisposition.DISCARD_DIFFERENT_COPY
+    } else {
+        SegmentedFailureDisposition.KEEP_AS_PARTIAL
+    }
+
 /** Terminal outcome of a segmented download. Every outcome carries the journal that proves it. */
 sealed interface SegmentedOutcome {
     /** Every segment done; [contentType] is the probe's, for the completion gate. */
@@ -421,7 +456,13 @@ sealed interface SegmentedOutcome {
     /** Some segments exhausted their retries — bytes kept, journal kept, retry only the missing. */
     data class Partial(val journal: SegmentJournal, val missingSegments: List<Int>) : SegmentedOutcome
 
-    /** A hard failure (dead source, gate refusal, probe I/O) — nothing to resume against. */
+    /**
+     * A hard failure (dead source, ENOSPC, probe I/O). [disposition]
+     * — not the failure itself — decides whether the saved bytes
+     * survive it; see [SegmentedFailureDisposition]. It defaults to
+     * keeping them, so a new failure site can never silently start
+     * deleting downloads.
+     */
     data class Failed(
         val journal: SegmentJournal,
         val reason: String,
@@ -431,7 +472,13 @@ sealed interface SegmentedOutcome {
          * stays the stored diagnostic; the row paints the mapped sentence.
          */
         val kind: String = DeviceDownloadErrorKind.TRANSFER_FAILED,
-    ) : SegmentedOutcome
+        val disposition: SegmentedFailureDisposition =
+            SegmentedFailureDisposition.KEEP_AS_PARTIAL,
+    ) : SegmentedOutcome {
+        /** True when temp + journal must be kept and the row painted PARTIAL. */
+        val keepsBytes: Boolean
+            get() = disposition == SegmentedFailureDisposition.KEEP_AS_PARTIAL
+    }
 
     /** The host will not do Range (200 to a Range request, or 403) — run the single connection. */
     data object FallbackToSingle : SegmentedOutcome
@@ -495,23 +542,35 @@ class SegmentedDownloader(
                     // the reason — the clean form is the precedent (the
                     // SourceDead branch below already says it this way).
                     SegmentFailureKind.HTTP_404, SegmentFailureKind.HTTP_410 ->
-                        return SegmentedOutcome.Failed(journal, "This copy is no longer available.", "link_expired")
+                        return SegmentedOutcome.Failed(
+                            journal, "This copy is no longer available.", "link_expired",
+                            disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                        )
                     SegmentFailureKind.HTTP_429 -> {
                         if (++probeAttempt > maxRetriesPerSegment) {
-                            return SegmentedOutcome.Failed(journal, e.message ?: "The download could not start.", "rate_limited")
+                            return SegmentedOutcome.Failed(
+                                journal, e.message ?: "The download could not start.", "rate_limited",
+                                disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                            )
                         }
                         kotlinx.coroutines.delay(backoffMs(probeAttempt, e.retryAfterMs))
                     }
                     else -> {
                         if (++probeAttempt > maxRetriesPerSegment) {
-                            return SegmentedOutcome.Failed(journal, e.message ?: "The download could not start.")
+                            return SegmentedOutcome.Failed(
+                                journal, e.message ?: "The download could not start.",
+                                disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                            )
                         }
                         kotlinx.coroutines.delay(backoffMs(probeAttempt, null))
                     }
                 }
             } catch (io: IOException) {
                 if (++probeAttempt > maxRetriesPerSegment) {
-                    return SegmentedOutcome.Failed(journal, io.message ?: "The download could not start.")
+                    return SegmentedOutcome.Failed(
+                        journal, io.message ?: "The download could not start.",
+                        disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                    )
                 }
                 kotlinx.coroutines.delay(backoffMs(probeAttempt, null))
             }
@@ -525,8 +584,15 @@ class SegmentedDownloader(
         if (probe.totalBytes != journal.totalBytes) {
             // The server's file is not the one the journal describes — never
             // stitch bytes from two different files together. A retry must
-            // re-resolve and restart from zero, like a dead link.
-            return SegmentedOutcome.Failed(journal, "This copy changed; the saved parts no longer match it. Tap Retry.", "link_expired")
+            // re-resolve and restart from zero, like a dead link. This is
+            // the one proven different-copy verdict, so it is also the
+            // one Failed allowed to discard the saved parts.
+            return SegmentedOutcome.Failed(
+                journal,
+                "This copy changed; the saved parts no longer match it. Tap Retry.",
+                "link_expired",
+                disposition = segmentedFailureDisposition(provenDifferentCopy = true),
+            )
         }
 
         // DL-1 (7 Dec 2026): pre-allocation can itself hit a full disk —
@@ -553,10 +619,16 @@ class SegmentedDownloader(
             RandomAccessFile(tempFile, "rw").use { it.setLength(journal.totalBytes) }
         } catch (io: IOException) {
             if (DownloadService.isNoSpaceLeftOnDevice(io)) {
+                // ENOSPC keeps: freeing space and retrying resumes
+                // from the kept journal instead of re-downloading.
+                // resumeJournal, not journal: a claim whose temp was
+                // missing/short was already discarded above and must
+                // not be re-claimed over bytes that are not there.
                 return SegmentedOutcome.Failed(
-                    journal,
+                    resumeJournal,
                     "No space left on this phone.",
                     DeviceDownloadErrorKind.SAVE_FAILED,
+                    disposition = segmentedFailureDisposition(provenDifferentCopy = false),
                 )
             }
             throw io
@@ -642,14 +714,24 @@ class SegmentedDownloader(
             results.any { it is SegmentResult.HostRefusedParallel } -> SegmentedOutcome.FallbackToSingle
             results.any { it is SegmentResult.NoRange } -> SegmentedOutcome.FallbackToSingle
             // DL-1 (7 Dec 2026): a full disk mid-write is a failed save,
-            // never a partial — retrying the missing segments would only
-            // re-download into the same full disk. It wins over Partial:
-            // the row must read "Could not save the file", not "N of M
-            // parts did not finish".
+            // never a Partial outcome — retrying the missing segments
+            // would only re-download into the same full disk. It wins
+            // over Partial and keeps its SAVE_FAILED kind, so the row
+            // reads "Could not save the file", not "N of M parts did
+            // not finish"; its disposition still keeps temp + journal
+            // as a PARTIAL row, so freeing space resumes the missing
+            // segments instead of re-downloading the finished ones.
             results.any { it is SegmentResult.NoSpace } ->
-                SegmentedOutcome.Failed(finalJournal, "No space left on this phone.", DeviceDownloadErrorKind.SAVE_FAILED)
+                SegmentedOutcome.Failed(
+                    finalJournal, "No space left on this phone.",
+                    DeviceDownloadErrorKind.SAVE_FAILED,
+                    disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                )
             results.any { it is SegmentResult.SourceDead } ->
-                SegmentedOutcome.Failed(finalJournal, "This copy is no longer available.", "link_expired")
+                SegmentedOutcome.Failed(
+                    finalJournal, "This copy is no longer available.", "link_expired",
+                    disposition = segmentedFailureDisposition(provenDifferentCopy = false),
+                )
             results.any { it is SegmentResult.Missing } ->
                 SegmentedOutcome.Partial(finalJournal, results.filterIsInstance<SegmentResult.Missing>().map { it.index })
             else -> SegmentedOutcome.Complete(finalJournal, probe.contentType)
@@ -866,6 +948,41 @@ internal fun contentRangeMatchesRange(
     return gotTotal == expectedTotalBytes
 }
 
+/**
+ * The 1-byte probe's Content-Range verdict. The probe asks for
+ * exactly `Range: bytes=0-0`, so only a 206 naming exactly that
+ * range may be trusted:
+ *  - `bytes 0-0/<total>` (total > 0) returns the proven total;
+ *  - `bytes 0-0/*` is legal — the server honours Range but will
+ *    not name a total — and returns 0, the unknown total. The
+ *    caller then leaves the download to the single connection;
+ *    it must never read the 1-byte body's Content-Length as a
+ *    1-byte file (that invented total then "proved" a different
+ *    copy and discarded the saved parts);
+ *  - anything else — wrong start, wrong end, `bytes */<total>`,
+ *    a missing/malformed header, a non-numeric or non-positive
+ *    total — returns null: rejected, never trusted as Range
+ *    support and never as a total.
+ * Pure, so a unit test pins it.
+ */
+internal fun probeTotalBytesFromContentRange(header: String?): Long? {
+    if (header.isNullOrBlank()) return null
+    val slash = header.indexOf('/')
+    if (slash < 0) return null
+    val range = header.substring(0, slash).trim()
+    if (!range.startsWith("bytes ")) return null
+    val bounds = range.removePrefix("bytes ").trim().split("-")
+    if (bounds.size != 2) return null
+    val gotStart = bounds[0].trim().toLongOrNull() ?: return null
+    val gotEnd = bounds[1].trim().toLongOrNull() ?: return null
+    if (gotStart != 0L || gotEnd != 0L) return null
+    val totalText = header.substring(slash + 1).trim()
+    if (totalText == "*") return 0L
+    // A numeric total must cover the byte it just served: 0 (or
+    // less) contradicts bytes 0-0 and is malformed, not unknown.
+    return totalText.toLongOrNull()?.takeIf { it > 0L }
+}
+
 /** The real [SegmentFetcher]: OkHttp Range requests against our own redirector URL. */
 class OkHttpSegmentFetcher(
     private val client: OkHttpClient,
@@ -901,9 +1018,21 @@ class OkHttpSegmentFetcher(
                 val contentType = response.header("Content-Type").orEmpty()
                 when (response.code) {
                     206 -> {
-                        val total = RangeByteFetcher.parseTotalFromContentRange(response.header("Content-Range"))
-                            ?: response.body?.contentLength()?.takeIf { it > 0 }
-                            ?: 0L
+                        // The probe asked for bytes=0-0 and only that
+                        // exact range is trusted (see
+                        // probeTotalBytesFromContentRange): bytes
+                        // 0-0/* is a legal unknown total (0), and a
+                        // wrong start/end is rejected outright. The
+                        // body's Content-Length is the 1 probe byte,
+                        // never the file total, so it is not a
+                        // fallback. RANGE_MISMATCH retries like a
+                        // segment mismatch, then fails keeping bytes.
+                        val total = probeTotalBytesFromContentRange(
+                            response.header("Content-Range"),
+                        ) ?: throw SegmentFetchException(
+                            SegmentFailureKind.RANGE_MISMATCH,
+                            message = "Content-Range does not match the requested range.",
+                        )
                         RangeProbe(rangeSupported = true, totalBytes = total, contentType = contentType)
                     }
                     200 -> RangeProbe(

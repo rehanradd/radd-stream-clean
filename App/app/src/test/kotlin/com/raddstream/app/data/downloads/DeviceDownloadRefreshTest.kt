@@ -9,6 +9,8 @@ import com.raddstream.app.data.local.AppDatabase
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.RaddStreamApi
 import com.raddstream.app.network.models.StreamResponse
+import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.sync.SyncAccountRepository
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
@@ -778,6 +780,233 @@ class DeviceDownloadRefreshTest {
             recovered.single().errorKind,
         )
         assertNull(recovered.single().pauseKind)
+    }
+
+    // DASH protocol gate: no DASH saver, so every door refuses
+    // a proven-DASH copy; a mixed hls+dash plan saves as hls.
+    @Test
+    fun `dash only copy is refused at preparing and enqueue doors`() = runBlocking {
+        val dashPlan = RecipePlan(
+            recipes = listOf(
+                WireRecipe(recipeId = "d1", protocol = "dash", copyId = 11L),
+            ),
+            protocol = "dash",
+        )
+        assertNull(repo.beginPreparingDownload(
+            handle = "handle-dash", title = "Echoes of Silence",
+            printLabel = "720p", band = "720p",
+            copyId = 11L, recipeId = "d1",
+            recipePlan = dashPlan, protocol = "dash",
+        ))
+        assertTrue(repo.downloads.value.isEmpty())
+        val refused = repo.enqueue(
+            "handle-dash", "Echoes of Silence", "720p",
+            band = "720p", recipePlan = dashPlan, protocol = "dash",
+            copyId = 11L, recipeId = "d1",
+        )
+        assertTrue(refused is DeviceDownloadResult.Refused)
+        // Label-only dash (no plan) is refused too, and the HLS
+        // door refuses a dash plan handed to it directly.
+        assertTrue(repo.enqueue(
+            "handle-dash", "Echoes of Silence", "720p", protocol = "dash",
+        ) is DeviceDownloadResult.Refused)
+        assertTrue(repo.enqueueHlsFile(
+            "handle-dash", "Echoes of Silence", "720p",
+            band = "720p", recipePlan = dashPlan,
+        ) is DeviceDownloadResult.Refused)
+        assertTrue(repo.downloads.value.isEmpty())
+        drainStartedServices()
+    }
+
+    @Test
+    fun `mixed hls and dash plan enqueues as hls file`() = runBlocking {
+        val mixedPlan = RecipePlan(
+            recipes = listOf(
+                WireRecipe(recipeId = "d1", protocol = "dash", copyId = 11L),
+                WireRecipe(recipeId = "h1", protocol = "hls", copyId = 11L),
+            ),
+            protocol = "dash",
+        )
+        val preparingId = repo.beginPreparingDownload(
+            handle = "handle-1", title = "Echoes of Silence",
+            printLabel = "720p", band = "720p",
+            recipePlan = mixedPlan, protocol = "dash",
+        )
+        assertTrue(preparingId != null)
+        assertTrue(repo.entity(preparingId!!)!!.hlsFile)
+        val result = repo.enqueue(
+            "handle-1", "Echoes of Silence", "720p",
+            band = "720p", preparingId = preparingId,
+            recipePlan = mixedPlan, protocol = "dash",
+        )
+        assertTrue(result is DeviceDownloadResult.Enqueued)
+        val entry = repo.entity(preparingId)!!
+        assertTrue(entry.hlsFile)
+        assertEquals(DeviceDownloadState.QUEUED, entry.state)
+        drainStartedServices()
+    }
+
+    // Preparing identity inheritance: a substituted runner-up
+    // clears the primary's copy/recipe/plan/exact total and the
+    // snapshot's audio/subtitle/band; work fields only survive.
+    @Test
+    fun `substituted runner up clears preparing identity progressive`() = runBlocking {
+        val plan = RecipePlan(
+            recipes = listOf(
+                WireRecipe(
+                    recipeId = "r1", protocol = "progressive",
+                    copyId = 11L, host = "hostone",
+                ),
+            ),
+            protocol = "progressive",
+            recommendedRecipeId = "r1",
+        )
+        val snapshot = DownloadMetadataSnapshot(
+            year = 2026, genre = "Drama", originalLanguage = "Korean",
+            audioLanguages = listOf("Hindi"),
+            subtitleLanguages = listOf("Urdu"),
+            qualityBand = "720p",
+        )
+        val preparingId = repo.beginPreparingDownload(
+            handle = "handle-1", title = "Echoes of Silence",
+            printLabel = "720p", band = "720p",
+            sizeBytes = 2_000_000_000L,
+            scope = DownloadScope(season = 1, episode = 2),
+            copyId = 11L, recipeId = "r1",
+            recipePlan = plan, protocol = "progressive",
+            metadata = snapshot,
+        )!!
+        // Runner-up lands: caller dropped identity/plan, but the
+        // primary's snapshot still rides along (as in keep()).
+        val result = repo.enqueue(
+            "handle-2", "Echoes of Silence", "720p",
+            band = "720p",
+            scope = DownloadScope(season = 1, episode = 2),
+            preparingId = preparingId,
+            metadata = snapshot,
+        )
+        assertTrue(result is DeviceDownloadResult.Enqueued)
+        val entry = repo.entity(preparingId)!!
+        assertEquals("handle-2", entry.handle)
+        assertNull(entry.copyId)
+        assertNull(entry.recipeId)
+        assertNull(entry.recipePlanJson)
+        assertNull(entry.hostName)
+        // Exact total is the runner-up descriptor's own size,
+        // never the primary's preparing size.
+        assertEquals(1_000_000_000L, entry.exactTotalBytes)
+        assertEquals(1_000_000_000L, entry.bytesTotal)
+        // Work identity survives; snapshot tracks/band cleared.
+        assertEquals(1, entry.season)
+        assertEquals(2, entry.episode)
+        val meta = DownloadMetadataSnapshotCodec.decode(entry.metadataJson)!!
+        assertEquals(2026, meta.year)
+        assertEquals("Drama", meta.genre)
+        assertEquals("Korean", meta.originalLanguage)
+        assertTrue(meta.audioLanguages.isEmpty())
+        assertTrue(meta.subtitleLanguages.isEmpty())
+        assertNull(meta.qualityBand)
+        drainStartedServices()
+    }
+
+    @Test
+    fun `substituted runner up clears preparing identity hls`() = runBlocking {
+        provider.resolveAnswer = StreamResponse(
+            success = true, streamHandle = "handle-2",
+            kind = "playlist",
+            mimeType = "application/vnd.apple.mpegurl",
+            fileSizeBytes = 1_000L,
+        )
+        val plan = RecipePlan(
+            recipes = listOf(
+                WireRecipe(
+                    recipeId = "r1", protocol = "hls",
+                    copyId = 11L, host = "hostone",
+                ),
+            ),
+            protocol = "hls",
+            recommendedRecipeId = "r1",
+        )
+        val snapshot = DownloadMetadataSnapshot(
+            year = 2026,
+            audioLanguages = listOf("Hindi"),
+            subtitleLanguages = listOf("Urdu"),
+            qualityBand = "720p",
+        )
+        val preparingId = repo.beginPreparingDownload(
+            handle = "handle-1", title = "Echoes of Silence",
+            printLabel = "720p", band = "720p",
+            sizeBytes = 2_000_000_000L,
+            scope = DownloadScope(season = 1, episode = 2),
+            copyId = 11L, recipeId = "r1",
+            recipePlan = plan, protocol = "hls",
+            metadata = snapshot,
+        )!!
+        val result = repo.enqueueHlsFile(
+            "handle-2", "Echoes of Silence", "720p",
+            scope = DownloadScope(season = 1, episode = 2),
+            preparingId = preparingId,
+            metadata = snapshot,
+        )
+        assertTrue(result is DeviceDownloadResult.Enqueued)
+        val entry = repo.entity(preparingId)!!
+        assertEquals("handle-2", entry.handle)
+        assertNull(entry.copyId)
+        assertNull(entry.recipeId)
+        assertNull(entry.recipePlanJson)
+        assertNull(entry.exactTotalBytes)
+        assertNull(entry.hostName)
+        // No runner-up size named: the primary's frozen size and
+        // band do not carry over.
+        assertEquals(0L, entry.bytesTotal)
+        assertFalse(entry.totalApprox)
+        assertNull(entry.band)
+        assertEquals(1, entry.season)
+        assertEquals(2, entry.episode)
+        val meta = DownloadMetadataSnapshotCodec.decode(entry.metadataJson)!!
+        assertEquals(2026, meta.year)
+        assertTrue(meta.audioLanguages.isEmpty())
+        assertTrue(meta.subtitleLanguages.isEmpty())
+        assertNull(meta.qualityBand)
+        drainStartedServices()
+    }
+
+    @Test
+    fun `same copy adoption keeps preparing identity`() = runBlocking {
+        val plan = RecipePlan(
+            recipes = listOf(
+                WireRecipe(
+                    recipeId = "r1", protocol = "progressive",
+                    copyId = 11L, host = "hostone",
+                ),
+            ),
+            protocol = "progressive",
+            recommendedRecipeId = "r1",
+        )
+        val snapshot = DownloadMetadataSnapshot(
+            year = 2026, audioLanguages = listOf("Hindi"),
+            qualityBand = "720p",
+        )
+        val preparingId = repo.beginPreparingDownload(
+            handle = "handle-1", title = "Echoes of Silence",
+            printLabel = "720p", band = "720p",
+            copyId = 11L, recipeId = "r1",
+            recipePlan = plan, protocol = "progressive",
+            metadata = snapshot,
+        )!!
+        val result = repo.enqueue(
+            "handle-1", "Echoes of Silence", "720p",
+            band = "720p", preparingId = preparingId,
+        )
+        assertTrue(result is DeviceDownloadResult.Enqueued)
+        val entry = repo.entity(preparingId)!!
+        assertEquals(11L, entry.copyId)
+        assertEquals("r1", entry.recipeId)
+        assertTrue(entry.recipePlanJson != null)
+        val meta = DownloadMetadataSnapshotCodec.decode(entry.metadataJson)!!
+        assertEquals(listOf("Hindi"), meta.audioLanguages)
+        assertEquals("720p", meta.qualityBand)
+        drainStartedServices()
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.raddstream.app.data.cache.KeepsBudgetStatus
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.UptimeClock
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.downloadProtocolVerdict
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.recipe.RecipePlan
@@ -235,6 +236,13 @@ class CacheRepository @Inject constructor(
         recipePlan: RecipePlan? = null,
         band: String? = null,
     ): KeepOutcome {
+        // DASH gate, keep door: this engine saves HLS only and
+        // there is no DASH saver, so a proven-DASH plan never
+        // becomes a keep row (mixed hls+dash keeps as hls; the
+        // download mint waves exclude the dash recipes).
+        if (downloadProtocolVerdict(null, recipePlan).refused) {
+            return KeepOutcome.Unavailable
+        }
         val downloadScope = (scope ?: DownloadScope(postId = postId)).normalized()
             .backfilledWith(DownloadScope(postId = postId))
         val recipePlanJson = RecipePlanCodec.encode(recipePlan)

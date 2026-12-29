@@ -601,4 +601,78 @@ class RecipeRobustnessTest {
             .mintForDownload(plan(recipe, protocol = "progressive"), "progressive")
         assertTrue(attempt is RecipeRunner.MintAttempt.Minted)
     }
+
+    // DASH protocol gate: no DASH saver exists, so a download
+    // mint never crowns DASH — labelled, body-proven, or mixed.
+    // Play is unchanged: DASH still mints/probes ready there.
+
+    @Test
+    fun `hls download mint over dash only copies fails without minting`() = runBlocking {
+        val dash = bridgeRecipe("d", 1, protocol = "dash")
+        val transport = Fake { ok("https://files.example.invalid/manifest.mpd") }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForDownload(plan(dash, protocol = "dash"), "hls")
+        assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
+        val failures = (attempt as RecipeRunner.MintAttempt.AllFailed).failures
+        assertEquals(listOf("d"), failures.map { it.recipeId })
+        assertTrue(failures.single().failure.detail.orEmpty()
+            .contains("dash manifest not downloadable"))
+        // Filtered before mint/probe: no bridge was ever asked.
+        assertTrue(transport.requests.isEmpty())
+        // A dash want itself has no saver wave either.
+        val dashWant = RecipeRunner(transport = transport)
+            .mintForDownload(plan(dash, protocol = "dash"), "dash")
+        assertTrue(dashWant is RecipeRunner.MintAttempt.AllFailed)
+        assertTrue(transport.requests.isEmpty())
+    }
+
+    @Test
+    fun `extensionless mpd body fails progressive download probe but plays`() = runBlocking {
+        val recipe = bridgeRecipe("p", 1, protocol = "progressive")
+        val transport = Fake { req ->
+            if (req.url.contains("bridge-p")) {
+                // Extensionless endpoint: the label says file,
+                // the body proves DASH.
+                ok("https://files.example.invalid/stream")
+            } else {
+                ok("<?xml version=\"1.0\"?><MPD type=\"static\"></MPD>")
+            }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForDownload(plan(recipe, protocol = "progressive"), "progressive")
+        assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
+        val failures = (attempt as RecipeRunner.MintAttempt.AllFailed).failures
+        assertTrue(failures.any {
+            it.failure.detail.orEmpty()
+                .contains("dash manifest not downloadable")
+        })
+        // Same copy still plays: the gate is download-only.
+        val play = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe, protocol = "progressive"))
+        assertTrue(play is RecipeRunner.MintAttempt.Minted)
+    }
+
+    @Test
+    fun `mixed hls and dash download mint saves the hls copy`() = runBlocking {
+        val dash = bridgeRecipe("d", 1, protocol = "dash")
+        val hls = bridgeRecipe("h", 2, protocol = "hls")
+        val transport = Fake { req ->
+            when {
+                req.url.contains("bridge-d") ->
+                    ok("https://files.example.invalid/manifest.mpd")
+                req.url.contains("bridge-h") ->
+                    ok("https://files.example.invalid/master.m3u8")
+                req.url.endsWith(".m3u8") -> ok("#EXTM3U\n#EXT-X-ENDLIST")
+                else -> ok("<MPD></MPD>")
+            }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForDownload(plan(dash, hls, protocol = "dash"), "hls")
+        assertTrue(attempt is RecipeRunner.MintAttempt.Minted)
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("h", minted.recipe.recipeId)
+        assertTrue(minted.fileUrl.endsWith(".m3u8"))
+        // The dash copy was never minted/probed for the download.
+        assertFalse(transport.asked.any { it.contains("bridge-d") })
+    }
 }

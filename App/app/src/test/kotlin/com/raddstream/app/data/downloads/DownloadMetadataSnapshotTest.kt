@@ -63,6 +63,28 @@ class DownloadMetadataSnapshotTest {
     }
 
     @Test
+    fun workOnlyClearsCopyTracksAndBand() {
+        val work = DownloadMetadataSnapshot(
+            year = 2026, genre = "Drama", originalLanguage = "Korean",
+            audioLanguages = listOf("Hindi"),
+            subtitleLanguages = listOf("Urdu"),
+            qualityBand = "720p",
+        ).workOnly()!!
+        assertEquals(2026, work.year)
+        assertEquals("Drama", work.genre)
+        assertEquals("Korean", work.originalLanguage)
+        assertEquals(emptyList<String>(), work.audioLanguages)
+        assertEquals(emptyList<String>(), work.subtitleLanguages)
+        assertNull(work.qualityBand)
+        // Tracks-only snapshot has no work truth left.
+        assertNull(
+            DownloadMetadataSnapshot(
+                audioLanguages = listOf("Hindi"), qualityBand = "720p",
+            ).workOnly(),
+        )
+    }
+
+    @Test
     fun backfillNeverBorrowsAudio() {
         val base = DownloadMetadataSnapshot(year = 2024, audioLanguages = listOf("Urdu"))
         val merged = base.backfilledWith(

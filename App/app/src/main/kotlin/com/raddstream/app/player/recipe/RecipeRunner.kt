@@ -88,6 +88,41 @@ object DetailApiCount {
 }
 
 /**
+ * Downloadable saver shapes. There is no DASH saver: an MPD can
+ * play (ExoPlayer) but neither the HLS segment-merge nor the
+ * progressive file saver can save it, so a download mint must
+ * never crown a DASH copy — labelled, or proven by its body.
+ */
+internal val DOWNLOADABLE_PROTOCOLS = setOf("hls", "progressive")
+
+/**
+ * Protocol waves for a download mint, in try order: the wanted
+ * saver shape, unknown-protocol copies (their probe body decides),
+ * then the other downloadable shape (cross-protocol conversion
+ * owns that landing). DASH-labelled copies are in NO wave, and a
+ * DASH want has no waves at all — mixed hls+dash saves the hls,
+ * dash-only fails instead of saving an MPD as a file. Pure.
+ */
+internal fun downloadProtocolWaves(
+    ordered: List<WireRecipe>,
+    wanted: String?,
+): List<List<WireRecipe>> {
+    if (wanted == "dash") return emptyList()
+    val eligible = ordered.filter {
+        WireRecipe.normalizeProtocol(it.protocol) != "dash"
+    }
+    if (wanted == null) return listOf(eligible).filter { it.isNotEmpty() }
+    return listOf(
+        eligible.filter { WireRecipe.normalizeProtocol(it.protocol) == wanted },
+        eligible.filter { WireRecipe.normalizeProtocol(it.protocol) == null },
+        eligible.filter {
+            val p = WireRecipe.normalizeProtocol(it.protocol)
+            p != null && p != wanted && p in DOWNLOADABLE_PROTOCOLS
+        },
+    ).filter { it.isNotEmpty() }
+}
+
+/**
  * Hybrid recipe engine — the runner (spec `hybrid-recipe-wire-spec-20261210.md` §2–§4).
  *
  * Tries the ranked recipes in order with NO server round-trip between
@@ -570,16 +605,29 @@ class RecipeRunner(
         // a fast other-protocol copy must not crown a download
         // whose downloader cannot save that shape (Stranger
         // Things S1E1 first attempt). Wanted first, unknown
-        // second, other protocol only after both truly fail.
-        val waves = if (wanted == null) listOf(ordered) else listOf(
-            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == wanted },
-            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == null },
-            ordered.filter {
-                val p = WireRecipe.normalizeProtocol(it.protocol)
-                p != null && p != wanted
-            },
-        ).filter { it.isNotEmpty() }
-        if (waves.isEmpty()) return MintAttempt.AllFailed(emptyList())
+        // second, other downloadable protocol only after both
+        // truly fail. DASH is in no wave (no DASH saver): an
+        // hls mint over dash-only copies fails here, and a
+        // mixed hls+dash plan saves the hls copy.
+        val waves = downloadProtocolWaves(ordered, wanted)
+        if (waves.isEmpty()) {
+            // Name the refusal per copy so the caller's failure
+            // line is classifiable, not an empty mystery.
+            val dashOnly = wanted == "dash" || ordered.any {
+                WireRecipe.normalizeProtocol(it.protocol) == "dash"
+            }
+            return MintAttempt.AllFailed(
+                if (!dashOnly) emptyList() else ordered.map { recipe ->
+                    AttemptFailure(
+                        recipe.recipeId,
+                        RecipeFailure(
+                            RecipeErrorClass.INVALID_RECIPE, 0,
+                            detail = "dash manifest not downloadable",
+                        ),
+                    )
+                },
+            )
+        }
         val failures = ArrayList<AttemptFailure>()
         for (wave in waves) {
             val pinned = wave.filter {
@@ -594,6 +642,11 @@ class RecipeRunner(
                 // Download same-copy truth stays sequential: a
                 // hanging proven copy is never hedged past.
                 hedge = false,
+                // Probe gate: an unknown/progressive-labelled
+                // copy whose body is an MPD (extensionless or
+                // not) fails the probe, never crowns a saver
+                // that cannot save DASH.
+                downloadGate = true,
             )) {
                 is MintAttempt.Minted -> return attempt
                 is MintAttempt.AllFailed -> failures += attempt.failures
@@ -642,6 +695,7 @@ class RecipeRunner(
         raceLimit: Int? = null,
         allowLanguageFallback: Boolean = false,
         hedge: Boolean = true,
+        downloadGate: Boolean = false,
     ): MintAttempt {
         // Debug-only forced-fallback proof (release: untouched).
         val activeRecipes = DebugForceFail.filter(recipes)
@@ -726,7 +780,7 @@ class RecipeRunner(
                 }
             }
         }
-        raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge)
+        raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge, downloadGate)
             ?.let {
                 logWinner(it, "race")
                 return MintAttempt.Minted(it)
@@ -768,6 +822,7 @@ class RecipeRunner(
         perRecipeTimeoutMs: Long,
         failures: MutableList<AttemptFailure>,
         hedge: Boolean = true,
+        downloadGate: Boolean = false,
     ): MintedRecipe? {
         if (waves.isEmpty()) return null
         return coroutineScope {
@@ -786,7 +841,7 @@ class RecipeRunner(
                 pending[index] = async {
                     raceWave(
                         plan, wave, perRecipeTimeoutMs, headStart,
-                        waveFailures[index],
+                        waveFailures[index], downloadGate,
                     )
                 }
             }
@@ -911,6 +966,7 @@ class RecipeRunner(
         perRecipeTimeoutMs: Long,
         headStartMs: Long,
         failures: MutableList<AttemptFailure>,
+        downloadGate: Boolean = false,
     ): MintedRecipe? = coroutineScope {
         val jobs = wave.mapIndexed { index, recipe ->
             async {
@@ -920,7 +976,7 @@ class RecipeRunner(
                 // risk); no correct copy in wave = no added wait.
                 delay(raceStaggerMs(recipe, wave, index, headStartMs, plan.subtitleLanguage))
                 try {
-                    mintAndProbe(plan, recipe, perRecipeTimeoutMs)
+                    mintAndProbe(plan, recipe, perRecipeTimeoutMs, downloadGate = downloadGate)
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     // One bad recipe (malformed URL, reporter/engine
@@ -979,6 +1035,7 @@ class RecipeRunner(
         band: String? = plan.band,
         exactBand: Boolean = plan.band != null,
         deepProbe: Boolean = false,
+        downloadGate: Boolean = false,
     ): Pair<MintedRecipe?, AttemptFailure?> {
         val maxAttempts = (recipe.maxAttempts ?: 1)
             .coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
@@ -1039,7 +1096,7 @@ class RecipeRunner(
                                     corrected.headers,
                                 )
                             // Probe first small piece/manifest only.
-                            val probe = probeMinted(corrected, deep = deepProbe)
+                            val probe = probeMinted(corrected, deep = deepProbe, downloadGate = downloadGate)
                             val probeFailure = probe.failure?.asMintedProbeFailure()
                             if (probeFailure == null) {
                                 result = corrected.copy(
@@ -1149,6 +1206,7 @@ class RecipeRunner(
             "wrong_duration size=" in d -> "wrong_duration_size"
             "html page" in d -> "html_page"
             "manifest invalid" in d -> "manifest_invalid"
+            "dash manifest not downloadable" in d -> "dash_not_downloadable"
             "media body empty" in d -> "empty_body"
             "redirect malformed" in d -> "redirect_malformed"
             "variant malformed" in d -> "variant_malformed"
@@ -1193,6 +1251,7 @@ class RecipeRunner(
 
     private suspend fun probeMinted(
         minted: MintedRecipe, deep: Boolean = false,
+        downloadGate: Boolean = false,
     ): ProbeOutcome {
         var rangeSupported: Boolean? = null
         var url = minted.fileUrl
@@ -1276,7 +1335,7 @@ class RecipeRunner(
                         rangeSupported = response.status == 206 ||
                             response.header("Content-Range") != null
                     }
-                    val failure = probeBodyVerdict(minted, url, response, deep)
+                    val failure = probeBodyVerdict(minted, url, response, deep, downloadGate)
                         ?: wrongSizeFailure(minted, response)
                     // Head-byte cache truth: progressive only,
                     // from byte 0 (206 Content-Range starts 0,
@@ -1326,12 +1385,16 @@ class RecipeRunner(
         url.substringAfter("://", url).substringBefore('/')
             .substringBefore('?').lowercase()
 
-    /** Ready verdict from a 200/206 probe body. */
+    /** Ready verdict from a 200/206 probe body. [downloadGate]
+     *  is the download mint only: DASH plays, but no saver can
+     *  save an MPD, so a proven-DASH body/endpoint fails there
+     *  whatever its label or extension said. Play is unchanged. */
     private suspend fun probeBodyVerdict(
         minted: MintedRecipe,
         url: String,
         response: RecipeHttpResponse,
         deep: Boolean = false,
+        downloadGate: Boolean = false,
 ): RecipeFailure? {
         val body = response.body
         val trimmed = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
@@ -1341,7 +1404,25 @@ class RecipeRunner(
         if (trimmed.startsWith("#EXTM3U")) {
             return probeHlsDeep(minted, url, body, deep)
         }
-        if (trimmed.contains("<MPD", ignoreCase = true)) return null // DASH
+        if (trimmed.contains("<MPD", ignoreCase = true)) {
+            // DASH: ready to play, never ready to save — an
+            // extensionless MPD under a progressive/unknown
+            // label fails the download probe here.
+            return if (downloadGate) RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe dash manifest not downloadable",
+            ) else null
+        }
+        if (downloadGate && (path.endsWith(".mpd") ||
+                WireRecipe.normalizeProtocol(
+                    response.header("Content-Type"),
+                ) == "dash")
+        ) {
+            return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe dash manifest not downloadable",
+            )
+        }
         if (looksHtml) {
             return RecipeFailure(
                 RecipeErrorClass.INVALID_RECIPE, 0,

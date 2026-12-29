@@ -212,6 +212,8 @@ class SegmentedDownloadTest {
         private val failProbeFirst: Int = 0,
         /** Probe failure kind that never succeeds. */
         private val alwaysFailProbe: SegmentFailureKind? = null,
+        /** Failure kind for [alwaysFail] segments (default: transient I/O). */
+        private val alwaysFailKind: SegmentFailureKind = SegmentFailureKind.IO,
     ) : SegmentFetcher {
         val fetchedIndices = ArrayList<Int>()
         private val attempts = HashMap<Int, Int>()
@@ -238,7 +240,7 @@ class SegmentedDownloadTest {
             fetchedIndices.add(range.index)
             throwIo[range.index]?.let { throw it }
             if (range.index in alwaysFail) {
-                throw SegmentFetchException(SegmentFailureKind.IO, message = "always down")
+                throw SegmentFetchException(alwaysFailKind, message = "always down")
             }
             if (attempt <= (failFirst[range.index] ?: 0)) {
                 throw SegmentFetchException(SegmentFailureKind.IO, message = "transient")
@@ -344,6 +346,10 @@ class SegmentedDownloadTest {
             val journal = SegmentJournal.fresh(fileBytes.size.toLong(), planSegments(fileBytes.size.toLong(), 4))
             val outcome = engine(fetcher).download("https://host.test/file", temp, journal) { _, _ -> }
             assertTrue("a dead probe must fail: $outcome", outcome is SegmentedOutcome.Failed)
+            assertTrue(
+                "a probe that never answers proves nothing about the copy — bytes keep",
+                (outcome as SegmentedOutcome.Failed).keepsBytes,
+            )
             assertEquals(1 + MAX_SEGMENT_RETRIES, fetcher.probeAttempts)
         } finally {
             dir.deleteRecursively()
@@ -360,6 +366,10 @@ class SegmentedDownloadTest {
             val outcome = engine(fetcher).download("https://host.test/file", temp, journal) { _, _ -> }
             assertTrue("a 404 probe must fail: $outcome", outcome is SegmentedOutcome.Failed)
             assertEquals("link_expired", (outcome as SegmentedOutcome.Failed).kind)
+            assertTrue(
+                "a dead link is not a proven different copy — bytes keep for the re-resolve",
+                (outcome as SegmentedOutcome.Failed).keepsBytes,
+            )
             assertEquals(1, fetcher.probeAttempts)
         } finally {
             dir.deleteRecursively()
@@ -426,6 +436,12 @@ class SegmentedDownloadTest {
             assertEquals(DeviceDownloadErrorKind.SAVE_FAILED, failed.kind)
             // The finished segments' bytes and journal stay — a retry after
             // freeing space resumes from them, it does not start over.
+            // ENOSPC keeps, explicitly: the disposition is what stops the
+            // service deleting the temp + journal on this Failed.
+            assertEquals(
+                SegmentedFailureDisposition.KEEP_AS_PARTIAL, failed.disposition,
+            )
+            assertTrue(failed.keepsBytes)
             assertEquals(listOf(1), failed.journal.missingIndices())
         } finally {
             dir.deleteRecursively()
@@ -504,6 +520,13 @@ class SegmentedDownloadTest {
             val stale = SegmentJournal.fresh(500, planSegments(500, 4))
             val outcome = engine(fetcher).download("https://host.test/file", temp, stale) { _, _ -> }
             assertTrue(outcome is SegmentedOutcome.Failed)
+            // The one discard: a proven different-sized copy can never
+            // resume these parts, so only here may they be cleared.
+            val failed = outcome as SegmentedOutcome.Failed
+            assertEquals(
+                SegmentedFailureDisposition.DISCARD_DIFFERENT_COPY, failed.disposition,
+            )
+            assertFalse(failed.keepsBytes)
         } finally {
             dir.deleteRecursively()
         }
@@ -516,12 +539,15 @@ class SegmentedDownloadTest {
         private val bytes: ByteArray,
         private val supportRange: Boolean = true,
         private val forbidden: Boolean = false,
-        // 3 Dec 2026 (inventory 1-18): when true, the 206 still serves the
-        // right slice but its Content-Range names a range no segment ever
-        // asks for ("bytes 0-99") — the wrong-range case, isolated from
-        // the body. The probe still parses the total after the slash, so
-        // the probe succeeds and only the segment fetch is refused.
+        // 3 Dec 2026 (inventory 1-18): when true, segment 206s still
+        // serve the right slice but their Content-Range names a range
+        // no segment ever asks for ("bytes 0-99") — the wrong-range
+        // case, isolated from the body. The probe (bytes=0-0) answers
+        // correctly, so only the segment fetch is refused; a wrong
+        // probe header is scripted separately below.
         private val wrongContentRange: Boolean = false,
+        /** Content-Range for the bytes=0-0 probe only; null = honest. */
+        private val probeContentRange: String? = null,
     ) {
         val client: OkHttpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -552,8 +578,13 @@ class SegmentedDownloadTest {
                     .message("Partial Content")
                     .header(
                         "Content-Range",
-                        if (wrongContentRange) "bytes 0-99/${bytes.size}"
-                        else "bytes $start-$end/${bytes.size}",
+                        when {
+                            range == "bytes=0-0" && probeContentRange != null ->
+                                probeContentRange
+                            wrongContentRange && range != "bytes=0-0" ->
+                                "bytes 0-99/${bytes.size}"
+                            else -> "bytes $start-$end/${bytes.size}"
+                        },
                     )
                     .header("Content-Type", "video/mp4")
                     .body(slice.toResponseBody(null))
@@ -658,6 +689,176 @@ class SegmentedDownloadTest {
         assertFalse(contentRangeMatchesRange("bytes */1048576", 250, 499))
         assertFalse(contentRangeMatchesRange("bytes 250-499", 250, 499))
         assertFalse(contentRangeMatchesRange("garbage", 250, 499))
+    }
+
+    // ── probe Content-Range validation (bytes 0-0/* is legal) ─────────
+    //
+    // The probe asks for exactly bytes=0-0. A server may answer
+    // "bytes 0-0/*" — Range honoured, total unnamed — which used to
+    // fall back to the 1-byte body's Content-Length, inventing a
+    // 1-byte total that then "proved" a different copy and got the
+    // saved parts deleted. Unknown is 0; a wrong start/end is
+    // rejected, never trusted.
+
+    @Test
+    fun `probe total accepts exact 0-0 with a total or an unknown total`() {
+        assertEquals(1_048_576L, probeTotalBytesFromContentRange("bytes 0-0/1048576"))
+        assertEquals(1L, probeTotalBytesFromContentRange("bytes 0-0/1"))
+        // Legal unknown total: 0, not the probe body's 1 byte.
+        assertEquals(0L, probeTotalBytesFromContentRange("bytes 0-0/*"))
+    }
+
+    @Test
+    fun `probe total rejects a wrong start or end`() {
+        assertNull(probeTotalBytesFromContentRange("bytes 1-1/1048576"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-1/1048576"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-99/1048576"))
+        assertNull(probeTotalBytesFromContentRange("bytes 1-1/*"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-99/*"))
+        assertNull(probeTotalBytesFromContentRange("bytes */1048576"))
+    }
+
+    @Test
+    fun `probe total rejects missing malformed and impossible totals`() {
+        assertNull(probeTotalBytesFromContentRange(null))
+        assertNull(probeTotalBytesFromContentRange(""))
+        assertNull(probeTotalBytesFromContentRange("garbage"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-0"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-0/abc"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-0/0"))
+        assertNull(probeTotalBytesFromContentRange("bytes 0-0/-5"))
+    }
+
+    @Test
+    fun `real fetcher probe reads bytes 0-0 star as range support with unknown total`() = runBlocking {
+        val fetcher = OkHttpSegmentFetcher(
+            RangeClient(fileBytes, probeContentRange = "bytes 0-0/*").client,
+        )
+        val probe = fetcher.probe("https://host.test/file")
+        assertTrue(probe.rangeSupported)
+        // 0 = unknown. The 1-byte probe body must not become a total.
+        assertEquals(0L, probe.totalBytes)
+    }
+
+    @Test
+    fun `real fetcher probe rejects a 206 naming the wrong range`() = runBlocking {
+        for (header in listOf("bytes 0-99/${fileBytes.size}", "bytes 1-1/${fileBytes.size}")) {
+            val fetcher = OkHttpSegmentFetcher(
+                RangeClient(fileBytes, probeContentRange = header).client,
+            )
+            try {
+                fetcher.probe("https://host.test/file")
+                fail("a probe answering $header must be rejected")
+            } catch (e: SegmentFetchException) {
+                assertEquals(SegmentFailureKind.RANGE_MISMATCH, e.kind)
+            }
+        }
+    }
+
+    @Test
+    fun `an unknown-total probe falls back to single and never invents a mismatch`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val temp = File(dir, "out.tmp")
+            val fetcher = OkHttpSegmentFetcher(
+                RangeClient(fileBytes, probeContentRange = "bytes 0-0/*").client,
+            )
+            val journal = SegmentJournal.fresh(
+                fileBytes.size.toLong(), planSegments(fileBytes.size.toLong(), 4),
+            )
+            val outcome = engine(fetcher).download("https://host.test/file", temp, journal) { _, _ -> }
+            // Unknown total is the single connection's job — not a
+            // Failed "copy changed" that would discard saved parts.
+            assertTrue(outcome is SegmentedOutcome.FallbackToSingle)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a wrong-range probe fails keeping the journal and temp bytes`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val temp = File(dir, "out.tmp")
+            val ranges = planSegments(fileBytes.size.toLong(), 4)
+            // Segment 0 already on disk, journaled done: a lying probe
+            // proves nothing about this copy, so nothing may be deleted.
+            java.io.RandomAccessFile(temp, "rw").use { raf ->
+                raf.setLength(fileBytes.size.toLong())
+                raf.write(fileBytes, 0, ranges[0].length.toInt())
+            }
+            val journal = SegmentJournal(
+                fileBytes.size.toLong(),
+                ranges.mapIndexed { i, range ->
+                    if (i == 0) SegmentState(range, range.length, true)
+                    else SegmentState(range, 0L, false)
+                },
+            )
+            val fetcher = OkHttpSegmentFetcher(
+                RangeClient(
+                    fileBytes,
+                    probeContentRange = "bytes 0-99/${fileBytes.size}",
+                ).client,
+            )
+            val outcome = engine(fetcher).download("https://host.test/file", temp, journal) { _, _ -> }
+            assertTrue("a wrong-range probe must fail: $outcome", outcome is SegmentedOutcome.Failed)
+            val failed = outcome as SegmentedOutcome.Failed
+            assertTrue(failed.keepsBytes)
+            assertEquals(ranges[0].length, failed.journal.bytesDownloaded())
+            assertTrue(temp.exists())
+            assertEquals(fileBytes[0].toInt(), temp.readBytes()[0].toInt())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── failure-keep classification ────────────────────────────────────
+    //
+    // A Failed used to delete temp + journal whatever the cause —
+    // ENOSPC, a dead link, a dropped probe all threw away finished
+    // segments. Only a proven different copy may discard; every
+    // other failure keeps the bytes as a PARTIAL row.
+
+    @Test
+    fun `only a proven different copy discards saved bytes`() {
+        assertEquals(
+            SegmentedFailureDisposition.KEEP_AS_PARTIAL,
+            segmentedFailureDisposition(provenDifferentCopy = false),
+        )
+        assertEquals(
+            SegmentedFailureDisposition.DISCARD_DIFFERENT_COPY,
+            segmentedFailureDisposition(provenDifferentCopy = true),
+        )
+        // Safe by default: a Failed built without a disposition keeps.
+        val journal = SegmentJournal.fresh(1_000, planSegments(1_000, 4))
+        assertTrue(SegmentedOutcome.Failed(journal, "boom").keepsBytes)
+    }
+
+    @Test
+    fun `a segment source dying mid-download fails keeping the finished segments`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val temp = File(dir, "out.tmp")
+            val fetcher = FakeFetcher(
+                fileBytes,
+                alwaysFail = setOf(2),
+                alwaysFailKind = SegmentFailureKind.HTTP_404,
+            )
+            val journal = SegmentJournal.fresh(
+                fileBytes.size.toLong(), planSegments(fileBytes.size.toLong(), 4),
+            )
+            val outcome = engine(fetcher).download("https://host.test/file", temp, journal) { _, _ -> }
+            assertTrue("a dead segment source must fail: $outcome", outcome is SegmentedOutcome.Failed)
+            val failed = outcome as SegmentedOutcome.Failed
+            assertEquals("link_expired", failed.kind)
+            // Not a proven different copy: the finished segments keep
+            // for the re-resolved retry instead of being deleted.
+            assertTrue(failed.keepsBytes)
+            assertEquals(listOf(2), failed.journal.missingIndices())
+            assertTrue(temp.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     // ── pause actually pauses (3 Dec 2026, Doraemon) ───────────────────

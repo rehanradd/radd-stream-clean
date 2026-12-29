@@ -85,7 +85,11 @@ import java.util.concurrent.TimeUnit
  * Downloads row. The message stays as the stored diagnostic; the screen
  * never sees it.
  */
-internal class DownloadHttpException(val code: Int) : IOException("HTTP $code")
+internal class DownloadHttpException(
+    val code: Int,
+    /** `Content-Range` of the refused answer, when it carried one (416 proof). */
+    val contentRange: String? = null,
+) : IOException("HTTP $code")
 
 /** True when an HTTP code is worth one more try: 429, or any 5xx. */
 internal fun isTransientHttpCode(code: Int): Boolean = code == 429 || code in 500..599
@@ -131,8 +135,9 @@ internal suspend fun executeFirstFetchWithRetry(
             val response = call.executeCancellable()
             if (response.isSuccessful) return call to response
             val code = response.code
+            val contentRange = response.header("Content-Range")
             response.close()
-            throw DownloadHttpException(code)
+            throw DownloadHttpException(code, contentRange)
         } catch (ce: CancellationException) {
             onFailedAttempt?.invoke(call)
             throw ce
@@ -808,34 +813,7 @@ class DownloadService : Service() {
                 pinnedRecipeId = entry.recipeId, pinnedCopyId = entry.copyId,
             )) {
                 is RecipeRunner.MintAttempt.Minted -> {
-                    val winner = attempt.minted.recipe
-                    // APK4673: size truth per picked band — copy/top-band
-                    // size is never this band's exact gate.
-                    val mintSize = mintDownloadSize(
-                        winner, entry.band ?: recipePlan.band,
-                    )
-                    if (resumeMustRestartForCopy(
-                            entry.copyId, winner.copyId, entry.bytesDownloaded,
-                            entry.exactTotalBytes,
-                            mintSize?.takeIf { it.exact }?.bytes,
-                            entry.recipeId, winner.recipeId,
-                        )
-                    ) {
-                        // Different copy + bytes: restart 0, never append.
-                        repo.entity(id)?.let { repo.deleteOutput(it) }
-                        clearSegmentState(id)
-                        repo.resetResume(id, clearCopyIdentity = true)
-                    }
-                    repo.updateRecipeMint(
-                        id, attempt.minted.fileUrl, attempt.minted.headers, winner.host,
-                        copyId = winner.copyId, recipeId = winner.recipeId,
-                        sizeBytes = mintSize?.bytes,
-                        sizeExact = mintSize?.exact == true,
-                        mintedBand = actualMintedDownloadBand(
-                            winner, entry.band ?: recipePlan.band,
-                        ),
-                    )
-                    com.raddstream.app.http.UrlHeaderRegistry.shared.register(attempt.minted.fileUrl, attempt.minted.headers)
+                    applyProgressiveMint(id, entry, attempt, recipePlan.band)
                 }
                 is RecipeRunner.MintAttempt.AllFailed -> {
                     // 3941 flaw 2: progressive mint dead at zero bytes
@@ -1062,11 +1040,109 @@ class DownloadService : Service() {
      * from zero — once, via [allowRestart] — never by appending foreign bytes.
      */
     /**
-     * Stall/403 transfer fallback: a drive that failed early (low
-     * bytes) on host-refused/transfer-stall switches to the same
-     * band/language copy in the other protocol instead of dying on
-     * the stalled host. One conversion per drive (allow flag).
-     * Returns true when the fallback drive ran.
+     * Apply a winning progressive mint to the row: copy-lock restart
+     * when the winner is a different copy than the saved bytes,
+     * then persist URL/headers/size truth. Returns the fresh row
+     * with [DeviceDownloadEntity.bytesDownloaded] naming the bytes
+     * that survive the mint (0 after a copy-lock restart, the
+     * caller's authoritative count otherwise), or null when the
+     * row is gone. Shared by the drive-start mint in [download]
+     * and the in-drive re-mint after a 403/404/410.
+     */
+    private fun applyProgressiveMint(
+        id: String,
+        entry: DeviceDownloadEntity,
+        attempt: RecipeRunner.MintAttempt.Minted,
+        planBand: String?,
+    ): DeviceDownloadEntity? {
+        val winner = attempt.minted.recipe
+        // APK4673: size truth per picked band — copy/top-band
+        // size is never this band's exact gate.
+        val mintSize = mintDownloadSize(
+            winner, entry.band ?: planBand,
+        )
+        var restarted = false
+        if (resumeMustRestartForCopy(
+                entry.copyId, winner.copyId, entry.bytesDownloaded,
+                entry.exactTotalBytes,
+                mintSize?.takeIf { it.exact }?.bytes,
+                entry.recipeId, winner.recipeId,
+            )
+        ) {
+            // Different copy + bytes: restart 0, never append.
+            repo.entity(id)?.let { repo.deleteOutput(it) }
+            clearSegmentState(id)
+            repo.resetResume(id, clearCopyIdentity = true)
+            restarted = true
+        }
+        repo.updateRecipeMint(
+            id, attempt.minted.fileUrl, attempt.minted.headers, winner.host,
+            copyId = winner.copyId, recipeId = winner.recipeId,
+            sizeBytes = mintSize?.bytes,
+            sizeExact = mintSize?.exact == true,
+            mintedBand = actualMintedDownloadBand(
+                winner, entry.band ?: planBand,
+            ),
+        )
+        com.raddstream.app.http.UrlHeaderRegistry.shared.register(
+            attempt.minted.fileUrl, attempt.minted.headers,
+        )
+        return repo.entity(id)?.copy(
+            bytesDownloaded = if (restarted) 0L else entry.bytesDownloaded,
+        )
+    }
+
+    /**
+     * In-drive re-mint for a progressive drive whose signed URL
+     * died (403/404/410, or a mid-body drop): mint a FRESH URL for
+     * the same pinned copy/recipe — recipe rows re-mint on the
+     * phone, server rows re-resolve the same handle — so the
+     * caller Range-resumes from the checkpoint bytes instead of
+     * retrying the dead URL or failing the row. Works at zero
+     * bytes for recipe rows (a dead first fetch re-mints too);
+     * the server re-resolve still needs bytes worth keeping.
+     * Null when no fresh URL could be minted.
+     */
+    private suspend fun remintProgressiveInDrive(
+        id: String,
+        entry: DeviceDownloadEntity,
+        downloaded: Long,
+        total: Long,
+    ): DeviceDownloadEntity? {
+        // The ledger must name the checkpoint bytes before the
+        // copy-lock / same-file proofs judge them.
+        if (downloaded > 0L) repo.markProgress(id, downloaded, total)
+        val current = repo.entity(id) ?: return null
+        if (current.state == DeviceDownloadState.PAUSED ||
+            current.state == DeviceDownloadState.READY
+        ) return null
+        val plan = RecipePlanCodec.decode(current.recipePlanJson)?.let { raw ->
+            downloadPlanExcludingFailed(
+                raw, current.failedRecipeIds, current.failedCopyIds,
+            ) ?: raw
+        } ?: return if (downloaded > 0L && repo.reMintSameHandle(id)) {
+            repo.entity(id)?.copy(bytesDownloaded = downloaded)
+        } else {
+            null
+        }
+        val attempt = recipeRunner().mintForDownload(
+            plan, "progressive",
+            pinnedRecipeId = current.recipeId, pinnedCopyId = current.copyId,
+        )
+        val minted = attempt as? RecipeRunner.MintAttempt.Minted ?: return null
+        return applyProgressiveMint(
+            id, current.copy(bytesDownloaded = downloaded), minted, plan.band,
+        )
+    }
+
+    /**
+     * Stall/403/expired-link transfer fallback: a drive that
+     * failed early (low bytes) on host-refused/transfer-stall —
+     * or on a dead link (404/410) whose in-drive re-mint already
+     * failed or was exhausted — switches to the same
+     * band/language copy in the other protocol instead of dying
+     * on the stalled/dead host. One conversion per drive (allow
+     * flag). Returns true when the fallback drive ran.
      */
     private suspend fun tryTransferFallback(
         id: String,
@@ -1075,7 +1151,7 @@ class DownloadService : Service() {
         errorKind: String?,
         allowCrossProtocol: Boolean,
     ): Boolean {
-        if (!shouldTransferFallback(errorKind, bytesDownloaded, allowCrossProtocol)) {
+        if (!shouldCrossProtocolFallback(errorKind, bytesDownloaded, allowCrossProtocol)) {
             return false
         }
         val current = repo.entity(id) ?: return false
@@ -1093,10 +1169,15 @@ class DownloadService : Service() {
         val fallback = plan.crossProtocolDownloadFallback(
             currentProtocol, bytesDownloaded,
         ) ?: return false
-        // Discard the low-byte partial of the dead shape first.
+        // Convert BEFORE discarding anything: a refused conversion
+        // (direct row, state moved, bytes over the ceiling in the
+        // ledger) must leave the checkpoint bytes exactly as they
+        // were for the honest failure / Resume that follows.
+        if (!repo.convertProtocolForFallback(id, fallback)) return false
+        // Conversion landed: discard the low-byte partial of the
+        // dead shape (the captured row still names its files).
         repo.deleteOutput(current)
         deleteSegmentTemp(id)
-        if (!repo.convertProtocolForFallback(id, fallback)) return false
         val fresh = repo.entity(id) ?: return false
         if (fallback.toHlsFile) {
             downloadHlsFile(id, fresh, allowCrossProtocol = false)
@@ -1139,11 +1220,20 @@ class DownloadService : Service() {
                 written = 0L
                 lastRecorded = 0L
             }
-            output = openOutput(target.uri, downloaded > 0)
-            val out = output!!
+            // Preflight before append: the destination opens lazily
+            // on the first appended segment, AFTER the mint and the
+            // downloader's playlist preflight (live/empty/rendition
+            // refusals, checkpoint identity). A refused drive never
+            // opens — let alone truncates — the partial a resume
+            // checkpoint names. Append mode is decided by the
+            // checkpoint offset judged above, not by later writes.
+            val resumeAppend = downloaded > 0
+            val sinkTarget = target
             val sink = object : HlsFileSink {
                 override fun length(): Long = written
                 override fun append(bytes: ByteArray) {
+                    val out = output ?: openOutput(sinkTarget.uri, resumeAppend)
+                        .also { output = it }
                     out.write(bytes)
                     written += bytes.size
                 }
@@ -1487,20 +1577,61 @@ class DownloadService : Service() {
                     }
                 }
                 is HlsFileOutcome.Refused -> {
-                    // Refused before any segment moved: nothing on disk is a download —
-                    // drop the pending destination so no dangling row stays in
-                    // Movies/RaddStream, and leave a clean FAILED row at 0 bytes.
-                    repo.entity(id)?.let { repo.deleteOutput(it) }
-                    repo.resetResume(id)
-                    repo.markFailed(id, 0L, 0L, outcome.reason, errorKind = outcome.errorKind)
-                    repo.entity(id)?.let { notifyFailed(it, 0L, 0L) }
+                    closeQuietly(output); output = null
+                    sidecarOutputs.forEach { closeQuietly(it.stream) }
+                    if (hlsRefusedKeepsPartial(written)) {
+                        // Refused on a resume (playlist turned live /
+                        // empty / unsaveable under a checkpoint): the
+                        // partial bytes and checkpoint are the
+                        // viewer's download — keep both exactly as
+                        // they are and paint PARTIAL, never delete
+                        // the file and zero the row under them.
+                        markPartialKeepBytes(
+                            id, written, entry.bytesTotal,
+                            outcome.reason, outcome.errorKind,
+                        )
+                    } else {
+                        // Refused before any segment moved: nothing on disk is a download —
+                        // drop the pending destination so no dangling row stays in
+                        // Movies/RaddStream, and leave a clean FAILED row at 0 bytes.
+                        repo.entity(id)?.let { repo.deleteOutput(it) }
+                        repo.resetResume(id)
+                        repo.markFailed(id, 0L, 0L, outcome.reason, errorKind = outcome.errorKind)
+                        repo.entity(id)?.let { notifyFailed(it, 0L, 0L) }
+                    }
                 }
                 is HlsFileOutcome.Failed -> {
-                    // Stall/403 at low bytes: switch shape (same
-                    // band/language) instead of failing on this host.
                     val savedBytes0 = written
                     closeQuietly(output); output = null
                     sidecarOutputs.forEach { closeQuietly(it.stream) }
+                    val currentRow = repo.entity(id)
+                    // Dead link (404/410 playlist/segment): re-mint
+                    // in-drive from the checkpoint FIRST — a fresh
+                    // playlist URL resumes at the next segment and
+                    // keeps every saved byte. Only a recipe row can
+                    // mint fresh; without a plan this would retry
+                    // the same dead URL, so it never runs. Bounded
+                    // by the same in-drive retry budget; once spent,
+                    // the cross-protocol switch below gets its turn.
+                    if (currentRow != null &&
+                        currentRow.state != DeviceDownloadState.PAUSED &&
+                        shouldRemintDriveInPlace(
+                            outcome.errorKind, driveRetriesUsed,
+                            canRemint = recipePlan != null,
+                        )
+                    ) {
+                        delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
+                        downloadHlsFile(
+                            id, currentRow,
+                            allowRestart = allowRestart,
+                            allowCrossProtocol = allowCrossProtocol,
+                            driveRetriesUsed = driveRetriesUsed + 1,
+                        )
+                        return@withContext
+                    }
+                    // Stall/403 — or a dead link whose re-mint is
+                    // spent/impossible — at low bytes: switch shape
+                    // (same band/language) instead of failing here.
                     if (tryTransferFallback(
                             id, "hls", savedBytes0, outcome.errorKind, allowCrossProtocol,
                         )
@@ -1508,13 +1639,16 @@ class DownloadService : Service() {
                         return@withContext
                     }
                     // 3956: transient failure (dropped connection,
-                    // expired segment URLs, 429) retries in-drive
-                    // with a fresh mint from the checkpoint instead
-                    // of failing the row at attempt N of 6.
-                    val currentRow = repo.entity(id)
+                    // 429) retries in-drive with a fresh mint from
+                    // the checkpoint instead of failing the row at
+                    // attempt N of 6. A 403 only retries when the
+                    // retry actually re-mints (recipe plan); a
+                    // direct playlist URL is never re-pressed.
                     if (currentRow != null &&
                         currentRow.state != DeviceDownloadState.PAUSED &&
-                        shouldRetryDriveInPlace(outcome.errorKind, driveRetriesUsed)
+                        shouldRetryDriveInPlace(outcome.errorKind, driveRetriesUsed) &&
+                        (outcome.errorKind != DeviceDownloadErrorKind.HOST_REFUSED ||
+                            recipePlan != null)
                     ) {
                         delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
                         downloadHlsFile(
@@ -2099,6 +2233,9 @@ class DownloadService : Service() {
         entry: DeviceDownloadEntity,
         segmentCount: Int,
         allowCrossProtocol: Boolean = true,
+        // Bounded in-drive re-mints after a dead link (404/410):
+        // fresh URL, same journal checkpoint, never the dead URL.
+        driveRetriesUsed: Int = 0,
     ): SegmentedOutcome {
         val total = entry.bytesTotal
         val tempFile = segmentTempFile(id)
@@ -2205,16 +2342,70 @@ class DownloadService : Service() {
                 outcome
             }
             is SegmentedOutcome.Failed -> {
+                val journalBytes = outcome.journal.bytesDownloaded()
+                // Dead link (404/410 probe/segment) with bytes the
+                // disposition keeps: re-mint in-drive from the
+                // journal checkpoint first — fresh URL, same
+                // ranges, no same-URL retry and no discarded
+                // segments. A proven different copy
+                // (keepsBytes=false) never re-mints over its
+                // journal; it falls through to cross-protocol /
+                // the honest discard below. Bounded retries.
+                if (outcome.keepsBytes &&
+                    shouldRemintDriveInPlace(
+                        outcome.kind, driveRetriesUsed, canRemint = true,
+                    )
+                ) {
+                    repo.saveSegmentJournal(
+                        id, outcome.journal.withCopy(entry.copyId), durable = true,
+                    )
+                    val fresh = remintProgressiveInDrive(id, entry, journalBytes, total)
+                    if (fresh != null) {
+                        return if (fresh.bytesTotal > 0L) {
+                            downloadSegmented(
+                                id, fresh, segmentCount, allowCrossProtocol,
+                                driveRetriesUsed = driveRetriesUsed + 1,
+                            )
+                        } else {
+                            // Fresh mint names no size to segment
+                            // against: the single connection owns
+                            // it (Range-resume / clean-EOF proof).
+                            downloadSingle(
+                                id, fresh,
+                                allowCrossProtocol = allowCrossProtocol,
+                                reMintTried = true,
+                                driveRetriesUsed = driveRetriesUsed + 1,
+                            )
+                            outcome
+                        }
+                    }
+                }
                 if (tryTransferFallback(
-                        id, "progressive", outcome.journal.bytesDownloaded(),
+                        id, "progressive", journalBytes,
                         outcome.kind, allowCrossProtocol,
                     )
                 ) {
                     return outcome
                 }
-                clearSegmentState(id)
-                repo.markFailed(id, outcome.journal.bytesDownloaded(), total, outcome.reason, errorKind = outcome.kind)
-                repo.entity(id)?.let { notifyFailed(it, outcome.journal.bytesDownloaded(), total) }
+                if (outcome.keepsBytes) {
+                    // Keep-as-partial disposition (incl. ENOSPC,
+                    // whose SAVE_FAILED kind is preserved): temp +
+                    // journal stay exactly where they are and the
+                    // row paints PARTIAL, so Continue resumes the
+                    // missing ranges instead of re-downloading.
+                    repo.saveSegmentJournal(
+                        id, outcome.journal.withCopy(entry.copyId), durable = true,
+                    )
+                    repo.markPartial(
+                        id, journalBytes, total, outcome.reason,
+                        errorKind = outcome.kind,
+                    )
+                    repo.entity(id)?.let { notifyPartial(it, journalBytes, total) }
+                } else {
+                    clearSegmentState(id)
+                    repo.markFailed(id, journalBytes, total, outcome.reason, errorKind = outcome.kind)
+                    repo.entity(id)?.let { notifyFailed(it, journalBytes, total) }
+                }
                 outcome
             }
             SegmentedOutcome.FallbackToSingle -> {
@@ -2401,6 +2592,69 @@ class DownloadService : Service() {
         runCatching { segmentTempFile(id).delete() }
     }
 
+    /**
+     * Offline finish for bytes already proven complete — an exact
+     * (frozen / exact-total) length match, or a 416 whose
+     * Content-Range names exactly the saved length. Container +
+     * extractor + rename + finalize gates run first; any failure
+     * keeps the bytes as PARTIAL, never READY. An approximate
+     * total is never proof and never reaches here.
+     */
+    private fun finishCompleteOnDisk(
+        id: String,
+        entry: DeviceDownloadEntity,
+        target: OutputTarget,
+        downloaded: Long,
+        provenTotal: Long,
+    ) {
+        repo.markProgress(id, downloaded, downloaded, totalExact = true)
+        notifyProgress(id, entry, downloaded, downloaded)
+        val gateFailure = singlePathGateFailure(
+            downloaded, provenTotal, entry.mimeType, entry.fileName,
+            readHeadBytes(target.uri), outputLength(target),
+            streamEndedCleanly = true,
+        )
+        if (gateFailure != null) {
+            markPartialKeepBytes(
+                id, downloaded, provenTotal,
+                gateFailure.message + " Saved part is safe; tap Continue to try again.",
+                gateFailure.kind,
+            )
+            return
+        }
+        if (!extractorProvesPlayable(target.uri)) {
+            markPartialKeepBytes(
+                id, downloaded, provenTotal,
+                "Saved file could not be checked. Tap Continue to try again.",
+                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+            )
+            return
+        }
+        val renamed = renameToProvenContainer(id, entry, target)
+        if (renamed == null) {
+            markPartialKeepBytes(
+                id, downloaded, provenTotal,
+                repo.entity(id)?.renameWarning
+                    ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
+            )
+            return
+        }
+        val (finalUri, finalMime) = renamed
+        if (!finalizeOutput(finalUri, finalMime)) {
+            markPartialKeepBytes(
+                id, downloaded, provenTotal,
+                "The download could not be saved. Saved part is safe; tap Continue to try again.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
+            )
+            return
+        }
+        repo.markReady(id, downloaded, provenTotal, finalUri.toString())
+        dataUsageTracker.flush()
+        serverSettingsRepository.clearDownloadDeferral(id)
+        notifyCompleted(entry)
+    }
+
     private suspend fun downloadSingle(
         id: String,
         entry: DeviceDownloadEntity,
@@ -2436,67 +2690,32 @@ class DownloadService : Service() {
             // 416, so the only correct restart is from zero.
             // APK4503 paused-at-99 root: bytes already complete on disk
             // restarted from zero (or sat PAUSED) instead of finishing.
-            // Offline probe first: exact length + container + extractor,
-            // then atomic rename/finalize and only then READY/100%.
-            // APK4673: an approx total above the actual complete
-            // file must not send resume to Range-at-EOF (416 loop
-            // at 99%): bytes on disk == ledger bytes + estimate
-            // total = offline finish probe against actual bytes.
-            if (downloaded > 0L && total > downloaded && !entry.totalFrozen &&
-                outputLength(target) == downloaded
-            ) {
-                total = downloaded
-            }
-            if (completeDownloadOnDisk(downloaded, total, outputLength(target))) {
-                repo.markProgress(id, downloaded, downloaded, totalExact = true)
-                notifyProgress(id, entry, downloaded, downloaded)
-                val gateFailure = singlePathGateFailure(
-                    downloaded, total, entry.mimeType, entry.fileName,
-                    readHeadBytes(target.uri), outputLength(target),
-                    streamEndedCleanly = true,
+            // Offline finish ONLY on an exact/frozen total (or the
+            // exact-total field) matching the saved length exactly.
+            // An approximate total proves nothing in either
+            // direction: total > downloaded is a partial that must
+            // Range-fetch the remainder, and total <= downloaded
+            // still Range-fetches — the clean EOF / 416 Content-Range
+            // answer is the completion proof, never the estimate
+            // rewritten to the saved length (that marked any approx
+            // partial READY at whatever byte it stopped).
+            val provenTotal = provenExactTotal(
+                total, entry.totalFrozen, entry.exactTotalBytes,
+            )
+            if (provenTotal != null &&
+                completeDownloadOnDisk(
+                    downloaded, total, outputLength(target),
+                    entry.totalFrozen, entry.exactTotalBytes,
                 )
-                if (gateFailure != null) {
-                    markPartialKeepBytes(
-                        id, downloaded, total,
-                        gateFailure.message + " Saved part is safe; tap Continue to try again.",
-                        gateFailure.kind,
-                    )
-                    return@withContext
-                }
-                if (!extractorProvesPlayable(target.uri)) {
-                    markPartialKeepBytes(
-                        id, downloaded, total,
-                        "Saved file could not be checked. Tap Continue to try again.",
-                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
-                    )
-                    return@withContext
-                }
-                val renamed = renameToProvenContainer(id, entry, target)
-                if (renamed == null) {
-                    markPartialKeepBytes(
-                        id, downloaded, total,
-                        repo.entity(id)?.renameWarning
-                            ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
-                        DeviceDownloadErrorKind.SAVE_FAILED,
-                    )
-                    return@withContext
-                }
-                val (finalUri, finalMime) = renamed
-                if (!finalizeOutput(finalUri, finalMime)) {
-                    markPartialKeepBytes(
-                        id, downloaded, total,
-                        "The download could not be saved. Saved part is safe; tap Continue to try again.",
-                        DeviceDownloadErrorKind.SAVE_FAILED,
-                    )
-                    return@withContext
-                }
-                repo.markReady(id, downloaded, total, finalUri.toString())
-                dataUsageTracker.flush()
-                serverSettingsRepository.clearDownloadDeferral(id)
-                notifyCompleted(entry)
+            ) {
+                finishCompleteOnDisk(id, entry, target, downloaded, provenTotal)
                 return@withContext
             }
-            if (downloaded > 0 && resumeNeedsRestart(downloaded, total, outputLength(target))) {
+            if (downloaded > 0 && resumeNeedsRestart(
+                    downloaded, total, entry.totalFrozen,
+                    entry.exactTotalBytes, outputLength(target),
+                )
+            ) {
                 repo.resetResume(id)
                 downloaded = 0L
             }
@@ -2664,7 +2883,10 @@ class DownloadService : Service() {
             // bytes before sync/probe/rename (single path never
             // did; last throttled tick sat at 99%). Estimate or
             // unknown transport total never gates completion.
-            total = singleCompletionTotal(downloaded, total, transportTotal)
+            total = singleCompletionTotal(
+                downloaded, total, transportTotal,
+                descriptorExact = entry.totalFrozen,
+            )
             if (downloaded > 0L && downloaded >= total) {
                 repo.markProgress(id, downloaded, downloaded, totalExact = true)
                 notifyProgress(id, entry, downloaded, downloaded)
@@ -2763,44 +2985,92 @@ class DownloadService : Service() {
                 return@withContext
             }
             if (now != null && now.state != DeviceDownloadState.PAUSED) {
-                // Stall/403 at low bytes: same band/language copy in
-                // the other protocol beats re-minting the stalled host.
                 closeQuietly(output); output = null
+                val failureKind = downloadFailureKind(failure)
+                // Range proof: a 416 whose Content-Range names
+                // exactly the saved length proves the approx-total
+                // partial was in fact complete — finish offline
+                // through the same gates. Any other 416 falls
+                // through to the re-mint below, never a same-URL
+                // retry loop at EOF.
+                val proofTarget = target
+                if (proofTarget != null && failure is DownloadHttpException &&
+                    rangeNotSatisfiableProvesComplete(
+                        failure.code, failure.contentRange,
+                        downloaded, outputLength(proofTarget),
+                    )
+                ) {
+                    finishCompleteOnDisk(
+                        id, entry, proofTarget, downloaded, downloaded,
+                    )
+                    return@withContext
+                }
+                // Dead link (404/410) first: re-mint in-drive from
+                // the checkpoint (fresh URL, Range-resume, bytes
+                // kept; recipe rows mint at zero bytes too) before
+                // any cross-protocol switch discards low bytes.
+                // One re-mint per invocation.
+                var reMintAttempted = reMintTried
+                if (failureKind == DeviceDownloadErrorKind.LINK_EXPIRED &&
+                    !reMintAttempted && isReMintableFailure(failure)
+                ) {
+                    reMintAttempted = true
+                    val fresh = remintProgressiveInDrive(
+                        id, entry, downloaded, total,
+                    )
+                    if (fresh != null) {
+                        downloadSingle(
+                            id, fresh,
+                            allowCrossProtocol = allowCrossProtocol,
+                            reMintTried = true,
+                            driveRetriesUsed = driveRetriesUsed,
+                        )
+                        return@withContext
+                    }
+                }
+                // Stall/403 at low bytes — or a dead link whose
+                // re-mint failed/was spent: same band/language copy
+                // in the other protocol beats dying on this host.
                 if (tryTransferFallback(
                         id, "progressive", downloaded,
-                        downloadFailureKind(failure), allowCrossProtocol,
+                        failureKind, allowCrossProtocol,
                     )
                 ) {
                     return@withContext
                 }
-                // 9 Dec 2026 (re-mint, G2): the transfer outlived its signed
-                // URL — re-resolve the SAME handle once and continue from
-                // the stored byte offset instead of failing and restarting
-                // from zero. The re-mint only swaps the URL under the
-                // bytes already on disk (same file, proven by byte count);
-                // the recursive call then Range-resumes from the offset,
-                // and a re-resolved URL that still answers non-206 to the
-                // Range restarts from zero there, as the last resort.
-                // One re-mint per invocation: a second expiry failure falls
-                // through to the honest failure below.
-                if (!reMintTried && downloaded > 0 && isReMintableFailure(failure) &&
-                    repo.reMintSameHandle(id)
-                ) {
-                    val fresh = repo.entity(id)
+                // 9 Dec 2026 (re-mint, G2): the transfer outlived its
+                // signed URL (403, a non-proof 416, a mid-body drop)
+                // — mint a FRESH URL for the same pinned copy/handle
+                // once and Range-resume from the checkpoint instead
+                // of retrying the dead URL or restarting from zero.
+                // A fresh URL that still answers non-206 to the
+                // Range restarts from zero there, as last resort.
+                if (!reMintAttempted && isReMintableFailure(failure)) {
+                    val fresh = remintProgressiveInDrive(
+                        id, entry, downloaded, total,
+                    )
                     if (fresh != null) {
-                        downloadSingle(id, fresh, allowCrossProtocol = allowCrossProtocol, reMintTried = true, driveRetriesUsed = driveRetriesUsed)
+                        downloadSingle(
+                            id, fresh,
+                            allowCrossProtocol = allowCrossProtocol,
+                            reMintTried = true,
+                            driveRetriesUsed = driveRetriesUsed,
+                        )
                         return@withContext
                     }
                 }
                 // 3956: a transient mid-transfer drop (the classic
                 // attempt-burner) retries in-drive from the saved
-                // offset. The row's byte count must name the exact
-                // file length first, or the resume gate restarts
-                // from zero — markProgress stamps the coroutine's
-                // authoritative count before the recursive drive.
+                // offset. Same-URL retry is for transient drops /
+                // 429 / 5xx only — a 403/404/410/416 answer is
+                // never re-pressed on the URL that just refused.
+                // The row's byte count must name the exact file
+                // length first, or the resume gate restarts from
+                // zero — markProgress stamps the authoritative
+                // count before the recursive drive.
                 if (failure is IOException &&
-                    !isNoSpaceLeftOnDevice(failure) &&
-                    shouldRetryDriveInPlace(downloadFailureKind(failure), driveRetriesUsed)
+                    sameUrlRetryAllowed(failure) &&
+                    shouldRetryDriveInPlace(failureKind, driveRetriesUsed)
                 ) {
                     repo.markProgress(id, downloaded, total)
                     delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
@@ -3457,12 +3727,76 @@ class DownloadService : Service() {
          * non-IO failure (save errors, bugs). Pure, so a unit test pins it.
          */
         internal fun isReMintableFailure(failure: Throwable): Boolean = when (failure) {
-            is DownloadHttpException -> failure.code == 403 || failure.code == 404 || failure.code == 410
+            // 416 joins when it is not completion proof (the catch
+            // checks the Content-Range proof first): the Range the
+            // dead URL refused may land on a fresh mint.
+            is DownloadHttpException -> failure.code == 403 || failure.code == 404 ||
+                failure.code == 410 || failure.code == 416
             // A full disk is an IOException too, but no re-resolve can fix
             // it — the save would fail again on the same bytes.
             is IOException -> !isNoSpaceLeftOnDevice(failure)
             else -> false
         }
+
+        /**
+         * May the SAME url be re-pressed after this failure? Only
+         * transient shapes: a dropped connection, 429, 5xx. A
+         * 403/404/410 answer is the URL refusing/dying — retrying
+         * it unchanged can only refuse again, so those re-mint or
+         * switch protocol instead. A non-proof 416 likewise never
+         * loops at EOF. Pure, so a unit test pins it.
+         */
+        internal fun sameUrlRetryAllowed(failure: Throwable): Boolean = when (failure) {
+            is DownloadHttpException -> failure.code != 403 && failure.code != 404 &&
+                failure.code != 410 && failure.code != 416
+            is IOException -> !isNoSpaceLeftOnDevice(failure)
+            else -> false
+        }
+
+        /**
+         * Dead-link (404/410 → LINK_EXPIRED) in-drive recovery:
+         * re-mint a fresh URL and resume from the checkpoint,
+         * bounded by the in-drive retry budget, only when a fresh
+         * mint is actually possible ([canRemint] — a recipe plan
+         * for HLS; progressive/segmented attempt the mint and
+         * fall through on failure). Pure.
+         */
+        internal fun shouldRemintDriveInPlace(
+            errorKind: String?,
+            driveRetriesUsed: Int,
+            canRemint: Boolean,
+            maxDriveRetries: Int = MAX_DRIVE_RETRIES,
+        ): Boolean = canRemint &&
+            driveRetriesUsed < maxDriveRetries &&
+            errorKind == DeviceDownloadErrorKind.LINK_EXPIRED
+
+        /**
+         * Cross-protocol switch verdict: the stall/refusal rule
+         * ([shouldTransferFallback]) plus a dead link at low
+         * bytes — after its in-drive re-mint failed or was spent,
+         * the same band/language copy in the other protocol beats
+         * a FAILED row. Past the low-byte ceiling the checkpoint
+         * bytes are worth keeping, so no switch. Pure.
+         */
+        internal fun shouldCrossProtocolFallback(
+            errorKind: String?,
+            bytesDownloaded: Long,
+            allowCrossProtocol: Boolean,
+        ): Boolean = shouldTransferFallback(
+            errorKind, bytesDownloaded, allowCrossProtocol,
+        ) || (allowCrossProtocol &&
+            errorKind == DeviceDownloadErrorKind.LINK_EXPIRED &&
+            bytesDownloaded in 0..TRANSFER_FALLBACK_MAX_BYTES)
+
+        /**
+         * A refused HLS drive keeps its partial whenever bytes
+         * already landed (a resume checkpoint): refusal is a
+         * verdict on the playlist, never a licence to delete the
+         * viewer's saved segments. Zero bytes keeps the clean
+         * FAILED-at-0 row. Pure.
+         */
+        internal fun hlsRefusedKeepsPartial(writtenBytes: Long): Boolean =
+            writtenBytes > 0L
 
         /**
          * Phase 4 (Downloads #6): the foreground notification carries the
@@ -3622,9 +3956,73 @@ class DownloadService : Service() {
          * unmeasurable length (-1) is still trusted for a partial download.
          * Pure, so a unit test pins it.
          */
-        /** Complete bytes on disk: finish offline, never Range at EOF. */
+        /**
+         * The total that may prove completion offline: the frozen
+         * (exact) painted total, else the exact-total field. An
+         * approximate total is never proof, in either direction.
+         * Pure.
+         */
+        internal fun provenExactTotal(
+            total: Long,
+            totalFrozen: Boolean,
+            exactTotalBytes: Long?,
+        ): Long? = when {
+            totalFrozen && total > 0L -> total
+            exactTotalBytes != null && exactTotalBytes > 0L -> exactTotalBytes
+            else -> null
+        }
+
+        /**
+         * Complete bytes on disk against a PROVEN exact [total]:
+         * finish offline, never Range at EOF. Exact equality
+         * only — bytes past the proven total are a different/
+         * corrupt file, not a complete one.
+         */
         internal fun completeDownloadOnDisk(downloaded: Long, total: Long, onDisk: Long): Boolean =
-            total > 0L && downloaded >= total && onDisk == total
+            total > 0L && downloaded == total && onDisk == total
+
+        /**
+         * Offline-finish verdict for a ledger row: only an
+         * exact/frozen total matching the saved length finishes
+         * without a fetch. An approx partial (total above OR
+         * below the saved bytes) must Range-fetch/resume and let
+         * clean EOF / a 416 Content-Range prove completion —
+         * never READY on the estimate. Pure.
+         */
+        internal fun completeDownloadOnDisk(
+            downloaded: Long,
+            total: Long,
+            onDisk: Long,
+            totalFrozen: Boolean,
+            exactTotalBytes: Long?,
+        ): Boolean = provenExactTotal(total, totalFrozen, exactTotalBytes)
+            ?.let { completeDownloadOnDisk(downloaded, it, onDisk) }
+            ?: false
+
+        /** The total a 416 `Content-Range: bytes */<total>` names, or null. Pure. */
+        internal fun rangeNotSatisfiableTotal(header: String?): Long? =
+            header?.trim()
+                ?.removePrefix("bytes")?.trim()
+                ?.takeIf { it.startsWith("*/") }
+                ?.substringAfter('/')?.trim()
+                ?.toLongOrNull()?.takeIf { it > 0L }
+
+        /**
+         * Range proof of completion: the server refused
+         * `Range: bytes=<downloaded>-` with 416 and named a total
+         * exactly equal to the saved length on disk. That — not
+         * an approximate descriptor total — proves an approx
+         * partial was complete. Pure.
+         */
+        internal fun rangeNotSatisfiableProvesComplete(
+            code: Int,
+            contentRange: String?,
+            downloaded: Long,
+            onDisk: Long,
+        ): Boolean = code == 416 &&
+            downloaded > 0L &&
+            onDisk == downloaded &&
+            rangeNotSatisfiableTotal(contentRange) == downloaded
 
         internal fun resumeNeedsRestart(downloaded: Long, total: Long, onDisk: Long): Boolean =
             when {
@@ -3633,6 +4031,27 @@ class DownloadService : Service() {
                 onDisk >= 0 && onDisk != downloaded -> true
                 else -> false
             }
+
+        /**
+         * Resume-restart verdict with total truth: only a proven
+         * exact total at/past the saved offset restarts from
+         * zero (no remainder / extra bytes). An approximate
+         * total at/past the offset proves nothing — the resume
+         * Range-fetches and clean EOF / 416 decides. A length
+         * mismatch on disk always restarts. Pure.
+         */
+        internal fun resumeNeedsRestart(
+            downloaded: Long,
+            total: Long,
+            totalFrozen: Boolean,
+            exactTotalBytes: Long?,
+            onDisk: Long,
+        ): Boolean = when {
+            downloaded <= 0L -> false
+            onDisk >= 0 && onDisk != downloaded -> true
+            else -> provenExactTotal(total, totalFrozen, exactTotalBytes)
+                ?.let { downloaded >= it } ?: false
+        }
 
         /**
          * Lane 3 (7 Dec 2026): whether a resume may try the resumable
@@ -3857,11 +4276,29 @@ class DownloadService : Service() {
             downloaded: Long,
             total: Long,
             transportTotal: Long,
+        ): Long = singleCompletionTotal(
+            downloaded, total, transportTotal, descriptorExact = true,
+        )
+
+        /**
+         * As above, with descriptor truth: an APPROXIMATE
+         * descriptor total below the transport's promised total
+         * must not shrink the gate — a clean EOF short of the
+         * transport promise is incomplete however low the
+         * estimate was. An exact descriptor still wins over a
+         * lying transport total (inventory 1-2). Pure.
+         */
+        internal fun singleCompletionTotal(
+            downloaded: Long,
+            total: Long,
+            transportTotal: Long,
+            descriptorExact: Boolean,
         ): Long = when {
             downloaded <= 0L -> total
             transportTotal > 0L && downloaded == transportTotal -> downloaded
             transportTotal <= 0L -> downloaded
-            else -> total
+            descriptorExact -> total
+            else -> maxOf(total, transportTotal)
         }
 
         /**
