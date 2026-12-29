@@ -7426,7 +7426,10 @@ class DetailViewModel @Inject constructor(
         // Cancellation of Play itself is not a join miss: swallowing
         // it raced fresh (and fetched waves) for a left screen.
         val attempt = try {
-            holder.deferred.await()
+            // Bounded join: a hung pre-flip race must not hold Play
+            // forever; on timeout race fresh (device flaw 29 Dec 2026).
+            withTimeoutOrNull(20_000L) { holder.deferred.await() }
+                ?: return null
         } catch (cancelled: CancellationException) {
             // External cancellation (the warm itself was pruned /
             // purged / superseded) is a join miss, not Play dying:

@@ -24,6 +24,15 @@ class DeviceFlaws20261229Test {
         assertTrue(vm.contains("targetMs > bufferedOf(c) + 1_000L || directProgressive"))
     }
 
+    @Test fun mintWarmCopyIdentityAndBoundedPlayJoin() {
+        val store = source("com/raddstream/app/player/recipe/MintWarmStore.kt")
+        // Full protocol+copy identity, never protocol word alone.
+        assertTrue(store.contains("existing.protocolCopyKey,\n                    protocolCopyKey)"))
+        val detail = source("com/raddstream/app/viewmodel/DetailViewModel.kt")
+        assertTrue(detail.contains(
+            "withTimeoutOrNull(20_000L) { holder.deferred.await() }"))
+    }
+
     @Test fun deleteConfirmDeletesOffMainThread() {
         val vm = source("com/raddstream/app/viewmodel/DownloadsViewModel.kt")
         val body = vm.substringAfter("fun removeDownload")

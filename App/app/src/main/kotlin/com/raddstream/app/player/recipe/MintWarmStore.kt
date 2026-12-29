@@ -566,9 +566,13 @@ object MintWarmStore {
                     existingAudio.any { it in wantedAudioSet }) &&
                 !mintWarmIdentityConflicts(
                     existing.subtitleKey, subtitleKey) &&
+                // Full protocol+copy identity: comparing only the
+                // protocol word let a post-isolation-flip Detail
+                // adopt the previous host's race for the same title
+                // (sample play stuck 0:00, device flaw 29 Dec 2026).
                 !mintWarmIdentityConflicts(
-                    existing.protocolCopyKey?.substringBefore("/"),
-                    protocolCopyKey?.substringBefore("/"))
+                    existing.protocolCopyKey,
+                    protocolCopyKey)
             val bandOk = identityOk && (existing.band == null || racePlan.band == null ||
                 existing.band == AUTO_RACE_BAND ||
                 QualityCategory.sameCategory(existing.band, racePlan.band)) &&
