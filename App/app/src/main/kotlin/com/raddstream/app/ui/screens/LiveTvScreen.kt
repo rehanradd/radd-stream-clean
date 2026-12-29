@@ -350,7 +350,7 @@ internal fun LiveTvContent(
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
             // Fullscreen landscape: player only, no header/tabs.
-            if (androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+            if (inlineChannel != null && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE) return@Scaffold
             // Header stays while a channel plays inline: search/switch
             // from anywhere, same family on every main page.
@@ -472,7 +472,7 @@ internal fun LiveTvContent(
                 }
                 // Fullscreen landscape: player only. Siblings hide,
                 // inline player call site stays put (same ExoPlayer).
-                if (androidx.compose.ui.platform.LocalConfiguration.current.orientation !=
+                if (inlineChannel == null || androidx.compose.ui.platform.LocalConfiguration.current.orientation !=
                     android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
                 // Audit #13/#14: the cached list says so, in plain words,
                 // with one tap to retry — never a raw code, never a dead tab.

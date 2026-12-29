@@ -166,6 +166,18 @@ class MainActivity : ComponentActivity() {
         remoteConfigWatcher.refreshNow()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Fold/unfold: re-evaluate phone vs large, never fight player landscape.
+        if (requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+            requestedOrientation = if (newConfig.smallestScreenWidthDp >= 600) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         takeLocalVideoFrom(intent)
