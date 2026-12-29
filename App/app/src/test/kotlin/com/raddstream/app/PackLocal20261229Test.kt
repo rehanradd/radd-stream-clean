@@ -167,7 +167,12 @@ class PackLocal20261229Test {
         var saved: List<OffsetReport> = emptyList()
         store.saver = { saved = it }
         val report = OffsetReport("w1", 1, 3, "pack", 3600, null)
-        store.learn(report) {}
+        store.learn(report, object :
+            com.raddstream.app.player.OffsetReporter {
+            override fun report(
+                report: com.raddstream.app.player.OffsetReport,
+            ) = Unit
+        })
         assertEquals(listOf(report), saved)
         val restored = LearnedOffsetStore()
         restored.restore(saved + OffsetReport("", 1, 2, "x", 10, null))
