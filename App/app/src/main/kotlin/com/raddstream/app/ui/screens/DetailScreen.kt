@@ -2156,7 +2156,7 @@ internal fun DetailContent(
     } else {
         detailLanguageChips(
             qualityOptions, post.originalLanguage,
-            fallbackAudioLanguages = post.languages.orEmpty() + listOfNotNull(post.language),
+            fallbackAudioLanguages = post.languages.orEmpty().filterNotNull() + listOfNotNull(post.language),
         )
     }
     val shareContext = androidx.compose.ui.platform.LocalContext.current
