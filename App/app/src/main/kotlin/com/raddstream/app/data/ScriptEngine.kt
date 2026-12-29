@@ -495,8 +495,8 @@ object WhitelistScriptRunner {
 
     private fun evalExpr(
         exprIn: String, vars: Map<String, Any?>, host: HelperHostApi,
-        apisUsed: MutableList<String>, onReport: (Any?) -> Unit,
-        depth: Int = 0,
+        apisUsed: MutableList<String>, depth: Int = 0,
+        onReport: (Any?) -> Unit,
     ): Any? {
         if (depth > MAX_EXPR_DEPTH || exprIn.length > ScriptSafety.MAX_SCRIPT_BYTES) {
             throw IllegalArgumentException("expr over cap")
@@ -504,14 +504,14 @@ object WhitelistScriptRunner {
         var expr = exprIn.trim()
         if (expr.startsWith("await ")) expr = expr.removePrefix("await ").trim()
         if (expr.startsWith("not ") || expr.startsWith("!")) {
-            return !truthy(evalExpr(expr.removePrefix("not ").removePrefix("!").trim(), vars, host, apisUsed, onReport, depth + 1))
+            return !truthy(evalExpr(expr.removePrefix("not ").removePrefix("!").trim(), vars, host, apisUsed, depth + 1, onReport))
         }
         // Comparisons (if conditions).
         for (op in listOf("==", "!=", ">=", "<=", ">", "<")) {
             val idx = topLevelIndex(expr, op)
             if (idx > 0) {
-                val l = evalExpr(expr.substring(0, idx), vars, host, apisUsed, onReport, depth + 1)
-                val r = evalExpr(expr.substring(idx + op.length), vars, host, apisUsed, onReport, depth + 1)
+                val l = evalExpr(expr.substring(0, idx), vars, host, apisUsed, depth + 1, onReport)
+                val r = evalExpr(expr.substring(idx + op.length), vars, host, apisUsed, depth + 1, onReport)
                 return when (op) {
                     "==" -> looseEq(l, r); "!=" -> !looseEq(l, r)
                     ">=" -> num(l) >= num(r); "<=" -> num(l) <= num(r)
@@ -522,8 +522,8 @@ object WhitelistScriptRunner {
         // String/number concat with top-level +.
         val plus = topLevelIndex(expr, "+")
         if (plus > 0) {
-            val l = evalExpr(expr.substring(0, plus), vars, host, apisUsed, onReport, depth + 1)
-            val r = evalExpr(expr.substring(plus + 1), vars, host, apisUsed, onReport, depth + 1)
+            val l = evalExpr(expr.substring(0, plus), vars, host, apisUsed, depth + 1, onReport)
+            val r = evalExpr(expr.substring(plus + 1), vars, host, apisUsed, depth + 1, onReport)
             if (l is Number && r is Number) return l.toDouble() + r.toDouble()
             val joined = "${l ?: ""}${r ?: ""}"
             if (joined.length > MAX_VALUE_CHARS) throw IllegalArgumentException("value over cap")
@@ -537,7 +537,7 @@ object WhitelistScriptRunner {
             if (api !in HELPER_SCRIPT_APIS) throw IllegalArgumentException(api)
             val argText = call.groupValues[2].trim()
             val args = if (argText.isEmpty()) emptyList() else
-                splitArgs(argText).also { if (it.size > MAX_ARGS) throw IllegalArgumentException("args") }.map { evalExpr(it, vars, host, apisUsed, onReport, depth + 1) }
+                splitArgs(argText).also { if (it.size > MAX_ARGS) throw IllegalArgumentException("args") }.map { evalExpr(it, vars, host, apisUsed, depth + 1, onReport) }
             if (apisUsed.size >= MAX_HOST_CALLS) throw IllegalArgumentException("host calls")
             apisUsed += api
             val out = host.call(api, args)
