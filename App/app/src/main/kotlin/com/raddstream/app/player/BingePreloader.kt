@@ -121,8 +121,9 @@ class BingePreloader(
     }
 
     companion object {
-        /** ~10 MB covers the first minutes of even a high-bitrate head; enough for instant open. */
+        /** Intro preload cap: first up-to-2-minutes head, small buffer (tier caps lower). */
         const val DEFAULT_HEAD_BYTES = 10L * 1024 * 1024
+        const val INTRO_MAX_MS = 120_000L
         const val THRESHOLD_PERCENT = 85
         /** Current-episode buffer that must exist before any next-episode seed. */
         const val MIN_BUFFER_AHEAD_MS = 15_000L

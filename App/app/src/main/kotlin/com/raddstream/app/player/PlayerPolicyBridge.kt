@@ -430,6 +430,7 @@ class BingePrefetchPlanner(
         isReady: Boolean = true,
         bufferedAheadMs: Long = BingePreloader.MIN_BUFFER_AHEAD_MS,
         nowMs: Long = 0L,
+        preloadIntroBytes: Long = BingePreloader.DEFAULT_HEAD_BYTES,
     ): BingePreloadDecision {
         val handle = nextEpisodeHandle?.trim()?.takeIf { it.isNotEmpty() }
         if (handle != null && (handle in succeeded || handle in inFlight)) {
@@ -446,7 +447,7 @@ class BingePrefetchPlanner(
         } else {
             EARLY_THRESHOLD_PERCENT
         }
-        val decision = BingePreloader(thresholdPercent = threshold).decide(
+        val decision = BingePreloader(targetHeadBytes = preloadIntroBytes, thresholdPercent = threshold).decide(
             BingePreloadState(
                 positionMs, durationMs, isSeries, nextEpisodeHandle,
                 isPlaying, isReady, bufferedAheadMs,

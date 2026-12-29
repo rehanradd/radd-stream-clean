@@ -120,6 +120,7 @@ import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
+import com.raddstream.app.player.recipe.RecipeWaveOutcome
 import com.raddstream.app.player.recipe.raceRecipeWaves
 import com.raddstream.app.player.CoverageCodec
 import com.raddstream.app.player.PrintInfo
@@ -481,6 +482,8 @@ class PlayerViewModel @Inject constructor(
          * possibly different copy; null until a play bundle names it.
          */
         val recipePlan: RecipePlan? = null,
+        /** Minted URL kept in memory only, reused inside mint TTL for instant back-play. */
+        val minted: com.raddstream.app.player.recipe.MintedRecipe? = null,
         /**
          * Host-isolation generation captured at fetch start (P0,
          * 27 Dec 2026). A prepared neighbour from before a flip
@@ -7629,11 +7632,17 @@ class PlayerViewModel @Inject constructor(
             )
             preparedNextEpisode = prepared
             episodeCachePostId = postId
-            episodeLinkCache.put(
-                EpisodeLinkCache.key(postId, prepared.season, prepared.episode),
-                prepared, SystemClock.elapsedRealtime(),
-                generation = prepared.generation,
-            )
+            // Never downgrade: a rich played entry (plan+minted) beats a poor lookup.
+            val bingeKey = EpisodeLinkCache.key(postId, prepared.season, prepared.episode)
+            val existingRich = episodeLinkCache.get(bingeKey)
+            if (existingRich?.minted == null && existingRich?.recipePlan == null) {
+                episodeLinkCache.put(
+                    bingeKey, prepared, SystemClock.elapsedRealtime(),
+                    generation = prepared.generation,
+                )
+            } else if (existingRich != null) {
+                preparedNextEpisode = existingRich
+            }
             publishNextEpisode()
             // Neighbour left after right: previous instant too.
             if (episode > 1) {
@@ -8320,7 +8329,19 @@ class PlayerViewModel @Inject constructor(
                 // Mint all-failed -> wave 2/3 silently (next ranked
                 // batch, tried excluded) before candidate fallback.
                 val autoNext = manualBand == null && _ui.value.qualityAuto
-                val outcome = raceRecipeWaves(
+                // Episode cache: minted URL still inside TTL = instant back-play,
+                // no /play, no re-mint. Expired/manual-band mismatch re-races.
+                val reusableMint = prepared.minted?.takeIf {
+                    waveExcludeIds.isEmpty() &&
+                        !it.requiresRefresh(System.currentTimeMillis() + 15_000L) &&
+                        (manualBand == null || it.band == null ||
+                            it.band.equals(carriedBand ?: manualBand, ignoreCase = true))
+                }
+                val outcome = if (reusableMint != null) {
+                    RecipeWaveOutcome(
+                        RecipeRunner.MintAttempt.Minted(reusableMint), racePlan, 0,
+                    )
+                } else raceRecipeWaves(
                     initialPlan = racePlan,
                     runner = runner,
                     autoRace = autoNext,
@@ -8365,6 +8386,7 @@ class PlayerViewModel @Inject constructor(
                                 recipePlan = finalPlan.copy(
                                     mintedRecipeId = minted.recipe.recipeId,
                                 ),
+                                minted = minted,
                                 resolved = true,
                             ),
                             SystemClock.elapsedRealtime(),
