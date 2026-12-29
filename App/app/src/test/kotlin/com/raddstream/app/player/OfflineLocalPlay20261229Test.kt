@@ -108,6 +108,79 @@ class OfflineLocalPlay20261229Test {
     }
 
     @Test
+    fun `local byte flow never extends start while recovery remains`() {
+        // Extractor scanning a merged file transfers plenty of
+        // local bytes with nothing buffered and no frame: the
+        // old progressing extension delayed each recovery
+        // stage by ~60 s. Stage 0/1 local: no extension.
+        for (stage in listOf(0, 1)) {
+            assertEquals(
+                0L,
+                StartDeadline.localWatchdogExtensionMs(
+                    isLocal = true, recoveryStage = stage,
+                    bufferedMs = 0L, extensionsUsed = 0,
+                    bytesTransferredInWindow = 8_000_000L,
+                ),
+            )
+            assertEquals(
+                0L,
+                StartDeadline.localRungExtensionMs(
+                    isLocal = true, recoveryStage = stage,
+                    bufferedMs = 0L,
+                    bytesTransferredInWindow = 8_000_000L,
+                    extensionsUsed = 0,
+                ),
+            )
+            // Buffered media alone also never extends a local
+            // start that still has a recovery stage to try.
+            assertEquals(
+                0L,
+                StartDeadline.localWatchdogExtensionMs(
+                    isLocal = true, recoveryStage = stage,
+                    bufferedMs = 30_000L, extensionsUsed = 0,
+                ),
+            )
+        }
+        // Stages spent: a genuinely slow local prepare keeps
+        // the ordinary bounded progressing extension.
+        assertEquals(
+            StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.localWatchdogExtensionMs(
+                isLocal = true, recoveryStage = 2,
+                bufferedMs = 0L, extensionsUsed = 0,
+                bytesTransferredInWindow = 8_000_000L,
+            ),
+        )
+        assertEquals(
+            StartDeadline.PER_RUNG_STALL_MS,
+            StartDeadline.localRungExtensionMs(
+                isLocal = true, recoveryStage = 2,
+                bufferedMs = 0L,
+                bytesTransferredInWindow = 8_000_000L,
+                extensionsUsed = 0,
+            ),
+        )
+        // Silent local after stages spent: no extension.
+        assertEquals(
+            0L,
+            StartDeadline.localWatchdogExtensionMs(
+                isLocal = true, recoveryStage = 2,
+                bufferedMs = 0L, extensionsUsed = 0,
+                bytesTransferredInWindow = 0L,
+            ),
+        )
+        // Network arrival keeps its extension at any stage.
+        assertEquals(
+            StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.localWatchdogExtensionMs(
+                isLocal = false, recoveryStage = 0,
+                bufferedMs = 0L, extensionsUsed = 0,
+                bytesTransferredInWindow = 8_000_000L,
+            ),
+        )
+    }
+
+    @Test
     fun `local start recovery is bounded two stages`() {
         assertEquals(1, localStartRecoveryNextStage(0))
         assertEquals(2, localStartRecoveryNextStage(1))
@@ -167,5 +240,11 @@ class OfflineLocalPlay20261229Test {
         val alone = factory.createMediaSource(item)
         assertTrue(alone !is MergingMediaSource)
         assertEquals(listOf("file:///data/Title.ts"), local.requestedUris)
+
+        // A rendered frame spends the drop: the next fresh
+        // play merges the sidecar again instead of staying
+        // silent for the player build's whole life.
+        factory.restoreSidecarsFor("file:///data/Title.ts")
+        assertTrue(factory.createMediaSource(item) is MergingMediaSource)
     }
 }

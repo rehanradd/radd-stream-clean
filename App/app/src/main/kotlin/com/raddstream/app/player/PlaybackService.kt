@@ -1639,9 +1639,18 @@ class PlaybackService : MediaSessionService() {
                 // buffered duration is 0): extend instead of
                 // killing a copy that is arriving.
                 val bytesNow = mediaBytesTransferred.get()
-                val extension = StartDeadline.watchdogExtensionMs(
-                    exoNow.totalBufferedDuration, extensionsUsed,
-                    bytesNow - bytesAtWindowStart,
+                // Downloaded file: local byte flow is extractor
+                // scanning, not arrival — no extension while a
+                // recovery stage remains, so dropping merged
+                // legs / restarting at 0 happens in seconds,
+                // not after ~60 s of extensions per stage.
+                val localUri = rendition.playback.playUrl
+                val extension = StartDeadline.localWatchdogExtensionMs(
+                    isLocal = isLocalPlaybackUri(localUri),
+                    recoveryStage = localStartRecoveryStage[localUri] ?: 0,
+                    bufferedMs = exoNow.totalBufferedDuration,
+                    extensionsUsed = extensionsUsed,
+                    bytesTransferredInWindow = bytesNow - bytesAtWindowStart,
                     // READY + playing, still no rendered frame
                     // (firstFrameSeen is false here — the watchdog
                     // check above returned otherwise): audio is
@@ -1715,10 +1724,13 @@ class PlaybackService : MediaSessionService() {
                 // not stalled. Extend, bounded; a load with no
                 // byte progress is abandoned exactly as before.
                 val bytesNow = mediaBytesTransferred.get()
-                val extension = StartDeadline.rungExtensionMs(
-                    exoNow.totalBufferedDuration,
-                    bytesNow - bytesAtWindowStart,
-                    extensionsUsed,
+                val localUri = rendition.playback.playUrl
+                val extension = StartDeadline.localRungExtensionMs(
+                    isLocal = isLocalPlaybackUri(localUri),
+                    recoveryStage = localStartRecoveryStage[localUri] ?: 0,
+                    bufferedMs = exoNow.totalBufferedDuration,
+                    bytesTransferredInWindow = bytesNow - bytesAtWindowStart,
+                    extensionsUsed = extensionsUsed,
                 )
                 if (extension <= 0L) break
                 extensionsUsed++
@@ -2894,6 +2906,7 @@ class PlaybackService : MediaSessionService() {
         // bounded stages back.
         store.activeRendition()?.playback?.playUrl?.let {
             localStartRecoveryStage.remove(it)
+            offlineSidecarFactory?.restoreSidecarsFor(it)
         }
         disarmStartWatchdog()
         beaconRecorder.noteFirstFrame()
@@ -3164,6 +3177,21 @@ class PlaybackService : MediaSessionService() {
                     )
                     return
                 }
+            }
+            // Downloaded file erroring before its first frame:
+            // the bounded local recovery (drop merged legs,
+            // then restart at 0) owns this, exactly as the
+            // start watchdog's stuck-Loading path does. Only
+            // the watchdog/rung timers called it before, so an
+            // erroring local copy went straight to the
+            // failover machine — one local rung, no host to
+            // hop to — and gave up without ever trying the
+            // file alone or from the start.
+            if (!firstFrameSeen) {
+                val active = store.activeRendition()
+                if (active != null &&
+                    tryLocalStartRecovery(bundle, active)
+                ) return
             }
             val machine = failover ?: return
             // Session 121 (P-6): the raw ExoPlayer code is written to logcat here and

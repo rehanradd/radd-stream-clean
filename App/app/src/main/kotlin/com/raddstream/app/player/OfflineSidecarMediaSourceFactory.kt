@@ -50,6 +50,17 @@ class OfflineSidecarMediaSourceFactory(
     fun sidecarsDroppedFor(uri: String?): Boolean =
         uri != null && uri in droppedSidecarUris
 
+    /**
+     * A rendered frame spends the drop: the next fresh play
+     * of this file merges its sidecars again (and re-drops
+     * them through bounded recovery if they stall it again),
+     * instead of playing silent for the rest of the player
+     * build's life because one start stalled.
+     */
+    fun restoreSidecarsFor(uri: String?) {
+        if (!uri.isNullOrBlank()) droppedSidecarUris -= uri
+    }
+
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val uri = mediaItem.localConfiguration?.uri?.toString()
         // A downloaded copy is a local URI, so the local factory must

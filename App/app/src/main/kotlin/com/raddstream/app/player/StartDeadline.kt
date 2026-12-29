@@ -209,6 +209,56 @@ object StartDeadline {
         } else 0L
 
     /**
+     * Downloaded-file start extension: byte flow from a local
+     * file is not a network arrival to wait on — it is the
+     * extractor scanning a merged TS/fMP4 (duration/seek-map
+     * search, a resume seek discarding toward its target, or
+     * a merged sidecar leg holding prepare) while no frame
+     * lands. Extending on that flow pushed the bounded local
+     * recovery stages (drop merged legs, then restart at 0)
+     * to ~60 s each, so the file sat at Loading with --:--
+     * and recovery never visibly triggered. While a recovery
+     * stage remains, a local load gets no extension: stage 1
+     * fires at the rung budget, stage 2 one budget later.
+     * Once both stages are spent the ordinary progressing
+     * extension returns, so a genuinely slow local prepare
+     * (tail-cued MKV, huge moov) is not given up on early.
+     * Pure.
+     */
+    fun localWatchdogExtensionMs(
+        isLocal: Boolean,
+        recoveryStage: Int,
+        bufferedMs: Long,
+        extensionsUsed: Int,
+        bytesTransferredInWindow: Long = 0L,
+        readyPlayingWithoutFrame: Boolean = false,
+    ): Long =
+        if (isLocal && recoveryStage < 2) {
+            0L
+        } else {
+            watchdogExtensionMs(
+                bufferedMs, extensionsUsed,
+                bytesTransferredInWindow, readyPlayingWithoutFrame,
+            )
+        }
+
+    /** Rung-budget twin of [localWatchdogExtensionMs]. Pure. */
+    fun localRungExtensionMs(
+        isLocal: Boolean,
+        recoveryStage: Int,
+        bufferedMs: Long,
+        bytesTransferredInWindow: Long,
+        extensionsUsed: Int,
+    ): Long =
+        if (isLocal && recoveryStage < 2) {
+            0L
+        } else {
+            rungExtensionMs(
+                bufferedMs, bytesTransferredInWindow, extensionsUsed,
+            )
+        }
+
+    /**
      * Which side of the first frame a failure is on. [playbackState] is
      * deliberately NOT consulted: after a player error ExoPlayer drops to
      * STATE_IDLE, so deriving the phase from state read every mid-play
