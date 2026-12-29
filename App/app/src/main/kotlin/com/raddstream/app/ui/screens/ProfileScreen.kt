@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalFocusManager
@@ -277,8 +278,12 @@ fun ProfileContent(
                         .background(MaterialTheme.colorScheme.background)
                         .then(if (isTab) Modifier else Modifier.navigationBarsPadding())
                         .padding(
-                            start = RaddTokens.Space.Gutter,
-                            end = RaddTokens.Space.Gutter,
+                            // Aligns with the hub column below at
+                            // every width (phone gutter 12 shipped).
+                            start = com.raddstream.app.ui.layout.ResponsiveLayout
+                                .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                            end = com.raddstream.app.ui.layout.ResponsiveLayout
+                                .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
                             top = RaddTokens.Space.Sm,
                             bottom = RaddTokens.Space.Lg,
                         ),
@@ -332,8 +337,12 @@ fun ProfileContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = RaddTokens.Space.Gutter,
-                    end = RaddTokens.Space.Gutter,
+                    // Phone gutter 12 (shipped); foldable/tablet centre
+                    // a readable hub column (ResponsiveLayout).
+                    start = com.raddstream.app.ui.layout.ResponsiveLayout
+                        .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                    end = com.raddstream.app.ui.layout.ResponsiveLayout
+                        .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
                     top = RaddTokens.Space.Md,
                     // BottomClearance + Scaffold's reserved bottom-bar
                     // height: Browse Titles scrolls fully clear of the

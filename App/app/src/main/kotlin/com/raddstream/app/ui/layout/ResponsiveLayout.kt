@@ -1,0 +1,110 @@
+package com.raddstream.app.ui.layout
+
+/**
+ * Responsive breakpoints for phone landscape / foldable / tablet.
+ *
+ * Phone portrait is the approved mockup and must not move: every
+ * helper below returns the shipped phone value below [MEDIUM_DP]
+ * (gutter 12, 3 poster columns, 2 live columns, CW card scaled
+ * from 166dp at 360dp). Above it, screens gain columns and side
+ * air instead of stretching phone cards across a tablet:
+ *
+ *  - poster grids/rails step 3 -> 5 -> 6 -> 7 -> 8 columns, so a
+ *    poster stays roughly 100-140dp wide at any window width;
+ *  - readable list screens (Downloads/Profile/Settings, Detail
+ *    body) cap their column and centre it with side padding, so
+ *    rows/cards/buttons never stretch edge to edge on a tablet;
+ *  - grid screens (Search/Live TV) keep full width with a wider
+ *    gutter, because their columns already absorb the width.
+ *
+ * Pure Int math, pinned by ResponsiveLayoutTest without a
+ * composition. Window width is the caller's
+ * `LocalConfiguration.current.screenWidthDp`, which already
+ * follows foldable posture / split-screen / rotation.
+ */
+object ResponsiveLayout {
+
+    /** Material medium window: foldable open, small tablet portrait. */
+    const val MEDIUM_DP: Int = 600
+
+    /** Material expanded window: tablet landscape, large foldable. */
+    const val EXPANDED_DP: Int = 840
+
+    /** Page gutter for full-width grid screens. Phone: shipped 12. */
+    fun gutterDp(screenWidthDp: Int): Int = when {
+        screenWidthDp >= EXPANDED_DP -> 32
+        screenWidthDp >= MEDIUM_DP -> 24
+        else -> 12
+    }
+
+    /**
+     * Readable column cap for list/detail bodies. Phone: the window
+     * itself (no cap). Medium/expanded centre a 680/760dp column —
+     * wide enough for two-column-feeling cards, narrow enough that
+     * a settings row's label and value stay in one glance.
+     */
+    fun readableContentMaxWidthDp(screenWidthDp: Int): Int = when {
+        screenWidthDp >= EXPANDED_DP -> 760
+        screenWidthDp >= MEDIUM_DP -> 680
+        else -> screenWidthDp.coerceAtLeast(0)
+    }
+
+    /**
+     * Side padding that centres [readableContentMaxWidthDp] with at
+     * least the phone gutter. Phone: exactly 12, the shipped gutter.
+     */
+    fun readableSidePaddingDp(screenWidthDp: Int): Int {
+        val centred = (screenWidthDp - readableContentMaxWidthDp(screenWidthDp)) / 2
+        return maxOf(12, centred)
+    }
+
+    /** Width left for content inside [readableSidePaddingDp]. */
+    fun readableContentWidthDp(screenWidthDp: Int): Int =
+        (screenWidthDp - 2 * readableSidePaddingDp(screenWidthDp)).coerceAtLeast(0)
+
+    /**
+     * Poster columns at a window/content width. Phone: shipped 3.
+     * Each step keeps the cell near the phone's ~106dp instead of
+     * letting a 6-up rule paint 200dp posters on a 1280dp tablet.
+     */
+    fun posterColumns(widthDp: Int): Int = when {
+        widthDp >= 1200 -> 8
+        widthDp >= 1024 -> 7
+        widthDp >= 768 -> 6
+        widthDp >= MEDIUM_DP -> 5
+        else -> 3
+    }
+
+    /**
+     * Live TV wide-card columns. Mirrors the adaptive grid rule in
+     * CommonUi (140dp minimum cell, 8dp gap, gutter each side):
+     * phone keeps the shipped 2 per row, wider windows add columns
+     * instead of painting 600dp-wide channel cards.
+     */
+    fun liveColumns(screenWidthDp: Int): Int {
+        val available = screenWidthDp - 2 * gutterDp(screenWidthDp)
+        return ((available + 8) / (140 + 8)).coerceAtLeast(1)
+    }
+
+    /** Detail "Starring" people per row. Phone: shipped 3. */
+    fun peopleColumns(widthDp: Int): Int = when {
+        widthDp >= 768 -> 6
+        widthDp >= MEDIUM_DP -> 4
+        else -> 3
+    }
+
+    /**
+     * Home Continue Watching card width: shipped scale (166dp at
+     * 360dp) on phones, capped so a tablet card is a card, not a
+     * banner (uncapped it reached ~590dp at 1280dp wide).
+     */
+    fun continueWatchingCardWidthDp(screenWidthDp: Int): Int =
+        (screenWidthDp * 166 / 360).coerceIn(140, 220)
+
+    /**
+     * Home hero info-card width: shipped 65% of the hero on phones
+     * (next card peeks), capped on tablets where 65% is a slab and
+     * the peek card lands off-screen.
+     */
+    fun heroInfoCardMaxWidthDp(): Int = 420
+}

@@ -713,8 +713,11 @@ fun rememberDelayedVisible(
  */
 val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
 
-/** Live wide channel cards: exact 2 per row (25 Dec Home-family). */
-val LiveWideGridColumns: GridCells = GridCells.Fixed(2)
+/** Live wide channel cards: 2 per row on a phone (25 Dec Home-family),
+ * more columns as the window widens — a fixed 2 painted ~620dp-wide
+ * cards on a 1280dp tablet. 140dp minimum keeps 2-up down to ~312dp
+ * windows; see ResponsiveLayout.liveColumns for the pinned counts. */
+val LiveWideGridColumns: GridCells = GridCells.Adaptive(minSize = 140.dp)
 
 /**
  * The loading stand-in for a poster grid: the same [CatalogGridColumns], the same gutters and

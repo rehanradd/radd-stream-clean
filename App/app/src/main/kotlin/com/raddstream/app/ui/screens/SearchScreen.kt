@@ -188,6 +188,7 @@ import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.SelectedCheckIcon
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.GenreFilter
@@ -667,7 +668,9 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .imePadding()
-                .padding(horizontal = RaddTokens.Space.Gutter),
+                // Phone gutter 12 (shipped); foldable/tablet get wider
+                // side air while the adaptive grid adds columns.
+                .padding(horizontal = ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp),
         ) {
             Spacer(Modifier.height(RaddTokens.Space.Sm)) // mobile rhythm 8, was 12 website gap
             val pasted = classifyPastedText(state.query)
@@ -1968,7 +1971,9 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * composition.
  */
 // Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / when { screenWidthDp >= 840 -> 6; screenWidthDp >= 600 -> 5; else -> 3 }
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int =
+    ((screenWidthDp - 40) / ResponsiveLayout.posterColumns(screenWidthDp))
+        .coerceAtMost(140) // tablet cap: columns grow, poster does not
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —

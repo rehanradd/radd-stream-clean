@@ -81,6 +81,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import android.app.Activity
@@ -827,7 +828,17 @@ internal fun SettingsContent(
                     // covered account fields/buttons/nav.
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Md, bottom = 96.dp) // token-exempt: last card/Kids Lock clear nav+gesture
+                    // Phone gutter 12 (shipped); foldable/tablet centre
+                    // a readable settings column (ResponsiveLayout) so
+                    // label/value rows stay in one glance.
+                    .padding(
+                        start = com.raddstream.app.ui.layout.ResponsiveLayout
+                            .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                        end = com.raddstream.app.ui.layout.ResponsiveLayout
+                            .readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+                        top = RaddTokens.Space.Md,
+                        bottom = 96.dp, // token-exempt: last card/Kids Lock clear nav+gesture
+                    )
                     .onGloballyPositioned { columnTopInWindow = it.boundsInWindow().top }
                     .alpha(if (state.loadError != null) 0.38f else 1f),
                 // Launch polish (13 Dec 2026): groups breathe — 20dp

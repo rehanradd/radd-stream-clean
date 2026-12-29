@@ -154,6 +154,7 @@ import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
@@ -1807,8 +1808,9 @@ internal fun HomeContent(
                             key = { continueWatchingKey(it) },
                         ) { tile ->
                             ContinueWatchingCard(
-                                // Home v4 exact mockup: 166dp card at 360dp.
-                                cardWidth = (screenWidthDp * 166 / 360).dp, // token-exempt: Home v4 mockup CW width
+                                // Home v4 exact mockup: 166dp card at 360dp,
+                                // capped on tablet/foldable (ResponsiveLayout).
+                                cardWidth = ResponsiveLayout.continueWatchingCardWidthDp(screenWidthDp).dp,
                                 tile = tile,
                                 onClick = { onPostClick(tile.post) },
                                 onRemove = { onRemoveFromContinueWatching(tile) },
@@ -3707,15 +3709,17 @@ private fun HomeRailSection(
                     items = railItems,
                     key = { post -> post.listKey },
                     contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup rail margin
-                    // Top 10 mockup cell: 39dp number + 75dp poster.
-                    itemWidthDp = if (homeV4IsTop10(section)) 114 else itemWidthDp,
+                    // Top 10 mockup cell: 39dp number + 75dp poster on a
+                    // phone (98+16); scales with the rail poster on
+                    // tablet/foldable instead of staying phone-sized.
+                    itemWidthDp = if (homeV4IsTop10(section)) itemWidthDp + 16 else itemWidthDp,
                     edgeFade = true,
                     itemGapDp = CardGeometry.HOME_RAIL_GAP_DP,
                     autoAdvance = true,
                 ) { post ->
                     if (homeV4IsTop10(section)) {
                         val rank = railItems.indexOf(post) + 1
-                        Box(modifier = Modifier.width(114.dp)) { // token-exempt: Home v4 Top 10 cell
+                        Box(modifier = Modifier.width((itemWidthDp + 16).dp)) { // Top 10 cell = rail poster + rank space
                             Text(
                                 text = "$rank",
                                 fontSize = brandSp(

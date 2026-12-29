@@ -120,6 +120,7 @@ import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
@@ -402,7 +403,19 @@ fun DownloadsScreen(
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(RaddTokens.Space.Gutter),
+            // Phone gutter 12 (shipped); foldable/tablet centre a
+            // readable column instead of stretching download rows
+            // across the full width (ResponsiveLayout).
+            contentPadding = PaddingValues(
+                start = ResponsiveLayout.readableSidePaddingDp(
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+                ).dp,
+                end = ResponsiveLayout.readableSidePaddingDp(
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+                ).dp,
+                top = RaddTokens.Space.Gutter,
+                bottom = RaddTokens.Space.Gutter,
+            ),
             // Spacious pass (7 Dec 2026): the list gap tightens 16→8dp —
             // the 16dp outer gutter stays, the rows sit closer together.
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),

@@ -223,6 +223,7 @@ import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.theme.RaddMockupPremiumGold
@@ -759,7 +760,13 @@ fun DetailScreen(
                     seasonIdentity = state.seasonIdentity,
                     seasonCount = 0,
                     includedPill = null,
-                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter), // mockup gutter 12dp
+                    // mockup gutter 12dp on phone; centred readable
+                    // column on foldable/tablet, matching DetailContent.
+                    pageSides = Modifier.padding(
+                        horizontal = ResponsiveLayout.readableSidePaddingDp(
+                            LocalConfiguration.current.screenWidthDp,
+                        ).dp,
+                    ),
                     matchPercent = state.matchPercent,
                     // Owner tap-to-play: the loading hero tap queues
                     // through playPrimary exactly like the Play button
@@ -1891,7 +1898,13 @@ internal fun DetailContent(
     // the mockup 12dp gutter, and the hero item does not. The top stays 0 (edge-to-edge
     // under the transparent bar) and the bottom keeps the page's
     // breathing room, both from the caller's [detailContentPadding].
-    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter) // mockup gutter 12dp
+    // mockup gutter 12dp on phone; foldable/tablet centre a readable
+    // column (ResponsiveLayout) so actions/cards/grids do not stretch
+    // across the full tablet width. Hero above stays full-bleed.
+    val detailScreenWidthDp = LocalConfiguration.current.screenWidthDp
+    val pageSides = Modifier.padding(
+        horizontal = ResponsiveLayout.readableSidePaddingDp(detailScreenWidthDp).dp,
+    )
     val listPadding = PaddingValues(
         start = 0.dp,
         top = contentPadding.calculateTopPadding(),
@@ -2710,7 +2723,16 @@ internal fun DetailContent(
                     // grid (same gridStyle card as Search/Browse), not a
                     // side-scrolling rail the viewer must hunt through.
                     Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap)) {
-                        moreLikeGridRows(similarTitles).forEach { rowTitles ->
+                        // Phone 3 columns (shipped); wider windows add
+                        // columns + rows so posters stay poster-sized.
+                        val moreLikeColumns = ResponsiveLayout.posterColumns(
+                            ResponsiveLayout.readableContentWidthDp(detailScreenWidthDp),
+                        )
+                        moreLikeGridRows(
+                            similarTitles,
+                            columns = moreLikeColumns,
+                            maxItems = moreLikeColumns * 4,
+                        ).forEach { rowTitles ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap),
                                 modifier = Modifier.fillMaxWidth(),
@@ -2725,7 +2747,7 @@ internal fun DetailContent(
                                         gridStyle = true,
                                     )
                                 }
-                                repeat(3 - rowTitles.size) {
+                                repeat(moreLikeColumns - rowTitles.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -3174,7 +3196,12 @@ private fun DetailMoreSheet(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    people.chunked(3).forEach { rowPeople ->
+                    val peopleColumns = ResponsiveLayout.peopleColumns(
+                        ResponsiveLayout.readableContentWidthDp(
+                            LocalConfiguration.current.screenWidthDp,
+                        ),
+                    )
+                    people.chunked(peopleColumns).forEach { rowPeople ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(
                                 RaddTokens.Component.DetailQualityCardGap,
@@ -3190,7 +3217,7 @@ private fun DetailMoreSheet(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat(3 - rowPeople.size) {
+                            repeat(peopleColumns - rowPeople.size) {
                                 Spacer(Modifier.weight(1f))
                             }
                         }

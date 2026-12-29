@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -639,8 +640,9 @@ fun HeroCarousel(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card
+                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card; width cap keeps tablet title off the full bleed
             ) {
                 // No language pill above the title: the info card
                 // meta already names year + language once. Duplicate
@@ -664,7 +666,10 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(bottom = HeroMockupContentBottomPadding),
             ) {
-                val cardWidth = maxWidth * 0.65f // Rehan: 65% width, next card peeks more
+                // Rehan: 65% width, next card peeks more; capped on
+                // tablet/foldable so the card is not a slab and the
+                // peek card stays on-screen (phone value unchanged).
+                val cardWidth = minOf(maxWidth * 0.65f, com.raddstream.app.ui.layout.ResponsiveLayout.heroInfoCardMaxWidthDp().dp)
                 if (nextPost != null && nextPost !== heroPost) {
                     HeroInfoCard(
                         post = nextPost,

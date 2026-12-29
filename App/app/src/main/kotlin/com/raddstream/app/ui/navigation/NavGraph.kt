@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -376,6 +377,11 @@ internal fun RaddBottomBar(
         ) {
             Row(
                 modifier = Modifier
+                    // Tablet/foldable: tabs centre in a capped row
+                    // instead of spreading to the screen edges;
+                    // phone width is below the cap, unchanged.
+                    .align(Alignment.Center)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .heightIn(min = RaddTokens.Touch.NavTabHeight)
                     .padding(bottom = RaddTokens.Space.Xs)

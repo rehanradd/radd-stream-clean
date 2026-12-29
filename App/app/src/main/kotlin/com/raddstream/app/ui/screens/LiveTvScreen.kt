@@ -143,6 +143,7 @@ import com.raddstream.app.ui.components.ShinyArtKind
 import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.LiveTvViewModel
@@ -821,7 +822,14 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // 12dp both sides, no 96dp void (nav already outside)
+            // Phone 12dp both sides (shipped), wider gutter on
+            // foldable/tablet; adaptive columns absorb the width.
+            contentPadding = PaddingValues(
+                top = RaddTokens.Space.Sm,
+                bottom = RaddTokens.Space.Xl,
+                start = ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
+                end = ResponsiveLayout.gutterDp(LocalConfiguration.current.screenWidthDp).dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
