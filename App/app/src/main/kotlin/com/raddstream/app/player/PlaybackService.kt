@@ -1534,6 +1534,14 @@ class PlaybackService : MediaSessionService() {
                 val extension = StartDeadline.watchdogExtensionMs(
                     exoNow.totalBufferedDuration, extensionsUsed,
                     bytesNow - bytesAtWindowStart,
+                    // READY + playing, still no rendered frame
+                    // (firstFrameSeen is false here — the watchdog
+                    // check above returned otherwise): audio is
+                    // flowing, picture never landed. No extension;
+                    // fail over to a copy that can render.
+                    readyPlayingWithoutFrame =
+                        exoNow.playbackState == Player.STATE_READY &&
+                            exoNow.isPlaying,
                 )
                 if (extension <= 0L) break
                 extensionsUsed++
@@ -2744,16 +2752,26 @@ class PlaybackService : MediaSessionService() {
                     // an open rebuffer stall for beacon/director counts.
                     beaconRecorder.noteBufferingEnded()
                     store.autoQuality.noteBufferingEnded(SystemClock.elapsedRealtime())
-                    // Audio-only (tracks known, no selected video track):
-                    // no frame will ever render, so READY is honestly
-                    // "started" here. Empty track list proves nothing —
-                    // it must never fake a rendered frame.
+                    // Audio-only (no video group, or viewer disabled
+                    // video): no frame will ever render, so READY is
+                    // honestly "started" here. A video group with no
+                    // selected track is unsupported/failed video —
+                    // audio playing over a frozen/black picture —
+                    // never audio-only; faking a rendered frame for
+                    // it disarmed the watchdog and hung forever.
+                    // Empty track list proves nothing either.
                     val groups = activePlayer()?.currentTracks?.groups.orEmpty()
-                    val hasVideo = groups.any { group ->
-                        group.type == C.TRACK_TYPE_VIDEO &&
-                            (0 until group.length).any { group.isTrackSelected(it) }
-                    }
-                    if (groups.isNotEmpty() && !hasVideo && !store.castIsCasting.value) {
+                    val knownAudioOnly = StartDeadline.knownAudioOnly(
+                        trackGroupCount = groups.size,
+                        hasVideoGroup = groups.any { group ->
+                            group.type == C.TRACK_TYPE_VIDEO
+                        },
+                        videoDisabledByUser = activePlayer()
+                            ?.trackSelectionParameters
+                            ?.disabledTrackTypes
+                            ?.contains(C.TRACK_TYPE_VIDEO) == true,
+                    )
+                    if (knownAudioOnly && !store.castIsCasting.value) {
                         markFirstFrameRendered()
                     }
                     // 3487: READY below the guard means the start seek

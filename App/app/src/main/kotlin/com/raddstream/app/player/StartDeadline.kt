@@ -154,12 +154,38 @@ object StartDeadline {
         // a silent load still hops on the old 6s/9s schedule.
         bufferedMs > 0L || bytesTransferredInWindow > 0L
 
+    /**
+     * Known audio-only, honestly: tracks are known (non-empty) and
+     * either there is no video group at all, or the viewer disabled
+     * video themselves (audio-only mode). A video group that exists
+     * but has no selected track is NOT audio-only — that is an
+     * unsupported/failed video track (audio playing, picture frozen
+     * or black), and calling it audio-only disarmed every deadline
+     * and marked the start proven, so it hung forever with no
+     * failover. Empty track list proves nothing.
+     */
+    fun knownAudioOnly(
+        trackGroupCount: Int,
+        hasVideoGroup: Boolean,
+        videoDisabledByUser: Boolean,
+    ): Boolean =
+        trackGroupCount > 0 && (videoDisabledByUser || !hasVideoGroup)
+
     fun watchdogExtensionMs(
         bufferedMs: Long,
         extensionsUsed: Int,
         bytesTransferredInWindow: Long = 0L,
+        readyPlayingWithoutFrame: Boolean = false,
     ): Long =
-        if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
+        // READY + playing with no rendered frame is not a slow
+        // start still arriving — media is already flowing and the
+        // picture never landed (unsupported video, audio only in
+        // effect). Extending here only delays failover to a copy
+        // that can render; byte/buffer progress before READY
+        // (slow moov/manifest) keeps its extensions below.
+        if (readyPlayingWithoutFrame) {
+            0L
+        } else if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
             extensionsUsed < MAX_WATCHDOG_EXTENSIONS
         ) {
             START_WATCHDOG_MS
@@ -207,8 +233,9 @@ object StartDeadline {
      * with audio advancing, and arming the rate-limit retry /
      * clearing the give-up on it looped retries and hid failures.
      * The only READY exceptions are copies with no local frame to
-     * render: known audio-only (tracks known, no selected video)
-     * and casting (the frame renders on the receiver).
+     * render: known audio-only (see [knownAudioOnly]: no video
+     * group, or viewer disabled video) and casting (the frame
+     * renders on the receiver).
      * [playbackState] is a Media3 Player.STATE_* value; READY = 3.
      */
     fun provenStart(

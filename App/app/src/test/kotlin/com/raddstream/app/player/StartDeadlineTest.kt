@@ -227,6 +227,63 @@ class StartDeadlineTest {
     }
 
     @Test
+    fun `known audio only needs no video group or viewer disabled video`() {
+        // True audio-only copy: tracks known, no video group.
+        assertTrue(StartDeadline.knownAudioOnly(
+            trackGroupCount = 1, hasVideoGroup = false,
+            videoDisabledByUser = false))
+        // Viewer turned video off themselves: audio-only by choice,
+        // even though a video group exists.
+        assertTrue(StartDeadline.knownAudioOnly(
+            trackGroupCount = 2, hasVideoGroup = true,
+            videoDisabledByUser = true))
+    }
+
+    @Test
+    fun `video group with none selected is unsupported video not audio only`() {
+        // Audio playing, picture frozen/black: the video group is
+        // there but no track was selected (unsupported codec). This
+        // must stay a failed start so deadlines/failover fire.
+        assertFalse(StartDeadline.knownAudioOnly(
+            trackGroupCount = 2, hasVideoGroup = true,
+            videoDisabledByUser = false))
+    }
+
+    @Test
+    fun `empty track list proves no audio only`() {
+        assertFalse(StartDeadline.knownAudioOnly(
+            trackGroupCount = 0, hasVideoGroup = false,
+            videoDisabledByUser = false))
+        assertFalse(StartDeadline.knownAudioOnly(
+            trackGroupCount = 0, hasVideoGroup = false,
+            videoDisabledByUser = true))
+    }
+
+    @Test
+    fun `ready playing without frame gets no watchdog extension`() {
+        // Media flowing, picture never landed: extending only
+        // delays failover to a copy that can render.
+        assertEquals(0L, StartDeadline.watchdogExtensionMs(
+            bufferedMs = 5_000L, extensionsUsed = 0,
+            bytesTransferredInWindow = 1_000_000L,
+            readyPlayingWithoutFrame = true))
+    }
+
+    @Test
+    fun `progressing load before ready keeps watchdog extension`() {
+        // Slow moov/manifest: bytes flowing, not READY yet — the
+        // extension that saves slow-but-arriving copies stays.
+        assertEquals(StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.watchdogExtensionMs(
+                bufferedMs = 0L, extensionsUsed = 0,
+                bytesTransferredInWindow = 1_000_000L,
+                readyPlayingWithoutFrame = false))
+        assertEquals(StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.watchdogExtensionMs(
+                bufferedMs = 5_000L, extensionsUsed = 0))
+    }
+
+    @Test
     fun `paused load never abandons rung or fails watchdog`() {
         assertFalse(StartDeadline.shouldAbandonRung(60_000, false, 0, playWhenReady = false))
         assertTrue(StartDeadline.shouldAbandonRung(60_000, false, 0, playWhenReady = true))

@@ -2201,14 +2201,20 @@ class PlayerViewModel @Inject constructor(
                     // sitting at own start forever after a load
                     // reset firstFrameRendered.
                     val tickerTrackGroups = c.currentTracks.groups
-                    val knownAudioOnlyNow = tickerTrackGroups.isNotEmpty() &&
-                        tickerTrackGroups.none { group ->
+                    // Video group present but none selected =
+                    // unsupported/failed video, not audio-only.
+                    val knownAudioOnlyNow = StartDeadline.knownAudioOnly(
+                        trackGroupCount = tickerTrackGroups.size,
+                        hasVideoGroup = tickerTrackGroups.any { group ->
                             group.type ==
-                                androidx.media3.common.C.TRACK_TYPE_VIDEO &&
-                                (0 until group.length).any {
-                                    group.isTrackSelected(it)
-                                }
-                        }
+                                androidx.media3.common.C.TRACK_TYPE_VIDEO
+                        },
+                        videoDisabledByUser = _ui.value.audioOnly ||
+                            c.trackSelectionParameters.disabledTrackTypes
+                                .contains(
+                                    androidx.media3.common.C.TRACK_TYPE_VIDEO,
+                                ),
+                    )
                     val provenNoFrameStart =
                         c.playbackState == Player.STATE_READY &&
                             (knownAudioOnlyNow || store.castIsCasting.value)
@@ -2449,15 +2455,22 @@ class PlayerViewModel @Inject constructor(
                         // the READY exception: no local frame will
                         // ever render for them.
                         val trackGroups = c.currentTracks.groups
-                        val knownAudioOnly = trackGroups.isNotEmpty() &&
-                            trackGroups.none { group ->
+                        // Video group present but none selected =
+                        // unsupported/failed video, not audio-only.
+                        val knownAudioOnly = StartDeadline.knownAudioOnly(
+                            trackGroupCount = trackGroups.size,
+                            hasVideoGroup = trackGroups.any { group ->
                                 group.type ==
                                     androidx.media3.common.C
-                                        .TRACK_TYPE_VIDEO &&
-                                    (0 until group.length).any {
-                                        group.isTrackSelected(it)
-                                    }
-                            }
+                                        .TRACK_TYPE_VIDEO
+                            },
+                            videoDisabledByUser = _ui.value.audioOnly ||
+                                c.trackSelectionParameters
+                                    .disabledTrackTypes.contains(
+                                        androidx.media3.common.C
+                                            .TRACK_TYPE_VIDEO,
+                                    ),
+                        )
                         val firstFrame = StartDeadline.provenStart(
                             renderedFirstFrame =
                                 renderedFirstFrameThisAttempt,
