@@ -1512,7 +1512,7 @@ internal fun PlayerScreenContent(
         if (!inPipState && state.qualitySheetVisible) QualitySheet(state, vm)
         // Lane C2: More (three-dots) is an explicit tap like audio/CC
         // (3872) — a blocking card must not swallow it.
-        if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm, onEnterPip = launchPip)
+        if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.eqSheetVisible) EqSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.decoderSheetVisible) DecoderSheet(state, vm)
         if (!inPipState && state.queueSheetVisible) QueueSheet(state, vm)
@@ -1561,6 +1561,7 @@ internal fun PlayerScreenContent(
             HorizontalPlayerControls(
                 state = state,
                 onBack = onBackClick,
+                showBack = !embeddedHorizontal,
                 onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                 onSeekTo = { vm.seekTo(it, immediate = true) },
                 onFullscreen = {

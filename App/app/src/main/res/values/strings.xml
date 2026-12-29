@@ -210,7 +210,6 @@
     <string name="player_subtitles_title">Subtitles</string>
     <!-- Hate-audit H25: one sheet for both — the audio-language switch lives
          inside the Subtitles sheet now, so the sheet is named for both. -->
-    <string name="player_audio_subtitles_title">Sound &amp; Subtitles</string>
     <string name="player_sheet_section_appearance">Style</string>
     <!-- Owner 25 Dec: subtitle unavailable in player CC reads None, one name only. -->
     <string name="player_subtitle_none">None</string>

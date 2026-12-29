@@ -367,7 +367,7 @@ class PlayerMockupTest {
         compose.onNodeWithText("-1:53:30").assertIsDisplayed()
         listOf(
             R.string.player_rewind_seconds, R.string.player_forward_seconds,
-            R.string.player_audio_subtitles_title, R.string.player_more,
+            R.string.player_subtitles_title, R.string.player_more,
         ).forEach { res ->
             compose.onNodeWithContentDescription(context.getString(res)).assertDoesNotExist()
         }

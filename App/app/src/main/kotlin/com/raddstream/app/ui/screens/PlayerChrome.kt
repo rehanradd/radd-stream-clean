@@ -371,7 +371,7 @@ internal fun TopBar(
         if (showToolIcons) IconButton(onClick = { onActivity(); onShowSubtitleSheet() }, modifier = Modifier.size(targetSize)) {
             MxIcon(
                 painter = painterResource(R.drawable.ic_player_subtitles),
-                description = stringResource(R.string.player_audio_subtitles_title),
+                description = stringResource(R.string.player_subtitles_title),
                 tint = if (subtitleActive(state)) MxBlue else PlayerOnVideo.text,
                 modifier = Modifier.size(22.dp),
             )
@@ -1038,6 +1038,10 @@ internal fun horizontalActuallyPlaying(
 internal fun HorizontalPlayerControls(
     state: com.raddstream.app.player.PlayerUiState,
     onBack: () -> Unit,
+    // Embedded in Detail, the Detail top bar already owns the one
+    // back seat over this same corner — composing the player's own
+    // back too painted two arrows. Standalone horizontal keeps it.
+    showBack: Boolean = true,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onFullscreen: () -> Unit,
@@ -1080,7 +1084,7 @@ internal fun HorizontalPlayerControls(
             )
         })
         if (controlsVisible) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
+            if (showBack) IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
                 Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
             }
             IconButton(

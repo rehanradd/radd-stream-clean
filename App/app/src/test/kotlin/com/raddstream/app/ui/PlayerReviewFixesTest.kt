@@ -144,25 +144,14 @@ class PlayerReviewFixesTest {
     }
 
     @Test
-    fun `quality lives in More, not in a pill that can dim`() {
-        // P1-15 (audit B-17): the Quality pill left the bottom row with the
-        // flexible slots — Quality is a row in More now, naming the rung in
-        // play. A tappable control never dims, and a sheet row has no dimmed
-        // state to regress, so the old pill's rule is pinned here as the
-        // row's existence, not as the pill's paint.
+    fun `quality lives on the top pill, not duplicated in More`() {
         assertFalse("the Quality pill is back", playerScreen.contains("fun QualityPill("))
         assertFalse("the speed pill is back", playerScreen.contains("fun SpeedPill("))
         val moreStart = playerScreen.indexOf("fun MoreSheet(")
         assertTrue("MoreSheet is gone", moreStart >= 0)
-        val more = playerScreen.substring(moreStart)
-        assertTrue(
-            "More lost the Quality row",
-            more.contains("vm.showQualitySheet()"),
-        )
-        assertTrue(
-            "the Quality row must name the rung in play",
-            more.contains("R.string.player_quality_label"),
-        )
+        val moreEnd = playerScreen.indexOf("\n@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)", moreStart)
+        val more = playerScreen.substring(moreStart, moreEnd)
+        assertFalse("More duplicates the top quality pill", more.contains("vm.showQualitySheet()"))
     }
 
     @Test

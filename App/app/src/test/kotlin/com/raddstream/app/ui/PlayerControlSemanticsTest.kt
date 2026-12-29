@@ -105,8 +105,9 @@ class PlayerControlSemanticsTest {
             "the bottom-chrome gesture exclusion is missing",
             source.contains("isInBottomChromeZone("),
         )
-        // H25: one Audio & Subtitles sheet, audio switch one tap from the primary.
-        assertTrue("the combined sheet title is missing", source.contains("player_audio_subtitles_title"))
+        // Separate icons, separate sheets: CC is subtitles only,
+        // music is audio only — never a combined Sound & Subtitles sheet.
+        assertFalse("combined sheet title is back", source.contains("player_audio_subtitles_title"))
         // H21: the top bar clears the status bar when the bars are shown.
         assertTrue("statusBarsPadding is missing from the chrome", source.contains("statusBarsPadding()"))
     }
@@ -423,23 +424,17 @@ class PlayerControlSemanticsTest {
         val sheet = moreSheetBody()
         listOf(
             // Playback
-            "vm.showSpeedSheet()", "vm.showQualitySheet()", "vm.showSleepSheet()", "vm.stepFrame(-1)", "vm.stepFrame(1)",
-            "vm.seekBy(-state.seekStepMs)", "vm.seekBy(state.seekStepMs)", "vm.cycleAspect()", "vm.toggleOrientation()",
+            "vm.showSpeedSheet()", "vm.showSleepSheet()", "vm.stepFrame(-1)", "vm.stepFrame(1)",
+            "vm.seekBy(-state.seekStepMs)", "vm.seekBy(state.seekStepMs)", "vm.toggleOrientation()",
             "vm.toggleViewMode()",
-            // Subtitle
-            "vm.showSubtitleSheet()", "vm.showSubtitleOffsetSheet()",
-            // Audio
-            "vm.showTracksSheet()", "vm.cycleAudioTrack()", "vm.toggleAudioOnly()", "vm.toggleStereoOnly()",
             // Tools
             "vm.requestNextEpisode()", "vm.showPlayFromDialog()", "vm.openCalibration()",
             "vm.showPrintSheet()", "vm.retryCurrentCandidates()", "vm.openWithExternalPlayer()",
-            "onEnterPip()",
         ).forEach { moved ->
             assertTrue("the More sheet lost $moved", sheet.contains(moved))
         }
         listOf(
-            "R.string.player_more_playback", "R.string.player_subtitles_title",
-            "R.string.player_audio_title", "R.string.player_more_tools",
+            "R.string.player_more_playback", "R.string.player_more_tools",
         ).forEach { title ->
             assertTrue("the More sheet lost its $title group", sheet.contains(title))
         }

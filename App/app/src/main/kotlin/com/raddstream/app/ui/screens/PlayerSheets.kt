@@ -833,57 +833,10 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 12.dp),
         ) {
-            SheetTitle(stringResource(R.string.player_audio_subtitles_title), onDismiss = { vm.hideSubtitleSheet() })
-            // Hate-audit H25: the audio-language switch lives here now, one
-            // tap from the Subtitles primary — the Plex pattern was audio
-            // buried two taps deep in More. The full audio controls (stereo,
-            // audio-only, boost) stay in the Tracks sheet behind More; this
-            // section is the language switch only.
-            // 3902 tri-state: Checking only while unknown + alive;
-            // give-up/error/timeout reads Unavailable, known-empty
-            // reads the honest none — never Checking forever.
-            val audioInventory = trackInventoryUi(
-                state.tracksKnown, state.audioTracks.size, tracksTerminal(state),
-            )
-            if (audioInventory != TrackInventoryUi.AVAILABLE) {
-                SheetSection(stringResource(R.string.player_audio_title))
-                Text(
-                    when {
-                        audioInventory == TrackInventoryUi.CHECKING ->
-                            stringResource(R.string.player_tracks_checking)
-                        tracksTerminal(state) -> stringResource(R.string.player_audio_tracks_unavailable)
-                        else -> stringResource(R.string.player_audio_none)
-                    },
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = brandSp(12),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-            } else {
-                SheetSection(stringResource(R.string.player_audio_title))
-                dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
-                    SubtitlePillRow(
-                        // PL-15: one clean name — the language's real name
-                        // ("Hindi", "English"), never the muxer's site tag
-                        // ("MoviezGuru.vip · hi") — and one source for the
-                        // checkmark, so the VM intent and Media3's report
-                        // can no longer check two rows at once.
-                        label = trackRowLabel(
-                            track, index + 1, state.audioTracks.size,
-                            state.serverAudioLanguages,
-                        ),
-                        selected = track.id == checkedAudioId(state),
-                        enabled = track.supported,
-                        // PL-2: a pick closes the sheet. PL-4: it announces
-                        // itself too — the merged pick both says its name
-                        // and closes the sheet.
-                    ) { vm.selectAudioTrack(track, announce = true); vm.hideSubtitleSheet() }
-                }
-                // Spacious pass: the "Preferred audio" note lives in the
-                // Tracks sheet only — it was duplicated here, one line
-                // under the same rows.
-                Spacer(Modifier.height(8.dp))
-            }
+            SheetTitle(stringResource(R.string.player_subtitles_title), onDismiss = { vm.hideSubtitleSheet() })
+            // Subtitles only: audio tracks live behind the separate
+            // music icon (TracksSheet). Mixing both here duplicated
+            // that sheet and made Off read as a sound choice.
             // 3941 flaw 4: ONE order, driven by CcSheetPolicy —
             // Off, tracks / proven-none / checking, Add from device,
             // Search online, Sync. No dead row, no duplicate Add/
@@ -1349,7 +1302,7 @@ internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: () -> Unit) {
+internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
     PlayerSheet(onDismiss = { vm.hideMoreSheet() }) {
         Column(
             Modifier
@@ -1362,21 +1315,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
                 vm.hideMoreSheet()
                 vm.showSpeedSheet()
             }
-            // P1-15 (audit B-17): the fixed bottom row carries no Quality
-            // pill anymore, so Quality lives here — the row names the rung
-            // in play, and the sheet is the single owner of the switch.
-            // The sheet itself explains a single-rung title (Auto + the
-            // one rung + the note), so the old pill's "says why instead
-            // of opening a one-row sheet" rule is not lost, only moved.
-            SheetRow(
-                label = state.qualityChoiceLabel?.let {
-                    stringResource(R.string.player_quality_label, it)
-                } ?: stringResource(R.string.player_quality_unavailable),
-                enabled = state.qualityRungs.isNotEmpty(),
-            ) {
-                vm.hideMoreSheet()
-                vm.showQualitySheet()
-            }
             // 3926: Download the copy playing, from the player itself.
             if (!state.isLive) SheetRow(label = stringResource(R.string.player_download)) {
                 vm.hideMoreSheet()
@@ -1385,21 +1323,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
             SheetRow(label = stringResource(R.string.player_sleep_timer)) {
                 vm.hideMoreSheet()
                 vm.showSleepSheet()
-            }
-            // 3902: queue is reachable for every series state, so the
-            // checking / no-next truth is actually visible.
-            if (state.activeRendition?.coverage?.episodes.orEmpty().size > 1 ||
-                state.isSeriesScope || state.currentEpisode > 0 ||
-                (state.nextEpisodeSeason != null && state.nextEpisodeEpisode != null)) {
-                SheetRow(label = stringResource(R.string.player_queue)) {
-                    vm.hideMoreSheet()
-                    vm.showQueueSheet()
-                }
-            }
-            // 3570: PiP + lock up front, not buried under Tools.
-            SheetRow(label = stringResource(R.string.player_pip)) {
-                vm.hideMoreSheet()
-                onEnterPip()
             }
             SheetRow(label = stringResource(R.string.player_lock)) {
                 vm.hideMoreSheet()
@@ -1472,10 +1395,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
                     vm.seekBy(state.seekStepMs)
                 },
             )
-            SheetRow(label = stringResource(R.string.player_aspect_label, state.aspect.label)) {
-                vm.hideMoreSheet()
-                vm.cycleAspect()
-            }
             SheetRow(label = stringResource(R.string.player_orientation_label, state.orientation.label)) {
                 vm.hideMoreSheet()
                 vm.toggleOrientation()
@@ -1486,58 +1405,9 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
                     vm.toggleViewMode()
                 }
             }
-            SheetSection(stringResource(R.string.player_subtitles_title))
-            SheetRow(
-                label = stringResource(
-                    R.string.player_subtitles_label,
-                    subtitleStatusLabel(state, stringResource(R.string.player_off)),
-                ),
-            ) {
-                vm.hideMoreSheet()
-                vm.showSubtitleSheet()
-            }
-            if (state.hasSubtitles) SheetRow(
-                label = stringResource(
-                    R.string.player_subtitle_sync,
-                    SubtitleOffset.format(state.subtitle.delayMs),
-                ),
-            ) {
-                vm.hideMoreSheet()
-                vm.showSubtitleOffsetSheet()
-            }
-            SheetSection(stringResource(R.string.player_audio_title))
-            SheetRow(
-                // 3872: name the actual playing audio track on the row.
-                label = audioStatusLabel(state)?.let {
-                    stringResource(R.string.player_audio_title) + ": " + it
-                } ?: stringResource(R.string.player_audio_title),
-            ) {
-                vm.hideMoreSheet()
-                vm.showTracksSheet()
-            }
-            SheetRow(label = stringResource(R.string.player_cycle_audio), enabled = state.canCycleAudio) {
-                vm.hideMoreSheet()
-                vm.cycleAudioTrack()
-            }
-            SheetRow(
-                label = stringResource(
-                    R.string.player_audio_only_label,
-                    stringResource(if (state.audioOnly) R.string.player_on_label else R.string.player_off_label),
-                ),
-            ) {
-                vm.hideMoreSheet()
-                vm.toggleAudioOnly()
-            }
-            SheetRow(
-                label = stringResource(
-                    R.string.player_stereo_only_label,
-                    stringResource(if (state.stereoOnly) R.string.player_on_label else R.string.player_off_label),
-                ),
-            ) {
-                vm.hideMoreSheet()
-                vm.toggleStereoOnly()
-            }
-            // MX idea #8: the equalizer lives here, in the Audio section —
+            // No Subtitle/Audio sections here: CC and music icons own
+            // those sheets, sync/cycle/toggles live inside them.
+            // MX idea #8: the equalizer lives here —
             // one tap from the boost slider's sheet, never a permanent
             // TopBar button (the chrome diet). The row shows the current
             // preset so the viewer knows what is playing.
