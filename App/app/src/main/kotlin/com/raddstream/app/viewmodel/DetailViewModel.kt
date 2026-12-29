@@ -7225,6 +7225,10 @@ class DetailViewModel @Inject constructor(
                 planRecipeIds = plan.recipes.map { it.recipeId },
                 mintedAtMs = minted.mintedAtMs,
                 mintTtlSeconds = minted.recipe.mintTtlSeconds,
+                refreshAfterSeconds = minted.recipe.refreshAfterSeconds
+                    ?: minted.recipe.expiryRefreshHint?.refreshAfterSeconds,
+                refreshBeforeExpirySeconds = minted.recipe.expiryRefreshHint
+                    ?.refreshBeforeExpirySeconds,
                 nowMs = System.currentTimeMillis(),
                 // Auto Play never joins an above-ceiling warm
                 // winner; a manual/explicit pick joins as before.
@@ -7826,6 +7830,10 @@ class DetailViewModel @Inject constructor(
                 planRecipeIds = plan.recipes.map { it.recipeId },
                 mintedAtMs = minted.mintedAtMs,
                 mintTtlSeconds = minted.recipe.mintTtlSeconds,
+                refreshAfterSeconds = minted.recipe.refreshAfterSeconds
+                    ?: minted.recipe.expiryRefreshHint?.refreshAfterSeconds,
+                refreshBeforeExpirySeconds = minted.recipe.expiryRefreshHint
+                    ?.refreshBeforeExpirySeconds,
                 nowMs = System.currentTimeMillis(),
                 winnerBand = minted.band,
                 autoMaxHeight = if (isAutoPlay(null)) {

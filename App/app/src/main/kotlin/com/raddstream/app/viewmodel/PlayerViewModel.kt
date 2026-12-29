@@ -6398,14 +6398,17 @@ class PlayerViewModel @Inject constructor(
                 }
     }
 
-    /** Every recipe id this play has already burned: earlier waves
-     *  carried on the plan plus the current batch (minted copy +
-     *  failover hops). This is the next wave's exclude list. */
+    /** Exclude list for next wave: earlier dead ids carried on
+     *  the plan plus the failed winner only. Ready runner-ups
+     *  stay eligible. */
     private fun currentWaveTriedIds(plan: RecipePlan? = currentRecipePlan()): List<String> =
         if (plan == null) emptyList()
         else RecipeWavePolicy.accumulateTried(
             plan.triedRecipeIds,
-            plan.ordered().map { it.recipeId },
+            // Only the failed winner is burned here. Ready
+            // runner-ups in the batch never failed: excluding
+            // the whole batch threw away playable copies.
+            listOf(plan.mintedRecipeId),
         )
 
     /** Auto wave on give-up? No plan staged = unknown truth, probe

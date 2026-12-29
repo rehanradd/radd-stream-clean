@@ -114,6 +114,28 @@ class RecipeWaveTest {
     }
 
     @Test
+    fun `dead ids exclude only deterministic failures, timeout stays eligible`() {
+        val failures = listOf(
+            RecipeRunner.AttemptFailure("dead403",
+                RecipeFailure(RecipeErrorClass.HTTP_STATUS, httpStatus = 403)),
+            RecipeRunner.AttemptFailure("slow",
+                RecipeFailure(RecipeErrorClass.TIMEOUT)),
+            RecipeRunner.AttemptFailure("net",
+                RecipeFailure(RecipeErrorClass.NETWORK)),
+            RecipeRunner.AttemptFailure("extract",
+                RecipeFailure(RecipeErrorClass.EXTRACT_FAILED)),
+            RecipeRunner.AttemptFailure("gone",
+                RecipeFailure(RecipeErrorClass.HTTP_STATUS, httpStatus = 410)),
+            RecipeRunner.AttemptFailure("busy",
+                RecipeFailure(RecipeErrorClass.HTTP_STATUS, httpStatus = 503)),
+        )
+        assertEquals(
+            listOf("dead403", "extract", "gone"),
+            RecipeWavePolicy.deadIds(failures),
+        )
+    }
+
+    @Test
     fun `wave2 fetched with wave1 excluded and its winner plays`() = runBlocking {
         val excludes = ArrayList<List<String>>()
         val outcome = raceRecipeWaves(

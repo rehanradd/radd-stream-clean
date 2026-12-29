@@ -34,6 +34,25 @@ object RecipeWavePolicy {
 
     /** Tried ids after one more failed batch: order kept, blanks
      *  dropped, never a duplicate (the exclude list only grows). */
+    /** Deterministically dead failure: re-racing cannot heal it
+     *  this play. Timeout/network are NOT dead — a slow copy may
+     *  answer next wave, so it stays eligible (not excluded). */
+    fun isDeterministicDead(failure: RecipeFailure): Boolean = when (failure.errorClass) {
+        RecipeErrorClass.EXTRACT_FAILED,
+        RecipeErrorClass.INVALID_RECIPE,
+        RecipeErrorClass.EXPIRED -> true
+        RecipeErrorClass.HTTP_STATUS ->
+            failure.httpStatus in setOf(400, 401, 403, 404, 410, 451)
+        else -> false
+    }
+
+    /** Exclude list from one all-failed batch: only dead copies.
+     *  Ready runner-ups and timeout copies stay eligible. */
+    fun deadIds(failures: List<RecipeRunner.AttemptFailure>): List<String> =
+        failures.filter { isDeterministicDead(it.failure) }
+            .mapNotNull { it.recipeId?.trim()?.takeIf { id -> id.isNotEmpty() } }
+            .distinct()
+
     fun accumulateTried(existing: List<String>?, batchIds: List<String?>): List<String> =
         (existing.orEmpty() + batchIds.mapNotNull { it?.trim()?.takeIf { id -> id.isNotEmpty() } })
             .distinct()
@@ -140,10 +159,16 @@ suspend fun raceRecipeWaves(
     // parent cancellation and hand back a plan anyway; never keep
     // fetching waves for a play the viewer already left.
     currentCoroutineContext().ensureActive()
+    // Ids raced in THIS loop: filtered locally so a re-served
+    // timeout copy is not re-raced wave after wave, while the
+    // server exclude list below names only deterministically
+    // dead copies (timeout/ready copies stay eligible later).
+    val racedIds = ArrayList<String>()
     while (attempt is RecipeRunner.MintAttempt.AllFailed) {
+        racedIds += plan.ordered().mapNotNull { it.recipeId }
         val tried = RecipeWavePolicy.accumulateTried(
             plan.triedRecipeIds,
-            plan.ordered().map { it.recipeId },
+            RecipeWavePolicy.deadIds(attempt.failures),
         )
         val exhausted = plan.copy(triedRecipeIds = tried)
         if (!RecipeWavePolicy.shouldFetchNextWave(
@@ -157,7 +182,8 @@ suspend fun raceRecipeWaves(
         currentCoroutineContext().ensureActive()
         waveFetches++
         val fresh = RecipeWavePolicy.freshRecipes(
-            next.recipes, tried,
+            next.recipes,
+            RecipeWavePolicy.accumulateTried(tried, racedIds),
             plan.ordered().map { RecipePlan.recipeIdentityKey(it) }.toSet(),
         )
         if (fresh.isEmpty()) {

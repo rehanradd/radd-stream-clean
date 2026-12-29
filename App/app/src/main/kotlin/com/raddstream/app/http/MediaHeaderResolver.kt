@@ -79,7 +79,15 @@ object MediaHeaderResolver {
         val playHost = activePlayUrl?.let { hostOf(it) }
         if (uriHost != null && uriHost == playHost) return activeHeaders
         val uriPath = uri.substringBefore('#').substringBefore('?').lowercase()
-        val copyLeg = MEDIA_SUFFIXES.any { uriPath.endsWith(it) } ||
+        // Extensionless cross-host leg (redirector/CDN handle with
+        // no file suffix) is still a leg of this copy: dropping
+        // Cookie/Authorization there 403'd titles whose play URL
+        // was progressive. Registry above still wins for a
+        // registered other copy.
+        val lastSegment = uriPath.substringAfterLast('/')
+        val extensionless = lastSegment.isNotEmpty() && '.' !in lastSegment
+        val copyLeg = extensionless ||
+            MEDIA_SUFFIXES.any { uriPath.endsWith(it) } ||
             SUBTITLE_SUFFIXES.any { uriPath.endsWith(it) }
         if (copyLeg) return activeHeaders
         return activeHeaders.filterKeys {

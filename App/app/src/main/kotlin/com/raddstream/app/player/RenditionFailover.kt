@@ -909,9 +909,11 @@ class FailoverStateMachine(
                     reMintRecord,
                 )
             }
+            // Re-mint cap spent on THIS copy only: backups may
+            // still play. Advance to next rank; handoff only
+            // when no candidate remains (advanceToNextRank).
             val record = FailoverRecord(current.rank, current.releaseId, current.displayLabel(), displaySummary, "expired")
-            _log.add(record)
-            return FailoverDecision.Handoff(HandoffWhy.EXPIRED_LINK, displaySummary, record)
+            return advanceToNextRank(index, displaySummary, record, HandoffWhy.EXPIRED_LINK)
         }
         if (isGateRefusal) {
             // The gate refused the whole rung: no retry, no same-rung hop — the next

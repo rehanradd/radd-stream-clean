@@ -53,7 +53,7 @@ class ReMintFailoverTest {
     }
 
     @Test
-    fun `re-mint backoff doubles per attempt and the cap hands off`() {
+    fun `re-mint backoff doubles per attempt and the cap advances to next rank`() {
         val subject = machine(rung(1, "h-a"), rung(2, "h-b"))
         assertEquals(0, subject.selectInitial())
         val first = subject.onFailure("link expired before load", isExpiry = true)
@@ -66,9 +66,10 @@ class ReMintFailoverTest {
             as FailoverDecision.ReMint
         assertEquals(2_000L, third.backoffMs)
         assertEquals(FailoverStateMachine.MAX_REMINT_ATTEMPTS, 3)
+        // Cap spent on this copy only: backup rank still plays.
         val exhausted = subject.onFailure("link expired before load", isExpiry = true)
-        exhausted as FailoverDecision.Handoff
-        assertEquals(HandoffWhy.EXPIRED_LINK, exhausted.why)
+        exhausted as FailoverDecision.Advance
+        assertEquals(1, exhausted.index)
     }
 
     @Test

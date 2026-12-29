@@ -175,6 +175,9 @@ internal fun isMintWarmFresh(mintedAtMs: Long?, nowMs: Long): Boolean {
  * the recipe mint TTL. An all-failed warm never blocks Play — the
  * caller races fresh over the full plan, recipes past best+2 included.
  */
+/** Margin before refresh point: a joined mint must outlive Play start. */
+internal const val MINT_WARM_REUSE_MARGIN_MS: Long = 15_000L
+
 internal fun mintWarmJoinReusable(
     entryReleaseId: Int,
     entryBand: String?,
@@ -189,6 +192,8 @@ internal fun mintWarmJoinReusable(
     autoMaxHeight: Int? = null,
     inlineTransfer: Boolean = false,
     exactRecipeId: String? = null,
+    refreshAfterSeconds: Long? = null,
+    refreshBeforeExpirySeconds: Long? = null,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
     // Exact-copy transfer: the viewer is already watching this
@@ -218,11 +223,21 @@ internal fun mintWarmJoinReusable(
     // inline, proven-none vidout fullscreen + restart glitch).
     // The mint TTL below still bounds reuse.
     if (!inlineTransfer && !isMintWarmFresh(mintedAtMs, nowMs)) return false
-    // Cap before multiplying: a huge wire TTL overflowed Long and
-    // read as already-expired.
-    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 }
-        ?.coerceAtMost(86_400L) ?: return true
-    return nowMs - mintedAtMs!! <= ttlSeconds * 1000L
+    // Reuse only while safely before the recipe refresh point
+    // (same truth as MintedRecipe.requiresRefresh), plus a
+    // margin so Play does not start on a mint about to expire.
+    // Before, reuse ran to exact TTL and joined dying mints.
+    if (mintedAtMs == null) return false
+    val mintTtl = mintTtlSeconds?.takeIf { it > 0 }?.coerceAtMost(86_400L)
+    val refreshBeforeAt = mintTtl
+        ?.minus(refreshBeforeExpirySeconds?.takeIf { it > 0 } ?: 0L)
+        ?.takeIf { it > 0L }
+    val ttlSeconds = listOfNotNull(
+        refreshAfterSeconds?.takeIf { it > 0 }?.coerceAtMost(86_400L),
+        refreshBeforeAt,
+        mintTtl,
+    ).minOrNull() ?: return true
+    return nowMs - mintedAtMs!! + MINT_WARM_REUSE_MARGIN_MS < ttlSeconds * 1000L
 }
 
 /** Where a warm race started; a Home runner carries no reporter. */

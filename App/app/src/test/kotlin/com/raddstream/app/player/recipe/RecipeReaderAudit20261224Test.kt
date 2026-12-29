@@ -251,6 +251,28 @@ class RecipeReaderAudit20261224Test {
     }
 
     @Test
+    fun `hls live init dead first segment does not crown, both live crowns`() {
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nv.m3u8\n"
+        val deadSeg = hlsRace(master) { url ->
+            when {
+                url.endsWith("v.m3u8") ->
+                    ok("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg.m4s\n")
+                url.endsWith("init.mp4") -> status(206, "x")
+                else -> status(403)
+            }
+        }
+        assertTrue(deadSeg is RecipeRunner.MintAttempt.AllFailed)
+        val bothLive = hlsRace(master) { url ->
+            when {
+                url.endsWith("v.m3u8") ->
+                    ok("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg.m4s\n")
+                else -> status(206, "x")
+            }
+        }
+        assertTrue(bothLive is RecipeRunner.MintAttempt.Minted)
+    }
+
+    @Test
     fun `hls media playlist direct segment is probed`() {
         val attempt = hlsRace("#EXTM3U\n#EXT-X-TARGETDURATION:6\nseg1.ts\n") { url ->
             if (url.endsWith("seg1.ts")) status(403) else status(404)

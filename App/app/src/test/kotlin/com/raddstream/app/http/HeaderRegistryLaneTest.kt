@@ -213,6 +213,37 @@ class HeaderRegistryLaneTest {
     }
 
     @Test
+    fun `media resolver progressive extensionless cross host leg carries cookie, registry wins`() {
+        val identity = mapOf(
+            "Referer" to "https://bridge.example/",
+            "Cookie" to "sess=example",
+            "Authorization" to "Bearer example",
+        )
+        val resolved = MediaHeaderResolver.resolve(
+            uri = "https://cdn.other.example/watch/abc123token",
+            activePlayUrl = "https://api.example/api/v1/stream?id=h1",
+            activeProtocol = "progressive",
+            activeHeaders = identity,
+            registry = UrlHeaderRegistry(),
+        )
+        assertEquals(identity, resolved)
+        // Registered other copy still wins over active headers.
+        val registry = UrlHeaderRegistry()
+        registry.register(
+            "https://cdn.other.example/watch/abc123token",
+            mapOf("Referer" to "https://other.example/"),
+        )
+        val registered = MediaHeaderResolver.resolve(
+            uri = "https://cdn.other.example/watch/abc123token",
+            activePlayUrl = "https://api.example/api/v1/stream?id=h1",
+            activeProtocol = "progressive",
+            activeHeaders = identity,
+            registry = registry,
+        )
+        assertEquals(mapOf("Referer" to "https://other.example/"), registered)
+    }
+
+    @Test
     fun `mint harvests step cookies and sends them on later steps`() = runBlocking {
         CookieSessionStore.shared.clear()
         UrlHeaderRegistry.shared.clear()

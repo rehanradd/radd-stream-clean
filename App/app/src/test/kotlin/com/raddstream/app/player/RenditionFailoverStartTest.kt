@@ -44,6 +44,27 @@ class RenditionFailoverStartTest {
     )
 
     @Test
+    fun `expiry remint cap advances to next rank, handoff only when none left`() {
+        val subject = machine(rung(1, "h-a"), rung(2, "h-b"))
+        assertEquals(0, subject.selectInitial())
+        var decision: FailoverDecision? = null
+        repeat(FailoverStateMachine.MAX_REMINT_ATTEMPTS + 1) {
+            decision = subject.onFailure("expired", isExpiry = true)
+        }
+        val advance = decision as FailoverDecision.Advance
+        assertEquals(1, advance.index)
+        // No rank left: cap hands off EXPIRED_LINK.
+        val alone = machine(rung(1, "h-a"))
+        assertEquals(0, alone.selectInitial())
+        var last: FailoverDecision? = null
+        repeat(FailoverStateMachine.MAX_REMINT_ATTEMPTS + 1) {
+            last = alone.onFailure("expired", isExpiry = true)
+        }
+        val handoff = last as FailoverDecision.Handoff
+        assertEquals(HandoffWhy.EXPIRED_LINK, handoff.why)
+    }
+
+    @Test
     fun `a start failure hops to the backup at once, never retries the same rendition`() {
         val subject = machine(
             rung(1, "h-a", backups = listOf("b-a1", "b-a2")),

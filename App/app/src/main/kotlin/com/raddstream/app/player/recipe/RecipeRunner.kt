@@ -1574,7 +1574,11 @@ class RecipeRunner(
                 detail = "probe $what segment HTTP $status",
             )
         } else null
-        initJob?.await() ?: segmentJob?.await()
+        // Both legs must answer: a live init must not skip a dead
+        // first segment (audio/black freeze), nor vice versa.
+        val initFailure = initJob?.await()
+        val segmentFailure = segmentJob?.await()
+        initFailure ?: segmentFailure
     }
 
     /**
@@ -1697,7 +1701,8 @@ class RecipeRunner(
         // slow/refusing refresh falls to the next copy instead of
         // hanging or crowning a dead URL.
         var finishedBeforeDeadline = false
-        val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
+        val reMintTimeoutMs = timeoutForRecipe(recipe)
+        val minted = withTimeoutOrNull(reMintTimeoutMs) {
             val result = when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
                     // Corrected Referer/Origin before first
@@ -1746,13 +1751,13 @@ class RecipeRunner(
             val failure = RecipeFailure(
                 RecipeErrorClass.TIMEOUT, 0,
                 detail = "re-mint timed out after " +
-                    "${DEFAULT_PER_RECIPE_TIMEOUT_MS}ms",
+                    "${reMintTimeoutMs}ms",
                 headerNames = (sanitizeRecipeHeaders(recipe.headers).keys +
                     sanitizeRecipeHeaders(recipe.outputHeaders).keys +
                     "User-Agent").toList(),
             )
             reporter?.reportFailed(
-                plan, recipe, failure, DEFAULT_PER_RECIPE_TIMEOUT_MS,
+                plan, recipe, failure, reMintTimeoutMs,
             )
             DiagnosticsBus.record(DiagnosticsEvent(
                 0, clockMs(), DiagnosticsType.RESOLVER,
@@ -1760,7 +1765,7 @@ class RecipeRunner(
                 summary = "Recipe failed: " + (recipe.host ?: "?"),
                 detail = failure.diagnosticSummary() +
                     " reason=mint_timeout" +
-                    " timeoutMs=$DEFAULT_PER_RECIPE_TIMEOUT_MS" +
+                    " timeoutMs=$reMintTimeoutMs" +
                     " nextFallback=next-copy/host",
                 host = recipe.host,
                 error = failure.errorClass.name,

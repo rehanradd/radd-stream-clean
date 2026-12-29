@@ -109,11 +109,15 @@ class MintWarmStoreTest {
         autoMaxHeight: Int? = null,
         inlineTransfer: Boolean = false,
         exactRecipeId: String? = null,
+        refreshAfterSeconds: Long? = null,
+        refreshBeforeExpirySeconds: Long? = null,
     ): Boolean = mintWarmJoinReusable(
         entryReleaseId, entryBand, printReleaseId, planBand,
         winnerRecipeId, planRecipeIds, mintedAtMs, mintTtlSeconds, nowMs,
         winnerBand = winnerBand, autoMaxHeight = autoMaxHeight,
         inlineTransfer = inlineTransfer, exactRecipeId = exactRecipeId,
+        refreshAfterSeconds = refreshAfterSeconds,
+        refreshBeforeExpirySeconds = refreshBeforeExpirySeconds,
     )
 
     @Test
@@ -192,6 +196,27 @@ class MintWarmStoreTest {
         assertFalse(reusable(mintedAtMs = null))
         // No recipe TTL named: the 90 s cap alone decides.
         assertTrue(reusable(mintTtlSeconds = null, nowMs = 1_089_000L))
+    }
+
+    @Test
+    fun `join refuses mint inside refresh window or reuse margin`() {
+        // Refresh point at 60s: at 50s age (inside 90s cap, well
+        // before 300s TTL) reuse must miss.
+        assertFalse(reusable(
+            nowMs = 1_050_000L, refreshAfterSeconds = 60L,
+        ))
+        assertTrue(reusable(
+            nowMs = 1_030_000L, refreshAfterSeconds = 60L,
+        ))
+        // Refresh-before-expiry: TTL 300 - 240 = refresh at 60s.
+        assertFalse(reusable(
+            nowMs = 1_050_000L, refreshBeforeExpirySeconds = 240L,
+        ))
+        // Margin: 10s before TTL end is too close to start Play.
+        assertFalse(reusable(
+            nowMs = 1_000_000L + 290_000L, inlineTransfer = true,
+            exactRecipeId = "a",
+        ))
     }
 
     // ── Store behaviour ───────────────────────────────────────────────

@@ -171,9 +171,11 @@ class MidPlaybackReportTest {
             assertTrue(reMint is FailoverDecision.ReMint)
             assertNull(midPlaybackReportClass(reMint, isDeadHandle = true))
         }
+        // Cap spent: advances to the backup rank, still reports
+        // nothing (token rotted, not the source).
         val decision = subject.onFailure("link expired before load", isExpiry = true)
-        decision as FailoverDecision.Handoff
-        assertEquals(HandoffWhy.EXPIRED_LINK, decision.why)
+        decision as FailoverDecision.Advance
+        assertEquals(1, decision.index)
         assertNull(midPlaybackReportClass(decision, isDeadHandle = true))
     }
 }
