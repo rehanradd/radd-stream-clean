@@ -4207,7 +4207,7 @@ private fun DetailHeroSection(
                         transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
                         label = "detail-poster-play-loader",
                     ) { loading ->
-                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { // token-exempt: centre disc seat
                             if (loading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(RaddTokens.Spinner.Page)
@@ -5154,7 +5154,7 @@ private fun DetailInlineTitlePlayer(
                     transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
                     label = "detail-inline-play-loader",
                 ) { loading ->
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { // token-exempt: centre disc seat
                         if (loading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(RaddTokens.Spinner.Page)

@@ -287,6 +287,8 @@ object RaddTokens {
          *  25 Dec: smaller than the old big disc, 48-54dp):
          *  52dp, and the disc is its own touch target. */
         val DetailInlinePlayDiscSize: Dp = 52.dp
+        /** One-seat play/loader morph box on Detail poster/inline (play glyph crossfades to spinner in same seat). */
+        val DetailPlayLoaderSeat: Dp = 64.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
         val DetailStickyActionsStuckTopPadding: Dp = 56.dp
         /** Trailer button top offset over the backdrop hero. */
