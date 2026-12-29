@@ -4714,7 +4714,8 @@ private fun DetailOnePlayerSurface(
         if (controller != null) {
             AndroidView(
                 factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
-                update = { it.player = controller },
+                update = { if (it.player !== controller) it.player = controller },
+                onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -4993,21 +4994,18 @@ private fun DetailInlineTitlePlayer(
             transferred = true
             playing = false
             player?.playWhenReady = false
-            // Native safety: stop the inline decoder before the
-            // fullscreen service player starts its own. Two live
-            // decoder sets on one stream is a native-crash risk;
-            // resume tap reloads inline at the banked position.
-            player?.stop()
-            player?.clearMediaItems()
-            // No frame yet: hand over this title's own start/resume
-            // (positionMs seed), never 0 — fullscreen must continue
-            // the same place horizontal was loading, not restart.
+            // Read position/duration BEFORE stop: stop resets both.
             val livePos = if (firstFrameRendered) {
                 player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
             } else {
                 positionMs.coerceAtLeast(0L)
             }
             val liveDur = detailInlineClockDurationMs(player?.duration ?: 0L, previewNow.durationMs, firstFrameRendered)
+            // Native safety: stop the inline decoder before the
+            // fullscreen service player starts its own. Two live
+            // decoder sets on one stream is a native-crash risk.
+            player?.stop()
+            player?.clearMediaItems()
             positionMs = livePos
             onFullscreenNow(livePos, liveDur)
         }
@@ -5061,7 +5059,8 @@ private fun DetailInlineTitlePlayer(
                         this.player = player
                     }
                 },
-                update = { it.player = player },
+                update = { if (it.player !== player) it.player = player },
+                onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
         }
