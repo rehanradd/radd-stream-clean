@@ -411,7 +411,7 @@ fun DetailScreen(
             // again, and this same intent generation is pending
             // (a newer tap's intent is never cleared here).
             val generationAtResolveEnd = fullscreenIntent?.generation
-            delay(400L)
+            delay(4_000L)
             if (!latestPlayerStarted && !latestPlayResolving &&
                 fullscreenIntent?.generation == generationAtResolveEnd
             ) {
@@ -2156,7 +2156,7 @@ internal fun DetailContent(
     } else {
         detailLanguageChips(
             qualityOptions, post.originalLanguage,
-            // Hindi truth: catalog badge language is not proven audio; proven tracks or Original only.
+            fallbackAudioLanguages = post.languages.orEmpty() + listOfNotNull(post.language),
         )
     }
     val shareContext = androidx.compose.ui.platform.LocalContext.current
@@ -4394,7 +4394,7 @@ private fun DetailHeroSection(
                         lineHeight = brandSp(12),
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier.testTag("detail-before-play-time"),
+                        modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH).testTag("detail-before-play-time"),
                     )
                     BoxWithConstraints(
                         Modifier.weight(1f).height(48.dp)
@@ -4403,8 +4403,8 @@ private fun DetailHeroSection(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
-                            Modifier.offset(x = 11.dp / 2) // token-exempt: knob inset
-                                .width(scrubberFillWidth(maxWidth, 1f, 11.dp)) // token-exempt: knob inset
+                            Modifier.offset(x = 12.dp / 2) // token-exempt: knob inset
+                                .width(scrubberFillWidth(maxWidth, 1f, 12.dp)) // token-exempt: knob inset
                                 .height(RaddTokens.ProgressBar.Poster)
                                 .background(Color.White.copy(alpha = 0.35f)),
                         )
@@ -4413,18 +4413,18 @@ private fun DetailHeroSection(
                         } else 0f
                         if (posterFraction > 0f) {
                             Box(
-                                Modifier.offset(x = 11.dp / 2) // token-exempt: knob inset
-                                    .width(scrubberFillWidth(maxWidth, posterFraction, 11.dp)) // token-exempt: knob inset
+                                Modifier.offset(x = 12.dp / 2) // token-exempt: knob inset
+                                    .width(scrubberFillWidth(maxWidth, posterFraction, 12.dp)) // token-exempt: knob inset
                                     .height(RaddTokens.ProgressBar.Poster)
-                                    .background(MaterialTheme.colorScheme.primary),
+                                    .background(Color.White),
                             )
                         }
                         // Knob centre = fraction point, same clamped
                         // helper as landscape (was half-knob left).
                         Box(
-                            Modifier.offset(x = scrubberThumbOffset(maxWidth, posterFraction, 11.dp)) // token-exempt: seek thumb mockup
-                                .size(11.dp) // token-exempt: seek thumb mockup
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            Modifier.offset(x = scrubberThumbOffset(maxWidth, posterFraction, 12.dp)) // token-exempt: seek thumb mockup
+                                .size(12.dp) // token-exempt: seek thumb mockup
+                                .background(Color.White, CircleShape),
                         )
                     }
                     if (!heroPlayEnabled && deadEndReason != null && !futureLocked) {
@@ -4455,7 +4455,6 @@ private fun DetailHeroSection(
                                 onPlayPrimary()
                             }
                         },
-                        enabled = heroPlayEnabled,
                         modifier = Modifier.size(48.dp)
                             .testTag("detail-inline-fullscreen")
                             .semantics { contentDescription = "Fullscreen" },
@@ -5132,7 +5131,7 @@ private fun DetailInlineTitlePlayer(
     var controlsRequested by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
     LaunchedEffect(playing, firstFrameRendered, controlsRequested) {
         if (playing && firstFrameRendered && controlsRequested) {
-            delay(2_500L)
+            delay(HORIZONTAL_CONTROLS_AUTO_HIDE_MS)
             controlsRequested = false
         }
     }
@@ -5348,7 +5347,7 @@ private fun DetailInlineTitlePlayer(
                 ),
                 color = Color.White, style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.testTag("detail-inline-time"),
+                modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH).testTag("detail-inline-time"),
             )
             val seekPlayerNow by rememberUpdatedState(player)
             val seekDurationNow by rememberUpdatedState(durationMs)
@@ -5404,15 +5403,15 @@ private fun DetailInlineTitlePlayer(
                     seekbarDisplayBufferedMs(bufferedMs, ownPositionMs, durationMs),
                     durationMs,
                 )
-                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, 1f, 11.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line knob inset
-                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, bufferedFraction, 11.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line knob inset
-                Box(Modifier.offset(x = 11.dp / 2).width(scrubberFillWidth(maxWidth, fraction, 11.dp)).height(3.dp).background(MaterialTheme.colorScheme.primary)) // token-exempt: jade seek knob inset
+                Box(Modifier.offset(x = 12.dp / 2).width(scrubberFillWidth(maxWidth, 1f, 12.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.35f))) // token-exempt: seek line knob inset
+                Box(Modifier.offset(x = 12.dp / 2).width(scrubberFillWidth(maxWidth, bufferedFraction, 12.dp)).height(RaddTokens.ProgressBar.Poster).background(Color.White.copy(alpha = 0.65f))) // token-exempt: buffered line knob inset
+                Box(Modifier.offset(x = 12.dp / 2).width(scrubberFillWidth(maxWidth, fraction, 12.dp)).height(3.dp).background(Color.White)) // token-exempt: jade seek knob inset
                 // Knob sibling, centre on the fraction point via the
                 // same clamped helper landscape uses — as a child of
                 // the fill it sat half a knob left of the fill end.
-                Box(Modifier.offset(x = scrubberThumbOffset(maxWidth, fraction, 11.dp)).size(11.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
+                Box(Modifier.offset(x = scrubberThumbOffset(maxWidth, fraction, 12.dp)).size(12.dp).background(Color.White, CircleShape).testTag("detail-inline-seek-knob")) // token-exempt: knob
             }
-            IconButton(onClick = { transferToFullscreen() }, enabled = fullscreenEnabled, modifier = Modifier.size(48.dp).testTag("detail-inline-fullscreen").semantics { contentDescription = "Fullscreen" }) {
+            IconButton(onClick = { transferToFullscreen() }, modifier = Modifier.size(48.dp).testTag("detail-inline-fullscreen").semantics { contentDescription = "Fullscreen" }) {
                 Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
             }
         }
@@ -6250,12 +6249,10 @@ internal fun detailLanguageChips(
 ): List<DetailLanguageChip> {
     val proven = detailProvenAudioLanguages(options)
     val original = WireText.normalizeLanguage(originalLanguage)
-    val audio = when {
-        proven.isNotEmpty() -> proven
-        else -> WireText.normalizedLanguages(fallbackAudioLanguages)
-            .filter { it !in setOf("dual", "multi", "dual audio") }
-            .ifEmpty { listOfNotNull(original) }
-    }
+    val fallback = WireText.normalizedLanguages(fallbackAudioLanguages)
+        .filter { it !in setOf("dual", "multi", "dual audio") }
+    val audio = (proven + fallback + listOfNotNull(original)).distinct()
+        .ifEmpty { listOfNotNull(original) }
     if (audio.isEmpty()) return listOf(DetailLanguageChip("Original", ""))
     val dubRank = listOf("hindi", "urdu", "punjabi")
     val ordered = audio.sortedWith(

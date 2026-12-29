@@ -1113,6 +1113,8 @@ internal fun horizontalActuallyPlaying(
 
 /** Horizontal chrome hide: 5s (2.5s hid mid-reach for fullscreen/seek). */
 internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
+/** One time seat every Detail/horizontal bottom row: seekbar never shrinks on play. */
+internal val PLAYER_TIME_SEAT_WIDTH = 128.dp
 
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
@@ -1299,7 +1301,7 @@ internal fun HorizontalPlayerControls(
                     // the duration landed after buffering, shifting
                     // the scrubber under the finger. 128dp holds
                     // the widest h:mm:ss / h:mm:ss label.
-                    modifier = Modifier.width(128.dp),
+                    modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH),
                 )
                 Scrubber(
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),

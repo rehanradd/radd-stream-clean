@@ -276,6 +276,8 @@ internal fun PlayerScreenContent(
 ) {
     var horizontalState by remember(startHorizontal) { mutableStateOf(startHorizontal) }
     val horizontal = externalHorizontal ?: horizontalState
+    val latestHorizontal by rememberUpdatedState(horizontal)
+    val latestExternalHorizontal by rememberUpdatedState(externalHorizontal)
     fun setHorizontal(value: Boolean) {
         horizontalState = value
         onHorizontalChange?.invoke(value)
@@ -669,7 +671,13 @@ internal fun PlayerScreenContent(
             // post survives the composition (it is tied to the decor view,
             // not the composable) and is a no-op on a finishing activity.
             // Portrait app, landscape player only: exit stays portrait.
-            activity?.requestedOrientation = if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            // Movable Detail host remount (horizontal->landscape)
+            // disposes this instance while landscape is wanted:
+            // portrait here fought the landscape writer. Only a
+            // true exit writes portrait.
+            if (!(latestExternalHorizontal != null && !latestHorizontal)) {
+                activity?.requestedOrientation = if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         }
     }
 
