@@ -1174,8 +1174,21 @@ internal fun mergePanelFeed(
     // section used to delete the built-in rail too, leaving no
     // rail at all for that key.
     val panelKeys = panelSections.map { it.key.removePrefix("panel:") }.toSet()
-    val builtIn = current
-        .filter { !it.panelManaged && it.key !in panelKeys }
+    // Backfill built-ins a prior merge dropped while the panel
+    // owned them: panel now empty must not leave the rail gone
+    // for the session. Only keys the current feed carried as a
+    // panel rail and the new panel no longer paints backfill;
+    // painting panel keys stay owned.
+    val currentBuiltIn = current.filter { !it.panelManaged }
+    val presentKeys = currentBuiltIn.map { it.key }.toSet()
+    val droppedPanelKeys = current.filter { it.panelManaged }
+        .map { it.key.removePrefix("panel:") }.toSet() - panelKeys
+    val backfill = (initialHomeSections() + regionalHomeSections() +
+        mockupHomeSections()).filter {
+        it.key in droppedPanelKeys && it.key !in presentKeys
+    }
+    val builtIn = currentBuiltIn + backfill
+        .filter { !it.panelManaged }
         // The built-ins carry their raw order names ("Most copies"); the
         // viewer reads the mapped word, same as a panel section.
         .map {
@@ -2523,6 +2536,7 @@ class HomeViewModel @Inject constructor(
             UserRegion.DEFAULT
         }
         val isVip = syncAccountRepository.entitlement.value?.vip
+        val keysBefore = _uiState.value.sections.map { it.key }.toSet()
         _uiState.update { state ->
             val (sections, broadcasts) = mergePanelFeed(
                 state.sections, config, dismissedBroadcastIds,
@@ -2531,6 +2545,13 @@ class HomeViewModel @Inject constructor(
             )
             state.copy(sections = sections, broadcasts = broadcasts, updateNotice = notice)
         }
+        // A backfilled built-in rail is new and empty: load it
+        // (force=false loads only empty/error rails).
+        val newEmptyBuiltIn = _uiState.value.sections.any {
+            it.key !in keysBefore && !it.panelManaged && !it.forYou &&
+                it.items.isEmpty() && it.error == null
+        }
+        if (newEmptyBuiltIn) loadAll(force = false)
         // A panel change re-deals the candidate pool (and the rails
         // above "For you"), so the row is re-picked, not left stale.
         refreshForYou()

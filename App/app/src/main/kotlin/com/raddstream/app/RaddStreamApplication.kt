@@ -254,13 +254,14 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // Swap in the runtime brand snapshot before any screen composes. Until this runs,
         // every Brand getter falls back to its compiled BuildConfig constant, so this call
         // can only make the brand *more* current, never blank it.
+        val crashReports = CrashRecorder.listReports(this)
         DiagnosticsBus.recordAction(
             com.raddstream.app.diagnostics.DiagnosticsType.APP,
             "action app-start",
             "debug=${BuildConfig.DEBUG} build=${BuildConfig.VERSION_CODE} " +
                 "version=${BuildConfig.VERSION_NAME} " +
-                "previousCrash=${CrashRecorder.listReports(this).isNotEmpty()} " +
-                "previousCrashCount=${CrashRecorder.listReports(this).size}",
+                "previousCrash=${crashReports.isNotEmpty()} " +
+                "previousCrashCount=${crashReports.size}",
         )
         Brand.load(this)
         // Crashlytics first, Telemetry second: CrashReporting installs

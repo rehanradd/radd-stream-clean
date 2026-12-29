@@ -153,6 +153,35 @@ class CatalogPagingSource(
      */
     private val prevKeyByNextKey = mutableMapOf<CatalogPageKey, CatalogPageKey>()
 
+    /**
+     * Cursors already handed out as a nextKey, by load key: an
+     * A -> B -> A cursor cycle must stop, not loop forever.
+     * Reloading the same load key re-hands its own cursor.
+     */
+    private val seenNextCursors = mutableSetOf<String>()
+    private val nextCursorByLoadKey = mutableMapOf<CatalogPageKey, String>()
+
+    private fun v2NextKey(
+        loadKey: CatalogPageKey,
+        hasMore: Boolean,
+        nextCursor: String?,
+        currentCursor: String?,
+        itemsBefore: Int,
+        pageSize: Int,
+    ): CatalogPageKey.V2? {
+        // Reload of this load key: its previously handed cursor
+        // is not a cycle.
+        nextCursorByLoadKey.remove(loadKey)?.let {
+            seenNextCursors.remove(it)
+        }
+        if (!hasMore || nextCursor.isNullOrBlank()) return null
+        if (nextCursor == currentCursor) return null
+        if (nextCursor in seenNextCursors) return null
+        seenNextCursors += nextCursor
+        nextCursorByLoadKey[loadKey] = nextCursor
+        return CatalogPageKey.V2(nextCursor, itemsBefore, pageSize)
+    }
+
     override suspend fun load(params: LoadParams<CatalogPageKey>): LoadResult<CatalogPageKey, Post> {
         val key = params.key
         return try {
@@ -215,8 +244,10 @@ class CatalogPagingSource(
             val itemsAfter = v2.totalEstimate
                 ?.let { (it - posts.size).coerceAtLeast(0) }
                 ?: LoadResult.Page.COUNT_UNDEFINED
-            val nextKey =
-                if (v2.hasMore && !v2.nextCursor.isNullOrBlank()) CatalogPageKey.V2(v2.nextCursor, posts.size, loadSize) else null
+            val nextKey = v2NextKey(
+                CatalogPageKey.First, v2.hasMore, v2.nextCursor,
+                null, posts.size, loadSize,
+            )
             return page(
                 loadKey = CatalogPageKey.First,
                 posts = posts,
@@ -291,8 +322,10 @@ class CatalogPagingSource(
         // A null cursor with hasMore true means the server withheld the
         // cursor and the caller must stop (V2BrowsePage's contract) — the
         // list ends here rather than looping on the same page.
-        val nextKey =
-            if (page.hasMore && !page.nextCursor.isNullOrBlank() && page.nextCursor != key.cursor) CatalogPageKey.V2(page.nextCursor, loadedCount, key.pageSize) else null
+        val nextKey = v2NextKey(
+            key, page.hasMore, page.nextCursor, key.cursor,
+            loadedCount, key.pageSize,
+        )
         return page(
             loadKey = key,
             posts = posts,

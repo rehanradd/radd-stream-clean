@@ -2864,7 +2864,11 @@ internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
         when (row) {
             is DownloadRow.Device -> row.download.bytesDownloaded
             is DownloadRow.Keep -> row.item.bytesDownloaded
-            is DownloadRow.Both -> row.download.bytesDownloaded
+            // One title, two halves: summary counts the larger
+            // half once, never device-only or double-counted.
+            is DownloadRow.Both -> maxOf(
+                row.download.bytesDownloaded, row.item.bytesDownloaded,
+            )
         }.coerceAtLeast(0L)
     }
     val items = if (rows.size == 1) "1 download" else "${rows.size} downloads"

@@ -389,15 +389,17 @@ internal fun keptItemIsDownloaded(item: KeptItem): Boolean =
  * first ("Downloading"), then "Paused", then failed rows under
  * "Needs attention" (never "Downloading"), finished rows last
  * ("Downloaded"). Order inside each section unchanged (season FIFO
- * stays). A merged row is downloaded only when both halves are
+ * stays). A merged row is downloaded when either half is
  * downloaded under the badge proof above — an EXPIRING keep is
  * still downloaded and playable. Pure.
  */
 internal fun downloadRowIsDownloaded(row: DownloadRow): Boolean = when (row) {
     is DownloadRow.Device -> deviceDownloadIsDownloaded(row.download)
     is DownloadRow.Keep -> keptItemIsDownloaded(row.item)
+    // Either half downloaded = the title is downloaded: one
+    // finished copy plays offline even if the other half failed.
     is DownloadRow.Both ->
-        deviceDownloadIsDownloaded(row.download) && keptItemIsDownloaded(row.item)
+        deviceDownloadIsDownloaded(row.download) || keptItemIsDownloaded(row.item)
 }
 
 /** Header count truth: downloaded rows only, never every row. Pure. */
@@ -485,25 +487,50 @@ internal fun mergeDownloadRows(
         if (handle.isNotEmpty() && keepHandle.isNotEmpty()) return handle == keepHandle
         return scopeKnown(device.scope)
     }
+    fun exactHandle(device: DeviceDownload, keep: KeptItem): Boolean =
+        device.handle.isNotBlank() &&
+            device.handle.trim() == keep.streamHandle?.trim()
+    // Exact-handle merges first: a fallback pairing must never
+    // steal the keep another device exact-matches, and an exact
+    // candidate wins over a fallback candidate for the same
+    // device. Ambiguous exact (two keeps or two devices) never
+    // merges. Fallback then pairs unambiguous 1:1 as before.
+    val assigned = HashMap<Int, KeptItem>()
     val usedKeeps = mutableSetOf<String>()
-    val rows = ArrayList<DownloadRow>()
-    for (device in deviceDownloads) {
-        val candidates = items.filter { it.id !in usedKeeps && matches(device, it) }
-        // Fallback (handle mismatch/blank) must be unambiguous 1:1.
-        val keep = when {
-            candidates.size == 1 -> candidates.single().takeIf { candidate ->
-                val exactHandle = device.handle.isNotBlank() &&
-                    device.handle.trim() == candidate.streamHandle?.trim()
-                exactHandle || deviceDownloads.count { matches(it, candidate) } == 1
-            }
-            else -> null
+    deviceDownloads.forEachIndexed { index, device ->
+        val exact = items.filter {
+            it.id !in usedKeeps && matches(device, it) &&
+                exactHandle(device, it)
+        }
+        if (exact.size == 1 &&
+            deviceDownloads.count {
+                matches(it, exact.single()) && exactHandle(it, exact.single())
+            } == 1
+        ) {
+            assigned[index] = exact.single()
+            usedKeeps += exact.single().id
+        }
+    }
+    deviceDownloads.forEachIndexed { index, device ->
+        if (index in assigned) return@forEachIndexed
+        val candidates = items.filter {
+            it.id !in usedKeeps && matches(device, it)
+        }
+        val keep = candidates.singleOrNull()?.takeIf { candidate ->
+            deviceDownloads.withIndex().count { (i, other) ->
+                i !in assigned && matches(other, candidate)
+            } == 1
         }
         if (keep != null) {
+            assigned[index] = keep
             usedKeeps += keep.id
-            rows += DownloadRow.Both(device, keep)
-        } else {
-            rows += DownloadRow.Device(device)
         }
+    }
+    val rows = ArrayList<DownloadRow>()
+    deviceDownloads.forEachIndexed { index, device ->
+        val keep = assigned[index]
+        rows += if (keep != null) DownloadRow.Both(device, keep)
+        else DownloadRow.Device(device)
     }
     rows += items.filter { it.id !in usedKeeps }.map { DownloadRow.Keep(it) }
     return orderActiveSeasonRows(rows)

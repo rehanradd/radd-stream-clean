@@ -669,9 +669,10 @@ private fun NavHostController.navigateToPost(
     // so a Tamil poster opens Detail as Tamil even for a Desi
     // viewer. Empty on an ordinary card (viewer preference).
     val openAudio = post.openAudioEffective.orEmpty()
-    val route = if (post.workId != null) {
+    // workId 0 is no work: route by post, never fetch work 0.
+    val route = if ((post.workId ?: 0L) > 0L) {
         Screen.Detail.createRouteForWork(
-            post.workId, autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
+            post.workId!!, autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
         )
     } else {
         Screen.Detail.createRoute(
@@ -697,8 +698,8 @@ private fun NavHostController.navigateToPost(
             currentRoute = current?.destination?.route,
             current = current.detailRouteIdentity(),
             target = DetailRouteIdentity(
-                postId = if (post.workId != null) 0 else post.id,
-                workId = post.workId ?: -1L,
+                postId = if ((post.workId ?: 0L) > 0L) 0 else post.id,
+                workId = post.workId?.takeIf { it > 0L } ?: -1L,
                 autoplay = autoplay,
                 openSeason = openSeason,
                 openAudio = openAudio,
@@ -2473,9 +2474,9 @@ fun RaddStreamNavGraph(
                         // land on the plain family Detail.
                         val openSeason = post.openSeasonEffective ?: 0
                         val openAudio = post.openAudioEffective.orEmpty()
-                        val route = if (post.workId != null) {
+                        val route = if ((post.workId ?: 0L) > 0L) {
                             Screen.Detail.createRouteForWork(
-                                post.workId, openSeason = openSeason, openAudio = openAudio,
+                                post.workId!!, openSeason = openSeason, openAudio = openAudio,
                             )
                         } else {
                             Screen.Detail.createRoute(
@@ -2487,8 +2488,8 @@ fun RaddStreamNavGraph(
                                 currentRoute = navController.previousBackStackEntry?.destination?.route,
                                 current = navController.previousBackStackEntry.detailRouteIdentity(),
                                 target = DetailRouteIdentity(
-                                    postId = if (post.workId != null) 0 else post.id,
-                                    workId = post.workId ?: -1L,
+                                    postId = if ((post.workId ?: 0L) > 0L) 0 else post.id,
+                                    workId = post.workId?.takeIf { it > 0L } ?: -1L,
                                     openSeason = openSeason,
                                     openAudio = openAudio,
                                 ),
