@@ -1981,6 +1981,7 @@ internal fun LiveTvInlinePlayer(
                         )
                         view.setBackgroundColor(android.graphics.Color.BLACK)
                     },
+                    onRelease = { it.player = null },
                     modifier = Modifier
                         .fillMaxWidth(fitWidth)
                         .fillMaxHeight(fitHeight),
