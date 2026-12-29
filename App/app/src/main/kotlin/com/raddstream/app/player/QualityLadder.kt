@@ -258,8 +258,12 @@ data class QualityOption(
          * and 793 MB in another).
          */
         fun formatBytes(bytes: Long): String = when {
-            bytes >= 1_000_000_000L -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
-            bytes >= 1_000_000L -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)
+            // Rounding boundaries, not unit boundaries: 999,600,000
+            // bytes read "1000 MB" beside a "1.0 GB" total for the
+            // same file. Promote once the rounded value would cross.
+            bytes >= 999_950_000_000L -> "%.1f TB".format(java.util.Locale.US, bytes / 1_000_000_000_000.0)
+            bytes >= 999_950_000L -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
+            bytes >= 999_500L -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)
             bytes >= 1_000L -> "%.0f KB".format(java.util.Locale.US, bytes / 1_000.0)
             else -> "$bytes B"
         }

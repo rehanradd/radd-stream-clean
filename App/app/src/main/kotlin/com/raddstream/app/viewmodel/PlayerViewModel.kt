@@ -6995,20 +6995,36 @@ class PlayerViewModel @Inject constructor(
             ) preparedNextEpisode = null
             val resolveToken = ++episodeResolveToken
             viewModelScope.launch {
-                if (!openNextEpisode(
+                // Retry already cleared the give-up row: a throw
+                // here left black with no error and no Retry.
+                // Fall back to reloading current candidates.
+                val opened = try {
+                    openNextEpisode(
                         season, episode, postId,
                         startOverrideMs = retryPositionMs,
                         exactOnly = true,
                         waveExcludeIds = waveExcludeIds,
                         resolveToken = resolveToken,
                     )
-                ) {
+                } catch (ex: kotlinx.coroutines.CancellationException) {
+                    throw ex
+                } catch (_: Exception) {
+                    false
+                }
+                if (!opened) {
                     noFrameWatchdogArmed = true; sawReadyThisLoad = false; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else if (postId != null) {
             viewModelScope.launch {
-                if (!refreshMovieRecipes(postId, retryPositionMs, title, waveExcludeIds)) {
+                val refreshed = try {
+                    refreshMovieRecipes(postId, retryPositionMs, title, waveExcludeIds)
+                } catch (ex: kotlinx.coroutines.CancellationException) {
+                    throw ex
+                } catch (_: Exception) {
+                    false
+                }
+                if (!refreshed) {
                     noFrameWatchdogArmed = true; sawReadyThisLoad = false; store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }

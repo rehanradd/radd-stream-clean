@@ -459,10 +459,88 @@ internal fun sectionedDownloadRows(rows: List<DownloadRow>): List<DownloadRow> =
  * scope+band pairing when handles differ/blank. Ambiguous never
  * merges. Merged row keeps device position; unmatched keeps follow.
  */
+
+/**
+ * Same-ledger duplicate copies: two device rows (or two keeps) for
+ * the SAME copy — same id, or same handle + scope + band — listed
+ * twice and double-counted in the header summary, while the
+ * cross-ledger merge below only ever paired device with keep.
+ * Dedupe on exact identity only: a different band (quality) or a
+ * different handle (host/language copy) is a distinct copy the
+ * viewer may need and always stays. The survivor is the most
+ * useful row (downloaded first, then most bytes saved), at the
+ * first duplicate's position. Pure.
+ */
+internal fun dedupeDeviceDownloads(rows: List<DeviceDownload>): List<DeviceDownload> {
+    fun key(row: DeviceDownload): String? {
+        val handle = row.handle.trim()
+        val scope = row.scope.normalized()
+        val band = row.band?.trim()?.lowercase().orEmpty()
+        return when {
+            row.id.isNotBlank() && rows.count { it.id == row.id } > 1 ->
+                "id:${row.id}"
+            handle.isNotEmpty() && (scope.postId > 0 || scope.workId > 0L ||
+                scope.workRef != null || scope.season > 0 || scope.episode > 0) ->
+                "copy:$handle|${scope.postId}|${scope.workId}|${scope.workRef}" +
+                    "|${scope.season}|${scope.episode}|$band"
+            row.copyId != null && band.isNotEmpty() ->
+                "copyId:${row.copyId}|$band|${scope.season}|${scope.episode}"
+            else -> null
+        }
+    }
+    fun better(a: DeviceDownload, b: DeviceDownload): Boolean =
+        compareValuesBy(a, b,
+            { if (deviceDownloadIsDownloaded(it)) 1 else 0 },
+            { it.bytesDownloaded }) > 0
+    val out = mutableListOf<DeviceDownload>()
+    val at = HashMap<String, Int>()
+    for (row in rows) {
+        val k = key(row)
+        if (k == null) { out += row; continue }
+        val i = at[k]
+        if (i == null) { at[k] = out.size; out += row }
+        else if (better(row, out[i])) out[i] = row
+    }
+    return out
+}
+
+internal fun dedupeKeptItems(rows: List<KeptItem>): List<KeptItem> {
+    fun key(row: KeptItem): String? {
+        val handle = row.streamHandle?.trim().orEmpty()
+        val scope = row.scope.normalized()
+        val band = row.band?.trim()?.lowercase().orEmpty()
+        return when {
+            row.id.isNotBlank() && rows.count { it.id == row.id } > 1 ->
+                "id:${row.id}"
+            handle.isNotEmpty() && (scope.postId > 0 || scope.workId > 0L ||
+                scope.workRef != null || scope.season > 0 || scope.episode > 0) ->
+                "copy:$handle|${scope.postId}|${scope.workId}|${scope.workRef}" +
+                    "|${scope.season}|${scope.episode}|$band"
+            else -> null
+        }
+    }
+    fun better(a: KeptItem, b: KeptItem): Boolean =
+        compareValuesBy(a, b,
+            { if (keptItemIsDownloaded(it)) 1 else 0 },
+            { it.bytesDownloaded }) > 0
+    val out = mutableListOf<KeptItem>()
+    val at = HashMap<String, Int>()
+    for (row in rows) {
+        val k = key(row)
+        if (k == null) { out += row; continue }
+        val i = at[k]
+        if (i == null) { at[k] = out.size; out += row }
+        else if (better(row, out[i])) out[i] = row
+    }
+    return out
+}
+
 internal fun mergeDownloadRows(
     deviceDownloads: List<DeviceDownload>,
     items: List<KeptItem>,
 ): List<DownloadRow> {
+    val devices = dedupeDeviceDownloads(deviceDownloads)
+    val keeps = dedupeKeptItems(items)
     fun scopeKnown(scope: DownloadScope): Boolean {
         val n = scope.normalized()
         return n.postId > 0 || n.workId > 0L || n.workRef != null
@@ -497,13 +575,13 @@ internal fun mergeDownloadRows(
     // merges. Fallback then pairs unambiguous 1:1 as before.
     val assigned = HashMap<Int, KeptItem>()
     val usedKeeps = mutableSetOf<String>()
-    deviceDownloads.forEachIndexed { index, device ->
-        val exact = items.filter {
+    devices.forEachIndexed { index, device ->
+        val exact = keeps.filter {
             it.id !in usedKeeps && matches(device, it) &&
                 exactHandle(device, it)
         }
         if (exact.size == 1 &&
-            deviceDownloads.count {
+            devices.count {
                 matches(it, exact.single()) && exactHandle(it, exact.single())
             } == 1
         ) {
@@ -511,13 +589,13 @@ internal fun mergeDownloadRows(
             usedKeeps += exact.single().id
         }
     }
-    deviceDownloads.forEachIndexed { index, device ->
+    devices.forEachIndexed { index, device ->
         if (index in assigned) return@forEachIndexed
-        val candidates = items.filter {
+        val candidates = keeps.filter {
             it.id !in usedKeeps && matches(device, it)
         }
         val keep = candidates.singleOrNull()?.takeIf { candidate ->
-            deviceDownloads.withIndex().count { (i, other) ->
+            devices.withIndex().count { (i, other) ->
                 i !in assigned && matches(other, candidate)
             } == 1
         }
@@ -527,12 +605,12 @@ internal fun mergeDownloadRows(
         }
     }
     val rows = ArrayList<DownloadRow>()
-    deviceDownloads.forEachIndexed { index, device ->
+    devices.forEachIndexed { index, device ->
         val keep = assigned[index]
         rows += if (keep != null) DownloadRow.Both(device, keep)
         else DownloadRow.Device(device)
     }
-    rows += items.filter { it.id !in usedKeeps }.map { DownloadRow.Keep(it) }
+    rows += keeps.filter { it.id !in usedKeeps }.map { DownloadRow.Keep(it) }
     return orderActiveSeasonRows(rows)
 }
 
@@ -1682,12 +1760,9 @@ internal fun removedDownloadMessage(title: String, printLabel: String): String {
     return if (clean == "Untitled download") "Download removed." else "Removed $clean."
 }
 
-/** Decimal size words, the same units the rows use (1 GB = 1,000,000,000 bytes). */
-internal fun formatDownloadSize(bytes: Long): String = when {
-    bytes >= 1_000_000_000 -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
-    bytes >= 1_000_000 -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)
-    else -> "%.0f KB".format(java.util.Locale.US, bytes / 1_000.0)
-}
+/** Decimal size words: the one formatter every surface reads. */
+internal fun formatDownloadSize(bytes: Long): String =
+    com.raddstream.app.player.QualityOption.formatBytes(bytes)
 
 /**
  * 3902 storage-header throttle: re-read when bytes moved and at

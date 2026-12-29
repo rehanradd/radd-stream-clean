@@ -45,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -318,6 +319,22 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                     settingsRepository.panelControl.first()
                         .futureGateEnabled("future_tracking_enabled"),
                 )
+            }
+        }
+        // Consent accepted later (Settings toggle) flushes the queue in
+        // the same session instead of waiting for the next launch.
+        // Refresh first: flush gates on the refreshed snapshot, and the
+        // DataStore emission can beat the Settings refresh.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
+            runCatching {
+                settingsRepository.analyticsConsent.distinctUntilChanged().collect { consent ->
+                    if (consent == true) {
+                        runCatching { Telemetry.refresh(settingsRepository) }
+                        runCatching {
+                            CrashReportUploader.flush(this@RaddStreamApplication, apiProvider)
+                        }
+                    }
+                }
             }
         }
         // Seed the retention window before anything can read it: the sweep's first pass is seconds

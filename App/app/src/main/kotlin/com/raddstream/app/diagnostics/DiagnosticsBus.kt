@@ -203,6 +203,7 @@ object DiagnosticsBus {
             val clean = (route?.substringBefore('?') ?: "none")
                 .replace(Regex("/[0-9]+(?=/|$)"), "/{id}")
                 .replace(Regex("\\{[^}]+\\}"), "{arg}")
+            CrashRecorder.noteScreen(clean)
             CrashRecorder.breadcrumb("screen " + clean.take(120))
         }
         instance.recordNavigation(route)

@@ -298,7 +298,14 @@ fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>)
             winner.copy(
                 band = band,
                 title = bandDisplayName(band),
+                // This band's size is unknown: inheriting the
+                // winner's copy size/truth/range painted the same
+                // "Copy size …" on every expanded band.
                 sizeBytes = null,
+                copySizeBytes = null,
+                sizeTruth = null,
+                sizeEstimateLowBytes = null,
+                sizeEstimateHighBytes = null,
                 backupHandles = emptyList(),
                 copies = 1,
                 // Plan band must move with the rung band, or the
@@ -479,7 +486,15 @@ data class QualitySheetRow(
             return listOfNotNull(
                 // Honest size only when known; unknown is omitted,
                 // never a "Size unknown" row on every rung (Limrun).
-                sizeLine?.let { "\u2248 $it" },
+                // sizeLine already carries its truth ("≈ 665 MB"
+                // estimate, "Copy size 3.0 GB", plain exact): only a
+                // bare point size gains the ≈ here, never a second
+                // one ("≈ ≈ 665 MB" / "≈ Copy size …").
+                sizeLine?.let {
+                    if (it.startsWith("\u2248") || it.startsWith("Copy size") ||
+                        it.startsWith("Full size")
+                    ) it else "\u2248 $it"
+                },
                 // Detail lane: this row IS a language copy choice —
                 // name THIS copy's audio (never another copy's), so
                 // Hindi/Urdu/English copies are choosable before Play.
@@ -864,8 +879,12 @@ fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
     for (option in ladder.options) {
         if (!option.hasDownloadCopy) continue
         val plan = option.recipePlan ?: continue
-        // Tier height -> proven size for that tier, when named.
-        val tierSizes = LinkedHashMap<Int, Long?>()
+        // Tier height -> proven size for that tier, when named,
+        // with its truth/range: an estimate tier painted as an
+        // exact size disagreed with the bytes that landed.
+        data class TierSize(val bytes: Long?, val truth: String?,
+            val low: Long?, val high: Long?)
+        val tierSizes = LinkedHashMap<Int, TierSize?>()
         for (recipe in plan.recipes) {
             val heights = recipe.provenTierHeights()
             for (height in heights) {
@@ -878,8 +897,20 @@ fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
                 }
                 val size = (tier?.sizeBytes ?: tier?.sizeEstimateBytes)
                     ?.takeIf { it >= 1_000_000 }
+                val pick = size?.let {
+                    TierSize(
+                        bytes = it,
+                        truth = tier?.sizeTruth ?: when {
+                            tier?.sizeBytes == null ||
+                                tier.sizeIsEstimate == true -> "estimate"
+                            else -> null
+                        },
+                        low = tier?.sizeEstimateLowBytes,
+                        high = tier?.sizeEstimateHighBytes,
+                    )
+                }
                 if (height !in tierSizes || tierSizes[height] == null) {
-                    tierSizes[height] = size
+                    tierSizes[height] = pick
                 }
             }
         }
@@ -891,9 +922,11 @@ fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
             added += option.copy(
                 band = band,
                 title = bandDisplayName(band),
-                sizeBytes = size,
+                sizeBytes = size?.bytes,
                 copySizeBytes = null,
-                sizeTruth = null,
+                sizeTruth = size?.truth,
+                sizeEstimateLowBytes = size?.low,
+                sizeEstimateHighBytes = size?.high,
                 backupHandles = emptyList(),
                 copies = 1,
                 recipePlan = option.recipePlan?.copy(band = band),
@@ -1355,8 +1388,10 @@ fun readyDownloadLabel(
         verifiedDownloadLadder(qualities), selectedBand,
         premiumAccess, freeQualityCap, dataSaver, onWifi, panelDefaultBand,
     ) ?: return "Download"
-    val size = option.sizeBytes
-        ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
+    // sizeLine is the one size truth: an estimate reads ≈, a
+    // whole-copy size reads "Copy size …" — the bare bytes priced
+    // a 480p pick with the whole copy as if it were the 480p file.
+    val size = option.sizeLine?.let { " · $it" }.orEmpty()
     return "Download · ${option.band}$size"
 }
 
@@ -1545,6 +1580,50 @@ fun verifiedDownloadOptions(
             "dash" -> StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "DASH")
             else -> null
         }
+        // Size + truth are ONE unit from ONE source. Folding an
+        // estimate / whole-copy size into sizeBytes and dropping
+        // sizeTruth+copySizeBytes (and never reading the wire's
+        // size_is_per_band/size_scope) priced a 480p pick with the
+        // whole copy as an exact per-band size, while Detail's
+        // selector ladder read the same copy as "Copy size …" /
+        // "≈ …" — shown size disagreed with the file that landed.
+        val ownRecipe = quality.recipes.firstOrNull {
+            it.recipeId == quality.recipeId
+        }
+        val notPerBand = quality.sizeIsPerBand == false ||
+            quality.sizeScope?.trim()?.lowercase() == "copy"
+        val qualityTruth = quality.sizeTruth
+            ?: if (notPerBand) "copy_exact_not_per_band" else null
+        // (bytes, truth) — truth travels with the bytes it describes.
+        val sizePick: Pair<Long?, String?> = when {
+            effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM -> when {
+                // 3864: a playlist's measured bytes are not a file
+                // size; copy size / estimate are the honest figures.
+                quality.copySizeBytes != null ->
+                    quality.copySizeBytes to
+                        (qualityTruth ?: "copy_exact_not_per_band")
+                quality.sizeEstimateBytes != null ->
+                    quality.sizeEstimateBytes to
+                        (qualityTruth?.takeIf { "estimate" in it }
+                            ?: "estimate")
+                ownRecipe?.sizeBytes != null ->
+                    ownRecipe.sizeBytes to ownRecipe.sizeTruth
+                ownRecipe?.sizeEstimateBytes != null ->
+                    ownRecipe.sizeEstimateBytes to
+                        (ownRecipe.sizeTruth?.takeIf { "estimate" in it }
+                            ?: "estimate")
+                else -> null to null
+            }
+            quality.sizeBytes != null -> quality.sizeBytes to qualityTruth
+            quality.copySizeBytes != null ->
+                quality.copySizeBytes to
+                    (qualityTruth ?: "copy_exact_not_per_band")
+            quality.sizeEstimateBytes != null ->
+                quality.sizeEstimateBytes to
+                    (qualityTruth?.takeIf { "estimate" in it } ?: "estimate")
+            else -> null to null
+        }
+        val pickedBytes = sizePick.first?.takeIf { it >= 1_000_000 }
         byBand[key] = QualityOption(
             band = band,
             title = bandDisplayName(band),
@@ -1552,32 +1631,24 @@ fun verifiedDownloadOptions(
             // The download path asks our own redirector by handle, never
             // by a stored play URL — and the prepare answer carries none.
             playUrl = null,
-            // 3864: a playlist's measured bytes are not a file size,
-            // but the server's size ESTIMATE is proven band data and
-            // the sheet labels it approx — dropping it made Detail
-            // read Size unknown while Download named a size.
-            ((if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
-                // HLS segment-merge lands a real file: the copy's own
-                // proven size is the honest denominator (approx paint
-                // is the row's job), estimate next, never invented.
-                // Plain sizeBytes is the measured playlist response,
-                // not the merged file — a 5 MB "720p file" is exactly
-                // that false claim, so it never rides an HLS row.
-                quality.copySizeBytes ?: quality.sizeEstimateBytes
-                    ?: quality.recipes.firstOrNull {
-                        it.recipeId == quality.recipeId
-                    }?.sizeBytes
-                    ?: quality.recipes.firstOrNull {
-                        it.recipeId == quality.recipeId
-                    }?.sizeEstimateBytes
-            } else {
-                quality.sizeBytes ?: quality.copySizeBytes
-                    ?: quality.sizeEstimateBytes
-            }) ?: sizeByBand.entries
-                .firstOrNull { sameBand(it.key, band) }?.value)
+            sizeBytes = pickedBytes ?: sizeByBand.entries
+                .firstOrNull { sameBand(it.key, band) }?.value
                 ?.takeIf { it >= 1_000_000 },
-            sizeEstimateLowBytes = quality.sizeEstimateLowBytes,
-            sizeEstimateHighBytes = quality.sizeEstimateHighBytes,
+            copySizeBytes = quality.copySizeBytes
+                ?: ownRecipe?.copySizeBytes,
+            // A sizeByBand fallback is the selector's figure: the
+            // prepare truth must not label bytes it never described,
+            // unless it says the size is whole-copy (then no
+            // per-band claim is made from either figure).
+            sizeTruth = when {
+                pickedBytes != null -> sizePick.second
+                qualityTruth == "copy_exact_not_per_band" -> qualityTruth
+                else -> null
+            },
+            sizeEstimateLowBytes = quality.sizeEstimateLowBytes
+                .takeIf { pickedBytes != null },
+            sizeEstimateHighBytes = quality.sizeEstimateHighBytes
+                .takeIf { pickedBytes != null },
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
             // tiers, so it names a playable copy; these options only ever
@@ -1663,8 +1734,16 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
         // (same copy, or same shape + shared proven audio).
         val donorCompatible = sameCopy ||
             primary.backupCompatibleWith(other)
+        // Size unit from the side that supplied the bytes: mixing
+        // verified bytes with the selector's truth/range labelled
+        // an estimate exact (or a copy size per-band).
+        val sizeSide = if (ver.sizeBytes != null) ver else sel
         primary.copy(
-            sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
+            sizeBytes = sizeSide.sizeBytes,
+            copySizeBytes = sizeSide.copySizeBytes,
+            sizeTruth = sizeSide.sizeTruth,
+            sizeEstimateLowBytes = sizeSide.sizeEstimateLowBytes,
+            sizeEstimateHighBytes = sizeSide.sizeEstimateHighBytes,
             backupHandles = if (!donorCompatible) {
                 primary.backupHandles
                     .filter { it.isNotBlank() && it != primary.streamId }

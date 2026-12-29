@@ -1,6 +1,11 @@
 package com.raddstream.app.data
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import com.raddstream.app.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -60,6 +65,21 @@ object CrashRecorder {
     @Volatile
     private var installed = false
 
+    /** Last navigation route template (no ids/titles), for the crash file. */
+    @Volatile
+    var lastScreen: String? = null
+        private set
+
+    private var trimCallbacks: ComponentCallbacks2? = null
+    @Volatile private var lastTrimBreadcrumbMs: Long = 0L
+    @Volatile private var lastTrimLevel: Int = -1
+
+    /** Navigation door (DiagnosticsBus): name the screen, never its arguments. */
+    fun noteScreen(route: String?) {
+        val clean = route?.let { sanitizeBreadcrumb(it) }?.takeIf { it.isNotBlank() } ?: return
+        lastScreen = clean.take(80)
+    }
+
     /**
      * Install the handler. Safe to call twice: the second call is a no-op,
      * so the handler is never wrapped around itself (which would write the
@@ -81,6 +101,39 @@ object CrashRecorder {
                 android.os.Process.killProcess(android.os.Process.myPid())
             }
         }
+        // Durable launch marker: the first breadcrumb that reaches the
+        // FILE, so next launch can cut the trail at the process boundary
+        // (a native/ANR/low-memory report must carry the dead process's
+        // trail, not this launch's). Build/sdk ride along for replay.
+        breadcrumb(
+            "launch: process-start build=${BuildConfig.VERSION_CODE} " +
+                "version=${BuildConfig.VERSION_NAME} sdk=${Build.VERSION.SDK_INT}",
+        )
+        registerTrimCallbacks(context.applicationContext)
+    }
+
+    /**
+     * Low-memory early warning in the trail: a process the system later
+     * kills for memory (REASON_LOW_MEMORY, no JVM crash file) still
+     * shows the pressure building. Throttled — trim callbacks repeat.
+     */
+    private fun registerTrimCallbacks(context: Context) {
+        if (trimCallbacks != null) return
+        val callbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level < ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
+                val now = System.currentTimeMillis()
+                if (level <= lastTrimLevel && now - lastTrimBreadcrumbMs < 30_000L) return
+                lastTrimLevel = level
+                lastTrimBreadcrumbMs = now
+                breadcrumb("memory: trim level=$level")
+            }
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        }
+        trimCallbacks = callbacks
+        runCatching { context.registerComponentCallbacks(callbacks) }
     }
 
     /**
@@ -93,7 +146,11 @@ object CrashRecorder {
         installed = false
         Thread.setDefaultUncaughtExceptionHandler(previousHandler)
         previousHandler = null
+        trimCallbacks?.let { cb -> runCatching { appContext?.unregisterComponentCallbacks(cb) } }
+        trimCallbacks = null
+        lastTrimLevel = -1
         appContext = null
+        lastScreen = null
         breadcrumbs.clear()
     }
 
@@ -115,10 +172,36 @@ object CrashRecorder {
      * is exactly what a crash replay needs.
      */
     internal fun sanitizeBreadcrumb(raw: String): String {
-        var s = raw.replace(Regex("""https?://([A-Za-z0-9.\-]+)(?:/[^\s)]*)?"""), "https://$1/[redacted]")
+        var s = raw
+        // JWT first: its dot-separated segments can each be short enough
+        // to slip under the long-token rule below.
+        s = s.replace(Regex("""eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"""), "[token]")
+        // URLs keep scheme+host only — userinfo, port, path and query
+        // (signed-URL secrets live there) never reach the trail.
+        s = s.replace(
+            Regex("""https?://(?:[^@\s/]+@)?([A-Za-z0-9.\-]+)(?::\d+)?(?:/[^\s)]*)?"""),
+            "https://$1/[redacted]",
+        )
+        // Scheme-less host/path (cdn.example.com/a/b?sig=...) is a URL too.
+        s = s.replace(
+            Regex("""\b((?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,})(?::\d+)?/[^\s)]*"""),
+            "$1/[redacted]",
+        )
         s = s.replace(Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"""), "[email]")
-        s = s.replace(Regex("""(?i)(bearer|token|password|secret|cookie|authorization|api[_-]?key|vip|handle|stream_id|device_id|install_id)(\s*[:=]\s*|\s+)[^\s,;]+"""), "$1=[redacted]")
+        s = s.replace(Regex("""(?i)\bbearer\s+[^\s,;]+"""), "bearer=[redacted]")
+        // key=value / "key":"value" secrets, incl. signed-URL params.
+        // Lookbehind keeps version_code=3996 / screen=player readable.
+        s = s.replace(
+            Regex(
+                """(?i)(?<![A-Za-z0-9_\-])"?(access[_\-]?token|refresh[_\-]?token|id[_\-]?token|""" +
+                    """api[_\-]?key|x-amz-signature|x-amz-credential|authorization|password|passwd|""" +
+                    """secret|cookie|session|token|handle|stream_id|device_id|install_id|signature|""" +
+                    """sig|auth|jwt|credential|private[_\-]?key|key|code)"?\s*[:=]\s*"?[^\s",;}\]]+""",
+            ),
+            "$1=[redacted]",
+        )
         s = s.replace(Regex("""/(?:data|storage|sdcard|home|Users)/[^\s)]+"""), "[path]")
+        s = s.replace(Regex("""\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"""), "[ip]")
         s = s.replace(Regex("""\b[0-9a-fA-F]{24,}\b"""), "[token]")
         s = s.replace(Regex("""\b[A-Za-z0-9_\-]{40,}\b"""), "[token]")
         return s.replace(Regex("""\s+"""), " ").trim().take(240)
@@ -185,9 +268,31 @@ object CrashRecorder {
                 file = File(dir, "$CRASH_PREFIX$stamp-$suffix.txt")
                 suffix++
             }
+            val memory = runCatching {
+                val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
+                    as? ActivityManager
+                if (manager == null) {
+                    null
+                } else {
+                    val info = ActivityManager.MemoryInfo()
+                    manager.getMemoryInfo(info)
+                    info
+                }
+            }.getOrNull()
             file.writeText(buildString {
                 appendLine("time=${System.currentTimeMillis()}")
+                // Facts AT CRASH TIME, not upload time: an app update
+                // between the crash and the next launch must not
+                // re-stamp the report with the new build/sdk/device.
+                appendLine("kind=jvm")
                 appendLine("thread=${thread.name}")
+                appendLine("screen=${lastScreen ?: "unknown"}")
+                appendLine("version_name=${BuildConfig.VERSION_NAME}")
+                appendLine("version_code=${BuildConfig.VERSION_CODE}")
+                appendLine("android_sdk=${Build.VERSION.SDK_INT}")
+                appendLine("device_class=${Telemetry.deviceClass}")
+                appendLine("mem_avail_mb=${(memory?.availMem ?: -1L) / (1024L * 1024L)}")
+                appendLine("mem_low=${memory?.lowMemory ?: false}")
                 appendLine("breadcrumbs:")
                 breadcrumbs.forEach { appendLine("  $it") }
                 appendLine("---")

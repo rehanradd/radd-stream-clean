@@ -2301,7 +2301,10 @@ internal fun SearchDiscoveryContent(
                 )
             }
             gridItems(
-                hotListPosts(trending, hotSeriesTab),
+                // Dedupe by the lazy key itself: rail dedupe keys on
+                // work/title+lang, so same-id twins could still
+                // collide here and crash the grid.
+                hotListPosts(trending, hotSeriesTab).distinctBy { it.listKey },
                 key = { "hot-${it.listKey}" },
                 span = { GridItemSpan(maxLineSpan) },
             ) { post ->
@@ -2323,7 +2326,7 @@ internal fun SearchDiscoveryContent(
                     titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = brandSp(14), lineHeight = brandSp(20), fontWeight = FontWeight.Bold), // tab scale 14
                 )
             }
-            gridItems(recommended, key = { it.listKey }) { post ->
+            gridItems(recommended.distinctBy { it.listKey }, key = { it.listKey }) { post ->
                 PosterCard(
                     post = post,
                     onClick = { onPostClick(post) },
@@ -2810,7 +2813,7 @@ internal fun SearchNoResultsContent(
                 action = { SeeAllButton(onClick = onSeeAllTrending, tag = SeeAllTrendingTag) },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            MediaRail(items = state.visibleTrending, key = { it.listKey }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
+            MediaRail(items = state.visibleTrending.distinctBy { it.listKey }, key = { it.listKey }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
                 PosterCard(post = post, onClick = { onPostClick(post) }, showLanguageBadge = true)
             }
         } else {

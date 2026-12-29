@@ -99,6 +99,7 @@ import com.raddstream.app.R
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.player.AspectMode
+import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.CacheAffordance
 import com.raddstream.app.player.initialBrightnessBase
 import com.raddstream.app.player.GestureMapper
@@ -433,6 +434,10 @@ internal fun PlayerScreenContent(
     var hud by remember { mutableStateOf<Hud?>(null) }
     var snackbar by remember { mutableStateOf<PlayerSnackbar?>(null) }
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
+    // Seekbar-drag target only (the gesture scrub sets scrubPreviewMs
+    // for the toast but its thumb never moves, so the chrome time
+    // labels follow this one and stay with the thumb they flank).
+    var seekbarPreviewMs by remember { mutableStateOf<Long?>(null) }
 
     // Scrub thumbnails (P2-5, B-23): a sprite sheet built from the frames
     // the main player already decoded — no second ExoPlayer. The sheet
@@ -1064,21 +1069,24 @@ internal fun PlayerScreenContent(
             HorizontalPlayerControls(
                 state = state,
                 interactTick = interactTick,
+                scrubPreviewMs = seekbarPreviewMs,
                 onBack = onBackClick,
                 showBack = !embeddedHorizontal,
                 onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                 onSeekTo = { vm.seekTo(it, immediate = true) },
-                onScrubPreview = { scrubPreviewMs = it; interactTick = System.nanoTime() },
+                onScrubPreview = { scrubPreviewMs = it; seekbarPreviewMs = it; interactTick = System.nanoTime() },
                 onScrubCommit = {
                     vm.seekTo(it, immediate = true)
                     scrubPreviewMs = null
+                    seekbarPreviewMs = null
                     interactTick = System.nanoTime()
                 },
-                onScrubCancel = { scrubPreviewMs = null },
+                onScrubCancel = { scrubPreviewMs = null; seekbarPreviewMs = null },
                 onDoubleTapSideSeek = { deltaMs, zone ->
-                    // Overlay first, same frame; correct to 0 if refused.
-                    vm.showRipple(zone, deltaMs)
-                    if (!vm.seekBy(deltaMs)) vm.showRipple(zone, 0L)
+                    // Seek first, same-frame paint: showRipple(0)
+                    // after +10 accumulated to +10 (refused lied).
+                    if (deltaMs == 0L) vm.showRipple(zone, 0L)
+                    else if (vm.seekBy(deltaMs)) vm.showRipple(zone, deltaMs)
                     interactTick = System.nanoTime()
                 },
                 onBoostStart = { vm.beginBoost(); interactTick = System.nanoTime() },
@@ -1128,8 +1136,10 @@ internal fun PlayerScreenContent(
                     brightnessHolder[0] = initialBrightnessBase(windowBrightness, system01)
                 }
                 // Floor above black: a full swipe down must not
-                // shade the picture into a black screen.
-                brightnessHolder[0] = (brightnessHolder[0] + frac).coerceIn(0.05f, 1f)
+                // shade the picture into a black screen — but a
+                // screen already dimmer than the floor must not
+                // jump UP to it on first touch either.
+                brightnessHolder[0] = nextBrightness(brightnessHolder[0], frac)
                 brightness = brightnessHolder[0]
                 hud = Hud.Brightness(brightness)
                 // Player review D6: a brightness drag is activity — the chrome
@@ -1138,7 +1148,13 @@ internal fun PlayerScreenContent(
             },
             onVolume = { frac ->
                 val v = vm.adjustUserVolume(frac)
-                hud = Hud.Volume(v)
+                // The readout names the gain actually applied:
+                // Settings boost multiplies the gesture level and
+                // the total caps at 200%, so the raw gesture level
+                // alone under-read (boost 150% + gesture 100%
+                // showed 100% while 150% played) and kept climbing
+                // past the cap where the sound no longer changed.
+                hud = Hud.Volume(volumeHudValue(state.audioBoostLevel, v))
                 // Player review D6: same as brightness — a volume drag is
                 // activity, so it resets the auto-hide timer.
                 interactTick = System.nanoTime()
@@ -1312,18 +1328,20 @@ internal fun PlayerScreenContent(
                 ) {
                     BottomControls(
                         state = state,
+                        scrubPreviewMs = seekbarPreviewMs,
                         onCycleAspect = { vm.cycleAspect() },
                         onEnterPip = launchPip,
                         onShowQueueSheet = { vm.showQueueSheet() },
                         onSeekTo = { vm.seekTo(it, immediate = true) },
                         onActivity = { interactTick = System.nanoTime() },
-                        onScrubPreview = { scrubPreviewMs = it; interactTick = System.nanoTime() },
+                        onScrubPreview = { scrubPreviewMs = it; seekbarPreviewMs = it; interactTick = System.nanoTime() },
                         onScrubCommit = {
                             vm.seekTo(it, immediate = true)
                             scrubPreviewMs = null
+                            seekbarPreviewMs = null
                             interactTick = System.nanoTime()
                         },
-                        onScrubCancel = { scrubPreviewMs = null },
+                        onScrubCancel = { scrubPreviewMs = null; seekbarPreviewMs = null },
                         onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                         onPreviousEpisode = { vm.requestPreviousEpisode() },
                         onNextEpisode = { vm.requestNextEpisode() },
@@ -2067,3 +2085,25 @@ internal fun hiddenBackSeatVisible(
     inPip: Boolean,
     chromeVisible: Boolean,
 ): Boolean = !locked && !inPip && !chromeVisible
+
+/**
+ * Brightness after one drag delta. The 5% floor stops a full
+ * swipe down shading the picture black, but a screen already
+ * below the floor (system brightness 2%) keeps its own level as
+ * the floor: the old flat coerceIn(0.05f, 1f) jumped it UP to 5%
+ * on the first downward touch and the HUD then claimed 5% for a
+ * drag that asked for dimmer. Pure.
+ */
+internal fun nextBrightness(current: Float, delta: Float): Float {
+    val base = if (current.isFinite()) current.coerceIn(0f, 1f) else 0.5f
+    val step = if (delta.isFinite()) delta else 0f
+    return (base + step).coerceIn(minOf(0.05f, base), 1f)
+}
+
+/**
+ * Volume readout value (0..2, the HUD's unit): the total gain
+ * actually applied — persisted boost × gesture level, capped at
+ * 200% — never the gesture level alone. Pure.
+ */
+internal fun volumeHudValue(audioBoostLevel: Float, userVolume: Float): Float =
+    AudioBoostUi.appliedTotalPercent(audioBoostLevel, userVolume) / 100f

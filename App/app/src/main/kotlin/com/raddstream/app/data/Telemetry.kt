@@ -149,6 +149,13 @@ object Telemetry {
             // leak out after the answer changes.
             PlaybackBeacons.clearPending()
             counters?.let { it.acknowledge(it.snapshot()) }
+            // An explicit decline (false, not unanswered null) also
+            // deletes the queued crash reports and their ledgers:
+            // crashes recorded before/without a yes must never upload
+            // after a later change of mind. Unanswered keeps the queue.
+            if (consent == false) {
+                appContext?.let { CrashReportUploader.clearQueue(it) }
+            }
         }
         // H-2: the Firebase gate follows the same answer, at the same moment.
         // Collection defaults OFF (manifest meta-data), so a viewer who never

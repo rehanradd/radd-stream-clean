@@ -97,10 +97,19 @@ fun downloadQualityCardModel(
     val size = when {
         row.isDead -> null
         else -> row.sizeLine?.takeIf { it.isNotBlank() }?.let {
-            if (it.startsWith("Full size")) it else "≈ $it"
+            // sizeLine carries its truth already: estimate "≈ …",
+            // whole-copy "Copy size …". Only a bare point gains ≈;
+            // prefixing blindly read "≈ ≈ 665 MB".
+            if (it.startsWith("≈") || it.startsWith("Copy size") ||
+                it.startsWith("Full size")
+            ) it else "≈ $it"
         } ?: "Size shown while saving"
     }
-    val time = if (row.isDead) null else downloadTimeText(row.option?.sizeBytes, measuredBytesPerSec)
+    // Per-band size only: a whole-copy size timed a 480p pick as
+    // if it saved every quality in the copy.
+    val time = if (row.isDead) null else downloadTimeText(
+        row.option?.honestPerBandSizeBytes, measuredBytesPerSec,
+    )
     val tracks = row.option?.let { copyAudioSubtitleLine(it) }
         ?: row.downloadNote?.takeIf { it.isNotBlank() }
     val badge = when {

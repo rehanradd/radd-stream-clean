@@ -1755,13 +1755,14 @@ internal fun sidecarLine(fileNames: List<String>): String? {
     val subtitles = fileNames.any {
         it.lowercase().endsWith(".vtt") || it.lowercase().endsWith(".srt")
     }
-    val what = when {
-        audio && subtitles -> "Sound and subtitles saved with this download"
-        audio -> "Sound saved with this download"
-        subtitles -> "Subtitles saved with this download"
-        else -> "Extra files saved separately"
+    // Say it once: this read "Sound saved with this download ·
+    // saved with this download in the app".
+    return when {
+        audio && subtitles -> "Sound and subtitles saved with this download in the app"
+        audio -> "Sound saved with this download in the app"
+        subtitles -> "Subtitles saved with this download in the app"
+        else -> "Extra files saved separately in the app"
     }
-    return "$what · saved with this download in the app"
 }
 
 /** 3902: ≈ before an approximate frozen total, plain exact total. Pure. */
@@ -2898,12 +2899,10 @@ internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
     val items = if (rows.size == 1) "1 download" else "${rows.size} downloads"
     return if (saved > 0L) "$items \u2022 ${formatMiB(saved)}" else items
 }
-internal fun formatMiB(bytes: Long): String = when {
-    bytes >= 1_000_000_000 -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
-    bytes >= 1_000_000 -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)
-    bytes >= 1_000 -> "%.0f KB".format(java.util.Locale.US, bytes / 1_000.0)
-    else -> "$bytes B"
-}
+// One size formatter for every surface (QualityOption.formatBytes):
+// a second copy here is how the same bytes read two sizes.
+internal fun formatMiB(bytes: Long): String =
+    com.raddstream.app.player.QualityOption.formatBytes(bytes)
 
 /** b3729: a removal waiting on the viewer's confirm. */
 internal data class PendingDownloadRemoval(

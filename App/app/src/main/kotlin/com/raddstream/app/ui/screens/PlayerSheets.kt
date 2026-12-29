@@ -284,6 +284,15 @@ private fun queueSeasonEpisodeLabel(season: Int?, episode: Int?): String? = when
 
 @Composable
 internal fun SpeedSheet(state: PlayerUiState, vm: PlayerViewModel) {
+    // Slider drag position while held; null at rest. The thumb
+    // follows the finger and the preset grid checks the snapped
+    // target; the speed itself commits once, on release. Feeding
+    // the snapped value straight back as the thumb (the old wiring)
+    // parked the thumb up to half a preset gap away from the
+    // finger — 2.9x under the thumb, 3x on the track — and fired
+    // a setSpeed toast at every preset crossing mid-drag.
+    var speedDragValue by remember { mutableStateOf<Float?>(null) }
+    val shownSpeed = speedDragValue ?: state.pendingSpeed ?: state.speed
     PlayerSheet(onDismiss = { vm.hideSpeedSheet() }) {
         Column(
             Modifier
@@ -299,15 +308,19 @@ internal fun SpeedSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     cells = row.map { preset ->
                         SheetSegmentedCell(
                             label = stringResource(R.string.player_speed_short, preset),
-                            selected = (state.pendingSpeed ?: state.speed) == preset,
+                            selected = speedPresetSelected(shownSpeed, speedDragValue != null, preset),
                         ) { vm.setSpeed(preset); vm.hideSpeedSheet() }
                     },
                 )
             }
             // MX speed slider 0.25x–4x under the preset grid.
             Slider(
-                value = state.pendingSpeed ?: state.speed,
-                onValueChange = { vm.setSpeed(GestureMapper.snapSpeed(it)) },
+                value = shownSpeed,
+                onValueChange = { speedDragValue = it },
+                onValueChangeFinished = {
+                    speedDragValue?.let { vm.setSpeed(GestureMapper.snapSpeed(it)) }
+                    speedDragValue = null
+                },
                 valueRange = 0.25f..4f,
                 colors = SliderDefaults.colors(
                     thumbColor = MxBlue, activeTrackColor = MxBlue,
@@ -873,6 +886,37 @@ internal fun SleepSheet(state: PlayerUiState, vm: PlayerViewModel) {
 }
 
 /**
+ * Speed preset check: while the slider is held the grid checks
+ * the snapped target the release will apply; at rest it checks
+ * only an exact match, so a legacy/restored 1.25x checks nothing
+ * instead of claiming 1x. Pure.
+ */
+internal fun speedPresetSelected(shownSpeed: Float, dragging: Boolean, preset: Float): Boolean =
+    if (dragging) GestureMapper.snapSpeed(shownSpeed) == preset else shownSpeed == preset
+
+/**
+ * Subtitle-size slider value as the percent actually applied:
+ * nearest whole percent inside the offered 50–200 range. The old
+ * toInt() truncation made a downward drag jump a whole percent
+ * the moment the thumb left the integer (100 -> 99.9 read 99)
+ * while an upward drag lagged one behind the thumb. Pure.
+ */
+internal fun subtitleSizePercent(sliderValue: Float): Int =
+    if (sliderValue.isFinite()) sliderValue.roundToInt().coerceIn(50, 200) else 100
+
+/**
+ * Subtitle-position label percent: nearest whole percent of the
+ * 0–40% travel. Truncation read 8% for a 8.9% seat, so the
+ * label always lagged the thumb by up to a percent. Pure.
+ */
+internal fun subtitlePositionPercent(bottomFraction: Float): Int =
+    if (bottomFraction.isFinite()) {
+        (bottomFraction.coerceIn(0f, 0.4f) * 100f).roundToInt()
+    } else {
+        0
+    }
+
+/**
  * Spacious pass — the button equivalent of a slider, merged with its
  * label into ONE 48dp row: the label left, the value centre, a − button
  * and a + button (48dp each) right. The slider sits directly below with
@@ -1174,7 +1218,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             )
             Slider(
                 value = state.subtitle.sizePercent.toFloat(),
-                onValueChange = { vm.setSubtitleSettings(state.subtitle.copy(sizePercent = it.toInt())) },
+                onValueChange = { vm.setSubtitleSettings(state.subtitle.copy(sizePercent = subtitleSizePercent(it))) },
                 valueRange = 50f..200f,
                 colors = SliderDefaults.colors(
                     thumbColor = MxBlue,
@@ -1186,7 +1230,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
 
             StepperHeaderRow(
                 label = stringResource(R.string.player_subtitle_position_label),
-                valueLabel = stringResource(R.string.player_percent, (state.subtitle.bottomFraction * 100).toInt()),
+                valueLabel = stringResource(R.string.player_percent, subtitlePositionPercent(state.subtitle.bottomFraction)),
                 onDown = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction - 0.05f).coerceIn(0f, 0.4f))) },
                 onUp = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction + 0.05f).coerceIn(0f, 0.4f))) },
                 downDescription = stringResource(R.string.player_subtitle_position_down),

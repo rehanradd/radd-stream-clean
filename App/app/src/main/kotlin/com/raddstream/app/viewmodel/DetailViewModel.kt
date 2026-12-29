@@ -2219,12 +2219,24 @@ class DetailViewModel @Inject constructor(
     /** Play the Resume button's episode: its best print, not the work's. */
     fun playResume() {
         if (futurePlayBlocked()) return
-        val layout = _uiState.value.layout ?: return
+        val layout = _uiState.value.layout
         val resume = _uiState.value.resume
-        val print = resumePrintFor(layout, resume)
-            ?: resume?.takeIf { it.season > 0 && it.episode > 0 }
-                ?.let { episodePlayPrint(layout, it.season, it.episode) }
-            ?: return
+        val print = layout?.let {
+            resumePrintFor(it, resume)
+                ?: resume?.takeIf { r -> r.season > 0 && r.episode > 0 }
+                    ?.let { r -> episodePlayPrint(it, r.season, r.episode) }
+        }
+        if (print == null) {
+            // Terminal no-play must end the resolve guard (caller
+            // began it): a stuck playStarting queues every later
+            // episode tap forever, silent and dead. Message first,
+            // then end (end drains a queued episode tap = retry).
+            _uiState.update {
+                it.copy(actionMessage = "Nothing playable on this title yet. Try again.")
+            }
+            endPlayResolve()
+            return
+        }
         playPrint(print)
     }
 
@@ -3455,7 +3467,9 @@ class DetailViewModel @Inject constructor(
             DetailManualBandMemory.remember(
                 DetailManualBandMemory.key(postId, workId), LadderForScope.AUTO,
             )
-            viewModelScope.launch { settingsRepository.saveDefaultQuality("auto") }
+            viewModelScope.launch {
+                runCatching { settingsRepository.saveDefaultQuality("auto") }
+            }
             publishPrimaryActions()
             // Owner 22:35: selection change races/warms the new
             // choice at once behind the poster, no speed loss.
@@ -3486,7 +3500,9 @@ class DetailViewModel @Inject constructor(
             DetailManualBandMemory.key(postId, workId), category,
         )
         // 3892 remembered choice default next title/episode.
-        viewModelScope.launch { settingsRepository.saveDefaultQuality(category) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.saveDefaultQuality(category) }
+        }
         publishPrimaryActions()
         // The band moved, so the download target moved: re-verify for the
         // picked band's print. The in-flight prepare (if any) is
@@ -8910,6 +8926,11 @@ class DetailViewModel @Inject constructor(
         // — strictly worse than the ranked bundle with its runner-ups.
         cancelDetailBackgroundWork(exceptReleaseId = print.releaseId)
         viewModelScope.launch {
+          // A bundle/mint/staging throw must answer + free the
+          // guard, never crash or leave Play stuck on Loading
+          // with every later episode tap queued silent.
+          var crowned = false
+          try {
             // Generation P1: bundle staging stamps the generation
             // this launch started under — a flip mid-fetch drops
             // the staging instead of crowning a pre-flip plan.
@@ -8921,6 +8942,7 @@ class DetailViewModel @Inject constructor(
             // just the top link — the freshness rule is unchanged.
             val cached = freshPreresolved(print.releaseId)
             if (cached != null && playV2Bundle(cached, print, external, generationAtStart)) {
+                crowned = true
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 rememberPlayedPrint(print, link)
                 return@launch
@@ -8949,6 +8971,7 @@ class DetailViewModel @Inject constructor(
                 shouldRaceRecipePlan(pendingAutoRecipePlan)) &&
                 playV2Bundle(v2, print, external, generationAtStart)
             if (playedV2) {
+                crowned = true
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 rememberPlayedPrint(print, link)
             }
@@ -8999,8 +9022,19 @@ class DetailViewModel @Inject constructor(
                 pendingAutoRecipePlan = null
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 rememberPlayedPrint(print, link)
+                crowned = true
                 playLink(link, external, print.season, print.episodeFrom, siblingBackupHandles(print, link))
             }
+          } catch (ex: CancellationException) {
+            throw ex
+          } catch (_: Exception) {
+            if (!crowned) {
+                _uiState.update {
+                    it.copy(actionMessage = "Couldn't start this episode. Try again.")
+                }
+                endPlayResolve()
+            }
+          }
         }
     }
 
@@ -9025,6 +9059,7 @@ class DetailViewModel @Inject constructor(
             ?: bestPlayablePrintOf(_uiState.value.layout, premiumAccess, freeQualityCap)
         if (best == null) {
             _uiState.update { it.copy(actionMessage = "Nothing playable on this title yet.") }
+            endPlayResolve()
             return
         }
         playPrint(best)
@@ -9045,8 +9080,11 @@ class DetailViewModel @Inject constructor(
         if (print == null) {
             // Season quality switch (Dec 2026): name the next episode
             // that does have a copy, so the viewer is never left at a
-            // dead end.
+            // dead end. End the guard too: playEpisodeAtPreferredBand
+            // began it before calling here, and a stuck guard queued
+            // the retry tap forever (Ep2 no-play, then dead taps).
             _uiState.update { it.copy(actionMessage = noCopyMessage(season, episode, forDownload = false)) }
+            endPlayResolve()
             return
         }
         playPrint(print)

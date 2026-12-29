@@ -923,12 +923,17 @@ class DeviceDownloadsRepository @Inject constructor(
                 runCatching { DownloadService.start(context, next.id) }
             }
         }.onFailure {
-            CrashRecorder.recordCaught("downloads-init", it)
+            // Caught + recover, never crash: even the breadcrumb
+            // write is guarded, and the ledger starts empty in
+            // memory so no later load() re-reads the poison.
+            runCatching { CrashRecorder.recordCaught("downloads-init", it) }
             startupRecoveryPendingIds = emptySet()
             memory = emptyList()
             _downloads.value = emptyList()
         }
-        loadedCount?.let { CrashRecorder.breadcrumb("downloads: ledger loaded, $it rows") }
+        loadedCount?.let {
+            runCatching { CrashRecorder.breadcrumb("downloads: ledger loaded, $it rows") }
+        }
     }
 
     /** In-app downloads use app-private storage: no storage permission. */
@@ -3645,7 +3650,18 @@ class DeviceDownloadsRepository @Inject constructor(
     @Synchronized
     private fun load(): List<DeviceDownloadEntity> {
         memory?.let { return it }
-        val raw = prefs.getString(KEY_ENTRIES, null)
+        // Poisoned prefs (wrong stored type) must not throw into
+        // whichever caller loads first, before autoResume runs.
+        val raw = runCatching { prefs.getString(KEY_ENTRIES, null) }
+            .getOrElse {
+                runCatching { CrashRecorder.recordCaught("downloads-init", it) }
+                if (startupRecoveryPendingIds == null) {
+                    startupRecoveryPendingIds = emptySet()
+                }
+                lastLoadCleanedRows = true
+                memory = emptyList()
+                return emptyList()
+            }
         if (raw == null) {
             // No ledger yet: the first load still counts, so the
             // startup pass has nothing to recover and does not
@@ -3656,9 +3672,14 @@ class DeviceDownloadsRepository @Inject constructor(
             }
             return emptyList()
         }
+        var parseFailed = false
         val entries = runCatching {
             gson.fromJson(raw, Array<DeviceDownloadEntity>::class.java)?.toList().orEmpty()
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            parseFailed = true
+            runCatching { CrashRecorder.recordCaught("downloads-init", it) }
+            emptyList()
+        }
         // 1-23 hardening: Gson returns null for an unknown `state` string
         // (an enum value from another build), and a null state crashes toUi()
         // — Kotlin's non-null check fires when the row is rebuilt for the UI.
@@ -3667,7 +3688,10 @@ class DeviceDownloadsRepository @Inject constructor(
         // re-downloaded. The next persist writes the clean list back, so
         // the poison does not survive a restart.
         val clean = dropNullStateRows(entries)
-        lastLoadCleanedRows = clean != entries
+        // Parse failure counts as cleaned so autoResume persists
+        // the empty ledger over the poison instead of re-reading
+        // it every cold start.
+        lastLoadCleanedRows = parseFailed || clean != entries
         if (startupRecoveryPendingIds == null) {
             // First read from disk in this process: remember which
             // rows a dead process left mid-flight, before any
@@ -3695,18 +3719,55 @@ class DeviceDownloadsRepository @Inject constructor(
      */
     @Suppress("SENSELESS_COMPARISON")
     private fun dropNullStateRows(entries: List<DeviceDownloadEntity>): List<DeviceDownloadEntity> =
-        entries.filter { it.state != null }.map { entry ->
-            // 3902: Gson allocates without the constructor, so a row
-            // saved before sidecars existed loads with null lists.
-            if (entry.sidecarFileNames == null || entry.sidecarUris == null) {
-                entry.copy(
-                    sidecarFileNames = entry.sidecarFileNames.orEmpty(),
-                    sidecarUris = entry.sidecarUris.orEmpty(),
-                )
-            } else {
-                entry
+        entries
+            // Gson can also yield null elements and null non-null
+            // fields (explicit JSON nulls): a null row/title/id
+            // threw in toUi()/emit outside autoResume's catch.
+            // Drop unidentifiable rows, repair the rest, keep
+            // every good row — recover, never wipe or crash.
+            .filter { it != null && it.state != null && it.id != null && it.id.isNotBlank() }
+            .distinctBy { it.id }
+            .map { entry ->
+                val needsRepair = entry.handle == null || entry.url == null ||
+                    entry.title == null || entry.printLabel == null ||
+                    entry.mimeType == null || entry.fileName == null ||
+                    entry.backupHandles == null ||
+                    entry.backupHandles.any { it == null } ||
+                    entry.httpHeaders == null ||
+                    entry.httpHeaders.any { (k, v) -> k == null || v == null } ||
+                    entry.sidecarFileNames == null ||
+                    entry.sidecarFileNames.any { it == null } ||
+                    entry.sidecarUris == null ||
+                    entry.sidecarUris.any { it == null } ||
+                    entry.failedRecipeIds == null ||
+                    entry.failedRecipeIds.any { it == null } ||
+                    entry.failedCopyIds == null ||
+                    entry.failedCopyIds.any { it == null }
+                if (!needsRepair) {
+                    entry
+                } else {
+                    entry.copy(
+                        handle = entry.handle.orEmpty(),
+                        url = entry.url.orEmpty(),
+                        title = entry.title.orEmpty(),
+                        printLabel = entry.printLabel.orEmpty(),
+                        mimeType = entry.mimeType ?: "video/mp4",
+                        fileName = entry.fileName.orEmpty(),
+                        backupHandles = entry.backupHandles.orEmpty()
+                            .filter { it != null },
+                        httpHeaders = entry.httpHeaders.orEmpty()
+                            .filter { (k, v) -> k != null && v != null },
+                        sidecarFileNames = entry.sidecarFileNames.orEmpty()
+                            .filter { it != null },
+                        sidecarUris = entry.sidecarUris.orEmpty()
+                            .filter { it != null },
+                        failedRecipeIds = entry.failedRecipeIds.orEmpty()
+                            .filter { it != null },
+                        failedCopyIds = entry.failedCopyIds.orEmpty()
+                            .filter { it != null },
+                    )
+                }
             }
-        }
 
     private fun emit(entries: List<DeviceDownloadEntity>) {
         _downloads.value = entries

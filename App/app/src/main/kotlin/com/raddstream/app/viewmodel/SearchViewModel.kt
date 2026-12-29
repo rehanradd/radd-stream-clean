@@ -837,6 +837,9 @@ class SearchViewModel @Inject constructor(
         // titles that left the set. A query edit already ran
         // cancelSearchPrewarm at the edit site.
         prewarmJob = viewModelScope.launch {
+          // Speculative warm only: a mint/detail throw for the top
+          // title (Poison-class) must never kill Search itself.
+          try {
             val startedAtMs = System.currentTimeMillis()
             val level = starter.gate()
             val plan = com.raddstream.app.player.recipe.GiantsPreloadPolicy
@@ -887,6 +890,11 @@ class SearchViewModel @Inject constructor(
                             startedAtMs),
                 )
             }
+          } catch (ex: CancellationException) {
+            throw ex
+          } catch (_: Exception) {
+            // Warm failed; the tap path resolves for real.
+          }
         }
     }
 
@@ -909,6 +917,7 @@ class SearchViewModel @Inject constructor(
         localPrewarmKey = key
         localPrewarmJob?.cancel()
         localPrewarmJob = viewModelScope.launch {
+          try {
             val startedAtMs = System.currentTimeMillis()
             if (starter.gate() ==
                 com.raddstream.app.player.recipe.PrewarmLevel.NONE
@@ -935,6 +944,11 @@ class SearchViewModel @Inject constructor(
                         .DETAIL_SEED_BYTES_PER_TITLE +
                     " ms=" + (System.currentTimeMillis() - startedAtMs),
             )
+          } catch (ex: CancellationException) {
+            throw ex
+          } catch (_: Exception) {
+            // Instant-row seed failed; search itself continues.
+          }
         }
     }
 
@@ -1391,7 +1405,13 @@ class SearchViewModel @Inject constructor(
         val queryAtTap = _uiState.value.query
         localResolveJob?.cancel()
         localResolveJob = viewModelScope.launch {
-            val match = resolveLocalTitle(result)
+            val match = try {
+                resolveLocalTitle(result)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (_: Exception) {
+                null
+            }
             if (!isActive || _uiState.value.query != queryAtTap) return@launch
             if (match != null) {
                 _openPostEvents.emit(match)
@@ -1916,7 +1936,13 @@ class SearchViewModel @Inject constructor(
             // inside the feature. The old `suggestionsUnavailable` flag
             // claimed the screen said so; nothing ever read it, so it is
             // gone and this comment says what the screen actually does.
-            val result = withTimeoutOrNull(2_500) { catalogRepository.suggestWithPeople(query) }
+            val result = try {
+                withTimeoutOrNull(2_500) { catalogRepository.suggestWithPeople(query) }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (_: Exception) {
+                null
+            }
             val items = result?.items
             // Same stale-write class as the search job (Issue 6): a
             // cancelled suggest whose call already returned must not paint
@@ -2747,7 +2773,9 @@ internal fun typeGroupKey(post: Post): String =
     if (WorkType.fromContentType(post.contentType, post.isAnimated) == WorkType.ANIME) {
         WorkType.ANIME.wire
     } else {
-        post.contentType.orEmpty()
+        // Wire case/space variants are one type: un-normalized they
+        // split into two same-label rails (exact title in both).
+        post.contentType.orEmpty().trim().lowercase()
     }
 
 /**

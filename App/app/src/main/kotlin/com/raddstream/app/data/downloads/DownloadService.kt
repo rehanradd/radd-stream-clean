@@ -4115,13 +4115,9 @@ class DownloadService : Service() {
     companion object {
         private const val CHANNEL_ID = "radd_downloads"
 
-        /** "450 MB", "1.0 GB" — the decimal units the rows use. */
-        internal fun formatBytes(bytes: Long): String = when {
-            bytes >= 1_000_000_000 -> "%.1f GB".format(bytes / 1_000_000_000.0)
-            bytes >= 1_000_000 -> "%.0f MB".format(bytes / 1_000_000.0)
-            bytes >= 1_000 -> "%.0f KB".format(bytes / 1_000.0)
-            else -> "$bytes B"
-        }
+        /** "450 MB", "1.0 GB" — the one formatter the rows use. */
+        internal fun formatBytes(bytes: Long): String =
+            com.raddstream.app.player.QualityOption.formatBytes(bytes)
 
         /**
          * DL-1 (7 Dec 2026): whether a failure is a full disk (ENOSPC) —

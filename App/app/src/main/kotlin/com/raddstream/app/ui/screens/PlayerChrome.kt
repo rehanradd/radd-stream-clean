@@ -787,6 +787,10 @@ internal fun BottomControls(
     onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
     onToggleFullscreen: () -> Unit = {},
+    // Seekbar-drag target while the thumb is held; null at rest.
+    // The time labels read it so thumb, label and scrub toast
+    // name the same moment (they used to disagree mid-drag).
+    scrubPreviewMs: Long? = null,
 ) {
     val chrome = PlayerChromeTheme.Default
     // Resolved at composition time: stringResource cannot run inside
@@ -886,7 +890,7 @@ internal fun BottomControls(
                     }
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))
                     Text(
-                        seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime(), color = PlayerOnVideo.text,
+                        seekbarLabelPositionMs(state.displayPositionMs, scrubPreviewMs, state.displayDurationMs).formatTime(), color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         // Reserved time width: 9:59 -> 10:00 must not
@@ -910,10 +914,10 @@ internal fun BottomControls(
                         onScrubCancel = onScrubCancel,
                         onActivity = onActivity,
                         playing = state.isPlaying,
-                        speed = state.speed,
+                        speed = effectiveSeekbarSpeed(state.speed, state.boosting),
                     )
                     Text(
-                        if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, state.displayPositionMs).formatTime() else "--:--",
+                        if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, seekbarLabelPositionMs(state.displayPositionMs, scrubPreviewMs, state.displayDurationMs)).formatTime() else "--:--",
                         color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,
@@ -1019,6 +1023,27 @@ internal fun ZoomResetChip(
     // Intentionally empty: one function, one seat (see above).
 }
 
+/**
+ * The moment the seekbar time labels name: the drag target while
+ * the thumb is held, the playhead at rest — clamped to this
+ * title exactly like the thumb. Pure.
+ */
+internal fun seekbarLabelPositionMs(
+    displayPositionMs: Long,
+    scrubPreviewMs: Long?,
+    durationMs: Long,
+): Long = seekbarDisplayPositionMs(scrubPreviewMs ?: displayPositionMs, durationMs)
+
+/**
+ * Speed the seekbar thumb actually travels at between ticker
+ * publishes: while boost is held the player runs at the boost
+ * speed, not the viewer's own — interpolating at the own speed
+ * made the thumb lag, then jump at every publish. Pure.
+ */
+internal fun effectiveSeekbarSpeed(speed: Float, boosting: Boolean): Float =
+    if (boosting) com.raddstream.app.player.boostSpeedFor(speed)
+    else if (speed.isFinite() && speed > 0f) speed else 1f
+
 /** Controls clear while playing; a tap brings them back, never pauses. Pure. */
 internal fun horizontalControlsVisible(
     isPlaying: Boolean,
@@ -1052,6 +1077,28 @@ internal fun horizontalCentreIcon(
  */
 internal fun horizontalTapKeepsPlayIntent(centreIcon: HorizontalCentreIcon): Boolean =
     centreIcon == HorizontalCentreIcon.LOADING
+
+/** What a tap on the horizontal picture (not the centre seat) may do. */
+internal enum class HorizontalSurfaceTapAction { SHOW_CONTROLS, HIDE_CONTROLS }
+
+/**
+ * Surface-tap truth, same as landscape: a tap only shows/hides
+ * controls, it never pauses or resumes — play/pause is the centre
+ * seat's job alone. The old tap toggled playback whenever the
+ * controls were already up, so reaching to dismiss the chrome
+ * paused the film (and a tap on a paused picture started it).
+ * Paused/loading/ended keeps the controls up (paused controls
+ * stay, 3685); playing toggles their visibility. Pure.
+ */
+internal fun horizontalSurfaceTapAction(
+    centreIcon: HorizontalCentreIcon,
+    controlsVisible: Boolean,
+): HorizontalSurfaceTapAction =
+    if (centreIcon == HorizontalCentreIcon.PAUSE && controlsVisible) {
+        HorizontalSurfaceTapAction.HIDE_CONTROLS
+    } else {
+        HorizontalSurfaceTapAction.SHOW_CONTROLS
+    }
 
 internal fun horizontalActuallyPlaying(
     isPlaying: Boolean,
@@ -1094,6 +1141,8 @@ internal fun HorizontalPlayerControls(
     // does not restart a LaunchedEffect — so scrubbing/tapping
     // never reset the 5s hide and chrome faded mid-reach.
     interactTick: Long = 0L,
+    // Seekbar-drag target while held; labels follow the thumb.
+    scrubPreviewMs: Long? = null,
 ) {
     var userRequested by remember { mutableStateOf(true) }
     // Internal activity (tap/scrub/boost inside this chrome)
@@ -1176,13 +1225,16 @@ internal fun HorizontalPlayerControls(
                     onBoostEnd()
                 },
                 onTap = {
-                    if (horizontalTapKeepsPlayIntent(centreIcon) ||
-                        (actuallyPlaying && !controlsVisible)
-                    ) {
-                        // Loading: keep play intent, auto-play on ready.
-                        userRequested = true; activityTick++
-                    } else {
-                        onTogglePlayPause()
+                    // Controls only, never play/pause (centre seat
+                    // owns that): show when hidden/paused/loading,
+                    // hide when playing with the chrome up.
+                    when (horizontalSurfaceTapAction(centreIcon, controlsVisible)) {
+                        HorizontalSurfaceTapAction.SHOW_CONTROLS -> {
+                            userRequested = true; activityTick++
+                        }
+                        HorizontalSurfaceTapAction.HIDE_CONTROLS -> {
+                            userRequested = false; activityTick++
+                        }
                     }
                 },
             )
@@ -1239,7 +1291,7 @@ internal fun HorizontalPlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = seekbarDisplayPositionMs(state.displayPositionMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
+                    text = seekbarLabelPositionMs(state.displayPositionMs, scrubPreviewMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
                     color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     // Exact seat (landscape rule): widthIn(min=96)
@@ -1263,7 +1315,7 @@ internal fun HorizontalPlayerControls(
                     onScrubCancel = onScrubCancel,
                     onActivity = { userRequested = true; activityTick++ },
                     playing = actuallyPlaying,
-                    speed = state.speed,
+                    speed = effectiveSeekbarSpeed(state.speed, state.boosting),
                 )
                 IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
                     Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)

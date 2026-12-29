@@ -202,6 +202,23 @@ class DeviceDownloadLedgerHardeningTest {
     }
 
     @Test
+    fun `null rows and null fields recover instead of crashing downloads init`() {
+        // Explicit JSON nulls: Gson yields a null element and null
+        // non-null fields. Good row survives, poison is dropped/
+        // repaired, and the clean ledger is written back.
+        writeLedgerJson(
+            "[null,${row("good-1", "QUEUED")}," +
+                "{\"id\":null,\"state\":\"QUEUED\"}," +
+                "{\"id\":\"repair-1\",\"state\":\"PAUSED\",\"title\":null," +
+                "\"handle\":null,\"backupHandles\":[null,\"h2\"]}]",
+        )
+        val repo = buildRepo()
+        assertEquals(listOf("good-1", "repair-1"), repo.downloads.value.map { it.id }.sorted())
+        assertEquals("Video", repo.downloads.value.first { it.id == "repair-1" }.title)
+        assertTrue(readLedgerJson()?.contains("\"id\":null") == false)
+    }
+
+    @Test
     fun `a ledger with only known states loads exactly as before`() {
         writeLedgerJson("[${row("good-1", "QUEUED")},${row("good-2", "PAUSED")}]")
 

@@ -236,12 +236,13 @@ internal fun GestureOverlay(
                                 val honest = honestSeekDeltaMs(
                                     latestDisplayPosition, latestDuration, cmd.deltaMs,
                                 )
-                                // Feedback first: ripple same frame,
-                                // seek work after. Refused seek
-                                // corrects the ripple to 0.
-                                vm.showRipple(cmd.zone, honest)
-                                if (honest != 0L && !vm.seekBy(honest)) {
+                                // Seek first (same frame paint):
+                                // showRipple(0) after +10 accumulated
+                                // to +10, so a refused seek lied.
+                                if (honest == 0L) {
                                     vm.showRipple(cmd.zone, 0L)
+                                } else if (vm.seekBy(honest)) {
+                                    vm.showRipple(cmd.zone, honest)
                                 }
                             }
                             else -> Unit
@@ -327,12 +328,13 @@ internal fun GestureOverlay(
                                 val honest = honestSeekDeltaMs(
                                     latestDisplayPosition, latestDuration, cmd.deltaMs,
                                 )
-                                // Feedback first: ripple same frame,
-                                // seek work after. Refused seek
-                                // corrects the ripple to 0.
-                                vm.showRipple(cmd.zone, honest)
-                                if (honest != 0L && !vm.seekBy(honest)) {
+                                // Seek first (same frame paint):
+                                // showRipple(0) after +10 accumulated
+                                // to +10, so a refused seek lied.
+                                if (honest == 0L) {
                                     vm.showRipple(cmd.zone, 0L)
+                                } else if (vm.seekBy(honest)) {
+                                    vm.showRipple(cmd.zone, honest)
                                 }
                             }
                             TapCommand.TogglePlayPause -> vm.togglePlayPause()
