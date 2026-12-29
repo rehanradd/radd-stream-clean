@@ -151,14 +151,30 @@ jobs:
               fail=1
             fi
           done
-          # Spot-check member names that are stored JSON keys.
-          for field in recipePlanJson recipes releaseId band; do
-            if ! grep -qE " $field -> $field( |\$)" "$mapping"; then
-              echo "::error::R8 renamed Gson field: $field"
-              grep -E " $field ->" "$mapping" | head -3 || true
+          # Spot-check member names that are stored JSON keys,
+          # scoped to their own class block (other classes may
+          # legitimately rename a same-named field; unrenamed
+          # fields may be omitted from mapping entirely, so only
+          # a rename line inside the block is a failure).
+          check_field() {
+            cls="$1"; field="$2"
+            block="$(awk -v cls="$cls" '
+              $0 == cls " -> " cls ":" { inblock=1; next }
+              inblock && /^[^ #]/ { exit }
+              inblock { print }
+            ' "$mapping")"
+            if printf '%s\n' "$block" | grep -qE " $field -> " && \
+               ! printf '%s\n' "$block" | grep -qE " $field -> $field( |\$)"; then
+              echo "::error::R8 renamed Gson field: $cls.$field"
+              printf '%s\n' "$block" | grep -E " $field ->" | head -3 || true
               fail=1
             fi
-          done
+          }
+          check_field com.raddstream.app.data.downloads.DeviceDownloadEntity recipePlanJson
+          check_field com.raddstream.app.data.downloads.DeviceDownloadEntity band
+          check_field com.raddstream.app.player.recipe.RecipePlan recipes
+          check_field com.raddstream.app.player.recipe.RecipePlan releaseId
+          check_field com.raddstream.app.player.recipe.RecipePlan band
           if [ "$fail" -ne 0 ]; then exit 1; fi
           echo "release mapping keeps all Gson download types unrenamed"
       - name: Gate arm64 release APK size (< 30 MiB)
