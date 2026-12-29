@@ -119,7 +119,6 @@
             android:label="@string/brand_app_name_launcher"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop">

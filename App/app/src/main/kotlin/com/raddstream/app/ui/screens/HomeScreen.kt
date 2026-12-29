@@ -1639,6 +1639,14 @@ internal fun HomeContent(
         // while the feed is scrolled anchors the hero and leaves the
         // banner off-screen above the viewport (Build 4933 airplane proof).
         if (heroMax > 0 && "hero" !in design.hiddenSections) {
+            if (LocalConfiguration.current.screenHeightDp < 480) {
+                item(key = "chromeSpacerLandscape") {
+                    val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
+                        WindowInsets.statusBars.getTop(this).toDp()
+                    }
+                    Spacer(Modifier.height(112.dp + statusTop))
+                }
+            }
             if (displayHeroItems.isNotEmpty()) {
                 item(key = "hero") {
                     HeroCarousel(

@@ -171,6 +171,13 @@ class MainActivity : ComponentActivity() {
         takeLocalVideoFrom(intent)
         takeDeepLinkFrom(intent)
         enableEdgeToEdge()
+        // Phone: portrait app, landscape player only. Tablet/foldable
+        // (smallest width >= 600dp): free rotation, responsive screens.
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         // Feel-instant S7 — Startup diet: the first frame is the starter's
         // pistol for the deferred half of `Application.onCreate` (cache
         // engine, LAN share, membership read, download resume — see

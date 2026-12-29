@@ -1923,7 +1923,7 @@ internal fun LiveTvInlinePlayer(
         activity?.requestedOrientation = if (fullscreen) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         // Immersive fullscreen: system bars hide, swipe brings
         // them back for a moment; exit/Back restores them.
@@ -1941,7 +1941,7 @@ internal fun LiveTvInlinePlayer(
     DisposableEffect(Unit) {
         onDispose {
             activity?.requestedOrientation =
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             activity?.window?.let { window ->
                 androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
                     .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())

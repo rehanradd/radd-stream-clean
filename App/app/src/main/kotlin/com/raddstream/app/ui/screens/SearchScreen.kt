@@ -1968,7 +1968,7 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * composition.
  */
 // Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / 3
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / when { screenWidthDp >= 840 -> 6; screenWidthDp >= 600 -> 5; else -> 3 }
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —

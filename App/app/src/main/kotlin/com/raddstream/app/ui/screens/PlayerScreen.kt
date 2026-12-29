@@ -636,7 +636,7 @@ internal fun PlayerScreenContent(
             // post survives the composition (it is tied to the decor view,
             // not the composable) and is a no-op on a finishing activity.
             // Portrait app, landscape player only: exit stays portrait.
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity?.requestedOrientation = if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
