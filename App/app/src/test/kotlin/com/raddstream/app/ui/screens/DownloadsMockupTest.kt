@@ -725,7 +725,7 @@ class DownloadsMockupTest {
         compose.onAllNodes(hasText("Half saved — retry to finish")).assertCountEquals(0)
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("45%", substring = true)).assertCountEquals(1)
-        compose.onNode(hasContentDescription("Continue Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
     }
 

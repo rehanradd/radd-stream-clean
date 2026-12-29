@@ -104,8 +104,8 @@ class ProfileHomeCategoriesLaneTest {
         val poster = source("app/src/main/kotlin/com/raddstream/app/ui/components/PosterCard.kt")
         // Last occurrence: the first is the spoken-sentence builder,
         // the painted badge block is the later one.
-        val badge = poster.substringAfterLast("if (languageBadgeShown) {")
-            .substringBefore("if (gridStyle)")
+        val badge = poster.substringAfter("val badgeStack = posterBadgeStack(")
+            .substringBefore("PosterBadge.Language")
         assertTrue(badge.contains("Alignment.TopStart")) // best target top-left on Home
 
         val profile = source("app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt")
