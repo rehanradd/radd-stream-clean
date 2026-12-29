@@ -61,7 +61,22 @@ class ApiResponseCache(
      * when absent or stale. A stale memory entry is dropped on read; a
      * stale Room row is left where it is, for [getStale] to serve.
      */
-    suspend fun <T : Any> getFresh(key: String, ttlMs: Long, clazz: Class<T>): T? {
+    suspend fun <T : Any> getFresh(key: String, ttlMs: Long, clazz: Class<T>): T? =
+        getFreshEntry(key, ttlMs, clazz)?.value
+
+    /**
+     * [getFresh] with the entry's original [CachedApiValue.cachedAtMs].
+     * A caller promoting the answer into another cache layer must carry
+     * that stamp through: re-stamping a promoted (or stale-served) copy
+     * with "now" would reset its age and let it outlive the TTL the
+     * original fetch earned. Only a fresh network fetch mints a new
+     * stamp, through [put].
+     */
+    suspend fun <T : Any> getFreshEntry(
+        key: String,
+        ttlMs: Long,
+        clazz: Class<T>,
+    ): CachedApiValue<T>? {
         memoryGet(key)?.let { entry ->
             // Future-dated (clock moved back) is not fresh: a
             // negative age would stay inside the TTL until the
@@ -71,12 +86,13 @@ class ApiResponseCache(
                 memoryRemove(key)
                 return@let
             }
-            cast(entry.value, clazz)?.let { return it }
+            cast(entry.value, clazz)?.let { return CachedApiValue(it, entry.cachedAtMs) }
         }
         val row = dao?.let { runCatching { it.get(key) }.getOrNull() } ?: return null
         val rowAgeMs = nowMs() - row.cachedAtMs
         if (rowAgeMs < 0 || rowAgeMs > ttlMs) return null
         return parse(row.payload, clazz)?.also { memoryPut(key, it, row.cachedAtMs) }
+            ?.let { CachedApiValue(it, row.cachedAtMs) }
     }
 
     /**
@@ -85,12 +101,24 @@ class ApiResponseCache(
      * re-asks — a stale copy is better than a spinner on a repeat visit,
      * and the refresh replaces it before the next open.
      */
-    suspend fun <T : Any> getStale(key: String, clazz: Class<T>): T? {
+    suspend fun <T : Any> getStale(key: String, clazz: Class<T>): T? =
+        getStaleEntry(key, clazz)?.value
+
+    /**
+     * [getStale] with the entry's original [CachedApiValue.cachedAtMs]:
+     * serving stale must not reset the age. The stamp is the original
+     * fetch's, however many times the stale copy is served or promoted
+     * between layers, so every layer's TTL/expiry stays honest and the
+     * next open still knows a revalidation is owed. Only the fresh
+     * fetch that replaces it (through [put]) updates the stamp.
+     */
+    suspend fun <T : Any> getStaleEntry(key: String, clazz: Class<T>): CachedApiValue<T>? {
         memoryGet(key)?.let { entry ->
-            cast(entry.value, clazz)?.let { return it }
+            cast(entry.value, clazz)?.let { return CachedApiValue(it, entry.cachedAtMs) }
         }
         val row = dao?.let { runCatching { it.get(key) }.getOrNull() } ?: return null
         return parse(row.payload, clazz)?.also { memoryPut(key, it, row.cachedAtMs) }
+            ?.let { CachedApiValue(it, row.cachedAtMs) }
     }
 
     /**
@@ -170,6 +198,14 @@ class ApiResponseCache(
     private fun <T : Any> parse(json: String, clazz: Class<T>): T? =
         runCatching { gson.fromJson(json, clazz) }.getOrNull()
 }
+
+/**
+ * One cached answer with the stamp of the fetch that earned it.
+ * [cachedAtMs] travels with the value through every serve and every
+ * promotion between cache layers; it is replaced only when a fresh
+ * fetch is [ApiResponseCache.put].
+ */
+data class CachedApiValue<T : Any>(val value: T, val cachedAtMs: Long)
 
 /** A cached search answer stays fresh for 5 minutes. */
 const val SEARCH_TTL_MS: Long = 5L * 60L * 1000L

@@ -200,8 +200,11 @@ import com.raddstream.app.viewmodel.LocalSearchResult
 import com.raddstream.app.viewmodel.MaxSavedFilters
 import com.raddstream.app.viewmodel.QualityFilter
 import com.raddstream.app.viewmodel.SavedSearchFilter
+import com.raddstream.app.viewmodel.SearchLoadedKey
 import com.raddstream.app.viewmodel.SearchSort
 import com.raddstream.app.viewmodel.SearchUiState
+import com.raddstream.app.viewmodel.searchHoldKey
+import com.raddstream.app.viewmodel.searchLastLoadedKey
 import com.raddstream.app.viewmodel.LiveTvViewModel
 import com.raddstream.app.viewmodel.SearchViewModel
 import com.raddstream.app.viewmodel.activeFilterSummary
@@ -454,7 +457,8 @@ fun SearchScreen(
     // [rememberSearchGroups]). The ViewModel owns the search and the
     // totals; the list itself lives here.
     val pagingItems = viewModel.pagingData.collectAsLazyPagingItems()
-    val groups = rememberSearchGroups(pagingItems, state)
+    val searchGroups = rememberSearchGroups(pagingItems, state)
+    val groups = searchGroups.groups
     var showSheet by remember { mutableStateOf(false) }
     var sheetFacet by remember { mutableStateOf<SearchFilterFacet?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -558,7 +562,14 @@ fun SearchScreen(
     // viewer never granted.
     val prefetchContext = LocalContext.current
     val prefetchedUrls = remember(state.query) { mutableSetOf<String>() }
-    LaunchedEffect(groups) {
+    // Poster warm + predictive prewarm run ONLY for rows proven
+    // current (lastLoadedKey == holdKey). In the pending window
+    // groups are empty by construction, and this gate is the belt:
+    // a stale snapshot must never be warmed or relabelled under
+    // the new query, and its poster urls must never enter the new
+    // query's prefetched set.
+    LaunchedEffect(groups, searchGroups.keyMatches) {
+        if (!searchGroups.keyMatches) return@LaunchedEffect
         val urls = searchNextPrefetchUrls(groups, prefetchedUrls)
         if (urls.isNotEmpty()) {
             prefetchedUrls += urls
@@ -571,9 +582,11 @@ fun SearchScreen(
         )
     }
     // Discovery (blank query): trending/recommended top titles
-    // warm the same way, so the first tap is already ready.
-    LaunchedEffect(state.trending, state.recommended, state.query) {
-        if (state.query.isBlank()) {
+    // warm the same way, so the first tap is already ready. Only
+    // on true discovery — a blank query with a server filter is a
+    // search, and discovery rows must not prewarm under it.
+    LaunchedEffect(state.trending, state.recommended, state.query, state.hasSearchIntent) {
+        if (state.query.isBlank() && !state.hasSearchIntent) {
             viewModel.prewarmSearchResults(
                 state.trending + state.recommended, "",
             )
@@ -768,6 +781,7 @@ fun SearchScreen(
                     state = state,
                     pagingItems = pagingItems,
                     groups = groups,
+                    resultsPending = searchGroups.resultsPending,
                     onRunQuery = viewModel::runRecent,
                     onRemoveRecent = viewModel::removeRecent,
                     onClearRecents = viewModel::clearRecents,
@@ -2520,45 +2534,90 @@ private fun SeeAllButton(onClick: () -> Unit, tag: String) {
 }
 
 /**
+ * What the results area may paint, and whether the current search
+ * is still pending. [keyMatches] is the prewarm/poster gate: only
+ * a matching key's rows may be warmed, under that key's query.
+ */
+internal data class SearchGroupsState(
+    val groups: List<TypeGroup>,
+    val keyMatches: Boolean,
+    val resultsPending: Boolean,
+)
+
+/**
+ * The display rule, pure: rows paint ONLY while the last loaded
+ * key equals the current hold key. A mismatch is the pending
+ * window (keystroke/filter/sort/Kids flip whose page has not
+ * settled) — the snapshot and the held rows are the previous
+ * search's, so neither paints and neither is relabelled. While a
+ * same-key refresh runs (panel page-size rebuild, retry) the held
+ * rows for THAT key stay up (S3a); the snapshot itself is only
+ * trusted once the refresh settles, because the settled key is
+ * named by the page callback a beat before Paging presents the
+ * new rows — trusting it mid-refresh would paint the old rows
+ * under the new key.
+ */
+internal fun <T> searchDisplayItems(
+    lastLoadedKey: SearchLoadedKey?,
+    holdKey: SearchLoadedKey,
+    snapshotItems: List<T>,
+    heldItems: List<T>,
+    heldKey: SearchLoadedKey?,
+    isRefreshing: Boolean,
+): List<T> = when {
+    lastLoadedKey != holdKey -> emptyList()
+    isRefreshing -> if (heldKey == holdKey) heldItems else emptyList()
+    else -> snapshotItems
+}
+
+/**
  * Feel-instant S6: the results groups, derived from the PagingData's loaded
  * snapshot. The ViewModel no longer owns the list, so the grouping lives
  * here, next to the snapshot: the year range filters the loaded rows, then
  * [groupSearchResults] files them into type rails — the same two steps the
  * old `recompute()` ran over the accumulated rows. Moving the range
- * re-groups what is on screen without a refetch, exactly as before.
+ * re-groups what is on screen without a refetch, exactly as before
+ * (the year range is client-side, so it is not part of the hold key).
  *
- * The last loaded rows stay on screen while a fresh search refreshes
- * (S3a): a new PagingData starts empty, and without the hold the previous
- * results would vanish into the full skeleton on every keystroke and
- * filter tap. The hold releases the moment the refresh lands — with rows,
- * or with none (then the empty state shows, not the stale list).
+ * Revyl 3424 / 3669: the snapshot paints only while
+ * lastLoadedKey == holdKey — the key the ViewModel's page
+ * callbacks settled, never a key this composition assigns to
+ * whatever rows happen to be in the pager. The old code adopted
+ * any non-refreshing snapshot under the CURRENT key, so in the
+ * debounce window after a keystroke the previous query's posters
+ * were relabelled as the new query's, displayed, and prewarmed
+ * under it. Now a mismatch paints nothing (local rows / skeleton
+ * own the window) and the held rows survive only a same-key
+ * refresh.
  */
 @Composable
 private fun rememberSearchGroups(
     pagingItems: LazyPagingItems<Post>,
     state: SearchUiState,
-): List<TypeGroup> {
+): SearchGroupsState {
     val snapshotItems = pagingItems.itemSnapshotList.items.filterNotNull()
-    // Revyl 3424: hold only for the SAME query+filters+sort. A new
-    // keystroke must not keep the previous query's posters on screen
-    // (stale Dhurandhar under Wednesday); empty lets local/skeleton paint.
-    // 3669 Kids leak: kidsMode is part of the hold identity — a
-    // Ramparts search held from adult mode must never paint in Kids
-    // while the filtered pager refreshes (same query/filters/sort).
-    val holdKey = listOf(state.query, state.filters, state.sort, state.kidsMode)
+    val holdKey = searchHoldKey(state)
+    val lastLoadedKey = searchLastLoadedKey(state)
+    val keyMatches = lastLoadedKey == holdKey
     var lastLoaded by remember { mutableStateOf<List<Post>>(emptyList()) }
-    var lastLoadedKey by remember { mutableStateOf<List<Any>?>(null) }
+    var heldKey by remember { mutableStateOf<SearchLoadedKey?>(null) }
     val isRefreshing = pagingItems.loadState.refresh is LoadState.Loading
-    // Batch4: never relabel a stale snapshot with the new query key.
-    if (snapshotItems.isNotEmpty() && !isRefreshing) {
+    // Adopt the snapshot as the held rows only once it is proven
+    // current AND presented (refresh settled). Empty adopts too:
+    // a settled empty/error answer clears the hold, so a retry
+    // shows the skeleton, not the rows before the failure.
+    if (keyMatches && !isRefreshing) {
         lastLoaded = snapshotItems
-        lastLoadedKey = holdKey
+        heldKey = holdKey
     }
-    val displayItems = when {
-        snapshotItems.isNotEmpty() && (!isRefreshing || lastLoadedKey == holdKey) -> snapshotItems
-        isRefreshing && lastLoadedKey == holdKey -> lastLoaded
-        else -> emptyList()
-    }
+    val displayItems = searchDisplayItems(
+        lastLoadedKey = lastLoadedKey,
+        holdKey = holdKey,
+        snapshotItems = snapshotItems,
+        heldItems = lastLoaded,
+        heldKey = heldKey,
+        isRefreshing = isRefreshing,
+    )
     // Belt to the hold-key braces: in Kids Mode paint only vetted
     // rows, whatever snapshot the pager is still holding.
     val vetted = if (state.kidsMode) {
@@ -2582,7 +2641,7 @@ private fun rememberSearchGroups(
             explicitAudioLanguage = cardAudioPreference.explicitAudioLanguage,
         )
     }
-    return remember(
+    val groups = remember(
         vetted, state.sort, state.filters, state.query,
         languageCards, preferredCardLanguages,
     ) {
@@ -2593,6 +2652,14 @@ private fun rememberSearchGroups(
             preferredCardLanguages = preferredCardLanguages,
         )
     }
+    return SearchGroupsState(
+        groups = groups,
+        keyMatches = keyMatches,
+        // Pending only where a search is actually owed: blank
+        // discovery and a pasted address owe no page, and their
+        // surfaces (discovery / link row) already own the screen.
+        resultsPending = state.hasSearchIntent && !keyMatches,
+    )
 }
 
 /**
@@ -2773,6 +2840,11 @@ internal fun SearchContent(
     state: SearchUiState,
     pagingItems: LazyPagingItems<Post>,
     groups: List<TypeGroup>,
+    // True while the current hold key's page has not settled:
+    // groups are empty because the snapshot is the previous
+    // search's, so the honest surface is loading (or local rows),
+    // never No matches and never the previous search's error.
+    resultsPending: Boolean = false,
     onRunQuery: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onClearRecents: () -> Unit = {},
@@ -2852,11 +2924,13 @@ internal fun SearchContent(
     // When the last visible row nears the rendered end, touch the
     // last loaded paging index; that is Paging append signal.
     val renderedCount = groups.sumOf { it.items.size } + groups.size
-    LaunchedEffect(gridState, renderedCount, pagingItems.itemCount) {
+    LaunchedEffect(gridState, renderedCount, pagingItems.itemCount, resultsPending) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { lastVisible ->
                 val append = pagingItems.loadState.append
-                if (renderedCount > 0 && lastVisible >= renderedCount - 8 &&
+                // Never append the previous search's pager while
+                // the current key is still pending.
+                if (!resultsPending && renderedCount > 0 && lastVisible >= renderedCount - 8 &&
                     append is LoadState.NotLoading && !append.endOfPaginationReached &&
                     pagingItems.itemCount > 0
                 ) {
@@ -2952,6 +3026,14 @@ internal fun SearchContent(
             // for this query, those rows are the loading state — a skeleton
             // over them would hide the instant answer.
         )
+        // Pending window (lastLoadedKey != holdKey): the page for
+        // the current query/filters has not settled — debounce,
+        // or a refresh Paging has not started yet. Groups are
+        // empty because the snapshot is the previous search's;
+        // that is loading, never No matches and never the
+        // previous search's refresh error below.
+        resultsPending && groups.isEmpty() && !state.hasLocalResults ->
+            SearchResultsSkeleton()
         refreshState is LoadState.Error && groups.isEmpty() && !state.hasLocalResults -> ErrorState(
             title = "Couldn't search",
             message = friendlyNetworkError(refreshState.error, "Search failed. Check connection."),
@@ -2972,7 +3054,8 @@ internal fun SearchContent(
         // with zero rows the title is not proven/playable, so the honest
         // "No matches" state owns the screen, not a stale index row.
         state.hasLocalResults && groups.isEmpty() &&
-            (isRefreshing || !state.hasSearched || refreshState is LoadState.Error) -> LocalSearchResults(
+            (isRefreshing || resultsPending || !state.hasSearched ||
+                refreshState is LoadState.Error) -> LocalSearchResults(
             results = state.visibleLocalResults,
             onResultClick = onOpenLocalResult,
         )
@@ -3915,11 +3998,12 @@ internal fun LiveTvSearchEntry(onClick: () -> Unit) {
 
 /**
  * Live-channel matches need the channel list, but Search entry does not:
- * [LiveTvViewModel] refreshes the full list in init, so obtaining it
- * unconditionally cost a channels fetch on every Search visit. It is
- * created only once the query is long enough to match a channel name
- * (liveChannelMatches needs 2+ chars); the ViewModelStore then keeps it,
- * so later queries reuse it with no refetch.
+ * obtaining [LiveTvViewModel] unconditionally cost a channels fetch on
+ * every Search visit. It is created — and its load started via
+ * [LiveTvViewModel.ensureLoaded] — only once the query is long enough
+ * to match a channel name (liveChannelMatches needs 2+ chars); the
+ * ViewModelStore then keeps it, so later queries reuse it with no
+ * refetch.
  */
 @Composable
 private fun rememberLiveChannels(
@@ -3928,6 +4012,7 @@ private fun rememberLiveChannels(
 ): List<LiveTvChannel> {
     if (!enabled) return emptyList()
     val viewModel = provided ?: hiltViewModel<LiveTvViewModel>()
+    LaunchedEffect(viewModel) { viewModel.ensureLoaded() }
     val liveState by viewModel.uiState.collectAsState()
     return liveState.channels
 }

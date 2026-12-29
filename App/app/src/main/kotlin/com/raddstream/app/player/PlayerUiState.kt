@@ -240,6 +240,8 @@ data class PlayerUiState(
      * the offline card with Retry at once, not the 30-second deadline card.
      */
     val isOffline: Boolean = false,
+    /** Downloaded file on this device: local truth, never online machinery. */
+    val isDownloadedLocal: Boolean = false,
     // transport
     val isPlaying: Boolean = false,
     /**

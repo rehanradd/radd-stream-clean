@@ -37,6 +37,7 @@ import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -681,23 +682,34 @@ class DeviceDownloadsRepository @Inject constructor(
     private val syncAccountRepository: SyncAccountRepository,
 ) {
     private val gson: Gson = buildRaddGson()
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // Deferred startup (Scope B): even opening SharedPreferences is
+    // deferred until first use. Construction happens during Hilt
+    // injection on the main thread before the first frame; the first
+    // use is normally the background startup pass
+    // ([autoResumeInterruptedOn]), so the ledger file is neither
+    // opened nor parsed on the cold-start path. A synchronous caller
+    // that arrives first still gets the exact same store, just on
+    // its own thread — identity and contents are unchanged.
+    private val prefs by lazy {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     private val _downloads = MutableStateFlow<List<DeviceDownload>>(emptyList())
     val downloads: StateFlow<List<DeviceDownload>> = _downloads.asStateFlow()
 
     private var persistedAt = HashMap<String, Long>()
 
-    // 1-23 ROOT CAUSE (Dec 2026): these three maps MUST stay above the init
-    // block. Kotlin runs property initializers and init blocks in textual
-    // order, and init emits the loaded ledger through toUi(), which reads
-    // liveRates/lastBytesChange. Declared below init (as they were), the
-    // maps are still null when init runs — so a NON-EMPTY ledger NPEs in
-    // toUi() during Hilt injection, before any frame: the cold-start crash
-    // after a download-only cycle. An empty ledger never calls toUi()
-    // (emit over []), which is why browse-only never crashed and no
-    // existing test caught it — every existing test seeds an empty ledger.
-    // Never move live-rate state below init again.
+    // 1-23 ROOT CAUSE (Dec 2026), kept as a warning: these three maps
+    // MUST stay above any code that can emit the ledger through
+    // toUi(), which reads liveRates/lastBytesChange. Kotlin runs
+    // property initializers in textual order; when the ledger load
+    // lived in an init block below these maps' old position, a
+    // NON-EMPTY ledger NPEd in toUi() during Hilt injection, before
+    // any frame — the cold-start crash after a download-only cycle.
+    // The load is now deferred (see [autoResumeInterruptedOn]), so
+    // no emit can happen during construction at all; keeping the
+    // maps here preserves that guarantee if a load ever moves back.
 
     /** Rolling progress samples per download (bytes, monotonic ms), last five only. */
     private val speedSamples = HashMap<String, ArrayDeque<Pair<Long, Long>>>()
@@ -712,56 +724,129 @@ class DeviceDownloadsRepository @Inject constructor(
      * 3714: preparing rows whose tap pipeline is alive in THIS
      * process. [recoverInterruptedEntries] must not fail those when
      * the service restarts mid-preparation; a preparing row NOT in
-     * this set is one a dead process left behind. Above init, like
-     * the live-rate maps (textual-order trap).
+     * this set is one a dead process left behind.
      */
     private val preparingInFlight = mutableSetOf<String>()
-    /** Set by load() when poisoned/legacy rows were cleaned; init must persist then. */
+
+    /** Set by load() when poisoned/legacy rows were cleaned; the startup pass must persist then. */
     private var lastLoadCleanedRows = false
 
-    init {
-        // 1-23 hardening: this runs during Hilt injection, before any frame —
-        // a corrupt ledger must never crash cold start. A failure here starts
-        // with an empty ledger (the poisoned JSON is overwritten by the next
-        // persist) and leaves a breadcrumb, so the next crash report says so.
-        // The breadcrumb sits outside the guard on purpose: observability
-        // must never be the thing that trips the fallback.
-        var loadedCount: Int? = null
-        runCatching {
-            // A row left mid-flight by a dead process is restored to QUEUED so it
-            // can auto-continue without requiring a manual Resume tap.
-            val (entries, changed) = recoverInterruptedEntries(load())
-            // Deep-audit 26 Dec: a clean ledger needs no synchronous
-            // re-serialize + prefs write on the cold-start path; only
-            // recovered rows must be written back before first frame.
-            if (changed || lastLoadCleanedRows) persist(entries) else memory = entries
-            emit(entries)
-            loadedCount = entries.size
-        }.onFailure {
-            CrashRecorder.recordCaught("downloads-init", it)
-            memory = emptyList()
-            _downloads.value = emptyList()
-        }
-        loadedCount?.let { CrashRecorder.breadcrumb("downloads: ledger loaded, $it rows") }
+    /**
+     * Deferred startup (Scope B): ids that were DOWNLOADING or
+     * PREPARING in the ledger as first read from disk in this
+     * process — the only rows startup recovery may touch. Captured
+     * by the first [load], whenever and on whichever thread it
+     * happens, so a row created, adopted or started in THIS process
+     * before the background startup pass runs is never mistaken for
+     * a dead process's row: its id is not in this set, or its state
+     * no longer matches the recovery rule. Null until first load;
+     * cleared to empty by the startup pass once recovery is done.
+     * Guarded by this repository's monitor (every writer is
+     * @Synchronized).
+     */
+    private var startupRecoveryPendingIds: Set<String>? = null
+
+    /** True once the startup pass has emitted the loaded ledger. */
+    private var startupLedgerEmitted = false
+
+    // Deferred startup (Scope B): construction deliberately does NO
+    // ledger I/O. It used to load, recover and emit here, during
+    // Hilt injection on the main thread before the first frame —
+    // a SharedPreferences read plus a Gson parse of the whole
+    // ledger on the cold-start path. The Application's deferred
+    // startup now runs [autoResumeInterruptedOn] on a background
+    // dispatcher after the first frame (BootReceiver and the
+    // download service's restart path call [autoResumeInterrupted]
+    // from their own background scopes), and that single pass does
+    // load + stale-preparing expiry + interrupted recovery with
+    // one persist and one emit. Until it lands, [downloads] reads
+    // empty; any synchronous operation that arrives first loads
+    // through [load] on its own thread and sees the exact same
+    // rows, so no enqueue/resume/remove can act on a stale or
+    // partial ledger — only the passive list waits for the pass.
+
+    /**
+     * Background startup pass: [autoResumeInterrupted] on
+     * [dispatcher] (IO by default), so the ledger load, expiry,
+     * recovery and persist never run on the caller's thread.
+     * The dispatcher is a parameter so tests can drive the pass
+     * synchronously (e.g. Unconfined) instead of racing real IO.
+     */
+    suspend fun autoResumeInterruptedOn(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        withContext(dispatcher) { autoResumeInterrupted() }
     }
 
     /**
      * Resumes any downloads that are queued or were interrupted mid-flight.
      * Transitions interrupted tasks back to QUEUED and triggers DownloadService.
+     *
+     * One batched pass (Scope B): a single [load], stale-preparing
+     * expiry and interrupted recovery applied to that one snapshot,
+     * then at most one persist and one emit — previously expiry
+     * re-loaded and durably persisted once per stale row, recovery
+     * loaded and persisted again, and construction had already
+     * loaded and persisted before either. Expiry still wins over
+     * recovery for a stale preparing row (its message is the
+     * expiry one), exactly as when expiry ran first.
+     *
+     * Callers must already be off the main thread (the Application
+     * deferred step goes through [autoResumeInterruptedOn];
+     * BootReceiver and DownloadService call this from IO scopes).
+     * A corrupt ledger must never crash the caller: a failure
+     * starts from an empty ledger (the poisoned JSON is overwritten
+     * by the next persist) and leaves a breadcrumb, as the old
+     * init-block guard did.
      */
     @Synchronized
     fun autoResumeInterrupted() {
-        expireStalePreparing()
-        val inFlight = synchronized(preparingInFlight) { preparingInFlight.toSet() }
-        val (entries, changed) = recoverInterruptedEntries(load(), inFlight)
-        if (changed) {
-            persist(entries)
+        var loadedCount: Int? = null
+        runCatching {
+            val loaded = load()
+            val inFlight = synchronized(preparingInFlight) { preparingInFlight.toSet() }
+            val (expired, expiredIds) =
+                expireStalePreparingEntries(loaded, System.currentTimeMillis())
+            if (expiredIds.isNotEmpty()) {
+                synchronized(preparingInFlight) {
+                    preparingInFlight.removeAll(expiredIds)
+                }
+            }
+            val (entries, recovered) = recoverInterruptedEntries(
+                expired,
+                inFlight,
+                onlyIds = startupRecoveryPendingIds.orEmpty(),
+            )
+            startupRecoveryPendingIds = emptySet()
+            // A clean ledger needs no re-serialize + prefs write;
+            // only expired/recovered/cleaned rows are written back,
+            // in the same single persist. Expiry keeps the durable
+            // commit its per-row update() used to make; recovery
+            // alone keeps the plain apply it always used.
+            if (expiredIds.isNotEmpty() || recovered || lastLoadCleanedRows) {
+                persist(entries, durable = expiredIds.isNotEmpty())
+            } else {
+                memory = entries
+            }
+            lastLoadCleanedRows = false
+            // Always emit: this pass is normally the first load, so
+            // an unchanged ledger still has to reach [downloads].
             emit(entries)
+            if (!startupLedgerEmitted) {
+                startupLedgerEmitted = true
+                loadedCount = entries.size
+            }
+            val next = entries.firstOrNull { it.state == DeviceDownloadState.QUEUED }
+            if (next != null) {
+                runCatching { DownloadService.start(context, next.id) }
+            }
+        }.onFailure {
+            CrashRecorder.recordCaught("downloads-init", it)
+            startupRecoveryPendingIds = emptySet()
+            memory = emptyList()
+            _downloads.value = emptyList()
         }
-        val next = entries.firstOrNull { it.state == DeviceDownloadState.QUEUED }
-        if (next != null) {
-            runCatching { DownloadService.start(context, next.id) }
-        }
+        loadedCount?.let { CrashRecorder.breadcrumb("downloads: ledger loaded, $it rows") }
     }
 
     /** In-app downloads use app-private storage: no storage permission. */
@@ -1008,20 +1093,17 @@ class DeviceDownloadsRepository @Inject constructor(
      */
     @Synchronized
     fun expireStalePreparing(nowMs: Long = System.currentTimeMillis()): Int {
-        val stale = load().filter { isStalePreparing(it, nowMs) }
-        if (stale.isEmpty()) return 0
-        synchronized(preparingInFlight) { stale.forEach { preparingInFlight.remove(it.id) } }
-        stale.forEach { entry ->
-            update(entry.id) {
-                it.copy(
-                    state = DeviceDownloadState.FAILED,
-                    error = "Preparing took too long — retry.",
-                    errorKind = DeviceDownloadErrorKind.PREPARE_FAILED,
-                    pauseKind = null,
-                )
-            }
-        }
-        return stale.size
+        // Batched (Scope B): one load, one durable persist and one
+        // emit for however many rows expired — previously each
+        // stale row re-loaded the ledger and committed its own
+        // full-ledger write through update(). Same rows, same
+        // failure stamp, same durability.
+        val (entries, staleIds) = expireStalePreparingEntries(load(), nowMs)
+        if (staleIds.isEmpty()) return 0
+        synchronized(preparingInFlight) { preparingInFlight.removeAll(staleIds) }
+        persist(entries, durable = true)
+        emit(entries)
+        return staleIds.size
     }
 
     /**
@@ -2907,19 +2989,43 @@ class DeviceDownloadsRepository @Inject constructor(
     @Synchronized
     private fun load(): List<DeviceDownloadEntity> {
         memory?.let { return it }
-        val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
+        val raw = prefs.getString(KEY_ENTRIES, null)
+        if (raw == null) {
+            // No ledger yet: the first load still counts, so the
+            // startup pass has nothing to recover and does not
+            // re-read the store looking for rows this process
+            // itself will write through persist().
+            if (startupRecoveryPendingIds == null) {
+                startupRecoveryPendingIds = emptySet()
+            }
+            return emptyList()
+        }
         val entries = runCatching {
             gson.fromJson(raw, Array<DeviceDownloadEntity>::class.java)?.toList().orEmpty()
         }.getOrDefault(emptyList())
         // 1-23 hardening: Gson returns null for an unknown `state` string
         // (an enum value from another build), and a null state crashes toUi()
-        // — Kotlin's non-null check fires when the row is rebuilt for the UI —
-        // during Hilt init, before any frame. Drop poisoned rows here, so one
-        // bad row can never crash a cold start; the file itself survives in
-        // Movies/RaddStream and can be re-downloaded. The next persist writes
-        // the clean list back, so the poison does not survive a restart.
+        // — Kotlin's non-null check fires when the row is rebuilt for the UI.
+        // Drop poisoned rows here, so one bad row can never crash a cold
+        // start; the file itself survives in Movies/RaddStream and can be
+        // re-downloaded. The next persist writes the clean list back, so
+        // the poison does not survive a restart.
         val clean = dropNullStateRows(entries)
         lastLoadCleanedRows = clean != entries
+        if (startupRecoveryPendingIds == null) {
+            // First read from disk in this process: remember which
+            // rows a dead process left mid-flight, before any
+            // in-process operation can create or start a row that
+            // merely looks the same. See [startupRecoveryPendingIds].
+            startupRecoveryPendingIds = clean
+                .filter { entry ->
+                    entry.state == DeviceDownloadState.DOWNLOADING ||
+                        (entry.state == DeviceDownloadState.PAUSED &&
+                            entry.pauseKind == DeviceDownloadPauseKind.PREPARING)
+                }
+                .map { it.id }
+                .toSet()
+        }
         memory = clean
         return clean
     }
@@ -3255,16 +3361,56 @@ internal fun isStalePreparing(
         nowMs - entry.enqueuedAt > timeoutMs
 
 /**
+ * Batched stale-preparing expiry (Scope B): every stale row in
+ * [entries] failed in one transform, returning the new list and
+ * the expired ids, so callers persist and emit once however many
+ * rows expired. Pure; the stamp is exactly the one the per-row
+ * expiry always wrote.
+ */
+internal fun expireStalePreparingEntries(
+    entries: List<DeviceDownloadEntity>,
+    nowMs: Long,
+): Pair<List<DeviceDownloadEntity>, Set<String>> {
+    val staleIds = entries
+        .filter { isStalePreparing(it, nowMs) }
+        .map { it.id }
+        .toSet()
+    if (staleIds.isEmpty()) return entries to staleIds
+    val updated = entries.map { entry ->
+        if (entry.id in staleIds) {
+            entry.copy(
+                state = DeviceDownloadState.FAILED,
+                error = "Preparing took too long — retry.",
+                errorKind = DeviceDownloadErrorKind.PREPARE_FAILED,
+                pauseKind = null,
+            )
+        } else {
+            entry
+        }
+    }
+    return updated to staleIds
+}
+
+/**
  * Recovers interrupted transfers after a crash, kill, or device restart.
  * Any task in DOWNLOADING is moved to QUEUED so the service can continue it.
+ *
+ * [onlyIds] (Scope B deferred startup): when given, only those ids
+ * are recovered — the rows that were already mid-flight when the
+ * ledger was first read in this process. A row started in this
+ * process before the background startup pass runs keeps its live
+ * state. Null (the default) recovers every matching row, as
+ * before.
  */
 internal fun recoverInterruptedEntries(
     entries: List<DeviceDownloadEntity>,
     preparingInFlightIds: Set<String> = emptySet(),
+    onlyIds: Set<String>? = null,
 ): Pair<List<DeviceDownloadEntity>, Boolean> {
     var changed = false
     val updated = entries.map {
         when {
+            onlyIds != null && it.id !in onlyIds -> it
             it.state == DeviceDownloadState.DOWNLOADING -> {
                 changed = true
                 it.copy(state = DeviceDownloadState.QUEUED)

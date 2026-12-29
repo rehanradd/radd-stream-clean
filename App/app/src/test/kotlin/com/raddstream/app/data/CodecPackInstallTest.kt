@@ -110,6 +110,22 @@ class CodecPackInstallTest {
             makeZip(dir, empty), "arm64-v8a", File(dir, "g")))
     }
 
+    @Test fun writeTextIfChangedSkipsIdenticalRewrite() {
+        // Scope B: panel config / install markers must not be
+        // rewritten byte-for-byte on every start check.
+        val dir = tempDir()
+        val file = File(dir, "panel-config.txt")
+        assertTrue(CodecPackInstaller.writeTextIfChanged(file, "v1"))
+        assertEquals("v1", file.readText())
+        // Pin mtime in the past: an identical rewrite would bump it.
+        assertTrue(file.setLastModified(1_000_000L))
+        assertFalse(CodecPackInstaller.writeTextIfChanged(file, "v1"))
+        assertEquals(1_000_000L, file.lastModified())
+        // A real change still writes.
+        assertTrue(CodecPackInstaller.writeTextIfChanged(file, "v2"))
+        assertEquals("v2", file.readText())
+    }
+
     @Test fun ed25519RealPackVector() {
         // Real codec pack v1 arm64-v8a: pinned key, sha256, signature
         // (packs-v1.json on the server, verified with openssl too).

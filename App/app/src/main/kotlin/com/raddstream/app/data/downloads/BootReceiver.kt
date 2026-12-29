@@ -54,14 +54,14 @@ class BootReceiver : BroadcastReceiver() {
 /**
  * G9 / A-17 (9 Dec 2026): the boot resume, off the calling thread.
  * `onReceive` runs on the main thread, and the ledger parse
- * (SharedPreferences read + Gson parse of the whole download ledger) was
- * the only main-thread I/O the download path had left. Two things move
- * it off: the repo is injected as a [Provider] — the repo parses the
- * ledger in its init, so injecting the repo itself would do the parse on
- * the injecting (main) thread, while the provider defers construction
- * until [Provider.get] runs on the IO scope — and the resume itself
- * runs in that scope, held alive by the `goAsync` result until it
- * finishes. A second boot event while one resume is in flight cannot
+ * (SharedPreferences read + Gson parse of the whole download ledger)
+ * must never run there. Two things keep it off: the repo is injected
+ * as a [Provider], so construction itself is deferred until
+ * [Provider.get] runs on the IO scope (construction no longer loads
+ * the ledger at all — Scope B — but the provider keeps the whole
+ * resume, load included, in one background place), and the resume
+ * itself runs in that scope, held alive by the `goAsync` result
+ * until it finishes. A second boot event while one resume is in flight cannot
  * start a duplicate download: `autoResumeInterrupted` only re-queues
  * rows (a second run finds nothing left DOWNLOADING), and the service
  * it starts dedupes by its in-memory queue before anything pumps.

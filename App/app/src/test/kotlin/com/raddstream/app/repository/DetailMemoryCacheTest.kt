@@ -81,6 +81,54 @@ class DetailMemoryCacheTest {
     }
 
     @Test
+    fun `promoting a cached copy carries its original cachedAtMs, never resets age`() {
+        var now = 0L
+        val cache = DetailMemoryCache(nowMs = { now })
+        val key = DetailCacheKey.V1(42, "s", null)
+        // A fresh Room hit promoted near the end of its TTL keeps
+        // only the remaining life: if the promotion re-stamped it
+        // "now", it would still serve a full TTL later.
+        now = DETAIL_MEMORY_CACHE_TTL_MS - 1_000L
+        cache.put(key, detail(42), cachedAtMs = 0L)
+        assertEquals("Title 42", cache.get(key)!!.title)
+
+        now = DETAIL_MEMORY_CACHE_TTL_MS + 1L
+        assertNull(cache.get(key))
+        assertEquals(0, cache.size())
+    }
+
+    @Test
+    fun `a stale serve promoted with its original stamp is not fresh in memory`() {
+        var now = DETAIL_MEMORY_CACHE_TTL_MS + 60_000L
+        val cache = DetailMemoryCache(nowMs = { now })
+        val key = DetailCacheKey.V2(42, "s", null)
+        // Stale-while-revalidate served this copy at `now`, but it
+        // was fetched at 0: the memory layer must not treat the
+        // serve as a fresh fetch for another TTL.
+        cache.put(key, detail(42), cachedAtMs = 0L)
+        assertNull(cache.get(key))
+
+        // The fresh fetch that replaces it mints a new stamp.
+        cache.put(key, detail(42))
+        assertEquals("Title 42", cache.get(key)!!.title)
+        now += DETAIL_MEMORY_CACHE_TTL_MS - 1L
+        assertEquals("Title 42", cache.get(key)!!.title)
+        now += 2L
+        assertNull(cache.get(key))
+    }
+
+    @Test
+    fun `a future-dated entry is dropped, not kept fresh until the clock catches up`() {
+        var now = 100_000L
+        val cache = DetailMemoryCache(nowMs = { now })
+        val key = DetailCacheKey.V1(42, "s", null)
+        cache.put(key, detail(42))
+        now -= 60_000L
+        assertNull(cache.get(key))
+        assertEquals(0, cache.size())
+    }
+
+    @Test
     fun `clear empties the cache`() {
         val cache = DetailMemoryCache()
         cache.put(DetailCacheKey.V1(42, "s", null), detail(42))

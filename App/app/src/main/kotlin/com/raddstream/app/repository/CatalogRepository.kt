@@ -940,14 +940,26 @@ open class CatalogRepository @Inject constructor(
         // way (owing only the background warm above); a stale row is
         // not served warm — the coalesced fetch below re-asks fresh.
         if (cacheReadable()) {
-            apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
-                detailMemoryCache.put(cacheKey, detail, generationAtStart)
+            // Promotion into the memory layer carries the entry's
+            // original cachedAtMs: a fresh hit keeps only its
+            // remaining TTL, and a stale serve must not reset the
+            // age (it would read as fresh in memory for another TTL
+            // and no revalidation would be owed). Only the fresh
+            // fetch below mints a new stamp.
+            apiResponseCache.getFreshEntry(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { cached ->
+                detailMemoryCache.put(
+                    cacheKey, cached.value, generationAtStart,
+                    cachedAtMs = cached.cachedAtMs,
+                )
                 if (warm) launchWarmIfNeeded(roomKey, cacheKey, postId, audioKey)
-                return detail
+                return cached.value
             }
             if (!warm) {
-                apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
-                    detailMemoryCache.put(cacheKey, stale, generationAtStart)
+                apiResponseCache.getStaleEntry(roomKey, PostDetail::class.java)?.let { stale ->
+                    detailMemoryCache.put(
+                        cacheKey, stale.value, generationAtStart,
+                        cachedAtMs = stale.cachedAtMs,
+                    )
                     launchBackgroundRefresh(roomKey) {
                         val fresh = try {
                             fetchPostDetailNetwork(postId, warm = false, audioKey)
@@ -961,7 +973,7 @@ open class CatalogRepository @Inject constructor(
                             apiResponseCache.put(roomKey, fresh, generationAtStart)
                         }
                     }
-                    return stale
+                    return stale.value
                 }
             }
         }
@@ -1347,12 +1359,21 @@ open class CatalogRepository @Inject constructor(
         // alone, exactly like the memory layer.
         val roomKey = detailRoomKey(cacheKey)
         if (cacheReadable()) {
-            apiResponseCache.getFresh(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { detail ->
-                detailMemoryCache.put(cacheKey, detail, generationAtStart)
-                return V2DetailResult.Found(detail)
+            // As in getPostDetail: promotion carries the original
+            // cachedAtMs, so neither a fresh hit nor a stale serve
+            // resets the age in the memory layer.
+            apiResponseCache.getFreshEntry(roomKey, DETAIL_MEMORY_CACHE_TTL_MS, PostDetail::class.java)?.let { cached ->
+                detailMemoryCache.put(
+                    cacheKey, cached.value, generationAtStart,
+                    cachedAtMs = cached.cachedAtMs,
+                )
+                return V2DetailResult.Found(cached.value)
             }
-            apiResponseCache.getStale(roomKey, PostDetail::class.java)?.let { stale ->
-                detailMemoryCache.put(cacheKey, stale, generationAtStart)
+            apiResponseCache.getStaleEntry(roomKey, PostDetail::class.java)?.let { stale ->
+                detailMemoryCache.put(
+                    cacheKey, stale.value, generationAtStart,
+                    cachedAtMs = stale.cachedAtMs,
+                )
                 launchBackgroundRefresh(roomKey) {
                     val result = try {
                         fetchWorkDetailV2Network(workId, audioKey)
@@ -1366,7 +1387,7 @@ open class CatalogRepository @Inject constructor(
                         apiResponseCache.put(roomKey, it, generationAtStart)
                     }
                 }
-                return V2DetailResult.Found(stale)
+                return V2DetailResult.Found(stale.value)
             }
         }
         val result = joinDetail(roomKey) { fetchWorkDetailV2Network(workId, audioKey) }

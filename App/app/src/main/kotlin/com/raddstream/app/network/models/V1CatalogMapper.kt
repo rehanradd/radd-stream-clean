@@ -217,6 +217,7 @@ object V1CatalogMapper {
                     label = rendition.label,
                     protocol = rendition.assessment.protocol,
                     playability = rendition.assessment.playability,
+                    mimeType = rendition.mimeType,
                     qualityLabel = print?.descriptor?.qualityLabel.orEmpty(),
                     qualityScore = print?.qualityScore ?: 0,
                     linkScore = rendition.score,
@@ -264,6 +265,15 @@ object V1CatalogMapper {
             qualityLabel = "",
             ephemeral = stream.expiresIn != null || source.isEphemeral,
             decrypt = stream.decrypt,
+            mimeType = when {
+                isDash -> stream.mimeType?.takeIf {
+                    WireRecipe.normalizeProtocol(it) == "dash"
+                } ?: "application/dash+xml"
+                isHls -> stream.mimeType?.takeIf {
+                    WireRecipe.normalizeProtocol(it) == "hls"
+                } ?: "application/vnd.apple.mpegurl"
+                else -> stream.mimeType
+            },
             // G1: the resolve answer's own per-URL headers, when it sent any.
             headers = stream.headers,
         )

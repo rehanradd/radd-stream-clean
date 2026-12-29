@@ -1,11 +1,13 @@
 package com.raddstream.app.ui.components
 
+import coil3.size.Scale
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.viewmodel.HomeSection
 import com.raddstream.app.viewmodel.TypeGroup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
@@ -281,6 +283,38 @@ class PosterPrefetchTest {
         assertEquals(24, urls.size)
         assertEquals("https://example.test/logo1.png", urls.first())
         assertEquals("https://example.test/logo24.png", urls.last())
+    }
+
+    // ── Request spec: prefetch/display parity (Scope A) ─────────────
+
+    @Test
+    fun `default prefetch spec is the rail tile's fill decode and keys`() {
+        // PosterCard displays fitWideArt=false, centred: CatalogImage
+        // decodes FILL under a `…:fill` memory key and the stable
+        // disk key. The warm must name exactly that copy.
+        val url = "https://example.test/poster.jpg?utm_source=rail&w=360"
+        val spec = posterPrefetchRequestSpec(url, widthPx = 360, heightPx = 540)
+        assertEquals(Scale.FILL, spec.scale)
+        assertEquals(
+            catalogImageCacheKey(url, 360, 540, fitWideArt = false),
+            spec.memoryCacheKey,
+        )
+        assertEquals(catalogDiskCacheKey(url), spec.diskCacheKey)
+        assertNotEquals(url, spec.diskCacheKey)
+    }
+
+    @Test
+    fun `fit prefetch spec is the hero slide's fit decode and keys`() {
+        // The hero slide anchors TopCenter, so CatalogImage decodes
+        // FIT under a `…:fit` key; the hero warm passes fitWideArt=true.
+        val url = "https://example.test/back.jpg"
+        val spec = posterPrefetchRequestSpec(url, widthPx = 1080, heightPx = 608, fitWideArt = true)
+        assertEquals(Scale.FIT, spec.scale)
+        assertEquals(
+            catalogImageCacheKey(url, 1080, 608, fitWideArt = true),
+            spec.memoryCacheKey,
+        )
+        assertEquals(catalogDiskCacheKey(url), spec.diskCacheKey)
     }
 
     @Test

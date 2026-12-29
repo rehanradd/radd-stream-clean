@@ -73,6 +73,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -913,6 +914,7 @@ fun HomeScreen(
             liveTvFavoriteIds = liveTvState.favoriteChannelIds,
             liveTvDeadChannelIds = liveTvState.deadChannelIds,
             onToggleLiveTvFavorite = { liveTvViewModel.toggleFavorite(it) },
+            onLiveTvRailVisible = { liveTvViewModel.ensureLoaded() },
             kidsMode = kidsMode,
             onExitKidsMode = onExitKidsMode,
             scrollToTopTick = scrollToTopTick,
@@ -1019,6 +1021,13 @@ internal fun HomeContent(
     liveTvDeadChannelIds: Set<Int> = emptySet(),
     /** P0-2: the rail star's tap. */
     onToggleLiveTvFavorite: (Int) -> Unit = {},
+    /**
+     * Perf (Scope A): the Live TV rail item entered composition
+     * (scrolled into/near view) — the first moment its channels are
+     * actually needed, so the channel fetch waits for this instead
+     * of running at Home entry. No-op in previews/tests.
+     */
+    onLiveTvRailVisible: () -> Unit = {},
     /** MX #7 — Kids Lock: the banner and the filtered view ride this flag. */
     kidsMode: Boolean = false,
     /** MX #7: the banner's Exit — the graph raises the PIN dialog. */
@@ -1105,6 +1114,19 @@ internal fun HomeContent(
     // main scroll/perf fix. The header reads the lazy list's offset for its
     // scrolled plate, where the scroll state used to live.
     val listState = rememberLazyListState()
+    // Perf (Scope A): the floating chrome only needs "scrolled past
+    // the hero threshold", a Boolean. Reading firstVisibleItemIndex/
+    // ScrollOffset directly in composition subscribed the whole
+    // HomeContent scope to every scroll-offset tick, recomposing
+    // the feed chrome on each pixel. derivedStateOf collapses the
+    // offset stream to the Boolean, so readers invalidate only
+    // when the plate actually flips.
+    val chromeScrolled by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > 24
+        }
+    }
     // Tab re-tap = scroll to top (the tap used to be a silent no-op).
     val reduceMotion = rememberReduceMotion()
     LaunchedEffect(scrollToTopTick, reduceMotion) {
@@ -1852,6 +1874,10 @@ internal fun HomeContent(
             if (!kidsMode && filter == HomeFilter.All &&
                 design.featureShown("live_tv")) {
                 item(key = "liveTvRail") {
+                    // Lazy item composition = rail at/near the
+                    // viewport: start the channel load now, not at
+                    // Home entry (see onLiveTvRailVisible).
+                    LaunchedEffect(Unit) { onLiveTvRailVisible() }
                     LiveTvRail(
                         channels = liveTvChannels,
                         favoriteChannelIds = liveTvFavoriteIds,
@@ -1990,8 +2016,6 @@ internal fun HomeContent(
         }
         }
         }
-        val chromeScrolled = listState.firstVisibleItemIndex > 0 ||
-            listState.firstVisibleItemScrollOffset > 24
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)

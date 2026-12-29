@@ -306,6 +306,9 @@ data class Rendition(
     val decrypt: String? = null,
     /** 3856: host label for display, when served. */
     val host: String? = null,
+    /** MIME riding beside [protocol] (`application/dash+xml`
+     * for DASH); preserved so no door re-guesses the shape. */
+    val mimeType: String? = null,
 )
 
 /** What the player should do with a rendition (§8.5). There is exactly one presentation. */

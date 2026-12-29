@@ -5,8 +5,10 @@ import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.images.ArtUrlPolicy
 import com.raddstream.app.network.models.EpisodeGuideEntry
 import com.raddstream.app.player.LadderForScope
+import com.raddstream.app.ui.navigation.DetailRouteIdentity
 import com.raddstream.app.ui.navigation.Screen
 import com.raddstream.app.ui.navigation.shouldSingleTopDetail
+import com.raddstream.app.ui.navigation.shouldSingleTopDetailSeason
 import com.raddstream.app.ui.screens.SaveDataFooter
 import com.raddstream.app.ui.screens.playerQualityBadge
 import com.raddstream.app.ui.screens.saveDataFooter
@@ -105,17 +107,99 @@ class UiFlow4503Test {
 
     @Test
     fun `more like different detail pushes and same detail single tops`() {
+        val open = DetailRouteIdentity(postId = 4136, workId = -1L)
         assertFalse(
-            shouldSingleTopDetail(Screen.Detail.route, 4136, -1L, 9875, -1L),
+            shouldSingleTopDetail(
+                Screen.Detail.route, open, DetailRouteIdentity(postId = 9875, workId = -1L),
+            ),
         )
+        assertTrue(shouldSingleTopDetail(Screen.Detail.route, open, open))
+        // Off Detail, singleTop is only the double-tap guard.
         assertTrue(
-            shouldSingleTopDetail(Screen.Detail.route, 4136, -1L, 4136, -1L),
-        )
-        assertTrue(
-            shouldSingleTopDetail(Screen.Home.route, 0, -1L, 9875, -1L),
+            shouldSingleTopDetail(
+                Screen.Home.route, null, DetailRouteIdentity(postId = 9875, workId = -1L),
+            ),
         )
         assertFalse(
-            shouldSingleTopDetail(Screen.Detail.route, 0, 111L, 0, 222L),
+            shouldSingleTopDetail(
+                Screen.Detail.route,
+                DetailRouteIdentity(postId = 0, workId = 111L),
+                DetailRouteIdentity(postId = 0, workId = 222L),
+            ),
+        )
+    }
+
+    @Test
+    fun `detail reuse needs full identity - season autoplay and audio copy`() {
+        val seasonOne = DetailRouteIdentity(
+            postId = 0, workId = 111L, openSeason = 1, openAudio = "hindi",
+        )
+        // Exact match (audio case/space canonicalised) reuses.
+        assertTrue(
+            shouldSingleTopDetail(
+                Screen.Detail.route, seasonOne, seasonOne.copy(openAudio = " Hindi "),
+            ),
+        )
+        // Same title, another season: push fresh, never reuse.
+        assertFalse(
+            shouldSingleTopDetail(
+                Screen.Detail.route, seasonOne, seasonOne.copy(openSeason = 2),
+            ),
+        )
+        // Same title/season, play intent added: the autoplay tap
+        // must not be swallowed by the entry already open.
+        assertFalse(
+            shouldSingleTopDetail(
+                Screen.Detail.route, seasonOne, seasonOne.copy(autoplay = true),
+            ),
+        )
+        // Same title/season, another language copy: push fresh.
+        assertFalse(
+            shouldSingleTopDetail(
+                Screen.Detail.route, seasonOne, seasonOne.copy(openAudio = "tamil"),
+            ),
+        )
+        // A family card (no forced season/audio) over a season
+        // card entry is a different identity too.
+        assertFalse(
+            shouldSingleTopDetail(
+                Screen.Detail.route, seasonOne,
+                DetailRouteIdentity(postId = 0, workId = 111L),
+            ),
+        )
+        // Work entry vs post entry cannot be proven the same
+        // title from the route, so it pushes fresh.
+        assertFalse(
+            shouldSingleTopDetail(
+                Screen.Detail.route,
+                DetailRouteIdentity(postId = 0, workId = 111L),
+                DetailRouteIdentity(postId = 4136, workId = -1L),
+            ),
+        )
+    }
+
+    @Test
+    fun `season page reuse needs same title and season`() {
+        assertTrue(
+            shouldSingleTopDetailSeason(
+                Screen.DetailSeason.route, 0, 111L, 2, 0, 111L, 2,
+            ),
+        )
+        assertFalse(
+            shouldSingleTopDetailSeason(
+                Screen.DetailSeason.route, 0, 111L, 2, 0, 111L, 3,
+            ),
+        )
+        assertFalse(
+            shouldSingleTopDetailSeason(
+                Screen.DetailSeason.route, 4136, -1L, 2, 9875, -1L, 2,
+            ),
+        )
+        // From Detail itself the destination differs: guard only.
+        assertTrue(
+            shouldSingleTopDetailSeason(
+                Screen.Detail.route, 0, 111L, 0, 0, 111L, 3,
+            ),
         )
     }
 

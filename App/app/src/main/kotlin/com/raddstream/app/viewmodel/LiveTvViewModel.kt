@@ -19,12 +19,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 
@@ -109,7 +111,27 @@ class LiveTvViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UiState())
     val uiState = _uiState.asStateFlow()
 
-    init {
+    /**
+     * Perf (Scope A): nothing loads in init any more. This
+     * ViewModel is obtained by Home (for its Live TV rail) and by
+     * Search (for channel matches) as well as by the Live TV tab,
+     * so init used to pay a synchronous SharedPreferences + Gson
+     * decode of ~759 channels on Main AND a full channel fetch on
+     * every Home entry, before the rail was even scrolled to.
+     * [ensureLoaded] is the visible-surface trigger instead: the
+     * Live TV screen on entry, the Home rail item when it composes
+     * near the viewport, Search when a query can match a channel.
+     * Idempotent per instance, so a surface re-entering (or the
+     * rail recomposing) never refetches.
+     */
+    private var loadStarted = false
+
+    /** True once a fresh fetch has landed; a late cache paint must never overwrite it. */
+    @Volatile private var freshLoaded = false
+
+    fun ensureLoaded() {
+        if (loadStarted) return
+        loadStarted = true
         // E2 slice 1: the starred ids are a Room flow, so a star tapped on
         // the grid lands in the state on its own — the ViewModel never
         // re-reads the table, and a star survives leaving the tab because
@@ -130,27 +152,56 @@ class LiveTvViewModel @Inject constructor(
         // at once, then refresh behind it. The skeleton only runs when
         // there is nothing at all to show; the 45 s budget and the one
         // silent retry stay untouched.
-        // Video-audit #9 (Nov 2026): the served list is de-duplicated
-        // before it is shown, so a channel the registry files twice can
-        // never paint twice — the cached list is de-duplicated too, so a
-        // stale cache cannot resurrect a duplicate the fresh fetch removed.
-        loadCache()?.let { cached ->
+        // Perf (Scope A): "at once" is now an IO decode published
+        // back to Main, racing the refresh below — whichever lands
+        // first paints, and [freshLoaded] keeps a slow cache decode
+        // from overwriting fresh channels.
+        viewModelScope.launch { publishCachedIfStillEmpty() }
+        refresh()
+    }
+
+    /**
+     * Paint the saved list if nothing fresher is on screen yet.
+     * Decode + usable/dedupe transforms (759 rows) run off Main;
+     * only the immutable snapshot publishes, on Main.
+     * Video-audit #9 (Nov 2026): the cached list is de-duplicated
+     * too, so a stale cache cannot resurrect a duplicate the fresh
+     * fetch removed.
+     */
+    private suspend fun publishCachedIfStillEmpty() {
+        val cached = loadCache() ?: return
+        val prepared = withContext(Dispatchers.Default) {
             val usableCached = liveTvUsableChannels(cached.channels)
-            _uiState.update {
-                it.copy(
-                    channels = deduplicateLiveTvChannels(usableCached),
-                    categories = liveTvUsableCategories(cached.categories, usableCached),
+            Triple(
+                deduplicateLiveTvChannels(usableCached),
+                liveTvUsableCategories(cached.categories, usableCached),
+                cached.savedAtMillis,
+            )
+        }
+        if (freshLoaded) return
+        _uiState.update { state ->
+            if (freshLoaded || state.channels.isNotEmpty()) {
+                state
+            } else {
+                state.copy(
+                    channels = prepared.first,
+                    categories = prepared.second,
                     showingCached = true,
-                    cachedAtMillis = cached.savedAtMillis,
+                    cachedAtMillis = prepared.third,
                 )
             }
         }
-        refresh()
     }
 
     private var refreshJob: Job? = null
 
     fun refresh() {
+        // A refresh before any surface asked to load is still a
+        // load: start the collectors + cache paint with it, once.
+        if (!loadStarted) {
+            ensureLoaded()
+            return
+        }
         // Live TV review D9: one fetch at a time — a double-tap Retry must
         // not spawn a second fetch whose late failure could overwrite
         // fresh channels with the cached list + error.
@@ -164,14 +215,22 @@ class LiveTvViewModel @Inject constructor(
                 // broken answer, not an empty registry — it must land
                 // in the cache+error path below, never overwrite the
                 // last good list (in memory or on disk) with nothing.
-                val usable = liveTvUsableResponse(response)
-                    ?: throw IOException("live tv channels response not usable")
+                // Perf (Scope A): usable/dedupe transforms over
+                // ~759 rows and the cache Gson encode all run off
+                // Main; only the snapshot publishes here.
+                val usable = withContext(Dispatchers.Default) {
+                    liveTvUsableResponse(response)
+                } ?: throw IOException("live tv channels response not usable")
+                val channels = withContext(Dispatchers.Default) {
+                    deduplicateLiveTvChannels(usable.channels)
+                }
+                freshLoaded = true
                 saveCache(usable.channels, usable.categories)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        channels = deduplicateLiveTvChannels(usable.channels),
-                        categories = usable.categories,
+                        channels = channels,
+                        categories = usable.categories.toList(),
                         error = null,
                         showingCached = false,
                         cachedAtMillis = null,
@@ -182,17 +241,33 @@ class LiveTvViewModel @Inject constructor(
             } catch (error: Exception) {
                 // Audit #13/#14: plain words, never a raw code — and the
                 // last good list stays on screen when there is one.
+                // A fresh list already on screen is that last good
+                // list: a failed re-refresh must not replace it with
+                // the older disk copy.
+                if (freshLoaded && _uiState.value.channels.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = LIVE_TV_TROUBLE)
+                    }
+                    return@launch
+                }
                 val cached = loadCache()
                 if (cached != null) {
-                    val usableCached = liveTvUsableChannels(cached.channels)
+                    val prepared = withContext(Dispatchers.Default) {
+                        val usableCached = liveTvUsableChannels(cached.channels)
+                        Triple(
+                            deduplicateLiveTvChannels(usableCached),
+                            liveTvUsableCategories(cached.categories, usableCached),
+                            cached.savedAtMillis,
+                        )
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            channels = deduplicateLiveTvChannels(usableCached),
-                            categories = liveTvUsableCategories(cached.categories, usableCached),
+                            channels = prepared.first,
+                            categories = prepared.second,
                             error = LIVE_TV_TROUBLE,
                             showingCached = true,
-                            cachedAtMillis = cached.savedAtMillis,
+                            cachedAtMillis = prepared.third,
                         )
                     }
                 } else {
@@ -236,20 +311,36 @@ class LiveTvViewModel @Inject constructor(
         }
     }
 
-    private fun saveCache(channels: List<LiveTvChannel>, categories: List<String>) {
-        runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_CACHED_LIST, LiveTvCache.encode(channels, categories))
-                .apply()
+    /** Gson encode + prefs write on IO, never Main (Scope A). */
+    private suspend fun saveCache(channels: List<LiveTvChannel>, categories: List<String>) {
+        try {
+            val json = LiveTvCache.encodeOffMain(channels, categories)
+            withContext(Dispatchers.IO) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_CACHED_LIST, json)
+                    .apply()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A failed cache write is silent: the fresh list is
+            // already on screen.
         }
     }
 
-    private fun loadCache(): LiveTvCache.DecodedCache? = runCatching {
-        val json = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_CACHED_LIST, null)
-        LiveTvCache.decode(json)
-    }.getOrNull()
+    /** Prefs read + Gson decode on IO, never Main (Scope A). */
+    private suspend fun loadCache(): LiveTvCache.DecodedCache? = try {
+        val json = withContext(Dispatchers.IO) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_CACHED_LIST, null)
+        }
+        LiveTvCache.decodeOffMain(json)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
     companion object {
         const val LIVE_TV_TROUBLE =

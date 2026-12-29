@@ -459,8 +459,12 @@ fun CatalogImage(
                 .diskCacheKey(catalogDiskCacheKey(clean))
                 .placeholderMemoryCacheKey(
                     // b3745: DetailPoster placeholder is the rail copy the
-                    // viewer just tapped (360 FIT, proxied) — keying the
+                    // viewer just tapped (360, proxied) — keying the
                     // 720 copy missed and flashed the branded tile.
+                    // Perf (Scope A): the rail tile (PosterCard) decodes
+                    // FILL under a `…:fill` key, so the placeholder must
+                    // ask for `fill` — `fit` here never hit the tapped
+                    // poster's bitmap.
                     if (surface == ImageSurface.DetailPoster) {
                         val rail = ImageSizingPolicy.decideForSurface(
                             ImageSurface.Rail, sizing.posterMaxWidthPx,
@@ -468,7 +472,7 @@ fun CatalogImage(
                         )
                         val railClean = catalogImageCleanUrl(url, ImageSurface.Rail, rail.widthPx, false, serverUrl)
                         if (railClean != null) {
-                            catalogImageCacheKey(railClean, rail.widthPx, rail.heightPx, fitWideArt = true)
+                            catalogImageCacheKey(railClean, rail.widthPx, rail.heightPx, fitWideArt = false)
                         } else {
                             catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt)
                         }

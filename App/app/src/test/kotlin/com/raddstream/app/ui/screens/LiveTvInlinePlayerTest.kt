@@ -66,10 +66,56 @@ class LiveTvInlinePlayerTest {
 
     @Test
     fun loadingOverlayTruthTable() {
-        assertTrue(liveInlineShowsLoading(hasUrl = false, Player.STATE_IDLE, hasError = false))
-        assertTrue(liveInlineShowsLoading(hasUrl = true, Player.STATE_BUFFERING, hasError = false))
-        assertFalse(liveInlineShowsLoading(hasUrl = true, Player.STATE_READY, hasError = false))
-        assertFalse(liveInlineShowsLoading(hasUrl = true, Player.STATE_BUFFERING, hasError = true))
+        assertTrue(
+            liveInlineShowsLoading(
+                hasUrl = false, Player.STATE_IDLE,
+                hasError = false, firstFrameRendered = false,
+            ),
+        )
+        assertTrue(
+            liveInlineShowsLoading(
+                hasUrl = true, Player.STATE_BUFFERING,
+                hasError = false, firstFrameRendered = false,
+            ),
+        )
+        // STATE_READY alone never clears the loader: READY on a
+        // black picture keeps spinning until a frame renders.
+        assertTrue(
+            liveInlineShowsLoading(
+                hasUrl = true, Player.STATE_READY,
+                hasError = false, firstFrameRendered = false,
+            ),
+        )
+        // Rendered first frame clears it; a later rebuffer spins
+        // over the picture again.
+        assertFalse(
+            liveInlineShowsLoading(
+                hasUrl = true, Player.STATE_READY,
+                hasError = false, firstFrameRendered = true,
+            ),
+        )
+        assertTrue(
+            liveInlineShowsLoading(
+                hasUrl = true, Player.STATE_BUFFERING,
+                hasError = false, firstFrameRendered = true,
+            ),
+        )
+        assertFalse(
+            liveInlineShowsLoading(
+                hasUrl = true, Player.STATE_BUFFERING,
+                hasError = true, firstFrameRendered = false,
+            ),
+        )
+    }
+
+    @Test
+    fun knownAudioOnlyIsTheOnlyReadyException() {
+        // Tracks known, no video group: no frame will render.
+        assertTrue(liveInlineKnownAudioOnly(trackGroupCount = 1, hasVideoGroup = false))
+        // A video group present (even unselected) is failed
+        // video, never audio-only; empty tracks prove nothing.
+        assertFalse(liveInlineKnownAudioOnly(trackGroupCount = 2, hasVideoGroup = true))
+        assertFalse(liveInlineKnownAudioOnly(trackGroupCount = 0, hasVideoGroup = false))
     }
 
 
@@ -102,28 +148,48 @@ class LiveTvInlinePlayerTest {
     fun firstFrameTimeoutTruthTable() {
         assertFalse(
             liveInlineLoadTimedOut(
-                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS - 1, reachedReady = false,
-                hasError = false,
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS - 1,
+                firstFrameRendered = false, hasError = false,
             ),
         )
+        // No rendered frame in time — READY-but-black included,
+        // since READY never sets the flag — times out to Retry.
         assertTrue(
             liveInlineLoadTimedOut(
-                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS, reachedReady = false,
-                hasError = false,
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS,
+                firstFrameRendered = false, hasError = false,
             ),
         )
-        // A real first frame or an existing error never times out.
+        // A rendered first frame or an existing error never
+        // times out.
         assertFalse(
             liveInlineLoadTimedOut(
-                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4, reachedReady = true,
-                hasError = false,
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4,
+                firstFrameRendered = true, hasError = false,
             ),
         )
         assertFalse(
             liveInlineLoadTimedOut(
-                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4, reachedReady = false,
-                hasError = true,
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4,
+                firstFrameRendered = false, hasError = true,
             ),
+        )
+    }
+
+    @Test
+    fun firstFrameFlagWiringIsRenderedFrameNotReady() {
+        // Source pin (same style as other lane tests): the flag
+        // is set by onRenderedFirstFrame, reset per channel and
+        // per load, and no reachedReady READY shortcut remains.
+        val src = java.io.File(
+            "src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt",
+        ).readText()
+        assertTrue(src.contains("override fun onRenderedFirstFrame()"))
+        assertTrue(src.contains("var firstFrameRendered by remember"))
+        assertFalse(src.contains("reachedReady"))
+        // Reset on channel switch and on every load/retry.
+        assertTrue(
+            src.split("firstFrameRendered = false").size - 1 >= 2,
         )
     }
 

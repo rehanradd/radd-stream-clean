@@ -20,6 +20,8 @@ import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.StreamCategory
 import com.raddstream.app.player.autoStartOrder
+import com.raddstream.app.player.ladderMimeFor
+import com.raddstream.app.player.ladderProtocolFor
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.bandHeight
 
@@ -97,9 +99,47 @@ fun bestForLine(band: String): String? = when (QualityCategory.labelOf(band) ?: 
     else -> null
 }
 
-/** True when this rung's winner is an HLS playlist stream (a manifest, not a file). */
+/**
+ * The resolved protocol of one rung copy, from every word it
+ * carries (protocol, MIME, stream category, address path) —
+ * the one verdict Play staging, the bundle and download
+ * preflight all read. Null = shape never proven.
+ */
+fun optionProtocol(option: QualityOption): String? =
+    ladderProtocolFor(
+        option.protocol,
+        option.mimeType,
+        kind = when (option.streamCategory?.container) {
+            "DASH" -> "dash"
+            "M3U8" -> "hls"
+            else -> null
+        },
+        playUrl = option.playUrl,
+    )
+
+/** MIME riding beside [optionProtocol] for this rung. */
+fun optionMimeType(option: QualityOption): String? =
+    ladderMimeFor(optionProtocol(option), option.mimeType)
+
+/** True only for an HLS playlist stream. DASH is also an
+ * INSTANT_STREAM category — reading the category kind alone
+ * called every DASH rung HLS, and it staged/played/saved as
+ * one. Strict word/MIME/container verdict instead. */
 fun isHlsOption(option: QualityOption): Boolean =
-    option.streamCategory?.kind == StreamCategory.Kind.INSTANT_STREAM
+    optionProtocol(option) == "hls"
+
+/** True only for a DASH manifest stream (plays here, no saver). */
+fun isDashOption(option: QualityOption): Boolean =
+    optionProtocol(option) == "dash"
+
+/**
+ * True for either adaptive manifest (HLS or DASH). Play-side
+ * routing that only cares "manifest, quality switches inside
+ * it" reads this; anything HLS-specific (the saver, the HLS
+ * reader) must read [isHlsOption] / [isDashOption] instead.
+ */
+fun isManifestOption(option: QualityOption): Boolean =
+    optionProtocol(option) == "hls" || optionProtocol(option) == "dash"
 
 /**
  * Vidraft root prevention (28 Dec 2026): same-copy preflight BEFORE
@@ -111,6 +151,39 @@ fun isHlsOption(option: QualityOption): Boolean =
  */
 data class DownloadPreflight(val canSave: Boolean, val reason: String? = null)
 
+/**
+ * The DASH saver verdict shared by every preflight door,
+ * mirroring the enqueue gate (`downloadProtocolVerdict`) so
+ * the sheet can never promise what the enqueue refuses:
+ * every recipe proven DASH refuses whatever label rode along;
+ * a DASH copy/plan refuses unless a mixed plan carries a
+ * proven HLS/progressive recipe (that recipe is what saves,
+ * the dash recipes are excluded from the mint waves);
+ * unknown shape with a copy stays saveable (legacy door —
+ * the enqueue/completion gates judge the actual bytes).
+ * [recipeProtocols] keeps nulls: dash+unknown is not proven
+ * all-DASH. Pure.
+ */
+internal fun dashShapeCanSave(
+    explicitProtocol: String?,
+    planProtocol: String?,
+    recipeProtocols: List<String?>,
+): Boolean {
+    fun normalize(raw: String?): String? =
+        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(raw)
+    val recipes = recipeProtocols.map { normalize(it) }
+    if (recipes.isNotEmpty() && recipes.all { it == "dash" }) return false
+    val mixedSaver = recipes.any { it == "hls" || it == "progressive" }
+    return when (normalize(explicitProtocol)) {
+        "dash" -> mixedSaver
+        "hls", "progressive" -> true
+        else -> when (normalize(planProtocol)) {
+            "dash" -> mixedSaver
+            else -> true
+        }
+    }
+}
+
 fun downloadPreflight(option: QualityOption): DownloadPreflight {
     if (option.isProviderPage) {
         return DownloadPreflight(false, "This copy is a page, not a file — it cannot be saved. Try another quality.")
@@ -118,17 +191,16 @@ fun downloadPreflight(option: QualityOption): DownloadPreflight {
     if (!option.hasDownloadCopy) {
         return DownloadPreflight(false, "No copy to save at this quality yet — try another quality.")
     }
-    val protocols = listOfNotNull(
-        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(option.protocol),
-        option.recipePlan?.protocol?.let {
-            com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it)
-        },
-    ) + option.recipePlan?.recipes.orEmpty().mapNotNull {
-        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it.protocol)
-    }
-    // DASH-only shape: no save path exists, refuse before Start.
-    // A mixed plan with any HLS/progressive recipe can still save.
-    if (protocols.isNotEmpty() && protocols.all { it == "dash" }) {
+    // Resolved shape, not the raw protocol word alone: a DASH
+    // copy proven only by MIME/category/address must refuse
+    // here exactly like a protocol=dash copy.
+    val canSave = dashShapeCanSave(
+        explicitProtocol = optionProtocol(option),
+        planProtocol = option.recipePlan?.protocol,
+        recipeProtocols = option.recipePlan?.recipes.orEmpty()
+            .map { it.protocol },
+    )
+    if (!canSave) {
         return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
     }
     return DownloadPreflight(true)
@@ -139,12 +211,14 @@ fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean {
     if (!quality.canDownload) return false
     val hasCopy = !quality.streamId.isNullOrBlank() || quality.recipes.isNotEmpty()
     if (!hasCopy) return false
-    val protocols = listOfNotNull(
-        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(quality.protocol),
-    ) + quality.recipes.mapNotNull {
-        com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it.protocol)
-    }
-    return protocols.isEmpty() || protocols.any { it != "dash" }
+    return dashShapeCanSave(
+        explicitProtocol = ladderProtocolFor(
+            quality.protocol, quality.mimeType,
+            playUrl = quality.downloadUrl,
+        ),
+        planProtocol = null,
+        recipeProtocols = quality.recipes.map { it.protocol },
+    )
 }
 
 /**
@@ -181,15 +255,17 @@ fun sameBand(a: String?, b: String?): Boolean =
     QualityCategory.sameCategory(a, b)
 
 /**
- * 3834 Lane A: bands proven inside the playing HLS master (480/720/1080
- * for a print the detail tier only called HD/720p) merge back into the
- * detail ladder, so Detail and Player offer the same qualities. Only
- * proven bands arrive here; nothing is invented pre-play. Added rows
- * share the HLS winner handle — play routes them through the print /
- * recipe path, never the redirector handle directly.
+ * 3834 Lane A: bands proven inside the playing manifest (HLS
+ * master or DASH MPD; 480/720/1080 for a print the detail tier
+ * only called HD/720p) merge back into the detail ladder, so
+ * Detail and Player offer the same qualities. Only proven
+ * bands arrive here; nothing is invented pre-play. Added rows
+ * share the manifest winner handle and copy its protocol/MIME
+ * verbatim — a DASH winner's added rows stay DASH (playable,
+ * download preflight refuses), never relabelled HLS.
  */
 fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>): LadderForScope {
-    val winner = ladder.options.firstOrNull { isHlsOption(it) && it.hasPlayableCopy }
+    val winner = ladder.options.firstOrNull { isManifestOption(it) && it.hasPlayableCopy }
         ?: return ladder
     val existing = ladder.options.map { it.band }
     val added = provenBands.map { it.trim().lowercase() }
@@ -1291,7 +1367,10 @@ fun verifiedDownloadOptions(
                     serverTimeSeconds = quality.serverTime,
                     reportEndpoint = quality.reportEndpoint,
                     recommendedRecipeId = quality.recommendedRecipeId ?: quality.recipeId,
-                    protocol = quality.protocol,
+                    protocol = ladderProtocolFor(
+                        quality.protocol, quality.mimeType,
+                        playUrl = quality.downloadUrl,
+                    ),
                 )
             }
             byBand[key] = existing.copy(
@@ -1309,8 +1388,15 @@ fun verifiedDownloadOptions(
             .orEmpty()
         val category = categoryByBand.entries
             .firstOrNull { sameBand(it.key, band) }?.value
-        val protocol = quality.protocol?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-            ?: quality.recipes.firstOrNull()?.protocol?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        // Resolved shape (protocol word, MIME, address), recipe
+        // word last: a DASH prepare answer proven only by its
+        // MIME must not become a shapeless saveable row.
+        val protocol = ladderProtocolFor(
+            quality.protocol, quality.mimeType,
+            playUrl = quality.downloadUrl,
+        ) ?: quality.recipes.firstOrNull()?.protocol?.let {
+            com.raddstream.app.network.models.WireRecipe.normalizeProtocol(it)
+        }
         val recipePlan = quality.recipes.takeIf { it.isNotEmpty() }?.let { recipes ->
             RecipePlan(
                 recipes = recipes,
@@ -1322,10 +1408,14 @@ fun verifiedDownloadOptions(
                 protocol = protocol,
             )
         }
-        val effectiveCategory = category ?: if (protocol == "hls") {
-            StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "M3U8")
-        } else {
-            null
+        val effectiveCategory = category ?: when (protocol) {
+            "hls" -> StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "M3U8")
+            // Reachable only as a mixed plan (a proven saver
+            // recipe rides along — pure DASH was filtered by
+            // verifiedQualityCanSave): still named DASH, never
+            // painted as the HLS shape it is not.
+            "dash" -> StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "DASH")
+            else -> null
         }
         byBand[key] = QualityOption(
             band = band,
@@ -1385,6 +1475,14 @@ fun verifiedDownloadOptions(
                 ?: quality.recipes.firstOrNull { it.recipeId == quality.recipeId }?.copyId,
             recipeId = quality.recipeId,
             winnerPlayable = recipePlan == null && !handle.startsWith("recipe-"),
+            mimeType = ladderMimeFor(
+                protocol ?: when (effectiveCategory?.container) {
+                    "DASH" -> "dash"
+                    "M3U8" -> "hls"
+                    else -> null
+                },
+                quality.mimeType,
+            ),
         )
     }
     return byBand.values.toList()
@@ -1424,6 +1522,13 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
         // Both/neither playable -> verified stays primary.
         val primary = if (sel.hasPlayableCopy && !ver.hasPlayableCopy) sel else ver
         val other = if (primary === sel) ver else sel
+        // Protocol/MIME: primary's own resolved shape; the other
+        // side may only fill a blank when it is provably the
+        // SAME copy (copyId match) — a twin's DASH shape must
+        // neither condemn nor absolve this copy.
+        val sameCopy = sel.copyId != null && sel.copyId == ver.copyId
+        val mergedProtocol = optionProtocol(primary)
+            ?: if (sameCopy) optionProtocol(other) else null
         primary.copy(
             sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
             backupHandles = (sel.backupHandles + ver.backupHandles + other.streamId)
@@ -1431,6 +1536,11 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
             copies = maxOf(sel.copies, ver.copies),
             fileName = ver.fileName ?: sel.fileName,
             recipePlan = primary.recipePlan?.mergedWith(other.recipePlan) ?: other.recipePlan,
+            protocol = mergedProtocol,
+            mimeType = ladderMimeFor(
+                mergedProtocol,
+                primary.mimeType ?: if (sameCopy) other.mimeType else null,
+            ),
         )
     }.toMutableList()
     for (ver in verified.options) {

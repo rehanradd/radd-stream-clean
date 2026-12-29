@@ -2,6 +2,12 @@ package com.raddstream.app.viewmodel
 
 import com.raddstream.app.images.ArtUrlPolicy
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -41,6 +47,28 @@ class BundledHomeSeedTest {
           ]
         }
     """.trimIndent()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `loadOffMain queues the asset read on the supplied dispatcher`() = runTest {
+        // Scope A: the asset read + decode must not run on the
+        // caller's (Main) thread. An Unconfined caller runs eagerly
+        // until the first suspension, so an inline read would have
+        // happened before the assert; the wrapper must queue it.
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var read = false
+        val payload = async(Dispatchers.Unconfined) {
+            BundledHomeSeed.loadOffMain(
+                readJson = { read = true; fixture },
+                dispatcher = dispatcher,
+            )
+        }
+        assertFalse(read)
+        assertFalse(payload.isCompleted)
+        advanceUntilIdle()
+        assertTrue(read)
+        assertEquals(1, payload.await()?.sections?.size)
+    }
 
     @Test
     fun `load returns null for missing blank or corrupt input`() {

@@ -1261,7 +1261,13 @@ class DownloadsViewModel @Inject constructor(
 
     /** b3729 Preparing cap: fail preparing rows past the timeout. */
     fun expireStalePreparing() {
-        runCatching { deviceDownloads.expireStalePreparing() }
+        // Scope B: the expiry can load/persist the whole ledger;
+        // that I/O belongs on IO, not the main thread that opened
+        // Downloads or ticked the slow timer. The batched expiry
+        // emits through the downloads flow when it lands.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { deviceDownloads.expireStalePreparing() }
+        }
     }
 
     fun removeDownload(item: DeviceDownload) {

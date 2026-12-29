@@ -13,7 +13,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -72,6 +71,7 @@ import com.raddstream.app.player.bundleSubtitleOptions
 import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
 import com.raddstream.app.player.isLocalPlaybackUri
+import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
 import com.raddstream.app.player.CacheSessionKey
@@ -181,6 +181,9 @@ import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.DownloadedLocalPolicy
+import com.raddstream.app.data.downloads.DownloadedLocalQuery
+import com.raddstream.app.data.downloads.DownloadedLocalResolver
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.TitleSyncPrefs
@@ -312,8 +315,16 @@ class PlayerViewModel @Inject constructor(
      * session the moment the lock lands); the UI's answer additionally
      * needs Cast to initialise at all.
      */
+    /** Downloaded-local truth from flag or active rendition. */
+    private fun isDownloadedLocalNow(): Boolean =
+        _ui.value.isDownloadedLocal ||
+            store.activeRendition()?.playback?.let {
+                it.streamId == "local" || isLocalPlaybackUri(it.playUrl)
+            } == true
+
     private fun recomputeCastAllowed() {
-        val allowed = castFeatureEnabled && !_ui.value.locked
+        val allowed = castFeatureEnabled && !_ui.value.locked &&
+            DownloadedLocalPolicy.castAllowed(isDownloadedLocalNow())
         store.setCastAllowed(allowed)
         _ui.update { it.copy(castAvailable = castInitialised && allowed) }
     }
@@ -1674,6 +1685,7 @@ class PlayerViewModel @Inject constructor(
                 // 3902: give-up settles track inventory as unavailable
                 // (known-empty), so audio/CC sheets stop Checking.
                 val willAutoWave = pair != null &&
+                    DownloadedLocalPolicy.autoWaveAllowed(isDownloadedLocalNow()) &&
                     store.currentSyncScope()?.postId?.let { it > 0 } == true &&
                     autoWaveJob?.isActive != true &&
                     shouldAutoWaveFetch()
@@ -2338,6 +2350,7 @@ class PlayerViewModel @Inject constructor(
                     // casting and known audio-only have no local
                     // frame to wait for and never trip it.
                     val watchdogEligible = noFrameWatchdogArmed &&
+                        DownloadedLocalPolicy.watchdogEligible(isDownloadedLocalNow()) &&
                         c.playWhenReady && !live &&
                         !_ui.value.firstFrameRendered &&
                         !knownAudioOnlyNow && !store.castIsCasting.value &&
@@ -2983,10 +2996,18 @@ class PlayerViewModel @Inject constructor(
                 // it a bare handle classifies as progressive and an HLS playlist meets
                 // the progressive reader (Robo #4). A handle with no entry — a movie,
                 // a deep link — passes null and builds exactly as before.
+                // The staged rung for this handle carries the
+                // ladder's protocol/MIME truth (single-rung and
+                // same-handle ladders land here): pass both, or
+                // a staged DASH copy classified progressive.
+                val stagedRung = autoPlan?.rungs
+                    ?.firstOrNull { it.streamId == streamId }
                 PlaybackBundle.forStreamHandle(streamId = streamId, playUrl = playUrl,
                                                title = title,
-                                               mimeType = manifestMime,
-                                               backupHandles = store.peekFailover(streamId))
+                                               mimeType = manifestMime
+                                                   ?: stagedRung?.resolvedMimeType,
+                                               backupHandles = store.peekFailover(streamId),
+                                               protocol = stagedRung?.resolvedProtocol)
             }
                 .withStagedTarget(streamId)
                 .withStagedCoverage(streamId)
@@ -3091,6 +3112,8 @@ class PlayerViewModel @Inject constructor(
     fun startLocalUri(uri: String, title: String, startMs: Long = 0L) {
         val clean = uri.trim()
         if (clean.isEmpty()) return
+        _ui.update { it.copy(isDownloadedLocal = true, castAvailable = false) }
+        recomputeCastAllowed()
         val loadToken = nextLoadToken()
         val earlyScope = store.peekWorkRef(clean)
         pendingLoadWorkKey = earlyScope?.workRef
@@ -3613,6 +3636,13 @@ class PlayerViewModel @Inject constructor(
         val heights = InManifestVariant.supportedHeights(tracks)
         if (heights.size <= 1) return
         val activeRung = plan.rungs.firstOrNull { it.streamId == activeId }
+        // Same copy, same shape: expanded in-manifest bands
+        // inherit the active copy's protocol/MIME (a DASH
+        // manifest's bands are DASH, never relabelled HLS).
+        val activeProtocol = activeRung?.resolvedProtocol
+            ?: _ui.value.activeRendition?.playback?.resolvedProtocol()
+        val activeMime = activeRung?.resolvedMimeType
+            ?: _ui.value.activeRendition?.playback?.resolvedMimeType()
         // Merge, never replace: distinct-handle prints keep their own
         // rungs/headers/size; in-manifest bands missing from the plan
         // are added on the active handle.
@@ -3622,13 +3652,20 @@ class PlayerViewModel @Inject constructor(
                     ?: LadderRung(
                         band = "${h}p", streamId = activeId,
                         backupHandles = activeRung?.backupHandles.orEmpty(),
-                        label = "${h}p", isHls = true,
+                        label = "${h}p",
+                        // Unknown shape keeps the legacy manifest
+                        // assumption; proven DASH/progressive
+                        // never reads as HLS.
+                        isHls = activeProtocol != "dash" &&
+                            activeProtocol != "progressive",
                         headers = activeRung?.headers.orEmpty(),
                         hostName = activeRung?.hostName ?: _ui.value.hostName,
                         // APK4643: in-manifest expansion is the SAME
                         // copy — its subtitle truth rides along, or
                         // proven-none/proven reads Checking/none.
                         subtitleTruth = activeRung?.subtitleTruth,
+                        protocol = activeProtocol,
+                        mimeType = activeMime,
                     )
             }
             .filter { VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap) }
@@ -4034,7 +4071,11 @@ class PlayerViewModel @Inject constructor(
             band = band,
             streamId = "local",
             label = rendition.playback.label?.takeIf { it.isNotBlank() } ?: "Current version",
-            isHls = false,
+            // A kept manifest is still a manifest locally:
+            // preserve its shape instead of forcing progressive.
+            isHls = rendition.playback.isHls(),
+            protocol = rendition.playback.resolvedProtocol(),
+            mimeType = rendition.playback.resolvedMimeType(),
         )
         // Team B (APK4480): a downloaded file has ONE fixed
         // quality — it is not Auto. Marking it Auto capped its
@@ -4596,15 +4637,17 @@ class PlayerViewModel @Inject constructor(
                         streamId = rung.streamId,
                         backupStreamIds = rung.backupHandles,
                         httpHeaders = headers,
-                        protocol = when (rung.isHls) {
-                            true -> "hls"
-                            false -> "progressive"
-                            null -> active.playback.protocol
-                        },
-                        mimeType = when (rung.isHls) {
-                            true -> MimeTypes.APPLICATION_M3U8
-                            false -> null
-                            null -> active.playback.mimeType
+                        // The rung's preserved protocol/MIME:
+                        // isHls alone staged a DASH switch target
+                        // as HLS (true) or progressive (false).
+                        // Unknown rung shape keeps the active
+                        // copy's shape, as before.
+                        protocol = rung.resolvedProtocol
+                            ?: active.playback.resolvedProtocol(),
+                        mimeType = if (rung.resolvedProtocol != null) {
+                            rung.resolvedMimeType
+                        } else {
+                            active.playback.mimeType
                         },
                     ),
                 )
@@ -4820,7 +4863,20 @@ class PlayerViewModel @Inject constructor(
                 // (AUTO·band label + single-rung note), never silence.
                 val band = _ui.value.qualityBand?.takeIf { it.isNotBlank() } ?: "Auto"
                 val handle = _ui.value.activeRendition?.playback?.streamId ?: "current"
-                _ui.update { it.copy(qualityRungs = listOf(LadderRung(band = band, streamId = handle, label = "Current version", isHls = false, subtitleTruth = it.qualityRungs.firstOrNull { rung -> rung.streamId == handle }?.subtitleTruth))) }
+                // Current copy's own shape: forcing isHls=false
+                // relabelled a playing DASH/HLS copy progressive.
+                val activePlayback = _ui.value.activeRendition?.playback
+                val existingRung = _ui.value.qualityRungs
+                    .firstOrNull { rung -> rung.streamId == handle }
+                _ui.update { it.copy(qualityRungs = listOf(LadderRung(
+                    band = band, streamId = handle, label = "Current version",
+                    isHls = activePlayback?.isHls() ?: existingRung?.isHls,
+                    subtitleTruth = existingRung?.subtitleTruth,
+                    protocol = activePlayback?.resolvedProtocol()
+                        ?: existingRung?.resolvedProtocol,
+                    mimeType = activePlayback?.resolvedMimeType()
+                        ?: existingRung?.resolvedMimeType,
+                ))) }
             }
         }
         _ui.update { it.copy(moreSheetVisible = false, speedSheetVisible = false, tracksSheetVisible = false, subtitleSheetVisible = false, subtitleOffsetSheetVisible = false, printSheetVisible = false, sleepSheetVisible = false, eqSheetVisible = false, decoderSheetVisible = false, queueSheetVisible = false, qualitySheetVisible = true, onWifi = connectivityProbe.current() == NetworkClass.WIFI) }
@@ -5029,6 +5085,7 @@ class PlayerViewModel @Inject constructor(
         // The installed bundle is now this load's own: matches
         // against it are proof the awaited item arrived.
         tickerGateBundleFresh = true
+        recomputeCastAllowed()
         activeResumeKey = resumeKey
         val stagedScope = store.peekWorkRef(resumeKey)
         activeResumeIdentity = resumeIdentity(stagedScope, bundle.target.season, bundle.target.episode)
@@ -5274,6 +5331,8 @@ class PlayerViewModel @Inject constructor(
                 deadlineGiveUp = false,
                 lastFirstFrameMs = if (isQualitySwitch) it.lastFirstFrameMs else null,
                 isOffline = offlineNow,
+                isDownloadedLocal = localCopy,
+                castAvailable = if (localCopy) false else it.castAvailable,
                 // PL-3 (player polish): a fresh load is a new title or a new
                 // attempt — a pill dismissed for the old scene must not stay
                 // dismissed. A quality switch keeps the scene, so it keeps
@@ -6354,7 +6413,11 @@ class PlayerViewModel @Inject constructor(
                         )
                     },
                     recipePlan = plan,
-                    protocol = rendition.playback.protocol ?: plan?.protocol,
+                    // Resolved shape: a playing DASH copy proven
+                    // only by MIME/kind must refuse at the gate,
+                    // not enqueue as a shapeless saveable copy.
+                    protocol = rendition.playback.resolvedProtocol()
+                        ?: plan?.protocol,
                     // F2 same-copy pin: the copy actually playing —
                     // minted recipe identity, its size, and the
                     // staged title metadata ride the row. Nothing
@@ -6447,7 +6510,18 @@ class PlayerViewModel @Inject constructor(
             ?: preFrameSeekMs
         val retryPositionMs = retryBankPositionMs(seekIntentMs, switchPositionMs())
         bankRetryPosition(retryPositionMs)
-        if (store.activeRendition()?.playback?.streamId == "local") {
+        if (isDownloadedLocalNow()) {
+            if (autoWave) {
+                // Local error: one honest card, no wave, no reload loop.
+                autoWaveJob?.cancel(); autoWaveJob = null
+                _ui.update {
+                    it.copy(
+                        deadlineGiveUp = true, autoWavePending = false,
+                        isOffline = false, tracksKnown = true,
+                    )
+                }
+                return
+            }
             store.clearGaveUp()
             _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, isOffline = false, connectionError = null) }
             noFrameWatchdogArmed = true
@@ -7276,6 +7350,8 @@ class PlayerViewModel @Inject constructor(
                     sizeBytes = it.sizeBytes,
                     isHls = isHlsOption(it),
                     subtitleTruth = it.subtitleTruth,
+                    protocol = optionProtocol(it),
+                    mimeType = optionMimeType(it),
                 )
             }
         val title = detail.cleanTitle?.takeIf { it.isNotBlank() } ?: detail.title
@@ -7341,15 +7417,30 @@ class PlayerViewModel @Inject constructor(
             listOfNotNull(result.band) +
             recipes.mapNotNull { it.band })
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        // Guide/play shape truth rides every rung: bundle
+        // rendition first, then plan/recipe word. Shapeless
+        // rungs classified progressive at the bundle door.
+        val guidePlayback = result.bundle.renditions.firstOrNull()?.playback
+        val guideProtocol = guidePlayback?.resolvedProtocol()
+            ?: plan?.protocol
+            ?: recipes.firstOrNull()?.protocol
+        val guideMime = guidePlayback?.resolvedMimeType()
         val rungs = bands.map { band ->
             LadderRung(
                 band = band,
                 streamId = handle,
                 backupHandles = backups,
                 label = band,
+                isHls = guidePlayback?.isHls()
+                    ?: guideProtocol?.let {
+                        com.raddstream.app.network.models.WireRecipe
+                            .normalizeProtocol(it) == "hls"
+                    },
                 // APK4643: guide/play copy truth, never dropped.
                 subtitleTruth = row?.subtitleTruth
                     ?: recipes.firstOrNull()?.subtitleTruth,
+                protocol = guideProtocol,
+                mimeType = guideMime,
             )
         }
         val title = detail.cleanTitle?.takeIf { it.isNotBlank() } ?: detail.title
@@ -7601,6 +7692,63 @@ class PlayerViewModel @Inject constructor(
      * route rather than pretending the episode advanced.
      */
     private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, exactOnly: Boolean = false, waveExcludeIds: List<String> = emptyList(), resolveToken: Long = episodeResolveToken): Boolean {
+        // Downloaded exact episode first, before any online lookup.
+        // Wave retry (local already failed) never loops back to file.
+        if (waveExcludeIds.isEmpty()) {
+            val scope = store.currentSyncScope()
+            val local = DownloadedLocalResolver.resolve(
+                deviceDownloads.downloads.value,
+                DownloadedLocalQuery(
+                    postId = postId?.takeIf { it > 0 } ?: scope?.postId ?: 0,
+                    workId = scope?.workId ?: 0L,
+                    workRef = scope?.workRef?.takeUnless { scope.localOnly },
+                    title = _ui.value.pendingTitle,
+                    season = season,
+                    episode = episode,
+                    band = manualVideoBand
+                        ?: _ui.value.qualityBand.takeIf { !_ui.value.qualityAuto },
+                    audio = manualAudioLanguage ?: _ui.value.preferredAudioLanguage,
+                ),
+            )
+            val localUri = local?.localUri?.takeIf { it.isNotBlank() }
+            val alreadyThisFile = isDownloadedLocalNow() &&
+                store.activeRendition()?.playback?.playUrl == localUri &&
+                _ui.value.currentSeason == season &&
+                _ui.value.currentEpisode == episode
+            if (local != null && localUri != null && !alreadyThisFile) {
+                if (dropStaleEpisodeResolve(resolveToken, season, episode, "openNextEpisode-local")) {
+                    return true
+                }
+                rememberResume()
+                scope?.let {
+                    store.stageWorkRef(
+                        localUri,
+                        it.copy(season = season, episode = episode),
+                    )
+                }
+                if (local.sidecarUris.isNotEmpty()) {
+                    store.stageOfflineSidecars(
+                        localUri,
+                        classifyOfflineSidecars(local.sidecarLabels, local.sidecarUris),
+                    )
+                }
+                _ui.update {
+                    it.copy(
+                        currentSeason = season,
+                        currentEpisode = episode,
+                        isSeriesScope = true,
+                        hasNextEpisode = null,
+                        endedHasNextEpisode = false,
+                    )
+                }
+                startLocalUri(
+                    localUri,
+                    _ui.value.pendingTitle ?: local.title,
+                    startOverrideMs ?: 0L,
+                )
+                return true
+            }
+        }
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
         // Lane C final: Prev/Retry are exact — the probe-up lookup
         // reopened the episode already playing (Prev E7->E6 missing

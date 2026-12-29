@@ -6,6 +6,7 @@ import com.raddstream.app.network.models.LadderTier
 import com.raddstream.app.network.models.LinkClassification
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.ProviderPageLinks
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.models.WireTrack
 import com.raddstream.app.player.recipe.RecipePlan
 
@@ -98,6 +99,16 @@ data class QualityOption(
     val recipeId: String? = null,
     /** Winner-handle truth only. Null = legacy, playsHere was claim. */
     val winnerPlayable: Boolean? = null,
+    /**
+     * Probe-measured MIME for this copy (`application/dash+xml`,
+     * `application/vnd.apple.mpegurl`, `video/mp4`, …), preserved
+     * beside [protocol] through ladder → rung → bundle. Null only
+     * when neither the wire nor the resolved protocol names one;
+     * a DASH rung must never arrive downstream as a bare handle
+     * whose shape the next door has to guess (it guessed HLS /
+     * progressive, and download preflight then said canSave).
+     */
+    val mimeType: String? = null,
 ) {
     /** A rung you can only keep: the card says it out loud instead of failing quietly. */
     val downloadOnly: Boolean get() = !hasPlayableCopy && !isProviderPage
@@ -273,6 +284,71 @@ fun streamCategoryFor(mimeType: String?, playUrl: String?): StreamCategory? {
     val container = FILE_MIME_CONTAINERS.entries.firstOrNull { (marker, _) -> marker in mime }?.value
         ?: return null
     return StreamCategory(StreamCategory.Kind.DIRECT_FILE, container)
+}
+
+/**
+ * The one ladder protocol verdict, from every word the wire
+ * carries — the same precedence [PlaybackInfo] applies to a
+ * bundle rendition, so a copy cannot be DASH in the bundle and
+ * HLS/progressive on the ladder (or the reverse): an explicit
+ * adaptive protocol wins every conflict; a measured manifest
+ * MIME outranks a progressive word; a manifest kind/container
+ * word (`dash`, `mpd`, `manifest`, …) outranks progressive;
+ * the address PATH is last and query tokens never count.
+ * Returns the normalised word (`hls` | `dash` | `progressive`)
+ * or null when nothing proved a shape — unknown stays unknown,
+ * never a guessed progressive. Pure.
+ */
+fun ladderProtocolFor(
+    protocol: String?,
+    mimeType: String?,
+    kind: String? = null,
+    playUrl: String? = null,
+): String? {
+    val proto = WireRecipe.normalizeProtocol(protocol)
+    if (proto == "hls" || proto == "dash") return proto
+    val mime = WireRecipe.normalizeProtocol(mimeType)
+    if (mime == "hls" || mime == "dash") return mime
+    val kindWord = WireRecipe.normalizeProtocol(kind)
+    if (kindWord == "hls" || kindWord == "dash") return kindWord
+    if (proto == "progressive") return proto
+    if (mime == "progressive") return mime
+    if (kindWord == "progressive") return kindWord
+    val path = playUrl?.trim()?.lowercase()
+        ?.substringBefore('#')?.substringBefore('?').orEmpty()
+    return when {
+        path.endsWith(".m3u8") || path.endsWith("/master.txt") ||
+            path.endsWith("/playlist.txt") -> "hls"
+        path.endsWith(".mpd") -> "dash"
+        else -> null
+    }
+}
+
+/**
+ * The MIME that rides beside a resolved [ladderProtocolFor]
+ * verdict. A served MIME that agrees with the verdict is
+ * preserved verbatim; an adaptive verdict with no (or a
+ * contradicting) served MIME names its canonical manifest
+ * MIME, so `protocol=dash` always travels with
+ * `application/dash+xml` and `protocol=hls` with the mpegurl
+ * MIME instead of a file MIME the next door would believe.
+ * Progressive/unknown keeps the served MIME exactly. Pure.
+ */
+fun ladderMimeFor(protocol: String?, mimeType: String?): String? {
+    val served = mimeType?.trim()?.takeIf { it.isNotEmpty() }
+    return when (WireRecipe.normalizeProtocol(protocol)) {
+        "dash" -> if (WireRecipe.normalizeProtocol(served) == "dash") {
+            served
+        } else {
+            "application/dash+xml"
+        }
+        "hls" -> if (WireRecipe.normalizeProtocol(served) == "hls") {
+            served
+        } else {
+            "application/vnd.apple.mpegurl"
+        }
+        else -> served
+    }
 }
 
 /** Probe-measured video file MIME → the container the row may name. */
@@ -681,6 +757,29 @@ object QualityLadder {
             return null
         }
         val effectiveBand = band.trim().ifBlank { "unknown" }
+        // Protocol + MIME truth, resolved ONCE here: tier word,
+        // winner word, measured MIME, kind/container and address
+        // path through the one precedence (ladderProtocolFor).
+        // Before this the rung carried only the raw tier protocol
+        // and no MIME at all, so a DASH winner (mime/kind proof,
+        // tier protocol absent or progressive) collapsed to
+        // HLS/progressive downstream and download preflight —
+        // which can only refuse what it can see — said canSave.
+        val servedMime = mimeType ?: winner?.mimeType
+        val protocolWord = listOf(protocol, winner?.protocol)
+            .firstOrNull {
+                WireRecipe.normalizeProtocol(it) == "hls" ||
+                    WireRecipe.normalizeProtocol(it) == "dash"
+            } ?: protocol ?: winner?.protocol
+        val kindWord = listOf(winner?.kind, container)
+            .firstOrNull {
+                WireRecipe.normalizeProtocol(it) == "hls" ||
+                    WireRecipe.normalizeProtocol(it) == "dash"
+            } ?: winner?.kind ?: container
+        val resolvedProtocol = ladderProtocolFor(
+            protocolWord, servedMime, kindWord, winner?.bestUrl,
+        )
+        val resolvedMime = ladderMimeFor(resolvedProtocol, servedMime)
         return QualityOption(
             band = effectiveBand,
             title = sanitizeRungTitle(
@@ -726,7 +825,19 @@ object QualityLadder {
             // G1: the rung's own per-URL headers, from the ladder wire —
             // empty when the server sent none, exactly as before.
             headers = winner?.httpHeaders.orEmpty(),
-            streamCategory = streamCategoryFor(winner?.mimeType, winner?.bestUrl),
+            streamCategory = streamCategoryFor(servedMime, winner?.bestUrl)
+                ?: when (resolvedProtocol) {
+                    // Protocol-proven manifest with no measured
+                    // MIME still names its shape — DASH included,
+                    // never folded into the HLS row shape.
+                    "dash" -> StreamCategory(
+                        StreamCategory.Kind.INSTANT_STREAM, "DASH",
+                    )
+                    "hls" -> StreamCategory(
+                        StreamCategory.Kind.INSTANT_STREAM, "M3U8",
+                    )
+                    else -> null
+                },
             // The ladder's copy of a link carries `kind` and no `playability` (that is the
             // `ladder_link` projection, not the full one), so the rung's page verdict comes from
             // the served kind word alone — the same rule the detail rows use. WORDS only, never
@@ -757,7 +868,10 @@ object QualityLadder {
                         serverTimeSeconds = serverTime,
                         reportEndpoint = reportEndpoint,
                         recommendedRecipeId = recommendedRecipeId,
-                        protocol = protocol,
+                        // Resolved verdict, not the raw tier word:
+                        // a DASH plan must reach the download gate
+                        // still saying dash.
+                        protocol = resolvedProtocol,
                         // 3941 flaw 3: the rung's proven audio languages
                         // pin the mint race to this copy's language.
                         audioLanguages = audioLanguages.orEmpty().ifEmpty {
@@ -765,7 +879,8 @@ object QualityLadder {
                         },
                     )
                 },
-            protocol = protocol,
+            protocol = resolvedProtocol,
+            mimeType = resolvedMime,
         )
     }
 }

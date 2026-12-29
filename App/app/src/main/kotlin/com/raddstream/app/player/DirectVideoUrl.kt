@@ -76,17 +76,33 @@ fun directVideoIsHls(url: String): Boolean = try {
     false
 }
 
+/** True when the address names a DASH manifest (`.mpd` path —
+ * a query token naming mpd on a file address proves nothing). */
+fun directVideoIsDash(url: String): Boolean = try {
+    URI(url).path?.lowercase().orEmpty().endsWith(".mpd")
+} catch (_: Exception) {
+    false
+}
+
 /** Protocol truth for a minted/direct URL: server word first, URL second.
  * Aliases match the recipe wire ("manifest"/"m3u8" = HLS, "mkv" =
  * progressive) — an alias read as unknown fell to the URL guess and a
- * minted master on an extensionless address was declared progressive. */
+ * minted master on an extensionless address was declared progressive.
+ * A `.mpd` address with no declared word is DASH, never the
+ * progressive fallback: the MPD met the file reader (play) and
+ * the file saver (download) as if it were an MP4. */
 fun directVideoProtocol(url: String, declared: String?): String =
-    when (declared?.trim()?.lowercase()) {
+    when (declared?.trim()?.lowercase()?.substringBefore(';')?.trim()) {
         "hls", "m3u8", "manifest", "apple_hls",
         "application/vnd.apple.mpegurl", "application/x-mpegurl" -> "hls"
-        "dash", "mpd", "mpeg_dash", "application/dash+xml" -> "dash"
+        "dash", "mpd", "mpeg_dash", "dash_manifest",
+        "application/dash+xml", "application/mpd" -> "dash"
         "progressive", "file", "direct", "mp4", "mkv", "webm", "mov" -> "progressive"
-        else -> if (directVideoIsHls(url)) "hls" else "progressive"
+        else -> when {
+            directVideoIsHls(url) -> "hls"
+            directVideoIsDash(url) -> "dash"
+            else -> "progressive"
+        }
     }
 
 /**

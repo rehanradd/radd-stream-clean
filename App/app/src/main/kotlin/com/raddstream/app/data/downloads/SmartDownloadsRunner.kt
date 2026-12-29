@@ -18,7 +18,9 @@ import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.viewmodel.ReleaseLayoutBuilder
 import com.raddstream.app.viewmodel.StorageInfo
 import com.raddstream.app.viewmodel.VipQualityGate
+import com.raddstream.app.player.ladderProtocolFor
 import com.raddstream.app.player.recipe.RecipePlan
+import com.raddstream.app.viewmodel.dashShapeCanSave
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
 import javax.inject.Inject
@@ -365,13 +367,29 @@ class SmartDownloadsRunner @Inject constructor(
         // Prepare answered but no downloadable copy at this band:
         // skip, never resolve a play-only copy into a download.
         if (prepared?.ok == true && quality == null) return SeriesOutcome.Skipped
+        val qualityProtocol = ladderProtocolFor(
+            quality?.protocol, quality?.mimeType,
+            playUrl = quality?.downloadUrl,
+        )
+        // DASH-only copy: no saver exists, so Smart must skip it
+        // at preflight like every other door — never resolve /
+        // enqueue it and never substitute a different band.
+        // (Shape only: a copy-less prepare row still falls back
+        // to the candidate handle exactly as before.)
+        if (quality != null && !dashShapeCanSave(
+                qualityProtocol, null,
+                quality.recipes.map { it.protocol },
+            )
+        ) {
+            return SeriesOutcome.Skipped
+        }
         val recipePlan = quality?.takeIf { it.recipes.isNotEmpty() }?.let { q ->
             RecipePlan(recipes=q.recipes, releaseId=(q.releaseId ?: candidate.releaseId).toLong(),
                 band=q.band ?: q.quality ?: candidate.band, serverTimeSeconds=q.serverTime,
                 reportEndpoint=q.reportEndpoint,
                 recommendedRecipeId=q.recommendedRecipeId ?: q.recipeId,
                 mintedRecipeId=q.recipeId,
-                protocol=q.protocol)
+                protocol=qualityProtocol)
         }
         if (recipePlan != null && (com.raddstream.app.network.models.WireRecipe.normalizeProtocol(recipePlan.protocol) == "hls" || com.raddstream.app.network.models.WireRecipe.normalizeProtocol(quality?.protocol) == "hls")) {
             return when (val outcome = cacheRepository.keepAuto(
@@ -428,7 +446,7 @@ class SmartDownloadsRunner @Inject constructor(
                 rowTitle, candidate.printLabel, posterUrl,
                 if (recipePlan != null) emptyList() else candidate.backupHandles,
                 band = candidate.band, scope = scope,
-                recipePlan = recipePlan, protocol = quality?.protocol,
+                recipePlan = recipePlan, protocol = qualityProtocol,
                 copyId = quality?.copyId ?: quality?.linkId,
                 recipeId = quality?.recipeId,
                 sizeBytes = quality?.sizeBytes ?: quality?.copySizeBytes

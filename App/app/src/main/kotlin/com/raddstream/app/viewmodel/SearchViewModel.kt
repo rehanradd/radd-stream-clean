@@ -529,6 +529,19 @@ data class SearchUiState(
     val firstPageTotal: Int = 0,
     val recents: List<String> = emptyList(),
     val hasSearched: Boolean = false,
+    /**
+     * The search whose first page last SETTLED — rows landed, or the
+     * first page failed — as the params that page actually answered,
+     * written only by the generation-gated page callbacks. The
+     * screen paints the pager's snapshot (and warms its posters)
+     * only while this equals the current hold key
+     * ([searchHoldKey]): between a keystroke/filter tap and the new
+     * page settling, the snapshot still holds the PREVIOUS query's
+     * rows, and nothing may display or relabel them under the new
+     * query. Null until the first page settles, and after Kids
+     * wipes the adult search.
+     */
+    val settledSearchKey: SearchLoadedKey? = null,
     /** A VIP viewer has everything included, so the chip never shows for them. */
     val isVip: Boolean = false,
     /**
@@ -657,6 +670,7 @@ data class SearchUiState(
         totalCapped = false,
         firstPageTotal = 0,
         hasSearched = false,
+        settledSearchKey = null,
         didYouMean = null,
         suggestions = emptyList(),
         peopleResults = emptyList(),
@@ -1026,7 +1040,7 @@ class SearchViewModel @Inject constructor(
                                 } } } ?: throw IllegalStateException("search timeout")
                         },
                         onPageMeta = { meta -> onPageMeta(params, generation, meta) },
-                        onFirstPageError = { onFirstPageError(generation) },
+                        onFirstPageError = { onFirstPageError(params, generation) },
                     )
                 },
             ).flow
@@ -1733,6 +1747,16 @@ class SearchViewModel @Inject constructor(
                     it.didYouMean
                 },
                 hasSearched = true,
+                // The snapshot now answers THESE params — the one
+                // write that may name the loaded key. An append
+                // re-names the same key; a superseded source never
+                // reaches here (generation gate above).
+                settledSearchKey = SearchLoadedKey(
+                    query = params.query,
+                    filters = params.filters,
+                    sort = params.sort,
+                    kidsMode = it.kidsMode,
+                ),
                 localResults = if (meta.isFirstPage) emptyList() else it.localResults,
                 localResultsQuery = if (meta.isFirstPage) "" else it.localResultsQuery,
             )
@@ -1747,11 +1771,25 @@ class SearchViewModel @Inject constructor(
      * [onPageMeta]: a superseded search's failure must not clear the newer
      * search's completed key.
      */
-    private fun onFirstPageError(generation: Int) {
+    private fun onFirstPageError(params: SearchParams, generation: Int) {
         if (generation != searchGeneration) return
         lastCompletedSearch = null
         firstPageFailed = true
         hasFirstPageResults = false
+        // Settled, with no rows: naming the key is what lets the
+        // screen show THIS search's error state instead of holding
+        // the skeleton (or the previous query's error) forever.
+        // The snapshot it gates is empty, so no stale row paints.
+        _uiState.update {
+            it.copy(
+                settledSearchKey = SearchLoadedKey(
+                    query = params.query,
+                    filters = params.filters,
+                    sort = params.sort,
+                    kidsMode = it.kidsMode,
+                ),
+            )
+        }
     }
 
     private fun scheduleSearch(immediate: Boolean = false) {
@@ -2160,6 +2198,47 @@ internal data class CompletedSearchKey(
     val filters: SearchFilters,
     val sort: SearchSort,
 )
+
+/**
+ * The identity of one server search: trimmed query, the filters and
+ * sort that shaped the page, and the Kids mode it was vetted under.
+ * The year range is deliberately NOT part of it — it is a
+ * client-side regroup over rows already loaded (setYearRange never
+ * refetches), so moving it must neither strand the loaded rows nor
+ * count as a new search. [normalized] is the only comparison form.
+ */
+internal data class SearchLoadedKey(
+    val query: String,
+    val filters: SearchFilters,
+    val sort: SearchSort,
+    val kidsMode: Boolean,
+) {
+    fun normalized(): SearchLoadedKey = copy(
+        query = query.trim(),
+        filters = filters.copy(yearFrom = null, yearTo = null),
+    )
+}
+
+/** The search the screen is currently asking for — the hold key. */
+internal fun searchHoldKey(state: SearchUiState): SearchLoadedKey = SearchLoadedKey(
+    query = state.query,
+    filters = state.filters,
+    sort = state.sort,
+    kidsMode = state.kidsMode,
+).normalized()
+
+/** The search the pager's snapshot actually answers, if one settled. */
+internal fun searchLastLoadedKey(state: SearchUiState): SearchLoadedKey? =
+    state.settledSearchKey?.normalized()
+
+/**
+ * True only while the loaded snapshot answers the current hold
+ * key. False is the pending window — a keystroke, filter, sort or
+ * Kids flip whose page has not settled — where the snapshot is
+ * still the previous search's rows and must not paint or prewarm.
+ */
+internal fun searchResultsAreCurrent(state: SearchUiState): Boolean =
+    searchLastLoadedKey(state) == searchHoldKey(state)
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page is loading until

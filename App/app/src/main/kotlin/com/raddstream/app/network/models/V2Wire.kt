@@ -224,6 +224,11 @@ data class VerifiedDownloadQuality(
      * payload that never named it; serving truth decides then. */
     @SerializedName("can_download") val canDownloadWire: Boolean? = null,
     @SerializedName("downloadable") val downloadableWire: Boolean? = null,
+    /** Probe-measured MIME for this copy when the prepare answer
+     * names it (`application/dash+xml`, …). Unread, a DASH copy
+     * whose protocol word was absent reached download preflight
+     * shapeless and was offered as saveable. */
+    @SerializedName("mime_type") val mimeType: String? = null,
 ) {
     /** Phase A serving truth: explicit conflict/disabled/dead never serves.
      * Legacy payloads (all null) keep serving; conditional serves labelled,
@@ -551,13 +556,23 @@ data class WirePlayCandidate(
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 ) {
-    fun toDomain(baseUrl: String, qualityLabel: String, qualityBand: String? = null): Rendition = Rendition(
+    fun toDomain(baseUrl: String, qualityLabel: String, qualityBand: String? = null): Rendition {
+        // One shape verdict from protocol word, content-type
+        // MIME and kind — a DASH candidate proven only by its
+        // MIME/kind used to land UNKNOWN and collapse to
+        // progressive at the next door. Adaptive words win;
+        // a manifest MIME outranks a progressive word.
+        val words = listOf(protocol, contentType, kind)
+            .map { WireRecipe.normalizeProtocol(it) }
+        val resolved = words.firstOrNull { it == "hls" || it == "dash" }
+            ?: words.firstOrNull { it == "progressive" }
+        return Rendition(
         linkId = linkId,
         streamId = streamId,
         // No URL is served: the address is our own redirector for this handle.
         playUrl = streamId?.takeIf { it.isNotBlank() }?.let { streamRedirectUrl(baseUrl, it, qualityBand) },
         label = label,
-        protocol = PlayProtocol.fromWire(protocol),
+        protocol = PlayProtocol.fromWire(resolved ?: protocol),
         playability = Playability.fromWire(playability),
         qualityLabel = qualityLabel,
         // The tier carries no quality score, only the band: 0 is "not served",
@@ -575,7 +590,21 @@ data class WirePlayCandidate(
         tracks = tracks.map { it.toDomain() },
         decrypt = decrypt,
         host = host,
-    )
+        mimeType = when (resolved) {
+            "dash" -> if (WireRecipe.normalizeProtocol(contentType) == "dash") {
+                contentType?.trim()
+            } else {
+                "application/dash+xml"
+            }
+            "hls" -> if (WireRecipe.normalizeProtocol(contentType) == "hls") {
+                contentType?.trim()
+            } else {
+                "application/vnd.apple.mpegurl"
+            }
+            else -> contentType?.trim()?.takeIf { it.isNotEmpty() }
+        },
+        )
+    }
 }
 
 /**

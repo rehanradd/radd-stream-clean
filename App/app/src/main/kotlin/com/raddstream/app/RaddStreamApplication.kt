@@ -130,10 +130,13 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
      *   membership read — a network round-trip on a signed-in device, and
      *   a trial mint on a fresh one. Nothing on the first frame reads the
      *   membership, so it can wait for the frame.
-     * - `autoResumeInterrupted`: reads the download ledger from disk on the
-     *   calling thread and may start the download service — synchronous
-     *   disk I/O in `onCreate` before this slice, and the one item on this
-     *   list the spec did not name (found by audit; same class of problem).
+     * - `autoResumeInterruptedOn`: reads the download ledger from disk,
+     *   expires stale preparing rows, recovers interrupted rows,
+     *   persists once and may start the download service. Deferred
+     *   past the first frame AND dispatched to IO (Scope B): the
+     *   repository no longer loads the ledger during injection, and
+     *   this step no longer does that I/O on the main thread that
+     *   posted it.
      *
      * What stays on the critical path, and why: `Brand.load` + `CrashReporting`
      * (the frame cannot paint without the brand, and a crash before the
@@ -157,7 +160,14 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                     deviceTokenProvider = { DeviceIdentity.deviceToken(this) },
                 )
             },
-            { deviceDownloadsRepository.autoResumeInterrupted() },
+            {
+                // Scope B: ledger load/expire/recover/persist on IO,
+                // never on the main thread that posted the deferred
+                // steps (or the Default fallback thread).
+                applicationScope.launch {
+                    deviceDownloadsRepository.autoResumeInterruptedOn()
+                }
+            },
             // Device prober, foreground slice (design §5): the app is open
             // and in use, so this is where most of the work happens — one
             // small batch per session, yielding to playback and downloads.

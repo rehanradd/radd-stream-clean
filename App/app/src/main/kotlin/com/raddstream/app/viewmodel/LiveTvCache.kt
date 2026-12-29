@@ -3,6 +3,9 @@ package com.raddstream.app.viewmodel
 import com.google.gson.annotations.SerializedName
 import com.raddstream.app.network.buildRaddGson
 import com.raddstream.app.network.models.LiveTvChannel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * App-design audit (2026-11-12, issue #13): the Live TV tab must show
@@ -43,7 +46,10 @@ object LiveTvCache {
         categories: List<String>,
         savedAtMillis: Long = System.currentTimeMillis(),
     ): String =
-        gson.toJson(CachedList(channels, categories, savedAtMillis))
+        // Snapshot copies: the encode runs off Main while the live
+        // state keeps publishing; Gson must never read a list
+        // another publish could still be holding.
+        gson.toJson(CachedList(channels.toList(), categories.toList(), savedAtMillis))
 
     fun decode(json: String?): DecodedCache? {
         if (json.isNullOrBlank()) return null
@@ -53,8 +59,36 @@ object LiveTvCache {
             if (cached.channels.isEmpty()) {
                 null
             } else {
-                DecodedCache(cached.channels, cached.categories, cached.savedAtMillis)
+                // Copy out of Gson's mutable lists: what the grid
+                // publishes is an immutable snapshot.
+                DecodedCache(
+                    cached.channels.toList(),
+                    cached.categories.toList(),
+                    cached.savedAtMillis,
+                )
             }
         }.getOrNull()
     }
+
+    /**
+     * Perf (Scope A): the cached list is ~759 channels — Gson over
+     * it used to run synchronously on Main in the ViewModel's init
+     * (decode) and on the refresh landing (encode). The pure codec
+     * above stays synchronous for tests; production callers go
+     * through these wrappers so the work lands on [Dispatchers.IO]
+     * (it pairs with the SharedPreferences read/write) and only
+     * the finished result crosses back to Main. The dispatcher is
+     * a parameter so a test can prove the work is queued there.
+     */
+    suspend fun encodeOffMain(
+        channels: List<LiveTvChannel>,
+        categories: List<String>,
+        savedAtMillis: Long = System.currentTimeMillis(),
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): String = withContext(dispatcher) { encode(channels, categories, savedAtMillis) }
+
+    suspend fun decodeOffMain(
+        json: String?,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): DecodedCache? = withContext(dispatcher) { decode(json) }
 }

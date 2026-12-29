@@ -31,6 +31,39 @@ import kotlinx.coroutines.flow.first
  */
 
 /**
+ * Perf (Scope A): the exact decode a prefetch warms, as a pure spec
+ * so the display parity is unit-pinnable without Coil.
+ *
+ * [CatalogImage] decodes FILL (memory key `…:fill`) unless the tile
+ * fits wide art or anchors off-centre, in which case FIT (`…:fit`);
+ * it also keys the disk cache with [catalogDiskCacheKey], not the
+ * raw URL. The prefetch used to hardcode FIT, default its key to
+ * `fit`, and set no disk key at all — so a rail warm (PosterCard:
+ * fitWideArt=false, centred, FILL) stored a different bitmap under
+ * a different memory AND disk key than the tile then requested:
+ * every "warmed" poster still missed. [fitWideArt] here is the
+ * tile's EFFECTIVE fit (its fitWideArt, or an off-centre alignment
+ * like the hero's TopCenter), and the default is the rail tile's
+ * FILL — callers warming a FIT surface pass true explicitly.
+ */
+internal data class PosterPrefetchRequestSpec(
+    val scale: Scale,
+    val memoryCacheKey: String,
+    val diskCacheKey: String,
+)
+
+internal fun posterPrefetchRequestSpec(
+    sizedUrl: String,
+    widthPx: Int,
+    heightPx: Int,
+    fitWideArt: Boolean = false,
+): PosterPrefetchRequestSpec = PosterPrefetchRequestSpec(
+    scale = if (fitWideArt) Scale.FIT else Scale.FILL,
+    memoryCacheKey = catalogImageCacheKey(sizedUrl, widthPx, heightPx, fitWideArt),
+    diskCacheKey = catalogDiskCacheKey(sizedUrl),
+)
+
+/**
  * Home rails: first four posters per visible rail, capped. A rail shows
  * ~3 posters across on a 360dp phone, so the old first-two under-covered
  * the visible row — the third tile still arrived cold. Four covers the
@@ -79,7 +112,12 @@ internal suspend fun prefetchPosterArt(
      * size in two calls.
      */
     surface: ImageSurface = ImageSurface.Rail,
-    fitWideArt: Boolean = true,
+    /**
+     * The warmed tile's effective fit — see [posterPrefetchRequestSpec].
+     * Defaults to the rail poster's FILL; FIT surfaces (the hero's
+     * TopCenter-anchored slide) pass true.
+     */
+    fitWideArt: Boolean = false,
 ) {
     val clean = urls.mapNotNull { it.takeIf { url -> url.isNotBlank() } }.distinct().take(max)
     if (clean.isEmpty()) return
@@ -112,12 +150,16 @@ internal suspend fun prefetchPosterArt(
             val sized = catalogImageCleanUrl(url, surface, widthPx, bypassResizeProxy, serverUrl)
                 ?: return@forEach
             if (!ArtUrlPolicy.isAllowed(sized, serverHost, Brand.ourServerHosts)) return@forEach
+            // Same size, scale and memory/disk keys as the tile's
+            // own request, or the warm is a second copy, not a hit.
+            val spec = posterPrefetchRequestSpec(sized, widthPx, decision.heightPx, fitWideArt)
             loader.enqueue(
                 ImageRequest.Builder(context)
                     .data(sized)
                     .size(widthPx, decision.heightPx)
-                    .scale(Scale.FIT)
-                    .memoryCacheKey(catalogImageCacheKey(sized, widthPx, decision.heightPx, fitWideArt = fitWideArt))
+                    .scale(spec.scale)
+                    .memoryCacheKey(spec.memoryCacheKey)
+                    .diskCacheKey(spec.diskCacheKey)
                     .build(),
             )
         }

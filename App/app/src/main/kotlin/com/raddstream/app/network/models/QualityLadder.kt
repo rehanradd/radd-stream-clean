@@ -76,6 +76,11 @@ data class LadderLink(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    /** Server protocol truth for THIS winner copy (`hls` |
+     * `progressive` | `dash`), when served on the link itself.
+     * Unread, a DASH winner whose tier named no protocol lost
+     * its shape before the ladder ever saw it. */
+    val protocol: String? = null,
 ) {
     val bestUrl: String? get() = playUrl?.trim()?.takeIf { WireText.isHttpUrl(it) }
     val isEphemeral: Boolean get() = isTemporary == true
@@ -165,6 +170,11 @@ data class LadderTier(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    /** Tier-level probe MIME (`application/dash+xml`, …) when
+     * served on the tier itself — recipe tiers have no winner
+     * link to carry it, and unread it left a DASH tier with a
+     * protocol word but no MIME (or neither). */
+    @SerializedName("mime_type") val mimeType: String? = null,
 )
 
 /** The ladder's own pointer: the rung `Auto` starts at, and the handle it uses. */

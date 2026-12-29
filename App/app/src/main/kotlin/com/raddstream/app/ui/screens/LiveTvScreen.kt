@@ -184,6 +184,9 @@ fun LiveTvScreen(
     onHeaderTab: (HomeFilter) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    // Perf (Scope A): the channel load starts when this surface is
+    // actually visible, not when Home/Search obtain the ViewModel.
+    LaunchedEffect(viewModel) { viewModel.ensureLoaded() }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Inline Live TV (owner, 24 Dec 2026): tap a channel and it plays
     // in the horizontal player at the top, other channels stay below
@@ -1623,23 +1626,63 @@ internal fun LiveTvChannelCard(
  * inside the 16:9 frame, never stretched.
  */
 
-/** APK4634 pin: loading overlay shows until frames, never on error. */
-internal fun liveInlineShowsLoading(hasUrl: Boolean, playbackState: Int, hasError: Boolean): Boolean =
-    !hasError && (!hasUrl || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE)
+/**
+ * APK4634 pin, first-frame truth: the loading overlay shows
+ * until a frame has actually RENDERED
+ * (`onRenderedFirstFrame`), never on error. STATE_READY alone
+ * must not clear it — a channel can sit READY on a black
+ * picture (audio advancing, video stuck) and the old
+ * READY-clears-loader rule hid that behind no spinner and no
+ * timeout. After the first frame, a rebuffer (BUFFERING/IDLE)
+ * spins over the picture again. The one READY exception is a
+ * known audio-only channel (no video group): no frame will
+ * ever render, so the caller marks the flag on READY there —
+ * see [liveInlineKnownAudioOnly]. Pure.
+ */
+internal fun liveInlineShowsLoading(
+    hasUrl: Boolean,
+    playbackState: Int,
+    hasError: Boolean,
+    firstFrameRendered: Boolean,
+): Boolean = !hasError && (
+    !hasUrl ||
+        playbackState == Player.STATE_BUFFERING ||
+        playbackState == Player.STATE_IDLE ||
+        (!firstFrameRendered && playbackState == Player.STATE_READY)
+    )
 
 /**
- * APK4673: inline loading is bounded. A channel that has not reached
- * its first READY frame inside this window stops spinning and shows
- * Retry (channels below stay one tap away) instead of loading
- * forever — a tapped channel included.
+ * Known audio-only, honestly — the main player's rule
+ * ([com.raddstream.app.player.StartDeadline.knownAudioOnly]):
+ * tracks are known and there is no video group at all. A
+ * video group with no selected track is unsupported/failed
+ * video, never audio-only; an empty track list proves
+ * nothing. Only then may STATE_READY stand in for a rendered
+ * frame. Pure.
+ */
+internal fun liveInlineKnownAudioOnly(
+    trackGroupCount: Int,
+    hasVideoGroup: Boolean,
+): Boolean = com.raddstream.app.player.StartDeadline.knownAudioOnly(
+    trackGroupCount = trackGroupCount,
+    hasVideoGroup = hasVideoGroup,
+    videoDisabledByUser = false,
+)
+
+/**
+ * APK4673: inline loading is bounded. A channel that has not
+ * RENDERED its first frame inside this window stops spinning
+ * and shows Retry (channels below stay one tap away) instead
+ * of loading forever — a tapped channel included. READY
+ * without a rendered frame does not disarm this clock.
  */
 internal const val LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS: Long = 7_000L
 
 internal fun liveInlineLoadTimedOut(
     elapsedMs: Long,
-    reachedReady: Boolean,
+    firstFrameRendered: Boolean,
     hasError: Boolean,
-): Boolean = !reachedReady && !hasError &&
+): Boolean = !firstFrameRendered && !hasError &&
     elapsedMs >= LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS
 
 /**
@@ -1700,7 +1743,12 @@ internal fun LiveTvInlinePlayer(
     var currentHeaders by remember { mutableStateOf(channel.httpHeaders.orEmpty()) }
     var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
     var hasError by remember { mutableStateOf(false) }
-    var reachedReady by remember { mutableStateOf(false) }
+    // First RENDERED frame for the current channel/load — the
+    // only signal that clears the loader and disarms the
+    // first-frame timeout. Reset on every channel switch and
+    // every (re)load; STATE_READY alone never sets it (known
+    // audio-only READY is the one exception, in the listener).
+    var firstFrameRendered by remember { mutableStateOf(false) }
     var videoAspect by remember { mutableStateOf<Float?>(null) }
     var retryTick by remember { mutableStateOf(0) }
     var livePlaying by remember { mutableStateOf(true) }
@@ -1743,9 +1791,48 @@ internal fun LiveTvInlinePlayer(
     DisposableEffect(player) {
         val current = player ?: return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                // The honest "started": loader clears and the
+                // first-frame timeout disarms here, not on READY.
+                firstFrameRendered = true
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
-                if (state == Player.STATE_READY) reachedReady = true
+                // READY is NOT a rendered frame: a channel can
+                // sit READY on a black picture. Only a known
+                // audio-only channel (tracks known, no video
+                // group — no frame will ever render) may treat
+                // READY as started.
+                if (state == Player.STATE_READY && !firstFrameRendered) {
+                    val groups = current.currentTracks.groups
+                    if (liveInlineKnownAudioOnly(
+                            trackGroupCount = groups.size,
+                            hasVideoGroup = groups.any { group ->
+                                group.type == C.TRACK_TYPE_VIDEO
+                            },
+                        )
+                    ) {
+                        firstFrameRendered = true
+                    }
+                }
+            }
+            override fun onTracksChanged(
+                tracks: androidx.media3.common.Tracks,
+            ) {
+                // Tracks can land after READY: re-judge the
+                // audio-only exception then, still never on
+                // READY alone with a video group present.
+                if (!firstFrameRendered &&
+                    current.playbackState == Player.STATE_READY &&
+                    liveInlineKnownAudioOnly(
+                        trackGroupCount = tracks.groups.size,
+                        hasVideoGroup = tracks.groups.any { group ->
+                            group.type == C.TRACK_TYPE_VIDEO
+                        },
+                    )
+                ) {
+                    firstFrameRendered = true
+                }
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 // Log-safe class line only (no channel URL/name):
@@ -1777,7 +1864,7 @@ internal fun LiveTvInlinePlayer(
     LaunchedEffect(channel.id) {
         currentHeaders = channel.httpHeaders.orEmpty()
         hasError = false
-        reachedReady = false
+        firstFrameRendered = false
         playbackState = Player.STATE_IDLE
         videoAspect = null
         player?.stop()
@@ -1785,7 +1872,9 @@ internal fun LiveTvInlinePlayer(
     LaunchedEffect(player, url, retryTick) {
         if (player != null && url != null) {
             hasError = false
-            reachedReady = false
+            // Every load (switch, retry, new url) re-arms the
+            // loader + timeout until THIS load renders a frame.
+            firstFrameRendered = false
             playbackState = Player.STATE_BUFFERING
             player?.setMediaItem(
                 PlaybackMediaItemFactory.liveHlsItem(url),
@@ -1803,7 +1892,7 @@ internal fun LiveTvInlinePlayer(
         if (resolveFailed || url == null) return@LaunchedEffect
         delay(LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS)
         if (liveInlineLoadTimedOut(
-                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS, reachedReady, hasError,
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS, firstFrameRendered, hasError,
             )
         ) {
             hasError = true
@@ -1905,7 +1994,10 @@ internal fun LiveTvInlinePlayer(
                     fullscreen = !fullscreen; onFullscreen()
                 })
             })
-            if (liveInlineShowsLoading(url != null, playbackState, showError)) {
+            if (liveInlineShowsLoading(
+                    url != null, playbackState, showError, firstFrameRendered,
+                )
+            ) {
                 Box(
                     Modifier.fillMaxSize()
                         // Before the first frame the cover is solid
@@ -1913,13 +2005,13 @@ internal fun LiveTvInlinePlayer(
                         // behind the spinner. A later rebuffer keeps
                         // the picture and only spins over it.
                         .background(
-                            if (reachedReady) Color.Transparent else MaterialTheme.colorScheme.background,
+                            if (firstFrameRendered) Color.Transparent else MaterialTheme.colorScheme.background,
                         )
                         .testTag("liveTv_inlineLoading"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (!reachedReady) {
+                        if (!firstFrameRendered) {
                             LiveTvLogoPlate(
                                 channel = channel,
                                 modifier = Modifier

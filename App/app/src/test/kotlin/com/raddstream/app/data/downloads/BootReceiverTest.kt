@@ -86,6 +86,56 @@ class BootReceiverTest {
     }
 
     @Test
+    fun `expireStalePreparingEntries fails every stale row in one transform`() {
+        // Scope B batching: one transform for all stale rows, so
+        // the caller persists/emits once. Fresh preparing and
+        // non-preparing rows pass through untouched.
+        val stale1 = entity("1", DeviceDownloadState.PAUSED)
+            .copy(pauseKind = DeviceDownloadPauseKind.PREPARING)
+        val stale2 = entity("2", DeviceDownloadState.PAUSED)
+            .copy(pauseKind = DeviceDownloadPauseKind.PREPARING)
+        val fresh = entity("3", DeviceDownloadState.PAUSED)
+            .copy(
+                pauseKind = DeviceDownloadPauseKind.PREPARING,
+                enqueuedAt = 1000L + 121_000L,
+            )
+        val paused = entity("4", DeviceDownloadState.PAUSED)
+
+        val (updated, staleIds) = expireStalePreparingEntries(
+            listOf(stale1, stale2, fresh, paused),
+            nowMs = 1000L + 121_000L,
+        )
+
+        assertEquals(setOf("1", "2"), staleIds)
+        assertEquals(DeviceDownloadState.FAILED, updated[0].state)
+        assertEquals(DeviceDownloadState.FAILED, updated[1].state)
+        assertEquals(
+            DeviceDownloadErrorKind.PREPARE_FAILED, updated[0].errorKind)
+        assertEquals("Preparing took too long — retry.", updated[0].error)
+        assertEquals(fresh, updated[2])
+        assertEquals(paused, updated[3])
+    }
+
+    @Test
+    fun `recoverInterruptedEntries with onlyIds leaves live rows alone`() {
+        // Scope B deferred startup: only rows that were mid-flight
+        // when the ledger was first read are recovered; a row
+        // started in this process before the background pass runs
+        // keeps its DOWNLOADING state.
+        val list = listOf(
+            entity("dead", DeviceDownloadState.DOWNLOADING),
+            entity("live", DeviceDownloadState.DOWNLOADING),
+        )
+
+        val (recovered, changed) = recoverInterruptedEntries(
+            list, onlyIds = setOf("dead"))
+
+        assertTrue(changed)
+        assertEquals(DeviceDownloadState.QUEUED, recovered[0].state)
+        assertEquals(DeviceDownloadState.DOWNLOADING, recovered[1].state)
+    }
+
+    @Test
     fun `startCommand returns START_REDELIVER_INTENT constant`() {
         // Guard ensuring DownloadService requests redelivery (3) rather than START_NOT_STICKY (2)
         assertEquals(3, Service.START_REDELIVER_INTENT)

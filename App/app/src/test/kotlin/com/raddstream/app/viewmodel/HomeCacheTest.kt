@@ -1,7 +1,14 @@
 package com.raddstream.app.viewmodel
 
 import com.raddstream.app.network.models.Post
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -287,5 +294,48 @@ class HomeCacheTest {
         assertTrue(
             !homeCachePaintable(payload, null, "https://srv.example", purging = false),
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `off-main codec queues gson on the supplied dispatcher`() = runTest {
+        // Scope A: decode/encode must not run on the caller's
+        // (Main) thread. An Unconfined caller runs eagerly until
+        // the first suspension, so an inline codec would complete
+        // at once; the wrapper must instead queue on the supplied
+        // dispatcher and only finish when it runs.
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val json = encodeHomeCache(sections(), updatedAtMs = 1_000L)
+        val decoded = async(Dispatchers.Unconfined) {
+            decodeHomeCacheOffMain(json, dispatcher)
+        }
+        assertFalse(decoded.isCompleted)
+        advanceUntilIdle()
+        assertEquals(1_000L, decoded.await()?.updatedAtMs)
+
+        val encoded = async(Dispatchers.Unconfined) {
+            encodeHomeCacheOffMain(sections(), updatedAtMs = 2_000L, dispatcher = dispatcher)
+        }
+        assertFalse(encoded.isCompleted)
+        advanceUntilIdle()
+        assertEquals(2_000L, decodeHomeCache(encoded.await())?.updatedAtMs)
+    }
+
+    @Test
+    fun `restored sections are snapshots not the decoder's lists`() {
+        // Scope A: publishing must not alias Gson's mutable lists —
+        // mutating the payload afterwards cannot move Home's rows.
+        val items = mutableListOf(post(1), post(2))
+        val payload = CachedHomePayload(
+            updatedAtMs = 1_000L,
+            sections = listOf(
+                CachedHomeSection(key = "recent", title = "Recently added", type = null, sort = null, items = items),
+            ),
+        )
+        val restored = restoreHomeSections(payload)
+        val seeded = restoreSeedSections(payload)
+        items += post(3)
+        assertEquals(listOf(1, 2), restored.single().items.map { it.id })
+        assertEquals(listOf(1, 2), seeded.single().items.map { it.id })
     }
 }

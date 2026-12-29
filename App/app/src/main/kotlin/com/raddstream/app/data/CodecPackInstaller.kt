@@ -122,6 +122,25 @@ object CodecPackInstaller {
             f.isFile && f.length() > 0L &&
                 f.length() == (manifest[lib] ?: -1L)
         }
+
+    /**
+     * Write [text] to [file] only when its current contents differ
+     * (Scope B): the panel config and install markers were rewritten
+     * byte-for-byte on every start/check, paying a file write (and
+     * an mtime bump) for no change. Returns true when a write
+     * happened. A file that cannot be read is treated as different
+     * and written, exactly as the unconditional write behaved.
+     * Callers run this off the main thread.
+     */
+    fun writeTextIfChanged(file: File, text: String): Boolean {
+        val current = runCatching {
+            if (file.isFile) file.readText() else null
+        }.getOrNull()
+        if (current == text) return false
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+        return true
+    }
 }
 
 /**

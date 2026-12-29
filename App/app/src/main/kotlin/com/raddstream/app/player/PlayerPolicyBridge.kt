@@ -492,8 +492,34 @@ data class LadderRung(
      * reads as "no subtitles".
      */
     val subtitleTruth: String? = null,
+    /**
+     * Resolved protocol truth for this rung (`hls` | `dash` |
+     * `progressive`), preserved from the ladder/bundle. [isHls]
+     * alone cannot name DASH — a DASH rung staged with only
+     * `isHls=true` (both manifests are INSTANT_STREAM) reached
+     * the bundle as HLS, and with `isHls=false` as progressive.
+     * Null = shape never proven; [isHls] is then the only word.
+     */
+    val protocol: String? = null,
+    /** MIME riding beside [protocol] (`application/dash+xml`
+     * for DASH); null when neither wire nor protocol names one. */
+    val mimeType: String? = null,
 ) {
     val usable: Boolean get() = band.isNotBlank() && streamId.isNotBlank()
+
+    /** The protocol every downstream door must believe: the
+     * preserved word/MIME first, legacy [isHls] last. Pure. */
+    val resolvedProtocol: String?
+        get() = ladderProtocolFor(protocol, mimeType)
+            ?: when (isHls) {
+                true -> "hls"
+                false -> "progressive"
+                null -> null
+            }
+
+    /** MIME for [resolvedProtocol], canonical for manifests. */
+    val resolvedMimeType: String?
+        get() = ladderMimeFor(resolvedProtocol, mimeType)
 }
 
 /**

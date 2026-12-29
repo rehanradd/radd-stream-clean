@@ -33,6 +33,8 @@ import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.DeviceResumeOutcome
 import com.raddstream.app.data.downloads.DownloadMetadataSnapshot
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.DownloadedLocalQuery
+import com.raddstream.app.data.downloads.DownloadedLocalResolver
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.WatchHistoryDao
@@ -127,6 +129,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -210,36 +214,11 @@ data class DetailUiState(
      */
     val kidsBlocked: Boolean = false,
     val actionMessage: String? = null,
-    /**
-     * Frame-audit D1 (29 Nov 2026): the live download banner for a
-     * download this Detail started — real bytes / percent / ETA while it
-     * moves, "Downloaded ✓" when it lands, gone 4 s later. Null when
-     * nothing this screen started is downloading. It renders as a dark
-     * in-flow card under the action buttons — never a snackbar, never
-     * covering list rows.
-     */
-    val downloadBanner: DownloadBannerState? = null,
-    /**
-     * Spacious progress lane (7 Dec 2026): the active download for
-     * THIS title, from the same ledger the Downloads screen reads —
-     * bytes, percent, state (downloading / queued / paused / failed /
-     * partial), never a fake animation. Null when nothing for this
-     * title is moving: a landed file is the button's own "✓
-     * Downloaded" state, not a progress row, and a title with no
-     * download shows no progress UI at all. Published by
-     * [DetailViewModel.publishDownloadProgress] from the ledger
-     * collector, throttled to ~100 ms between percent updates so the
-     * UI never thrashes on chunk ticks.
-     */
-    val downloadProgress: DetailDownloadProgress? = null,
-    /**
-     * Spacious progress lane: the same ledger rows keyed by handle, so
-     * the quality sheet's per-rung rows can show their own rung's
-     * progress from the same source. A READY row rides along here (a
-     * rung already on the device shows its check); [downloadProgress]
-     * never carries one.
-     */
-    val downloadProgressByHandle: Map<String, DetailDownloadProgress> = emptyMap(),
+    // Perf (29 Dec 2026): the live download banner + progress used to
+    // ride here, so every percent/bytes tick copied the whole state
+    // and recomposed the whole Detail page. They now live in
+    // [DetailDownloadProgressState] on their own flow, read only by
+    // the button morph, the progress row and the quality sheet.
     /** One row per quality band, as the server collapsed them. Empty until it has any. */
     val ladder: LadderForScope = LadderForScope.EMPTY,
     /**
@@ -727,6 +706,39 @@ data class DownloadBannerState(
     val handle: String,
 )
 
+/**
+ * Perf (29 Dec 2026): everything on Detail that ticks while a download
+ * moves, on its own flow instead of inside [DetailUiState] — a percent
+ * tick then recomposes only the small readers (Download-button morph,
+ * inline progress row, quality-sheet rungs), never the whole page.
+ *
+ * [progress] is the active download for THIS title, from the same
+ * ledger the Downloads screen reads — bytes, percent, state
+ * (downloading / queued / paused / failed / partial), never a fake
+ * animation. Null when nothing for this title is moving: a landed
+ * file is the button's own "✓ Downloaded" state, not a progress row.
+ * Published by [DetailViewModel.publishDownloadProgress], throttled
+ * to ~100 ms between percent updates (see
+ * [shouldPublishDownloadProgress]).
+ *
+ * [byHandle] is the same ledger rows keyed by handle, so the quality
+ * sheet's per-rung rows show their own rung's progress from the same
+ * source. A READY row rides along here (a rung already on the device
+ * shows its check); [progress] never carries one.
+ *
+ * [banner] is the live banner for a download this Detail started —
+ * real bytes / percent / ETA while it moves, "Downloaded ✓" when it
+ * lands, gone 4 s later. It is not rendered on Detail (the snackbar
+ * and the progress row carry that news), but its text changed on
+ * every ledger tick, so keeping it in [DetailUiState] alone forced a
+ * full-page recomposition per tick.
+ */
+data class DetailDownloadProgressState(
+    val progress: DetailDownloadProgress? = null,
+    val byHandle: Map<String, DetailDownloadProgress> = emptyMap(),
+    val banner: DownloadBannerState? = null,
+)
+
 /** One episode inside a season download: its best keepable copy. */
 data class SeasonKeepItem(
     val handle: String,
@@ -749,6 +761,10 @@ data class SeasonKeepItem(
      * the download row as its band (see DeviceDownloadEntity.band).
      */
     val band: String? = null,
+    /** Resolved protocol of the planned copy (`dash` has no
+     * saver and must refuse at the enqueue gate, not enqueue
+     * shapeless). Null = unproven. */
+    val protocol: String? = null,
 )
 
 /**
@@ -941,6 +957,7 @@ internal fun seasonKeepPlan(
                 .map { it.streamId }
                 .filter { it.isNotBlank() && it != link.streamId },
             band = best.resolution.wire,
+            protocol = link.protocol,
         )
     }
     if (items.isEmpty()) {
@@ -965,6 +982,7 @@ internal fun seasonKeepPlan(
                             .map { it.streamId }
                             .filter { it.isNotBlank() && it != link.streamId },
                         band = pack.resolution.wire,
+                        protocol = link.protocol,
                     ),
                 ),
                 lockedCount = locked,
@@ -1361,6 +1379,13 @@ class DetailViewModel @Inject constructor(
     )
     val uiState = _uiState.asStateFlow()
 
+    // Perf (29 Dec 2026): download progress on its own flow, so a
+    // percent tick never copies/recomposes the whole Detail page (see
+    // DetailDownloadProgressState). Declared above init like _uiState:
+    // the downloads collector's first emit can land during init.
+    private val _downloadProgressState = MutableStateFlow(DetailDownloadProgressState())
+    val downloadProgressState = _downloadProgressState.asStateFlow()
+
     // Detail redesign (Nov 2026) — Cast: the server's chromecast switch
     // and the network's discoverable receivers, as the ViewModel last saw
     // them. The same two facts the player gated its button on, minus the
@@ -1394,11 +1419,12 @@ class DetailViewModel @Inject constructor(
 
     /**
      * P2 cast (Nov 2026): the cast row's photos, resolved once per
-     * detail load. Each name fetches concurrently (the repository
-     * caches per process, so a re-open costs nothing); a per-name
-     * failure — 503, network — swallows to null, so one dead lookup
-     * never fails the row. Names already in [DetailUiState.castPhotos]
-     * are not re-fetched.
+     * detail load. Names fetch concurrently but capped
+     * ([CAST_PHOTO_CONCURRENCY] at a time, billing order first — the
+     * repository caches per process, so a re-open costs nothing); a
+     * per-name failure — 503, network — swallows to null, so one dead
+     * lookup never fails the row. Names already in
+     * [DetailUiState.castPhotos] are not re-fetched.
      */
     private fun loadCastPhotos(names: List<String>) {
         val missing = names.filter { it !in _uiState.value.castPhotos }
@@ -1410,34 +1436,38 @@ class DetailViewModel @Inject constructor(
             // Each lookup is capped at 5 s and a failed one retries once;
             // a lookup that ANSWERED (person or honest miss) is
             // remembered, a failed one is not cached as null.
-            missing.map { name ->
-                async {
-                    var attempt = 0
-                    var answered = false
-                    var photo: String? = null
-                    while (!answered && attempt < 2) {
-                        attempt++
-                        try {
-                            photo = withTimeout(5_000L) {
-                                catalogRepository.getPerson(name)?.photoUrl
-                                    ?.takeIf { it.isNotBlank() }
-                            }
-                            answered = true
-                        } catch (ex: TimeoutCancellationException) {
-                            if (attempt < 2) delay(1_500L)
-                        } catch (ex: CancellationException) {
-                            throw ex
-                        } catch (_: Exception) {
-                            if (attempt < 2) delay(1_500L)
+            // Perf (29 Dec 2026): at most CAST_PHOTO_CONCURRENCY lookups
+            // in flight — a full cast + directors used to fire every
+            // person request at once, competing with the detail/play
+            // traffic for connections. The retry delay holds its slot,
+            // so a failing name briefly throttles the queue behind it
+            // rather than bursting a second wave.
+            missing.mapWithConcurrencyCap(CAST_PHOTO_CONCURRENCY) { name ->
+                var attempt = 0
+                var answered = false
+                var photo: String? = null
+                while (!answered && attempt < 2) {
+                    attempt++
+                    try {
+                        photo = withTimeout(5_000L) {
+                            catalogRepository.getPerson(name)?.photoUrl
+                                ?.takeIf { it.isNotBlank() }
                         }
-                    }
-                    if (answered || photo != null) {
-                        _uiState.update {
-                            it.copy(castPhotos = it.castPhotos + (name to photo))
-                        }
+                        answered = true
+                    } catch (ex: TimeoutCancellationException) {
+                        if (attempt < 2) delay(1_500L)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (_: Exception) {
+                        if (attempt < 2) delay(1_500L)
                     }
                 }
-            }.awaitAll()
+                if (answered || photo != null) {
+                    _uiState.update {
+                        it.copy(castPhotos = it.castPhotos + (name to photo))
+                    }
+                }
+            }
         }
     }
 
@@ -1647,14 +1677,21 @@ class DetailViewModel @Inject constructor(
         if (handle.isBlank()) return
         bannerHandles += handle
         bannerClearJob?.cancel()
-        _uiState.update {
+        // Perf (29 Dec 2026): the banner rides the progress flow, not
+        // uiState — its text ticks with the ledger and must not
+        // recompose the whole page (see DetailDownloadProgressState).
+        _downloadProgressState.update {
             it.copy(
-                downloadBanner = DownloadBannerState(
+                banner = DownloadBannerState(
                     text = "Preparing $printLabel…",
                     progress = null,
                     isComplete = false,
                     handle = handle,
                 ),
+            )
+        }
+        _uiState.update {
+            it.copy(
                 // Launch fix (13 Dec 2026): the banner state was never
                 // rendered on Detail, so starting a download gave no
                 // toast and (on a substituted handle) no progress row.
@@ -1677,8 +1714,9 @@ class DetailViewModel @Inject constructor(
         if (active.isEmpty()) {
             // A completed banner survives until its 4 s auto-dismiss,
             // even if the row leaves the list first.
-            if (_uiState.value.downloadBanner?.isComplete != true) {
-                _uiState.update { it.copy(downloadBanner = null) }
+            val banner = _downloadProgressState.value.banner
+            if (banner != null && !banner.isComplete) {
+                _downloadProgressState.update { it.copy(banner = null) }
             }
             return
         }
@@ -1691,18 +1729,18 @@ class DetailViewModel @Inject constructor(
         } ?: active.firstOrNull { it.state == DeviceDownloadState.READY }
             ?: return
         val banner = downloadBannerText(row)
-        val current = _uiState.value.downloadBanner
+        val current = _downloadProgressState.value.banner
         if (current?.handle == banner.handle && current.text == banner.text &&
             current.isComplete == banner.isComplete
         ) return
-        _uiState.update { it.copy(downloadBanner = banner) }
+        _downloadProgressState.update { it.copy(banner = banner) }
         if (banner.isComplete) {
             bannerClearJob?.cancel()
             bannerClearJob = viewModelScope.launch {
                 delay(4_000)
-                if (_uiState.value.downloadBanner?.handle == banner.handle) {
+                if (_downloadProgressState.value.banner?.handle == banner.handle) {
                     bannerHandles.remove(banner.handle)
-                    _uiState.update { it.copy(downloadBanner = null) }
+                    _downloadProgressState.update { it.copy(banner = null) }
                 }
             }
         } else {
@@ -1859,8 +1897,10 @@ class DetailViewModel @Inject constructor(
         lastDownloadProgress = candidate
         lastDownloadProgressPublishMs = nowMs
         val byHandle = downloadProgressByHandleFor(latestDownloadRows, handles)
-        _uiState.update {
-            it.copy(downloadProgress = candidate, downloadProgressByHandle = byHandle)
+        // Perf (29 Dec 2026): progress flow only — a percent tick must
+        // not copy uiState and recompose the whole Detail page.
+        _downloadProgressState.update {
+            it.copy(progress = candidate, byHandle = byHandle)
         }
     }
 
@@ -2361,16 +2401,25 @@ class DetailViewModel @Inject constructor(
         } else {
             resolveSelectedBand(chips, state.selectedBand)
         }
-        val allPrints = layout?.let {
-            if (picked != null) {
-                it.seasons.filter { season -> season.number == picked }
-                    .flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
+        // Perf (29 Dec 2026): only the provider-page question is asked
+        // of the print list, and only when nothing plays here — answer
+        // it with a short-circuiting any() instead of flatMapping every
+        // episode's prints into a throwaway list on every publish
+        // (this runs on each download-ledger tick too).
+        val providerOnly = bestPrint == null && layout != null && run {
+            val seasons = if (picked != null) {
+                layout.seasons.filter { season -> season.number == picked }
             } else {
-                it.workPrints +
-                    it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
+                layout.seasons
             }
-        }.orEmpty()
-        val providerOnly = bestPrint == null && allPrints.any { it.opensProviderPage }
+            (picked == null && layout.workPrints.any { it.opensProviderPage }) ||
+                seasons.any { season ->
+                    season.packedPrints.any { it.opensProviderPage } ||
+                        season.episodes.any { episode ->
+                            episode.prints.any { it.opensProviderPage }
+                        }
+                }
+        }
         // b3729 truth consistency: ONE next-episode value feeds the
         // Play label, the episode row's Next mark, the download target
         // and the default row season. Before, Play followed the picked
@@ -2425,9 +2474,9 @@ class DetailViewModel @Inject constructor(
                     playLabel = if (band != null) "Play S$season E$episode · ${shortBandLabel(band)}" else "Play S$season E$episode"
                 }
             }
-            state.ladder.options.any { isHlsOption(it) && it.hasPlayableCopy } -> {
-                // HLS available: the tap starts Auto — the quality
-                // changes in-player.
+            state.ladder.options.any { isManifestOption(it) && it.hasPlayableCopy } -> {
+                // Manifest (HLS or DASH) available: the tap starts
+                // Auto — the quality changes in-player.
                 playLabel = "Play"
                 playHint = "Plays instantly, quality changes while playing."
             }
@@ -2671,16 +2720,8 @@ class DetailViewModel @Inject constructor(
             // substituted/banner handles, so READY never hides.
             titleDownloadHandles()
         }
-        handles.firstNotNullOfOrNull { state.downloadedLocalUris[it] }?.let { return it }
-        // Substituted keep handle may not be in layout; exact title (+episode label) is fallback.
-        val clean = state.post?.let { it.cleanTitle ?: it.title }?.trim() ?: return null
         val next = if (layout.isSeriesLike) primaryScope(layout, state) else null
-        return latestDownloadRows.firstOrNull { row ->
-            row.state == DeviceDownloadState.READY && !row.localUri.isNullOrBlank() &&
-                row.title.trim().equals(clean, ignoreCase = true) &&
-                (next == null || row.printLabel.contains("S${next.first} E${next.second}", true) ||
-                    row.printLabel.contains("S%02d E%02d".format(next.first, next.second), true))
-        }?.localUri
+        return downloadedLocalForScope(next?.first, next?.second, handles)?.localUri
     }
 
     /**
@@ -2690,15 +2731,49 @@ class DetailViewModel @Inject constructor(
      * download back online; scope identity is the same fallback
      * [downloadedUriForTitle] already trusts for the Download button.
      */
-    private fun downloadedUriForScope(season: Int?, episode: Int?): String? {
-        val clean = _uiState.value.post?.let { it.cleanTitle ?: it.title }?.trim() ?: return null
-        return latestDownloadRows.firstOrNull { row ->
-            row.state == DeviceDownloadState.READY && !row.localUri.isNullOrBlank() &&
-                row.title.trim().equals(clean, ignoreCase = true) &&
-                (season == null || episode == null ||
-                    row.printLabel.contains("S$season E$episode", true) ||
-                    row.printLabel.contains("S%02d E%02d".format(season, episode), true))
-        }?.localUri
+    private fun downloadedUriForScope(
+        season: Int?,
+        episode: Int?,
+        handles: List<String> = emptyList(),
+        band: String? = null,
+    ): String? = downloadedLocalForScope(season, episode, handles, band)?.localUri
+
+    /**
+     * Exact-scope READY resolver: work/post identity + exact
+     * season/episode + band/audio compat. Title-only answers only
+     * when work identity is unknown and one candidate survives;
+     * ambiguity is a miss (online), never the wrong file.
+     */
+    private fun downloadedLocalForScope(
+        season: Int?,
+        episode: Int?,
+        handles: List<String> = emptyList(),
+        band: String? = null,
+    ): DeviceDownload? {
+        val scope = downloadScope(season, episode)
+        val state = _uiState.value
+        return DownloadedLocalResolver.resolve(
+            latestDownloadRows,
+            DownloadedLocalQuery(
+                postId = scope.postId,
+                workId = scope.workId,
+                workRef = scope.workRef?.takeUnless { scope.localOnly },
+                title = state.post?.let { it.cleanTitle ?: it.title },
+                season = season,
+                episode = episode,
+                band = band ?: state.selectedBand?.takeIf { it != LadderForScope.AUTO },
+                audio = requestedOpenAudio,
+                handles = handles,
+            ),
+        )
+    }
+
+    /** Local tap owns the device: cancel background warm/mint. */
+    private fun cancelWarmForLocalPlay() {
+        preresolveJob?.cancel()
+        warmHandleInFlight.values.forEach { it.cancel() }
+        warmHandleInFlight.clear()
+        cancelDetailBackgroundWork(exceptReleaseId = -1)
     }
 
     /**
@@ -2923,6 +2998,7 @@ class DetailViewModel @Inject constructor(
         // its file offline before any resume/ladder/online resolve.
         // downloadedUri already scopes series to the next episode.
         state.downloadedUri?.let { uri ->
+            cancelWarmForLocalPlay()
             val next = state.layout?.takeIf { it.isSeriesLike }
                 ?.let { primaryScope(it, state) }
             val startMs = localPlayStartMs(state.resume, next?.first, next?.second)
@@ -3020,9 +3096,9 @@ class DetailViewModel @Inject constructor(
                 }
                 return
             }
-            if (playable.any { isHlsOption(it) }) {
-                // HLS available: play directly on Auto, 1 tap; the
-                // quality switches in the player, not here.
+            if (playable.any { isManifestOption(it) }) {
+                // Manifest (HLS or DASH) available: play directly
+                // on Auto, 1 tap; quality switches in the player.
                 beginPlayResolve()
                 playBest()
                 return
@@ -3106,7 +3182,7 @@ class DetailViewModel @Inject constructor(
             playLadder(picked, ladder = ladder, season = season, episode = episode, explicitPick = true)
             return
         }
-        if (playable.isEmpty() || playable.any { isHlsOption(it) }) {
+        if (playable.isEmpty() || playable.any { isManifestOption(it) }) {
             beginPlayResolve()
             playEpisode(season, episode)
             return
@@ -3545,6 +3621,7 @@ class DetailViewModel @Inject constructor(
         }
         val uri = state.downloadedUri
         if (uri != null) {
+            cancelWarmForLocalPlay()
             // Reverse reuse (8 Dec 2026): the Download button's local play carries
             // the resume too — the file is the next episode's (series) or the
             // whole work's (movie), and the resume names that same episode, so
@@ -3569,7 +3646,7 @@ class DetailViewModel @Inject constructor(
         // Spacious progress lane: the active download owns the tap.
         // PLAY_LOCAL cannot happen here (a landed file with a URI
         // returned above); NONE falls through to the sheet.
-        when (detailDownloadActionFor(state.downloadProgress, hasLocalUri = false)) {
+        when (detailDownloadActionFor(_downloadProgressState.value.progress, hasLocalUri = false)) {
             DetailDownloadAction.PAUSE -> {
                 pauseActiveDownload()
                 return
@@ -3591,7 +3668,7 @@ class DetailViewModel @Inject constructor(
      * paints the paused state.
      */
     fun pauseActiveDownload() {
-        val progress = _uiState.value.downloadProgress ?: return
+        val progress = _downloadProgressState.value.progress ?: return
         deviceDownloads.requestPause(progress.id)
     }
 
@@ -3604,7 +3681,7 @@ class DetailViewModel @Inject constructor(
      * before the call, by the probe.
      */
     fun resumeActiveDownload() {
-        val progress = _uiState.value.downloadProgress ?: return
+        val progress = _downloadProgressState.value.progress ?: return
         viewModelScope.launch {
             if (connectivityProbe.current() == NetworkClass.NONE) {
                 _uiState.update {
@@ -4143,7 +4220,9 @@ class DetailViewModel @Inject constructor(
                         copyId = option.copyId,
                         recipeId = option.recipeId,
                         recipePlan = option.recipePlan,
-                        protocol = option.protocol,
+                        // Resolved shape: DASH proven by MIME/
+                        // category must reach the enqueue gate.
+                        protocol = optionProtocol(option),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, option, target.season, target.episode),
                     )
                 }.getOrNull()
@@ -4202,7 +4281,7 @@ class DetailViewModel @Inject constructor(
                         copyId = opt.copyId,
                         recipeId = opt.recipeId,
                         recipePlan = opt.recipePlan,
-                        protocol = opt.protocol,
+                        protocol = optionProtocol(opt),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, opt, target.season, target.episode),
                     )
                 }.getOrNull()
@@ -4298,7 +4377,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -4386,7 +4465,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -5399,7 +5478,7 @@ class DetailViewModel @Inject constructor(
             scope = downloadScope(season, episode),
             sizeBytes = option.sizeBytes,
             recipePlan = option.recipePlan,
-            protocol = option.protocol,
+            protocol = optionProtocol(option),
             httpHeaders = option.headers,
             copyId = option.copyId,
             recipeId = option.recipeId,
@@ -6790,6 +6869,16 @@ class DetailViewModel @Inject constructor(
     }
 
     private fun preresolveTopLink(printOverride: RankedPrint? = null) {
+        // Downloaded exact scope: no online warm/mint at all.
+        val localScope = if (printOverride != null) {
+            printOverride.season to printOverride.episodeFrom
+        } else {
+            primaryScope(_uiState.value.layout, _uiState.value)
+        }
+        val seriesUnknownScope = printOverride == null &&
+            _uiState.value.layout?.isSeriesLike == true && localScope == null
+        if (!seriesUnknownScope &&
+            downloadedUriForScope(localScope?.first, localScope?.second) != null) return
         // MM top-10 #6: the remembered server first — the print that
         // actually played last visit, when it is still in this layout
         // and can play now. Otherwise the best print the caller may
@@ -8094,11 +8183,14 @@ class DetailViewModel @Inject constructor(
         // quality the tap asked for. The resume position rides along when the
         // resume names this same scope; any other scope starts at 0 and the
         // player still seeds from the file's own stored position.
-        val localUri = (listOf(effective.streamId) + effective.backupHandles)
-            .firstNotNullOfOrNull { localUriForHandle(_uiState.value.downloadedLocalUris, it) }
-            ?: downloadedUriForScope(season, episode)
+        val localUri = downloadedUriForScope(
+            season, episode,
+            handles = listOf(effective.streamId) + effective.backupHandles,
+            band = effective.band,
+        )
         if (localUri != null) {
             if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local")) return
+            cancelWarmForLocalPlay()
             endPlayResolve()
             stageLocalPlay(localUri, season, episode)
             viewModelScope.launch {
@@ -8128,7 +8220,7 @@ class DetailViewModel @Inject constructor(
         // print path; the candidate handle is only the no-plan /
         // race-all-failed fallback, never a short-circuit that leaves
         // the other hosts untried behind a refusing rank-1.
-        if ((isHlsOption(effective) || shouldRaceRecipePlan(effective.recipePlan)) &&
+        if ((isManifestOption(effective) || shouldRaceRecipePlan(effective.recipePlan)) &&
             effective.playsHere) {
             val print = printForHandle(effective.streamId, season, episode)
             if (print != null) {
@@ -8236,8 +8328,18 @@ class DetailViewModel @Inject constructor(
                 // Nothing plays, so the Play tap ends here.
                 endPlayResolve()
                 // 1-21: the rung's runner-ups ride along, so a playlist
-                // winner can be substituted with a file copy.
-                keep(effective.streamId, effective.title, effective.backupHandles)
+                // winner can be substituted with a file copy. The
+                // rung's protocol/plan ride too: a DASH-only rung
+                // must refuse at the gate, not enqueue shapeless.
+                keep(
+                    effective.streamId, effective.title, effective.backupHandles,
+                    band = effective.band,
+                    recipePlan = effective.recipePlan,
+                    protocol = optionProtocol(effective),
+                    copyId = effective.copyId,
+                    recipeId = effective.recipeId,
+                    metadataOption = effective,
+                )
             }
         }
     }
@@ -8307,6 +8409,10 @@ class DetailViewModel @Inject constructor(
                     hostName = it.hostNames.takeIf { hosts -> hosts.isNotEmpty() }
                         ?.joinToString(" + ") ?: it.effectiveHostName,
                     subtitleTruth = it.subtitleTruth,
+                    // Protocol + MIME ride the rung: isHls alone
+                    // staged a DASH copy as HLS into the bundle.
+                    protocol = optionProtocol(it),
+                    mimeType = optionMimeType(it),
                 )
             }
         val rungs = if (directKey != null) {
@@ -8521,14 +8627,17 @@ class DetailViewModel @Inject constructor(
         // play the file instead of paying for the bundle call. Any link of the print
         // counts: every copy of a print is the same quality, so the first downloaded
         // handle is the quality the tap asked for. Same resume rule as playLadder.
-        val localUri = print.links.firstNotNullOfOrNull {
-            localUriForHandle(_uiState.value.downloadedLocalUris, it.streamId)
-        } ?: downloadedUriForScope(print.season, print.episodeFrom)
+        val localUri = downloadedUriForScope(
+            print.season, print.episodeFrom,
+            handles = print.links.map { it.streamId },
+            band = print.resolution.wire,
+        )
         if (localUri != null) {
             if (dropStaleEpisodeResolve(
                     resolveToken, print.season, print.episodeFrom, "playPrint-local",
                 )
             ) return
+            cancelWarmForLocalPlay()
             endPlayResolve()
             // MM top-10 #6: this print launched — remember it for the next visit.
             rememberPlayedPrint(print, link)
@@ -9088,6 +9197,8 @@ class DetailViewModel @Inject constructor(
             kind = null,
             playability = winner.playability,
             score = winner.linkScore,
+            protocol = winner.protocol.wire.takeIf { it != "unknown" },
+            mimeType = winner.mimeType,
         )
         // Session 153: stage the gated ladder's rungs for the winner's band
         // before playing, so a 402 on this print steps down to the next rung
@@ -9268,6 +9379,10 @@ class DetailViewModel @Inject constructor(
             backupHandles = print.links
                 .filter { it.streamId.isNotBlank() && !it.isPageLink && it.streamId != link.streamId }
                 .map { it.streamId },
+            // Shape truth rides into keep(): a DASH print copy
+            // substitutes to a file runner-up or refuses at the
+            // gate — never enqueues as a shapeless file.
+            protocol = link.protocol,
         )
     }
 
@@ -9809,6 +9924,25 @@ fun resumePrintFor(layout: ReleaseLayout, resume: ResumePoint?): RankedPrint? {
  */
 internal fun castAvailableFor(devicesAvailable: Boolean, featureEnabled: Boolean): Boolean =
     devicesAvailable && featureEnabled
+
+/** Perf (29 Dec 2026): cast-photo lookups in flight at once — see loadCastPhotos. */
+internal const val CAST_PHOTO_CONCURRENCY: Int = 4
+
+/**
+ * [map] with at most [concurrency] transforms running at once (a
+ * [Semaphore] permit per item, taken in list order, so earlier items
+ * start first). Results keep list order; a transform may still
+ * publish its own side effect the moment it lands instead of waiting
+ * for the whole batch. Pure coroutine plumbing, so the cap pins in a
+ * unit test without a ViewModel.
+ */
+internal suspend fun <T, R> List<T>.mapWithConcurrencyCap(
+    concurrency: Int,
+    transform: suspend (T) -> R,
+): List<R> = coroutineScope {
+    val semaphore = Semaphore(concurrency)
+    map { item -> async { semaphore.withPermit { transform(item) } } }.awaitAll()
+}
 
 /**
  * Detail redesign (Nov 2026): the print a season-page tile plays — the

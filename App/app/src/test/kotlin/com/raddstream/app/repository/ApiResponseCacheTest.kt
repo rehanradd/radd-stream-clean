@@ -204,6 +204,48 @@ class ApiResponseCacheTest {
     }
 
     @Test
+    fun `stale serve carries the original cachedAtMs and never resets age`() = runBlocking {
+        val fetchedAtMs = nowMs
+        cache().put("detail:v4:v1:42|s|", page("Jawan"))
+
+        // Fresh entry read (new instance = Room promotion) carries
+        // the fetch stamp, not the promotion time.
+        nowMs += 60_000L
+        val restarted = cache()
+        assertEquals(
+            fetchedAtMs,
+            restarted.getFreshEntry("detail:v4:v1:42|s|", BROWSE_TTL_MS, PostsResponse::class.java)
+                ?.cachedAtMs,
+        )
+
+        // Past the TTL the stale serve still carries the original
+        // stamp, however often it is served — so a caller promoting
+        // it into another layer cannot make it fresh again.
+        nowMs = fetchedAtMs + BROWSE_TTL_MS + 1L
+        assertNull(
+            restarted.getFreshEntry("detail:v4:v1:42|s|", BROWSE_TTL_MS, PostsResponse::class.java),
+        )
+        assertEquals(
+            fetchedAtMs,
+            restarted.getStaleEntry("detail:v4:v1:42|s|", PostsResponse::class.java)?.cachedAtMs,
+        )
+        nowMs += BROWSE_TTL_MS
+        assertEquals(
+            fetchedAtMs,
+            restarted.getStaleEntry("detail:v4:v1:42|s|", PostsResponse::class.java)?.cachedAtMs,
+        )
+
+        // Only a fresh fetch (put) updates the timestamp.
+        val refetchedAtMs = nowMs
+        restarted.put("detail:v4:v1:42|s|", page("Jawan 2"))
+        val fresh = restarted.getFreshEntry(
+            "detail:v4:v1:42|s|", BROWSE_TTL_MS, PostsResponse::class.java,
+        )
+        assertEquals(refetchedAtMs, fresh?.cachedAtMs)
+        assertEquals(listOf("Jawan 2"), fresh?.value?.results?.map { it.title })
+    }
+
+    @Test
     fun `clearAll propagates Room failure and still clears memory`() = runBlocking {
         val throwingDao = Proxy.newProxyInstance(
             ApiResponseCacheDao::class.java.classLoader,

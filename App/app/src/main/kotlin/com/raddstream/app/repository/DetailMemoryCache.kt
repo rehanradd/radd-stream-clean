@@ -49,7 +49,12 @@ class DetailMemoryCache(
     @Synchronized
     fun get(key: DetailCacheKey): PostDetail? {
         val entry = entries[key] ?: return null
-        if (nowMs() - entry.cachedAtMs > ttlMs) {
+        // Future-dated (clock moved back) is not fresh either: a
+        // negative age would stay inside the TTL until the clock
+        // caught up, extending the entry past the life its fetch
+        // earned — the same rule ApiResponseCache.getFresh applies.
+        val ageMs = nowMs() - entry.cachedAtMs
+        if (ageMs < 0 || ageMs > ttlMs) {
             entries.remove(key)
             return null
         }
@@ -59,17 +64,26 @@ class DetailMemoryCache(
     /** Store [detail] under [key], evicting the least-recently-used
      *  entry past the cap. A fetch-start [generation] stamp that
      *  no longer matches (host-isolation flip mid-fetch), or a
-     *  purge in flight, drops the write instead of re-poisoning. */
+     *  purge in flight, drops the write instead of re-poisoning.
+     *
+     *  [cachedAtMs] is the stamp of the fetch that earned [detail].
+     *  It defaults to now for a fresh network answer; a caller
+     *  promoting a cached copy (a fresh Room hit, or a stale serve
+     *  under stale-while-revalidate) must pass the entry's original
+     *  stamp through, so the promotion never resets the age and a
+     *  stale detail never becomes "fresh" in this layer for another
+     *  TTL. Only a fresh fetch updates the timestamp. */
     @Synchronized
     fun put(
         key: DetailCacheKey,
         detail: PostDetail,
         generation: String? = CacheGeneration.current,
+        cachedAtMs: Long = nowMs(),
     ) {
         if (generation != CacheGeneration.current ||
             CacheGeneration.purging.get()
         ) return
-        entries[key] = Entry(detail, nowMs())
+        entries[key] = Entry(detail, cachedAtMs)
     }
 
     @Synchronized

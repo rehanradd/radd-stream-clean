@@ -692,37 +692,100 @@ private fun NavHostController.navigateToPost(
     // the only exception: their popUpTo(inclusive) already leaves the
     // source off the stack, so there is nothing to stack.
     val current = currentBackStackEntry
-    val currentPostId = current?.arguments?.getInt(Screen.Detail.ARG_POST_ID) ?: 0
-    val currentWorkId = current?.arguments?.getLong(Screen.Detail.ARG_WORK_ID) ?: -1L
-    val currentOpenAudio = current?.arguments?.getString(Screen.Detail.ARG_OPEN_AUDIO).orEmpty()
     navigate(route) {
         launchSingleTop = shouldSingleTopDetail(
             currentRoute = current?.destination?.route,
-            currentPostId = currentPostId,
-            currentWorkId = currentWorkId,
-            targetPostId = post.id,
-            targetWorkId = post.workId ?: -1L,
-        ) && currentOpenAudio == openAudio
+            current = current.detailRouteIdentity(),
+            target = DetailRouteIdentity(
+                postId = if (post.workId != null) 0 else post.id,
+                workId = post.workId ?: -1L,
+                autoplay = autoplay,
+                openSeason = openSeason,
+                openAudio = openAudio,
+            ),
+        )
     }
 }
 
 /**
- * APK4503 More Like root: launchSingleTop compares destination, not
- * arguments, so Detail -> different Detail reused the same entry and
- * the tap looked dead. Same title stays singleTop (double-tap guard);
- * a different title pushes, so Back returns to the previous Detail.
+ * The full identity a Detail entry was opened with — every argument
+ * the route carries. There is no episode/quality/copy argument on
+ * the route: [openSeason] is the series intent and [openAudio] the
+ * language-copy intent a card promised, so those two plus the
+ * work/post id and the autoplay (play) intent are the whole
+ * identity. A work route carries postId 0 and a post route workId
+ * -1; normalising both sentinels means a work entry and a post
+ * entry for (unknowably) the same title never compare equal — the
+ * fresh push is the safe answer when identity cannot be proven.
+ */
+internal data class DetailRouteIdentity(
+    val postId: Int,
+    val workId: Long,
+    val autoplay: Boolean = false,
+    val openSeason: Int = 0,
+    val openAudio: String = "",
+) {
+    fun normalized(): DetailRouteIdentity = copy(
+        postId = if (workId > 0L) 0 else postId,
+        workId = if (workId > 0L) workId else -1L,
+        openSeason = openSeason.coerceAtLeast(0),
+        openAudio = openAudio.trim().lowercase(),
+    )
+}
+
+/** The identity [this] entry was opened with, or null off-stack. */
+private fun androidx.navigation.NavBackStackEntry?.detailRouteIdentity(): DetailRouteIdentity? =
+    this?.let { entry ->
+        DetailRouteIdentity(
+            postId = entry.arguments?.getInt(Screen.Detail.ARG_POST_ID) ?: 0,
+            workId = entry.arguments?.getLong(Screen.Detail.ARG_WORK_ID) ?: -1L,
+            autoplay = entry.arguments?.getBoolean(Screen.Detail.ARG_AUTOPLAY) ?: false,
+            openSeason = entry.arguments?.getInt(Screen.Detail.ARG_OPEN_SEASON) ?: 0,
+            openAudio = entry.arguments?.getString(Screen.Detail.ARG_OPEN_AUDIO).orEmpty(),
+        )
+    }
+
+/**
+ * APK4503 More Like root, completed: launchSingleTop compares
+ * destination, not arguments, so Detail -> Detail reused the same
+ * entry whenever the title matched — a Season 2 card, a Tamil
+ * poster or a play (autoplay) tap on the title already open was
+ * swallowed and the viewer stayed on the wrong season/copy with
+ * no play. Reuse the existing Detail ONLY on a full identity
+ * match (work/post, season, autoplay, audio copy); anything else
+ * pushes a fresh Detail, so Back returns to the previous one.
+ * Off Detail there is nothing to reuse, so singleTop stays the
+ * double-tap guard it always was.
  */
 internal fun shouldSingleTopDetail(
     currentRoute: String?,
-    currentPostId: Int,
-    currentWorkId: Long,
-    targetPostId: Int,
-    targetWorkId: Long,
+    current: DetailRouteIdentity?,
+    target: DetailRouteIdentity,
 ): Boolean {
     if (currentRoute != Screen.Detail.route) return true
-    val sameWork = currentWorkId > 0L && targetWorkId > 0L && currentWorkId == targetWorkId
-    val samePost = currentPostId != 0 && targetPostId != 0 && currentPostId == targetPostId
-    return sameWork || samePost
+    return current != null && current.normalized() == target.normalized()
+}
+
+/**
+ * The same rule for the season sub-page: its route carries
+ * post/work + season, so a chip jump to another season from the
+ * season page must push that season, never reuse the entry
+ * showing the old one. From Detail itself the destination
+ * differs and singleTop is only the double-tap guard.
+ */
+internal fun shouldSingleTopDetailSeason(
+    currentRoute: String?,
+    currentPostId: Int,
+    currentWorkId: Long,
+    currentSeason: Int,
+    targetPostId: Int,
+    targetWorkId: Long,
+    targetSeason: Int,
+): Boolean {
+    if (currentRoute != Screen.DetailSeason.route) return true
+    val current = DetailRouteIdentity(currentPostId, currentWorkId, openSeason = currentSeason)
+    val target = DetailRouteIdentity(targetPostId, targetWorkId, openSeason = targetSeason)
+    return current.normalized() == target.normalized()
 }
 
 /** APK4510: Home is the popUpTo anchor; restoring it resurrects its segment. */
@@ -1058,8 +1121,17 @@ fun RaddStreamNavGraph(
     LaunchedEffect(deepLinkRequest) {
         val request = deepLinkRequest ?: return@LaunchedEffect
         when (request) {
+            // A detail link arriving over an open Detail reuses it
+            // only on a full identity match; a different title (or
+            // the same title opened as another season/copy, or
+            // with autoplay) pushes fresh instead of being
+            // swallowed by singleTop.
             is DeepLink.Detail -> navController.navigate(Screen.Detail.createRoute(request.postId)) {
-                launchSingleTop = true
+                launchSingleTop = shouldSingleTopDetail(
+                    currentRoute = navController.currentBackStackEntry?.destination?.route,
+                    current = navController.currentBackStackEntry.detailRouteIdentity(),
+                    target = DetailRouteIdentity(postId = request.postId, workId = -1L),
+                )
             }
             // Kids Lock: a shared stream handle carries no genre to
             // vet, so it never opens the player in kids mode. Detail
@@ -1851,7 +1923,20 @@ fun RaddStreamNavGraph(
                         } else {
                             Screen.Detail.createRoute(postId)
                         }
-                        navController.navigate(route) { launchSingleTop = true }
+                        // Full-identity singleTop, as everywhere a
+                        // Detail opens: reuse only the exact entry
+                        // this tap names.
+                        navController.navigate(route) {
+                            launchSingleTop = shouldSingleTopDetail(
+                                currentRoute = navController.currentBackStackEntry?.destination?.route,
+                                current = navController.currentBackStackEntry.detailRouteIdentity(),
+                                target = if (postId < 0) {
+                                    DetailRouteIdentity(postId = 0, workId = -postId.toLong())
+                                } else {
+                                    DetailRouteIdentity(postId = postId, workId = -1L)
+                                },
+                            )
+                        }
                     },
                 )
             }
@@ -2083,7 +2168,20 @@ fun RaddStreamNavGraph(
                         } else {
                             Screen.DetailSeason.createRoute(postId, season, workId)
                         }
-                        navController.navigate(route) { launchSingleTop = true }
+                        navController.navigate(route) {
+                            launchSingleTop = shouldSingleTopDetailSeason(
+                                currentRoute = navController.currentBackStackEntry?.destination?.route,
+                                currentPostId = navController.currentBackStackEntry?.arguments
+                                    ?.getInt(Screen.DetailSeason.ARG_POST_ID) ?: 0,
+                                currentWorkId = navController.currentBackStackEntry?.arguments
+                                    ?.getLong(Screen.DetailSeason.ARG_WORK_ID) ?: -1L,
+                                currentSeason = navController.currentBackStackEntry?.arguments
+                                    ?.getInt(Screen.DetailSeason.ARG_SEASON) ?: 0,
+                                targetPostId = postId,
+                                targetWorkId = workId,
+                                targetSeason = season,
+                            )
+                        }
                     },
                     onActorClick = { actor ->
                         navController.navigate(Screen.Actor.createRoute(actor)) { launchSingleTop = true }
@@ -2194,7 +2292,22 @@ fun RaddStreamNavGraph(
                         } else {
                             Screen.DetailSeason.createRoute(postId, season, workId)
                         }
-                        navController.navigate(route) { launchSingleTop = true }
+                        // Another season pushes fresh; only the
+                        // season already showing is single-top.
+                        navController.navigate(route) {
+                            launchSingleTop = shouldSingleTopDetailSeason(
+                                currentRoute = navController.currentBackStackEntry?.destination?.route,
+                                currentPostId = navController.currentBackStackEntry?.arguments
+                                    ?.getInt(Screen.DetailSeason.ARG_POST_ID) ?: 0,
+                                currentWorkId = navController.currentBackStackEntry?.arguments
+                                    ?.getLong(Screen.DetailSeason.ARG_WORK_ID) ?: -1L,
+                                currentSeason = navController.currentBackStackEntry?.arguments
+                                    ?.getInt(Screen.DetailSeason.ARG_SEASON) ?: 0,
+                                targetPostId = postId,
+                                targetWorkId = workId,
+                                targetSeason = season,
+                            )
+                        }
                     },
                     viewModel = hiltViewModel(parentEntry),
                 )
@@ -2248,8 +2361,15 @@ fun RaddStreamNavGraph(
                     },
                     onPlayNextEpisode = { _, nextPostId, season, episode ->
                         if (nextPostId != null && nextPostId > 0) {
+                            // The entry under the player is the top
+                            // once it pops: reuse it only if it is
+                            // exactly this Detail, else push fresh.
                             navController.navigate(Screen.Detail.createRoute(nextPostId)) {
-                                launchSingleTop = true
+                                launchSingleTop = shouldSingleTopDetail(
+                                    currentRoute = navController.previousBackStackEntry?.destination?.route,
+                                    current = navController.previousBackStackEntry.detailRouteIdentity(),
+                                    target = DetailRouteIdentity(postId = nextPostId, workId = -1L),
+                                )
                                 popUpTo(Screen.Player.route) { inclusive = true }
                             }
                         }
@@ -2259,7 +2379,11 @@ fun RaddStreamNavGraph(
                     // the next-episode advance does.
                     onOpenPost = { postId ->
                         navController.navigate(Screen.Detail.createRoute(postId)) {
-                            launchSingleTop = true
+                            launchSingleTop = shouldSingleTopDetail(
+                                currentRoute = navController.previousBackStackEntry?.destination?.route,
+                                current = navController.previousBackStackEntry.detailRouteIdentity(),
+                                target = DetailRouteIdentity(postId = postId, workId = -1L),
+                            )
                             popUpTo(Screen.Player.route) { inclusive = true }
                         }
                     },
@@ -2273,13 +2397,32 @@ fun RaddStreamNavGraph(
                         // every other post entry — this path skipped
                         // prefetch and Detail opened skeleton-blank.
                         posterPrefetchViewModel.prefetch(post)
+                        // The pick's own season/audio ride the
+                        // route, exactly as navigateToPost carries
+                        // them — a season/language card must not
+                        // land on the plain family Detail.
+                        val openSeason = post.openSeasonEffective ?: 0
+                        val openAudio = post.openAudioEffective.orEmpty()
                         val route = if (post.workId != null) {
-                            Screen.Detail.createRouteForWork(post.workId)
+                            Screen.Detail.createRouteForWork(
+                                post.workId, openSeason = openSeason, openAudio = openAudio,
+                            )
                         } else {
-                            Screen.Detail.createRoute(post.id)
+                            Screen.Detail.createRoute(
+                                post.id, openSeason = openSeason, openAudio = openAudio,
+                            )
                         }
                         navController.navigate(route) {
-                            launchSingleTop = true
+                            launchSingleTop = shouldSingleTopDetail(
+                                currentRoute = navController.previousBackStackEntry?.destination?.route,
+                                current = navController.previousBackStackEntry.detailRouteIdentity(),
+                                target = DetailRouteIdentity(
+                                    postId = if (post.workId != null) 0 else post.id,
+                                    workId = post.workId ?: -1L,
+                                    openSeason = openSeason,
+                                    openAudio = openAudio,
+                                ),
+                            )
                             popUpTo(Screen.Player.route) { inclusive = true }
                         }
                     },

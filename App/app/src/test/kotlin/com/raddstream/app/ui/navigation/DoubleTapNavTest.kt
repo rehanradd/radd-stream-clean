@@ -80,6 +80,12 @@ class DoubleTapNavTest {
                     "a second copy and Back looks broken (speed audit P0-1): " +
                     segment.take(160).replace("\n", " "),
                 segment.contains("launchSingleTop = true") ||
+                    // Detail/Season: singleTop gated on a full
+                    // identity match — reuse only the exact entry
+                    // named, push fresh otherwise. That is the
+                    // double-tap guard plus the wrong-title guard.
+                    segment.contains("launchSingleTop = shouldSingleTopDetail(") ||
+                    segment.contains("launchSingleTop = shouldSingleTopDetailSeason(") ||
                     segment.contains("inclusive = true"),
             )
         }

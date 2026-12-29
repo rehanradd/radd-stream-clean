@@ -288,42 +288,19 @@ class MainActivity : ComponentActivity() {
             // Codec checker every start: missing/old/corrupt pack ->
             // background setup; present+ok or bundled -> no request.
             // Never blocks the app; other formats play normally.
+            // Scope B: the whole check — panel-config write,
+            // PackageManager install-time read, marker/library
+            // reads — runs on the codec IO dispatcher, not on the
+            // main thread this effect composes on. Identical
+            // config/markers are cached or left unwritten there.
             LaunchedEffect(panelControlState.design.codecPackVersion,
                 panelControlState.design.codecPackEnabled,
                 panelControlState.design.codecPackUrl,
                 panelControlState.design.codecPackSha256,
                 panelControlState.design.codecPacks) {
-                val design = panelControlState.design
                 com.raddstream.app.work.CodecPackWorker
-                    .rememberConfig(this@MainActivity, design)
-                val installKey = runCatching {
-                    packageManager.getPackageInfo(packageName, 0)
-                        .firstInstallTime.toString()
-                }.getOrDefault("")
-                if (!com.raddstream.app.data.CodecPack
-                        .inRollout(design, installKey)
-                ) return@LaunchedEffect
-                val action = com.raddstream.app.data.CodecPack.check(
-                    design,
-                    com.raddstream.app.work.CodecPackWorker
-                        .localState(this@MainActivity, design),
-                    System.currentTimeMillis(),
-                    bundledAvailable =
-                        com.raddstream.app.player.FfmpegSupport
-                            .isSoftwareAudioAvailable,
-                    supportedAbis =
-                        android.os.Build.SUPPORTED_ABIS.toList(),
-                )
-                if (action == com.raddstream.app.data.CodecPack.Action
-                        .REQUEST_DOWNLOAD ||
-                    action == com.raddstream.app.data.CodecPack.Action
-                        .UPDATE ||
-                    action == com.raddstream.app.data.CodecPack.Action
-                        .REPAIR
-                ) {
-                    com.raddstream.app.work.CodecPackWorker
-                        .enqueue(this@MainActivity, design)
-                }
+                    .checkAndEnqueueIfNeededOn(
+                        this@MainActivity, panelControlState.design)
             }
 
             // The viewer's own autoplay-previews switch (plan §5 step 10): it gates the

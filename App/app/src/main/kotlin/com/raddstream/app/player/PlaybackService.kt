@@ -3082,11 +3082,17 @@ class PlaybackService : MediaSessionService() {
                 // Unsupported format: light codec-pack check, setup in
                 // background if missing/old/corrupt. App stays usable;
                 // failover below still hops to another copy.
-                runCatching {
-                    com.raddstream.app.work.CodecPackWorker
-                        .checkBeforeUnsupported(
-                            applicationContext,
-                            FfmpegSupport.isSoftwareAudioAvailable)
+                // Scope B: the check is file I/O (panel config,
+                // markers, library stats) and its answer was never
+                // read here, so it runs on the codec IO dispatcher
+                // instead of this player-error (main) thread.
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        com.raddstream.app.work.CodecPackWorker
+                            .checkBeforeUnsupportedOn(
+                                applicationContext,
+                                FfmpegSupport.isSoftwareAudioAvailable)
+                    }
                 }
             }
             val decision = machine.onFailure(

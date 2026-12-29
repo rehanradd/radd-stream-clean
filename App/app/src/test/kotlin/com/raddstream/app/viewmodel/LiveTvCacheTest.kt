@@ -1,7 +1,14 @@
 package com.raddstream.app.viewmodel
 
 import com.raddstream.app.network.models.LiveTvChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -48,6 +55,28 @@ class LiveTvCacheTest {
         val decoded = LiveTvCache.decode(legacy)
         assertEquals(1, decoded?.channels?.size)
         assertNull(decoded?.savedAtMillis)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun offMainCodecQueuesGsonOnTheSuppliedDispatcher() = runTest {
+        // Scope A: encode/decode must not run on the caller's
+        // (Main) thread. An Unconfined caller runs eagerly until
+        // the first suspension, so an inline codec would complete
+        // at once; the wrappers must queue on the dispatcher.
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val channels = listOf(channel(36, "ABC News"))
+        val encoded = async(Dispatchers.Unconfined) {
+            LiveTvCache.encodeOffMain(channels, listOf("news"), dispatcher = dispatcher)
+        }
+        assertFalse(encoded.isCompleted)
+        advanceUntilIdle()
+        val decoded = async(Dispatchers.Unconfined) {
+            LiveTvCache.decodeOffMain(encoded.await(), dispatcher)
+        }
+        assertFalse(decoded.isCompleted)
+        advanceUntilIdle()
+        assertEquals(channels, decoded.await()?.channels)
     }
 
     @Test

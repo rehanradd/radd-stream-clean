@@ -2006,38 +2006,56 @@ internal fun SettingsContent(
                             style = settingsHelperStyle(),
                         )
                         Row {
+                            // Scope B: deleting the pack (recursive
+                            // library delete) and enqueueing setup
+                            // (panel-config write) are file I/O, so
+                            // they run on IO in the same order as
+                            // before — delete first, then enqueue —
+                            // and only the toast returns to Main.
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = {
-                                com.raddstream.app.work.CodecPackWorker
-                                    .deletePack(settingsContext)
-                                android.widget.Toast.makeText(
-                                    settingsContext,
-                                    "More video types removed",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                snackbarScope.launch(
+                                    kotlinx.coroutines.Dispatchers.IO) {
+                                    com.raddstream.app.work.CodecPackWorker
+                                        .deletePack(settingsContext)
+                                    kotlinx.coroutines.withContext(
+                                        kotlinx.coroutines.Dispatchers.Main) {
+                                        android.widget.Toast.makeText(
+                                            settingsContext,
+                                            "More video types removed",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
                             }) { Text("Remove") }
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = {
-                                com.raddstream.app.work.CodecPackWorker
-                                    .deletePack(settingsContext)
-                                val started = com.raddstream.app.work
-                                    .CodecPackWorker
-                                    .enqueue(settingsContext, design)
-                                android.widget.Toast.makeText(
-                                    settingsContext,
-                                    if (started) {
-                                        design.codecSetupText.ifBlank {
-                                            com.raddstream.app.data
-                                                .CodecPack.SETUP_TEXT
-                                        }
-                                    } else {
-                                        "More video types: " +
-                                            "normal videos ready"
-                                    },
-                                    android.widget.Toast.LENGTH_LONG,
-                                ).show()
+                                snackbarScope.launch(
+                                    kotlinx.coroutines.Dispatchers.IO) {
+                                    com.raddstream.app.work.CodecPackWorker
+                                        .deletePack(settingsContext)
+                                    val started = com.raddstream.app.work
+                                        .CodecPackWorker
+                                        .enqueue(settingsContext, design)
+                                    kotlinx.coroutines.withContext(
+                                        kotlinx.coroutines.Dispatchers.Main) {
+                                        android.widget.Toast.makeText(
+                                            settingsContext,
+                                            if (started) {
+                                                design.codecSetupText.ifBlank {
+                                                    com.raddstream.app.data
+                                                        .CodecPack.SETUP_TEXT
+                                                }
+                                            } else {
+                                                "More video types: " +
+                                                    "normal videos ready"
+                                            },
+                                            android.widget.Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                }
                             }) { Text("Repair") }
                         }
                         // Limrun 3472: the painted line carries version

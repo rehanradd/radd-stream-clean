@@ -155,6 +155,19 @@ data class PlaybackInfo(
     fun isDash(): Boolean = shape() == "dash"
 
     /**
+     * The resolved protocol word (`hls` | `dash` | `progressive`)
+     * every downstream door must believe — download included.
+     * Reading the raw [protocol] field alone lost a DASH copy
+     * proven only by its MIME/kind/container/address, and the
+     * download gate then treated it as saveable. Null = unproven.
+     */
+    fun resolvedProtocol(): String? = shape()
+
+    /** MIME riding beside [resolvedProtocol]: served verbatim
+     * when it agrees, canonical manifest MIME for hls/dash. */
+    fun resolvedMimeType(): String? = ladderMimeFor(shape(), mimeType)
+
+    /**
      * One shape answer, so a copy can never be HLS and DASH at
      * once (27 Dec 2026: protocol=dash + container=m3u8 read both,
      * and the manifest MIME picker silently chose HLS). Order:
@@ -169,6 +182,11 @@ data class PlaybackInfo(
         if (proto == "hls" || proto == "dash") return proto
         val mime = WireRecipe.normalizeProtocol(mimeType)
         if (mime == "hls" || mime == "dash") return mime
+        // Kind word (`dash`/`dash_manifest`/`manifest`): a copy
+        // proven DASH only by kind met the progressive reader
+        // and the download saver as if it were a file.
+        val kindWord = WireRecipe.normalizeProtocol(kind)
+        if (kindWord == "hls" || kindWord == "dash") return kindWord
         if (proto == "progressive") return proto
         WireRecipe.normalizeProtocol(container)?.let { return it }
         if (mime == "progressive") return mime
@@ -210,6 +228,11 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
             isHls = rendition.playback.isHls(),
+            // Protocol + MIME ride the rung: isHls alone folded
+            // a DASH rendition into HLS (true) or progressive
+            // (false) on every later quality switch/download.
+            protocol = rendition.playback.resolvedProtocol(),
+            mimeType = rendition.playback.resolvedMimeType(),
             // APK4643: bundle subtitle rows are this copy's proof;
             // absence stays unknown, never proven-none.
             subtitleTruth = if (rendition.tracks.subtitles.isNotEmpty()) {
@@ -448,6 +471,10 @@ data class PlaybackDownloadOption(
     @SerializedName("size_bytes") val sizeBytes: Long = 0L,
     @SerializedName("score") val score: Int = 0,
     @SerializedName("expires_at") val expiresAt: Long? = null,
+    /** Protocol/MIME truth when served: a DASH download option
+     * must stay recognisably DASH (no saver) at every door. */
+    @SerializedName("protocol") val protocol: String? = null,
+    @SerializedName("mime_type") val mimeType: String? = null,
 )
 
 /** §5 `failure_policy` — client-mandated failover parameters. */
@@ -554,6 +581,11 @@ data class PlaybackBundle(
             // this handle — the player sends them verbatim. Empty when the
             // caller has none, which keeps the old behaviour exactly.
             headers: Map<String, String> = emptyMap(),
+            // Staged ladder protocol truth for this handle. The
+            // single-rung path carried only a manifest MIME, so
+            // a staged DASH rung with no MIME arrived shapeless
+            // and classified progressive.
+            protocol: String? = null,
         ): PlaybackBundle {
             val classified = LinkClassification.classify(
                 SourceDetail(
@@ -561,11 +593,15 @@ data class PlaybackBundle(
                     playUrl = playUrl,
                     label = label,
                     kind = kind,
+                    protocol = protocol,
                     mimeType = mimeType,
                     isResumable = resumable,
                     isTemporary = ephemeral,
                 ),
             )
+            val resolvedProtocol = ladderProtocolFor(
+                protocol, mimeType, kind, playUrl,
+            ) ?: classified.protocol.wire.takeIf { it != "unknown" }
             return PlaybackBundle(
                 session = SessionInfo(id = "v1-$title".hashCode().toString(16)),
                 target = PlayTarget(kind = "work", id = 0),
@@ -579,10 +615,11 @@ data class PlaybackBundle(
                             label = label,
                             kind = classified.kind.wire,
                             playabilityWire = classified.playability.wire,
-                            mimeType = mimeType,
+                            mimeType = ladderMimeFor(resolvedProtocol, mimeType),
                             resumable = resumable,
                             ephemeral = ephemeral,
-                            protocol = classified.protocol.wire,
+                            protocol = resolvedProtocol
+                                ?: classified.protocol.wire,
                             backupStreamIds = backupHandles.filter { it.isNotBlank() },
                             httpHeaders = headers,
                         ),
@@ -623,6 +660,11 @@ data class PlaybackBundle(
                         streamId = rung.streamId,
                         playUrl = playUrl,
                         label = rung.label,
+                        // The rung's preserved shape: without it
+                        // classification guessed from the bare
+                        // redirector address (progressive).
+                        protocol = rung.resolvedProtocol,
+                        mimeType = rung.resolvedMimeType,
                         isResumable = false,
                         isTemporary = false,
                     ),
@@ -640,7 +682,12 @@ data class PlaybackBundle(
                         label = rung.label,
                         kind = classified.kind.wire,
                         playabilityWire = classified.playability.wire,
-                        protocol = if (rung.isHls == true) "hls" else classified.protocol.wire,
+                        // Preserved protocol + MIME verbatim: a
+                        // DASH rung stays dash + dash+xml here,
+                        // never hls (isHls=true) or progressive.
+                        protocol = rung.resolvedProtocol
+                            ?: classified.protocol.wire,
+                        mimeType = rung.resolvedMimeType,
                         backupStreamIds = rung.backupHandles.filter { it.isNotBlank() },
                         // G1: the rung's own per-URL headers ride the
                         // rendition — empty when the server sent none.
@@ -706,7 +753,9 @@ data class PlaybackBundle(
                             label = candidate.label,
                             kind = cls.kind.wire,
                             playabilityWire = cls.playability.wire,
-                            mimeType = candidate.mimeType,
+                            mimeType = ladderMimeFor(
+                                cls.protocol.wire, candidate.mimeType,
+                            ),
                             resumable = candidate.resumable,
                             ephemeral = candidate.ephemeral,
                             protocol = cls.protocol.wire,

@@ -85,6 +85,12 @@ data class RankedLink(
     /** Client-side decrypt scheme ("aes-ctr") when this copy's bytes are
      * ciphertext the app must decrypt on-device. Null/absent = plain bytes. */
     val decrypt: String? = null,
+    /** Resolved protocol truth (`hls` | `dash` | `progressive`)
+     * and its MIME, preserved from classification. Dropped,
+     * a DASH print link reached keep() shapeless and the
+     * download gate could not refuse it. Null = unproven. */
+    val protocol: String? = null,
+    val mimeType: String? = null,
 ) {
     /** Presentable by our one player: our handle, our address, and the server says it streams. */
     val playableHere: Boolean
@@ -788,6 +794,11 @@ object ReleaseLayoutBuilder {
             kind = source.kind,
             playability = assessment.playability,
             score = LinkClassification.rankOf(source),
+            protocol = assessment.protocol.wire
+                .takeIf { it != "unknown" },
+            mimeType = com.raddstream.app.player.ladderMimeFor(
+                assessment.protocol.wire, source.mimeType,
+            ),
         )
     }
 }

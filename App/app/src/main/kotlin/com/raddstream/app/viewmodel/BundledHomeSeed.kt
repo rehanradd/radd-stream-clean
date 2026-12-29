@@ -3,6 +3,9 @@ package com.raddstream.app.viewmodel
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Bundled Home seed (Nov 2026): the first-open Home, shipped inside the APK.
@@ -43,6 +46,20 @@ object BundledHomeSeed {
             ?: return null
         return decodeHomeCache(json)
     }
+
+    /**
+     * Perf (Scope A): [load] is an asset read plus a Gson decode of
+     * the whole seed — both used to run on Main at Home entry, in
+     * front of first paint on a fresh install. Production goes
+     * through here so the read + decode land on [Dispatchers.IO]
+     * and only the decoded payload crosses back to Main. The
+     * dispatcher is a parameter so a test can prove the read is
+     * queued there instead of running on the caller's thread.
+     */
+    internal suspend fun loadOffMain(
+        readJson: () -> String?,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): CachedHomePayload? = withContext(dispatcher) { load(readJson) }
 }
 
 /** The asset read behind [BundledHomeSeed.load], as Hilt provides it. */

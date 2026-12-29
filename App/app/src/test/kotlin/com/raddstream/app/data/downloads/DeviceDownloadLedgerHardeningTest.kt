@@ -15,6 +15,7 @@ import com.raddstream.app.sync.SyncAccountRepository
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,6 +37,11 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
  * `toUi()` (Kotlin's non-null check) during Hilt injection, before any
  * frame. These tests pin the fix at the ledger's edge: a row whose state
  * no build recognises must be dropped, never crash construction.
+ *
+ * Scope B: construction no longer loads the ledger at all; the
+ * deferred background startup pass does. buildRepo drives that pass
+ * synchronously (Unconfined dispatcher) so the assertions below
+ * still pin the loaded ledger, without racing real IO.
  *
  * Runs on the JVM under Robolectric because this project has no emulator
  * image. Requires an x86_64 runner (robolectric/robolectric#9166).
@@ -84,7 +90,14 @@ class DeviceDownloadLedgerHardeningTest {
             db.syncedProgressDao(),
             CoroutineScope(Dispatchers.Unconfined),
         )
-        return DeviceDownloadsRepository(app, provider, syncRepo)
+        val repo = DeviceDownloadsRepository(app, provider, syncRepo)
+        // Scope B deferred startup: run the background ledger
+        // load/expire/recover pass now, on this thread, through
+        // its dispatcher parameter.
+        runBlocking {
+            repo.autoResumeInterruptedOn(Dispatchers.Unconfined)
+        }
+        return repo
     }
 
     // DeviceDownloadsRepository keeps these two names private; the literals

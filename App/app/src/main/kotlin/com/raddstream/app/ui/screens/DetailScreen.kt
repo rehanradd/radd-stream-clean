@@ -324,6 +324,13 @@ fun DetailScreen(
     onPlayerHomeClick: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
+    // Perf (29 Dec 2026): download progress ticks on its own flow.
+    // Collected as a State whose value is deliberately NOT read in
+    // this body — only the provider lambdas below read it, inside
+    // the actions item, the progress-row item and the quality sheet,
+    // so a percent tick recomposes those small scopes, never the
+    // whole Detail page.
+    val downloadProgressState = viewModel.downloadProgressState.collectAsState()
     // 27 Dec shared-position: one-player surface belongs to THIS
     // title only; a new Detail must not inherit started/expanded
     // (and the shared player position) from the previous title.
@@ -951,7 +958,7 @@ fun DetailScreen(
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's
                 // action button pauses / resumes in place.
-                downloadProgress = state.downloadProgress,
+                downloadProgressProvider = { downloadProgressState.value.progress },
                 onPauseDownload = viewModel::pauseActiveDownload,
                 onResumeDownload = viewModel::resumeActiveDownload,
                 onOpenDownloads = onOpenDownloads,
@@ -1214,8 +1221,10 @@ fun DetailScreen(
             onSelectOption = { option -> viewModel.selectQualityBand(option.band) },
             onSelectAuto = { viewModel.selectQualityBand(LadderForScope.AUTO) },
             // Spacious progress lane: the sheet's per-rung rows show
-            // their own rung's progress from the same ledger.
-            downloadProgressByHandle = state.downloadProgressByHandle,
+            // their own rung's progress from the same ledger. Provider,
+            // read inside the sheet, so a tick never recomposes the
+            // page behind it.
+            downloadProgressByHandleProvider = { downloadProgressState.value.byHandle },
             seasonEpisodes = state.layout?.seasons
                 ?.firstOrNull {
                     it.number == (sheet.wholeSeasonNumber ?: sheet.season)
@@ -1597,6 +1606,8 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
 internal fun DetailContent(
     post: PostDetail,
     seasons: List<SeasonGroup>,
+    /** Retained for API compatibility (tests + previews pass it); the
+     * dead allPrints flatMap that read it is gone (29 Dec 2026). */
     workPrints: List<RankedPrint>,
     isSeries: Boolean,
     /** The latest scope this device stopped in, if it has a print to play — else null.
@@ -1646,8 +1657,13 @@ internal fun DetailContent(
      * sheet rungs read it by handle. [onPauseDownload] /
      * [onResumeDownload] are the row's in-place actions; a tap on the
      * row itself opens Downloads via [onOpenDownloads].
+     *
+     * Perf (29 Dec 2026): a provider, not a value — it is read only
+     * inside the actions/progress-row item scopes (and as a derived
+     * presence boolean for the hero), so a percent tick never
+     * recomposes this whole content body.
      */
-    downloadProgress: DetailDownloadProgress? = null,
+    downloadProgressProvider: () -> DetailDownloadProgress? = { null },
     onPauseDownload: () -> Unit = {},
     onResumeDownload: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
@@ -1823,7 +1839,16 @@ internal fun DetailContent(
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     val directorLabel = stringResource(R.string.detail_director_title)
-    val allPrints = (workPrints + seasons.flatMap { it.episodes.flatMap { e -> e.prints } } + seasons.flatMap { it.packedPrints })
+    // Perf (29 Dec 2026): download-progress presence as a derived
+    // boolean — the hero's inlinePaused and the progress row's
+    // existence flip only when a download starts/stops, so percent
+    // ticks in between invalidate neither this body nor the hero.
+    // The full progress value is read inside the actions and
+    // progress-row items below.
+    val currentDownloadProgressProvider by rememberUpdatedState(downloadProgressProvider)
+    val hasDownloadProgress by remember {
+        derivedStateOf { currentDownloadProgressProvider() != null }
+    }
     // The dead end's way out: the similar rail is the last item on the
     // page, and the requester is what scrolls it into view from the
     // actions above. Owned here, so the button and the rail agree.
@@ -2100,7 +2125,7 @@ internal fun DetailContent(
                     inlinePreview = inlinePreview,
                     // Never steal Play/Download bandwidth: preview
                     // pauses while a Play resolve or download moves.
-                    inlinePaused = playStarting || downloadProgress != null,
+                    inlinePaused = playStarting || hasDownloadProgress,
                     onFullscreenInline = onFullscreenInline,
                     playerViewModel = playerViewModel,
                     playerStarted = playerStarted,
@@ -2202,7 +2227,9 @@ internal fun DetailContent(
                     onPlayPrimary = playSelected,
                     downloadLabel = downloadLabel,
                     downloadEnabled = downloadEnabled,
-                    downloadProgress = downloadProgress,
+                    // Perf: read here, inside the actions item, so a
+                    // percent tick recomposes only this item.
+                    downloadProgress = downloadProgressProvider(),
                     onDownloadPrimary = downloadSelected,
                     playHint = playHint,
                     downloadHint = downloadHint,
@@ -2225,22 +2252,27 @@ internal fun DetailContent(
         // lands (a landed file is the button's own "✓ Downloaded").
         // A tap opens Downloads; the action button pauses / resumes in
         // place. Nothing renders when no download exists for the title.
-        downloadProgress?.let { progress ->
+        // Perf (29 Dec 2026): existence reads the derived presence
+        // boolean; the full value is read inside the item, so a
+        // percent tick recomposes only this row.
+        if (hasDownloadProgress) {
             item(key = "detail-download-progress", contentType = "detail-download-progress") {
-                DetailDownloadProgressRow(
-                    progress = progress,
-                    modifier = pageSides,
-                    onAction = {
-                        when (detailDownloadActionFor(progress, hasLocalUri = false)) {
-                            DetailDownloadAction.PAUSE -> onPauseDownload()
-                            DetailDownloadAction.RESUME,
-                            DetailDownloadAction.RETRY -> onResumeDownload()
-                            DetailDownloadAction.PLAY_LOCAL,
-                            DetailDownloadAction.NONE -> Unit
-                        }
-                    },
-                    onOpenDownloads = onOpenDownloads,
-                )
+                downloadProgressProvider()?.let { progress ->
+                    DetailDownloadProgressRow(
+                        progress = progress,
+                        modifier = pageSides,
+                        onAction = {
+                            when (detailDownloadActionFor(progress, hasLocalUri = false)) {
+                                DetailDownloadAction.PAUSE -> onPauseDownload()
+                                DetailDownloadAction.RESUME,
+                                DetailDownloadAction.RETRY -> onResumeDownload()
+                                DetailDownloadAction.PLAY_LOCAL,
+                                DetailDownloadAction.NONE -> Unit
+                            }
+                        },
+                        onOpenDownloads = onOpenDownloads,
+                    )
+                }
             }
         }
 
@@ -7242,6 +7274,12 @@ internal fun DetailQualitySheet(
      * progress from the same source as the inline row.
      */
     downloadProgressByHandle: Map<String, DetailDownloadProgress> = emptyMap(),
+    /**
+     * Perf (29 Dec 2026): live alternative to [downloadProgressByHandle]
+     * — read inside this sheet only, so a percent tick recomposes the
+     * open sheet, never the page behind it. Wins when non-null.
+     */
+    downloadProgressByHandleProvider: (() -> Map<String, DetailDownloadProgress>)? = null,
     /** 3902: season episodes for Select-episodes / skipped counts. */
     seasonEpisodes: List<EpisodeGroup> = emptyList(),
     seasonMissingNote: String? = null,
@@ -7260,6 +7298,9 @@ internal fun DetailQualitySheet(
     lockedEpisodeNumbers: Set<Int> = emptySet(),
     onLockedEpisode: (Int) -> Unit = {},
 ) {
+    // Perf: progress read in this sheet's scope only (see provider doc).
+    val resolvedDownloadProgressByHandle =
+        downloadProgressByHandleProvider?.invoke() ?: downloadProgressByHandle
     // 3856: Detail's OWN sheet, fully expanded — not the player's
     // PlayerSheet (landscape side panel / partial-expansion fold clipped
     // Bandaa/Signal/Poison to Auto+720 in view while 1080/720/480 were
@@ -7282,7 +7323,7 @@ internal fun DetailQualitySheet(
             onLockedRow = onLockedRow,
             onSelectOption = onSelectOption,
             onSelectAuto = onSelectAuto,
-            downloadProgressByHandle = downloadProgressByHandle,
+            downloadProgressByHandle = resolvedDownloadProgressByHandle,
             seasonEpisodes = seasonEpisodes,
             seasonMissingNote = seasonMissingNote,
             episodeDownloadable = episodeDownloadable,

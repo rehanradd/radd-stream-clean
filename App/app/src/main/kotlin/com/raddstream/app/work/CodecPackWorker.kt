@@ -21,6 +21,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Codec pack setup (Lane1 23 Dec 2026): first install / missing /
@@ -39,7 +42,12 @@ class CodecPackWorker(
 
     override suspend fun doWork(): Result {
         DiagnosticsBus.recordBackground("CodecPackWorker", "start")
-        val result = runCatching { doWorkInner() }
+        // Scope B: the download, hashing, unzip and marker writes
+        // are file/network I/O — pin them to IO explicitly instead
+        // of relying on whichever executor WorkManager picked.
+        val result = runCatching {
+            withContext(Dispatchers.IO) { doWorkInner() }
+        }
         result.onSuccess {
             DiagnosticsBus.recordBackground(
                 "CodecPackWorker", "ok", detail = "result=$it",
@@ -71,6 +79,8 @@ class CodecPackWorker(
         }
         File(dir, "last-attempt.txt")
             .writeText(System.currentTimeMillis().toString())
+        // lastAttemptMs is part of the cached marker snapshot.
+        invalidateCaches()
         val part = File(dir, "pack-v$version-$abi.zip.part")
         val zip = File(dir, "pack-v$version-$abi.zip")
         if (!zip.exists() || !verifyFile(zip, sha, sizeBytes, signature)) {
@@ -144,13 +154,24 @@ class CodecPackWorker(
             return Result.retry()
         }
         oldDir.deleteRecursively()
-        File(dir, "installed-version.txt").writeText(version.toString())
-        File(dir, "installed-sha.txt").writeText(sha.lowercase())
-        File(dir, "installed-abi.txt").writeText(abi)
-        File(dir, "installed-size.txt").writeText(sizeBytes.toString())
-        File(dir, "installed-manifest.txt")
-            .writeText(CodecPackInstaller.manifestText(sizes))
+        // No identical rewrites (Scope B): a repair reinstalling
+        // the same pack leaves unchanged markers untouched.
+        CodecPackInstaller.writeTextIfChanged(
+            File(dir, "installed-version.txt"), version.toString())
+        CodecPackInstaller.writeTextIfChanged(
+            File(dir, "installed-sha.txt"), sha.lowercase())
+        CodecPackInstaller.writeTextIfChanged(
+            File(dir, "installed-abi.txt"), abi)
+        CodecPackInstaller.writeTextIfChanged(
+            File(dir, "installed-size.txt"), sizeBytes.toString())
+        CodecPackInstaller.writeTextIfChanged(
+            File(dir, "installed-manifest.txt"),
+            CodecPackInstaller.manifestText(sizes))
         zip.delete() // libs installed; zip bytes no longer needed
+        // The pack on disk just changed: drop the cached marker
+        // snapshot and any cached ensureLoaded failure so the
+        // load below (and the next start check) reads the new pack.
+        invalidateCaches()
         ensureLoaded(applicationContext)
         Result.success()
     }.getOrDefault(Result.retry())
@@ -190,6 +211,73 @@ class CodecPackWorker(
 
         fun packDir(context: Context): File =
             File(context.filesDir, "codec-pack").apply { mkdirs() }
+
+        /**
+         * Scope B: codec file I/O runs here — IO, serialized to
+         * one task at a time so two start checks (a panel design
+         * change relaunching MainActivity's effect) cannot race
+         * their panel-config writes or marker reads out of order.
+         * The worker's own download does NOT use this dispatcher;
+         * it runs on the IO pool in [doWork], so a long download
+         * never blocks a check. Suspend entry points take a
+         * dispatcher parameter so tests can drive them
+         * synchronously instead of racing real IO.
+         */
+        private val codecIoDispatcher: CoroutineDispatcher =
+            Dispatchers.IO.limitedParallelism(1)
+
+        /** Install markers as last read from [dirPath]; see [localState]. */
+        private data class MarkerSnapshot(
+            val dirPath: String,
+            val version: Int,
+            val storedSha: String,
+            val abi: String,
+            val zipSize: Long,
+            val whole: Boolean,
+            val lastAttemptMs: Long,
+        )
+
+        // Scope B caches. Every write to the codec-pack dir goes
+        // through this object (worker install, last-attempt stamp,
+        // panel config, Settings delete), and each of those write
+        // sites invalidates or updates its cache, so a cached
+        // answer is never older than this process's own last
+        // write. Keyed by directory path so a different context
+        // (tests, another user profile) never reads this one's
+        // snapshot. Guarded by the companion monitor: every
+        // accessor below is @Synchronized.
+        private var cachedMarkers: MarkerSnapshot? = null
+        private var cachedPanelConfig: Pair<String, String>? = null
+        private var ensureLoadedFailedForDir: String? = null
+        private var cachedInstallKey: Pair<String, String>? = null
+
+        /** Drop cached marker/config/load answers after a pack-dir write. */
+        @Synchronized
+        internal fun invalidateCaches() {
+            cachedMarkers = null
+            cachedPanelConfig = null
+            ensureLoadedFailedForDir = null
+        }
+
+        /**
+         * Rollout bucket key: the package's first-install time.
+         * It never changes for an installed package, so it is read
+         * from PackageManager (a binder IPC) once per process and
+         * cached; callers run this off the main thread regardless.
+         */
+        @Synchronized
+        fun firstInstallTimeKey(context: Context): String {
+            cachedInstallKey?.let { (packageName, key) ->
+                if (packageName == context.packageName) return key
+            }
+            val key = runCatching {
+                context.packageManager
+                    .getPackageInfo(context.packageName, 0)
+                    .firstInstallTime.toString()
+            }.getOrDefault("")
+            cachedInstallKey = context.packageName to key
+            return key
+        }
 
         fun verifyEd25519(signatureB64: String, message: String):
             Boolean {
@@ -247,18 +335,32 @@ class CodecPackWorker(
          * calls it again before building renderers. No pack
          * installed = fast no-op, bundled decoder path unchanged.
          * Returns true only when every library loaded.
+         *
+         * Scope B: this first call stays synchronous on purpose —
+         * backgrounding it would let a probe cache "unavailable"
+         * before the pack loads, changing behaviour, not just
+         * threading. What is cached is the repeat cost: a failed
+         * attempt (no pack / corrupt pack) is remembered, so the
+         * PlaybackService and error-path repeats do no manifest
+         * read and no library stats at all. Installing or deleting
+         * a pack invalidates the cached failure (see
+         * [invalidateCaches]), so a pack that lands mid-process
+         * still loads on the worker's own ensureLoaded call.
          */
         @Synchronized
         fun ensureLoaded(context: Context): Boolean {
             if (FfmpegSupport.packLoaded) return true
-            return runCatching {
-                val dir = File(context.filesDir, "codec-pack")
+            val dir = File(context.filesDir, "codec-pack")
+            if (ensureLoadedFailedForDir == dir.absolutePath) return false
+            val loaded = runCatching {
+                val manifestFile = File(dir, "installed-manifest.txt")
+                if (!manifestFile.isFile) return@runCatching false
                 val manifest = CodecPackInstaller.parseManifest(
-                    File(dir, "installed-manifest.txt").readText(),
+                    manifestFile.readText(),
                 )
                 val libDir = File(dir, "lib")
                 if (!CodecPackInstaller.libsWhole(libDir, manifest)) {
-                    return false
+                    return@runCatching false
                 }
                 for (lib in CodecPackInstaller.LIBS) {
                     System.load(File(libDir, lib).absolutePath)
@@ -266,13 +368,87 @@ class CodecPackWorker(
                 FfmpegSupport.packLoaded = true
                 true
             }.getOrDefault(false)
+            if (!loaded) ensureLoadedFailedForDir = dir.absolutePath
+            return loaded
         }
 
-        /** Remember panel codec config for the player error path. */
+        /**
+         * Remember panel codec config for the player error path.
+         * Scope B: an identical config is not rewritten — the
+         * in-memory copy answers repeats, and
+         * [CodecPackInstaller.writeTextIfChanged] covers the
+         * first call after a process restart. Callers run this
+         * off the main thread.
+         */
+        @Synchronized
         fun rememberConfig(context: Context, tokens: AppDesignTokens) {
+            val dir = File(context.filesDir, "codec-pack")
+            val encoded = tokens.encode()
+            if (cachedPanelConfig == dir.absolutePath to encoded) return
             runCatching {
-                File(packDir(context), "panel-config.txt")
-                    .writeText(tokens.encode())
+                CodecPackInstaller.writeTextIfChanged(
+                    File(dir, "panel-config.txt"), encoded)
+                cachedPanelConfig = dir.absolutePath to encoded
+            }
+        }
+
+        /** Panel config as last remembered/read, without file I/O on a hit. */
+        @Synchronized
+        private fun rememberedConfig(context: Context): AppDesignTokens {
+            val dir = File(context.filesDir, "codec-pack")
+            cachedPanelConfig?.let { (dirPath, encoded) ->
+                if (dirPath == dir.absolutePath) {
+                    return runCatching { AppDesignTokens.decode(encoded) }
+                        .getOrDefault(AppDesignTokens())
+                }
+            }
+            val encoded = runCatching {
+                File(dir, "panel-config.txt").readText()
+            }.getOrNull() ?: return AppDesignTokens()
+            cachedPanelConfig = dir.absolutePath to encoded
+            return runCatching { AppDesignTokens.decode(encoded) }
+                .getOrDefault(AppDesignTokens())
+        }
+
+        /**
+         * Every-start codec check (MainActivity): remember the
+         * panel config, apply the rollout bucket, and enqueue
+         * setup when the pack is missing/old/corrupt. The whole
+         * sequence is file + PackageManager I/O, so callers use
+         * [checkAndEnqueueIfNeededOn]; this synchronous form is
+         * the body that runs on that dispatcher.
+         */
+        @Synchronized
+        fun checkAndEnqueueIfNeeded(
+            context: Context, tokens: AppDesignTokens,
+        ) {
+            rememberConfig(context, tokens)
+            if (!CodecPack.inRollout(tokens, firstInstallTimeKey(context))) {
+                return
+            }
+            val action = CodecPack.check(
+                tokens,
+                localState(context, tokens),
+                System.currentTimeMillis(),
+                bundledAvailable = FfmpegSupport.isSoftwareAudioAvailable,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            )
+            if (action == CodecPack.Action.REQUEST_DOWNLOAD ||
+                action == CodecPack.Action.UPDATE ||
+                action == CodecPack.Action.REPAIR
+            ) {
+                enqueue(context, tokens)
+            }
+        }
+
+        /** [checkAndEnqueueIfNeeded] on [dispatcher] (serialized IO by default). */
+        suspend fun checkAndEnqueueIfNeededOn(
+            context: Context,
+            tokens: AppDesignTokens,
+            dispatcher: CoroutineDispatcher = codecIoDispatcher,
+        ) {
+            withContext(dispatcher) {
+                checkAndEnqueueIfNeeded(context, tokens)
             }
         }
 
@@ -280,16 +456,15 @@ class CodecPackWorker(
          * Before/after an unsupported-format failure: light check,
          * enqueue setup if missing/old/corrupt, return waiting text.
          * Present+ok or bundled -> null (no request, no message).
+         * File I/O throughout — callers use
+         * [checkBeforeUnsupportedOn] off the main thread.
          */
+        @Synchronized
         fun checkBeforeUnsupported(
             context: Context, bundledAvailable: Boolean,
         ): String? {
             if (bundledAvailable || ensureLoaded(context)) return null
-            val tokens = runCatching {
-                AppDesignTokens.decode(
-                    File(context.filesDir, "codec-pack/panel-config.txt")
-                        .readText())
-            }.getOrDefault(AppDesignTokens())
+            val tokens = rememberedConfig(context)
             val action = CodecPack.check(
                 tokens, localState(context, tokens),
                 System.currentTimeMillis(),
@@ -302,6 +477,15 @@ class CodecPackWorker(
             return if (tokens.codecPackEnabled) {
                 tokens.codecWaitingText.ifBlank { CodecPack.WAITING_TEXT }
             } else null
+        }
+
+        /** [checkBeforeUnsupported] on [dispatcher] (serialized IO by default). */
+        suspend fun checkBeforeUnsupportedOn(
+            context: Context,
+            bundledAvailable: Boolean,
+            dispatcher: CoroutineDispatcher = codecIoDispatcher,
+        ): String? = withContext(dispatcher) {
+            checkBeforeUnsupported(context, bundledAvailable)
         }
 
         fun enqueue(context: Context, tokens: AppDesignTokens): Boolean {
@@ -346,19 +530,56 @@ class CodecPackWorker(
          * Light start check: install markers + every lib present at
          * its manifest size + stored sha matching this phone pack.
          * Same-size bit-rot is caught by worker verify / Repair.
+         *
+         * Scope B: the marker snapshot (six small file reads plus
+         * the library stats) is cached per directory and reused
+         * until this process writes the pack dir again — install,
+         * last-attempt stamp and delete all invalidate it. The
+         * expected-sha comparison still runs per call, so a panel
+         * design change is judged against the new pack at once.
+         * Callers run this off the main thread.
          */
+        @Synchronized
         fun localState(
             context: Context,
             tokens: AppDesignTokens? = null,
         ): CodecPack.LocalState {
             val dir = File(context.filesDir, "codec-pack")
+            val markers = cachedMarkers
+                ?.takeIf { it.dirPath == dir.absolutePath }
+                ?: readMarkers(dir).also { cachedMarkers = it }
+            val expectedSha = tokens?.let {
+                CodecPack.selectPack(it, Build.SUPPORTED_ABIS.toList())
+                    ?.sha256
+            }.orEmpty()
+            return CodecPack.LocalState(
+                // Marker version stays visible when libs are corrupt
+                // so the checker says REPAIR, not a fresh REQUEST.
+                installedVersion = markers.version,
+                sizeBytes = markers.zipSize,
+                sha256Ok = markers.whole && markers.storedSha.isNotBlank() &&
+                    markers.abi in Build.SUPPORTED_ABIS.toList() &&
+                    (expectedSha.isBlank() ||
+                        markers.storedSha.equals(expectedSha, ignoreCase = true)),
+                signatureOk = markers.whole && markers.storedSha.isNotBlank(),
+                lastAttemptMs = markers.lastAttemptMs,
+            )
+        }
+
+        /** [localState] on [dispatcher] (serialized IO by default). */
+        suspend fun localStateOn(
+            context: Context,
+            tokens: AppDesignTokens? = null,
+            dispatcher: CoroutineDispatcher = codecIoDispatcher,
+        ): CodecPack.LocalState = withContext(dispatcher) {
+            localState(context, tokens)
+        }
+
+        private fun readMarkers(dir: File): MarkerSnapshot {
             fun text(name: String) = runCatching {
                 File(dir, name).readText().trim()
             }.getOrDefault("")
             val version = text("installed-version.txt").toIntOrNull() ?: 0
-            val storedSha = text("installed-sha.txt")
-            val abi = text("installed-abi.txt")
-            val zipSize = text("installed-size.txt").toLongOrNull() ?: 0L
             val whole = version > 0 && runCatching {
                 CodecPackInstaller.libsWhole(
                     File(dir, "lib"),
@@ -367,22 +588,14 @@ class CodecPackWorker(
                     ),
                 )
             }.getOrDefault(false)
-            val expectedSha = tokens?.let {
-                CodecPack.selectPack(it, Build.SUPPORTED_ABIS.toList())
-                    ?.sha256
-            }.orEmpty()
-            val lastAttempt = text("last-attempt.txt").toLongOrNull() ?: 0L
-            return CodecPack.LocalState(
-                // Marker version stays visible when libs are corrupt
-                // so the checker says REPAIR, not a fresh REQUEST.
-                installedVersion = version,
-                sizeBytes = zipSize,
-                sha256Ok = whole && storedSha.isNotBlank() &&
-                    abi in Build.SUPPORTED_ABIS.toList() &&
-                    (expectedSha.isBlank() ||
-                        storedSha.equals(expectedSha, ignoreCase = true)),
-                signatureOk = whole && storedSha.isNotBlank(),
-                lastAttemptMs = lastAttempt,
+            return MarkerSnapshot(
+                dirPath = dir.absolutePath,
+                version = version,
+                storedSha = text("installed-sha.txt"),
+                abi = text("installed-abi.txt"),
+                zipSize = text("installed-size.txt").toLongOrNull() ?: 0L,
+                whole = whole,
+                lastAttemptMs = text("last-attempt.txt").toLongOrNull() ?: 0L,
             )
         }
 
@@ -390,10 +603,23 @@ class CodecPackWorker(
          * Delete the pack (Settings). Libraries already loaded in
          * this process stay loaded until the app restarts; the next
          * cold start has no pack and the checker can set it up
-         * again (Repair = delete + enqueue).
+         * again (Repair = delete + enqueue). Recursive delete of
+         * the library files is I/O — callers run it off the main
+         * thread; caches are dropped so no check answers from the
+         * deleted pack afterwards.
          */
+        @Synchronized
         fun deletePack(context: Context) {
             File(context.filesDir, "codec-pack").deleteRecursively()
+            invalidateCaches()
+        }
+
+        /** [deletePack] on [dispatcher] (serialized IO by default). */
+        suspend fun deletePackOn(
+            context: Context,
+            dispatcher: CoroutineDispatcher = codecIoDispatcher,
+        ) {
+            withContext(dispatcher) { deletePack(context) }
         }
     }
 }

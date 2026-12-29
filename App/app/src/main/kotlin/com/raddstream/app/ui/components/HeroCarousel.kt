@@ -1203,7 +1203,11 @@ internal suspend fun prefetchHeroArt(context: Context, posts: List<Post>) {
     // Speed audit S-7 (Dec 2026): hero art warms at the hero's size
     // (1080x608), the size the slide itself requests — a rail-sized warm
     // would be a second, smaller copy, not a hit.
-    prefetchPosterArt(context, (heroArtUrls(posts) + posts.mapNotNull { it.posterUrl }).distinct(), surface = ImageSurface.Hero, fitWideArt = false)
+    // Perf (Scope A): fitWideArt=true is the slide's EFFECTIVE fit —
+    // the slide anchors TopCenter, so CatalogImage decodes FIT under
+    // a `…:fit` key even though its fitWideArt flag is false. Warming
+    // `…:fill` stored the bitmap where the slide never looks.
+    prefetchPosterArt(context, (heroArtUrls(posts) + posts.mapNotNull { it.posterUrl }).distinct(), surface = ImageSurface.Hero, fitWideArt = true)
 }
 
 /**

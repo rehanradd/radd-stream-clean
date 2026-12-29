@@ -93,7 +93,9 @@ class PosterPrefetchViewModel @Inject constructor(
         if (lastPrewarmMs.size > 128) lastPrewarmMs.clear()
         lastPrewarmMs[key] = nowMs
         // b3745: warm Detail ART, not just JSON — backdrop at Hero
-        // FIT parity, else poster at DetailPoster.
+        // parity, else poster at DetailPoster. Both Detail surfaces
+        // decode FILL (centred backdrop, fitWideArt=false poster),
+        // which is prefetchPosterArt's default effective fit.
         val audio = detailWarmAudio(userRegion, post.openAudioEffective)
         // Warm the recipe shelf while detail JSON flies: gate, ETag
         // and caps live inside prefetchBatch, so this is one cheap

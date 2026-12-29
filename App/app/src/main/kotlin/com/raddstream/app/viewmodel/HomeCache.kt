@@ -2,6 +2,9 @@ package com.raddstream.app.viewmodel
 
 import com.google.gson.Gson
 import com.raddstream.app.network.models.Post
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Gap A5 — cache-first Home: the last good Home, kept on disk as one JSON
@@ -99,7 +102,10 @@ internal fun cachedSectionsOf(sections: List<HomeSection>): List<CachedHomeSecti
                 type = section.type,
                 sort = section.sort,
                 relatedWorkId = section.relatedWorkId,
-                items = section.items,
+                // Snapshot copy: the encode runs off Main while the
+                // live state keeps publishing; Gson must never read a
+                // list another publish could still be holding.
+                items = section.items.toList(),
                 industry = section.industry,
             )
         }
@@ -147,7 +153,9 @@ internal fun restoreHomeSections(payload: CachedHomePayload): List<HomeSection> 
             key = cached.key,
             title = cached.title,
             type = cached.type,
-            items = cached.items,
+            // Copy out of Gson's mutable list: what Home publishes
+            // is an immutable snapshot, never the decoder's buffer.
+            items = cached.items.toList(),
             sort = cached.sort,
             relatedWorkId = cached.relatedWorkId,
             loading = false,
@@ -178,7 +186,7 @@ internal fun restoreSeedSections(payload: CachedHomePayload): List<HomeSection> 
             key = cached.key,
             title = cached.title,
             type = cached.type,
-            items = cached.items,
+            items = cached.items.toList(),
             sort = cached.sort,
             relatedWorkId = cached.relatedWorkId,
             loading = false,
@@ -186,3 +194,29 @@ internal fun restoreSeedSections(payload: CachedHomePayload): List<HomeSection> 
             seeded = true,
         )
     }
+
+/**
+ * Perf (Scope A): the cache payload is every rail's rows as one JSON
+ * string — Gson over it is CPU work that used to run on Main inside
+ * `viewModelScope` at Home entry (decode) and after every load
+ * (encode), janking first paint and the refresh landing. The pure
+ * codec above stays synchronous for tests; production callers go
+ * through these wrappers so the work lands on [Dispatchers.Default]
+ * and only the finished, immutable result is published on Main.
+ * The dispatcher is a parameter so a test can prove the work is
+ * queued there instead of running on the caller's thread.
+ */
+internal suspend fun decodeHomeCacheOffMain(
+    json: String,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): CachedHomePayload? = withContext(dispatcher) { decodeHomeCache(json) }
+
+internal suspend fun encodeHomeCacheOffMain(
+    sections: List<HomeSection>,
+    updatedAtMs: Long,
+    generation: String? = null,
+    server: String? = null,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): String = withContext(dispatcher) {
+    encodeHomeCache(sections, updatedAtMs, generation, server)
+}

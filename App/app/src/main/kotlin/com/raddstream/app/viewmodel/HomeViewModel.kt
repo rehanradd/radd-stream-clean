@@ -54,6 +54,7 @@ import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -65,11 +66,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One horizontal rail on Home. Every rail is loaded independently and reports its
@@ -1350,6 +1351,137 @@ internal class HomeRouteDecisions {
     fun clear() = v2ByRail.clear()
 }
 
+/**
+ * One Home rail load's identity: the section it may write, the load
+ * generation ([epoch], allocated when the load was *requested*, so a
+ * delayed coroutine cannot mint itself newer than a later request),
+ * a per-begin [sequence] distinguishing two begins inside one epoch,
+ * and the host-isolation [cacheGeneration] + catalog [server] the
+ * load started under (server null = not known yet when it began).
+ */
+internal data class HomeSectionLoadToken(
+    val sectionKey: String,
+    val epoch: Long,
+    val sequence: Long,
+    val cacheGeneration: String?,
+    val server: String?,
+)
+
+/**
+ * Per-section load-token guard for Home rails.
+ *
+ * Rails load in parallel and re-load independently (refresh, retry,
+ * server switch, a new "Because you watch" seed, the Kids rail), so
+ * an older load for one rail can finish after a newer load for the
+ * same rail — and used to overwrite the newer rows/loading/error
+ * wholesale. Every section load now carries a [HomeSectionLoadToken]
+ * and may write its section only while [isCurrent]: it is still the
+ * latest load begun for *that* section, and the cache generation /
+ * server it started under are still the current ones.
+ *
+ * Deliberately per-section, not a global load lock: superseding one
+ * rail never blocks or invalidates another rail's load. The shared
+ * epoch counter only orders *requests* — a load begun for an older
+ * epoch (a `loadAll` requested before a retry, whose coroutine only
+ * got to this rail afterwards) can never become the section's
+ * latest, while its sibling rails still load normally.
+ *
+ * [invalidateAll] is the server-switch barrier: every token begun
+ * up to now stops being current, and a pre-switch epoch that only
+ * reaches [begin] after the switch is born stale — even if the
+ * viewer switches back to the same server (A -> B -> A), the old
+ * load cannot resurrect. Loads requested after the switch carry a
+ * higher epoch and proceed.
+ *
+ * Pure and synchronized, so the policy is pinned in a unit test
+ * without a ViewModel; rail loads read it from parallel coroutines.
+ */
+internal class HomeSectionLoadTokens {
+    private var epochCounter: Long = 0L
+    private var sequenceCounter: Long = 0L
+    private var invalidatedThroughEpoch: Long = 0L
+    private var latestLoadAllEpoch: Long = 0L
+    private val latestBySection = mutableMapOf<String, HomeSectionLoadToken>()
+
+    /** A new request generation for a single-section load. */
+    @Synchronized
+    fun nextEpoch(): Long = ++epochCounter
+
+    /**
+     * A new request generation for a whole-Home load. Remembered so
+     * an older `loadAll` finishing late cannot overwrite the newer
+     * one's summary state (refreshing/fatal/cache save); a
+     * single-section load in between does not supersede it.
+     */
+    @Synchronized
+    fun nextLoadAllEpoch(): Long {
+        val epoch = ++epochCounter
+        latestLoadAllEpoch = epoch
+        return epoch
+    }
+
+    @Synchronized
+    fun isLatestLoadAllEpoch(epoch: Long): Boolean = epoch == latestLoadAllEpoch
+
+    /**
+     * Begin the load of [sectionKey] requested at [epoch]. The
+     * returned token is the section's latest — and may write —
+     * unless a newer-epoch load for the same section already began
+     * or [epoch] predates an [invalidateAll] barrier, in which case
+     * the token is born stale and [isCurrent] is false from the
+     * start (the caller skips the fetch and touches no state).
+     */
+    @Synchronized
+    fun begin(
+        sectionKey: String,
+        epoch: Long,
+        cacheGeneration: String?,
+        server: String?,
+    ): HomeSectionLoadToken {
+        val token = HomeSectionLoadToken(
+            sectionKey = sectionKey,
+            epoch = epoch,
+            sequence = ++sequenceCounter,
+            cacheGeneration = cacheGeneration,
+            server = server,
+        )
+        if (epoch <= invalidatedThroughEpoch) return token
+        val latest = latestBySection[sectionKey]
+        if (latest != null && latest.epoch > epoch) return token
+        latestBySection[sectionKey] = token
+        return token
+    }
+
+    /** True while [token] is still the latest load begun for its section. */
+    @Synchronized
+    fun isLatest(token: HomeSectionLoadToken): Boolean =
+        latestBySection[token.sectionKey] == token
+
+    /**
+     * True while [token] may still write its section: latest for
+     * the section, same cache generation it began under, and same
+     * server (a null on either side is "not known yet", not a
+     * different server — the server-switch barrier is what drops a
+     * load that began before the server was known).
+     */
+    @Synchronized
+    fun isCurrent(
+        token: HomeSectionLoadToken,
+        cacheGeneration: String?,
+        server: String?,
+    ): Boolean =
+        isLatest(token) &&
+            token.cacheGeneration == cacheGeneration &&
+            (token.server == null || server == null || token.server == server)
+
+    /** Server-switch barrier: no load requested up to now may write again. */
+    @Synchronized
+    fun invalidateAll() {
+        invalidatedThroughEpoch = epochCounter
+        latestBySection.clear()
+    }
+}
+
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
@@ -1419,6 +1551,29 @@ class HomeViewModel @Inject constructor(
 
     /** FIX 9: the per-session v2-vs-v1 route decision, one entry per rail. */
     private val routeDecisions = HomeRouteDecisions()
+
+    /** Per-section load tokens: a stale rail load never overwrites a newer one. */
+    private val sectionLoadTokens = HomeSectionLoadTokens()
+
+    /**
+     * The catalog server this Home is loading from, as last seen by
+     * [observeServerChange] (null until its first emission). Carried
+     * in every section load token so a completion from the previous
+     * server cannot write over the new server's rails.
+     */
+    @Volatile private var homeServerUrl: String? = null
+
+    /** Begin a single-section load requested right now, under the current generation/server. */
+    private fun beginSectionLoad(sectionKey: String): HomeSectionLoadToken =
+        sectionLoadTokens.begin(
+            sectionKey = sectionKey,
+            epoch = sectionLoadTokens.nextEpoch(),
+            cacheGeneration = CacheGeneration.current,
+            server = homeServerUrl,
+        )
+
+    private fun isCurrentSectionLoad(token: HomeSectionLoadToken): Boolean =
+        sectionLoadTokens.isCurrent(token, CacheGeneration.current, homeServerUrl)
 
     init {
         observeConnectivity()
@@ -1642,7 +1797,10 @@ class HomeViewModel @Inject constructor(
             current.toMutableList().apply { add(index.coerceIn(0, size), section) }
         }
         _uiState.update { it.copy(sections = sections) }
-        viewModelScope.launch { loadSection(section) }
+        // Token minted at request time: a load for the previous seed
+        // finishing after this one can never overwrite the new seed's rail.
+        val token = beginSectionLoad(section.key)
+        viewModelScope.launch { loadSection(section, token) }
     }
 
     /**
@@ -1938,9 +2096,11 @@ class HomeViewModel @Inject constructor(
                 loading = true,
             )
             _uiState.update { it.copy(sections = listOf(rail) + it.sections) }
-            viewModelScope.launch { loadSection(rail) }
+            val token = beginSectionLoad(rail.key)
+            viewModelScope.launch { loadSection(rail, token) }
         } else if (existing.items.isEmpty() && !existing.loading) {
-            viewModelScope.launch { loadSection(existing) }
+            val token = beginSectionLoad(existing.key)
+            viewModelScope.launch { loadSection(existing, token) }
         }
     }
 
@@ -1955,7 +2115,13 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun restoreCachedHome() {
         val json = runCatching { settingsRepository.homeCacheJson.first() }.getOrNull()
-        val payload = json?.let { decodeHomeCache(it) }
+        // Perf (Scope A): Gson decode off Main — this runs in
+        // viewModelScope (Main) in front of first paint, and the
+        // payload is every rail's rows. The generation/server gate
+        // below is still read AFTER the decode, so a flip that
+        // lands while decoding still keeps pre-flip rails off
+        // screen; only the finished snapshot publishes, on Main.
+        val payload = json?.let { decodeHomeCacheOffMain(it) }
         // Generation P1: pre-flip (or other-server) rails never
         // paint — during a failed purge, or before cold reconcile
         // finishes, the stamp is the only thing between the purge
@@ -1969,16 +2135,22 @@ class HomeViewModel @Inject constructor(
             )
         }
         if (paintable != null) {
-            val restored = restoreHomeSections(paintable)
-            val merged = withMockupSections(withRegionalSections(restored))
+            // Restore + merge off Main too; toList() publishes an
+            // immutable snapshot even when a merge step returns its
+            // input list unchanged.
+            val merged = withContext(Dispatchers.Default) {
+                withMockupSections(withRegionalSections(restoreHomeSections(paintable))).toList()
+            }
             _uiState.update {
                 it.copy(sections = merged, lastHomeSyncMs = paintable.updatedAtMs)
             }
             return
         }
-        val seed = BundledHomeSeed.load { bundledSeedSource?.readJson() } ?: return
-        val seeded = restoreSeedSections(seed)
-        val merged = withMockupSections(withRegionalSections(seeded))
+        // Asset read + seed Gson decode on IO, never Main.
+        val seed = BundledHomeSeed.loadOffMain { bundledSeedSource?.readJson() } ?: return
+        val merged = withContext(Dispatchers.Default) {
+            withMockupSections(withRegionalSections(restoreSeedSections(seed))).toList()
+        }
         _uiState.update { it.copy(sections = merged) }
     }
 
@@ -1997,16 +2169,23 @@ class HomeViewModel @Inject constructor(
         // the server answered, and saving it would stamp the seed as the
         // last good Home. cachedSectionsOf drops seeded (and panel/for-you)
         // rails, so an all-seed state saves nothing at all.
-        val cacheable = cachedSectionsOf(_uiState.value.sections)
+        // One snapshot for both the worthiness check and the
+        // encode: reading the state twice could check one publish
+        // and cache the next.
+        val sections = _uiState.value.sections.toList()
+        val cacheable = cachedSectionsOf(sections)
         if (cacheable.none { it.items.isNotEmpty() }) return
-        val sections = _uiState.value.sections
         val nowMs = System.currentTimeMillis()
         val server = runCatching { settingsRepository.serverUrl.first() }.getOrNull()
-        runCatching {
-            settingsRepository.saveHomeCacheJson(
-                encodeHomeCache(sections, nowMs, generationAtStart, server),
-            )
-        }
+        // Perf (Scope A): Gson encode off Main. The generation is
+        // re-checked after the encode as well as before it — a
+        // flip/purge that lands while encoding must drop this
+        // save, not resurrect pre-flip rails as fresh cache.
+        val json = encodeHomeCacheOffMain(sections, nowMs, generationAtStart, server)
+        if (generationAtStart != CacheGeneration.current ||
+            CacheGeneration.purging.get()
+        ) return
+        runCatching { settingsRepository.saveHomeCacheJson(json) }
         _uiState.update { it.copy(lastHomeSyncMs = nowMs) }
     }
 
@@ -2111,11 +2290,26 @@ class HomeViewModel @Inject constructor(
      */
     private fun observeServerChange() {
         viewModelScope.launch {
+            var firstEmission = true
             settingsRepository.serverUrl
                 .distinctUntilChanged()
-                .drop(1)
-                .collect {
+                .collect { server ->
+                    // Record the identity on every emission (the
+                    // first included) so section load tokens carry
+                    // the server they started under; only a change
+                    // after the first reloads Home, as drop(1) did.
+                    homeServerUrl = server
+                    if (firstEmission) {
+                        firstEmission = false
+                        return@collect
+                    }
                     routeDecisions.clear()
+                    // Barrier before the reset/reload: no load
+                    // requested under the old server may write a
+                    // rail again, even one that only reaches its
+                    // section after the switch (or after switching
+                    // back). The reload below requests fresh tokens.
+                    sectionLoadTokens.invalidateAll()
                     _uiState.update {
                         it.copy(
                             sections = withMockupSections(withRegionalSections(initialHomeSections())),
@@ -2266,8 +2460,11 @@ class HomeViewModel @Inject constructor(
         // has nothing to retry either: its rows are computed, not loaded, and
         // the next history change re-picks them.
         if (section.panelManaged || section.forYou) return
+        // Token minted at request time, so this retry supersedes any
+        // older in-flight load of the same rail (and only that rail).
+        val token = beginSectionLoad(section.key)
         // loadSection is suspend (it hits the repository); run it on the ViewModel's scope.
-        viewModelScope.launch { loadSection(section) }
+        viewModelScope.launch { loadSection(section, token) }
     }
 
     private var lastVisibleRetryAt = 0L
@@ -2286,7 +2483,16 @@ class HomeViewModel @Inject constructor(
     private fun loadAll(force: Boolean) {
         // Generation P1: fetch-start stamp for the cache save below.
         val generationAtStart = CacheGeneration.current
+        // Request generation allocated now, not when the coroutine
+        // runs: a loadAll requested later supersedes this one even
+        // if this body is scheduled after it.
+        val loadEpoch = sectionLoadTokens.nextLoadAllEpoch()
         viewModelScope.launch {
+            // A newer loadAll was already requested: it owns the
+            // rails and the summary state, so this stale pass
+            // touches nothing. (A single-section retry does not
+            // supersede a loadAll — only its own rail's token.)
+            if (!sectionLoadTokens.isLatestLoadAllEpoch(loadEpoch)) return@launch
             // Read once per load, not per rail: the banner that reads this
             // says "offline" about the load that just happened, and four
             // rails asking the same question would answer four times.
@@ -2301,9 +2507,26 @@ class HomeViewModel @Inject constructor(
                 coroutineScope {
                     _uiState.value.sections
                         .filter { !it.panelManaged && !it.forYou && (it.genre == null || _uiState.value.kidsMode) && (it.items.isEmpty() || it.error != null || force) }
-                        .map { async { loadSection(it) } }
+                        // One token per section, begun under this
+                        // load's epoch: a rail a newer request has
+                        // already claimed is born stale and skipped,
+                        // the sibling rails load as normal.
+                        .map { section ->
+                            val token = sectionLoadTokens.begin(
+                                sectionKey = section.key,
+                                epoch = loadEpoch,
+                                cacheGeneration = CacheGeneration.current,
+                                server = homeServerUrl,
+                            )
+                            async { loadSection(section, token) }
+                        }
                         .awaitAll()
                 }
+                // A newer loadAll began while these rails loaded:
+                // it owns isRefreshing/fatal and the post-load work
+                // (For-you re-pick, prewarm, cache save), so this
+                // stale completion writes none of it.
+                if (!sectionLoadTokens.isLatestLoadAllEpoch(loadEpoch)) return@launch
                 _uiState.update { state ->
                     val loadable = state.sections.filter { !it.panelManaged && !it.forYou }
                     val allFailed = loadable.isNotEmpty() && loadable.all { it.error != null && it.items.isEmpty() }
@@ -2480,12 +2703,16 @@ class HomeViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isRefreshing = false,
-                        hasLoadedHome = true,
-                        fatal = friendlyNetworkError(error, "Couldn't load right now. Try again in a moment."),
-                    )
+                // A stale loadAll's failure must not paint fatal
+                // over the newer load that superseded it.
+                if (sectionLoadTokens.isLatestLoadAllEpoch(loadEpoch)) {
+                    _uiState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            hasLoadedHome = true,
+                            fatal = friendlyNetworkError(error, "Couldn't load right now. Try again in a moment."),
+                        )
+                    }
                 }
             }
         }
@@ -2554,14 +2781,24 @@ class HomeViewModel @Inject constructor(
             post, detail, MintWarmSource.HOME, intent = false,
         )
 
-    private suspend fun loadSection(section: HomeSection, attempt: Int = 0) {
+    private suspend fun loadSection(
+        section: HomeSection,
+        token: HomeSectionLoadToken,
+        attempt: Int = 0,
+    ) {
         if (section.panelManaged) return
         // "For you" is computed from history, never loaded: a posts call
         // here would overwrite the picks with a generic freshest-first
         // list. The guard is the belt to the braces in [loadAll], which
         // never hands this section over in the first place.
         if (section.forYou) return
-        markSection(section.key) { it.copy(loading = true, error = null) }
+        // Born stale (a newer load claimed this rail, or a server
+        // switch intervened): skip the fetch, touch no state — the
+        // newer load owns the rail's loading flag.
+        if (!markSectionIfCurrent(token) { it.copy(loading = true, error = null) }) {
+            dropStaleSectionLoad(token)
+            return
+        }
         try {
             val results = when {
                 section.relatedWorkId != null -> {
@@ -2657,13 +2894,21 @@ class HomeViewModel @Inject constructor(
                         null
                     }
                     if (page != null && page.posts.isNotEmpty()) {
-                        routeDecisions.recordV2Served(section.key)
+                        // A stale load's answer must not teach the
+                        // route cache either: after a server switch
+                        // it would record the old server's decision
+                        // against the new server's rail.
+                        if (isCurrentSectionLoad(token)) {
+                            routeDecisions.recordV2Served(section.key)
+                        }
                         page.posts
                     } else {
                         // v2 did not serve this rail (empty page or no
                         // answer) — remember it, so the next load skips
                         // the v2 probe for this rail.
-                        routeDecisions.recordV2NotServed(section.key)
+                        if (isCurrentSectionLoad(token)) {
+                            routeDecisions.recordV2NotServed(section.key)
+                        }
                         if (section.sort == "trending") {
                             // "Most copies": the dedicated /api/v1/trending route
                             // first, the list it replaces behind it — an old
@@ -2697,19 +2942,38 @@ class HomeViewModel @Inject constructor(
             // A live answer replaces the rail whole — including a seeded
             // rail, whose flag clears with its rows: the seed was a
             // first-open bridge, and the server's rows are the fact now.
-            markSection(section.key) {
-                it.copy(items = results, loading = false, error = null, seeded = false, restored = false)
+            // Only while this load is still the rail's current token:
+            // a stale completion (older generation, previous server,
+            // superseded seed/retry) writes nothing over the newer load.
+            if (!markSectionIfCurrent(token) {
+                    it.copy(items = results, loading = false, error = null, seeded = false, restored = false)
+                }
+            ) {
+                dropStaleSectionLoad(token)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (homeRailShouldRetry(attempt, section.items.isNotEmpty())) {
-                delay(700)
-                loadSection(section, attempt + 1)
+            // A stale load neither retries nor paints its error
+            // over the newer load's rail.
+            if (!isCurrentSectionLoad(token)) {
+                dropStaleSectionLoad(token)
                 return
             }
-            markSection(section.key) {
-                it.copy(loading = false, error = friendlyNetworkError(error, "Could not load this row."))
+            if (homeRailShouldRetry(attempt, section.items.isNotEmpty())) {
+                delay(700)
+                // The retry is a continuation of this load, so it
+                // carries the same token: if a newer load claimed
+                // the rail during the delay, the retry's start
+                // guard drops it instead of superseding the newer.
+                loadSection(section, token, attempt + 1)
+                return
+            }
+            if (!markSectionIfCurrent(token) {
+                    it.copy(loading = false, error = friendlyNetworkError(error, "Could not load this row."))
+                }
+            ) {
+                dropStaleSectionLoad(token)
             }
         }
     }
@@ -2717,6 +2981,54 @@ class HomeViewModel @Inject constructor(
     private fun markSection(key: String, transform: (HomeSection) -> HomeSection) {
         _uiState.update { state ->
             state.copy(sections = state.sections.map { if (it.key == key) transform(it) else it })
+        }
+    }
+
+    /**
+     * Apply [transform] to [token]'s section only while the token is
+     * still current, checked inside the state update so a superseding
+     * load cannot slip between the check and the write. True when the
+     * write landed.
+     */
+    private fun markSectionIfCurrent(
+        token: HomeSectionLoadToken,
+        transform: (HomeSection) -> HomeSection,
+    ): Boolean {
+        var applied = false
+        _uiState.update { state ->
+            if (!isCurrentSectionLoad(token)) {
+                applied = false
+                state
+            } else {
+                applied = true
+                state.copy(
+                    sections = state.sections.map {
+                        if (it.key == token.sectionKey) transform(it) else it
+                    },
+                )
+            }
+        }
+        return applied
+    }
+
+    /**
+     * A stale load writes no rows/error. The one exception: when it
+     * is still the rail's latest load but its generation/server went
+     * stale underneath it (a host-isolation flip mid-load, with no
+     * newer load to own the rail), leaving `loading = true` would
+     * strand the rail on a skeleton forever — clear just the loading
+     * flag and surface the row error so retry can re-ask. Items are
+     * never touched. A superseded load (not latest) does nothing:
+     * the newer load owns the flag.
+     */
+    private fun dropStaleSectionLoad(token: HomeSectionLoadToken) {
+        if (!sectionLoadTokens.isLatest(token)) return
+        markSection(token.sectionKey) { section ->
+            if (!section.loading) {
+                section
+            } else {
+                section.copy(loading = false, error = section.error ?: "Could not load this row.")
+            }
         }
     }
 }
