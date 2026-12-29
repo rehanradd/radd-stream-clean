@@ -635,13 +635,14 @@ class DetailKeepRoutingTest {
     }
 
     @Test
-    fun `a playing dash handle routes to the keep engine`() {
+    fun `a playing dash handle is not crowned an hls keep`() {
+        // Batch B: DASH has no saver; only proven HLS is EngineHls.
         val choice = playingKeepChoice(
             handle = "8012672",
             playback = playingHlsPlayback("8012672").copy(protocol = "dash"),
             facts = rungFacts,
         )
-        assertEquals(KeepTarget.EngineHls, choice?.target)
+        assertEquals(KeepTarget.DeviceFile, choice?.target)
     }
 
     @Test

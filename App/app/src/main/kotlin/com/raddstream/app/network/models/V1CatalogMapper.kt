@@ -259,7 +259,12 @@ object V1CatalogMapper {
             protocol = when {
                 isHls -> PlayProtocol.HLS
                 isDash -> PlayProtocol.DASH
-                else -> PlayProtocol.PROGRESSIVE
+                // A measured file MIME proves progressive;
+                // no measurement stays unknown, never a
+                // synthetic progressive relabel.
+                WireRecipe.normalizeProtocol(stream.mimeType) ==
+                    "progressive" -> PlayProtocol.PROGRESSIVE
+                else -> PlayProtocol.UNKNOWN
             },
             playability = if (playable) Playability.STREAM else Playability.NONE,
             qualityLabel = "",

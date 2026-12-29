@@ -101,7 +101,24 @@ fun directVideoProtocol(url: String, declared: String?): String =
         else -> when {
             directVideoIsHls(url) -> "hls"
             directVideoIsDash(url) -> "dash"
-            else -> "progressive"
+            // Batch B: extensionless and undeclared stays
+            // unknown, never guessed HLS or progressive.
+            else -> {
+                val path = try {
+                    URI(url).path?.lowercase().orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+                if (listOf(
+                        ".mp4", ".m4v", ".mkv", ".webm", ".mov",
+                        ".avi", ".ts", ".m2ts",
+                    ).any { path.endsWith(it) }
+                ) {
+                    "progressive"
+                } else {
+                    "unknown"
+                }
+            }
         }
     }
 
@@ -116,6 +133,8 @@ fun directVideoMime(url: String, declaredProtocol: String? = null): String =
     when (directVideoProtocol(url, declaredProtocol)) {
         "hls" -> "application/vnd.apple.mpegurl"
         "dash" -> "application/dash+xml"
+        // Unknown shape claims no container MIME; sniffing decides.
+        "unknown" -> "application/octet-stream"
         else -> {
             val path = try {
                 URI(url).path?.lowercase().orEmpty()

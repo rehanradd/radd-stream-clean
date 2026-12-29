@@ -3463,8 +3463,17 @@ internal fun downloadProtocolVerdict(
 ): DownloadProtocolVerdict {
     val explicit = WireRecipe.normalizeProtocol(protocol)
     val planProtocol = WireRecipe.normalizeProtocol(recipePlan?.protocol)
-    val recipeProtocols = recipePlan?.recipes.orEmpty()
-        .filterNotNull().map { WireRecipe.normalizeProtocol(it.protocol) }
+    val planRecipes = recipePlan?.recipes.orEmpty().filterNotNull()
+    // Batch B: only download-eligible recipes can save or absolve
+    // a shape. A plan whose recipes are all can_download=false
+    // is play-only and refuses at every enqueue door (device
+    // file, HLS file and keep all read this verdict).
+    if (planRecipes.isNotEmpty() &&
+        planRecipes.none { it.downloadEligible() }
+    ) return DownloadProtocolVerdict(null, refused = true)
+    val recipeProtocols = planRecipes
+        .filter { it.downloadEligible() }
+        .map { WireRecipe.normalizeProtocol(it.protocol) }
     // Every recipe proven DASH: no saver shape exists in this
     // plan, whatever label the caller carried.
     if (recipeProtocols.isNotEmpty() &&

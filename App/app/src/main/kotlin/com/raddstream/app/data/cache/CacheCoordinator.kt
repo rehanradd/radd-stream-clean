@@ -7,6 +7,7 @@ import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.mintFailureDiagnosticLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -974,8 +975,23 @@ class CacheCoordinator(
      * shared cache forever with no task row owning them.
      */
     suspend fun cancelTask(taskId: Long) {
-        jobs[taskId]?.cancel()
-        jobs.remove(taskId)
+        // Batch E join-before-delete: cancel and JOIN the drive
+        // before any file or row goes. Deleting first let the
+        // winding-down drive recreate its partial file or
+        // re-save progress over the deleted row. A drive that
+        // registered after the cancel began is cancelled and
+        // joined too. The current coroutine never joins itself.
+        val self = currentCoroutineContext()[Job]
+        while (true) {
+            val drive = jobs[taskId] ?: break
+            if (drive == self || !drive.isActive) {
+                jobs.remove(taskId, drive)
+                break
+            }
+            drive.cancel()
+            drive.join()
+            jobs.remove(taskId, drive)
+        }
         playheadBytes.remove(taskId)
         rateTracker.forget(taskId)
         val task = taskDao.getById(taskId)
@@ -987,8 +1003,7 @@ class CacheCoordinator(
             taskDao.deleteById(taskId)
         }
         // Release after the row is gone: the wake tick must never
-        // re-pick the cancelled title. Still frees now, without
-        // waiting for the cancelled job to wind down.
+        // re-pick the cancelled title.
         releaseGate(taskId, "cancel")
     }
 

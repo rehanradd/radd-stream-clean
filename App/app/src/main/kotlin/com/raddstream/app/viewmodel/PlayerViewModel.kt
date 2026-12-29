@@ -70,6 +70,7 @@ import com.raddstream.app.player.SubtitleHeaderProvider
 import com.raddstream.app.player.bundleSubtitleOptions
 import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
+import com.raddstream.app.player.retargetedToRung
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.player.localPlaybackProtocolMime
@@ -117,6 +118,7 @@ import com.raddstream.app.player.buildSchemeAwarePlayerExtractorsFactory
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.RecipePlan
+import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -3730,8 +3732,7 @@ class PlayerViewModel @Inject constructor(
                         // Unknown shape keeps the legacy manifest
                         // assumption; proven DASH/progressive
                         // never reads as HLS.
-                        isHls = activeProtocol != "dash" &&
-                            activeProtocol != "progressive",
+                        isHls = activeProtocol?.let { it == "hls" },
                         headers = activeRung?.headers.orEmpty(),
                         hostName = activeRung?.hostName ?: _ui.value.hostName,
                         // APK4643: in-manifest expansion is the SAME
@@ -4147,7 +4148,8 @@ class PlayerViewModel @Inject constructor(
             label = rendition.playback.label?.takeIf { it.isNotBlank() } ?: "Current version",
             // A kept manifest is still a manifest locally:
             // preserve its shape instead of forcing progressive.
-            isHls = rendition.playback.isHls(),
+            isHls = rendition.playback.resolvedProtocol()
+                ?.let { it == "hls" },
             protocol = rendition.playback.resolvedProtocol(),
             mimeType = rendition.playback.resolvedMimeType(),
         )
@@ -4704,26 +4706,12 @@ class PlayerViewModel @Inject constructor(
                 )
                 if (generation != stagedGeneration) return@launch
                 val headers = store.peekHeaders(rung.streamId).ifEmpty { rung.headers }
-                val target = active.copy(
-                    print = active.print.copy(resolution = rung.band),
-                    playback = active.playback.copy(
-                        playUrl = playUrl,
-                        streamId = rung.streamId,
-                        backupStreamIds = rung.backupHandles,
-                        httpHeaders = headers,
-                        // The rung's preserved protocol/MIME:
-                        // isHls alone staged a DASH switch target
-                        // as HLS (true) or progressive (false).
-                        // Unknown rung shape keeps the active
-                        // copy's shape, as before.
-                        protocol = rung.resolvedProtocol
-                            ?: active.playback.resolvedProtocol(),
-                        mimeType = if (rung.resolvedProtocol != null) {
-                            rung.resolvedMimeType
-                        } else {
-                            active.playback.mimeType
-                        },
-                    ),
+                // Retarget install-or-clear: unknown rung
+                // shape stays unknown, never the active
+                // copy's shape; expiry/DRM/tracks/container
+                // of the old copy do not ride the preload.
+                val target = active.retargetedToRung(
+                    rung, playUrl, headers,
                 )
                 val outcome = preloadUntilReady(
                     rendition = target,
@@ -4944,7 +4932,8 @@ class PlayerViewModel @Inject constructor(
                     .firstOrNull { rung -> rung.streamId == handle }
                 _ui.update { it.copy(qualityRungs = listOf(LadderRung(
                     band = band, streamId = handle, label = "Current version",
-                    isHls = activePlayback?.isHls() ?: existingRung?.isHls,
+                    isHls = activePlayback?.resolvedProtocol()
+                        ?.let { it == "hls" } ?: existingRung?.isHls,
                     subtitleTruth = existingRung?.subtitleTruth,
                     protocol = activePlayback?.resolvedProtocol()
                         ?: existingRung?.resolvedProtocol,
@@ -7440,7 +7429,7 @@ class PlayerViewModel @Inject constructor(
                     // rungs carry them too, or a series episode reached
                     // through "Next" would show neither.
                     sizeBytes = it.sizeBytes,
-                    isHls = isHlsOption(it),
+                    isHls = optionProtocol(it)?.let { p -> p == "hls" },
                     subtitleTruth = it.subtitleTruth,
                     protocol = optionProtocol(it),
                     mimeType = optionMimeType(it),
@@ -7976,7 +7965,10 @@ class PlayerViewModel @Inject constructor(
         val cachedPlan = prepared.recipePlan
             ?.takeIf { prepared.generation == CacheGeneration.current }
             ?.takeIf { waveExcludeIds.isEmpty() }
-            ?.takeIf { plan -> plan.ordered().any { !it.isStale(nowSeconds) } }
+        // Batch B: an all-stale cached plan revalidates first,
+        // but stale alone never blocks a playable online copy:
+        // a failed or impossible refresh falls back to it below.
+        val cachedAllStale = cachedPlan?.allRecipesStale(nowSeconds) == true
         val releaseId = prepared.releaseId
         if (cachedPlan != null || (releaseId != null && releaseId > 0)) {
             suspend fun fetchWave(excludeIds: List<String>) =
@@ -7993,15 +7985,23 @@ class PlayerViewModel @Inject constructor(
                         )
                     }
                 }.getOrNull()
-            val result = if (cachedPlan != null) null else fetchWave(waveExcludeIds)
+            val result = if (cachedPlan != null && !cachedAllStale) {
+                null
+            } else {
+                fetchWave(waveExcludeIds)
+            }
+            val fetchedPlan = result?.recipePlan()?.copy(
+                triedRecipeIds = waveExcludeIds,
+                subtitleLanguage = manualSubtitleLanguage
+                    ?: _ui.value.preferredSubtitleLanguage,
+            )
             // 3892: manual category races any host next episode;
             // Auto re-evaluates at episode start (resolved above).
-            val plan = (cachedPlan ?: result?.recipePlan()
-                ?.copy(
-                    triedRecipeIds = waveExcludeIds,
-                    subtitleLanguage = manualSubtitleLanguage
-                        ?: _ui.value.preferredSubtitleLanguage,
-                ))?.let {
+            val plan = (if (cachedAllStale) {
+                fetchedPlan ?: cachedPlan
+            } else {
+                cachedPlan ?: fetchedPlan
+            })?.let {
                 if (manualBand != null) it.copy(band = carriedBand ?: manualBand) else it
             }
             // 3902: Auto/manual successor races a non-empty plan

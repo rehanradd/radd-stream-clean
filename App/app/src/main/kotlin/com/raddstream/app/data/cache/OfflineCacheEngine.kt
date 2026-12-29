@@ -126,6 +126,7 @@ class OfflineCacheEngine @Inject constructor(
             scope = request.scope,
             recipePlan = request.recipePlan,
             band = request.band,
+            protocol = request.protocol,
         )
         when (outcome) {
             is KeepOutcome.NoSpace ->

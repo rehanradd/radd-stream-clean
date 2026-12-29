@@ -89,6 +89,16 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
         entries[url] = clean
     }
 
+    // Batch E: an exact registration is the proof that lets a
+    // secret ride a cross-host or downgraded leg. A scored
+    // same-host guess is not that proof.
+    fun isExactRegistered(url: String): Boolean {
+        if (entries.containsKey(url)) return true
+        return synchronized(byDownloadId) {
+            byDownloadId.values.any { it.url == url }
+        }
+    }
+
     fun resolve(url: String): Map<String, String> {
         // Two download ids bound to this exact URL with different
         // headers: the URL entry is whichever registered last and
@@ -116,6 +126,7 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
         val targetDir = dirSegments(target.path)
         var best: Map<String, String>? = null
         var bestScore = -1
+        var bestDowngrade = false
         var tied = false
         synchronized(entries) {
             for ((key, headers) in entries) {
@@ -132,12 +143,26 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
                     else -> continue
                 }
                 when {
-                    score > bestScore -> { best = headers; bestScore = score; tied = false }
+                    score > bestScore -> {
+                        best = headers
+                        bestScore = score
+                        tied = false
+                        // Batch E: the scored leg is same-host, so
+                        // only a downgrade can leak a secret here.
+                        bestDowngrade =
+                            k.scheme?.lowercase() == "https" &&
+                                target.scheme?.lowercase() == "http"
+                    }
                     score == bestScore && best != headers -> tied = true
                 }
             }
         }
-        return if (tied) emptyMap() else best.orEmpty()
+        if (tied) return emptyMap()
+        val winner = best.orEmpty()
+        // An exact registration returned above keeps its secrets
+        // even on http; a scored https registration answering an
+        // http leg keeps identity only.
+        return if (bestDowngrade) HttpHeaders.stripSensitive(winner) else winner
     }
 
     private fun samePort(a: java.net.URI, b: java.net.URI): Boolean {
@@ -234,6 +259,13 @@ class HeaderAwareHttpDataSource(
     /** Headers the last registered open on this instance resolved to (sticky for segments). */
     private var stickyHeaders: Map<String, String>? = null
 
+    // Batch E: the URI those sticky headers were resolved for.
+    // Sticky reuse on another host, or after an https-to-http
+    // downgrade, keeps identity and strips Cookie/Authorization;
+    // the resolver already gated the first open, and this stops
+    // the sticky path from un-gating the next one.
+    private var stickyOriginUrl: String? = null
+
     /** Request-property names this wrapper set last time (cleared before the next open). */
     private var lastSetNames: Set<String> = emptySet()
 
@@ -261,11 +293,19 @@ class HeaderAwareHttpDataSource(
         // what carries identity onto HLS legs.
         if (resolved.isEmpty() && isItemBoundaryUri(dataSpec.uri.toString())) {
             stickyHeaders = null
+            stickyOriginUrl = null
         }
         val effective = when {
             isLoopback -> emptyMap()
-            resolved.isNotEmpty() -> resolved.also { stickyHeaders = it }
-            stickyHeaders != null -> stickyHeaders!!
+            resolved.isNotEmpty() -> resolved.also {
+                stickyHeaders = it
+                stickyOriginUrl = dataSpec.uri.toString()
+            }
+            stickyHeaders != null -> HttpHeaders.forTarget(
+                stickyHeaders!!,
+                stickyOriginUrl,
+                dataSpec.uri.toString(),
+            )
             else -> emptyMap()
         }
         for (name in lastSetNames) {

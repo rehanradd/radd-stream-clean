@@ -108,6 +108,10 @@ class DashLadderProtocol20261229Test {
         val unknown = optionOf(tier())
         assertNull(unknown.protocol)
         assertNull(unknown.mimeType)
+        // Kind vocabulary alone is not shape proof.
+        assertNull(ladderProtocolFor(null, null, kind = "direct"))
+        assertNull(ladderProtocolFor("direct", null))
+        assertNull(ladderProtocolFor(null, null, kind = "resolve"))
     }
 
     @Test

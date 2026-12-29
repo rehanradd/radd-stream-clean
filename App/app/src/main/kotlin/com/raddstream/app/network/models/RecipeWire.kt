@@ -338,6 +338,14 @@ data class WireRecipe(
     val expiryRefreshHint: WireExpiryRefreshHint? = null,
     @SerializedName("refresh_after_seconds")
     val refreshAfterSeconds: Long? = null,
+    // Batch B: per-recipe download verdict. Explicit false is
+    // play-only; absent is unknown, never a refusal by itself.
+    @SerializedName("can_download")
+    val canDownloadWire: Boolean? = null,
+    @SerializedName("downloadable")
+    val downloadableWire: Boolean? = null,
+    @SerializedName("can_download_proven")
+    val canDownloadProven: Boolean? = null,
 ) {
     /**
      * Proven-first tier: 0 proven, 1 unknown (absent truth),
@@ -345,6 +353,19 @@ data class WireRecipe(
      * it never races ahead of a proven copy, and unknown old
      * payloads are not punished below conditional.
      */
+    // Batch B download gate: can_download=false (either spelling)
+    // never crowns a download; play is unchanged. Proof is a
+    // separate tier below, not folded into this hard verdict.
+    fun downloadEligible(): Boolean =
+        canDownloadWire != false && downloadableWire != false
+
+    // Download-only proof tier: can_download_proven=false makes
+    // the copy unproven for saving even when the link itself is
+    // proven for play. Tier 2 is last-resort for download, never
+    // crowned ahead of a proven or unknown-truth eligible copy.
+    fun downloadProofTier(): Int =
+        if (canDownloadProven == false) 2 else proofTier()
+
     fun proofTier(): Int {
         val status = servingStatus?.trim()?.lowercase()
         val level = proofLevel?.trim()?.uppercase()

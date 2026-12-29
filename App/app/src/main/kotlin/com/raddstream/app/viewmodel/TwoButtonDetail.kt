@@ -22,6 +22,8 @@ import com.raddstream.app.player.StreamCategory
 import com.raddstream.app.player.autoStartOrder
 import com.raddstream.app.player.ladderMimeFor
 import com.raddstream.app.player.ladderProtocolFor
+import com.raddstream.app.player.backupCompatibleWith
+import com.raddstream.app.player.backupShapeCompatible
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.bandHeight
 
@@ -194,10 +196,21 @@ fun downloadPreflight(option: QualityOption): DownloadPreflight {
     // Resolved shape, not the raw protocol word alone: a DASH
     // copy proven only by MIME/category/address must refuse
     // here exactly like a protocol=dash copy.
+    // Batch B: a recipe-only copy whose recipes are all
+    // can_download=false is play-only; the sheet must not
+    // promise a save the mint will refuse. A handle copy keeps
+    // its legacy door (prepare re-verifies before enqueue).
+    val planRecipes = option.recipePlan?.recipes.orEmpty()
+    if (option.streamId.isBlank() && planRecipes.isNotEmpty() &&
+        planRecipes.none { it.downloadEligible() }
+    ) {
+        return DownloadPreflight(false, "This copy cannot be saved as a download. Watch it in the app, or try another quality.")
+    }
     val canSave = dashShapeCanSave(
         explicitProtocol = optionProtocol(option),
         planProtocol = option.recipePlan?.protocol,
-        recipeProtocols = option.recipePlan?.recipes.orEmpty()
+        recipeProtocols = planRecipes
+            .filter { it.downloadEligible() }
             .map { it.protocol },
     )
     if (!canSave) {
@@ -211,13 +224,20 @@ fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean {
     if (!quality.canDownload) return false
     val hasCopy = !quality.streamId.isNullOrBlank() || quality.recipes.isNotEmpty()
     if (!hasCopy) return false
+    // Batch B: prepare recipes are the same-copy mint; when
+    // every one is can_download=false, Ready must not stand.
+    if (quality.recipes.isNotEmpty() &&
+        quality.recipes.none { it.downloadEligible() }
+    ) return false
     return dashShapeCanSave(
         explicitProtocol = ladderProtocolFor(
             quality.protocol, quality.mimeType,
             playUrl = quality.downloadUrl,
         ),
         planProtocol = null,
-        recipeProtocols = quality.recipes.map { it.protocol },
+        recipeProtocols = quality.recipes
+            .filter { it.downloadEligible() }
+            .map { it.protocol },
     )
 }
 
@@ -595,7 +615,10 @@ fun sheetRowsFor(
         ).first().let { rep ->
             // Merge same-audio twins only: another language plan could
             // silently play wrong audio.
-            val mergeable = group.filter { audioSignature(it) == audioSignature(rep) }
+            val mergeable = group.filter {
+                audioSignature(it) == audioSignature(rep) &&
+                    rep.backupCompatibleWith(it)
+            }
             var plan = rep.recipePlan
             for (other in mergeable) {
                 if (other === rep) continue
@@ -1358,7 +1381,24 @@ fun verifiedDownloadOptions(
                 .filter { it != existing.streamId }
             // 3864: same-band twin = another host. Merge its recipes so
             // the download walk can fall through to it; keeping only the
-            // first row exposed vidout alone.
+            // first row exposed vidout alone. Proven shape/audio
+            // mismatch is a different copy: no backup, no recipe donor.
+            val twinAudio = quality.recipes.flatMap { recipe ->
+                recipe.audioLanguages.orEmpty() +
+                    recipe.audioTracks.orEmpty().mapNotNull { it.language }
+            }
+            val twinCompatible = backupShapeCompatible(
+                optionProtocol(existing),
+                ladderProtocolFor(
+                    quality.protocol, quality.mimeType,
+                    playUrl = quality.downloadUrl,
+                ) ?: quality.recipes.firstOrNull()?.protocol,
+                existing.audioLanguages.ifEmpty {
+                    existing.audioTracks.mapNotNull { it.language }
+                },
+                twinAudio,
+            )
+            if (!twinCompatible) continue
             val twinPlan = quality.recipes.takeIf { it.isNotEmpty() }?.let { recipes ->
                 RecipePlan(
                     recipes = recipes,
@@ -1529,13 +1569,27 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
         val sameCopy = sel.copyId != null && sel.copyId == ver.copyId
         val mergedProtocol = optionProtocol(primary)
             ?: if (sameCopy) optionProtocol(other) else null
+        // Backup/recipe donor only when proven compatible
+        // (same copy, or same shape + shared proven audio).
+        val donorCompatible = sameCopy ||
+            primary.backupCompatibleWith(other)
         primary.copy(
             sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
-            backupHandles = (sel.backupHandles + ver.backupHandles + other.streamId)
-                .filter { it.isNotBlank() && it != primary.streamId }.distinct(),
+            backupHandles = if (!donorCompatible) {
+                primary.backupHandles
+                    .filter { it.isNotBlank() && it != primary.streamId }
+                    .distinct()
+            } else {
+                (sel.backupHandles + ver.backupHandles + other.streamId)
+                    .filter { it.isNotBlank() && it != primary.streamId }.distinct()
+            },
             copies = maxOf(sel.copies, ver.copies),
             fileName = ver.fileName ?: sel.fileName,
-            recipePlan = primary.recipePlan?.mergedWith(other.recipePlan) ?: other.recipePlan,
+            recipePlan = if (!donorCompatible) {
+                primary.recipePlan
+            } else {
+                primary.recipePlan?.mergedWith(other.recipePlan) ?: other.recipePlan
+            },
             protocol = mergedProtocol,
             mimeType = ladderMimeFor(
                 mergedProtocol,

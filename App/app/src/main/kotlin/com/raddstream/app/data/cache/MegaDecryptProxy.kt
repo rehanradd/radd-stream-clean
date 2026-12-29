@@ -2,8 +2,6 @@ package com.raddstream.app.data.cache
 
 import android.net.Uri
 import com.raddstream.app.network.diagnosticsTimingInterceptor
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -53,6 +51,13 @@ class MegaDecryptProxy(
 
     private val server: ServerSocket = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
     private val port: Int = server.localPort
+    // Batch E: same loopback guard as LocalMediaProxy. The
+    // decrypted bytes are the sensitive payload here, so the
+    // token matters most on this proxy.
+    private val token: String = LoopbackProxyGuard.newToken()
+    private val permits = java.util.concurrent.Semaphore(
+        LoopbackProxyGuard.MAX_CONCURRENT,
+    )
     @Volatile private var running = true
     private val worker: Thread = thread(name = "radd-mega-proxy-$port", isDaemon = true) { acceptLoop() }
 
@@ -62,10 +67,10 @@ class MegaDecryptProxy(
     @Volatile private var windowPlain: ByteArray = ByteArray(0)
     private val windowLock = Any()
 
-    /** A loopback `http://127.0.0.1:port/mega` URI for the player. */
-    fun uriFor(): Uri = Uri.parse("http://127.0.0.1:$port/mega")
+    // A loopback URI for the player, token included.
+    fun uriFor(): Uri = Uri.parse(baseHttpUrl)
 
-    val baseHttpUrl: String get() = "http://127.0.0.1:$port/mega"
+    val baseHttpUrl: String get() = "http://127.0.0.1:$port/mega?t=$token"
 
     /**
      * The key check: decrypt `at` (must start `MEGA{`) and the first window
@@ -127,12 +132,24 @@ class MegaDecryptProxy(
 
     private fun acceptLoop() {
         while (running) {
+            try {
+                permits.acquire()
+            } catch (_: InterruptedException) {
+                break
+            }
             val socket = try {
                 server.accept()
             } catch (_: Exception) {
+                permits.release()
                 break
             }
-            thread(isDaemon = true) { handle(socket) }
+            thread(isDaemon = true) {
+                try {
+                    handle(socket)
+                } finally {
+                    permits.release()
+                }
+            }
         }
         runCatching { server.close() }
     }
@@ -140,22 +157,22 @@ class MegaDecryptProxy(
     private fun handle(socket: Socket) {
         try {
             socket.use { s ->
-                val reader = BufferedReader(InputStreamReader(s.getInputStream()))
-                val requestLine = reader.readLine() ?: return
-                val parts = requestLine.split(" ")
-                if (parts.size < 2 || parts[0] != "GET") {
+                s.soTimeout = LoopbackProxyGuard.READ_TIMEOUT_MS
+                val head = try {
+                    LoopbackProxyGuard.readHead(s.getInputStream())
+                } catch (_: LoopbackProxyGuard.HeaderTooLarge) {
+                    respond(s.getOutputStream(), 431, "text/plain", 0, null, "headers too large".toByteArray())
+                    return
+                } ?: return
+                if (!LoopbackProxyGuard.tokenMatches(head.target, token)) {
+                    respond(s.getOutputStream(), 403, "text/plain", 0, null, "forbidden".toByteArray())
+                    return
+                }
+                if (head.method != "GET") {
                     respond(s.getOutputStream(), 405, "text/plain", 0, null, "method not allowed".toByteArray())
                     return
                 }
-                var rangeHeader: String? = null
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    val idx = line.indexOf(':')
-                    if (idx > 0 && line.substring(0, idx).trim().equals("Range", ignoreCase = true)) {
-                        rangeHeader = line.substring(idx + 1).trim()
-                    }
-                }
+                val rangeHeader = head.rangeHeader
                 if (size <= 0) {
                     respond(s.getOutputStream(), 416, contentType, 0, "bytes */0", ByteArray(0))
                     return
@@ -248,7 +265,9 @@ class MegaDecryptProxy(
     }
 
     private fun reasonOf(status: Int): String = when (status) {
-        200 -> "OK"; 206 -> "Partial Content"; 405 -> "Method Not Allowed"; 416 -> "Range Not Satisfiable"
+        200 -> "OK"; 206 -> "Partial Content"; 403 -> "Forbidden"
+        405 -> "Method Not Allowed"; 416 -> "Range Not Satisfiable"
+        431 -> "Request Header Fields Too Large"
         else -> "OK"
     }
 
@@ -283,7 +302,36 @@ class MegaDecryptProxy(
                     if (response.code != 206) {
                         throw IllegalStateException("MEGA ciphertext HTTP ${response.code}")
                     }
-                    response.body?.bytes() ?: throw IllegalStateException("MEGA empty body")
+                    // Batch E: read at most the requested window
+                    // plus one byte. An endless or oversized body
+                    // is an error, never an unbounded allocation.
+                    val expected = end - start + 1
+                    val body = response.body
+                        ?: throw IllegalStateException("MEGA empty body")
+                    if (body.contentLength() > expected) {
+                        throw IllegalStateException("MEGA ciphertext over window")
+                    }
+                    val out = java.io.ByteArrayOutputStream(
+                        minOf(expected, 1024L * 1024).toInt(),
+                    )
+                    val input = body.byteStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val want = minOf(
+                            buffer.size.toLong(),
+                            expected + 1 - out.size(),
+                        ).toInt()
+                        if (want <= 0) break
+                        val read = input.read(buffer, 0, want)
+                        if (read == -1) break
+                        out.write(buffer, 0, read)
+                        if (out.size() > expected) {
+                            throw IllegalStateException(
+                                "MEGA ciphertext over window",
+                            )
+                        }
+                    }
+                    out.toByteArray()
                 }
             }
 

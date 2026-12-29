@@ -166,10 +166,11 @@ class HeaderRegistryLaneTest {
     }
 
     @Test
-    fun `media resolver progressive cross host media carries minted headers like download`() {
-        // Same copy, same minted headers on every door: Download and
-        // inline send Cookie/Auth to the media host, so fullscreen
-        // Play dropping them 403'd while Download passed.
+    fun `media resolver progressive cross host media carries identity, secrets strip`() {
+        // Batch E: an unregistered cross-host media leg keeps the
+        // identity a CDN gate reads, but Cookie/Authorization
+        // minted for the play host never leak to it. A registered
+        // leg keeps its secrets (pinned in the extensionless test).
         val identity = mapOf(
             "Referer" to "https://bridge.example/",
             "user-agent" to "Mozilla/5.0 Chrome/126",
@@ -184,7 +185,14 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(identity, resolved)
+        assertEquals(
+            mapOf(
+                "Referer" to "https://bridge.example/",
+                "user-agent" to "Mozilla/5.0 Chrome/126",
+                "Origin" to "https://bridge.example",
+            ),
+            resolved,
+        )
         // A non-media, non-subtitle cross-host request is not a leg
         // of this copy: identity only there.
         val other = MediaHeaderResolver.resolve(
@@ -213,7 +221,7 @@ class HeaderRegistryLaneTest {
     }
 
     @Test
-    fun `media resolver progressive extensionless cross host leg carries cookie, registry wins`() {
+    fun `media resolver extensionless cross host leg strips secrets, registered leg keeps them`() {
         val identity = mapOf(
             "Referer" to "https://bridge.example/",
             "Cookie" to "sess=example",
@@ -226,7 +234,9 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(identity, resolved)
+        // Unregistered extensionless leg: identity rides, the
+        // secret does not (the earlier blanket leak is closed).
+        assertEquals(mapOf("Referer" to "https://bridge.example/"), resolved)
         // Registered other copy still wins over active headers.
         val registry = UrlHeaderRegistry()
         registry.register(
@@ -241,6 +251,20 @@ class HeaderRegistryLaneTest {
             registry = registry,
         )
         assertEquals(mapOf("Referer" to "https://other.example/"), registered)
+        // The same leg exact-registered WITH its own secrets
+        // keeps them: registration is the copy proof.
+        val proven = UrlHeaderRegistry()
+        proven.register("https://cdn.other.example/watch/abc123token", identity)
+        assertEquals(
+            identity,
+            MediaHeaderResolver.resolve(
+                uri = "https://cdn.other.example/watch/abc123token",
+                activePlayUrl = "https://api.example/api/v1/stream?id=h1",
+                activeProtocol = "progressive",
+                activeHeaders = mapOf("Referer" to "https://stale.example/"),
+                registry = proven,
+            ),
+        )
     }
 
     @Test

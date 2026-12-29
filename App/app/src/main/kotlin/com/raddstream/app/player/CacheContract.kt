@@ -114,6 +114,9 @@ data class AdoptRequest(
     val band: String? = null,
     /** Opaque copy handle when url is not a redirector (recipe keep). */
     val handle: String? = null,
+    // Batch B: caller-proven shape (descriptor or option verdict).
+    // Null = unknown; unknown is never read as HLS at the keep door.
+    val protocol: String? = null,
 )
 
 /**

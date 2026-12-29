@@ -511,11 +511,11 @@ data class LadderRung(
      * preserved word/MIME first, legacy [isHls] last. Pure. */
     val resolvedProtocol: String?
         get() = ladderProtocolFor(protocol, mimeType)
-            ?: when (isHls) {
-                true -> "hls"
-                false -> "progressive"
-                null -> null
-            }
+            // isHls=true proves HLS. isHls=false only proves
+            // not-HLS (DASH, progressive or unknown) and null
+            // proves nothing: neither may be relabelled
+            // progressive. Unknown stays unknown.
+            ?: if (isHls == true) "hls" else null
 
     /** MIME for [resolvedProtocol], canonical for manifests. */
     val resolvedMimeType: String?

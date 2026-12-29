@@ -178,17 +178,17 @@ data class PlaybackInfo(
      * address PATH is last and query tokens never count.
      */
     private fun shape(): String? {
-        val proto = WireRecipe.normalizeProtocol(protocol)
+        val proto = ladderShapeWord(protocol)
         if (proto == "hls" || proto == "dash") return proto
-        val mime = WireRecipe.normalizeProtocol(mimeType)
+        val mime = ladderShapeWord(mimeType)
         if (mime == "hls" || mime == "dash") return mime
         // Kind word (`dash`/`dash_manifest`/`manifest`): a copy
         // proven DASH only by kind met the progressive reader
         // and the download saver as if it were a file.
-        val kindWord = WireRecipe.normalizeProtocol(kind)
+        val kindWord = ladderShapeWord(kind)
         if (kindWord == "hls" || kindWord == "dash") return kindWord
         if (proto == "progressive") return proto
-        WireRecipe.normalizeProtocol(container)?.let { return it }
+        ladderShapeWord(container)?.let { return it }
         if (mime == "progressive") return mime
         val path = playUrl?.trim()?.lowercase()
             ?.substringBefore('#')?.substringBefore('?').orEmpty()
@@ -227,7 +227,15 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             label = rendition.playback.label,
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
-            isHls = rendition.playback.isHls(),
+            // isHls round-trip truth: true only for proven HLS,
+            // false only for proven non-HLS shape, null when
+            // shape was never proven. False must not become a
+            // progressive claim on the way back.
+            isHls = when (rendition.playback.resolvedProtocol()) {
+                "hls" -> true
+                "dash", "progressive" -> false
+                else -> null
+            },
             // Protocol + MIME ride the rung: isHls alone folded
             // a DASH rendition into HLS (true) or progressive
             // (false) on every later quality switch/download.
@@ -242,6 +250,70 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             },
         )
     }.distinctBy { it.band }
+
+// Retarget install-complete-or-clear (Batch A): when playback
+// moves to a different copy, every copy fact is installed from
+// the new copy or cleared to unknown. Nothing copy-specific
+// (expiry, headers, container, tracks, DRM, backups, host,
+// seekable/range, score, kind, playability, print codec/size)
+// is inherited from the copy being left. Rank/release slot and
+// the title label are the only survivors. Pure.
+internal fun PlaybackRendition.retargetedToRung(
+    rung: LadderRung,
+    playUrl: String,
+    headers: Map<String, String> = rung.headers,
+): PlaybackRendition = copy(
+    print = PrintInfo(
+        label = print.label,
+        resolution = rung.band,
+        sizeBytes = rung.sizeBytes ?: 0L,
+    ),
+    playback = PlaybackInfo(
+        playUrl = playUrl,
+        streamId = rung.streamId,
+        label = rung.label,
+        protocol = rung.resolvedProtocol,
+        mimeType = rung.resolvedMimeType,
+        httpHeaders = headers,
+        backupStreamIds = rung.backupHandles
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != rung.streamId }
+            .distinct(),
+        host = rung.hostName,
+    ),
+    tracks = TracksInfo(),
+    coverage = Coverage(),
+)
+
+// Backup hop: same rung, different copy. Band and the rung
+// shape (protocol/MIME, the backup-compatibility precondition)
+// survive; every other copy fact clears, and the failed
+// handles do not ride along as future backups. Pure.
+internal fun PlaybackRendition.retargetedToBackup(
+    playUrl: String,
+    streamId: String,
+): PlaybackRendition {
+    val remaining = playback.backupStreamIds
+        .dropWhile { it != streamId }.drop(1)
+        .filter { it.isNotBlank() && it != streamId }
+        .distinct()
+    return copy(
+        print = PrintInfo(
+            label = print.label,
+            resolution = print.resolution,
+        ),
+        playback = PlaybackInfo(
+            playUrl = playUrl,
+            streamId = streamId,
+            label = playback.label,
+            protocol = playback.resolvedProtocol(),
+            mimeType = playback.resolvedMimeType(),
+            backupStreamIds = remaining,
+        ),
+        tracks = TracksInfo(),
+        coverage = Coverage(),
+    )
+}
 
 /**
  * The same redirector addressed by a different handle.
@@ -288,21 +360,19 @@ internal fun streamUrlForHandle(
  * (cache-backed, often extensionless/signed), and an HLS-to-file save
  * lands as .ts. Labelling every local copy "progressive" sent playlists
  * to the progressive extractor -> "Can't play this copy" in airplane
- * mode. Classify from the address itself; unknown stays progressive
+ * mode. Classify from the address itself; unknown stays unknown
  * with no mime so Media3 sniffs the container bytes. Pure.
  */
 internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
     val clean = uri.trim().lowercase().substringBefore('#')
     val path = clean.substringBefore('?')
-    // Lane 7 offline proof: a remote http(s) address here is a completed
-    // HLS keep's manifest URL (device downloads are file/content and a
-    // progressive keep serves over loopback). Signed/redirector manifests
-    // often carry no .m3u8 extension; they are still playlists, served
-    // from the download cache offline, never progressive files.
-    val remoteManifest = (clean.startsWith("http://") || clean.startsWith("https://")) &&
-        !isLocalPlaybackUri(clean)
+    // Batch B: a remote address alone proves no shape. Unknown
+    // stays unknown (no MIME, Media3 sniffs) instead of being
+    // crowned HLS; only a playlist path proves HLS here.
     return when {
-        path.endsWith(".m3u8") || ".m3u8?" in clean ->
+        path.endsWith(".m3u8") || ".m3u8?" in clean ||
+            path.endsWith("/master.txt") ||
+            path.endsWith("/playlist.txt") ->
             "hls" to "application/x-mpegURL"
         path.endsWith(".mpd") || ".mpd?" in clean ->
             "dash" to "application/dash+xml"
@@ -314,8 +384,7 @@ internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
         path.endsWith(".avi") -> "progressive" to "video/x-msvideo"
         path.endsWith(".mp4") || path.endsWith(".m4v") ->
             "progressive" to "video/mp4"
-        remoteManifest -> "hls" to "application/x-mpegURL"
-        else -> "progressive" to null
+        else -> "unknown" to null
     }
 }
 
@@ -599,9 +668,11 @@ data class PlaybackBundle(
                     isTemporary = ephemeral,
                 ),
             )
+            // No synthetic relabel: classification playability
+            // is not shape proof. Unknown stays null protocol.
             val resolvedProtocol = ladderProtocolFor(
                 protocol, mimeType, kind, playUrl,
-            ) ?: classified.protocol.wire.takeIf { it != "unknown" }
+            )
             return PlaybackBundle(
                 session = SessionInfo(id = "v1-$title".hashCode().toString(16)),
                 target = PlayTarget(kind = "work", id = 0),
@@ -618,9 +689,11 @@ data class PlaybackBundle(
                             mimeType = ladderMimeFor(resolvedProtocol, mimeType),
                             resumable = resumable,
                             ephemeral = ephemeral,
-                            protocol = resolvedProtocol
-                                ?: classified.protocol.wire,
-                            backupStreamIds = backupHandles.filter { it.isNotBlank() },
+                            protocol = resolvedProtocol,
+                            backupStreamIds = backupHandles
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() && it != streamId }
+                                .distinct(),
                             httpHeaders = headers,
                         ),
                     ),
@@ -685,10 +758,15 @@ data class PlaybackBundle(
                         // Preserved protocol + MIME verbatim: a
                         // DASH rung stays dash + dash+xml here,
                         // never hls (isHls=true) or progressive.
-                        protocol = rung.resolvedProtocol
-                            ?: classified.protocol.wire,
+                        // Unknown rung shape stays unknown:
+                        // classification must not rename it
+                        // progressive (or HLS) in the bundle.
+                        protocol = rung.resolvedProtocol,
                         mimeType = rung.resolvedMimeType,
-                        backupStreamIds = rung.backupHandles.filter { it.isNotBlank() },
+                        backupStreamIds = rung.backupHandles
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() && it != rung.streamId }
+                            .distinct(),
                         // G1: the rung's own per-URL headers ride the
                         // rendition — empty when the server sent none.
                         httpHeaders = rung.headers,
@@ -754,11 +832,22 @@ data class PlaybackBundle(
                             kind = cls.kind.wire,
                             playabilityWire = cls.playability.wire,
                             mimeType = ladderMimeFor(
-                                cls.protocol.wire, candidate.mimeType,
+                                ladderProtocolFor(
+                                    candidate.protocol,
+                                    candidate.mimeType,
+                                    candidate.kind,
+                                    candidate.playUrl,
+                                ),
+                                candidate.mimeType,
                             ),
                             resumable = candidate.resumable,
                             ephemeral = candidate.ephemeral,
-                            protocol = cls.protocol.wire,
+                            protocol = ladderProtocolFor(
+                                candidate.protocol,
+                                candidate.mimeType,
+                                candidate.kind,
+                                candidate.playUrl,
+                            ),
                             score = candidate.score,
                             // G1: the candidate's own per-URL headers.
                             httpHeaders = candidate.headers,

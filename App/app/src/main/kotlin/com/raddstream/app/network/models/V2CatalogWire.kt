@@ -969,18 +969,24 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
             // client-side decrypt scheme this app can run ("aes-ctr"): the
             // server's `playable` stays false for such a copy, because an old
             // client that cannot decrypt must never be offered it.
-            val playable = links.filter { (_, link) ->
-                (link.dead != true && link.playable != false) ||
-                    link.decrypt?.lowercase() == "aes-ctr"
+            // Dead is dead even when decryptable, and an
+            // unsupported decrypt scheme is never playable:
+            // aes-ctr only rescues a live copy whose server
+            // playable flag stayed false for old clients.
+            fun linkPlayable(link: WireDetailLink): Boolean {
+                val decrypt = link.decrypt?.trim()?.lowercase()
+                val decryptSupported = decrypt.isNullOrEmpty() ||
+                    decrypt == "aes-ctr"
+                return link.dead != true && decryptSupported &&
+                    (link.playable != false || decrypt == "aes-ctr")
             }
+            val playable = links.filter { (_, link) -> linkPlayable(link) }
             val ordered = (playable.ifEmpty { links }).sortedWith(
                 compareByDescending<Pair<WireDetailPrint, WireDetailLink>> { (_, link) -> link.rankScore ?: 0 }
                     .thenByDescending { (_, link) -> link.speedMbps ?: 0.0 },
             )
             val winner = ordered.firstOrNull()
-            val winnerPlayable = winner != null && winner.second.dead != true &&
-                (winner.second.playable != false ||
-                    winner.second.decrypt?.lowercase() == "aes-ctr")
+            val winnerPlayable = winner != null && linkPlayable(winner.second)
             LadderTier(
                 band = band,
                 quality = winner?.first?.resolution,
@@ -1004,7 +1010,42 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
                         decrypt = link.decrypt,
                     )
                 },
-                backupHandles = ordered.drop(1).mapNotNull { (_, link) -> link.streamId },
+                // Backups compatible where data exists: same
+                // band by construction, plus live/decryptable,
+                // proven shape match and shared proven audio.
+                // Unknown shape/audio stays compatible.
+                backupHandles = ordered.drop(1).filter { (print, link) ->
+                    if (!linkPlayable(link)) return@filter false
+                    val winnerLink = winner?.second
+                    fun shape(l: WireDetailLink?): String? {
+                        val words = listOf(l?.protocol, l?.contentType, l?.kind)
+                            .map {
+                                it?.trim()?.lowercase()
+                                    ?.takeIf { w ->
+                                        w !in setOf(
+                                            "direct", "resolve", "download",
+                                            "external", "embed", "html",
+                                        )
+                                    }
+                            }
+                            .map { WireRecipe.normalizeProtocol(it) }
+                        return words.firstOrNull { it == "hls" || it == "dash" }
+                            ?: words.firstOrNull { it == "progressive" }
+                    }
+                    val a = shape(winnerLink)
+                    val b = shape(link)
+                    if (a != null && b != null && a != b) return@filter false
+                    val winnerAudio = winner?.first?.audio?.languages
+                        ?.filterNotNull()?.map { it.trim().lowercase() }
+                        ?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+                    val backupAudio = print.audio?.languages
+                        ?.filterNotNull()?.map { it.trim().lowercase() }
+                        ?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+                    winnerAudio.isEmpty() || backupAudio.isEmpty() ||
+                        backupAudio.any { it in winnerAudio }
+                }.mapNotNull { (_, link) -> link.streamId }
+                    .filter { it != winner?.second?.streamId }
+                    .distinct(),
                 audioLanguages = winner?.first?.audio?.languages?.filterNotNull().orEmpty(),
                 sizeBytes = winner?.first?.sizeBytes ?: winner?.first?.sizePerEpisodeBytes ?: winner?.second?.sizeBytes,
                 // Same copy, this band's estimate (never a twin's):

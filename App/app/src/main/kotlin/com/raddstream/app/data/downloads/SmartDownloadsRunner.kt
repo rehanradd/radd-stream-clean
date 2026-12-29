@@ -398,7 +398,7 @@ class SmartDownloadsRunner @Inject constructor(
                     ?: quality?.copySizeBytes ?: candidate.sizeBytes,
                 resumable = quality?.resumable ?: false, printLabel = candidate.printLabel,
                 postId = postId, scope = scope, recipePlan = recipePlan,
-                band = recipePlan.band ?: candidate.band,
+                band = recipePlan.band ?: candidate.band, protocol = "hls",
             )) {
                 is KeepOutcome.Enqueued -> { recordFetch(candidate, postId); SeriesOutcome.Enqueued(rowTitle) }
                 is KeepOutcome.AlreadyKept -> SeriesOutcome.Enqueued(rowTitle)
@@ -419,7 +419,7 @@ class SmartDownloadsRunner @Inject constructor(
                 postId = postId,
                 scope = scope,
                 recipePlan = recipePlan,
-                band = candidate.band,
+                band = candidate.band, protocol = "hls",
             )) {
                 is KeepOutcome.Enqueued -> {
                     // REA #5: a fresh fetch is a ledger row — the Home row

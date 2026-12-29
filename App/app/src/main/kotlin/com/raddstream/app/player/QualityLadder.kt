@@ -109,7 +109,19 @@ data class QualityOption(
      * progressive, and download preflight then said canSave).
      */
     val mimeType: String? = null,
+    // Winner copy is proven dead/expired/blocked. A dead winner
+    // is never playable, whatever playsHere/winnerPlayable claim;
+    // a live recipe/backup is a different copy and must be
+    // promoted as primary, not borrowed by the dead rung.
+    val winnerDead: Boolean = false,
 ) {
+    // Only aes-ctr is a decrypt scheme this app can run. Any
+    // other non-blank scheme is ciphertext we cannot open:
+    // decrypt-failed, never playable or saveable as plain bytes.
+    val decryptSupported: Boolean
+        get() = decrypt.isNullOrBlank() ||
+            decrypt.trim().lowercase() == "aes-ctr"
+
     /** A rung you can only keep: the card says it out loud instead of failing quietly. */
     val downloadOnly: Boolean get() = !hasPlayableCopy && !isProviderPage
 
@@ -123,17 +135,22 @@ data class QualityOption(
      * they can be kept, never claimed playable.
      */
     val hasRecipeCopy: Boolean
-        get() = recipePlan?.recipes?.isNotEmpty() == true
+        get() = recipePlan?.recipes.orEmpty().filterNotNull()
+            .any { recipeUsable(it) }
     val hasPlayableRecipeCopy: Boolean
-        get() = recipePlan?.recipes?.any { it.downloadOnly != true } == true
+        get() = recipePlan?.recipes.orEmpty().filterNotNull().any {
+            it.downloadOnly != true && recipeUsable(it)
+        }
     val recipePlayable: Boolean get() = hasPlayableRecipeCopy
     val winnerHandlePlayable: Boolean
-        get() = !isProviderPage && (winnerPlayable ?: playsHere) &&
+        get() = !isProviderPage && !winnerDead && decryptSupported &&
+            (winnerPlayable ?: playsHere) &&
             streamId.isNotBlank() && !streamId.startsWith("recipe-")
     val hasPlayableCopy: Boolean
         get() = !isProviderPage && (winnerHandlePlayable || recipePlayable)
     val hasDownloadCopy: Boolean
-        get() = !isProviderPage && (streamId.isNotBlank() || hasRecipeCopy)
+        get() = !isProviderPage && (hasRecipeCopy ||
+            (streamId.isNotBlank() && !winnerDead && decryptSupported))
 
     /**
      * Local staging/download identity for a recipe-only rung.
@@ -211,7 +228,7 @@ data class QualityOption(
         get() = listOfNotNull(
             sizeLine?.let { if (it.startsWith("Copy size")) it else "≈ $it" },
             when {
-                playsHere -> PLAYABLE_HERE
+                hasPlayableCopy -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY
                 else -> KEEPS_ONLY
             },
@@ -299,17 +316,74 @@ fun streamCategoryFor(mimeType: String?, playUrl: String?): StreamCategory? {
  * or null when nothing proved a shape — unknown stays unknown,
  * never a guessed progressive. Pure.
  */
+// Kind vocabulary is not shape proof: direct/resolve/download
+// name how a handle is served, and a direct handle can land on
+// HLS, DASH or a file. Only shape words (manifest aliases,
+// container/file words, measured MIME) may name a protocol;
+// anything else stays unknown, never synthetic progressive.
+internal fun ladderShapeWord(raw: String?): String? {
+    val word = raw?.trim()?.lowercase()?.substringBefore(';')?.trim()
+        ?.removePrefix(".")?.replace('-', '_')?.replace(' ', '_')
+    if (word.isNullOrEmpty()) return null
+    if (word in setOf(
+            "direct", "resolve", "download", "external", "embed",
+            "html", "page", "unknown", "none", "auto",
+        )
+    ) return null
+    return WireRecipe.normalizeProtocol(raw)
+}
+
+// Backup compatibility where data exists: a silent hop must
+// stay on the same shape and a shared proven audio language.
+// Unknown on either side is not proven-wrong and stays
+// compatible; proven mismatch is a different copy, not a backup.
+internal fun backupShapeCompatible(
+    primaryProtocol: String?,
+    candidateProtocol: String?,
+    primaryAudio: List<String>,
+    candidateAudio: List<String>,
+): Boolean {
+    val a = ladderShapeWord(primaryProtocol)
+    val b = ladderShapeWord(candidateProtocol)
+    if (a != null && b != null && a != b) return false
+    fun codes(raw: List<String>): Set<String> = raw
+        .mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+        .filter { it.isNotBlank() && it != "und" && it != "unknown" }
+        .toSet()
+    val wanted = codes(primaryAudio)
+    val carried = codes(candidateAudio)
+    return wanted.isEmpty() || carried.isEmpty() ||
+        carried.any { it in wanted }
+}
+
+internal fun QualityOption.backupCompatibleWith(other: QualityOption): Boolean =
+    backupShapeCompatible(
+        ladderProtocolFor(protocol, mimeType),
+        ladderProtocolFor(other.protocol, other.mimeType),
+        audioLanguages.ifEmpty { audioTracks.mapNotNull { it.language } },
+        other.audioLanguages.ifEmpty {
+            other.audioTracks.mapNotNull { it.language }
+        },
+    )
+
+// A recipe that is disabled or proven dead cannot mint, so it
+// is not a playable/downloadable copy by itself.
+internal fun recipeUsable(recipe: WireRecipe): Boolean =
+    recipe.enabled != false &&
+        recipe.servingStatus?.trim()?.lowercase() !in
+            setOf("dead", "expired", "unavailable", "blocked")
+
 fun ladderProtocolFor(
     protocol: String?,
     mimeType: String?,
     kind: String? = null,
     playUrl: String? = null,
 ): String? {
-    val proto = WireRecipe.normalizeProtocol(protocol)
+    val proto = ladderShapeWord(protocol)
     if (proto == "hls" || proto == "dash") return proto
-    val mime = WireRecipe.normalizeProtocol(mimeType)
+    val mime = ladderShapeWord(mimeType)
     if (mime == "hls" || mime == "dash") return mime
-    val kindWord = WireRecipe.normalizeProtocol(kind)
+    val kindWord = ladderShapeWord(kind)
     if (kindWord == "hls" || kindWord == "dash") return kindWord
     if (proto == "progressive") return proto
     if (mime == "progressive") return mime
@@ -678,8 +752,18 @@ object QualityLadder {
                 // twin must never bury a later playing twin as backup.
                 val primary = if (!existing.hasPlayableCopy && option.hasPlayableCopy) option else existing
                 val other = if (primary === option) existing else option
-                val backups = (primary.backupHandles + other.streamId + other.backupHandles)
-                    .distinct().filter { it.isNotBlank() && it != primary.streamId }
+                // Same band is not enough: a proven different
+                // shape or disjoint proven audio is a different
+                // copy. It is neither a silent backup nor a
+                // recipe donor for this rung.
+                val compatible = primary.backupCompatibleWith(other)
+                val backups = if (!compatible) {
+                    primary.backupHandles.distinct()
+                        .filter { it.isNotBlank() && it != primary.streamId }
+                } else {
+                    (primary.backupHandles + other.streamId + other.backupHandles)
+                        .distinct().filter { it.isNotBlank() && it != primary.streamId }
+                }
                 byBand[key] = primary.copy(
                     backupHandles = backups,
                     copies = maxOf(primary.copies, 1 + backups.size),
@@ -688,8 +772,12 @@ object QualityLadder {
                     // unknown; a twin is fallback, never a donor.
                     // Same-band twins are other HOSTS — merge their
                     // recipes as fallback, never keep only first plan.
-                    recipePlan = primary.recipePlan?.mergedWith(other.recipePlan)
-                        ?: other.recipePlan,
+                    recipePlan = if (!compatible) {
+                        primary.recipePlan
+                    } else {
+                        primary.recipePlan?.mergedWith(other.recipePlan)
+                            ?: other.recipePlan
+                    },
                 )
             }
         }
@@ -780,6 +868,61 @@ object QualityLadder {
             protocolWord, servedMime, kindWord, winner?.bestUrl,
         )
         val resolvedMime = ladderMimeFor(resolvedProtocol, servedMime)
+        // Dead/decrypt truth for the winner record itself.
+        val winnerDead = winner?.isDead == true ||
+            listOf(servingStatus, linkStatus).any {
+                it?.trim()?.lowercase() in
+                    setOf("dead", "expired", "unavailable", "blocked")
+            }
+        val decryptWord = winner?.decrypt?.trim()?.lowercase()
+        val decryptSupported = decryptWord.isNullOrEmpty() ||
+            decryptWord == "aes-ctr"
+        val rungAudio = audioLanguages.orEmpty().ifEmpty {
+            audioTracks.orEmpty().mapNotNull { it.language }.distinct()
+        }
+        // Recipe plan identity: only usable recipes whose proven
+        // audio can serve this rung ride the plan. A proven
+        // wrong-language recipe is a different copy, not a backup.
+        val keptRecipes = (tierRecipes + winnerRecipes)
+            .filter { recipeUsable(it) }
+            .filter { recipe ->
+                val recipeAudio = recipe.audioLanguages.orEmpty() +
+                    recipe.audioTracks.orEmpty().mapNotNull { it.language } +
+                    recipe.qualityOptions.orEmpty().filterNotNull()
+                        .flatMap { it.audioLanguages.orEmpty() }
+                backupShapeCompatible(null, null, rungAudio, recipeAudio)
+            }
+            .distinctBy {
+                com.raddstream.app.player.recipe.RecipePlan
+                    .recipeIdentityKey(it)
+            }
+        val keptRecipeIds = keptRecipes.mapNotNull {
+            it.recipeId?.takeIf { id -> id.isNotBlank() }
+        }.toSet()
+        // Recommended identity must be a recipe in this plan.
+        // A named id absent from the plan is not this copy's
+        // recipe, however the tier spelled it.
+        val planRecommendedId = recommendedRecipeId
+            ?.takeIf { it in keptRecipeIds }
+        val namedRecipeId = listOf(
+            planRecommendedId, winner?.recipeId, recipeId,
+            recommendedRecipeId,
+        ).firstOrNull {
+            !it.isNullOrBlank() &&
+                (keptRecipes.isEmpty() || it in keptRecipeIds)
+        }
+        val primaryCopyId = winner?.copyId ?: copyId
+            ?: keptRecipes.firstOrNull {
+                it.recipeId == planRecommendedId
+            }?.copyId
+        val recipePlayable = keptRecipes.any { it.downloadOnly != true }
+        // A dead or undecryptable winner is never the primary
+        // copy when a usable recipe can be primary instead:
+        // its handle, address, headers, host and decrypt word
+        // are cleared rather than inherited by the recipe copy.
+        val winnerIsPrimary = id.isNotEmpty() &&
+            (!(winnerDead || !decryptSupported) || !recipePlayable)
+        val primaryId = if (winnerIsPrimary) id else ""
         return QualityOption(
             band = effectiveBand,
             title = sanitizeRungTitle(
@@ -787,8 +930,8 @@ object QualityLadder {
                 label?.takeIf { it.isNotBlank() } ?: quality?.takeIf { it.isNotBlank() }
                     ?: band,
             ),
-            streamId = id,
-            playUrl = winner?.bestUrl,
+            streamId = primaryId,
+            playUrl = if (winnerIsPrimary) winner?.bestUrl else null,
             // Tier size truth first (measured or print-stated, incl.
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
@@ -799,14 +942,18 @@ object QualityLadder {
             // so winner-only truth dropped copy/estimate labels.
             copySizeBytes ?: winner?.copySizeBytes,
             sizeTruth ?: winner?.sizeTruth,
-            backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
-            playsHere = (playable && winner?.playable == true &&
-                winner?.isDead != true && id.isNotEmpty()) ||
-                tierRecipes.any { it.downloadOnly != true } ||
-                (winner?.isDead != true &&
-                    winnerRecipes.any { it.downloadOnly != true }),
-            winnerPlayable = playable && winner?.playable == true &&
-                winner?.isDead != true && id.isNotEmpty(),
+            backupHandles = backupHandles.orEmpty()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it != primaryId && it != id }
+                .distinct(),
+            playsHere = (winnerIsPrimary && !winnerDead &&
+                decryptSupported && id.isNotEmpty() &&
+                ((playable && winner?.playable == true) ||
+                    decryptWord == "aes-ctr")) || recipePlayable,
+            winnerPlayable = winnerIsPrimary && !winnerDead &&
+                decryptSupported && id.isNotEmpty() &&
+                ((playable && winner?.playable == true) ||
+                    decryptWord == "aes-ctr"),
             resumable = winner?.isResumableLink == true,
             copies = copies,
             // Languages fall back to the full track objects when the
@@ -821,10 +968,14 @@ object QualityLadder {
             subtitleTracks = subtitleTracks.orEmpty(),
             audioTruth = audioTruth,
             subtitleTruth = subtitleTruth,
-            decrypt = winner?.decrypt,
+            decrypt = if (winnerIsPrimary) winner?.decrypt else null,
             // G1: the rung's own per-URL headers, from the ladder wire —
             // empty when the server sent none, exactly as before.
-            headers = winner?.httpHeaders.orEmpty(),
+            headers = if (winnerIsPrimary) {
+                winner?.httpHeaders.orEmpty()
+            } else {
+                emptyMap()
+            },
             streamCategory = streamCategoryFor(servedMime, winner?.bestUrl)
                 ?: when (resolvedProtocol) {
                     // Protocol-proven manifest with no measured
@@ -847,27 +998,20 @@ object QualityLadder {
                 kind = winner?.kind,
                 playability = null,
             ),
-            hostLabel = winner?.host ?: host,
-            copyId = winner?.copyId ?: copyId
-                ?: tierRecipes.firstOrNull { it.recipeId == recommendedRecipeId }?.copyId
-                ?: winnerRecipes.firstOrNull()?.copyId,
-            recipeId = recommendedRecipeId ?: winnerRecipes.firstOrNull()?.recipeId
-                ?: tierRecipes.firstOrNull()?.recipeId,
+            hostLabel = if (winnerIsPrimary) winner?.host ?: host else host,
+            copyId = primaryCopyId,
+            recipeId = namedRecipeId,
             // 3864: tier/link recipes ride the rung so Detail can name
             // and offer every host, and Play/Download can mint them.
-            recipePlan = (tierRecipes + winnerRecipes)
-                .distinctBy {
-                    com.raddstream.app.player.recipe.RecipePlan
-                        .recipeIdentityKey(it)
-                }
+            recipePlan = keptRecipes
                 .takeIf { it.isNotEmpty() }
-                ?.let { tierRecipes ->
+                ?.let { kept ->
                     RecipePlan(
-                        recipes = tierRecipes.sortedBy { it.rank ?: Int.MAX_VALUE },
+                        recipes = kept.sortedBy { it.rank ?: Int.MAX_VALUE },
                         band = effectiveBand.takeIf { it != "unknown" },
                         serverTimeSeconds = serverTime,
                         reportEndpoint = reportEndpoint,
-                        recommendedRecipeId = recommendedRecipeId,
+                        recommendedRecipeId = planRecommendedId,
                         // Resolved verdict, not the raw tier word:
                         // a DASH plan must reach the download gate
                         // still saying dash.
@@ -881,6 +1025,7 @@ object QualityLadder {
                 },
             protocol = resolvedProtocol,
             mimeType = resolvedMime,
+            winnerDead = winnerDead && winnerIsPrimary,
         )
     }
 }

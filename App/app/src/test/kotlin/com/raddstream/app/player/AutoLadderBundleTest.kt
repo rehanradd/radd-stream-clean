@@ -113,13 +113,21 @@ class AutoLadderBundleTest {
             ),
             ::playUrlFor,
         )
+        // Unknown shape round-trips as unknown: isHls stays
+        // null and protocol stays null. The old expectation
+        // (isHls=false) relabelled unknown as progressive on
+        // the way back through LadderRung.resolvedProtocol.
         assertEquals(
             listOf(
-                LadderRung("1080p", "h-1080", backupHandles = listOf("b-1"), label = "1080p label", isHls = false),
-                LadderRung("720p", "h-720", backupHandles = listOf("b-2", "b-3"), label = "720p label", isHls = false),
-                LadderRung("480p", "h-480", backupHandles = emptyList(), label = "480p label", isHls = false),
+                LadderRung("1080p", "h-1080", backupHandles = listOf("b-1"), label = "1080p label", isHls = null),
+                LadderRung("720p", "h-720", backupHandles = listOf("b-2", "b-3"), label = "720p label", isHls = null),
+                LadderRung("480p", "h-480", backupHandles = emptyList(), label = "480p label", isHls = null),
             ),
             bundleLadderRungs(bundle),
+        )
+        assertEquals(
+            listOf(null, null, null),
+            bundle.renditions.map { it.playback.protocol },
         )
     }
 

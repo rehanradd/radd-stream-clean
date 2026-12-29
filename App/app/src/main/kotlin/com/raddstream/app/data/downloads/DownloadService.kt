@@ -503,19 +503,35 @@ class DownloadService : Service() {
             ACTION_CANCEL -> if (id.isNotBlank()) {
                 ensureForeground(id)
                 synchronized(pumpLock) { queue.remove(id) }
-                // 3 Dec 2026: cancelling the job alone does NOT abort a
-                // blocked socket read — the fetchers block in OkHttp, not
-                // in a suspend point. Cancel the in-flight calls first so
-                // the read throws at once, then cancel the job.
+                // Batch E: refuse the dying drive's late marks at
+                // once, then cancel calls and job. Cancelling the
+                // job alone does NOT abort a blocked socket read;
+                // the fetchers block in OkHttp, not in a suspend
+                // point, so the in-flight calls cancel first.
+                repo.bumpDriveGeneration(id)
                 cancelActiveCalls(id)
                 synchronized(pumpLock) { activeJobs[id] }?.cancel()
                 scope.launch {
+                    // Join before delete: the drive must be fully
+                    // stopped before its files and row go, or its
+                    // wind-down recreates the partial file or
+                    // re-saves the row after the delete (orphan /
+                    // resurrect). A drive that registered after
+                    // the cancel intent is cancelled and joined
+                    // too; the loop ends when no drive owns the id.
+                    while (true) {
+                        val drive = synchronized(pumpLock) { activeJobs[id] }
+                            ?: break
+                        if (!drive.isActive) break
+                        cancelActiveCalls(id)
+                        drive.cancel()
+                        drive.join()
+                    }
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
                     repo.removeEntry(id)
                     // Release after the row is gone: the wake pump
-                    // must never re-pick the cancelled title. Still
-                    // frees now, without waiting for job wind-down.
+                    // must never re-pick the cancelled title.
                     releaseGateSlot(id, "cancel")
                     // Data Saver mode (Dec 2026): a cancelled download stops
                     // being deferred — a stale id would wake the service for

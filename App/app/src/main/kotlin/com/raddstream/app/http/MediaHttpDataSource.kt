@@ -42,6 +42,10 @@ object MediaHttpDataSource {
             .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .writeTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .cookieJar(SessionCookieJar.shared)
+            // Batch E: a redirect hop is a new leg; strip the
+            // origin Cookie/Authorization cross-host or on an
+            // https-to-http downgrade unless exact-registered.
+            .addNetworkInterceptor(SensitiveRedirectGuard())
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)

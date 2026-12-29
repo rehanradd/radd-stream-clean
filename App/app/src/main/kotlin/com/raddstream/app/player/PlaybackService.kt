@@ -1070,17 +1070,10 @@ class PlaybackService : MediaSessionService() {
         ) return // stale request for a previous title; its successor load follows
         val exo = player ?: return
         exo.pause()
-        if (bundle.isStale(System.currentTimeMillis())) {
-            // NAV-4: a stale bundle is an expired shared link, not a dead print — the
-            // card says the link expired and offers Home, so the viewer fetches a fresh
-            // link instead of tapping "try another print" at a rotted handle.
-            disarmStartWatchdog()
-            store.markGaveUp(
-                "Play bundle expired — fetch a fresh link",
-                HandoffWhy.EXPIRED_LINK,
-            )
-            return
-        }
+        // Batch B: session age alone never blocks a playable
+        // online copy. A stale bundle still tries its renditions;
+        // an actually expired rendition re-mints or fails over
+        // below, and only a real failure hands off as expired.
         titleHint = request.title
         pendingPlayWhenReady = request.playWhenReady
         store.clearGaveUp()
@@ -1202,12 +1195,23 @@ class PlaybackService : MediaSessionService() {
             loadRenditionOf(
                 bundle,
                 rendition.copy(
+                    // Kept-copy retarget: install the local
+                    // shape, clear remote-copy facts (headers,
+                    // DRM, container, expiry, host). Backups
+                    // stay: they are this rung's runner-ups if
+                    // the kept bytes fail.
                     playback = rendition.playback.copy(
                         playUrl = localUrl,
-                        // The kept bytes do not rot: the redirector's expiry no longer applies.
+                        protocol = localPlaybackProtocolMime(localUrl).first,
+                        container = null,
+                        mimeType = localPlaybackProtocolMime(localUrl).second,
+                        httpHeaders = emptyMap(),
                         expiresAt = null,
                         ephemeral = false,
+                        drm = null,
+                        host = null,
                     ),
+                    tracks = TracksInfo(),
                 ),
                 // Session 159 (S5): this load is the kept copy, not the
                 // rendition's own address — a pre-frame failure of it must
@@ -1260,14 +1264,9 @@ class PlaybackService : MediaSessionService() {
         val rung = director.rungFor(lowest) ?: return null
         if (rung.streamId == active.playback.streamId) return null
         val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId, qualityBand = lowest, replaceQuality = true) ?: return null
-        val swapped = active.copy(
-            playback = active.playback.copy(
-                playUrl = newUrl,
-                streamId = rung.streamId,
-                backupStreamIds = rung.backupHandles,
-            ),
-            print = active.print.copy(resolution = lowest),
-        )
+        // Retarget install-or-clear: the armed rung's facts
+        // replace the server-best copy's, never inherit them.
+        val swapped = active.retargetedToRung(rung, newUrl)
         val updated = bundle.copy(renditions = bundle.renditions.toMutableList().also { it[index] = swapped })
         val machine = FailoverStateMachine(updated.renditions, updated.failurePolicy)
         if (machine.selectInitial() != index) return null
@@ -1981,8 +1980,8 @@ class PlaybackService : MediaSessionService() {
                 // auditable trail records the hop, for the diagnostics sheet.
                 store.appendFailover(listOf(decision.record))
                 val active = bundle.renditions.getOrNull(decision.index) ?: return
-                val hopped = active.copy(
-                    playback = active.playback.copy(playUrl = decision.playUrl, streamId = decision.streamId),
+                val hopped = active.retargetedToBackup(
+                    decision.playUrl, decision.streamId,
                 )
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
                 // 3 Dec 2026 (inventory 1-5): the hop waits out its growing
@@ -2676,14 +2675,7 @@ class PlaybackService : MediaSessionService() {
             )
             return
         }
-        val swapped = active.copy(
-            playback = active.playback.copy(
-                playUrl = newUrl,
-                streamId = rung.streamId,
-                backupStreamIds = rung.backupHandles,
-            ),
-            print = active.print.copy(resolution = targetBand),
-        )
+        val swapped = active.retargetedToRung(rung, newUrl)
         val updated = bundle.copy(renditions = bundle.renditions.toMutableList().also { it[index] = swapped })
         val machine = FailoverStateMachine(updated.renditions, updated.failurePolicy)
         if (machine.selectInitial() != index) {

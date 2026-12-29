@@ -20,15 +20,17 @@ import com.raddstream.app.network.models.WireRecipe
  *    - Unknown protocol: same, for the same reason (a redirector
  *      handle hides the shape until the 302 lands).
  *    - Progressive: range reopens address the original play URL, so
- *      same-host requests carry every active header; media/subtitle
- *      legs of THIS copy on another host also carry every active
- *      header — exactly the minted headers Download and the Detail
- *      inline player send on every request. Dropping Cookie/
- *      Authorization only in the fullscreen player made Play 403
- *      while Download passed the same copy (27 Dec 2026 illogical
- *      audit). A non-media, non-subtitle cross-host request is not
- *      a leg of this copy, so only Referer/User-Agent/Origin ride
- *      it; a registered next/Live copy still wins above.
+ *      same-host requests carry every active header. Media,
+ *      subtitle and extensionless legs of this copy on another
+ *      host carry the identity headers (Referer/User-Agent/Origin
+ *      and friends) so the leg still plays, but Batch E strips
+ *      Cookie/Authorization there: a secret minted for the play
+ *      host never leaks to an unregistered cross-host leg, and an
+ *      https-to-http downgrade strips it even on the same host.
+ *      A leg the registry holds an exact registration for keeps
+ *      its secrets through rule 1. A non-media, non-subtitle
+ *      cross-host request is not a leg of this copy, so only
+ *      Referer/User-Agent/Origin ride it.
  *
  * Pure Kotlin so every shape is pinned by a unit test.
  */
@@ -58,12 +60,17 @@ object MediaHeaderResolver {
         val registered = registry.resolve(uri)
         if (registered.isNotEmpty()) return registered
         if (activeHeaders.isEmpty()) return emptyMap()
+        // Batch E: secrets are gated once, for every shape below.
+        // Same host without a downgrade keeps them; a cross-host
+        // or downgraded leg keeps identity only. The registry
+        // branch above is the registered-leg exception.
+        val gated = HttpHeaders.forTarget(activeHeaders, activePlayUrl, uri)
         val playPath = activePlayUrl.orEmpty()
             .substringBefore('#').substringBefore('?').lowercase()
         // Alias spellings (m3u8/manifest/apple_hls/mpd) are the
-        // same adaptive truth — raw-word compare treated them
-        // as progressive and cross-host segment/key legs lost
-        // the copy identity headers (27 Dec 2026).
+        // same adaptive truth; raw-word compare treated them as
+        // progressive and cross-host segment/key legs lost the
+        // copy identity headers (27 Dec 2026).
         val shape = WireRecipe.normalizeProtocol(activeProtocol)
         val adaptive = shape == "hls" || shape == "dash" ||
             playPath.endsWith(".m3u8") || playPath.endsWith(".mpd") ||
@@ -73,24 +80,25 @@ object MediaHeaderResolver {
         // progressive branch and cross-host segment/key legs
         // lost identity. Only an explicit progressive word
         // gates cross-host media legs.
-        if (adaptive || shape == null) return activeHeaders
+        if (adaptive || shape == null) return gated
         // Progressive (or html/other named non-adaptive shape).
         val uriHost = hostOf(uri)
         val playHost = activePlayUrl?.let { hostOf(it) }
-        if (uriHost != null && uriHost == playHost) return activeHeaders
+        if (uriHost != null && uriHost == playHost) return gated
         val uriPath = uri.substringBefore('#').substringBefore('?').lowercase()
-        // Extensionless cross-host leg (redirector/CDN handle with
-        // no file suffix) is still a leg of this copy: dropping
-        // Cookie/Authorization there 403'd titles whose play URL
-        // was progressive. Registry above still wins for a
-        // registered other copy.
+        // Extensionless cross-host leg (redirector/CDN handle
+        // with no file suffix) is still a leg of this copy, so
+        // its identity headers ride; its Cookie/Authorization
+        // ride only when that exact leg is registered, which
+        // the registry branch above already answered. Unproven,
+        // the secret strips and the identity stays.
         val lastSegment = uriPath.substringAfterLast('/')
         val extensionless = lastSegment.isNotEmpty() && '.' !in lastSegment
         val copyLeg = extensionless ||
             MEDIA_SUFFIXES.any { uriPath.endsWith(it) } ||
             SUBTITLE_SUFFIXES.any { uriPath.endsWith(it) }
-        if (copyLeg) return activeHeaders
-        return activeHeaders.filterKeys {
+        if (copyLeg) return gated
+        return gated.filterKeys {
             it.trim().lowercase() in CROSS_HOST_IDENTITY
         }
     }

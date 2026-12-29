@@ -238,6 +238,14 @@ fun shouldRaceRecipePlan(plan: RecipePlan?): Boolean =
     plan != null && plan.recipes.isNotEmpty()
 
 /** The ranked recipe set for one play, as the runner sees it. */
+// Batch B: every recipe past its proof TTL. Stale is a
+// revalidation trigger, never a block: callers refresh first
+// and fall back to this plan when the refresh cannot land.
+internal fun RecipePlan.allRecipesStale(nowSeconds: Long): Boolean {
+    val ordered = ordered()
+    return ordered.isNotEmpty() && ordered.all { it.isStale(nowSeconds) }
+}
+
 data class RecipePlan(
     val recipes: List<WireRecipe>,
     val releaseId: Long? = null,
@@ -522,7 +530,9 @@ data class RecipePlan(
             else -> return null
         }
         val candidates = ordered().filter { recipe ->
-            WireRecipe.normalizeProtocol(recipe.protocol) == target &&
+            // Batch B: a play-only recipe is no download fallback.
+            recipe.downloadEligible() &&
+                WireRecipe.normalizeProtocol(recipe.protocol) == target &&
                 coversBand(recipe, band) &&
                 matchesAudioLanguage(recipe)
         }
@@ -740,11 +750,22 @@ data class RecipePlan(
             other.recipes.orEmpty().filterNotNull()) {
             byId.putIfAbsent(recipeIdentityKey(recipe), recipe)
         }
+        val mergedRecipes = byId.values.sortedWith(
+            compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.proofTier() }
+                .thenBy { it.rank ?: Int.MAX_VALUE },
+        )
+        val mergedIds = mergedRecipes.mapNotNull {
+            it.recipeId?.takeIf { id -> id.isNotBlank() }
+        }.toSet()
         return copy(
-            recipes = byId.values.sortedWith(
-                compareBy<WireRecipe> { it.downloadOnly == true }
-                    .thenBy { it.proofTier() }
-                    .thenBy { it.rank ?: Int.MAX_VALUE }),
+            recipes = mergedRecipes,
+            // Plan identity must name a recipe in the merged
+            // plan: a recommended/minted id absent from it is
+            // a different record, never this copy's pin.
+            recommendedRecipeId = recommendedRecipeId
+                ?.takeIf { it in mergedIds },
+            mintedRecipeId = mintedRecipeId?.takeIf { it in mergedIds },
             // 3941 flaw 3: a merge must not drop the copy language —
             // first plan's named languages win, else the twin's.
             audioLanguages = audioLanguages.orEmpty()

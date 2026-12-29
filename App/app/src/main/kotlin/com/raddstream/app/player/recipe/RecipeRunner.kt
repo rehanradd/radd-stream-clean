@@ -108,8 +108,11 @@ internal fun downloadProtocolWaves(
     wanted: String?,
 ): List<List<WireRecipe>> {
     if (wanted == "dash") return emptyList()
+    // Batch B: can_download=false is play-only, in no download
+    // wave whatever its protocol or pin.
     val eligible = ordered.filter {
-        WireRecipe.normalizeProtocol(it.protocol) != "dash"
+        it.downloadEligible() &&
+            WireRecipe.normalizeProtocol(it.protocol) != "dash"
     }
     if (wanted == null) return listOf(eligible).filter { it.isNotEmpty() }
     return listOf(
@@ -609,20 +612,34 @@ class RecipeRunner(
         // truly fail. DASH is in no wave (no DASH saver): an
         // hls mint over dash-only copies fails here, and a
         // mixed hls+dash plan saves the hls copy.
-        val waves = downloadProtocolWaves(ordered, wanted)
+        // Batch B proof gate: unproven copies (download tier 2)
+        // ride only after every proven or unknown-truth eligible
+        // copy, across protocols too. A wanted-protocol unproven
+        // copy must not crown ahead of a proven other-protocol
+        // copy; it still saves when nothing better exists.
+        val waves = downloadProtocolWaves(
+            ordered.filter { it.downloadProofTier() < 2 }, wanted,
+        ) + downloadProtocolWaves(
+            ordered.filter { it.downloadProofTier() >= 2 }, wanted,
+        )
         if (waves.isEmpty()) {
             // Name the refusal per copy so the caller's failure
             // line is classifiable, not an empty mystery.
             val dashOnly = wanted == "dash" || ordered.any {
                 WireRecipe.normalizeProtocol(it.protocol) == "dash"
             }
+            val playOnly = ordered.any { !it.downloadEligible() }
             return MintAttempt.AllFailed(
-                if (!dashOnly) emptyList() else ordered.map { recipe ->
+                if (!dashOnly && !playOnly) emptyList() else ordered.map { recipe ->
                     AttemptFailure(
                         recipe.recipeId,
                         RecipeFailure(
                             RecipeErrorClass.INVALID_RECIPE, 0,
-                            detail = "dash manifest not downloadable",
+                            detail = if (!recipe.downloadEligible()) {
+                                "can_download false play only"
+                            } else {
+                                "dash manifest not downloadable"
+                            },
                         ),
                     )
                 },

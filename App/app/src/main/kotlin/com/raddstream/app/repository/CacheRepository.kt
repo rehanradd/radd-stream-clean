@@ -16,6 +16,7 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.downloadProtocolVerdict
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.http.UrlHeaderRegistry
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import javax.inject.Inject
@@ -107,6 +108,7 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        protocol: String? = null,
     ): KeepOutcome = enqueue(
         handle = handle,
         title = title,
@@ -117,6 +119,7 @@ class CacheRepository @Inject constructor(
         scope = scope,
         recipePlan = recipePlan,
         band = band,
+        protocol = protocol,
         // An explicit ask may displace other work: that is what the viewer asked for, and the
         // eviction planner's own ranking decides what goes.
         mayEvictForAdmission = true,
@@ -149,6 +152,7 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        protocol: String? = null,
     ): KeepOutcome = enqueue(
         handle = handle,
         title = title,
@@ -161,6 +165,7 @@ class CacheRepository @Inject constructor(
         scope = scope,
         recipePlan = recipePlan,
         band = band,
+        protocol = protocol,
     )
 
     /**
@@ -235,12 +240,24 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        protocol: String? = null,
     ): KeepOutcome {
         // DASH gate, keep door: this engine saves HLS only and
         // there is no DASH saver, so a proven-DASH plan never
         // becomes a keep row (mixed hls+dash keeps as hls; the
         // download mint waves exclude the dash recipes).
         if (downloadProtocolVerdict(null, recipePlan).refused) {
+            return KeepOutcome.Unavailable
+        }
+        // Batch B: unknown is not HLS. A recipe keep stamps
+        // KIND_HLS and mints HLS only, so it needs proven HLS
+        // (an eligible HLS recipe, or an HLS plan label with no
+        // eligible recipe proving another shape). Progressive
+        // and unknown plans belong to the device-file door.
+        if (recipePlan != null &&
+            WireRecipe.normalizeProtocol(protocol) != "hls" &&
+            !recipePlanProvenHls(recipePlan)
+        ) {
             return KeepOutcome.Unavailable
         }
         val downloadScope = (scope ?: DownloadScope(postId = postId)).normalized()
@@ -393,5 +410,25 @@ class CacheRepository @Inject constructor(
     suspend fun keepsBudgetStatus(): KeepsBudgetStatus {
         val now = clock.nowElapsedRealtime()
         return EvictionPlanner.keepsBudgetStatus(storage.currentCandidates(now), storage.limits())
+    }
+}
+
+// Batch B: proven-HLS verdict for the recipe keep door. Pure.
+// An eligible HLS recipe proves it; an HLS plan label proves it
+// only while no eligible recipe proves progressive or DASH.
+// Unknown plan plus unknown recipes stays unknown, never HLS.
+internal fun recipePlanProvenHls(plan: RecipePlan): Boolean {
+    val eligible = plan.recipes.orEmpty().filterNotNull()
+        .filter { it.downloadEligible() }
+    if (eligible.any {
+            WireRecipe.normalizeProtocol(it.protocol) == "hls"
+        }
+    ) return true
+    if (WireRecipe.normalizeProtocol(plan.protocol) != "hls") {
+        return false
+    }
+    return eligible.none {
+        val shape = WireRecipe.normalizeProtocol(it.protocol)
+        shape == "progressive" || shape == "dash"
     }
 }

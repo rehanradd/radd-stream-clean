@@ -176,6 +176,92 @@ object HttpHeaders {
     fun hasCookie(headers: Map<String, String>): Boolean =
         headers.keys.any { it.equals("Cookie", ignoreCase = true) }
 
+    // Batch E: credentials are bound to the host they were minted
+    // for. Referer/User-Agent/Origin are identity a CDN leg needs;
+    // Cookie/Authorization are secrets. A secret rides only the
+    // same host without an https-to-http downgrade, or a leg the
+    // registry holds an exact registration for (the caller proves
+    // that with registeredExact). Anything else strips the secret
+    // and keeps the identity, so a cross-host segment still plays
+    // while the credential never leaks to an unproven host.
+    private val SENSITIVE_NAMES = setOf("cookie", "authorization")
+
+    fun isSensitiveHeader(name: String): Boolean =
+        name.trim().lowercase() in SENSITIVE_NAMES
+
+    fun stripSensitive(headers: Map<String, String>): Map<String, String> =
+        headers.filterKeys { !isSensitiveHeader(it) }
+
+    // True when a secret minted for fromUrl may ride toUrl: same
+    // host (case and trailing dot ignored) and no downgrade from
+    // https to http, or the target leg is exact-registered. A
+    // missing or unparseable origin proves nothing, so it strips.
+    fun sensitiveAllowed(
+        fromUrl: String?,
+        toUrl: String,
+        registeredExact: Boolean = false,
+    ): Boolean {
+        if (registeredExact) return true
+        val from = fromUrl?.let { runCatching { java.net.URI(it) }.getOrNull() }
+            ?: return false
+        val to = runCatching { java.net.URI(toUrl) }.getOrNull() ?: return false
+        val fromHost = from.host?.lowercase()?.removeSuffix(".") ?: return false
+        val toHost = to.host?.lowercase()?.removeSuffix(".") ?: return false
+        if (fromHost != toHost) return false
+        val downgrade = from.scheme?.lowercase() == "https" &&
+            to.scheme?.lowercase() == "http"
+        return !downgrade
+    }
+
+    // The headers as they may ride toUrl when they were minted
+    // for fromUrl. Identity always rides; secrets only when
+    // sensitiveAllowed proves the leg.
+    fun forTarget(
+        headers: Map<String, String>,
+        fromUrl: String?,
+        toUrl: String,
+        registeredExact: Boolean = false,
+    ): Map<String, String> =
+        if (sensitiveAllowed(fromUrl, toUrl, registeredExact)) {
+            headers
+        } else {
+            stripSensitive(headers)
+        }
+
+    // The name=value pairs of one Cookie header value.
+    fun cookiePairs(value: String?): Set<String> =
+        value.orEmpty().split(';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    // Batch E redirect rule, pair-precise for Cookie: on a
+    // cross-host or downgraded hop the origin hop's cookie pairs
+    // and any Authorization strip, unless the target leg is
+    // exact-registered. Cookie pairs the jar scoped to the
+    // target host itself are not origin pairs and stay.
+    fun forRedirect(
+        headers: Map<String, String>,
+        fromUrl: String,
+        toUrl: String,
+        originCookiePairs: Set<String>,
+        registeredExact: Boolean = false,
+    ): Map<String, String> {
+        if (sensitiveAllowed(fromUrl, toUrl, registeredExact)) return headers
+        val out = LinkedHashMap<String, String>()
+        for ((name, value) in headers) {
+            when (name.trim().lowercase()) {
+                "authorization" -> Unit
+                "cookie" -> {
+                    val kept = cookiePairs(value) - originCookiePairs
+                    if (kept.isNotEmpty()) out[name] = kept.joinToString("; ")
+                }
+                else -> out[name] = value
+            }
+        }
+        return out
+    }
+
     /** True when the address is this device (loopback): no per-link header ever rides it. */
     fun isLoopbackUrl(url: String): Boolean {
         val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase().orEmpty()

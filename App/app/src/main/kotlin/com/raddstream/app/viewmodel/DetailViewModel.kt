@@ -6331,6 +6331,10 @@ class DetailViewModel @Inject constructor(
             },
             band = band,
             handle = handle,
+            // Callers reach here only on an EngineHls verdict:
+            // the descriptor or option proved HLS, even when the
+            // recipe plan itself names no protocol.
+            protocol = "hls",
         )
         val result = try {
             engine.adopt(request)
@@ -8509,7 +8513,7 @@ class DetailViewModel @Inject constructor(
                     // the format in plain words — never invented, never
                     // guessed. Null size means the row omits it.
                     sizeBytes = it.sizeBytes,
-                    isHls = isHlsOption(it),
+                    isHls = optionProtocol(it)?.let { p -> p == "hls" },
                     // G1: the rung's own per-URL headers ride the ladder
                     // into the player.
                     headers = it.headers,
@@ -9814,9 +9818,13 @@ internal fun playingKeepChoice(
     // resolve answer carries — the player never holds them — so the
     // fast path stands down and the normal resolve fetches them.
     if (!known.decrypt.isNullOrBlank()) return null
-    val target = when (playing.protocol?.lowercase()) {
-        "hls", "dash" -> KeepTarget.EngineHls
-        else -> keepTargetFor(playing.mimeType, playing.kind, known.sizeBytes)
+    // Batch B: only proven HLS is EngineHls. DASH has no saver
+    // and must not be crowned as an HLS keep; unknown stays
+    // unknown and falls to the descriptor rule below.
+    val target = if (playing.resolvedProtocol() == "hls") {
+        KeepTarget.EngineHls
+    } else {
+        keepTargetFor(playing.mimeType, playing.kind, known.sizeBytes)
     }
     val meta = StreamResponse(
         success = true,

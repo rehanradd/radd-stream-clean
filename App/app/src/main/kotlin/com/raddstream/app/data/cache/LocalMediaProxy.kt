@@ -1,8 +1,6 @@
 package com.raddstream.app.data.cache
 
 import android.net.Uri
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.InetAddress
@@ -24,8 +22,9 @@ import kotlin.concurrent.thread
  * answers `Range` requests from the private cache file, but never serves bytes beyond the
  * verified prefix reported by [prefixProvider] — so a range-resumed partial download plays
  * exactly the parts that exist and Media3 simply sees EOF at the frontier rather than reading
- * garbage holes. No token, no external exposure, no other app can consume it (and even if a
- * local process connected, the bytes are only ever files this app already owns).
+ * garbage holes. Batch E: the URI carries a per-instance random token and the server
+ * bounds concurrent connections, header size and read time, so another local app that
+ * guesses the port still cannot consume it or exhaust its threads.
  *
  * The player integrates by opening [uriFor] as a normal `MediaItem`; it works for both HLS
  * (`local.m3u8`) and progressive files.
@@ -38,22 +37,42 @@ class LocalMediaProxy(
 
     private val server: ServerSocket = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
     private val port: Int = server.localPort
+    private val token: String = LoopbackProxyGuard.newToken()
+    private val permits = java.util.concurrent.Semaphore(
+        LoopbackProxyGuard.MAX_CONCURRENT,
+    )
     @Volatile private var running = true
     private val worker: Thread = thread(name = "radd-local-proxy-$port", isDaemon = true) { acceptLoop() }
 
-    /** A loopback `http://127.0.0.1:port/<fileid>` URI for the player. */
-    fun uriFor(): Uri = Uri.parse("http://127.0.0.1:$port/${file.name}")
+    // A loopback URI for the player, token included. The file
+    // name stays last so container sniffing by suffix still works.
+    fun uriFor(): Uri = Uri.parse(baseHttpUrl)
 
-    val baseHttpUrl: String get() = "http://127.0.0.1:$port/${file.name}"
+    val baseHttpUrl: String
+        get() = "http://127.0.0.1:$port/${file.name}?t=$token"
 
     private fun acceptLoop() {
         while (running) {
+            // Bounded threads: excess connections wait in the
+            // listen backlog instead of spawning without limit.
+            try {
+                permits.acquire()
+            } catch (_: InterruptedException) {
+                break
+            }
             val socket = try {
                 server.accept()
             } catch (_: Exception) {
+                permits.release()
                 break
             }
-            thread(isDaemon = true) { handle(socket) }
+            thread(isDaemon = true) {
+                try {
+                    handle(socket)
+                } finally {
+                    permits.release()
+                }
+            }
         }
         runCatching { server.close() }
     }
@@ -61,22 +80,22 @@ class LocalMediaProxy(
     private fun handle(socket: Socket) {
         try {
             socket.use { s ->
-                val reader = BufferedReader(InputStreamReader(s.getInputStream()))
-                val requestLine = reader.readLine() ?: return
-                val parts = requestLine.split(" ")
-                if (parts.size < 2 || parts[0] != "GET") {
+                s.soTimeout = LoopbackProxyGuard.READ_TIMEOUT_MS
+                val head = try {
+                    LoopbackProxyGuard.readHead(s.getInputStream())
+                } catch (_: LoopbackProxyGuard.HeaderTooLarge) {
+                    respond(s.getOutputStream(), 431, "text/plain", 0, null, "headers too large".toByteArray())
+                    return
+                } ?: return
+                if (!LoopbackProxyGuard.tokenMatches(head.target, token)) {
+                    respond(s.getOutputStream(), 403, "text/plain", 0, null, "forbidden".toByteArray())
+                    return
+                }
+                if (head.method != "GET") {
                     respond(s.getOutputStream(), 405, "text/plain", 0, null, "method not allowed".toByteArray())
                     return
                 }
-                var rangeHeader: String? = null
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    val idx = line.indexOf(':')
-                    if (idx > 0 && line.substring(0, idx).trim().equals("Range", ignoreCase = true)) {
-                        rangeHeader = line.substring(idx + 1).trim()
-                    }
-                }
+                val rangeHeader = head.rangeHeader
 
                 val fileLen = file.length()
                 val committed = minOf(prefixProvider(), fileLen).coerceAtLeast(0L)
@@ -161,7 +180,9 @@ class LocalMediaProxy(
     }
 
     private fun reasonOf(status: Int): String = when (status) {
-        200 -> "OK"; 206 -> "Partial Content"; 405 -> "Method Not Allowed"; 416 -> "Range Not Satisfiable"
+        200 -> "OK"; 206 -> "Partial Content"; 403 -> "Forbidden"
+        405 -> "Method Not Allowed"; 416 -> "Range Not Satisfiable"
+        431 -> "Request Header Fields Too Large"
         else -> "OK"
     }
 
@@ -198,5 +219,86 @@ class LocalMediaProxy(
             else endStr.toLongOrNull() ?: return null
             return if (end >= start) start to end else null
         }
+    }
+}
+
+// Batch E shared loopback guard: per-instance token, bounded
+// concurrency, bounded request head, read timeout. Both proxies
+// bind loopback only, but loopback is shared with every local
+// app; the token is what makes the URI a capability, and the
+// bounds stop a local process from pinning unbounded threads
+// or memory with a slow or endless header.
+internal object LoopbackProxyGuard {
+
+    const val MAX_CONCURRENT = 8
+    const val MAX_HEADER_LINES = 64
+    const val MAX_LINE_BYTES = 8 * 1024
+    const val MAX_HEADER_BYTES = 32 * 1024
+    const val READ_TIMEOUT_MS = 10_000
+
+    class HeaderTooLarge : Exception()
+
+    data class Head(val method: String, val target: String, val rangeHeader: String?)
+
+    fun newToken(): String {
+        val bytes = ByteArray(16)
+        java.security.SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    // Constant-time compare of the t query parameter.
+    fun tokenMatches(target: String, token: String): Boolean {
+        val query = target.substringAfter('?', "")
+        val presented = query.split('&')
+            .firstOrNull { it.startsWith("t=") }
+            ?.removePrefix("t=")
+            ?: return false
+        return java.security.MessageDigest.isEqual(
+            presented.toByteArray(Charsets.UTF_8),
+            token.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    // Read the request line and headers with hard bounds.
+    // Null on a clean EOF before any byte; HeaderTooLarge past
+    // any bound. Only the Range header is kept.
+    fun readHead(input: java.io.InputStream): Head? {
+        val buffered = java.io.BufferedInputStream(input)
+        var total = 0
+        fun readLine(): String? {
+            val line = StringBuilder()
+            while (true) {
+                val b = buffered.read()
+                if (b == -1) return if (line.isEmpty()) null else line.toString()
+                total++
+                if (total > MAX_HEADER_BYTES) throw HeaderTooLarge()
+                if (b == '\n'.code) {
+                    return line.toString().removeSuffix("\r")
+                }
+                line.append(b.toChar())
+                if (line.length > MAX_LINE_BYTES) throw HeaderTooLarge()
+            }
+        }
+        val requestLine = readLine() ?: return null
+        val parts = requestLine.split(" ")
+        var rangeHeader: String? = null
+        var lines = 0
+        while (true) {
+            val line = readLine() ?: break
+            if (line.isEmpty()) break
+            lines++
+            if (lines > MAX_HEADER_LINES) throw HeaderTooLarge()
+            val idx = line.indexOf(':')
+            if (idx > 0 && line.substring(0, idx).trim()
+                    .equals("Range", ignoreCase = true)
+            ) {
+                rangeHeader = line.substring(idx + 1).trim()
+            }
+        }
+        return Head(
+            method = parts.getOrNull(0).orEmpty(),
+            target = parts.getOrNull(1).orEmpty(),
+            rangeHeader = rangeHeader,
+        )
     }
 }

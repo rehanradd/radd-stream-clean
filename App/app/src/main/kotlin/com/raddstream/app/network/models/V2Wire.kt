@@ -562,8 +562,21 @@ data class WirePlayCandidate(
         // MIME/kind used to land UNKNOWN and collapse to
         // progressive at the next door. Adaptive words win;
         // a manifest MIME outranks a progressive word.
+        // Kind vocabulary (direct/resolve/download) is not
+        // shape proof; only protocol/content-type words and
+        // adaptive kind words may name the shape. Unknown
+        // stays unknown, never synthetic progressive.
+        fun shapeWord(raw: String?): String? {
+            val word = raw?.trim()?.lowercase()
+            if (word in setOf(
+                    "direct", "resolve", "download", "external",
+                    "embed", "html", "page", "unknown",
+                )
+            ) return null
+            return WireRecipe.normalizeProtocol(raw)
+        }
         val words = listOf(protocol, contentType, kind)
-            .map { WireRecipe.normalizeProtocol(it) }
+            .map { shapeWord(it) }
         val resolved = words.firstOrNull { it == "hls" || it == "dash" }
             ?: words.firstOrNull { it == "progressive" }
         return Rendition(
