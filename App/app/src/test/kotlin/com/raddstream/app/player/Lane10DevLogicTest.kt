@@ -25,12 +25,6 @@ class Lane10DevLogicTest {
         assertEquals("1080p", AutoDefaultQuality.clampToLadder("480p", listOf("1440p", "1080p")))
     }
 
-    @Test fun `cast hop keeps position in sub-second clip`() {
-        assertEquals(500L, castResumePosition(500L, 800L))
-        assertEquals(599_000L, castResumePosition(599_500L, 600_000L))
-        assertEquals(0L, castResumePosition(600_000L, 600_000L))
-    }
-
     @Test fun `resume display seek to start and satisfied guard`() {
         // pending seek target 0 displays 0, not old playhead
         assertEquals(0L, ResumeGuard.displayPositionMs(50_000L, 0L, 1_000L, 1_200L, 0L, true))

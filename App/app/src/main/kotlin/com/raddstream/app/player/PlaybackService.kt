@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
  * shape defaults to the MID cap, never the old uncapped HIGH shape
  * (no caller ever passed lowTier, so MID/HIGH preload was uncapped).
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun preloadLoadControl(onWifi: Boolean, tier: RamTier): DefaultLoadControl =
     DefaultLoadControl.Builder()
         .setBufferDurationsMs(
@@ -112,9 +113,11 @@ fun preloadLoadControl(onWifi: Boolean, tier: RamTier): DefaultLoadControl =
         .setPrioritizeTimeOverSizeThresholds(PlayerBuffering.preloadPrioritizeTime(tier))
         .build()
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun preloadLoadControl(context: Context, onWifi: Boolean): DefaultLoadControl =
     preloadLoadControl(onWifi, context.ramTier())
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun preloadLoadControl(onWifi: Boolean, lowTier: Boolean = false): DefaultLoadControl =
     preloadLoadControl(onWifi, if (lowTier) RamTier.LOW else RamTier.MID)
 
