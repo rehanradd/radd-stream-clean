@@ -300,6 +300,7 @@ class PlaybackService : MediaSessionService() {
      * new title's start never count as stalls.
      */
     private var firstFrameSeen: Boolean = false
+    private var lastVideoFrameAtMs: Long = 0L
 
     // Perf: the rendition whose preview seed is waiting for the
     // first-frame plus buffered-ahead gate (seedPreviewGateOpen).
@@ -398,6 +399,7 @@ class PlaybackService : MediaSessionService() {
         // Cast removed 28 Dec 2026: the local player IS the session
         // player; listener and MediaSession attach to it directly.
         exo.addListener(playerListener)
+        exo.setVideoFrameMetadataListener { _, _, _, _ -> lastVideoFrameAtMs = SystemClock.elapsedRealtime() }
         player = exo
 
         // 3669 PiP movie Prev/Next: no PiP actions are set anywhere, so
@@ -839,6 +841,7 @@ class PlaybackService : MediaSessionService() {
         localPlayer = exo
         currentDecoderMode = mode
         exo.addListener(playerListener)
+        exo.setVideoFrameMetadataListener { _, _, _, _ -> lastVideoFrameAtMs = SystemClock.elapsedRealtime() }
         exo.addAnalyticsListener(autoQualityListener)
         player = exo
         // Rebuilt player starts from default parameters: re-install
@@ -2572,14 +2575,17 @@ class PlaybackService : MediaSessionService() {
         if (midPlayWatchdog.consecutiveFailoverCount() == 0) {
             localStallReloadUsedFor = null
         }
-        if (!midPlayWatchdog.isStalled(nowMs)) return
+        val voiceFreeze = voiceWithoutVideoFreeze(
+            firstFrameSeen, exo.isPlaying, lastVideoFrameAtMs, nowMs,
+        )
+        if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = positionMs
         // The clock restarts now, so the ticks between here and the hop's
         // load — up to 6.4 s of backoff — cannot fire a second failover
         // for the same stall.
         midPlayWatchdog.resetProgress()
         val active = store.activeRendition()
-        val stallSummary = "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
+        val stallSummary = if (voiceFreeze) "Voice playing, video frame frozen" else "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
         if (!midPlayWatchdog.noteWatchdogFailover()) {
             // Three consecutive watchdog failovers with no progress
             // between them: stop hopping and hand the viewer the choice.
@@ -2811,6 +2817,7 @@ class PlaybackService : MediaSessionService() {
     private fun markFirstFrameRendered() {
         if (firstFrameSeen) return
         firstFrameSeen = true
+        lastVideoFrameAtMs = SystemClock.elapsedRealtime()
         // A rendered frame spends the recovery need, not the
         // stages: a later fresh play of the same file gets its
         // bounded stages back.

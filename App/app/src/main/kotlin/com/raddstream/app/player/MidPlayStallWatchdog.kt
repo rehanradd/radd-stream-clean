@@ -174,3 +174,13 @@ class MidPlayStallWatchdog(
         const val MIN_PROGRESS_MS = 500L
     }
 }
+
+/** Voice-without-video: audio clock advances, no video frame renders. Pure. */
+internal fun voiceWithoutVideoFreeze(
+    firstFrameSeen: Boolean,
+    playing: Boolean,
+    lastFrameAtMs: Long,
+    nowMs: Long,
+    thresholdMs: Long = 4_000L,
+): Boolean = firstFrameSeen && playing && lastFrameAtMs > 0L &&
+    nowMs - lastFrameAtMs >= thresholdMs

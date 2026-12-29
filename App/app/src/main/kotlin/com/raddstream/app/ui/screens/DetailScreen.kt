@@ -2156,7 +2156,7 @@ internal fun DetailContent(
     } else {
         detailLanguageChips(
             qualityOptions, post.originalLanguage,
-            fallbackAudioLanguages = post.languages.orEmpty().filterNotNull() + listOfNotNull(post.language),
+            // Catalog badge is not proven audio: proven tracks or Original only.
         )
     }
     val shareContext = androidx.compose.ui.platform.LocalContext.current

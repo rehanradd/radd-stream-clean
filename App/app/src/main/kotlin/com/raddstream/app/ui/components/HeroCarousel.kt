@@ -1245,6 +1245,10 @@ internal fun heroShouldReadmitFailed(failedCount: Int, cyclesUsed: Int): Boolean
  * in [prefetchPosterArt] now; this keeps the hero's contract (widest artwork
  * per slide, via [heroArtUrls]) and the call site untouched.
  */
+/** First slide first, then following slides; poster fallbacks last so they never compete with hero art on first install. Pure. */
+internal fun heroPrefetchOrder(posts: List<Post>): List<String> =
+    (heroArtUrls(posts) + posts.mapNotNull { it.posterUrl }).distinct()
+
 internal suspend fun prefetchHeroArt(context: Context, posts: List<Post>) {
     // Speed audit S-7 (Dec 2026): hero art warms at the hero's size
     // (1080x608), the size the slide itself requests — a rail-sized warm
@@ -1253,7 +1257,7 @@ internal suspend fun prefetchHeroArt(context: Context, posts: List<Post>) {
     // the slide anchors TopCenter, so CatalogImage decodes FIT under
     // a `…:fit` key even though its fitWideArt flag is false. Warming
     // `…:fill` stored the bitmap where the slide never looks.
-    prefetchPosterArt(context, (heroArtUrls(posts) + posts.mapNotNull { it.posterUrl }).distinct(), surface = ImageSurface.Hero, fitWideArt = true)
+    prefetchPosterArt(context, heroPrefetchOrder(posts), max = 12, surface = ImageSurface.Hero, fitWideArt = true)
 }
 
 /**

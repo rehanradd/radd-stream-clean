@@ -1369,6 +1369,9 @@ internal fun HomeContent(
     // Lane5: warm what will paint (displayRows) — raw sections warmed
     // deduped/filtered/shared-wrong posters nobody sees.
     LaunchedEffect(displayRows) {
+        // Hero priority first install: rails wait a beat so hero
+        // slider art wins bandwidth/decoder on first paint.
+        kotlinx.coroutines.delay(800L)
         val urls = homeRailPrefetchUrls(displayRows)
         if (urls.isNotEmpty()) prefetchPosterArt(prefetchContext, urls)
     }
