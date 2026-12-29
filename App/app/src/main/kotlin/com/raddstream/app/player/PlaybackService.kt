@@ -1,5 +1,7 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -178,7 +180,7 @@ class PlaybackService : MediaSessionService() {
             classifyOfflineSidecars(labels, uris)
         }.getOrDefault(emptyList())
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CrashRecorder.coroutineExceptionHandler("playback-service"))
     private var failover: FailoverStateMachine? = null
 
     /**
@@ -3538,7 +3540,12 @@ class PlaybackService : MediaSessionService() {
                 pendingResumeMs = action.positionMs
                 resumeGuardMs = action.positionMs.coerceAtLeast(0L)
                 lastKnownPositionMs = action.positionMs.coerceAtLeast(0L)
-                exo.seekTo(action.positionMs)
+                val seekDur = exo.duration.takeIf { it > 0L }
+                exo.seekTo(
+                    action.positionMs.coerceAtLeast(0L).let { raw ->
+                        if (seekDur != null) raw.coerceAtMost(seekDur) else raw
+                    },
+                )
                 exo.playWhenReady = true
             }
 

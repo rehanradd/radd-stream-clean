@@ -1,5 +1,7 @@
 package com.raddstream.app.player.recipe
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.util.Log
 import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.QualityCategory
@@ -430,7 +432,7 @@ object MintWarmStore {
     // Store-owned scope: a warm survives Home leaving composition and
     // Detail opening over it; only cancelInFlight / replacement / the
     // freshness window end it. Supervisor so one host failure is data.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("mint-store"))
     /** Entry band marker: winner band was race-decided, join any. */
     const val AUTO_RACE_BAND: String = "auto-race"
 

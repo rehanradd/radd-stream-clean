@@ -113,7 +113,7 @@ internal fun manifestTotalBytes(
     if (playlist.segments.all { it.byteRange != null } &&
         (playlist.initSegmentUri == null || playlist.initByteRange != null)
     ) {
-        return playlist.segments.sumOf { it.byteRange!!.length } +
+        return playlist.segments.sumOf { it.byteRange?.length ?: 0L } +
             (playlist.initByteRange?.length ?: 0L)
     }
     val duration = playlist.segments.sumOf { it.durationSeconds }
@@ -369,7 +369,7 @@ object HlsFilePlaylist {
             playlist.segments.all { it.byteRange != null && it.key == null } &&
             (playlist.initSegmentUri == null || playlist.initByteRange != null)
         ) {
-            playlist.segments.sumOf { it.byteRange!!.length } +
+            playlist.segments.sumOf { it.byteRange?.length ?: 0L } +
                 (playlist.initByteRange?.length ?: 0L)
         } else {
             null
@@ -434,7 +434,7 @@ object HlsFilePlaylist {
                         else HlsFileByteRange(br.length, lastEndByUri[line] ?: 0L)
                     }
                     if (range != null) {
-                        lastEndByUri[line] = range.offset!! + range.length
+                        lastEndByUri[line] = (range.offset ?: 0L) + range.length
                     }
                     segments.add(
                         HlsFileSegment(

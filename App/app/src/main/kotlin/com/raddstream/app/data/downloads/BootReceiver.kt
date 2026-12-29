@@ -1,5 +1,7 @@
 package com.raddstream.app.data.downloads
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,7 +37,7 @@ class BootReceiver : BroadcastReceiver() {
 
     // The download service's own scope shape, mirrored: the resume is
     // process-lifetime work on the IO dispatcher, not broadcast work.
-    private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("boot-receiver"))
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -75,7 +77,7 @@ class BootReceiver : BroadcastReceiver() {
 internal fun resumeDownloadsOffMainThread(
     repoProvider: Provider<DeviceDownloadsRepository>,
     pendingResult: BroadcastReceiver.PendingResult?,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("boot-receiver")),
 ) {
     scope.launch {
         try {

@@ -91,7 +91,7 @@ class ServerSettingsRepository @Inject constructor(
 
     /** App-lifetime scope for the one fire-and-forget write this class does: the
      * legacy-plaintext migration (see [syncKey]). */
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("server-settings"))
     private val legacyMigrationStarted = AtomicBoolean(false)
 
     /**

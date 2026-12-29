@@ -355,5 +355,5 @@ fun shareTitle(context: Context, title: String, postId: Long) {
         putExtra(Intent.EXTRA_SUBJECT, title)
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "Share"))
+    runCatching { context.startActivity(Intent.createChooser(intent, "Share")) }
 }

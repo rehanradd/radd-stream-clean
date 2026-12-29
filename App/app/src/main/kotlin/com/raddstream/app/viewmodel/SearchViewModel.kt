@@ -2444,7 +2444,7 @@ internal fun filterSearchFilters(posts: List<Post>, filters: SearchFilters): Lis
         }
         val industry = filters.industry
         if (industry != IndustryFilter.ALL && !post.industry.isNullOrBlank()) {
-            val have = post.industry!!.lowercase()
+            val have = post.industry.orEmpty().lowercase()
             val ok = industry.wireValues.any { have.contains(it.lowercase()) } ||
                 (industry == IndustryFilter.SOUTH_INDIAN &&
                     have in listOf("south indian", "south_indian"))

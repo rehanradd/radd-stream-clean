@@ -159,7 +159,7 @@ object UserWords {
      */
     fun sharedPosterUrls(posts: List<Post>): Map<String, List<String>> =
         posts.filter { !it.posterUrl.isNullOrBlank() }
-            .groupBy { it.posterUrl!!.trim() }
+            .groupBy { it.posterUrl.orEmpty().trim() }
             .mapValues { (_, rows) ->
                 // 3677: dirty/clean spellings of one work are one work.
                 rows.map { stripScrapeTitleJunk(it.displayTitle).trim() }

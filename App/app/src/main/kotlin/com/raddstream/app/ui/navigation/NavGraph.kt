@@ -672,7 +672,7 @@ private fun NavHostController.navigateToPost(
     // workId 0 is no work: route by post, never fetch work 0.
     val route = if ((post.workId ?: 0L) > 0L) {
         Screen.Detail.createRouteForWork(
-            post.workId!!, autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
+            (post.workId ?: 0L), autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
         )
     } else {
         Screen.Detail.createRoute(
@@ -2488,7 +2488,7 @@ fun RaddStreamNavGraph(
                         val openAudio = post.openAudioEffective.orEmpty()
                         val route = if ((post.workId ?: 0L) > 0L) {
                             Screen.Detail.createRouteForWork(
-                                post.workId!!, openSeason = openSeason, openAudio = openAudio,
+                                (post.workId ?: 0L), openSeason = openSeason, openAudio = openAudio,
                             )
                         } else {
                             Screen.Detail.createRoute(

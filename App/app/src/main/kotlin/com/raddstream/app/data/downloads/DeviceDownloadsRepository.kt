@@ -1402,7 +1402,7 @@ class DeviceDownloadsRepository @Inject constructor(
             if (racedDuplicate != null) {
                 return@withContext existingDownloadResult(racedDuplicate, null, scope)
             }
-            val started = runCatching { DownloadService.start(context, entry.id) }.isSuccess
+            val started = DownloadService.start(context, entry.id)
             if (!started) {
                 update(entry.id) {
                     if (it.state == DeviceDownloadState.PAUSED) it
@@ -1727,7 +1727,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (!entry.url.startsWith("recipe://")) {
             UrlHeaderRegistry.shared.registerForDownload(entry.id, entry.url, entry.httpHeaders)
         }
-        val started = runCatching { DownloadService.start(context, entry.id) }.isSuccess
+        val started = DownloadService.start(context, entry.id)
         if (!started) {
             update(entry.id) {
                 if (it.state == DeviceDownloadState.PAUSED) it
@@ -2055,7 +2055,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (preparing != null) {
             synchronized(preparingInFlight) { preparingInFlight.remove(preparing.id) }
         }
-        val started = runCatching { DownloadService.start(context, entry.id) }.isSuccess
+        val started = DownloadService.start(context, entry.id)
         if (!started) {
             update(entry.id) {
                 if (it.state == DeviceDownloadState.PAUSED) it

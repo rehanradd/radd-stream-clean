@@ -106,7 +106,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
      * runs on. Deliberately separate from the ad-hoc scope `Telemetry.refresh`
      * uses: the fallback is process-lifetime work, not one launch's refresh.
      */
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashRecorder.coroutineExceptionHandler("application"))
 
     /**
      * Feel-instant S7 — Startup diet: the half of `onCreate` that may wait
@@ -285,7 +285,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         CrashRecorder.install(this)
         CrashRecorder.breadcrumb("launch: crash handlers installed")
         PlaybackBeacons.init(this)
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
             runCatching { Telemetry.refresh(settingsRepository) }
             runCatching {
                 PlaybackBeacons.setPanelTracking(

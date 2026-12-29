@@ -1,5 +1,7 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.content.Context
 
 import com.raddstream.app.data.CacheGeneration
@@ -142,7 +144,7 @@ class MintWarmStarter @Inject constructor(
     // Playback/download cancel every queue (except the print
     // Play is joining) — speculation never steals bandwidth.
     private val queueScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("mint-warm"))
     private val queueJobs = ConcurrentHashMap<MintWarmSource, Job>()
     private val queueEntries = ConcurrentHashMap<
         MintWarmSource, MutableMap<String, MintWarmStore.Entry>>()

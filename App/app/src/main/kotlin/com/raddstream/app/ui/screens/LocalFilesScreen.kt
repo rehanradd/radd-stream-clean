@@ -218,12 +218,14 @@ fun LocalFilesScreen(
                     Text(stringResource(R.string.local_library_permission_allow))
                 }
                 TextButton(onClick = {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null),
-                        ),
-                    )
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }
                 }) {
                     Text(stringResource(R.string.local_library_open_settings))
                 }

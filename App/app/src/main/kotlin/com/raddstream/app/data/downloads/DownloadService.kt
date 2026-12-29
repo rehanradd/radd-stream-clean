@@ -1,5 +1,7 @@
 package com.raddstream.app.data.downloads
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -257,7 +259,7 @@ class DownloadService : Service() {
     /** App-lifetime scope: a report must outlive this service. */
     @Inject @CacheScope lateinit var appScope: CoroutineScope
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("download-service"))
     private val queue = ArrayDeque<String>()
     /**
      * 3864 FIFO concurrency-1: pump() is called from several IO
@@ -3709,7 +3711,12 @@ class DownloadService : Service() {
         // foreground at once for every action. The row's real
         // title and progress replace it from the IO scope below,
         // and the pump's progress notice overwrites it again.
-        ServiceCompat.startForeground(
+        // Crash safety: Android can refuse the foreground claim
+        // (background-start limits, type permission). Refusal must
+        // stop the service, never crash the app or leave a started
+        // service that misses its foreground deadline.
+        val claimed = runCatching {
+            ServiceCompat.startForeground(
             this, NOTIFICATION_ID,
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -3723,7 +3730,16 @@ class DownloadService : Service() {
             } else {
                 0
             },
-        )
+            )
+        }
+        if (claimed.isFailure) {
+            claimed.exceptionOrNull()?.let {
+                CrashRecorder.recordCaught("download-foreground", it)
+            }
+            foreground = false
+            stopSelf()
+            return
+        }
         foreground = true
         if (id.isNotBlank()) {
             scope.launch {
@@ -4788,16 +4804,27 @@ class DownloadService : Service() {
 
         internal const val MAX_DRIVE_RETRIES: Int = 2
 
-        fun start(context: Context, id: String) {
+        /**
+         * Crash safety: starting a foreground service from the
+         * background is refused on Android 12+ with an exception.
+         * Every door reports false instead of crashing; the ledger
+         * row stays queued and the next foreground open retries.
+         */
+        private fun startSafely(context: Context, intent: Intent): Boolean =
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+                .onFailure { CrashRecorder.recordCaught("download-start", it) }
+                .isSuccess
+
+        fun start(context: Context, id: String): Boolean {
             DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-start")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_ID, id)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
-        fun startNow(context: Context, id: String) {
+        fun startNow(context: Context, id: String): Boolean {
             DiagnosticsBus.recordAction(
                 DiagnosticsType.DOWNLOAD, "action download-resume-now",
                 "reason=wifi-override",
@@ -4805,10 +4832,10 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START_NOW)
                 .putExtra(EXTRA_ID, id)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
-        fun pause(context: Context, id: String) {
+        fun pause(context: Context, id: String): Boolean {
             DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-pause")
             // Direct foreground start: plain startService from the
             // background is refused by Android and the old
@@ -4818,38 +4845,38 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_PAUSE)
                 .putExtra(EXTRA_ID, id)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
-        fun pauseAll(context: Context) {
+        fun pauseAll(context: Context): Boolean {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_PAUSE_ALL)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
         /** Lane9c: resume every paused title (summary notification). */
-        fun resumeAll(context: Context) {
+        fun resumeAll(context: Context): Boolean {
             DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-resume-all")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_RESUME_ALL)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
         /** 3834: restart a stalled transfer in place, bytes kept. */
-        fun restart(context: Context, id: String) {
+        fun restart(context: Context, id: String): Boolean {
             DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-restart")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_RESTART)
                 .putExtra(EXTRA_ID, id)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
 
-        fun cancel(context: Context, id: String) {
+        fun cancel(context: Context, id: String): Boolean {
             DiagnosticsBus.recordAction(DiagnosticsType.DOWNLOAD, "action download-cancel")
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_CANCEL)
                 .putExtra(EXTRA_ID, id)
-            ContextCompat.startForegroundService(context, intent)
+            return startSafely(context, intent)
         }
     }
 }

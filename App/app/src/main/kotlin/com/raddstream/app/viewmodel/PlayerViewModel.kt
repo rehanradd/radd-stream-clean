@@ -6124,7 +6124,14 @@ class PlayerViewModel @Inject constructor(
         // internal episode navigation in a VOD file, never a live scrub.
         if (s.locked) return false
         if (!internalPackSeek && (s.isLive || stagedLiveChannel)) return false
-        val targetMs = positionMs.coerceAtLeast(0)
+        // Crash safety: never seek past a known end. A far scrub, a
+        // stale resume or a pack offset beyond duration sends the
+        // decoder hunting past the last frame; clamp to the end.
+        val knownDurationMs = controller?.duration?.takeIf { it > 0L }
+            ?: s.durationMs.takeIf { it > 0L }
+        val targetMs = positionMs.coerceAtLeast(0).let { raw ->
+            if (knownDurationMs != null) raw.coerceAtMost(knownDurationMs) else raw
+        }
         val c = controller ?: run {
             // 5059: seek before the player exists (mint/load) is
             // banked, painted on the seekbar, applied at READY —
@@ -10378,7 +10385,7 @@ class PlayerViewModel @Inject constructor(
         // change must not lose it.
         if (subtitleStyleSaveJob?.isActive == true) {
             val style = _ui.value.subtitle
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + com.raddstream.app.data.CrashRecorder.coroutineExceptionHandler("player-cleared")).launch {
                 runCatching { settingsRepository.saveSubtitleStyle(style) }
             }
         }

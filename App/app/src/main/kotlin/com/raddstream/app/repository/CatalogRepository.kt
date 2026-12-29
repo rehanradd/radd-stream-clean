@@ -1,5 +1,7 @@
 package com.raddstream.app.repository
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.util.Log
 import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.ServerSettingsRepository
@@ -323,7 +325,7 @@ open class CatalogRepository @Inject constructor(
      * only ever cut short by its own failure, which is swallowed.
      */
     private val refreshScope: CoroutineScope by lazy {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("catalog"))
     }
 
     /**

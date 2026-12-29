@@ -1,5 +1,7 @@
 package com.raddstream.app.di
 
+import com.raddstream.app.data.CrashRecorder
+
 import android.content.Context
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.cache.AndroidStorageGate
@@ -174,7 +176,7 @@ object CacheModule {
     @Provides
     @Singleton
     @CacheScope
-    fun provideCacheScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun provideCacheScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashRecorder.coroutineExceptionHandler("cache"))
 
     @Provides
     @Singleton

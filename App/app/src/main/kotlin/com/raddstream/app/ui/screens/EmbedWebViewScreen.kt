@@ -261,6 +261,17 @@ fun EmbedWebViewScreen(
                                     )
                                 }.also { webView = it }
                             },
+                            onRelease = { view ->
+                                // Crash/leak safety: a WebView left
+                                // alive after dispose keeps its
+                                // renderer and can crash on the next
+                                // configuration change.
+                                runCatching {
+                                    view.stopLoading()
+                                    view.loadUrl("about:blank")
+                                    view.destroy()
+                                }
+                            },
                             update = { view ->
                                 val target = state.url
                                 if (loadedUrl != target) {

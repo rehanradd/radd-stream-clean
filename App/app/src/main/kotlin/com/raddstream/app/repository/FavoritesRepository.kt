@@ -1,5 +1,7 @@
 package com.raddstream.app.repository
 
+import com.raddstream.app.data.CrashRecorder
+
 import com.raddstream.app.data.local.FavoriteDao
 import com.raddstream.app.data.local.FavoritePost
 import com.raddstream.app.data.local.UnavailableWorkDao
@@ -58,7 +60,7 @@ class FavoritesRepository @Inject constructor(
      * remove followed at once by its Undo must reach the server in that
      * order, or the server ends up holding the opposite of the device.
      */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + CrashRecorder.coroutineExceptionHandler("favorites"))
 
     /** Serializes local writes so remove/undo/toggle can never overtake each other. */
     private val writeMutex = Mutex()

@@ -6,6 +6,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 
 /**
  * On-device crash + breadcrumb recorder (1-23 hardening, Dec 2026).
@@ -128,6 +130,17 @@ object CrashRecorder {
      * init that fell back to empty. Recorded as a breadcrumb line, so it
      * rides into the next crash report instead of vanishing into a log.
      */
+    /**
+     * Handler for long-lived supervisor scopes: one bad background job
+     * (a corrupt cache row, a dead socket mid-write) records a
+     * breadcrumb instead of taking the whole app down with it.
+     * Cancellation is normal lifecycle, never a crash record.
+     */
+    fun coroutineExceptionHandler(tag: String): CoroutineExceptionHandler =
+        CoroutineExceptionHandler { _, error ->
+            if (error !is CancellationException) recordCaught(tag, error)
+        }
+
     fun recordCaught(tag: String, throwable: Throwable) {
         breadcrumb("CAUGHT $tag: ${throwable.javaClass.simpleName}: ${throwable.message}")
     }
