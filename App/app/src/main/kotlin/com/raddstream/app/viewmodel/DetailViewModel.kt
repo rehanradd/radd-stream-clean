@@ -3120,18 +3120,23 @@ class DetailViewModel @Inject constructor(
                 playLadder(picked, explicitPick = true)
                 return
             }
-            // Stream exact: a pick this title cannot play here is
-            // answered, not silently replaced with Auto's band.
+            // Missing-quality fallback (30 Dec 2026, Ramayana-class
+            // no-play): a remembered pick this title cannot play
+            // steps to the highest lower playable band and PLAYS —
+            // dead-ending Play with a message read as "title does
+            // not play". No lower band: Auto/first-tap below.
             val unplayablePick = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
                 ?.takeIf { band -> ladder.options.any { sameBand(it.band, band) } }
             if (unplayablePick != null) {
-                _uiState.update {
-                    it.copy(
-                        actionMessage = "${bandDisplayName(unplayablePick)} can't play here — " +
-                            "pick another quality or download it.",
-                    )
+                val lowerBand = com.raddstream.app.player.ManualQualityFallbackPolicy
+                    .nextLower(unplayablePick, playable.map { it.band })
+                val lower = lowerBand?.let { exactBandOption(playable, it) }
+                    ?: playable.maxByOrNull { bandHeight(it.band) }
+                if (lower != null) {
+                    beginPlayResolve()
+                    playLadder(lower, explicitPick = false)
+                    return
                 }
-                return
             }
             if (playable.any { isManifestOption(it) }) {
                 // Manifest (HLS or DASH) available: play directly

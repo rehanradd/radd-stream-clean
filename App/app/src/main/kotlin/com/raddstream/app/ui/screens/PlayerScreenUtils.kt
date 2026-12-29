@@ -18,6 +18,8 @@ import android.os.Process
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.raddstream.app.R
 import com.raddstream.app.player.PlayerAuditPolicy
+import com.raddstream.app.ui.theme.pressScale
 import com.raddstream.app.viewmodel.PlayerEvent
 import com.raddstream.app.viewmodel.PlayerViewModel
 import kotlin.math.roundToInt
@@ -307,12 +310,19 @@ internal fun Context.findActivity(): Activity? {
  * exactly what it was and the press is now an action a screen reader can take.
  */
 @Composable
-internal fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.then(
-        Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
+internal fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
+    // App-feel (30 Dec 2026): indication=null + no press motion read
+    // as a website link — tap landed with zero same-frame feedback
+    // (quality rows especially). Bounded ripple + press scale on
+    // the SAME interaction source; seats/look unchanged.
+    val source = remember { MutableInteractionSource() }
+    return this
+        .pressScale(source, pressedScale = 0.98f)
+        .indication(source, ripple(bounded = true))
+        .clickable(
+            interactionSource = source,
             indication = null,
             role = Role.Button,
             onClick = onClick,
-        ),
-    )
+        )
+}

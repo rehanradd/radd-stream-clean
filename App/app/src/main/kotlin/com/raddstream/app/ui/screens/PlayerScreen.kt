@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -441,6 +442,7 @@ internal fun PlayerScreenContent(
     // never sets it, so nothing is ever captured there).
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var spriteCaptureInFlight by remember { mutableStateOf(false) }
+    var spriteLastCaptureMs by remember { mutableLongStateOf(0L) }
     // APK4625 lane D: black picture after the Sound/Subtitles panel
     // closed at 0:35. The landscape panel is a full-size overlay over
     // the SurfaceView; on dismiss nothing nudged the surface, so the
@@ -744,6 +746,14 @@ internal fun PlayerScreenContent(
     LaunchedEffect(horizontal) {
         vm.setOrientation(PlayerOrientationPolicy.forShape(horizontal))
         vm.setFullscreen(PlayerOrientationPolicy.fullscreenForShape(horizontal))
+        controlsVisible = true
+        interactTick = System.nanoTime()
+        // Fullscreen unreliable (30 Dec 2026): manual-rotate flag
+        // clears async in VM, so first orientation write could use
+        // stale manual portrait for a landscape shape. Re-assert
+        // after the VM state lands; shape is still the truth.
+        delay(350L)
+        orientationReassert++
     }
 
     // THE orientation writer (28 Dec 2026). desiredOrientation is
@@ -866,6 +876,13 @@ internal fun PlayerScreenContent(
         if (!ScrubThumbnails.isSupported()) return@LaunchedEffect
         val bucket = ScrubThumbnails.bucketIndex(state.positionMs, state.durationMs)
         if (bucket < 0 || spriteCache.isFilled(bucket) || spriteCaptureInFlight) return@LaunchedEffect
+        // FPS/tearing: PixelCopy of the video surface is a GPU copy;
+        // doing it on bucket ticks during playback janked frames.
+        // At most one capture per 5s, never while buffering.
+        if (state.isBuffering || lowRam) return@LaunchedEffect
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - spriteLastCaptureMs < 5_000L) return@LaunchedEffect
+        spriteLastCaptureMs = nowMs
         // getVideoSurfaceView() returns a plain View in current Media3 —
         // the surface view is a SurfaceView by default, so cast; any other
         // surface type silently skips the capture.
@@ -882,7 +899,22 @@ internal fun PlayerScreenContent(
     // (112dp), low seat when hidden (72dp) — both subtitle paths.
     val subtitleClearanceDp = if (controlsVisible && !state.locked) 56f else 40f // b3753 pill bottom ~47dp, above seek
     Box(
-        modifier = if (horizontal && embeddedHorizontal) {
+        modifier = Modifier.pointerInput(Unit) {
+            // Controls hide too fast: ANY touch (button, sheet row,
+            // seekbar) is activity and resets the hide timer, not
+            // only gesture-lane taps. Initial pass, never consumes.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(
+                        androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+                    )
+                    if (event.changes.any { it.changedToDown() }) {
+                        interactTick = System.nanoTime()
+                        if (!horizontal) controlsVisible = true
+                    }
+                }
+            }
+        }.then(if (horizontal && embeddedHorizontal) {
             // Detail hero slot already owns the 16:9 box; fill it
             // exactly so horizontal look/layout does not move.
             Modifier.fillMaxSize().background(Color.Black)
@@ -890,7 +922,7 @@ internal fun PlayerScreenContent(
             Modifier
                 .fillMaxSize()
                 .background(if (horizontal) MaterialTheme.colorScheme.background else chrome.background)
-        },
+        }),
     ) {
       Column(Modifier.fillMaxSize()) {
        Box(
@@ -1722,12 +1754,16 @@ private fun PlayerSurface(
             // a fraction of the surface, clamped in the ViewModel to
             // ±0.25 — the picture can be dragged, never lost off-screen.
             // Zero unless zoomed; leaving ZOOM resets it.
-            .graphicsLayer {
-                // 3694: pan is a fullscreen zoom affordance; in PiP it
-                // pushes the picture out of the small window (clip).
-                translationX = if (inPip) 0f else state.videoPan.x * size.width
-                translationY = if (inPip) 0f else state.videoPan.y * size.height
-            }
+            .then(
+                // Zero pan must not create a graphics layer over the
+                // SurfaceView (extra composite = tearing/FPS cost).
+                if (!inPip && (state.videoPan.x != 0f || state.videoPan.y != 0f)) {
+                    Modifier.graphicsLayer {
+                        translationX = state.videoPan.x * size.width
+                        translationY = state.videoPan.y * size.height
+                    }
+                } else Modifier,
+            )
             .then(
                 if (onBounds != null) {
                     Modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) }

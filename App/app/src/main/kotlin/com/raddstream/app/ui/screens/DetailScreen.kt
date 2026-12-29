@@ -386,6 +386,14 @@ fun DetailScreen(
         wasPlayResolving = resolving
     }
     var suppressRotateExpand by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    // Fullscreen rescue: intent tapped while a resolve was already
+    // in flight (some titles) must expand when that player lands,
+    // not die in the resolve-end clear race.
+    LaunchedEffect(playerStarted, playerIntentExpanded) {
+        if (playerStarted && playerIntentExpanded) {
+            playerExpanded = consumeFullscreenIntent()
+        }
+    }
     // Perf root-cause fix (29 Dec 2026): do NOT read .value here.
     // Reading it subscribed the whole 10k-line Detail root to the
     // 200ms player ticker, so fullscreen play redrew Detail under
@@ -1997,14 +2005,13 @@ internal fun DetailContent(
     var showMoreSheet by rememberSaveable(post.id, post.workRef) {
         mutableStateOf(false)
     }
-    // Episode boxes select; Play Now / hero Play / More-sheet Play
-    // play the selection. No explicit tap keeps the existing
+    // Episode boxes play directly; Play Now / hero Play play the
+    // selection. No explicit tap keeps the existing
     // resume/next primary (warm link untouched behind the poster).
     // Owner 27 Dec: while an episode is already in the player,
     // tapping a different episode (E3/E4, any season) changes the
     // player to that episode at once — selection alone left the
-    // old episode playing under the new pick. Poster state stays
-    // select-only: Detail never auto-plays on a pick.
+    // old episode playing under the new pick. Poster tap plays directly.
     var selectedEpisodeState by rememberSaveable(
         post.id, post.workRef, detailSelectedSeason?.number,
     ) { mutableStateOf<Int?>(null) }
@@ -3498,7 +3505,7 @@ internal fun detailSelectedEpisode(
  * What an episode-box tap does. Pure.
  *
  * Poster state (nothing in the player, no Play resolve running):
- * select only — Detail never auto-plays on a pick. Player already
+ * tap plays that episode directly (owner locked rule). Player already
  * open on a different episode: switch the player to the tapped
  * episode at once (owner 27 Dec, E3/E4 while E1 plays). Tapping
  * the episode already in the player never restarts it. A tap made
@@ -3539,7 +3546,6 @@ internal fun detailEpisodeTapAction(
         return DetailEpisodeTapAction.SELECT_ONLY
     }
     if (playStarting) return DetailEpisodeTapAction.QUEUE_SWITCH
-    if (!playerStarted) return DetailEpisodeTapAction.SELECT_ONLY
     return DetailEpisodeTapAction.SWITCH_PLAYER_NOW
 }
 
@@ -8238,13 +8244,15 @@ internal fun DetailQualitySheetContent(
                     )
                 }
             }
-            for (row in if (sheet.mode == QualitySheetMode.DOWNLOAD) {
+            for (displayRow in if (sheet.mode == QualitySheetMode.DOWNLOAD) {
                 emptyList()
             } else {
                 sheet.rows
             }) {
+                val row = qualityRowTapTarget(sheet.rows, displayRow)
                 DetailQualityRowView(
-                    row = row,
+                    row = displayRow,
+                    tapRow = row,
                     // Spacious progress lane: a DOWNLOAD row shows its
                     // own rung's progress from the same ledger the
                     // inline row reads — same state, never a second
@@ -8463,10 +8471,30 @@ private fun QualityCardRadio(selected: Boolean) {
     }
 }
 
+/**
+ * Quality row tap target: a dead/unavailable band never eats the
+ * tap — it steps to the highest lower playable row, else Auto.
+ * Pure. (Device flaw 30 Dec 2026: dead row was disabled, tap did
+ * nothing, website-feel dead element.)
+ */
+internal fun qualityRowTapTarget(
+    rows: List<QualitySheetRow>,
+    tapped: QualitySheetRow,
+): QualitySheetRow {
+    if (!tapped.isDead) return tapped
+    val tappedHeight = com.raddstream.app.player.bandHeight(tapped.band)
+    return rows.filter { !it.isDead && !it.isAuto && !it.isLocked &&
+            com.raddstream.app.player.bandHeight(it.band) in 1 until maxOf(tappedHeight, 1) }
+        .maxByOrNull { com.raddstream.app.player.bandHeight(it.band) }
+        ?: rows.firstOrNull { it.isAuto && !it.isDead }
+        ?: tapped
+}
+
 /** One quality row of the detail sheet: plain words, real numbers only. */
 @Composable
 private fun DetailQualityRowView(
     row: QualitySheetRow,
+    tapRow: QualitySheetRow = row,
     onClick: () -> Unit,
     onLocked: () -> Unit,
     /**
@@ -8503,8 +8531,8 @@ private fun DetailQualityRowView(
         label = "qualityCardColor",
     )
     Surface(
-        onClick = { if (row.isLocked) onLocked() else onClick() },
-        enabled = !row.isDead,
+        onClick = { if (tapRow.isLocked) onLocked() else onClick() },
+        enabled = true,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
         shape = RaddTokens.Shape.Group,

@@ -1063,6 +1063,9 @@ internal fun horizontalActuallyPlaying(
     isPlaying, playWhenReady, firstFrameRendered, isBuffering, startPhaseActive, isEnded,
 ) == HorizontalCentreIcon.PAUSE
 
+/** Horizontal chrome hide: 5s (2.5s hid mid-reach for fullscreen/seek). */
+internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
+
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
  * is the full cinematic skin. One centre seat morphs play -> loader
@@ -1098,7 +1101,7 @@ internal fun HorizontalPlayerControls(
     LaunchedEffect(actuallyPlaying, userRequested) {
         autoHideElapsed = false
         if (actuallyPlaying && userRequested) {
-            delay(2_500L)
+            delay(HORIZONTAL_CONTROLS_AUTO_HIDE_MS)
             autoHideElapsed = true
             userRequested = false
         }

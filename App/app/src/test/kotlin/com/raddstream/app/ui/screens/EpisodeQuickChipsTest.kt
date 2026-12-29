@@ -94,9 +94,9 @@ class EpisodeQuickChipsTest {
     }
 
     @Test fun episodeTapSelectOnlyCases() {
-        // Poster state: pick only, never auto-play.
+        // Poster state: tap plays that episode directly (locked rule).
         assertEquals(
-            DetailEpisodeTapAction.SELECT_ONLY,
+            DetailEpisodeTapAction.SWITCH_PLAYER_NOW,
             detailEpisodeTapAction(
                 playerStarted = false, playingSeason = 0, playingEpisode = 0,
                 tappedSeason = 1, tappedEpisode = 3,

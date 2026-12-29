@@ -6305,6 +6305,11 @@ class PlayerViewModel @Inject constructor(
         // target > buffered, contradicting the Batch7 note above:
         // an in-buffer MKV scrub still issues the upstream Range
         // for cues and froze/restarted on Endgame.
+        // Seek immediate (30 Dec 2026): scrub/double-tap commits pass
+        // immediate=true and seek DIRECT first — reloading the whole
+        // print for every far seek was the seek lag + frame tear.
+        // Ticker pending-seek recovery still reloads/hops if the
+        // direct seek does not land. Non-immediate far seeks reload.
         // Device flaw 29 Dec 2026: a midpoint tap on a short direct
         // print is "in-buffer" (whole file buffered) yet the direct
         // seek stalled/paused at the pre-seek position on several
@@ -6315,7 +6320,7 @@ class PlayerViewModel @Inject constructor(
             it.streamId != "local" && !it.isHls() && !it.isDash() &&
                 it.playUrl?.contains("/api/v1/stream") != true
         } == true
-        if (!seekProxyActive &&
+        if (!immediate && !seekProxyActive &&
             kotlin.math.abs(targetMs - c.currentPosition) > 5_000L &&
             (targetMs > bufferedOf(c) + 1_000L || directProgressive) &&
             seekReload(targetMs, bankDurable, proactive = true)
@@ -6348,7 +6353,7 @@ class PlayerViewModel @Inject constructor(
             // +10 tap (3615 Endgame). Reload the same print at the
             // target through the seek proxy instead. In-buffer seeks
             // stay instant direct seeks.
-            if (targetMs > bufferedOf(c) + 1_000L &&
+            if (!immediate && targetMs > bufferedOf(c) + 1_000L &&
                 kotlin.math.abs(targetMs - c.currentPosition) > 5_000L &&
                 seekReload(targetMs, bankDurable, proactive = true)
             ) {
