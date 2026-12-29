@@ -156,8 +156,7 @@ class PlayerBufferingTest {
             "setBufferDurationsMs is positional: a pair swapped here compiles and changes when " +
                 "the first frame appears",
             listOf(
-                "LOW_MIN_BUFFER_MS", "MIN_BUFFER_MS",
-                "LOW_MAX_BUFFER_MS", "MAX_BUFFER_MS",
+                "minBufferMs", "maxBufferMs",
                 "BUFFER_FOR_PLAYBACK_MS",
                 "BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS",
             ),

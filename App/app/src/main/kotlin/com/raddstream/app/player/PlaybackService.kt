@@ -1112,8 +1112,8 @@ class PlaybackService : MediaSessionService() {
             )
             .setBackBuffer(if (lowTier) PlayerBuffering.LOW_BACK_BUFFER_MS else 30_000, false)
             .setBufferDurationsMs(
-                if (lowTier) PlayerBuffering.LOW_MIN_BUFFER_MS else PlayerBuffering.MIN_BUFFER_MS,
-                if (lowTier) PlayerBuffering.LOW_MAX_BUFFER_MS else PlayerBuffering.MAX_BUFFER_MS,
+                PlayerBuffering.minBufferMs(lowTier),
+                PlayerBuffering.maxBufferMs(lowTier),
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_MS,
                 PlayerBuffering.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
             )

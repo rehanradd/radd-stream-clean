@@ -78,6 +78,8 @@ object PlayerBuffering {
 
     /** Time wins unless the user turned Data Saver on. */
     fun prioritizeTime(dataSaver: Boolean, lowTier: Boolean = false): Boolean = !dataSaver && !lowTier
+    fun minBufferMs(lowTier: Boolean): Int = if (lowTier) LOW_MIN_BUFFER_MS else MIN_BUFFER_MS
+    fun maxBufferMs(lowTier: Boolean): Int = if (lowTier) LOW_MAX_BUFFER_MS else MAX_BUFFER_MS
 
     const val STUCK_AFTER_MS = 5_000
     const val STUCK_AFTER_MS_LIVE = 8_000

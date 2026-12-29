@@ -107,8 +107,8 @@ class SeekbarOwnClock20261227Test {
         assertTrue(detail.contains("movableContentOf<com.raddstream.app.player.PlayerUiState, Boolean>"))
         assertTrue(detail.contains("externalHorizontal = !expanded"))
         assertTrue(detail.contains("embeddedHorizontal = !expanded"))
-        assertTrue(detail.contains("playerContent(playerState, false)"))
-        assertTrue(detail.contains("detailPlayerContent(playerState, true)"))
+        assertTrue(detail.contains("playerContent = detailPlayerContent"))
+        assertTrue(detail.contains("DetailPlayerSlot(playerStateHolder, detailPlayerContent, expanded = true)"))
         // Shape only: expand never guard-seeks/reloads/pauses.
         assertFalse(player.contains("vm.guardExpandPosition()"))
         assertTrue(player.contains("setHorizontal(false)"))
