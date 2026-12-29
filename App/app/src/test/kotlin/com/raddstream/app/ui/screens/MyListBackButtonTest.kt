@@ -94,7 +94,7 @@ class MyListBackButtonTest {
         // top-bar arrow is the visible way back and must pop.
         assertTrue(
             "My List must wire its back arrow to popBackStack",
-            block.contains("onBackClick = { navController.popBackStack() }"),
+            block.contains("onBackClick = safePopBackStack"),
         )
     }
 }
