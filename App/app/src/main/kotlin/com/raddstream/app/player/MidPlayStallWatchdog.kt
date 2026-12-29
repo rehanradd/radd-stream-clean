@@ -51,12 +51,14 @@ class MidPlayStallWatchdog(
     private var lastSeekAtMs: Long = -1L
     private var consecutiveFailovers: Int = 0
     private var pausedSinceMs: Long = -1L
+    private var seekLandingPending: Boolean = false
 
     /**
      * The playhead, as the service's tick sees it. A move — either
      * direction; a seek landing and a loop both move it — restarts the
-     * stall clock and clears the consecutive-failover count: playback
-     * recovered, so an earlier stall is not part of this chain. The first
+     * stall clock. Only forward playback clears the consecutive-
+     * failover count: a seek landing proves nothing about the copy.
+     * The first
      * sighting only starts the clock; it is not a move.
      */
     fun noteProgress(positionMs: Long, nowMs: Long) {
@@ -69,10 +71,20 @@ class MidPlayStallWatchdog(
         // move (>= MIN_PROGRESS_MS cumulative, either direction)
         // restarts the clock; small moves accumulate against the
         // unmoved anchor until they are real.
+        // Batch D: only forward playback breaks the failover
+        // chain. A seek landing or a rewind moves the playhead
+        // without proving the copy can play, so it restarts the
+        // clock but keeps the chain; the next forward move past
+        // the landing is the recovery that clears it.
         if (kotlin.math.abs(positionMs - lastPositionMs) >= MIN_PROGRESS_MS) {
+            val forward = positionMs > lastPositionMs
             lastPositionMs = positionMs
             lastProgressAtMs = nowMs
-            consecutiveFailovers = 0
+            if (seekLandingPending) {
+                seekLandingPending = false
+            } else if (forward) {
+                consecutiveFailovers = 0
+            }
         }
     }
 
@@ -93,6 +105,7 @@ class MidPlayStallWatchdog(
     /** A seek was requested: the playhead is about to jump, which is not a stall. */
     fun noteSeek(nowMs: Long) {
         lastSeekAtMs = nowMs
+        seekLandingPending = true
         // Fallback lane: the stall budget runs from the seek, not
         // the pre-seek frame — grace expiry alone must not trip
         // the watchdog the moment a slow seek passes 5 s.
@@ -138,6 +151,7 @@ class MidPlayStallWatchdog(
         lastProgressAtMs = -1L
         lastSeekAtMs = -1L
         pausedSinceMs = -1L
+        seekLandingPending = false
     }
 
     /** A new title: the clock and the consecutive count both start over. */

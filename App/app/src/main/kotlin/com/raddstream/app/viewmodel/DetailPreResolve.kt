@@ -373,9 +373,16 @@ internal fun prewarmMintKey(
     band: String?,
     recipeIds: List<String?>,
     generation: String? = null,
+    scopeKey: String? = null,
+    audioKey: String? = null,
+    subtitleKey: String? = null,
+    protocolCopyKey: String? = null,
 ): String =
     (listOf(releaseId.toString(), band.orEmpty().lowercase(),
-        generation?.trim().orEmpty()) +
+        generation?.trim().orEmpty(), scopeKey?.trim().orEmpty(),
+        audioKey?.trim()?.lowercase().orEmpty(),
+        subtitleKey?.trim()?.lowercase().orEmpty(),
+        protocolCopyKey?.trim()?.lowercase().orEmpty()) +
         recipeIds.take(PREWARM_MINT_MAX_RECIPES).map { it.orEmpty() })
         .joinToString("|")
 
@@ -397,7 +404,10 @@ internal fun shouldReusePrewarmMint(
     mintTtlSeconds: Long?,
 ): Boolean {
     if (!minted || !isPrewarmMintFresh(mintedAtMs, nowMs)) return false
-    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 } ?: return true
+    // Unknown TTL stays bounded by the 90 s fresh cap above;
+    // a named TTL is capped so a huge value cannot overflow.
+    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 }
+        ?.coerceAtMost(86_400L) ?: return true
     return nowMs - mintedAtMs!! <= ttlSeconds * 1000L
 }
 

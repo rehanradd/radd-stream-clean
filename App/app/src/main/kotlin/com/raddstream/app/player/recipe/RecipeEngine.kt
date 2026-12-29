@@ -1097,6 +1097,7 @@ class RecipeEngine(
                 fileUrl = fileUrl,
                 headers = outputHeaders,
                 mintedAtMs = clock(),
+                mintedAtElapsedMs = System.nanoTime() / 1_000_000L,
                 // Honest minted band: seed truth above the wanted
                 // category labels as its own category, so warm
                 // join / locked Auto / pill never call a 1080 file

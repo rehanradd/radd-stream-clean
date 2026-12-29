@@ -246,7 +246,7 @@ class CacheRepository @Inject constructor(
         // there is no DASH saver, so a proven-DASH plan never
         // becomes a keep row (mixed hls+dash keeps as hls; the
         // download mint waves exclude the dash recipes).
-        if (downloadProtocolVerdict(null, recipePlan).refused) {
+        if (downloadProtocolVerdict(protocol, recipePlan).refused) {
             return KeepOutcome.Unavailable
         }
         // Batch B: unknown is not HLS. A recipe keep stamps

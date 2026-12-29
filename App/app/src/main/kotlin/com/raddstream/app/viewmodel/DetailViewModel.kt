@@ -94,6 +94,9 @@ import com.raddstream.app.player.recipe.prewarmQueuePlan
 import com.raddstream.app.player.recipe.PrewarmLevel
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.recipe.mintWarmJoinReusable
+import com.raddstream.app.player.recipe.mintWarmScopeKey
+import com.raddstream.app.player.recipe.mintWarmWinnerAudioLanguages
+import com.raddstream.app.player.recipe.mintWarmWinnerSubtitleLanguages
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -6472,6 +6475,8 @@ class DetailViewModel @Inject constructor(
         val source: MintWarmSource = MintWarmSource.DETAIL,
         /** Host-isolation generation this race started under. */
         val generation: String? = CacheGeneration.current,
+        /** Batch C scope identity (work or post, season, episode). */
+        val scopeKey: String? = null,
     )
     private var prewarmMint: PrewarmMint? = null
     private val warmedRungHandles = mutableSetOf<String>()
@@ -7081,13 +7086,25 @@ class DetailViewModel @Inject constructor(
      * Silent on failure — Play then races fresh exactly as before. No URL
      * is ever logged; host + timing only, for debug proof.
      */
+    private fun detailMintScopeKey(print: RankedPrint): String? {
+        val post = _uiState.value.post
+        return mintWarmScopeKey(
+            workId, post?.id, print.season, print.episodeFrom)
+    }
+
     private suspend fun startDetailMintRace(print: RankedPrint, result: V2PlayResult) {
         val plan = result.recipePlan().withSubtitlePreference() ?: return
         val racePlan = plan.copy(recipes = plan.ordered().take(PREWARM_MINT_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return
+        val scopeKey = detailMintScopeKey(print)
         val key = prewarmMintKey(
             print.releaseId, racePlan.band,
-            racePlan.recipes.map { it.recipeId }, CacheGeneration.current)
+            racePlan.recipes.map { it.recipeId }, CacheGeneration.current,
+            scopeKey = scopeKey,
+            audioKey = racePlan.wantedAudioLanguages()
+                .sorted().joinToString(",").takeIf { it.isNotEmpty() },
+            subtitleKey = racePlan.subtitleLanguage,
+            protocolCopyKey = racePlan.protocol)
         if (prewarmMint?.key == key) return
         // Home top-titles warm: if Home already raced this print at a
         // compatible band, adopt that race — Play joins the winner
@@ -7110,6 +7127,7 @@ class DetailViewModel @Inject constructor(
             // gate stays on the byte-seed path below).
             autoRace = isAutoPlay(null),
             autoMaxHeight = autoRaceMaxHeight(),
+            scopeKey = scopeKey,
         ) ?: return
         prewarmMint = PrewarmMint(
             key = entry.key,
@@ -7121,6 +7139,7 @@ class DetailViewModel @Inject constructor(
             mintedAtMs = entry.mintedAtMs,
             source = entry.source,
             generation = entry.generation,
+            scopeKey = entry.scopeKey,
         )
         Log.i("DetailMintRace", "adoptOrStart source=" + entry.source +
             " release=" + print.releaseId +
@@ -7346,8 +7365,9 @@ class DetailViewModel @Inject constructor(
         inlineTransfer: Boolean = false,
         exactRecipeId: String? = null,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
+        val wantedScopeKey = detailMintScopeKey(print)
         val holder = prewarmMint ?: MintWarmStore.peek(
-            print.releaseId, adopt = true,
+            print.releaseId, adopt = true, scopeKey = wantedScopeKey,
         )?.let { entry ->
             PrewarmMint(
                 key = entry.key,
@@ -7359,6 +7379,7 @@ class DetailViewModel @Inject constructor(
                 mintedAtMs = entry.mintedAtMs,
                 source = entry.source,
             generation = entry.generation,
+            scopeKey = entry.scopeKey,
             ).also { prewarmMint = it }
         } ?: return null
         // Detail lane: Play's plan is the bundle plan MERGED with the
@@ -7429,6 +7450,20 @@ class DetailViewModel @Inject constructor(
                 autoMaxHeight = if (isAutoPlay(null)) autoRaceMaxHeight() else null,
                 inlineTransfer = inlineTransfer,
                 exactRecipeId = exactRecipeId,
+                entryScopeKey = holder.scopeKey,
+                wantedScopeKey = wantedScopeKey,
+                winnerAudioLanguages =
+                    mintWarmWinnerAudioLanguages(minted.recipe),
+                winnerAudioTruth = minted.recipe.audioTruth,
+                wantedAudioLanguages = plan.wantedAudioLanguages(),
+                winnerSubtitleLanguages =
+                    mintWarmWinnerSubtitleLanguages(minted.recipe),
+                winnerSubtitleTruth = minted.recipe.subtitleTruth,
+                wantedSubtitleLanguage = plan.subtitleLanguage,
+                winnerProtocol = minted.recipe.protocol,
+                planProtocol = plan.protocol,
+                winnerCopyId = minted.recipe.copyId,
+                planCopyIds = plan.recipes.map { it.copyId },
             )) {
             MintWarmStore.recordJoin(hit = false)
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
@@ -8037,6 +8072,20 @@ class DetailViewModel @Inject constructor(
                 } else {
                     null
                 },
+                entryScopeKey = holder.scopeKey,
+                wantedScopeKey = detailMintScopeKey(best),
+                winnerAudioLanguages =
+                    mintWarmWinnerAudioLanguages(minted.recipe),
+                winnerAudioTruth = minted.recipe.audioTruth,
+                wantedAudioLanguages = plan.wantedAudioLanguages(),
+                winnerSubtitleLanguages =
+                    mintWarmWinnerSubtitleLanguages(minted.recipe),
+                winnerSubtitleTruth = minted.recipe.subtitleTruth,
+                wantedSubtitleLanguage = plan.subtitleLanguage,
+                winnerProtocol = minted.recipe.protocol,
+                planProtocol = plan.protocol,
+                winnerCopyId = minted.recipe.copyId,
+                planCopyIds = plan.recipes.map { it.copyId },
             )
         ) return false
         if (preresolvedReleaseId != best.releaseId) return false
@@ -9443,7 +9492,6 @@ class DetailViewModel @Inject constructor(
                 title = title,
                 posterUrl = post.posterUrl?.takeIf { it.isNotBlank() },
                 imdbRating = post.imdbRating,
-                updatedAt = now,
             )
         }
     }

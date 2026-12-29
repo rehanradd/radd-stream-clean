@@ -655,6 +655,7 @@ class FailoverStateMachine(
 
     private val attemptsByIndex = HashMap<Int, Int>()
     private val backupsUsedByIndex = HashMap<Int, Int>()
+    private val backupsConsumedByIndex = HashMap<Int, Int>()
     /** 9 Dec 2026 (re-mint, G2): re-mints spent per rendition in this session. */
     private val reMintAttemptsByIndex = HashMap<Int, Int>()
     /** Renditions whose one software-decoder retry is already spent (MX idea #1). */
@@ -689,11 +690,26 @@ class FailoverStateMachine(
         val rendition = renditions.getOrNull(index) ?: return null
         val used = backupsUsedByIndex[index] ?: 0
         if (used >= policy.maxBackupsPerRung) return null
-        for (handle in rendition.playback.backupStreamIds.drop(used)) {
-            val url = streamUrlForHandle(rendition.playback.playUrl, handle) ?: continue
+        val consumed = backupsConsumedByIndex[index] ?: 0
+        // Batch D: consume by actual list index. An invalid entry
+        // before a valid one is spent once, and the valid entry is
+        // spent once too; used+1 re-offered the valid backup on
+        // the next failure whenever an invalid entry preceded it.
+        // Blank, self and duplicate handles are invalid backups.
+        val seen = rendition.playback.backupStreamIds.take(consumed).toSet()
+        for ((offset, handle) in rendition.playback.backupStreamIds
+            .drop(consumed).withIndex()) {
+            val clean = handle.trim()
+            if (clean.isEmpty() || clean == rendition.playback.streamId ||
+                clean in seen
+            ) continue
+            val url = streamUrlForHandle(rendition.playback.playUrl, clean)
+                ?: continue
             backupsUsedByIndex[index] = used + 1
-            return handle to url
+            backupsConsumedByIndex[index] = consumed + offset + 1
+            return clean to url
         }
+        backupsConsumedByIndex[index] = rendition.playback.backupStreamIds.size
         return null
     }
 
@@ -1067,7 +1083,22 @@ class FailoverStateMachine(
         handoffWhy: HandoffWhy = HandoffWhy.NO_CANDIDATE_LEFT,
     ): FailoverDecision {
         ranksBurned += 1
-        val next = (index + 1 until renditions.size).firstOrNull { isPlayable(it) }
+        // Batch D: failover never climbs silently. A known higher
+        // band (the premium direction) is skipped; same/lower and
+        // unknown-band candidates keep the old walk, because an
+        // unnamed band proves neither a climb nor a step down.
+        val currentHeight = BandFallbackPolicy.heightOf(
+            renditions.getOrNull(index)?.print?.resolution,
+        )
+        fun notHigher(candidate: Int): Boolean {
+            val height = BandFallbackPolicy.heightOf(
+                renditions[candidate].print.resolution,
+            )
+            return currentHeight == null || height == null ||
+                height <= currentHeight
+        }
+        val next = (index + 1 until renditions.size)
+            .firstOrNull { isPlayable(it) && notHigher(it) }
         com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
             com.raddstream.app.diagnostics.DiagnosticsType.PLAYBACK,
             "failover probe",
@@ -1083,7 +1114,8 @@ class FailoverStateMachine(
         while (probe != null && !isPlayable(probe)) {
             val skipped = renditions[probe]
             _log.add(skipRecord(probe, skipped))
-            probe = (probe + 1 until renditions.size).firstOrNull { isPlayable(it) }
+            probe = (probe + 1 until renditions.size)
+                .firstOrNull { isPlayable(it) && notHigher(it) }
         }
         return when {
             probe != null && ranksBurned < policy.maxRanks -> {

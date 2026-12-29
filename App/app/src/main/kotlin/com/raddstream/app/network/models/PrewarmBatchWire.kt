@@ -1,5 +1,6 @@
 package com.raddstream.app.network.models
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 /**
@@ -52,7 +53,32 @@ data class PrewarmBatchResponse(
     @SerializedName("server_time")
     val serverTime: Long? = null,
     val bytes: Long? = null,
-)
+    // Expiry/counts/envelope the backend sends beside ttl:
+    // absent stays unknown; counts shape is server-owned, so
+    // it rides as JsonElement values, never a parse crash.
+    @SerializedName("expires_at")
+    val expiresAt: Long? = null,
+    @SerializedName("recipe_count")
+    val recipeCount: Int? = null,
+    @SerializedName("returned_count")
+    val returnedCount: Int? = null,
+    @SerializedName("total_recipes")
+    val totalRecipes: Int? = null,
+    val counts: Map<String, JsonElement> = emptyMap(),
+    val reason: String? = null,
+    val code: String? = null,
+    @SerializedName(value = "retry_after", alternate = ["retry_after_seconds"])
+    val retryAfter: Long? = null,
+    @SerializedName("request_id")
+    val requestId: String? = null,
+) {
+    // Server expiry wins; else server_time + ttl; else unknown.
+    fun effectiveExpiresAt(): Long? =
+        expiresAt?.takeIf { it > 0 }
+            ?: serverTime?.takeIf { it > 0 }?.let { start ->
+                ttlSeconds?.takeIf { it > 0 }?.let { start + it }
+            }
+}
 
 data class PrewarmBatchItem(
     @SerializedName("title_id")
@@ -77,4 +103,11 @@ data class PrewarmBatchItem(
     val soleConditional: Boolean? = null,
     @SerializedName("serving_status")
     val servingStatus: String? = null,
+    @SerializedName("expires_at")
+    val expiresAt: Long? = null,
+    @SerializedName("recipe_count")
+    val recipeCount: Int? = null,
+    val band: String? = null,
+    val reason: String? = null,
+    val code: String? = null,
 )

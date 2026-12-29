@@ -301,6 +301,7 @@ class PlaybackService : MediaSessionService() {
      * titles and a hop onto a copy that stalls at once stays one chain.
      */
     private val midPlayWatchdog = MidPlayStallWatchdog()
+    private var localStallReloadUsedFor: String? = null
 
     /**
      * A2 (9 Dec 2026): the band an in-manifest Auto move pinned, and the video track
@@ -1089,6 +1090,7 @@ class PlaybackService : MediaSessionService() {
         // A new title is a new stall session: the consecutive-watchdog
         // count must not carry over from the title before it.
         midPlayWatchdog.resetSession()
+        localStallReloadUsedFor = null
         val machine = FailoverStateMachine(bundle.renditions, bundle.failurePolicy)
         failover = machine
         // 3745 bounded Retry: same active copy (locked), not rank-1 restart
@@ -1983,6 +1985,11 @@ class PlaybackService : MediaSessionService() {
                 val hopped = active.retargetedToBackup(
                     decision.playUrl, decision.streamId,
                 )
+                // Batch D: the backup is the copy actually
+                // playing now — install it, or download-current,
+                // scope, tracks and retry keep naming the primary
+                // that already failed.
+                store.replaceRendition(decision.index, hopped)
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
                 // 3 Dec 2026 (inventory 1-5): the hop waits out its growing
                 // backoff instead of re-pressing at once, and the failed load's
@@ -2479,7 +2486,8 @@ class PlaybackService : MediaSessionService() {
         val bundle = store.bundle.value ?: return
         val index = store.activeRenditionIndex.value
         val active = bundle.renditions.getOrNull(index) ?: return
-        lastKnownPositionMs = maxOf(lastKnownPositionMs, runCatching { exo.currentPosition }.getOrDefault(0L))
+        lastKnownPositionMs = runCatching { exo.currentPosition }
+            .getOrDefault(lastKnownPositionMs).coerceAtLeast(0L)
         // Re-sync with reality first: a silent hop or a rank failover may have moved the rung.
         // A2: after an in-manifest Auto move the rendition still names the old rung — the
         // pin, not the print, says what is playing — so the pin wins the re-sync.
@@ -2557,10 +2565,18 @@ class PlaybackService : MediaSessionService() {
         val bundle = store.bundle.value ?: return
         val machine = failover ?: return
         val nowMs = SystemClock.elapsedRealtime()
-        val positionMs = runCatching { exo.currentPosition }.getOrDefault(lastKnownPositionMs)
-        lastKnownPositionMs = maxOf(lastKnownPositionMs, positionMs)
+        // Batch D: preserve the actual playhead, never the
+        // historical maximum — a deliberate rewind then a stall
+        // must resume where the viewer is, not where they were.
+        val positionMs = runCatching { exo.currentPosition }
+            .getOrDefault(lastKnownPositionMs).coerceAtLeast(0L)
+        lastKnownPositionMs = positionMs
         midPlayWatchdog.noteProgress(positionMs, nowMs)
+        if (midPlayWatchdog.consecutiveFailoverCount() == 0) {
+            localStallReloadUsedFor = null
+        }
         if (!midPlayWatchdog.isStalled(nowMs)) return
+        resumeGuardMs = positionMs
         // The clock restarts now, so the ticks between here and the hop's
         // load — up to 6.4 s of backoff — cannot fire a second failover
         // for the same stall.
@@ -2582,8 +2598,31 @@ class PlaybackService : MediaSessionService() {
                 record,
             )
             reportMidPlaybackStall(handoff, stallSummary)
-            applyDecision(bundle, handoff, preservePositionMs = lastKnownPositionMs)
+            applyDecision(bundle, handoff, preservePositionMs = positionMs)
             return
+        }
+        // Batch D: a downloaded local file gets one same-file
+        // reload at the actual position before the honest card.
+        // No host/band/recipe fallback exists for it, and a
+        // second stall in the same chain hands off below.
+        val localUri = active?.playback?.playUrl
+        val isDownloadedLocal = active?.playback?.streamId == "local" ||
+            isLocalPlaybackUri(localUri)
+        if (isDownloadedLocal && !localUri.isNullOrBlank() &&
+            localStallReloadUsedFor != localUri
+        ) {
+            localStallReloadUsedFor = localUri
+            val index = store.activeRenditionIndex.value
+            if (index in bundle.renditions.indices) {
+                pendingResumeMs = positionMs.takeIf { it > 0L }
+                pendingPlayWhenReady = exo.playWhenReady
+                store.appendFailover(listOf(FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    stallSummary, "local stall — reloading the same file once",
+                )))
+                loadRendition(bundle, index, isSeekReload = true)
+                return
+            }
         }
         // 3872: a stalled host hops to the next ranked recipe host at
         // the same quality/position automatically (owner order); only
@@ -2601,7 +2640,7 @@ class PlaybackService : MediaSessionService() {
             },
         )
         reportMidPlaybackStall(handoff, stallSummary)
-        applyDecision(bundle, handoff, preservePositionMs = lastKnownPositionMs)
+        applyDecision(bundle, handoff, preservePositionMs = positionMs)
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.raddstream.app.network.models
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 /**
@@ -218,7 +219,35 @@ data class VipRemoteConfig(
      *  empty string = no isolation (a real value, restore purges). */
     @SerializedName("host_isolation_generation")
     val hostIsolationGeneration: String? = null,
-)
+    // Top-level config version/schema the backend names beside
+    // control.config_version and config_safety.block_version.
+    // JsonElement: number or numeric string both read, any
+    // other shape stays unknown instead of crashing config.
+    @SerializedName(value = "config_version", alternate = ["version"])
+    val configVersionWire: JsonElement? = null,
+    @SerializedName(value = "config_schema_version", alternate = ["schema_version"])
+    val configSchemaVersionWire: JsonElement? = null,
+) {
+    // Structured safety block wins, then top-level, then the
+    // flat control knob; absent everywhere stays unknown.
+    fun effectiveConfigVersion(): Long? =
+        configSafety?.blockVersion?.toLong()
+            ?: wireVersionNumber(configVersionWire)
+            ?: control.configVersion?.toLong()
+
+    fun effectiveConfigSchemaVersion(): Long? =
+        configSafety?.schemaVersion?.toLong()
+            ?: wireVersionNumber(configSchemaVersionWire)
+            ?: control.configSchemaVersion?.toLong()
+}
+
+internal fun wireVersionNumber(el: JsonElement?): Long? {
+    if (el == null || !el.isJsonPrimitive) return null
+    val prim = el.asJsonPrimitive
+    if (prim.isNumber) return runCatching { prim.asLong }.getOrNull()
+    if (prim.isString) return prim.asString.trim().toLongOrNull()
+    return null
+}
 
 /** Panel `control{}` app subset: exact live wire names only. Server-only keys are listed in PanelKnobs.serverOnlyKeys and deliberately not decoded. */
 data class PanelControl(

@@ -201,23 +201,57 @@ data class MintedRecipe(
     val probeHeadCacheSafe: Boolean = false,
     /** Total size from Content-Range when the probe proved it. */
     val probeTotalBytes: Long? = null,
+    /** Monotonic mint stamp (nanoTime millis) beside the wall
+     *  stamp: age survives wall-clock rollback. 0 = unstamped
+     *  (old payloads and tests), wall age then decides. */
+    val mintedAtElapsedMs: Long = 0L,
 ) {
-    /** True when the server's refresh point or mint TTL has elapsed. */
-    fun requiresRefresh(nowMs: Long): Boolean {
-        val mintTtlSeconds = recipe.mintTtlSeconds?.takeIf { it > 0 }
+    /** The one mint lifetime every door reads: earliest of the
+     *  server refresh points and mint TTL, capped, with a
+     *  bounded default when the server named none. Unknown TTL
+     *  is never unbounded reuse and never durable expiry. */
+    fun effectiveTtlSeconds(): Long {
+        val mintTtlSeconds = recipe.mintTtlSeconds
+            ?.takeIf { it > 0 }?.coerceAtMost(MAX_MINT_TTL_SECONDS)
         val refreshBeforeExpirySeconds =
-            recipe.expiryRefreshHint?.refreshBeforeExpirySeconds?.takeIf { it > 0 }
+            recipe.expiryRefreshHint?.refreshBeforeExpirySeconds
+                ?.takeIf { it > 0 }
         val refreshBeforeExpiryAt = mintTtlSeconds
             ?.minus(refreshBeforeExpirySeconds ?: 0L)
             ?.takeIf { it > 0L }
-        val ttlSeconds = listOfNotNull(
-            recipe.expiryRefreshHint?.refreshAfterSeconds?.takeIf { it > 0L },
-            recipe.refreshAfterSeconds?.takeIf { it > 0L },
+        return listOfNotNull(
+            recipe.expiryRefreshHint?.refreshAfterSeconds
+                ?.takeIf { it > 0L }?.coerceAtMost(MAX_MINT_TTL_SECONDS),
+            recipe.refreshAfterSeconds
+                ?.takeIf { it > 0L }?.coerceAtMost(MAX_MINT_TTL_SECONDS),
             refreshBeforeExpiryAt,
             mintTtlSeconds,
-        ).minOrNull()?.coerceAtMost(MAX_MINT_TTL_SECONDS)
-            ?: DEFAULT_MINT_TTL_SECONDS
-        return nowMs >= mintedAtMs && nowMs - mintedAtMs >= ttlSeconds * 1000L
+        ).minOrNull() ?: DEFAULT_MINT_TTL_SECONDS
+    }
+
+    /** Expiry stamp for the minted rendition, epoch seconds:
+     *  mintedAt plus the effective TTL, always stamped. */
+    fun expiresAtEpochSeconds(): Long =
+        mintedAtMs / 1000L + effectiveTtlSeconds()
+
+    /** Mint age: monotonic when both stamps exist, else wall.
+     *  Negative (rollback with no monotonic proof) stays
+     *  negative so callers read it as not fresh. */
+    fun ageMs(nowMs: Long, nowElapsedMs: Long = 0L): Long =
+        if (mintedAtElapsedMs > 0L && nowElapsedMs > 0L) {
+            nowElapsedMs - mintedAtElapsedMs
+        } else {
+            nowMs - mintedAtMs
+        }
+
+    /** True when the server's refresh point or mint TTL has
+     *  elapsed. A wall-clock rollback (now before the mint
+     *  stamp, no monotonic proof) requires refresh: it must
+     *  never read as a fresh mint. */
+    fun requiresRefresh(nowMs: Long, nowElapsedMs: Long = 0L): Boolean {
+        val age = ageMs(nowMs, nowElapsedMs)
+        if (age < 0L) return true
+        return age >= effectiveTtlSeconds() * 1000L
     }
 
     companion object {

@@ -346,6 +346,22 @@ data class WireRecipe(
     val downloadableWire: Boolean? = null,
     @SerializedName("can_download_proven")
     val canDownloadProven: Boolean? = null,
+    // Serving/host gate truth + estimate range: absent is
+    // unknown; explicit dead/disabled/conflict is fatal below.
+    @SerializedName("link_status")
+    val linkStatus: String? = null,
+    @SerializedName("host_status")
+    val hostStatus: String? = null,
+    @SerializedName("registry_enabled")
+    val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled")
+    val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict")
+    val servingConflict: Boolean? = null,
+    @SerializedName("size_estimate_low_bytes")
+    val sizeEstimateLowBytes: Long? = null,
+    @SerializedName("size_estimate_high_bytes")
+    val sizeEstimateHighBytes: Long? = null,
 ) {
     /**
      * Proven-first tier: 0 proven, 1 unknown (absent truth),
@@ -370,8 +386,19 @@ data class WireRecipe(
         val status = servingStatus?.trim()?.lowercase()
         val level = proofLevel?.trim()?.uppercase()
         return when {
+            // Host truth demotes like link truth: a proven link
+            // on an unproven/disabled/conflicted host is not a
+            // proven copy and never races ahead of one.
             status == "conditional" || status == "unproven" ||
-                linkProven == false || level == "D" -> 2
+                status in setOf("blocked", "dead", "disabled", "unavailable") ||
+                linkProven == false || hostProven == false ||
+                servingConflict == true || hostsEnabled == false ||
+                registryEnabled == false ||
+                linkStatus?.trim()?.lowercase() in
+                    setOf("dead", "blocked", "disabled", "unavailable") ||
+                hostStatus?.trim()?.lowercase() in
+                    setOf("dead", "blocked", "disabled", "unavailable") ||
+                level == "D" -> 2
             status == "proven" || linkProven == true ||
                 level == "A" || level == "B" || level == "C" -> 0
             else -> 1
@@ -626,9 +653,17 @@ data class WireRecipe(
         // The old rule dropped every incomplete-info copy before a
         // single fetch. Only a proven expiry is stale, and even a
         // stale copy is retried as a last wave by the runner.
-        val ttl = recipeTtlSeconds?.takeIf { it > 0 } ?: return false
-        val proven = provenAt?.takeIf { it > 0 } ?: return false
         if (serverTimeSeconds <= 0) return false
+        val proven = provenAt?.takeIf { it > 0 } ?: return false
+        // Conditional proof ages out on its own clock: an
+        // unproven copy proven over a day ago (the proof_stale
+        // horizon) is stale even when no recipe TTL was served.
+        // Missing proven_at stays unknown, never stale.
+        val conditional = servingStatus?.trim()?.lowercase() in
+            setOf("conditional", "unproven") ||
+            linkProven == false || hostProven == false
+        if (conditional && serverTimeSeconds - proven > 86_400L) return true
+        val ttl = recipeTtlSeconds?.takeIf { it > 0 } ?: return false
         return serverTimeSeconds - proven > ttl
     }
 
@@ -644,6 +679,24 @@ data class WireRecipe(
      */
     fun fatalReason(): String? {
         if (enabled == false) return "recipe disabled (kill switch)"
+        // Serving/host gate: explicit conflict, disabled
+        // registry/hosts, or a dead/blocked serving, link or
+        // host status is a server verdict, not incomplete
+        // info -- never mint it. Conditional/unproven is NOT
+        // fatal; it stays the labelled last resort.
+        if (servingConflict == true) return "serving conflict"
+        if (registryEnabled == false) return "registry disabled"
+        if (hostsEnabled == false) return "hosts disabled"
+        val deadWords = setOf("blocked", "dead", "disabled", "unavailable")
+        if (servingStatus?.trim()?.lowercase() in deadWords) {
+            return "serving ${servingStatus?.trim()?.lowercase()}"
+        }
+        if (linkStatus?.trim()?.lowercase() in deadWords) {
+            return "link ${linkStatus?.trim()?.lowercase()}"
+        }
+        if (hostStatus?.trim()?.lowercase() in deadWords) {
+            return "host ${hostStatus?.trim()?.lowercase()}"
+        }
         val safeSteps = steps.orEmpty()
         if (safeSteps.isEmpty()) return "no steps"
         if (safeSteps.size > MAX_TOLERANT_STEPS) {

@@ -15,6 +15,7 @@ import com.raddstream.app.player.PlaybackCache
 import com.raddstream.app.player.recipe.GiantsPreloadPolicy
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
+import com.raddstream.app.player.recipe.mintWarmScopeKey
 import com.raddstream.app.player.recipe.PrewarmBatchShelf
 import com.raddstream.app.player.recipe.prewarmBatchAsks
 import com.raddstream.app.player.recipe.prewarmBatchCaps
@@ -417,10 +418,15 @@ class MintWarmStarter @Inject constructor(
                 }
                 outcome.notModified ->
                     if (generationAtStart != CacheGeneration.current) 0
-                    else PrewarmBatchShelf.refresh(
-                        asks.map { it.titleId }, nowMs,
-                        prewarmBatchTtlMs(null),
-                    )
+                    else {
+                        // 304 extends by the TTL the server
+                        // granted this set, never a hardcoded
+                        // default past that lifetime.
+                        PrewarmBatchShelf.refreshEtag(key, nowMs)
+                        PrewarmBatchShelf.refresh(
+                            asks.map { it.titleId }, nowMs,
+                        )
+                    }
                 else -> {
                     if (generationAtStart != CacheGeneration.current) return 0
                     val body = outcome.response ?: return 0
@@ -446,6 +452,8 @@ class MintWarmStarter @Inject constructor(
                                 serverTimeSeconds = body.serverTime,
                                 expiresAtMs = nowMs + ttlMs,
                                 generation = generationAtStart,
+                                grantedTtlMs = ttlMs,
+                                storedAtMs = nowMs,
                             ),
                             nowMs,
                         )
@@ -594,10 +602,13 @@ class MintWarmStarter @Inject constructor(
         val print = playStartPrint(layout, best, premium, freeCap) ?: return null
         // Already fresh on the shelf: joining costs nothing, and a
         // second race for the same print would only re-spend hosts.
+        val scopeKey = mintWarmScopeKey(
+            post.workId, post.id, print.season, print.episodeFrom)
         MintWarmStore.peek(
             print.releaseId,
             adopt = source == MintWarmSource.DETAIL ||
                 source == MintWarmSource.PRESS,
+            scopeKey = scopeKey,
         )?.let { return it }
         val defaultSet = runCatching {
             settingsRepository.defaultQualitySet.first()
@@ -619,7 +630,7 @@ class MintWarmStarter @Inject constructor(
             PrewarmBatchShelf.get(it, System.currentTimeMillis())
         }?.takeIf { it.unitId == print.releaseId.toLong() }
             ?.toPlan(band)
-        val plan = shelfPlan ?: run {
+        val rawPlan = shelfPlan ?: run {
             val result = withTimeoutOrNull(8_000L) {
                 catalogRepository.playV2(
                     print.releaseId,
@@ -628,6 +639,16 @@ class MintWarmStarter @Inject constructor(
                 )
             } ?: return null
             result.recipePlan() ?: return null
+        }
+        // Stamp the print's proven audio languages when the
+        // plan names none, so warm identity and the winner
+        // language check have truth to judge against.
+        val plan = if (rawPlan.audioLanguages.isEmpty() &&
+            print.languages.isNotEmpty()
+        ) {
+            rawPlan.copy(audioLanguages = print.languages)
+        } else {
+            rawPlan
         }
         // Re-check after the bundle call: playback/download may
         // have started, or Data Saver/network may have flipped.
@@ -659,6 +680,7 @@ class MintWarmStarter @Inject constructor(
                 runCatching { settingsRepository.dataSaver.first() }
                     .getOrDefault(true)) 600
                 else GiantsPreloadPolicy.startBandCapHeight(premium, freeCap),
+            scopeKey = scopeKey,
         ) ?: return null
         // Probe head bytes into the player cache the moment
         // the winner crowns, so Play/Download opens with the

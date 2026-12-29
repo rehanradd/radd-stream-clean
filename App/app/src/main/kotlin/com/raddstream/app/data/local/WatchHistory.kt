@@ -59,10 +59,16 @@ interface WatchHistoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(row: WatchHistoryEntity)
 
-    /** Playback actually started here: refresh metadata and move the row to the top. */
+    /**
+     * Playback actually started here: refresh metadata only.
+     * updatedAt is the position write time and the latest-event
+     * resume clock: touching it here made an old position look
+     * like the newest event and overrule a later rewind or
+     * restart from another device. Only recordPosition moves it.
+     */
     @Query(
         "UPDATE watch_history SET postId = :postId, title = :title, posterUrl = :posterUrl," +
-            " imdbRating = :imdbRating, updatedAt = :updatedAt" +
+            " imdbRating = :imdbRating" +
             " WHERE workRef = :workRef AND seasonNumber = :season AND episodeNumber = :episode",
     )
     suspend fun touch(
@@ -73,7 +79,6 @@ interface WatchHistoryDao {
         title: String,
         posterUrl: String?,
         imdbRating: String?,
-        updatedAt: Long,
     )
 
     /** Only an existing row moves: a position without a title could never be displayed. */

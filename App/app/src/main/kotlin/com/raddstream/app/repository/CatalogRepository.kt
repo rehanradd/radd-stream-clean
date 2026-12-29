@@ -1803,7 +1803,19 @@ open class CatalogRepository @Inject constructor(
                             band = response.tiers.firstOrNull()?.band ?: response.auto?.band,
                             protocol = response.protocol,
                             hasMoreRecipes = response.hasMoreRecipes,
-                            totalRecipes = response.totalRecipes)
+                            totalRecipes = response.totalRecipes,
+                            // Envelope + tier/download truth survive
+                            // the collapse to a domain bundle, for
+                            // logic only; no viewer text changes.
+                            reason = response.reason,
+                            code = response.code,
+                            ok = response.ok,
+                            success = response.success,
+                            premiumPermission = response.premiumPermission,
+                            retryAfter = response.retryAfter,
+                            requestId = response.requestId,
+                            tiers = response.tiers,
+                            downloadOptions = response.downloadOptions)
     }
 
     /**
@@ -1893,7 +1905,7 @@ open class CatalogRepository @Inject constructor(
             // quality's own recipes/protocol/headers always win.
             response.copy(
                 qualities = response.qualities.map { q ->
-                    q.copy(
+                    copyPrepareTopLevelTruth(q, response).copy(
                         // Top-level recipes ride only their own copy/category:
                         // another copy recipe must never ride this quality.
                         recipes = (q.recipes + response.recipes.filter { r ->
@@ -1940,8 +1952,14 @@ open class CatalogRepository @Inject constructor(
                     )
                 },
             )
-        } catch (_: HttpException) {
-            null
+        } catch (e: HttpException) {
+            // Preserve the error envelope (reason/code/premium/
+            // retry/request) for logic instead of collapsing a
+            // named refusal to plain null. Callers already gate
+            // on ok, so an ok=false envelope offers nothing.
+            parsePrepareErrorEnvelope(
+                runCatching { e.response()?.errorBody()?.string() }.getOrNull(),
+            )
         } catch (_: IOException) {
             null
         } catch (e: CancellationException) {
@@ -2169,6 +2187,18 @@ data class V2PlayResult(
     /** Server: more ranked recipes past this batch (wave fetch). */
     val hasMoreRecipes: Boolean? = null,
     val totalRecipes: Int? = null,
+    // Contract envelope + tier/download truth, preserved past
+    // the domain collapse for logic; absent stays unknown.
+    val reason: String? = null,
+    val code: String? = null,
+    val ok: Boolean? = null,
+    val success: Boolean? = null,
+    val premiumPermission: com.google.gson.JsonElement? = null,
+    val retryAfter: Long? = null,
+    val requestId: String? = null,
+    val tiers: List<com.raddstream.app.network.models.WirePlayTier> = emptyList(),
+    val downloadOptions: List<com.raddstream.app.network.models.WirePlayCandidate> =
+        emptyList(),
 ) {
     /** The ranked recipe plan for this play, or null when there are no recipes. */
     fun recipePlan(): RecipePlan? {
@@ -2299,7 +2329,58 @@ internal fun prepareTopLevelIsSameCopy(
     quality: VerifiedDownloadQuality,
     response: DownloadPrepareResponse,
 ): Boolean {
-    val topCopy = response.copyId ?: return response.qualities.size <= 1
+    val topCopy = response.copyId ?: response.linkId
+        ?: return response.qualities.size <= 1
     return quality.copyId == topCopy || quality.linkId == topCopy ||
+        quality.copyId == response.linkId || quality.linkId == response.copyId ||
         response.qualities.size <= 1
+}
+
+// Contract proof copy: backend pops link/host/proof off each
+// quality and names it once at top level. It rides back only
+// onto the same copy (or a sole quality); a sibling never
+// borrows another copy's proof, and a quality's own proof
+// always wins. Envelope reason/code/retry/request name the
+// whole answer, so they ride every quality for logic.
+internal fun copyPrepareTopLevelTruth(
+    quality: VerifiedDownloadQuality,
+    response: DownloadPrepareResponse,
+): VerifiedDownloadQuality {
+    val sameCopy = prepareTopLevelIsSameCopy(quality, response)
+    fun <T> top(value: T?): T? = value?.takeIf { sameCopy }
+    return quality.copy(
+        host = quality.host ?: top(response.host),
+        servingStatus = quality.servingStatus ?: top(response.servingStatus),
+        linkProven = quality.linkProven ?: top(response.linkProven),
+        hostProven = quality.hostProven ?: top(response.hostProven),
+        proofLevel = quality.proofLevel ?: top(response.proofLevel),
+        linkStatus = quality.linkStatus ?: top(response.linkStatus),
+        hostStatus = quality.hostStatus ?: top(response.hostStatus),
+        registryEnabled = quality.registryEnabled ?: top(response.registryEnabled),
+        hostsEnabled = quality.hostsEnabled ?: top(response.hostsEnabled),
+        servingConflict = quality.servingConflict ?: top(response.servingConflict),
+        downloadableWire = quality.downloadableWire ?: top(response.downloadable),
+        linkId = quality.linkId ?: top(response.linkId),
+        band = quality.band ?: top(response.band),
+        reason = quality.reason ?: response.reason,
+        code = quality.code ?: response.code,
+        retryAfter = quality.retryAfter ?: response.retryAfter,
+        requestId = quality.requestId ?: response.requestId,
+    )
+}
+
+// A named prepare refusal keeps its envelope: ok=false and no
+// qualities, so existing ok-gated callers offer nothing while
+// logic can still read reason/code/premium/retry/request.
+internal fun parsePrepareErrorEnvelope(body: String?): DownloadPrepareResponse? {
+    val text = body?.trim()?.takeIf { it.isNotEmpty() && it.length <= 65_536 }
+        ?: return null
+    val parsed = runCatching {
+        com.google.gson.Gson().fromJson(text, DownloadPrepareResponse::class.java)
+    }.getOrNull() ?: return null
+    val named = parsed.reason != null || parsed.code != null ||
+        parsed.premiumPermission != null || parsed.retryAfter != null ||
+        parsed.requestId != null
+    if (!named) return null
+    return parsed.copy(ok = false, qualities = emptyList(), recipes = emptyList())
 }

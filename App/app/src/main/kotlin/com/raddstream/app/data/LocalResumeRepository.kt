@@ -79,9 +79,16 @@ fun parseLocalResumeUpdatedAt(value: String?): Long? =
  */
 data class LocalResumeEvent(val positionMs: Long, val updatedAtMs: Long)
 
-/** The stored event, or null when either half is missing or malformed. */
+/**
+ * The stored event, or null when either half is missing or
+ * malformed. Position 0 IS an event: a restart or finish
+ * tombstone that must overrule an older further position in
+ * latest-event choice. parseLocalResume still returns null
+ * for it, so position-only readers seed nothing.
+ */
 fun parseLocalResumeEvent(value: String?): LocalResumeEvent? {
-    val position = parseLocalResume(value) ?: return null
+    val position = value?.substringBefore('|')?.toLongOrNull()
+        ?.takeIf { it >= 0L } ?: return null
     val updatedAt = parseLocalResumeUpdatedAt(value)?.takeIf { it > 0L } ?: return null
     return LocalResumeEvent(position, updatedAt)
 }
@@ -167,26 +174,39 @@ class LocalResumeRepository @Inject constructor(
             if (!localResumeWriteWins(preferences[key], updatedAtMs)) {
                 return@edit
             }
-            // End guard: within the last 10s is finished, not a resume point.
-            if (positionMs > 0 && positionMs < durationMs - 10_000L) {
-                preferences[key] = formatLocalResume(positionMs, updatedAtMs)
-                // asMap() keys are Key<*>: name them before pruning, which is keyed by name.
-                val stored = preferences.asMap()
-                    .filterKeys { it.name.startsWith("local_resume_") }
-                    .entries
-                    .associate { it.key.name to (it.value as? String).orEmpty() }
-                for (stale in localResumeKeysToPrune(stored)) {
-                    preferences.remove(stringPreferencesKey(stale))
-                }
-            } else {
-                preferences.remove(key)
+            // End guard: within the last 10s is finished, not a
+            // resume point. Finished and barely-started write a
+            // position-0 tombstone instead of deleting: deletion
+            // let an older synced or history position resurrect
+            // in latest-event choice.
+            val storedPosition = if (positionMs > 0 &&
+                positionMs < durationMs - 10_000L
+            ) positionMs else 0L
+            preferences[key] = formatLocalResume(storedPosition, updatedAtMs)
+            // asMap() keys are Key<*>: name them before pruning, which is keyed by name.
+            val stored = preferences.asMap()
+                .filterKeys { it.name.startsWith("local_resume_") }
+                .entries
+                .associate { it.key.name to (it.value as? String).orEmpty() }
+            for (stale in localResumeKeysToPrune(stored)) {
+                preferences.remove(stringPreferencesKey(stale))
             }
         }
     }
 
-    suspend fun removePosition(uri: String, identity: String? = null) {
+    suspend fun removePosition(
+        uri: String,
+        identity: String? = null,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
         dataStore.edit { preferences ->
-            preferences.remove(stringPreferencesKey(scopedLocalResumeKey(uri, identity)))
+            val key = stringPreferencesKey(scopedLocalResumeKey(uri, identity))
+            // Restart tombstone, latest-event guarded like any
+            // write: a stale remove must not erase a newer
+            // position, and the tombstone must beat older rows.
+            if (localResumeWriteWins(preferences[key], updatedAtMs)) {
+                preferences[key] = formatLocalResume(0L, updatedAtMs)
+            }
         }
     }
 

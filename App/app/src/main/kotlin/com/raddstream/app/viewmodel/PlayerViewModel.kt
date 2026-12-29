@@ -72,6 +72,7 @@ import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
 import com.raddstream.app.player.retargetedToRung
 import com.raddstream.app.player.isLocalPlaybackUri
+import com.raddstream.app.player.OfflineSidecarKind
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
@@ -138,6 +139,8 @@ import com.raddstream.app.player.SubtitleTrackDecision
 import com.raddstream.app.player.SubtitleTrackPolicy
 import com.raddstream.app.player.SubtitleUiSettings
 import com.raddstream.app.player.TrackUiOption
+import com.raddstream.app.player.AudioTrackInfo
+import com.raddstream.app.player.SubtitleTrackInfo
 import com.raddstream.app.player.TracksInfo
 import com.raddstream.app.player.ViewMode
 import com.raddstream.app.player.abRepeatWithA
@@ -3132,19 +3135,58 @@ class PlayerViewModel @Inject constructor(
      * this device, so no redirector and no upstream origin is involved — the bundle carries
      * the local content/file URI and every other control surface behaves exactly as usual.
      */
-    fun startLocalUri(uri: String, title: String, startMs: Long = 0L) {
+    fun startLocalUri(
+        uri: String,
+        title: String,
+        startMs: Long? = null,
+        explicitStartOver: Boolean = false,
+    ) {
         val clean = uri.trim()
         if (clean.isEmpty()) return
         _ui.update { it.copy(isDownloadedLocal = true, castAvailable = false) }
         recomputeCastAllowed()
         val loadToken = nextLoadToken()
-        val earlyScope = store.peekWorkRef(clean)
+        // Batch D: the ledger row is this file's identity. Its
+        // scope/band/copy/tracks ride the bundle below, its
+        // sidecars stage here (not only on screens that remember),
+        // and its scope keys the stored resume — Next into a
+        // downloaded episode no longer seeds under season/episode
+        // 0 when no caller staged a scope first.
+        val localRow = runCatching {
+            deviceDownloads.downloadForLocalUri(clean)
+        }.getOrNull()
+        val earlyScope = localScopeForDownloadRow(
+            localRow?.scope, store.peekWorkRef(clean),
+        )
+        earlyScope?.let { store.stageWorkRef(clean, it) }
+        if (localRow != null && localRow.sidecarUris.isNotEmpty()) {
+            store.stageOfflineSidecars(
+                clean,
+                classifyOfflineSidecars(
+                    localRow.sidecarLabels, localRow.sidecarUris,
+                ),
+            )
+        }
+        if (localRow != null && store.peekTitleMeta(clean) == null) {
+            store.stageTitleMeta(
+                clean,
+                PlayerSessionStore.TitleMeta(
+                    posterUrl = localRow.posterUrl,
+                    year = localRow.metadata?.year,
+                    castNames = localRow.metadata?.castNames.orEmpty(),
+                    runtimeMinutes = localRow.metadata?.runtimeMinutes,
+                    qualityBand = localRow.band
+                        ?: localRow.metadata?.qualityBand,
+                ),
+            )
+        }
         pendingLoadWorkKey = earlyScope?.workRef
         pendingLoadSeason = earlyScope?.season ?: 0
         pendingLoadEpisode = earlyScope?.episode ?: 0
         pendingLoadTitle = title.takeIf { it.isNotBlank() }
-        val ownStartSeedMs = streamHandleOwnStartSeedMs(
-            startMs.takeIf { it > 0L },
+        val ownStartSeedMs = if (explicitStartOver) 0L else
+            streamHandleOwnStartSeedMs(
+            startMs?.takeIf { it > 0L },
             resumeByTarget[resumeMapKey(clean, earlyScope, earlyScope?.season ?: 0, earlyScope?.episode ?: 0)],
         )
         armTickerGateForNewItem()
@@ -3164,7 +3206,7 @@ class PlayerViewModel @Inject constructor(
         // exit still has its bundle installed, but this ViewModel never
         // began it — skipping left it black/paused and Play restarted at 0
         // instead of the stored local resume.
-        val localScope = store.peekWorkRef(clean)
+        val localScope = earlyScope
         if (shouldSkipBeginBundle(
                 begunResumeKey,
                 begunIdentity(clean, localScope?.season ?: 0, localScope?.episode ?: 0),
@@ -3176,8 +3218,19 @@ class PlayerViewModel @Inject constructor(
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
         val (localProtocol, mime) = localPlaybackProtocolMime(clean)
+        val localSidecars = if (localRow == null) {
+            store.peekOfflineSidecars(clean)
+        } else {
+            classifyOfflineSidecars(
+                localRow.sidecarLabels, localRow.sidecarUris,
+            )
+        }
         val bundle = PlaybackBundle(
-            session = SessionInfo(id = "local-${clean.hashCode().toString(16)}"),
+            session = SessionInfo(
+                id = localRow?.let { row ->
+                    "local-${row.id}-${row.copyId ?: 0L}"
+                } ?: "local-${clean.hashCode().toString(16)}",
+            ),
             target = PlayTarget(
                 kind = "local",
                 id = localScope?.postId ?: 0,
@@ -3189,16 +3242,54 @@ class PlayerViewModel @Inject constructor(
             renditions = listOf(
                 PlaybackRendition(
                     rank = 1,
-                    print = PrintInfo(label = "Saved"),
+                    print = PrintInfo(
+                        label = "Saved",
+                        resolution = localRow?.band
+                            ?: localRow?.metadata?.qualityBand,
+                        sizeBytes = localRow?.exactTotalBytes
+                            ?.takeIf { it > 0L }
+                            ?: localRow?.bytesTotal?.takeIf { it > 0L }
+                            ?: 0L,
+                    ),
                     playback = PlaybackInfo(
                         playUrl = clean,
                         streamId = "local",
                         label = "Saved on phone",
                         protocol = localProtocol,
-                        mimeType = mime,
+                        mimeType = if (localProtocol == "hls" ||
+                            localProtocol == "dash"
+                        ) {
+                            mime
+                        } else {
+                            localRow?.mimeType
+                                ?.takeIf { it.isNotBlank() } ?: mime
+                        },
                         resumable = true,
                         kind = "direct",
                         playabilityWire = "stream",
+                        host = localRow?.hostName,
+                    ),
+                    // Row track truth, language only: subtitle
+                    // sidecar URIs ride the offline-sidecar path
+                    // in the service, never duplicated here as
+                    // bundle externals.
+                    tracks = TracksInfo(
+                        audio = downloadSnapshotLanguages(
+                            null,
+                            localRow?.metadata?.audioLanguages.orEmpty(),
+                            localSidecars
+                                .filter { it.kind == OfflineSidecarKind.AUDIO }
+                                .mapNotNull { it.language },
+                        ).map { AudioTrackInfo(language = it) },
+                        subtitles = downloadSnapshotLanguages(
+                            null,
+                            localRow?.metadata?.subtitleLanguages.orEmpty(),
+                            localSidecars
+                                .filter {
+                                    it.kind == OfflineSidecarKind.SUBTITLE
+                                }
+                                .mapNotNull { it.language },
+                        ).map { SubtitleTrackInfo(language = it) },
                     ),
                 ),
             ),
@@ -3215,15 +3306,27 @@ class PlayerViewModel @Inject constructor(
         // resume over the threshold still asks, exactly like a stream.
         viewModelScope.launch {
             val seedStartedAt = SystemClock.elapsedRealtime()
-            seedResumeFromStoredPositions(clean, null, syncTimeoutMs = PlayerAuditPolicy.LOCAL_SEED_TIMEOUT_MS)
+            // Batch D: no explicit start (Next, reopen) seeds the
+            // stored resume; an explicit start-over (Prev) does
+            // not, and lands at 0 through the override below.
+            if (!explicitStartOver) {
+                seedResumeFromStoredPositions(clean, null, syncTimeoutMs = PlayerAuditPolicy.LOCAL_SEED_TIMEOUT_MS)
+            }
             if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
             // Local-start timing pin: seed vs load split for the next
             // device run (airplane mode separates network from local).
             Log.d("PlayerViewModel", "local-start seedMs=${SystemClock.elapsedRealtime() - seedStartedAt} scheme=${clean.substringBefore(':')}")
             val mapKey = resumeMapKey(clean, localScope, localScope?.season ?: 0, localScope?.episode ?: 0)
-            ResumeSeed.newerSeed(resumeByTarget[mapKey], null, startMs.takeIf { it > 0 })
-                ?.let { resumeByTarget[mapKey] = it }
-            beginBundle(bundle, title, resumeKey = clean)
+            if (!explicitStartOver) {
+                ResumeSeed.newerSeed(
+                    resumeByTarget[mapKey], null,
+                    startMs?.takeIf { it > 0 },
+                )?.let { resumeByTarget[mapKey] = it }
+            }
+            beginBundle(
+                bundle, title, resumeKey = clean,
+                overrideMs = if (explicitStartOver) 0L else null,
+            )
         }
     }
 
@@ -3604,7 +3707,9 @@ class PlayerViewModel @Inject constructor(
             }
         // Latest-event local choice: history row and local-file
         // row compare by write time, never max position.
-        val historyEvent = if (history != null && historyMs != null) {
+        // Not resumable (restart or finished) is still an
+        // event: tombstone 0 at its write time.
+        val historyEvent = if (history != null) {
             ResumeSeed.ResumeEvent(historyMs ?: 0L, history.updatedAt)
         } else {
             null
@@ -6446,7 +6551,27 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
-        val plan = store.bundle.value?.recipePlan ?: store.peekRecipePlan(handle)
+        // Batch D: pin the copy actually playing. A redirector
+        // address (primary or backup hop) is that handle's copy;
+        // the bundle/staged recipe plan is only a fallback pool
+        // for it and its minted copy must not be pinned instead.
+        // A minted/direct address is the plan's own copy, so the
+        // staged plan for this handle wins there.
+        val plan = downloadPlanForPlayingCopy(
+            rendition.playback.playUrl,
+            store.peekRecipePlan(handle),
+            store.bundle.value?.recipePlan,
+        )
+        val band = rendition.print.resolution?.trim()?.lowercase()
+            ?.takeIf { it.isNotEmpty() && it != "unknown" }
+            ?: plan?.band
+        val selectedAudio = manualAudioLanguage
+            ?: _ui.value.preferredAudioLanguage
+        val selectedSubtitle = (manualSubtitleLanguage
+            ?: _ui.value.preferredSubtitleLanguage)
+            ?.takeUnless {
+                it.equals(ServerSettingsRepository.SUBTITLE_OFF, true)
+            }
         val scope = currentScopeForCarry()
         val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: Brand.name
         // F1 player door: a pasted address playing with no recipe plan
@@ -6470,14 +6595,13 @@ class PlayerViewModel @Inject constructor(
                     posterUrl = _ui.value.posterUrl,
                     backupHandles = if (plan != null) emptyList()
                         else rendition.playback.backupStreamIds,
-                    band = rendition.print.resolution?.trim()?.lowercase()
-                        ?.takeIf { it.isNotEmpty() && it != "unknown" }
-                        ?: plan?.band,
+                    band = band,
                     scope = scope?.let {
                         DownloadScope(
                             season = it.season, episode = it.episode,
                             postId = it.postId, workId = it.workId,
                             workRef = it.workRef, workType = it.workType,
+                            localOnly = it.localOnly,
                         )
                     },
                     recipePlan = plan,
@@ -6494,13 +6618,33 @@ class PlayerViewModel @Inject constructor(
                     recipeId = plan?.pinnedRecipeId(),
                     sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L }
                         ?: plan?.remintRecipe()?.sizeBytes?.takeIf { it > 0L },
-                    metadata = store.peekTitleMeta(handle)?.let { meta ->
-                        DownloadMetadataSnapshot(
-                            year = meta.year,
-                            runtimeMinutes = meta.runtimeMinutes,
-                            castNames = meta.castNames,
-                        ).sanitized()
-                    },
+                    // Batch D snapshot: work metadata plus this
+                    // copy's band and audio/subtitle truth, with
+                    // the viewer's selected languages first.
+                    metadata = DownloadMetadataSnapshot(
+                        year = store.peekTitleMeta(handle)?.year,
+                        runtimeMinutes = store.peekTitleMeta(handle)
+                            ?.runtimeMinutes,
+                        castNames = store.peekTitleMeta(handle)
+                            ?.castNames.orEmpty(),
+                        audioLanguages = downloadSnapshotLanguages(
+                            selectedAudio,
+                            rendition.tracks.audio.mapNotNull {
+                                it.language ?: it.name
+                            },
+                            plan?.audioLanguages.orEmpty(),
+                        ),
+                        subtitleLanguages = downloadSnapshotLanguages(
+                            selectedSubtitle,
+                            rendition.tracks.subtitles.mapNotNull {
+                                it.language
+                            },
+                            listOfNotNull(plan?.subtitleLanguage),
+                        ),
+                        qualityBand = band,
+                    ).sanitized(),
+                    selectedAudioLanguage = selectedAudio,
+                    selectedSubtitleLanguage = selectedSubtitle,
                 )
             }.getOrNull()
             _events.emit(PlayerEvent.Message(when (outcome) {
@@ -7831,10 +7975,14 @@ class PlayerViewModel @Inject constructor(
                         endedHasNextEpisode = false,
                     )
                 }
+                // Batch D: Next (no override) uses the stored
+                // resume for this downloaded episode; Prev's
+                // explicit 0 is a start-over, not a missing seed.
                 startLocalUri(
                     localUri,
                     _ui.value.pendingTitle ?: local.title,
-                    startOverrideMs ?: 0L,
+                    startOverrideMs,
+                    explicitStartOver = startOverrideMs == 0L,
                 )
                 return true
             }
@@ -10543,9 +10691,9 @@ internal fun mintedPlaybackInfo(
     acceptsRanges = minted.rangeSupported,
     resumable = minted.rangeSupported == true,
     corsOpen = false,
-    expiresAt = minted.recipe.mintTtlSeconds
-        ?.takeIf { it > 0L }
-        ?.let { minted.mintedAtMs / 1000L + it },
+    // Always stamped from the effective TTL: unknown TTL
+    // used to stamp null, which reads as durable forever.
+    expiresAt = minted.expiresAtEpochSeconds(),
     ephemeral = true,
     score = 0,
     kind = null,
@@ -10577,3 +10725,63 @@ internal enum class EpisodeLookupKind { FOUND, MISSING, TRANSIENT }
 
 internal fun episodeProbeMayContinue(kind: EpisodeLookupKind): Boolean =
     kind == EpisodeLookupKind.MISSING
+
+// Batch D download-current pin (29 Dec 2026): a redirector
+// address names the handle copy actually playing (primary or
+// backup); a recipe plan beside it is a fallback pool, never
+// the playing copy. A minted/direct address is the plan copy.
+// Pure.
+internal fun downloadPlanForPlayingCopy(
+    playUrl: String?,
+    stagedPlan: com.raddstream.app.player.recipe.RecipePlan?,
+    bundlePlan: com.raddstream.app.player.recipe.RecipePlan?,
+): com.raddstream.app.player.recipe.RecipePlan? =
+    if (playUrl?.contains("/api/v1/stream") == true) {
+        null
+    } else {
+        stagedPlan ?: bundlePlan
+    }
+
+// Batch D snapshot languages: selected first, then this copy's
+// proven tracks, then plan languages; canonical de-dupe so
+// Hindi/hi never list twice. Pure.
+internal fun downloadSnapshotLanguages(
+    selected: String?,
+    trackLanguages: List<String>,
+    planLanguages: List<String>,
+): List<String> {
+    val seen = HashSet<String>()
+    return (listOfNotNull(selected) + trackLanguages + planLanguages)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .filter { language ->
+            val key = com.raddstream.app.player.AudioTrackMatcher
+                .canonicalLanguageCode(language) ?: language.lowercase()
+            seen.add(key)
+        }
+}
+
+// Batch D local scope: the download row's persisted scope is
+// the file truth; a staged scope only fills what the row does
+// not know (work ref, type, local-only). Pure.
+internal fun localScopeForDownloadRow(
+    rowScope: DownloadScope?,
+    staged: PlayerSessionStore.SyncScope?,
+): PlayerSessionStore.SyncScope? {
+    val row = rowScope?.normalized()
+    if (row == null || !row.isKnown) return staged
+    val workRef = row.workRef ?: staged?.workRef
+        ?: row.postId.takeIf { it > 0 }?.let { "local-post:$it" }
+        ?: row.workId.takeIf { it > 0L }?.let { "local-work:$it" }
+        ?: return staged
+    return PlayerSessionStore.SyncScope(
+        workRef = workRef,
+        season = row.season.takeIf { it > 0 } ?: staged?.season ?: 0,
+        episode = row.episode.takeIf { it > 0 } ?: staged?.episode ?: 0,
+        postId = row.postId.takeIf { it > 0 } ?: staged?.postId ?: 0,
+        workType = row.workType ?: staged?.workType,
+        workId = row.workId.takeIf { it > 0L } ?: staged?.workId ?: 0L,
+        localOnly = row.localOnly || staged?.localOnly == true ||
+            row.workRef == null,
+    )
+}

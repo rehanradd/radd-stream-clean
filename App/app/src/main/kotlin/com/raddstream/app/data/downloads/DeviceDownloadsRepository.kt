@@ -22,10 +22,12 @@ import com.raddstream.app.network.downloadRedirectUrl
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.withVipPass
+import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.player.directVideoMime
 import com.raddstream.app.player.directVideoTitle
+import com.raddstream.app.player.ladderProtocolFor
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.sync.SyncAccountRepository
@@ -1032,7 +1034,16 @@ class DeviceDownloadsRepository @Inject constructor(
         val protocolVerdict = downloadProtocolVerdict(protocol, recipePlan)
         if (protocolVerdict.refused) return null
         val entries = load()
-        if (findDuplicateDownload(entries, handle, title, fileName, backupHandles, scope, band) != null) {
+        if (findDuplicateDownload(
+                entries, handle, title, fileName, backupHandles, scope, band,
+                copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+                recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
+                selectedAudioLanguage = selectedAudioLanguage,
+                selectedSubtitleLanguage = selectedSubtitleLanguage,
+                protocol = protocolVerdict.saverProtocol ?: protocol,
+                metadata = metadata,
+            ) != null
+        ) {
             return null
         }
         val cleanTitle = title.trim().ifBlank { "Video" }.let {
@@ -1217,19 +1228,32 @@ class DeviceDownloadsRepository @Inject constructor(
         // Smart all land here): proven DASH has no saver and is
         // refused before any row/byte; a mixed hls+dash plan
         // saves the hls copy through the HLS door below.
-        val protocolVerdict = downloadProtocolVerdict(protocol, recipePlan)
+        // Batch D: the descriptor the caller already fetched is
+        // shape truth too — a DASH/HLS copy proven only by its
+        // MIME/kind must meet the same verdict as a labelled one,
+        // at this door and every other.
+        val effectiveProtocol = protocol
+            ?: downloadDescriptorProtocol(resolvedMeta)
+        val protocolVerdict = downloadProtocolVerdict(
+            effectiveProtocol, recipePlan,
+        )
         if (protocolVerdict.refused) {
             return DeviceDownloadResult.Refused(DASH_NOT_DOWNLOADABLE_MESSAGE)
         }
-        // Recipe HLS belongs to Save-as-file transfer, same copy/band.
-        if (recipePlan != null && protocolVerdict.saverProtocol == "hls") {
+        // HLS belongs to Save-as-file transfer, same copy/band,
+        // with or without a recipe plan: the progressive door
+        // could only refuse the playlist MIME it was handed.
+        if (protocolVerdict.saverProtocol == "hls") {
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
-                recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
-                copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
-                recipeId = recipeId ?: recipePlan.pinnedRecipeId(),
+                recipePlan?.remintRecipe()?.headers.orEmpty()
+                    .ifEmpty { resolvedMeta?.headers.orEmpty() },
+                resolvedMeta, scope, preparingId, recipePlan,
+                copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+                recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
                 sizeBytes = sizeBytes, metadata = metadata,
                 selectedAudioLanguage = selectedAudioLanguage,
-                selectedSubtitleLanguage = selectedSubtitleLanguage)
+                selectedSubtitleLanguage = selectedSubtitleLanguage,
+                protocol = effectiveProtocol)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
@@ -1271,7 +1295,10 @@ class DeviceDownloadsRepository @Inject constructor(
             // One tap, one row: the stable handle makes a second tap
             // (Search, then the player door) land on the same row in
             // every state instead of downloading the file twice.
-            findDuplicateDownload(load(), handle, cleanTitle, null, emptyList(), scope, null)
+            findDuplicateDownload(
+                load(), handle, cleanTitle, null, emptyList(), scope, null,
+                protocol = if (pasted.isHls) "hls" else "progressive",
+            )
                 ?.let { existing ->
                     return@withContext existingDownloadResult(existing, null, scope)
                 }
@@ -1326,6 +1353,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 val current = load()
                 val duplicate = findDuplicateDownload(
                     current, handle, cleanTitle, null, emptyList(), scope, null,
+                    protocol = if (pasted.isHls) "hls" else "progressive",
                 )
                 if (duplicate == null) {
                     val fresh = current + entry
@@ -1379,7 +1407,16 @@ class DeviceDownloadsRepository @Inject constructor(
             return@withContext DeviceDownloadResult.Refused("Download cancelled.")
         }
         val otherEntries = if (preparing == null) entries else entries.filterNot { it.id == preparing.id }
-        findDuplicateDownload(otherEntries, handle, title, fileName, backupHandles, scope, band)
+        findDuplicateDownload(
+            otherEntries, handle, title, fileName, backupHandles, scope, band,
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
+            selectedAudioLanguage = selectedAudioLanguage,
+            selectedSubtitleLanguage = selectedSubtitleLanguage,
+            protocol = downloadProtocolVerdict(protocol, recipePlan)
+                .saverProtocol ?: protocol ?: "progressive",
+            metadata = metadata,
+        )
             ?.let { existing ->
                 if (preparing != null) removePreparingDownload(preparing.id)
                 // F2: a second tap (player/Smart) carries the
@@ -1451,6 +1488,13 @@ class DeviceDownloadsRepository @Inject constructor(
         if (!meta.substitutionAcceptableFor(handle, band)) {
             return@withContext DeviceDownloadResult.Refused(
                 "This quality is no longer available. Try another quality.",
+            )
+        }
+        // Batch D: a descriptor proven DASH/HLS by MIME/kind is
+        // not a progressive file, whatever file MIME rode along.
+        if (downloadDescriptorProtocol(meta) in setOf("dash", "hls")) {
+            return@withContext DeviceDownloadResult.Refused(
+                DASH_NOT_DOWNLOADABLE_MESSAGE,
             )
         }
         val mime = videoMime(meta.mimeType, meta.kind)
@@ -1603,7 +1647,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: preparing?.selectedAudioLanguage,
             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedSubtitleLanguage,
-        ))
+        )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
         // must never be overwritten by this stale snapshot.
@@ -1688,16 +1732,22 @@ class DeviceDownloadsRepository @Inject constructor(
         metadata: DownloadMetadataSnapshot? = null,
         selectedAudioLanguage: String? = null,
         selectedSubtitleLanguage: String? = null,
+        protocol: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
         )
         // DASH gate, HLS door: a direct caller handing this door
-        // a proven-DASH plan (dash label, no hls/progressive
-        // recipe, or every recipe dash) is refused — the HLS
+        // a proven-DASH copy/plan/descriptor is refused — the HLS
         // segment saver cannot save an MPD. Mixed hls+dash
         // proceeds and the mint waves exclude the dash recipes.
-        if (downloadProtocolVerdict(null, recipePlan).refused) {
+        // Batch D: same verdict as every other door, explicit
+        // label and descriptor shape included.
+        if (downloadProtocolVerdict(
+                protocol ?: downloadDescriptorProtocol(resolvedMeta),
+                recipePlan,
+            ).refused
+        ) {
             return@withContext DeviceDownloadResult.Refused(
                 DASH_NOT_DOWNLOADABLE_MESSAGE,
             )
@@ -1714,7 +1764,15 @@ class DeviceDownloadsRepository @Inject constructor(
             return@withContext DeviceDownloadResult.Refused("Download cancelled.")
         }
         val otherEntries = if (preparing == null) entries else entries.filterNot { it.id == preparing.id }
-        findDuplicateDownload(otherEntries, handle, title, fileName, emptyList(), scope, band)
+        findDuplicateDownload(
+            otherEntries, handle, title, fileName, emptyList(), scope, band,
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
+            selectedAudioLanguage = selectedAudioLanguage,
+            selectedSubtitleLanguage = selectedSubtitleLanguage,
+            protocol = "hls",
+            metadata = metadata,
+        )
             ?.let { existing ->
                 if (preparing != null) removePreparingDownload(preparing.id)
                 val planJson = RecipePlanCodec.encode(recipePlan)
@@ -1762,6 +1820,22 @@ class DeviceDownloadsRepository @Inject constructor(
             }
 
         val recipePlanJson = RecipePlanCodec.encode(recipePlan)
+        if (recipePlan != null && recipePlanJson != null &&
+            resolvedMeta != null
+        ) {
+            // A plan does not absolve a supplied descriptor: a
+            // substitution or a proven-DASH descriptor refuses
+            // here exactly as on the no-plan path below.
+            if (!resolvedMeta.success || resolvedMeta.streamId == null ||
+                !resolvedMeta.substitutionAcceptableFor(handle, band) ||
+                downloadDescriptorProtocol(resolvedMeta) == "dash" ||
+                resolvedMeta.decrypt?.lowercase() == "aes-ctr"
+            ) {
+                return@withContext DeviceDownloadResult.Refused(
+                    DASH_NOT_DOWNLOADABLE_MESSAGE,
+                )
+            }
+        }
         if (recipePlan == null || recipePlanJson == null) {
             val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
                 ?: return@withContext DeviceDownloadResult.Refused(
@@ -1892,7 +1966,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: preparing?.selectedAudioLanguage,
             selectedSubtitleLanguage = selectedSubtitleLanguage?.trim()?.takeIf { it.isNotBlank() }
                 ?: preparing?.selectedSubtitleLanguage,
-        ))
+        )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
         // must never be overwritten by this stale snapshot.
@@ -2582,6 +2656,16 @@ class DeviceDownloadsRepository @Inject constructor(
             it.state == DeviceDownloadState.READY && it.localUri == localUri
         } ?: return emptyList<String>() to emptyList()
         return row.sidecarFileNames.orEmpty() to row.sidecarUris.orEmpty()
+    }
+
+    /** Batch D: the ledger row a local URI belongs to, READY
+     *  first, so local playback carries the row identity
+     *  (band/copy/tracks/scope) instead of a bare file. */
+    internal fun downloadForLocalUri(localUri: String?): DeviceDownload? {
+        val clean = localUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val rows = load().filter { it.localUri == clean }
+        return (rows.firstOrNull { it.state == DeviceDownloadState.READY }
+            ?: rows.firstOrNull())?.toUi()
     }
 
     @Synchronized
@@ -3484,26 +3568,40 @@ internal fun downloadProtocolVerdict(
         "progressive" in recipeProtocols -> "progressive"
         else -> null
     }
-    return when {
-        explicit == "hls" || explicit == "progressive" ->
-            DownloadProtocolVerdict(explicit, refused = false)
-        explicit == "dash" ->
-            if (mixedSaver != null) {
-                DownloadProtocolVerdict(mixedSaver, refused = false)
+    // Batch D: one verdict for every door. A saver label with no
+    // eligible recipe of that shape, while the other saver shape
+    // is proven and no unknown recipe could still be the label
+    // shape, routes to the proven saver instead of promising a
+    // shape the mint waves can only reach by conversion. Unknown
+    // recipes keep the label: unknown is not proven-wrong, and
+    // the mint probe body verdict decides those copies.
+    fun saverFor(label: String?): DownloadProtocolVerdict? = when (label) {
+        "hls", "progressive" -> {
+            val other = if (label == "hls") "progressive" else "hls"
+            if (label !in recipeProtocols && other in recipeProtocols &&
+                null !in recipeProtocols
+            ) {
+                DownloadProtocolVerdict(other, refused = false)
             } else {
-                DownloadProtocolVerdict(null, refused = true)
+                DownloadProtocolVerdict(label, refused = false)
             }
-        planProtocol == "hls" || planProtocol == "progressive" ->
-            DownloadProtocolVerdict(planProtocol, refused = false)
-        planProtocol == "dash" ->
-            if (mixedSaver != null) {
-                DownloadProtocolVerdict(mixedSaver, refused = false)
-            } else {
-                DownloadProtocolVerdict(null, refused = true)
-            }
-        else -> DownloadProtocolVerdict(null, refused = false)
+        }
+        "dash" -> if (mixedSaver != null) {
+            DownloadProtocolVerdict(mixedSaver, refused = false)
+        } else {
+            DownloadProtocolVerdict(null, refused = true)
+        }
+        else -> null
     }
+    return saverFor(explicit) ?: saverFor(planProtocol)
+        ?: DownloadProtocolVerdict(mixedSaver, refused = false)
 }
+
+/** Descriptor shape for the download doors: MIME/kind words only,
+ *  through the same ladder verdict every other door reads. A
+ *  direct/resolve kind proves no shape and stays unknown. Pure. */
+internal fun downloadDescriptorProtocol(meta: StreamResponse?): String? =
+    meta?.let { ladderProtocolFor(null, it.mimeType, it.kind) }
 
 /** Viewer words for the DASH gate refusal, one spelling. */
 internal const val DASH_NOT_DOWNLOADABLE_MESSAGE =
@@ -4048,6 +4146,18 @@ internal fun findDuplicateDownload(
     backupHandles: List<String>,
     scope: DownloadScope? = null,
     band: String? = null,
+    // Batch D axes: known copy, selected tracks and saver shape
+    // gate every proof below, exactly as scope and band do. A
+    // different known copy/audio/subtitle/protocol is a different
+    // download, never a merge into the row that happens to share
+    // a handle, filename or runner-up. Unknown on either side
+    // keeps the old proof (old rows carry none of these).
+    copyId: Long? = null,
+    recipeId: String? = null,
+    selectedAudioLanguage: String? = null,
+    selectedSubtitleLanguage: String? = null,
+    protocol: String? = null,
+    metadata: DownloadMetadataSnapshot? = null,
 ): DeviceDownloadEntity? {
     fun compatible(entry: DeviceDownloadEntity): Boolean {
         val incoming = scope?.normalized()
@@ -4061,6 +4171,76 @@ internal fun findDuplicateDownload(
         }
         if (knownBand(band) && knownBand(entry.band) &&
             !com.raddstream.app.viewmodel.sameBand(band, entry.band)
+        ) return false
+        // Batch D copy axis: a proven different copy (or recipe,
+        // when no copy id proves sameness) never merges.
+        if (copyId != null && entry.copyId != null &&
+            copyId != entry.copyId
+        ) return false
+        val incomingRecipe = recipeId?.trim()?.takeIf { it.isNotEmpty() }
+        val entryRecipe = entry.recipeId?.trim()?.takeIf { it.isNotEmpty() }
+        if (copyId == null && incomingRecipe != null &&
+            entryRecipe != null && incomingRecipe != entryRecipe
+        ) return false
+        // Batch D track axes: selected language wins; otherwise
+        // the snapshot track lists are the copy truth. A selected
+        // language the row provably does not carry, or disjoint
+        // known track lists, is a different copy.
+        fun languageCodes(values: List<String?>): Set<String> =
+            values.mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+                .filter { it.isNotBlank() && it != "und" && it != "unknown" }
+                .toSet()
+        fun trackCompatible(
+            incomingSelected: String?,
+            entrySelected: String?,
+            incomingTracks: List<String>,
+            entryTracks: List<String>,
+        ): Boolean {
+            val inSel = languageCodes(listOf(incomingSelected))
+            val rowSel = languageCodes(listOf(entrySelected))
+            if (inSel.isNotEmpty() && rowSel.isNotEmpty()) {
+                return inSel.any { it in rowSel }
+            }
+            val inTracks = languageCodes(incomingTracks)
+            val rowTracks = languageCodes(entryTracks)
+            if (inSel.isNotEmpty() && rowTracks.isNotEmpty()) {
+                return inSel.any { it in rowTracks }
+            }
+            if (rowSel.isNotEmpty() && inTracks.isNotEmpty()) {
+                return rowSel.any { it in inTracks }
+            }
+            return inTracks.isEmpty() || rowTracks.isEmpty() ||
+                inTracks.any { it in rowTracks }
+        }
+        val entryMetadata = DownloadMetadataSnapshotCodec
+            .decode(entry.metadataJson)
+        if (!trackCompatible(
+                selectedAudioLanguage, entry.selectedAudioLanguage,
+                metadata?.audioLanguages.orEmpty(),
+                entryMetadata?.audioLanguages.orEmpty(),
+            )
+        ) return false
+        if (!trackCompatible(
+                selectedSubtitleLanguage, entry.selectedSubtitleLanguage,
+                metadata?.subtitleLanguages.orEmpty(),
+                entryMetadata?.subtitleLanguages.orEmpty(),
+            )
+        ) return false
+        // Batch D protocol axis: HLS-to-file and progressive are
+        // different savers and different files. A preparing row
+        // with no saver shape yet is unknown, not progressive.
+        val incomingProtocol = WireRecipe.normalizeProtocol(protocol)
+        val entryProtocol = when {
+            entry.hlsFile -> "hls"
+            entry.state == DeviceDownloadState.PAUSED &&
+                entry.pauseKind == DeviceDownloadPauseKind.PREPARING ->
+                RecipePlanCodec.decode(entry.recipePlanJson)
+                    ?.let { downloadProtocolVerdict(null, it).saverProtocol }
+            else -> ladderProtocolFor(null, entry.mimeType)
+                ?: "progressive"
+        }
+        if (incomingProtocol != null && entryProtocol != null &&
+            incomingProtocol != entryProtocol
         ) return false
         // 3872: same title+filename on a different known work is a
         // different download (remake / same-name episode), never merge.

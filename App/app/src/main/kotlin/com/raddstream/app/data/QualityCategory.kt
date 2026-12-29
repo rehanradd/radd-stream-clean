@@ -50,6 +50,23 @@ object QualityCategory {
         return band?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    // Exact tier identity, distinct from the user category:
+    // a 540p file tier is the 480p category for labels and
+    // picks, but it is NOT the 480p tier -- mint/band truth
+    // must never collapse the two. Unknown stays its own key.
+    fun exactTierKey(band: String?): String {
+        val key = band?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty()) return ""
+        if (key.replace('-', '_') == "480p_or_lower") return "480p_or_lower"
+        return heightOf(band)?.let { "${it}p" } ?: key
+    }
+
+    fun sameExactTier(a: String?, b: String?): Boolean {
+        val left = exactTierKey(a)
+        val right = exactTierKey(b)
+        return left.isNotEmpty() && left == right
+    }
+
     fun sameCategory(a: String?, b: String?): Boolean {
         val left = a?.trim()?.lowercase().orEmpty()
         val right = b?.trim()?.lowercase().orEmpty()

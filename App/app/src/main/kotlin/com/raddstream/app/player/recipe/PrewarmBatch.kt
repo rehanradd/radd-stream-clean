@@ -114,6 +114,13 @@ object PrewarmBatchShelf {
         val expiresAtMs: Long,
         /** Host-isolation generation at shelf time. */
         val generation: String? = CacheGeneration.current,
+        /** TTL the server granted for this set. A 304 refresh
+         *  extends by THIS, never by a hardcoded default past
+         *  the granted lifetime. 0 = unknown (old entries). */
+        val grantedTtlMs: Long = 0L,
+        /** Wall stamp when shelved; a read before it is a clock
+         *  rollback and must not read as fresh. 0 = unknown. */
+        val storedAtMs: Long = 0L,
     ) {
         fun toPlan(band: String?): RecipePlan = RecipePlan(
             recipes = recipes,
@@ -128,8 +135,17 @@ object PrewarmBatchShelf {
     }
 
     private val entries = ConcurrentHashMap<Long, Entry>()
-    // requestKey -> (etag, expiresAtMs, generation)
-    private val etags = ConcurrentHashMap<String, Triple<String, Long, String?>>()
+
+    private data class EtagRow(
+        val etag: String,
+        val expiresAtMs: Long,
+        val generation: String?,
+        val grantedTtlMs: Long,
+        val storedAtMs: Long,
+    )
+
+    // requestKey -> etag row with its granted TTL
+    private val etags = ConcurrentHashMap<String, EtagRow>()
 
     @Volatile
     private var unavailableUntilMs: Long = 0L
@@ -163,12 +179,21 @@ object PrewarmBatchShelf {
             entries.remove(titleId, entry)
             return null
         }
+        // Clock rollback: shelved in the future is not fresh.
+        if (entry.storedAtMs > 0L && nowMs < entry.storedAtMs) {
+            return null
+        }
         return entry
     }
 
     /** 304 revalidation: the same recipe set is still current,
-     *  so its shelf life extends by one TTL without a body. */
-    fun refresh(titleIds: List<Long>, nowMs: Long, ttlMs: Long): Int {
+     *  so its shelf life extends by one granted TTL without a
+     *  body. The extension is the TTL the server granted for
+     *  THIS set, capped by any TTL the caller names: a 304
+     *  must never extend past the server-granted lifetime with
+     *  a hardcoded default. An already-expired or rollback-
+     *  stamped entry is not resurrected. */
+    fun refresh(titleIds: List<Long>, nowMs: Long, ttlMs: Long? = null): Int {
         var refreshed = 0
         for (titleId in titleIds) {
             val entry = entries[titleId] ?: continue
@@ -177,20 +202,61 @@ object PrewarmBatchShelf {
                 entries.remove(titleId, entry)
                 continue
             }
-            entries[titleId] = entry.copy(expiresAtMs = nowMs + ttlMs)
+            if (nowMs >= entry.expiresAtMs) {
+                entries.remove(titleId, entry)
+                continue
+            }
+            if (entry.storedAtMs > 0L && nowMs < entry.storedAtMs) {
+                continue
+            }
+            val granted = entry.grantedTtlMs.takeIf { it > 0L }
+            val extendMs = listOfNotNull(
+                granted,
+                ttlMs?.takeIf { it > 0L },
+            ).minOrNull() ?: prewarmBatchTtlMs(null)
+            entries[titleId] = entry.copy(
+                expiresAtMs = nowMs + extendMs,
+                grantedTtlMs = granted ?: extendMs,
+                storedAtMs = nowMs,
+            )
             refreshed++
         }
         return refreshed
     }
 
+    /** 304 revalidation also extends the ETag row by its own
+     *  granted TTL, so the next pass can revalidate again
+     *  instead of paying a full body while the shelf lives. */
+    fun refreshEtag(requestKey: String, nowMs: Long): Boolean {
+        val row = etags[requestKey] ?: return false
+        if (row.generation != CacheGeneration.current ||
+            nowMs >= row.expiresAtMs ||
+            (row.storedAtMs > 0L && nowMs < row.storedAtMs)
+        ) {
+            etags.remove(requestKey, row)
+            return false
+        }
+        val extendMs = row.grantedTtlMs.takeIf { it > 0L }
+            ?: prewarmBatchTtlMs(null)
+        etags[requestKey] = row.copy(
+            expiresAtMs = nowMs + extendMs,
+            grantedTtlMs = extendMs,
+            storedAtMs = nowMs,
+        )
+        return true
+    }
+
     fun etagFor(requestKey: String, nowMs: Long): String? {
-        val (etag, expiresAtMs, generation) = etags[requestKey] ?: return null
+        val row = etags[requestKey] ?: return null
         // A pre-flip ETag must never 304 the new generation away.
-        if (nowMs >= expiresAtMs || generation != CacheGeneration.current) {
+        if (nowMs >= row.expiresAtMs ||
+            row.generation != CacheGeneration.current ||
+            (row.storedAtMs > 0L && nowMs < row.storedAtMs)
+        ) {
             etags.remove(requestKey)
             return null
         }
-        return etag
+        return row.etag
     }
 
     fun putEtag(
@@ -205,7 +271,8 @@ object PrewarmBatchShelf {
         // would 304 against an empty shelf (zero recipes).
         if (generation != CacheGeneration.current) return
         if (etags.size > 16) etags.clear()
-        etags[requestKey] = Triple(clean, nowMs + ttlMs, generation)
+        etags[requestKey] = EtagRow(
+            clean, nowMs + ttlMs, generation, ttlMs, nowMs)
     }
 
     fun markUnavailable(nowMs: Long) {

@@ -3,6 +3,9 @@ package com.raddstream.app.player.recipe
 import android.util.Log
 import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.data.QualityCategory
+import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.SubtitleTrackPolicy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -137,18 +140,93 @@ internal fun homeMintWarmAllowed(
     // metered stay in the signature for callers/tests.
     !playbackOrDownloadBusy && cooldownElapsed
 
-/** Identity of one warm race: same print, band, host-isolation
- *  generation and best+2 recipe ids. */
+/** Batch C warm identity: one warm is one scope (work or post,
+ *  plus season and episode when named), one band, one audio and
+ *  subtitle intent, one protocol and copy set. A warm raced for
+ *  another episode, language or copy shape is a different race
+ *  even when the print id collides (season packs share prints). */
+internal fun mintWarmScopeKey(
+    workId: Long?,
+    postId: Int?,
+    season: Int?,
+    episode: Int?,
+): String? {
+    // Post id first: Home and Detail both name it, while
+    // only Home names the work id. Preferring work made every
+    // Home warm scope-conflict with Detail and never join.
+    val work = postId?.takeIf { it > 0 }?.let { "p" + it }
+        ?: workId?.takeIf { it > 0L }?.let { "w" + it }
+        ?: return null
+    val s = season?.takeIf { it > 0 } ?: 0
+    val e = episode?.takeIf { it > 0 } ?: 0
+    return work + "/s" + s + "e" + e
+}
+
+internal fun mintWarmLanguageKey(languages: Collection<String?>?): String =
+    languages.orEmpty()
+        .mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+        .filter { it.isNotBlank() && it != "und" && it != "unknown" }
+        .distinct().sorted().joinToString(",")
+
+internal fun mintWarmSubtitleKey(subtitleLanguage: String?): String {
+    val chain = SubtitleTrackPolicy.chainCodes(subtitleLanguage)
+    return if (chain.isNotEmpty()) chain.first()
+    else subtitleLanguage?.trim()?.lowercase().orEmpty()
+}
+
+/** Identity of one warm race: same scope, print, band, audio,
+ *  subtitle, protocol and copy set, host-isolation generation
+ *  and best+2 recipe ids. Unnamed parts stay empty so old
+ *  callers keep their key shape. */
 internal fun mintWarmKey(
     releaseId: Int,
     band: String?,
     recipeIds: List<String?>,
     generation: String? = null,
+    scopeKey: String? = null,
+    audioKey: String? = null,
+    subtitleKey: String? = null,
+    protocolCopyKey: String? = null,
 ): String =
     (listOf(releaseId.toString(), band.orEmpty().lowercase(),
-        generation?.trim().orEmpty()) +
+        generation?.trim().orEmpty(), scopeKey?.trim().orEmpty(),
+        audioKey?.trim()?.lowercase().orEmpty(),
+        subtitleKey?.trim()?.lowercase().orEmpty(),
+        protocolCopyKey?.trim()?.lowercase().orEmpty()) +
         recipeIds.take(MINT_WARM_MAX_RECIPES).map { it.orEmpty() })
         .joinToString("|")
+
+internal fun mintWarmWinnerAudioLanguages(
+    recipe: WireRecipe,
+): List<String> =
+    recipe.audioLanguages.orEmpty() +
+        recipe.audioTracks.orEmpty().mapNotNull { it.language } +
+        recipe.qualityOptions.orEmpty().filterNotNull().flatMap { option ->
+            option.audioLanguages.orEmpty() +
+                option.audioTracks.orEmpty().mapNotNull { it.language }
+        }
+
+internal fun mintWarmWinnerSubtitleLanguages(
+    recipe: WireRecipe,
+): List<String> =
+    recipe.subtitleLanguages.orEmpty().filterNotNull() +
+        recipe.subtitleTracks.orEmpty().filterNotNull()
+            .mapNotNull { it.language } +
+        recipe.qualityOptions.orEmpty().filterNotNull().flatMap { option ->
+            option.subtitleLanguages.orEmpty().filterNotNull() +
+                option.subtitleTracks.orEmpty().filterNotNull()
+                    .mapNotNull { it.language }
+        }
+
+/** Named identity parts conflict only when both named and differ. */
+internal fun mintWarmIdentityConflicts(
+    existing: String?,
+    wanted: String?,
+): Boolean {
+    val a = existing?.trim()?.lowercase().orEmpty()
+    val b = wanted?.trim()?.lowercase().orEmpty()
+    return a.isNotEmpty() && b.isNotEmpty() && a != b
+}
 
 /** Warm raced at a higher Auto cap must not join a lower-cap Play. */
 internal fun mintWarmCapCompatible(
@@ -194,8 +272,69 @@ internal fun mintWarmJoinReusable(
     exactRecipeId: String? = null,
     refreshAfterSeconds: Long? = null,
     refreshBeforeExpirySeconds: Long? = null,
+    entryScopeKey: String? = null,
+    wantedScopeKey: String? = null,
+    winnerAudioLanguages: Collection<String?>? = null,
+    winnerAudioTruth: String? = null,
+    wantedAudioLanguages: Collection<String?>? = null,
+    winnerSubtitleLanguages: Collection<String?>? = null,
+    winnerSubtitleTruth: String? = null,
+    wantedSubtitleLanguage: String? = null,
+    winnerProtocol: String? = null,
+    planProtocol: String? = null,
+    winnerCopyId: Long? = null,
+    planCopyIds: Collection<Long?>? = null,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
+    // Batch C scope: a pack print warmed for one episode must
+    // never join Play for another, same release id or not.
+    if (mintWarmIdentityConflicts(entryScopeKey, wantedScopeKey)) {
+        return false
+    }
+    // Wrong-language warm never joins Play: proven winner audio
+    // disjoint from the wanted set, or proven no audio while a
+    // language is wanted, is a different copy. Unknown audio
+    // truth still joins (old payloads prove nothing).
+    val wantedAudio = mintWarmLanguageKey(wantedAudioLanguages)
+        .split(",").filter { it.isNotEmpty() }.toSet()
+    if (wantedAudio.isNotEmpty()) {
+        val winnerAudio = mintWarmLanguageKey(winnerAudioLanguages)
+            .split(",").filter { it.isNotEmpty() }.toSet()
+        val audioTruth = winnerAudioTruth?.trim()?.lowercase()
+        if (audioTruth == "manifest_proven_none" ||
+            audioTruth == "proven_none"
+        ) return false
+        if (winnerAudio.isNotEmpty() &&
+            winnerAudio.none { it in wantedAudio }
+        ) return false
+    }
+    // No-subtitle warm never joins a subtitle-wanting Play:
+    // proven-none, or proven languages with none in the wanted
+    // chain, misses. Unknown subtitle truth still joins.
+    val subtitleChain = SubtitleTrackPolicy
+        .chainCodes(wantedSubtitleLanguage)
+    if (subtitleChain.isNotEmpty()) {
+        val subTruth = winnerSubtitleTruth?.trim()?.lowercase()
+        if (subTruth == "manifest_proven_none" ||
+            subTruth == "proven_none"
+        ) return false
+        val winnerSubs = mintWarmLanguageKey(winnerSubtitleLanguages)
+            .split(",").filter { it.isNotEmpty() }.toSet()
+        if (winnerSubs.isNotEmpty() &&
+            winnerSubs.none { it in subtitleChain }
+        ) return false
+    }
+    // Protocol and copy identity, when both sides name them.
+    val winnerProto = WireRecipe.normalizeProtocol(winnerProtocol)
+    val planProto = WireRecipe.normalizeProtocol(planProtocol)
+    if (winnerProto != null && planProto != null &&
+        winnerProto != planProto
+    ) return false
+    val copyIds = planCopyIds.orEmpty().filterNotNull()
+        .filter { it > 0L }.toSet()
+    if (winnerCopyId != null && winnerCopyId > 0L &&
+        copyIds.isNotEmpty() && winnerCopyId !in copyIds
+    ) return false
     // Exact-copy transfer: the viewer is already watching this
     // recipe inline, so band/ceiling re-judging must not swap it
     // for another copy; a different winner is a join miss.
@@ -228,16 +367,23 @@ internal fun mintWarmJoinReusable(
     // margin so Play does not start on a mint about to expire.
     // Before, reuse ran to exact TTL and joined dying mints.
     if (mintedAtMs == null) return false
+    // Clock rollback is never fresh, inline transfer included:
+    // a mint stamped in the future proves nothing about age.
+    if (nowMs < mintedAtMs) return false
     val mintTtl = mintTtlSeconds?.takeIf { it > 0 }?.coerceAtMost(86_400L)
     val refreshBeforeAt = mintTtl
         ?.minus(refreshBeforeExpirySeconds?.takeIf { it > 0 } ?: 0L)
         ?.takeIf { it > 0L }
+    // Unknown TTL is bounded, never unbounded reuse: the same
+    // default mint lifetime MintedRecipe.requiresRefresh uses.
+    // Inline transfer bypasses the 90 s cap, so without this a
+    // TTL-less mint joined forever.
     val ttlSeconds = listOfNotNull(
         refreshAfterSeconds?.takeIf { it > 0 }?.coerceAtMost(86_400L),
         refreshBeforeAt,
         mintTtl,
-    ).minOrNull() ?: return true
-    return nowMs - mintedAtMs!! + MINT_WARM_REUSE_MARGIN_MS < ttlSeconds * 1000L
+    ).minOrNull() ?: MintedRecipe.DEFAULT_MINT_TTL_SECONDS
+    return nowMs - mintedAtMs + MINT_WARM_REUSE_MARGIN_MS < ttlSeconds * 1000L
 }
 
 /** Where a warm race started; a Home runner carries no reporter. */
@@ -259,6 +405,14 @@ object MintWarmStore {
             AtomicReference(null),
         /** Host-isolation generation this race started under. */
         val generation: String? = CacheGeneration.current,
+        /** Batch C identity this race ran under (see mintWarmKey). */
+        val scopeKey: String? = null,
+        val audioKey: String? = null,
+        val subtitleKey: String? = null,
+        val protocolCopyKey: String? = null,
+        /** Monotonic start (nanoTime millis): hung-race age must
+         *  not be fooled by a wall-clock rollback. 0 = unknown. */
+        val startedElapsedMs: Long = 0L,
     ) {
         /** Set by the race itself through the shared ref, so a mint
          *  finishing before startOrJoin returns still stamps it —
@@ -295,13 +449,22 @@ object MintWarmStore {
      * scroll/query supersede and shelf pruning until it lands.
      * Plain peeks (queue dedupe, tests) never adopt.
      */
-    fun peek(releaseId: Int, adopt: Boolean = false): Entry? = synchronized(lock) {
+    fun peek(
+        releaseId: Int,
+        adopt: Boolean = false,
+        scopeKey: String? = null,
+    ): Entry? = synchronized(lock) {
         val entry = entries[releaseId] ?: return null
         // Logical invalidation: a pre-flip race/winner never
         // joins, even before the physical purge cancels it.
         if (entry.generation != CacheGeneration.current) {
             if (!entry.deferred.isCompleted) entry.deferred.cancel()
             entries.remove(releaseId, entry)
+            return null
+        }
+        // Scope mismatch is a miss, not an eviction: the entry
+        // may still serve its own episode. Never adopt it here.
+        if (mintWarmIdentityConflicts(entry.scopeKey, scopeKey)) {
             return null
         }
         val nowMs = System.currentTimeMillis()
@@ -312,8 +475,14 @@ object MintWarmStore {
             entries.remove(releaseId, entry)
             return null
         }
+        val inFlightAgeMs = if (entry.startedElapsedMs > 0L) {
+            System.nanoTime() / 1_000_000L - entry.startedElapsedMs
+        } else {
+            nowMs - entry.startedAtMs
+        }
         if (!entry.deferred.isCompleted &&
-            nowMs - entry.startedAtMs > MINT_WARM_INFLIGHT_MAX_MS
+            (inFlightAgeMs > MINT_WARM_INFLIGHT_MAX_MS ||
+                inFlightAgeMs < 0L)
         ) {
             // Hung race: joining it would hang Play behind a mint
             // that is never coming back. Cancel and race fresh.
@@ -363,11 +532,44 @@ object MintWarmStore {
         runner: RecipeRunner,
         autoRace: Boolean = false,
         autoMaxHeight: Int? = null,
+        scopeKey: String? = null,
     ): Entry? = synchronized(lock) {
         val racePlan = plan.copy(recipes = plan.ordered().take(MINT_WARM_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return null
+        // Identity this race would run under, from the plan
+        // itself: wanted audio, subtitle intent, protocol and
+        // the copy set of the best+2 recipes.
+        val audioKey = mintWarmLanguageKey(plan.wantedAudioLanguages())
+            .takeIf { it.isNotEmpty() }
+        val subtitleKey = mintWarmSubtitleKey(plan.subtitleLanguage)
+            .takeIf { it.isNotEmpty() }
+        val protocolCopyKey = listOfNotNull(
+            WireRecipe.normalizeProtocol(plan.protocol),
+            racePlan.recipes.mapNotNull { it.copyId }
+                .filter { it > 0L }.distinct().sorted()
+                .joinToString(",").takeIf { it.isNotEmpty() }
+                ?.let { "copy:" + it },
+        ).joinToString("/").takeIf { it.isNotEmpty() }
         peek(releaseId)?.let { existing ->
-            val bandOk = (existing.band == null || racePlan.band == null ||
+            // Audio sets conflict only when disjoint (a dual
+            // audio warm still serves a Hindi Play); protocol
+            // conflicts on the protocol word, while the copy
+            // set in the key is judged precisely on the winner
+            // at join time, not on the whole best+2 set here.
+            val existingAudio = existing.audioKey.orEmpty()
+                .split(",").filter { it.isNotEmpty() }.toSet()
+            val wantedAudioSet = audioKey.orEmpty()
+                .split(",").filter { it.isNotEmpty() }.toSet()
+            val identityOk = !mintWarmIdentityConflicts(
+                existing.scopeKey, scopeKey) &&
+                (existingAudio.isEmpty() || wantedAudioSet.isEmpty() ||
+                    existingAudio.any { it in wantedAudioSet }) &&
+                !mintWarmIdentityConflicts(
+                    existing.subtitleKey, subtitleKey) &&
+                !mintWarmIdentityConflicts(
+                    existing.protocolCopyKey?.substringBefore("/"),
+                    protocolCopyKey?.substringBefore("/"))
+            val bandOk = identityOk && (existing.band == null || racePlan.band == null ||
                 existing.band == AUTO_RACE_BAND ||
                 QualityCategory.sameCategory(existing.band, racePlan.band)) &&
                 mintWarmCapCompatible(
@@ -400,7 +602,12 @@ object MintWarmStore {
             // surface asking another band joins the adopted race
             // as-is instead of cancelling the screen's mint.
             if (existing.adopted && source != MintWarmSource.DETAIL) {
-                return existing
+                // Band-only mismatch keeps the old join-as-is
+                // rule (joinReusable re-judges band at Play).
+                // Identity mismatch must never hand this surface
+                // another scope/language/copy race: miss instead
+                // of cancelling the adopted race.
+                return if (identityOk) existing else null
             }
             DetailApiCount.mintRaceReplacements.incrementAndGet()
             existing.deferred.cancel()
@@ -409,7 +616,10 @@ object MintWarmStore {
         pruneLocked(System.currentTimeMillis())
         val recipeIds = racePlan.recipes.map { it.recipeId }
         val key = mintWarmKey(
-            releaseId, racePlan.band, recipeIds, CacheGeneration.current)
+            releaseId, racePlan.band, recipeIds, CacheGeneration.current,
+            scopeKey = scopeKey, audioKey = audioKey,
+            subtitleKey = subtitleKey,
+            protocolCopyKey = protocolCopyKey)
         val startedAtMs = System.currentTimeMillis()
         val mintedAtRef = AtomicReference<Long?>(null)
         val deferred = scope.async {
@@ -444,6 +654,10 @@ object MintWarmStore {
         val holder = Entry(
             key, releaseId, if (autoRace) AUTO_RACE_BAND else racePlan.band, recipeIds, source,
             autoMaxHeight, startedAtMs, runner, deferred, mintedAtRef,
+            scopeKey = scopeKey, audioKey = audioKey,
+            subtitleKey = subtitleKey,
+            protocolCopyKey = protocolCopyKey,
+            startedElapsedMs = System.nanoTime() / 1_000_000L,
         )
         // A race Detail/Press starts is adopted from birth, not
         // only when a later join finds it.

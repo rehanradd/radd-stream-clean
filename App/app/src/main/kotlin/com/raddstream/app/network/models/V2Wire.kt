@@ -1,7 +1,28 @@
 package com.raddstream.app.network.models
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 import com.raddstream.app.network.streamRedirectUrl
+
+// Signed premium permission: shape is server-owned (token string
+// today, object tomorrow), so it rides as JsonElement and only a
+// plain string / named token field is ever extracted. Unknown
+// shape stays unknown, never a parse crash on the whole answer.
+fun JsonElement?.premiumPermissionToken(): String? {
+    val el = this ?: return null
+    if (el.isJsonPrimitive && el.asJsonPrimitive.isString) {
+        return el.asString.trim().takeIf { it.isNotEmpty() }
+    }
+    if (el.isJsonObject) {
+        for (key in listOf("token", "permission", "value")) {
+            val v = el.asJsonObject.get(key)
+            if (v != null && v.isJsonPrimitive && v.asJsonPrimitive.isString) {
+                return v.asString.trim().takeIf { it.isNotEmpty() }
+            }
+        }
+    }
+    return null
+}
 
 /*
  * v2 WIRE DTOs — the JSON the v2 contract said the server WOULD send (API_V2.md §14, §8.1,
@@ -147,6 +168,28 @@ data class DownloadPrepareResponse(
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
     @SerializedName("size_bytes") val sizeBytes: Long? = null,
     @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    // Contract proof envelope: backend pops link/host/proof off
+    // each quality and names it once here; the repository copies
+    // it back onto the same copy's qualities. Absent = unknown.
+    val success: Boolean? = null,
+    @SerializedName("premium_permission")
+    val premiumPermission: JsonElement? = null,
+    @SerializedName(value = "retry_after", alternate = ["retry_after_seconds"])
+    val retryAfter: Long? = null,
+    @SerializedName("request_id") val requestId: String? = null,
+    val host: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    val downloadable: Boolean? = null,
+    @SerializedName("link_id") val linkId: Long? = null,
+    val band: String? = null,
 )
 
 data class VerifiedDownloadQuality(
@@ -229,15 +272,40 @@ data class VerifiedDownloadQuality(
      * whose protocol word was absent reached download preflight
      * shapeless and was offered as saveable. */
     @SerializedName("mime_type") val mimeType: String? = null,
+    // Envelope + track truth copied/served per quality so the
+    // Ready(qualities) collapse keeps the reason for logic.
+    val reason: String? = null,
+    val code: String? = null,
+    @SerializedName(value = "retry_after", alternate = ["retry_after_seconds"])
+    val retryAfter: Long? = null,
+    @SerializedName("request_id") val requestId: String? = null,
+    @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
+    @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
+    @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
+    @SerializedName("exact_height") val exactHeight: Int? = null,
+    val container: String? = null,
+    @SerializedName("quality_category") val qualityCategory: String? = null,
+    @SerializedName("mint_band") val mintBand: String? = null,
+    @SerializedName("exact_band") val exactBand: String? = null,
 ) {
-    /** Phase A serving truth: explicit conflict/disabled/dead never serves.
-     * Legacy payloads (all null) keep serving; conditional serves labelled,
-     * [canDownloadProven] false alone never blocks a conditional copy. */
+    // Phase A serving truth plus contract proof: explicit
+    // conflict/disabled/dead never serves, and when proof is
+    // present it decides -- link/host unproven, level D, or a
+    // conditional/unproven serving status is not a verified
+    // download. Legacy payloads (proof all null) keep serving;
+    // canDownloadProven false alone never blocks here, it only
+    // demotes the download proof tier.
     val canServe: Boolean get() =
         servingConflict != true && hostsEnabled != false && registryEnabled != false &&
-            linkStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
-            hostStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
-            servingStatus?.lowercase() !in setOf("blocked", "dead", "disabled")
+            linkProven != false && hostProven != false &&
+            proofLevel?.trim()?.uppercase() != "D" &&
+            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            servingStatus?.trim()?.lowercase() !in
+                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
     val canDownload: Boolean get() =
         canServe && canDownloadWire != false && downloadableWire != false
 }
@@ -313,6 +381,15 @@ data class WirePlayResponse(
     /** Total ranked recipes for this copy/band, when the server says. */
     @SerializedName("total_recipes")
     val totalRecipes: Int? = null,
+    // Error/premium envelope: absent stays unknown (null), never
+    // a fabricated false. reason/code above ride with these.
+    val ok: Boolean? = null,
+    val success: Boolean? = null,
+    @SerializedName("premium_permission")
+    val premiumPermission: JsonElement? = null,
+    @SerializedName(value = "retry_after", alternate = ["retry_after_seconds"])
+    val retryAfter: Long? = null,
+    @SerializedName("request_id") val requestId: String? = null,
 ) {
     /**
      * The server-ranked candidates become the failover order, in the order the server
@@ -445,7 +522,65 @@ data class WirePlayTier(
     val copies: Int = 0,
     @SerializedName("backup_handles")
     val backupHandles: List<String> = emptyList(),
-)
+    // Tier truth the backend keeps on the tier itself (mirrors
+    // LadderTier): band/mode/download verdict, size estimates,
+    // track truth and proof. Every field nullable/defaulted --
+    // absent is unknown, never proven and never refused.
+    @SerializedName("quality_category") val qualityCategory: String? = null,
+    @SerializedName("exact_height") val exactHeight: Int? = null,
+    @SerializedName("mint_band") val mintBand: String? = null,
+    @SerializedName("exact_band") val exactBand: String? = null,
+    @SerializedName("band_seed") val bandSeed: String? = null,
+    val protocol: String? = null,
+    @SerializedName("download_mode") val downloadMode: String? = null,
+    @SerializedName("can_download") val canDownloadWire: Boolean? = null,
+    @SerializedName("downloadable") val downloadableWire: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("size_bytes") val sizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_estimate_low_bytes") val sizeEstimateLowBytes: Long? = null,
+    @SerializedName("size_estimate_high_bytes") val sizeEstimateHighBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
+    @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
+    @SerializedName("size_scope") val sizeScope: String? = null,
+    @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
+    @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
+    @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
+    @SerializedName("audio_count") val audioCount: Int? = null,
+    @SerializedName("subtitle_count") val subtitleCount: Int? = null,
+    @SerializedName("tracks_known") val tracksKnown: Boolean? = null,
+    @SerializedName("tracks_unknown") val tracksUnknown: Boolean? = null,
+    val container: String? = null,
+    @SerializedName("mime_type") val mimeType: String? = null,
+    val host: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("link_id") val linkId: Long? = null,
+    @SerializedName("recipe_id") val recipeId: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    val recipes: List<WireRecipe> = emptyList(),
+    @SerializedName("recommended_recipe_id") val recommendedRecipeId: String? = null,
+    @SerializedName("server_time") val serverTime: Long? = null,
+    @SerializedName("report_endpoint") val reportEndpoint: String? = null,
+) {
+    // Explicit download verdict only; absent stays eligible
+    // for logic to weigh with proof, never a refusal alone.
+    val canDownload: Boolean get() =
+        canDownloadWire != false && downloadableWire != false &&
+            servingConflict != true && hostsEnabled != false &&
+            registryEnabled != false
+}
 
 /**
  * One subtitle track, exactly as `catalog_api` serves it in a candidate's
@@ -555,7 +690,57 @@ data class WirePlayCandidate(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    // Download-option truth: download_options rows carry band/
+    // mode/can-download/track/size truth the candidate reader
+    // used to drop. Absent = unknown, legacy rows unchanged.
+    val band: String? = null,
+    val quality: String? = null,
+    @SerializedName("quality_category") val qualityCategory: String? = null,
+    val mode: String? = null,
+    @SerializedName("download_mode") val downloadMode: String? = null,
+    @SerializedName("can_download") val canDownloadWire: Boolean? = null,
+    @SerializedName("downloadable") val downloadableWire: Boolean? = null,
+    val filename: String? = null,
+    @SerializedName("download_url") val downloadUrl: String? = null,
+    @SerializedName("mime_type") val mimeType: String? = null,
+    @SerializedName("exact_height") val exactHeight: Int? = null,
+    val width: Int? = null,
+    @SerializedName("mint_band") val mintBand: String? = null,
+    @SerializedName("exact_band") val exactBand: String? = null,
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_estimate_low_bytes") val sizeEstimateLowBytes: Long? = null,
+    @SerializedName("size_estimate_high_bytes") val sizeEstimateHighBytes: Long? = null,
+    @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
+    @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
+    @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
+    @SerializedName("audio_count") val audioCount: Int? = null,
+    @SerializedName("subtitle_count") val subtitleCount: Int? = null,
+    @SerializedName("tracks_known") val tracksKnown: Boolean? = null,
+    @SerializedName("tracks_unknown") val tracksUnknown: Boolean? = null,
+    val container: String? = null,
+    @SerializedName("video_codec") val videoCodec: String? = null,
+    @SerializedName("duration_s") val durationS: Long? = null,
+    @SerializedName("same_copy_play_download")
+    val sameCopyPlayDownload: Boolean? = null,
+    val reason: String? = null,
 ) {
+    // Same proof gate as a verified download quality: proof
+    // present and negative never serves; absent proof is the
+    // legacy unknown and keeps serving.
+    val canServe: Boolean get() =
+        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
+            linkProven != false && hostProven != false &&
+            proofLevel?.trim()?.uppercase() != "D" &&
+            linkStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            hostStatus?.trim()?.lowercase() !in setOf("dead", "blocked", "disabled", "unavailable") &&
+            servingStatus?.trim()?.lowercase() !in
+                setOf("blocked", "dead", "disabled", "unavailable", "conditional", "unproven")
+    val canDownload: Boolean get() =
+        canServe && canDownloadWire != false && downloadableWire != false
+
     fun toDomain(baseUrl: String, qualityLabel: String, qualityBand: String? = null): Rendition {
         // One shape verdict from protocol word, content-type
         // MIME and kind — a DASH candidate proven only by its
@@ -696,6 +881,14 @@ data class WireProblem(
     val instance: String? = null,
     val code: String? = null,
     val errors: List<String?> = emptyList(),
+    val ok: Boolean? = null,
+    val success: Boolean? = null,
+    val reason: String? = null,
+    @SerializedName("premium_permission")
+    val premiumPermission: JsonElement? = null,
+    @SerializedName(value = "retry_after", alternate = ["retry_after_seconds"])
+    val retryAfter: Long? = null,
+    @SerializedName("request_id") val requestId: String? = null,
 ) {
     fun toDomain(): ProblemDetails = ProblemDetails(
         type = type,

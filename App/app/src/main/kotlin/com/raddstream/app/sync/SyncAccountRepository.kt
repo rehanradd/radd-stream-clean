@@ -695,11 +695,14 @@ class SyncAccountRepository @Inject constructor(
         val ref = workRef?.takeIf { it.isNotBlank() } ?: return null
         if (pausedByThrottle) return null
         val row = syncedProgressDao.find(ref, season, episode) ?: return null
-        val position = SyncContract.resumablePositionMs(
-            row.positionSeconds, row.durationSeconds,
-        ) ?: return null
         val updatedAt = (row.clientUpdatedAt * 1000.0).toLong()
         if (updatedAt <= 0L) return null
+        // Restart or finish on another device is a position-0
+        // tombstone event, not no event: returning null let an
+        // older local position overrule it.
+        val position = SyncContract.resumablePositionMs(
+            row.positionSeconds, row.durationSeconds,
+        ) ?: 0L
         return SyncedResumeEvent(position, updatedAt)
     }
 

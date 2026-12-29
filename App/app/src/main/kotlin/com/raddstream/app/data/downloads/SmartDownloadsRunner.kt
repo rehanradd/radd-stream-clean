@@ -378,7 +378,8 @@ class SmartDownloadsRunner @Inject constructor(
         // to the candidate handle exactly as before.)
         if (quality != null && !dashShapeCanSave(
                 qualityProtocol, null,
-                quality.recipes.map { it.protocol },
+                quality.recipes.filter { it.downloadEligible() }
+                    .map { it.protocol },
             )
         ) {
             return SeriesOutcome.Skipped

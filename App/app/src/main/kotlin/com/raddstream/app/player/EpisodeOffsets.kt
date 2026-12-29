@@ -114,6 +114,20 @@ sealed class StartResolution {
 object EpisodeOffsets {
 
     /**
+     * Pack start composition: the episode initial offset inside
+     * the pack file plus the episode-relative resume position.
+     * Resume rows are episode-relative, so seeding a pack at
+     * the resume alone lands in an earlier episode, and seeding
+     * at the offset alone loses the resume. Negative inputs
+     * clamp to zero. Pure.
+     */
+    fun packResumeStartMs(
+        packOffsetMs: Long,
+        episodeRelativeResumeMs: Long?,
+    ): Long = packOffsetMs.coerceAtLeast(0L) +
+        (episodeRelativeResumeMs ?: 0L).coerceAtLeast(0L)
+
+    /**
      * Resolution order (API_V2 §2.3 + §5): locally-learned offset > server-provided
      * `coverage.offset_seconds`/episode chapter row > unknown.
      */
@@ -121,6 +135,7 @@ object EpisodeOffsets {
         rendition: PlaybackRendition,
         target: PlayTarget,
         learned: LearnedOffsetStore,
+        episodeRelativeResumeMs: Long? = null,
     ): StartResolution {
         val coverage = rendition.coverage
         return when (coverage.type()) {
@@ -139,9 +154,17 @@ object EpisodeOffsets {
                 )
                 when {
                     learnedOffset != null ->
-                        StartResolution.At(learnedOffset * 1000L, true, null)
+                        StartResolution.At(
+                            packResumeStartMs(
+                                learnedOffset * 1000L,
+                                episodeRelativeResumeMs,
+                            ), true, null)
                     coverage.serverOffsetFor(episode) != null ->
-                        StartResolution.At(coverage.serverOffsetFor(episode)!! * 1000L, false, null)
+                        StartResolution.At(
+                            packResumeStartMs(
+                                coverage.serverOffsetFor(episode)!! * 1000L,
+                                episodeRelativeResumeMs,
+                            ), false, null)
                     coverage.needsOffsetCalibration || episode > 0 ->
                         StartResolution.NeedsCalibration(coverage.packWarning)
                     else -> StartResolution.FromZero

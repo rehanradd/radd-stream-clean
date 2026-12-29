@@ -50,7 +50,12 @@ class LocalResumeRepositoryTest {
             parseLocalResumeEvent(stored),
         )
         assertNull(parseLocalResumeEvent("123456"))
-        assertNull(parseLocalResumeEvent("0|1700000000000"))
+        // Position 0 is a restart or finish tombstone event;
+        // position-only parsing still seeds nothing from it.
+        assertEquals(
+            LocalResumeEvent(0L, 1_700_000_000_000L),
+            parseLocalResumeEvent("0|1700000000000"),
+        )
         assertNull(parseLocalResumeEvent(null))
     }
 

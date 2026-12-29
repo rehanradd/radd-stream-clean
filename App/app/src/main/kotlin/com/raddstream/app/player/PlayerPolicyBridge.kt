@@ -504,8 +504,17 @@ data class LadderRung(
     /** MIME riding beside [protocol] (`application/dash+xml`
      * for DASH); null when neither wire nor protocol names one. */
     val mimeType: String? = null,
+    /** Expiry of this rung copy, epoch seconds, when the
+     *  bundle or mint named one. Carried rung to rendition so
+     *  a quality switch never resurrects an expired copy as
+     *  durable. Null = expiry unknown, not proven durable. */
+    val expiresAtEpochSeconds: Long? = null,
 ) {
     val usable: Boolean get() = band.isNotBlank() && streamId.isNotBlank()
+
+    fun isExpired(nowEpochMillis: Long): Boolean =
+        expiresAtEpochSeconds != null &&
+            nowEpochMillis / 1000L >= expiresAtEpochSeconds
 
     /** The protocol every downstream door must believe: the
      * preserved word/MIME first, legacy [isHls] last. Pure. */

@@ -241,6 +241,7 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             // (false) on every later quality switch/download.
             protocol = rendition.playback.resolvedProtocol(),
             mimeType = rendition.playback.resolvedMimeType(),
+            expiresAtEpochSeconds = rendition.playback.expiresAt,
             // APK4643: bundle subtitle rows are this copy's proof;
             // absence stays unknown, never proven-none.
             subtitleTruth = if (rendition.tracks.subtitles.isNotEmpty()) {
@@ -275,6 +276,7 @@ internal fun PlaybackRendition.retargetedToRung(
         protocol = rung.resolvedProtocol,
         mimeType = rung.resolvedMimeType,
         httpHeaders = headers,
+        expiresAt = rung.expiresAtEpochSeconds,
         backupStreamIds = rung.backupHandles
             .map { it.trim() }
             .filter { it.isNotBlank() && it != rung.streamId }
@@ -622,8 +624,16 @@ data class PlaybackBundle(
     @Transient val recipePlan: RecipePlan? = null,
 ) {
     /** Session-level expiry — never persist or replay a bundle beyond its lifetime (§5). */
-    fun isStale(nowEpochMillis: Long): Boolean =
-        session.expiresAtEpochMillis(nowEpochMillis)?.let { nowEpochMillis >= it } ?: false
+    fun isStale(nowEpochMillis: Long): Boolean {
+        // A clock before the issue stamp is a rollback,
+        // not a fresh session.
+        val issuedAt = session.issuedAt
+        if (issuedAt != null && nowEpochMillis < issuedAt * 1000L) {
+            return true
+        }
+        return session.expiresAtEpochMillis(nowEpochMillis)
+            ?.let { nowEpochMillis >= it } ?: false
+    }
 
     val isEmpty: Boolean get() = renditions.none { !it.playback.playUrl.isNullOrBlank() }
 
@@ -770,6 +780,7 @@ data class PlaybackBundle(
                         // G1: the rung's own per-URL headers ride the
                         // rendition — empty when the server sent none.
                         httpHeaders = rung.headers,
+                        expiresAt = rung.expiresAtEpochSeconds,
                         host = rung.hostName,
                     ),
                 )
