@@ -391,7 +391,8 @@ internal fun PlayerScreenContent(
     // 3677 expand restore: if the PiP callback was missed while paused,
     // resume re-syncs mode from the activity itself (not stale state).
     DisposableEffect(context, activity, vm) {
-        val owner = context as LifecycleOwner
+        val owner = (activity as? LifecycleOwner) ?: (context as? LifecycleOwner)
+            ?: return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && activity != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -554,7 +555,7 @@ internal fun PlayerScreenContent(
     // this observer — skip when already in PiP.
     // The screen is always hosted by the Activity, so its context is the owner;
     // lifecycle-runtime-compose is not a dependency, so no LocalLifecycleOwner.
-    val lifecycleOwner = context as LifecycleOwner
+    val lifecycleOwner = (activity as? LifecycleOwner) ?: (context as? LifecycleOwner)
     // Fresh params on every eligibility/aspect/rect change (Android 12+
     // auto-enter reads params at gesture start, not onUserLeaveHint).
     LaunchedEffect(activity, state.autoPip, state.playWhenReady, state.isPlaying, state.isLive, state.videoAspectRatio, pipSourceRect, inPipState) {
@@ -593,6 +594,7 @@ internal fun PlayerScreenContent(
     }
     val latestLaunchPip by rememberUpdatedState(launchPip)
     DisposableEffect(lifecycleOwner, state.autoPip, state.playWhenReady, state.isLive) {
+        val owner = lifecycleOwner ?: return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE && state.autoPip && state.playWhenReady && !state.isLive &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -602,8 +604,8 @@ internal fun PlayerScreenContent(
                 latestLaunchPip()
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
     // Immersive fullscreen + keep-screen-on while the player exists (MX behaviour).
@@ -877,7 +879,7 @@ internal fun PlayerScreenContent(
             ?: return@LaunchedEffect
         spriteCaptureInFlight = true
         requestSpriteCapture(surface) { frame ->
-            spriteCache.store(bucket, frame)
+            if (frame != null) spriteCache.store(bucket, frame)
             spriteCaptureInFlight = false
         }
     }

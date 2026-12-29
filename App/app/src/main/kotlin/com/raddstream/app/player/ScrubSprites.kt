@@ -190,8 +190,8 @@ class SpriteThumbnailCache {
  * caller only ever receives a usable frame. A no-op below API 24, where
  * PixelCopy does not exist.
  */
-internal fun requestSpriteCapture(surface: Surface, onFrame: (Bitmap) -> Unit) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+internal fun requestSpriteCapture(surface: Surface, onFrame: (Bitmap?) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) { onFrame(null); return }
     val bitmap = Bitmap.createBitmap(
         ScrubThumbnails.CELL_WIDTH_PX,
         ScrubThumbnails.CELL_HEIGHT_PX,
@@ -201,7 +201,7 @@ internal fun requestSpriteCapture(surface: Surface, onFrame: (Bitmap) -> Unit) {
         surface,
         bitmap,
         { result ->
-            if (result == PixelCopy.SUCCESS) onFrame(bitmap) else bitmap.recycle()
+            if (result == PixelCopy.SUCCESS) onFrame(bitmap) else { bitmap.recycle(); onFrame(null) }
         },
         Handler(Looper.getMainLooper()),
     )

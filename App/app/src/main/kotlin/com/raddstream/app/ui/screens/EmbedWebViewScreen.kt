@@ -38,7 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,17 +125,9 @@ fun EmbedWebViewScreen(
         }
     }
 
-    // A WebView keeps a renderer process and a native handle alive after the composable is gone.
-    DisposableEffect(Unit) {
-        onDispose {
-            webView?.let { view ->
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.stopLoading()
-                view.destroy()
-            }
-            webView = null
-        }
-    }
+    // Destroy lives only in AndroidView.onRelease below: two destroy
+    // paths raced on exit and the second stopLoading/destroy on an
+    // already-destroyed WebView throws IllegalStateException.
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
@@ -267,10 +259,12 @@ fun EmbedWebViewScreen(
                                 // renderer and can crash on the next
                                 // configuration change.
                                 runCatching {
+                                    (view.parent as? ViewGroup)?.removeView(view)
                                     view.stopLoading()
                                     view.loadUrl("about:blank")
                                     view.destroy()
                                 }
+                                if (webView === view) webView = null
                             },
                             update = { view ->
                                 val target = state.url
@@ -303,13 +297,18 @@ fun EmbedWebViewScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background),
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = {
-                        (full.parent as? ViewGroup)?.removeView(full)
-                        full
-                    },
-                )
+                key(full) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = {
+                            (full.parent as? ViewGroup)?.removeView(full)
+                            full
+                        },
+                        onRelease = { view ->
+                            (view.parent as? ViewGroup)?.removeView(view)
+                        },
+                    )
+                }
             }
         }
     }

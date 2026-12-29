@@ -228,7 +228,7 @@ internal fun WatchHistoryContent(
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                         )
                     }
-                    items(groupRows, key = { "${it.postId}|${it.scopeLabel.orEmpty()}" }) { row ->
+                    items(groupRows, key = { "${it.workRef}|${it.seasonNumber}|${it.episodeNumber}" }) { row ->
                     HistoryRowItem(
                         row = row,
                         onClick = { onPostClick(row.postId) },

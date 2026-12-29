@@ -2900,10 +2900,13 @@ internal fun SearchContent(
         dismissKeyboard()
         onSeeAllRecommended()
     }
-    LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
-        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
-            focusManager.clearFocus()
+    val searchScrolled by remember(gridState) {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0
         }
+    }
+    LaunchedEffect(searchScrolled) {
+        if (searchScrolled) focusManager.clearFocus()
     }
     // Append trigger (26 Dec 2026 device proof APK4936): results
     // render from the loaded snapshot grouped by type, so nothing

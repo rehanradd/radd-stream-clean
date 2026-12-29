@@ -1062,7 +1062,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             Slider(
                 value = state.subtitle.bottomFraction,
                 onValueChange = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = it)) },
-                valueRange = 0f..0.3f,
+                valueRange = 0f..0.4f,
                 colors = SliderDefaults.colors(
                     thumbColor = MxBlue,
                     activeTrackColor = MxBlue,

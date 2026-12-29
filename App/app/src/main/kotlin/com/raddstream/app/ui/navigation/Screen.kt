@@ -106,7 +106,7 @@ sealed class Screen(val route: String) {
 
         /** Build the route, optionally deep-linking straight to the contact card. */
         fun createRoute(scrollTo: String? = null): String =
-            if (scrollTo == null) PLAIN_ROUTE else "$PLAIN_ROUTE?$ARG_SCROLL_TO=$scrollTo"
+            if (scrollTo == null) PLAIN_ROUTE else "$PLAIN_ROUTE?$ARG_SCROLL_TO=${encodeRouteArg(scrollTo)}"
 
         /** [ARG_SCROLL_TO] value that lands on the contact card. */
         const val SCROLL_TO_CONTACT = "contact"
@@ -151,7 +151,7 @@ sealed class Screen(val route: String) {
         const val ARG_TYPE = "type"
         const val ARG_SORT = "sort"
         fun createRoute(type: String?, sort: String? = null): String =
-            "browse/${type ?: "all"}?sort=${sort ?: ""}"
+            "browse/${encodeRouteArg(type?.takeIf { it.isNotBlank() } ?: "all")}?sort=${encodeRouteArg(sort ?: "")}"
     }
     /** Missing-screen shells (25 Dec 2026): real places, real lists only. */
     object Ranking : Screen("ranking")

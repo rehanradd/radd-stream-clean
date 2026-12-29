@@ -6326,6 +6326,7 @@ private fun DetailLanguageDropdown(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = RaddTokens.Space.Gutter)
                     .padding(bottom = RaddTokens.Space.Lg),
@@ -9526,6 +9527,7 @@ internal fun SeasonDropdown(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = RaddTokens.Space.Gutter)
                     .padding(bottom = RaddTokens.Space.Lg),

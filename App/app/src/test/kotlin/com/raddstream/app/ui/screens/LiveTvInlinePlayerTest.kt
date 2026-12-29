@@ -208,6 +208,8 @@ class LiveTvInlinePlayerTest {
         // Unknown/invalid aspect fills until the video size lands.
         assertEquals(1f to 1f, liveInlineFitFraction(null))
         assertEquals(1f to 1f, liveInlineFitFraction(0f))
+        assertEquals(1f to 1f, liveInlineFitFraction(Float.NaN))
+        assertEquals(1f to 1f, liveInlineFitFraction(Float.POSITIVE_INFINITY))
     }
 
     @Test

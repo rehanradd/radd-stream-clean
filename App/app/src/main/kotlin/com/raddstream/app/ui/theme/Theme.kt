@@ -329,8 +329,8 @@ fun RaddStreamTheme(
         typography = RaddTypography,
         shapes = Shapes(
             extraSmall = RoundedCornerShape(4.dp),
-            small = RoundedCornerShape(design.posterRadiusDp.dp),
-            medium = RoundedCornerShape(design.cardRadiusDp.dp),
+            small = RoundedCornerShape(design.posterRadiusDp.coerceIn(0, 40).dp),
+            medium = RoundedCornerShape(design.cardRadiusDp.coerceIn(0, 40).dp),
             large = RoundedCornerShape((design.cardRadiusDp + 8).dp),
             extraLarge = RoundedCornerShape((design.cardRadiusDp + 16).dp),
         ),

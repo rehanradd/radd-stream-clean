@@ -1713,11 +1713,13 @@ internal fun liveInlineFitFraction(
     videoAspect: Float?,
     boxAspect: Float = CardGeometry.WIDE_ART_ASPECT,
 ): Pair<Float, Float> {
-    if (videoAspect == null || videoAspect <= 0f || boxAspect <= 0f) return 1f to 1f
+    if (videoAspect == null || !videoAspect.isFinite() || videoAspect <= 0f ||
+        !boxAspect.isFinite() || boxAspect <= 0f
+    ) return 1f to 1f
     return if (videoAspect >= boxAspect) {
-        1f to (boxAspect / videoAspect)
+        1f to (boxAspect / videoAspect).coerceIn(0f, 1f)
     } else {
-        (videoAspect / boxAspect) to 1f
+        (videoAspect / boxAspect).coerceIn(0f, 1f) to 1f
     }
 }
 
@@ -1753,6 +1755,7 @@ internal fun LiveTvInlinePlayer(
     var retryTick by remember { mutableStateOf(0) }
     var livePlaying by remember { mutableStateOf(true) }
     val playerState = remember { mutableStateOf<ExoPlayer?>(null) }
+    val playerViewState = remember { mutableStateOf<PlayerView?>(null) }
     var player by playerState
     // Built on the first real URL (never in previews/tests with a
     // null url), then kept across switches until the screen leaves.
@@ -1784,6 +1787,11 @@ internal fun LiveTvInlinePlayer(
     }
     DisposableEffect(Unit) {
         onDispose {
+            // Detach the surface before release, whichever dispose
+            // order Compose picks: releasing with the PlayerView
+            // still bound is the native-crash class.
+            runCatching { playerViewState.value?.player = null }
+            playerViewState.value = null
             playerState.value?.release()
             playerState.value = null
         }
@@ -1965,6 +1973,7 @@ internal fun LiveTvInlinePlayer(
                             setBackgroundColor(android.graphics.Color.BLACK)
                             setKeepContentOnPlayerReset(false) // previous channel frame never leaks
                             this.player = player
+                            playerViewState.value = this
                         }
                     },
                     update = { view ->
@@ -1981,7 +1990,7 @@ internal fun LiveTvInlinePlayer(
                         )
                         view.setBackgroundColor(android.graphics.Color.BLACK)
                     },
-                    onRelease = { it.player = null },
+                    onRelease = { it.player = null; if (playerViewState.value === it) playerViewState.value = null },
                     modifier = Modifier
                         .fillMaxWidth(fitWidth)
                         .fillMaxHeight(fitHeight),

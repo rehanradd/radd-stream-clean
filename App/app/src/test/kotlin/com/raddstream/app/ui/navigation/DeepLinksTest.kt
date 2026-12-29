@@ -70,4 +70,20 @@ class DeepLinksTest {
         val stream = DeepLinks.shareStreamUri("s-1", "T")
         assertEquals(true, stream.substringAfter("://").substringAfter("/").startsWith("stream/"))
     }
+
+    @Test
+    fun `blank browse and stream segments parse to nothing, never an unmatched route`() {
+        assertNull(DeepLinks.parse("radd://browse/"))
+        assertNull(DeepLinks.parse("radd://stream//Title"))
+        assertNull(DeepLinks.parse("radd://stream/handle/"))
+        assertEquals(DeepLink.Browse(null), DeepLinks.parse("radd://browse"))
+    }
+
+    @Test
+    fun `browse route encodes type and sort`() {
+        val route = Screen.Browse.createRoute("a/b", "x?y")
+        assertEquals(false, route.contains("browse/a/b"))
+        assertEquals(false, route.contains("sort=x?y"))
+        assertEquals("browse/all?sort=", Screen.Browse.createRoute("  "))
+    }
 }

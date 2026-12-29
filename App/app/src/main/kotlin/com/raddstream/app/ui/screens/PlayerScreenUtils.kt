@@ -269,6 +269,8 @@ private fun openExternally(context: Context, url: String) {
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.player_chooser)))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, context.getString(R.string.player_no_external_player), Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
+        Toast.makeText(context, context.getString(R.string.player_no_external_player), Toast.LENGTH_SHORT).show()
     }
 }
 

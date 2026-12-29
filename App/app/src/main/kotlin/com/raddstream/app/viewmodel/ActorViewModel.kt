@@ -77,7 +77,7 @@ data class ActorUiState(
             // Filmography honesty (MovieBox flaw rejected): the same
             // work once — language/season variants and duplicate
             // search rows never inflate the count or repeat posters.
-            val deduped = works.distinctBy { if (it.id > 0) "id:${it.id}" else it.listKey }
+            val deduped = works.distinctBy { it.listKey }
             return if (!kidsMode) deduped else deduped.filter { KidsLock.isKidAppropriate(it) }
         }
 }

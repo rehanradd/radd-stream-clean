@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -320,6 +321,9 @@ private fun TrailerWebView(
             webView = null
         }
     }
+    // Keyed on the embed: a mute/embed change must build a fresh
+    // WebView, never leave the destroyed one on screen.
+    key(embedUrl) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -356,7 +360,8 @@ private fun TrailerWebView(
                     // (blocked script, dead network, silent error):
                     // fall back to poster art instead of holding a
                     // black hero forever.
-                    main.postDelayed({ if (!ready) markFailed() }, 12_000L)
+                    val self = this
+                    main.postDelayed({ if (!ready && webView === self) markFailed() }, 12_000L)
                     addJavascriptInterface(
                         object {
                             @JavascriptInterface
@@ -434,9 +439,10 @@ private fun TrailerWebView(
                     }
                 }
             }.getOrElse {
-                onFailed()
+                Handler(Looper.getMainLooper()).post { onFailed() }
                 WebView(ctx)
             }.also { webView = it }
         },
     )
+    }
 }

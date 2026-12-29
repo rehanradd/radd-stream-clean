@@ -81,12 +81,15 @@ object DeepLinks {
             .split("/").map { decodeRouteArg(it) }
         return when (segments.firstOrNull()) {
             "detail" -> segments.getOrNull(1)?.toIntOrNull()?.let { DeepLink.Detail(it) }
-            "stream" -> if (segments.size >= 3) {
+            "stream" -> if (segments.size >= 3 && segments[1].isNotBlank() && segments[2].isNotBlank()) {
                 DeepLink.Stream(segments[1], segments[2])
             } else {
                 null
             }
-            "browse" -> DeepLink.Browse(segments.getOrNull(1))
+            "browse" -> when (val type = segments.getOrNull(1)) {
+                null -> DeepLink.Browse(null)
+                else -> type.takeIf { it.isNotBlank() }?.let { DeepLink.Browse(it) }
+            }
             else -> null
         }
     }

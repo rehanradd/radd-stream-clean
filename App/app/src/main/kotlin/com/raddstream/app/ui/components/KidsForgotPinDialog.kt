@@ -131,9 +131,9 @@ fun KidsForgotPinDialog(
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (error != null) {
+                        error?.let { message ->
                             Text(
-                                error!!,
+                                message,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                                 textAlign = TextAlign.Center,

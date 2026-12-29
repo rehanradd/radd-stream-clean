@@ -338,7 +338,7 @@ private fun EntitlementCard(
                     )
 
                     // Post-cancel state badge / notice
-                    if (state.serverCancelled) {
+                    if (state.serverCancelled && until > 0L) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
                             shape = RoundedCornerShape(8.dp),

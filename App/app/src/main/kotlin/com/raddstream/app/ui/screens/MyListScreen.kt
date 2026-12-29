@@ -149,7 +149,7 @@ fun MyListScreen(
     // heart on a rail card reads this; the rail keeps a just-saved title
     // instead of filtering it out.
     val isFavorite: (Post) -> Boolean = { post ->
-        state.favorites.any { it.id == post.id || (post.workRef != null && it.workRef == post.workRef) }
+        state.favorites.any { (post.id != 0 && it.id == post.id) || (!post.workRef.isNullOrBlank() && it.workRef == post.workRef) }
     }
 
     // One tap removes the row; the way back is the snackbar, not a dialog
@@ -644,7 +644,7 @@ internal fun MyListLoadedContent(
                             // app. Home's rail tiles keep theirs.
                             // L2 (round 2): the download badge — a verified
                             // copy on the device, from the keep store.
-                            isDownloaded = state.downloadedPostIds.contains(post.id),
+                            isDownloaded = post.id != 0 && state.downloadedPostIds.contains(post.id),
                             // P1-3 (B-10): a downloaded badge may land on any
                             // tile in this grid, so the slot stays reserved
                             // and the grid keeps uniform heights.
@@ -657,8 +657,8 @@ internal fun MyListLoadedContent(
                             // the words travel with it now ("S2:E5 · 23 min
                             // left"), so the tile speaks its progress
                             // instead of painting a silent grey bar.
-                            progressFraction = state.progressByPostId[post.id],
-                            progressLabel = state.progressLabelByPostId[post.id],
+                            progressFraction = if (post.id != 0) state.progressByPostId[post.id] else null,
+                            progressLabel = if (post.id != 0) state.progressLabelByPostId[post.id] else null,
                             // Round 5: at large font scale a one-line title
                             // degrades to a single word ("Salaar:…") — the
                             // grid tiles take a third title line, so the
