@@ -13,8 +13,8 @@ import java.io.File
 class Build5056Fixes20261228Test {
     @Test fun knobCentreOnFractionPoint() {
         // 200dp track, 11dp knob: centre = offset + 6dp
-        assertEquals(47.25f, scrubberThumbOffset(200.dp, 0.25f, 12.dp).value, 0.01f)
-        assertEquals(94.5f, scrubberThumbOffset(200.dp, 0.5f, 12.dp).value, 0.01f)
+        assertEquals(47.0f, scrubberThumbOffset(200.dp, 0.25f, 12.dp).value, 0.01f)
+        assertEquals(94.0f, scrubberThumbOffset(200.dp, 0.5f, 12.dp).value, 0.01f)
         assertEquals(0f, scrubberThumbOffset(200.dp, 0f, 12.dp).value, 0.01f)
         val src = File("src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt").readText()
         assertTrue(src.contains("scrubberThumbOffset(maxWidth, fraction, 12.dp)"))

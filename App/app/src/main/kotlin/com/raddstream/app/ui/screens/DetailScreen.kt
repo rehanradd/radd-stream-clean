@@ -6251,7 +6251,7 @@ internal fun detailLanguageChips(
     val original = WireText.normalizeLanguage(originalLanguage)
     val fallback = WireText.normalizedLanguages(fallbackAudioLanguages)
         .filter { it !in setOf("dual", "multi", "dual audio") }
-    val audio = (proven + fallback + listOfNotNull(original)).distinct()
+    val audio = (if (proven.isNotEmpty()) proven else fallback).plus(listOfNotNull(original)).distinct()
         .ifEmpty { listOfNotNull(original) }
     if (audio.isEmpty()) return listOf(DetailLanguageChip("Original", ""))
     val dubRank = listOf("hindi", "urdu", "punjabi")

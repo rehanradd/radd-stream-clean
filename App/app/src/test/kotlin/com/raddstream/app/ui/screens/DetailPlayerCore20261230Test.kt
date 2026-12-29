@@ -16,7 +16,7 @@ class DetailPlayerCore20261230Test {
             fallbackAudioLanguages = listOf("tamil", "telugu"),
         )
         assertEquals(
-            listOf("Hindi", "English", "Tamil", "Telugu"),
+            listOf("Hindi", "English"),
             chips.map { it.label },
         )
     }
