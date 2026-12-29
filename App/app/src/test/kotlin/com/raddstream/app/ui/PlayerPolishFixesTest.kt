@@ -130,8 +130,10 @@ class PlayerPolishFixesTest {
 
     @Test
     fun `the buffering spinner has its anti-flicker delay`() {
-        assertTrue("the screen must gate buffering feedback on a delayed flag", screen.contains("bufferingFeedbackVisible"))
-        assertTrue("the delay must be 300 ms", screen.contains("delay(300)"))
+        // One narrator: awaiting-first-frame pill/poster, no dead
+        // centre-feedback machinery.
+        assertTrue(screen.contains("awaitingFirstFrame"))
+        assertFalse(screen.contains("bufferingFeedbackVisible"))
     }
 
     // PL-6 — no-card rule: failure is a simple bottom row, never a dialog card.

@@ -15,8 +15,8 @@ class SubtitlePillSheetTest {
         val src = File(root, "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt").readText()
         val sheet = src.substringAfter("internal fun SubtitleSettingsSheet")
             .substringBefore("player_sheet_section_appearance")
-        // Off, native subtitle, bundle subtitle = 3 pill picks (audio separate).
-        assertEquals(3, sheet.split("SubtitlePillRow(").size - 1)
+        // Off, native, bundle, custom, native-external = 5 pill picks.
+        assertEquals(5, sheet.split("SubtitlePillRow(").size - 1)
         assertTrue(src.contains("RoundedCornerShape(50)"))
         assertTrue(sheet.contains("orderSubtitleRows"))
     }

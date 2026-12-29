@@ -10603,6 +10603,11 @@ internal object TrackMapper {
         // row — the untagged Japanese row vanished and selection
         // "stayed English" (Dragon Ball).
         var ordinal = 0
+        // Shared-tag context: every dub stamped "en" with Hindi /
+        // English labels — label language is the row truth.
+        val tagCounts = tracks.groups.filter { it.type == trackType }
+            .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language } }
+            .groupingBy { AudioTrackMatcher.canonicalLanguageCode(it) }.eachCount()
         tracks.groups.forEachIndexed { groupIndex, group ->
             if (group.type != trackType) return@forEachIndexed
             for (i in 0 until group.length) {
@@ -10626,7 +10631,16 @@ internal object TrackMapper {
                         // 3677 truth: declared language wins over a
                         // contradictory muxer label (eng labelled
                         // "Hindi" must not claim Hindi, or vice versa).
-                        label = (AudioTrackMatcher.displayAudioName(
+                        label = ((if (
+                            (tagCounts[AudioTrackMatcher.canonicalLanguageCode(format.language)] ?: 0) > 1
+                        ) {
+                            AudioTrackMatcher.languageCodeFromLabel(format.label?.toString())
+                                ?.takeIf {
+                                    it != AudioTrackMatcher.canonicalLanguageCode(format.language)
+                                }?.let { AudioTrackMatcher.displayName(it) }
+                        } else {
+                            null
+                        }) ?: AudioTrackMatcher.displayAudioName(
                             format.language, format.label?.toString(),
                         ) ?: AudioTrackMatcher.displayableLanguageTag(format.language)
                             ?: fallback) + com.raddstream.app.player.trackLabelSuffix(

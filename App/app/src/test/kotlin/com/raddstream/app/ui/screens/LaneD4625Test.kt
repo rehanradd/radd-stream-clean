@@ -132,11 +132,11 @@ class LaneD4625Test {
             "app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt",
         )
         val offAt = sheets.indexOf("CcSheetPolicy.Row.OFF")
-        val headerAt = sheets.indexOf(
-            "SheetSection(stringResource(R.string.player_subtitles_title))",
-        )
+        // One heading only: SheetTitle, no duplicate section.
+        assertFalse(sheets.contains(
+            "SheetSection(stringResource(R.string.player_subtitles_title))"))
         val offRowAt = sheets.indexOf("R.string.player_off_label", offAt)
-        assertTrue(offAt >= 0 && headerAt > offAt && offRowAt > headerAt)
+        assertTrue(offAt >= 0 && offRowAt > offAt)
         assertFalse(
             "wrong Sound-and-subtitles header is back on TRACKS",
             sheets.contains("SheetSection(stringResource(R.string.player_sheet_section_tracks))"),

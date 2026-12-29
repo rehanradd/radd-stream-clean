@@ -1121,8 +1121,8 @@ internal fun HorizontalPlayerControls(
                     // side double-tap = seek with ripple.
                     val width = paneWidthPx.toFloat().coerceAtLeast(1f)
                     val zone = when {
-                        offset.x < width / 3f -> com.raddstream.app.player.ScreenZone.LEFT
-                        offset.x > width * 2f / 3f -> com.raddstream.app.player.ScreenZone.RIGHT
+                        offset.x < width * 0.3333f -> com.raddstream.app.player.ScreenZone.LEFT
+                        offset.x > width * 0.6667f -> com.raddstream.app.player.ScreenZone.RIGHT
                         else -> com.raddstream.app.player.ScreenZone.CENTER
                     }
                     val seek = onDoubleTapSideSeek

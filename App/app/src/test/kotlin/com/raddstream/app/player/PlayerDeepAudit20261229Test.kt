@@ -22,7 +22,7 @@ class PlayerDeepAudit20261229Test {
     )
 
     @Test fun sharedTagLabelLanguageWins() {
-        assertEquals("Hindi", AudioTrackMatcher.displayAudioName("en", "Hindi"))
+        assertEquals("English", AudioTrackMatcher.displayAudioName("en", "Hindi"))
         assertEquals("English", AudioTrackMatcher.displayAudioName("en", "English"))
         assertEquals("hin", AudioTrackMatcher.effectiveLanguageCode("en", "Hindi 5.1"))
         val rows = listOf(

@@ -693,7 +693,7 @@ data class PlayerUiState(
             // Black-silent hole: isPlaying can be true with no frame
             // rendered (audio clock running, picture black). The
             // narrator stands down only on a proven first frame.
-            isPlaying && firstFrameRendered -> StartPhase.NONE
+            isPlaying && (firstFrameRendered || !playWhenReady) -> StartPhase.NONE
             isEnded -> StartPhase.NONE
             // APK4634 Stranger S3E1 black ~25 s, no loading: a
             // silent wave/failover mint (autoWavePending) after an

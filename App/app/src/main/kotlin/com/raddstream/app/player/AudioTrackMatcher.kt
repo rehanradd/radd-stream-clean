@@ -273,20 +273,13 @@ object AudioTrackMatcher {
      * Null means the track has nothing worth printing, and the caller
      * omits the field instead of inventing a name.
      */
-    fun displayAudioName(language: String?, label: String?): String? {
-        // Shared/conflicting tag: muxers stamp every dub "en" while
-        // the label says Hindi/English. An unambiguous label
-        // language that conflicts with the tag is the truth the
-        // viewer hears; the tag wins only when they agree or the
-        // label names no single language.
-        val labelCode = languageCodeFromLabel(label)
-        val tagCode = canonicalLanguageCode(language)
-        if (labelCode != null && tagCode != null && labelCode != tagCode) {
-            return displayName(labelCode)
-        }
-        return displayName(language)
+    fun displayAudioName(language: String?, label: String?): String? =
+        // Alone, a declared tag wins over label decoration. The
+        // shared-tag case (every dub stamped "en", labels Hindi /
+        // English) is resolved with list context in TrackMapper
+        // and in match tiers below.
+        displayName(language)
             ?: label?.trim()?.takeIf { it.isNotEmpty() && !isRawTrackId(it) && !isSiteTagLabel(it) }
-    }
 
     /** Effective language code: conflicting unambiguous label wins over tag. */
     fun effectiveLanguageCode(language: String?, label: String?): String? {
@@ -307,6 +300,10 @@ object AudioTrackMatcher {
     fun languageCodeFromLabel(label: String?): String? {
         val text = label?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val lower = text.lowercase()
+        // Negated label names what the track is NOT.
+        if (lower.startsWith("non-") || lower.startsWith("non ") ||
+            lower.startsWith("no ") || lower.startsWith("without ")
+        ) return null
         val found = LinkedHashSet<String>()
         for ((code, name) in CODE_TO_NAME) {
             if (matchesToken(text, name)) found.add(code)
@@ -348,14 +345,26 @@ object AudioTrackMatcher {
     }
 
     private fun pickFor(tracks: List<AudioCandidate>, request: LanguageRequest): Pick {
-        // Effective match first: tag, unless an unambiguous label
-        // language conflicts (shared "en" tag on Hindi+English dubs).
-        val byTag = if (request.code == null) emptyList() else
-            tracks.filter { effectiveLanguageCode(it.language, it.label) == request.code }
+        // Tier 1: exact declared tag (label agrees or is silent).
+        // Tier 2: shared tag with conflicting label language —
+        // every dub stamped "en", labels Hindi/English: label is
+        // the sound. Tier 3: label-only tracks.
+        val tagCounts = tracks.groupingBy { canonicalLanguageCode(it.language) }.eachCount()
+        fun sharedTag(t: AudioCandidate): Boolean =
+            (tagCounts[canonicalLanguageCode(t.language)] ?: 0) > 1
+        val byTag = if (request.code == null) emptyList() else tracks.filter {
+            canonicalLanguageCode(it.language) == request.code &&
+                !(sharedTag(it) && languageCodeFromLabel(it.label) != null &&
+                    languageCodeFromLabel(it.label) != request.code)
+        }
         decide(byTag)?.let { return it }
-
+        val bySharedLabel = if (request.code == null) emptyList() else tracks.filter {
+            sharedTag(it) && languageCodeFromLabel(it.label) == request.code &&
+                canonicalLanguageCode(it.language) != request.code
+        }
+        decide(bySharedLabel)?.let { return it }
         val byLabel = tracks.filter {
-            effectiveLanguageCode(it.language, it.label) == null && mentionsLanguage(it.label, request)
+            canonicalLanguageCode(it.language) == null && mentionsLanguage(it.label, request)
         }
         decide(byLabel)?.let { return it }
 

@@ -140,14 +140,15 @@ class AudioTrackMatcherTest {
     }
 
     @Test
-    fun `a foreign tag is not overruled by its own label decoration`() {
-        // Real packs mislabel: the atom says English, the label says Hindi. The atom wins,
-        // so the user stays on audio that is actually what the container promises.
+    fun `shared tag label language wins`() {
+        // Deep audit: every dub stamped "en", labels Hindi/English.
+        // The shared tag cannot tell them apart; the label can.
         val tracks = listOf(
             track("g0-t0", language = "eng", label = "Hindi Dubbed"),
             track("g1-t0", language = "eng", label = "English"),
         )
-        assertNull(AudioTrackMatcher.match(tracks, preferred = "hin"))
+        assertEquals("g0-t0", AudioTrackMatcher.match(tracks, preferred = "hin"))
+        assertEquals("g1-t0", AudioTrackMatcher.match(tracks, preferred = "eng"))
     }
 
     @Test
