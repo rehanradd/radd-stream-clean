@@ -122,7 +122,7 @@ class PlayerDeepAudit20261229Test {
         assertEquals(1_000L, interpolatedSeekbarMs(1_000L, -50L, 1f, 60_000L))
         // Bounded: a static playing state (compose test) settles
         // after one ticker interval instead of animating forever.
-        assertEquals(1_300L, interpolatedSeekbarMs(1_000L, 60_000L, 1f, 600_000L))
+        assertEquals(1_600L, interpolatedSeekbarMs(1_000L, 60_000L, 1f, 600_000L))
     }
 
     @Test fun checkedIsActualNotStaleCustomIntent() {

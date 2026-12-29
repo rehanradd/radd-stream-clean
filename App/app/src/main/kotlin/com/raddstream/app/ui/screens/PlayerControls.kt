@@ -513,7 +513,7 @@ internal fun UnlockFab(onUnlock: () -> Unit) {
 }
 
 /** One 200ms ticker interval plus slack; interpolation never runs past it. */
-internal const val SEEK_INTERPOLATION_MAX_MS: Long = 300L
+internal const val SEEK_INTERPOLATION_MAX_MS: Long = 600L
 
 /** Seekbar interpolation between ticker publishes. Pure, bounded. */
 internal fun interpolatedSeekbarMs(

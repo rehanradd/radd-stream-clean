@@ -2314,6 +2314,10 @@ class PlayerViewModel @Inject constructor(
                             // frozen at own start; the raw controller
                             // position is debug-row truth only (the
                             // watchdog row below carries it).
+                            // Glitch fix: publish clock at 500ms
+                            // steps; seekbar interpolates between.
+                            // Raw 200ms position recomposed whole
+                            // chrome 5x/s (CPU/FPS jank).
                             positionMs = tickerClockMs(
                                 it.firstFrameRendered || provenNoFrameStart,
                                 it.ownStartPositionMs,
@@ -2323,7 +2327,7 @@ class PlayerViewModel @Inject constructor(
                                     resumeGuardMs,
                                     c.playbackState == Player.STATE_READY,
                                 ),
-                            ),
+                            ) / 500L * 500L,
                             bufferedMs = tickerClockMs(
                                 it.firstFrameRendered || provenNoFrameStart,
                                 it.ownStartPositionMs,

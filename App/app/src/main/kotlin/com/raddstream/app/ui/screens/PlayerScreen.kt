@@ -770,8 +770,8 @@ internal fun PlayerScreenContent(
     // right after one is replayable in the Script runner.
     LaunchedEffect(desiredOrientation, orientationReassert) {
         activity?.requestedOrientation = when (desiredOrientation) {
-            PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         DiagnosticsBus.recordPlayerTransition(
             shape = if (horizontal) "horizontal" else "landscape",
@@ -1041,7 +1041,7 @@ internal fun PlayerScreenContent(
             // 3487: while the bottom chrome is up, its band (seekbar +
             // control row) is excluded from the gesture plane so a
             // scrubber drag seeks instead of re-timing subtitles.
-            bottomChromeVisible = horizontal || (!state.locked && playerBottomChromeVisible(
+            bottomChromeVisible = horizontal || (controlsVisible && !state.locked && playerBottomChromeVisible(
                 controlsVisible = controlsVisible,
                 startPhase = state.startPhase,
                 blockingCardVisible = blockingCardVisible,
