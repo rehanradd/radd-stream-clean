@@ -75,6 +75,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -3652,7 +3653,7 @@ internal fun EpisodeQuickChips(
                 contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
-                items(chipEpisodes, key = { "ep-chip-$seasonNumber-$it" }) { ep ->
+                itemsIndexed(chipEpisodes, key = { i, e -> "$i|ep-chip-$seasonNumber-$e" }) { _, ep ->
                     val selected = episodeChipSelected(ep, nextEpisode)
                     val locked = ep in lockedEpisodes
                     Box(
@@ -9473,7 +9474,7 @@ internal fun SeasonDropdown(
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                items(ordered, key = { "season-chip-${it.number}" }) { season ->
+                itemsIndexed(ordered, key = { i, s -> "$i|season-chip-${s.number}" }) { _, season ->
                     val isSelected = season.number == selectedSeason
                     Box(
                         modifier = Modifier

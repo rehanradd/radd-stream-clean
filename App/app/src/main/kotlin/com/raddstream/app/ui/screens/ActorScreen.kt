@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -306,7 +307,7 @@ internal fun ActorContent(
                 // Three-across poster grid, the same PosterCard the search
                 // grid uses. Chunked into triples because a LazyVerticalGrid
                 // cannot live inside this LazyColumn; a triple is one row.
-                items(shownWorks.chunked(3), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
+                itemsIndexed(shownWorks.chunked(3), key = { i, row -> "$i|" + row.joinToString("-") { it.listKey } }) { _, triple ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -383,7 +384,7 @@ internal fun ActorContent(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(related, key = { it.name.lowercase() }) { person ->
+                        itemsIndexed(related, key = { i, p -> "$i|${p.name.lowercase()}" }) { _, person ->
                             Column(
                                 modifier = Modifier.size(width = 84.dp, height = 132.dp)
                                     .clickable { onPersonClick(person.name) },

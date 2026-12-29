@@ -46,8 +46,9 @@ class CatalogWarmWorker @AssistedInject constructor(
                 com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "ok", detail = "warmed=$it")
                 Result.success()
             },
-            onFailure = {
-                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "error", it)
+            onFailure = { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("catalog-warm", "error", error)
                 Result.success()
             },
         )

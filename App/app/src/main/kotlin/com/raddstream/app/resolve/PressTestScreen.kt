@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -145,7 +146,7 @@ fun PressTestScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.samples, key = { it.linkId }) { sample ->
+                itemsIndexed(state.samples, key = { i, s -> "$i|${s.linkId}" }) { _, sample ->
                     val result = state.results.lastOrNull { it.linkId == sample.linkId }
                     val runningHere = state.running && state.runningLinkId == sample.linkId
                     Column(modifier = Modifier.fillMaxWidth()) {

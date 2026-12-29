@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.raddstream.app.data.safeData
 import com.raddstream.app.data.settingsCorruptionHandler
 import com.raddstream.app.network.models.ProbeReportResult
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -86,17 +87,17 @@ class ProbeStore @Inject constructor(
     }
 
     override suspend fun lastAssignAtMs(): Long =
-        dataStore.data.map { it[LAST_ASSIGN_AT_MS_KEY] ?: 0L }.first()
+        dataStore.safeData().map { it[LAST_ASSIGN_AT_MS_KEY] ?: 0L }.first()
 
     override suspend fun setLastAssignAtMs(nowMs: Long) {
         dataStore.edit { it[LAST_ASSIGN_AT_MS_KEY] = nowMs }
     }
 
     override suspend fun lastBatchAtMs(): Long =
-        dataStore.data.map { it[LAST_BATCH_AT_MS_KEY] ?: 0L }.first()
+        dataStore.safeData().map { it[LAST_BATCH_AT_MS_KEY] ?: 0L }.first()
 
     override suspend fun reportBlockedUntilMs(): Long =
-        dataStore.data.map { it[REPORT_BLOCKED_UNTIL_MS_KEY] ?: 0L }.first()
+        dataStore.safeData().map { it[REPORT_BLOCKED_UNTIL_MS_KEY] ?: 0L }.first()
 
     override suspend fun setReportBlockedUntilMs(untilMs: Long) {
         dataStore.edit { it[REPORT_BLOCKED_UNTIL_MS_KEY] = untilMs }
@@ -104,7 +105,7 @@ class ProbeStore @Inject constructor(
 
     override suspend fun sentToday(nowMs: Long): Int {
         val day = utcDayStartMs(nowMs)
-        val prefs = dataStore.data.first()
+        val prefs = dataStore.safeData().first()
         if ((prefs[SENT_TODAY_DAY_KEY] ?: 0L) != day) return 0
         return prefs[SENT_TODAY_COUNT_KEY] ?: 0
     }
@@ -124,7 +125,7 @@ class ProbeStore @Inject constructor(
     }
 
     private suspend fun readPendingRaw(): List<ProbeReportResult> {
-        val json = dataStore.data.map { it[PENDING_JSON_KEY] }.first() ?: return emptyList()
+        val json = dataStore.safeData().map { it[PENDING_JSON_KEY] }.first() ?: return emptyList()
         return runCatching {
             gson.fromJson<List<ProbeReportResult>>(json, pendingListType)
         }.getOrNull() ?: emptyList()

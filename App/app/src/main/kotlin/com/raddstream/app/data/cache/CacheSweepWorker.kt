@@ -36,8 +36,9 @@ class CacheSweepWorker @AssistedInject constructor(
                 com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "ok")
                 Result.success()
             },
-            onFailure = {
-                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "error", it)
+            onFailure = { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("cache-sweep", "error", error)
                 Result.success()
             },
         )

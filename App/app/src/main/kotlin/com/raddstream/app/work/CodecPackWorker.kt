@@ -35,6 +35,8 @@ import kotlinx.coroutines.withContext
  * gap. Panel OFF (default) = this never runs and the bundled
  * decoder ships as before.
  */
+private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
+
 class CodecPackWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -55,6 +57,9 @@ class CodecPackWorker(
         }.onFailure {
             DiagnosticsBus.recordBackground("CodecPackWorker", "error", error = it)
         }
+        result.exceptionOrNull()?.let {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+        }
         return result.getOrDefault(Result.retry())
     }
 
@@ -68,7 +73,7 @@ class CodecPackWorker(
         if (!url.startsWith("https://") || version <= 0 ||
             abi !in CodecPack.KNOWN_ABIS ||
             abi !in Build.SUPPORTED_ABIS.toList() ||
-            !sha.matches(Regex("^[0-9a-f]{64}$"))
+            !sha.matches(SHA256_HEX_REGEX)
         ) {
             return Result.success() // unverifiable/wrong ABI: never download
         }

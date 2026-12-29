@@ -1749,7 +1749,7 @@ internal fun LocalSearchResults(
         contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
-        items(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
+        itemsIndexed(results, key = { i, r -> "$i|${r.title.lowercase()}|${r.type}|${r.year}" }) { _, result ->
             // Row label, not the rail group label: the server row
             // that replaces this instant row paints "2023 \u00b7 Movie",
             // never the group header's "Movies".
@@ -3136,7 +3136,7 @@ internal fun SearchContent(
                     }
                 }
                 if (!state.kidsMode) {
-                    items(liveChannelMatches(state.query, liveChannels), key = { "liveChannel_${it.streamId}" }) { channel ->
+                    itemsIndexed(liveChannelMatches(state.query, liveChannels), key = { i, c -> "$i|liveChannel_${c.streamId}" }) { _, channel ->
                         LiveChannelSearchRow(channel) { dismissKeyboard(); onPlayLiveChannel(channel.streamId, channel.name) }
                     }
                 }

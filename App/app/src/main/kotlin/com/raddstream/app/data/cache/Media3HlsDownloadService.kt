@@ -47,8 +47,11 @@ class Media3HlsDownloadService : DownloadService(
     // manager and clears any per-keep stop reason it owns, so a
     // timeout is a pause, never a lost keep.
     override fun onTimeout(startId: Int, fgsType: Int) {
-        runCatching { MediaDownloadCache.get(this).downloadManager.pauseDownloads() }
-        stopSelf()
+        try {
+            runCatching { MediaDownloadCache.get(this).downloadManager.pauseDownloads() }
+        } finally {
+            stopSelf()
+        }
     }
 
     override fun getForegroundNotification(

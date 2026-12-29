@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,7 +57,7 @@ fun ScoreScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        items(matches, key = { it.id }) { match -> ScoreMatchRow(match) }
+        itemsIndexed(matches, key = { i, m -> "$i|${m.id}" }) { _, match -> ScoreMatchRow(match) }
     }
 }
 
@@ -144,7 +145,7 @@ fun ShortDramaScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        items(items, key = { it.postId }) { item ->
+        itemsIndexed(items, key = { i, x -> "$i|${x.postId}" }) { _, item ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

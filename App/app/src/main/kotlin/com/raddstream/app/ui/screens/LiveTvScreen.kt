@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -2165,7 +2166,7 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = RaddTokens.Space.Sm), // token-exempt: exact Home rail margin
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-            items(popular, key = { "${it.id}|${it.streamId}" }) { ch ->
+            itemsIndexed(popular, key = { i, c -> "$i|${c.id}|${c.streamId}" }) { _, ch ->
                 Box(Modifier.width(CardGeometry.LIVE_WIDE_CARD_WIDTH_DP.dp).aspectRatio(CardGeometry.LIVE_WIDE_ASPECT).clip(RaddTokens.Shape.Card)
                     .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.35f), Color.Black.copy(alpha=.65f))))
                     .border(RaddTokens.Border.Hairline, Color.White.copy(alpha=.14f), RaddTokens.Shape.Card)

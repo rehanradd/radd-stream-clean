@@ -642,6 +642,10 @@ class DownloadService : Service() {
     // its Resume tap, and stop cleanly instead of being killed
     // mid-write with rows still reading DOWNLOADING.
     override fun onTimeout(startId: Int, fgsType: Int) {
+      // Crash safety: timeout runs on the main thread and touches
+      // the ledger; any failure here must still pause-mark what it
+      // can, post the Resume summary and stop, never crash.
+      try {
         val targets = synchronized(pumpLock) {
             fgsTimeoutPauseIds(activeIds.toList(), queue.toList())
         }
@@ -664,12 +668,18 @@ class DownloadService : Service() {
             releaseGateSlot(tid, "pause")
         }
         synchronized(pumpLock) { queue.clear() }
-        notifyPausedSummary()
+        runCatching { notifyPausedSummary() }
+      } catch (error: Exception) {
+        CrashRecorder.recordCaught("download-fgs-timeout", error)
+      } finally {
         if (foreground) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            runCatching {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
             foreground = false
         }
         stopSelf()
+      }
     }
 
     override fun onDestroy() {

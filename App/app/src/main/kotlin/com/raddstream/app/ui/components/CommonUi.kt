@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -1530,7 +1531,7 @@ fun <T> MediaRail(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(itemGapDp.dp),
         ) {
-            items(items, key = key) { item ->
+            itemsIndexed(items, key = { i, item -> "$i|${key(item)}" }) { _, item ->
                 Box(Modifier.width(itemWidthDp.dp)) { itemContent(item) }
             }
         }

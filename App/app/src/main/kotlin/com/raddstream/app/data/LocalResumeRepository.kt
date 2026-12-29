@@ -147,13 +147,13 @@ class LocalResumeRepository @Inject constructor(
     private val dataStore: DataStore<Preferences> = context.localResumeDataStore
 
     suspend fun positionFor(uri: String, identity: String? = null): Long? {
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         return parseLocalResume(preferences[stringPreferencesKey(scopedLocalResumeKey(uri, identity))])
     }
 
     /** The stored event with its write time, for latest-event resume choice. */
     suspend fun eventFor(uri: String, identity: String? = null): LocalResumeEvent? {
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         return parseLocalResumeEvent(
             preferences[stringPreferencesKey(scopedLocalResumeKey(uri, identity))],
         )

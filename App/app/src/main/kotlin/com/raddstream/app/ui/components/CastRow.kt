@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -287,7 +288,7 @@ private fun MoreDetailsCastSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        items(people.chunked(4), key = { row -> row.joinToString("|") { it.lowercase() } }) { row ->
+        itemsIndexed(people.chunked(4), key = { i, row -> "$i|" + row.joinToString("|") { it.lowercase() } }) { _, row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

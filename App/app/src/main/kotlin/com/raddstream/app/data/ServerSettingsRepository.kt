@@ -101,7 +101,7 @@ class ServerSettingsRepository @Inject constructor(
      * open on real content instead of on a setup form; an unbranded build still yields null
      * and the app still opens on Setup.
      */
-    val serverUrl: Flow<String?> = dataStore.data.map { preferences ->
+    val serverUrl: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[SERVER_URL_KEY]?.takeIf { it.isNotBlank() }
             ?: Brand.defaultServerUrl.takeIf { it.isNotBlank() }
     }
@@ -113,7 +113,7 @@ class ServerSettingsRepository @Inject constructor(
      * connected" cannot read it off that flow — it asks here. A fresh install's
      * silent connect (see StartupRouting) runs exactly once, on this answer.
      */
-    val hasSavedServerUrl: Flow<Boolean> = dataStore.data.map { preferences ->
+    val hasSavedServerUrl: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[SERVER_URL_KEY] != null
     }
 
@@ -141,7 +141,7 @@ class ServerSettingsRepository @Inject constructor(
      * mix it again after every episode. [DEFAULT_AUDIO_BOOST] is the anchor, so a fresh
      * install changes nothing on its own.
      */
-    val audioBoostLevel: Flow<Float> = dataStore.data.map { preferences ->
+    val audioBoostLevel: Flow<Float> = dataStore.safeData().map { preferences ->
         preferences[AUDIO_BOOST_LEVEL_KEY] ?: DEFAULT_AUDIO_BOOST
     }
 
@@ -158,7 +158,7 @@ class ServerSettingsRepository @Inject constructor(
      * again after every episode. A value no parser understands reads back
      * as [EqState.DEFAULT] (see [EqState.parse]), never as a crash.
      */
-    val eqState: Flow<EqState> = dataStore.data.map { preferences ->
+    val eqState: Flow<EqState> = dataStore.safeData().map { preferences ->
         EqState.parse(preferences[EQ_STATE_KEY])
     }
 
@@ -173,7 +173,7 @@ class ServerSettingsRepository @Inject constructor(
      * the player's device-locale guess. The literal "Player default" is the explicit
      * "leave it to the player" pick, stored as a word so it is never mistaken for never-set.
      */
-    val preferredAudioLanguage: Flow<String?> = dataStore.data.map { preferences ->
+    val preferredAudioLanguage: Flow<String?> = dataStore.safeData().map { preferences ->
         // 3960 panel consumption: user pick wins; panel
         // default_audio_language is the never-set default.
         preferences[PREFERRED_AUDIO_LANGUAGE_KEY]
@@ -196,7 +196,7 @@ class ServerSettingsRepository @Inject constructor(
      * `desi_dubs` viewer sees Hindi/Urdu/dual-audio prints first, while every other region
      * keeps the server's quality ordering. An unreadable stored value is [UserRegion.DEFAULT].
      */
-    val userRegion: Flow<String> = dataStore.data.map { preferences ->
+    val userRegion: Flow<String> = dataStore.safeData().map { preferences ->
         if (preferences[REGION_RECORDED_KEY] == true) {
             UserRegion.normalize(preferences[USER_REGION_KEY])
         } else {
@@ -210,7 +210,7 @@ class ServerSettingsRepository @Inject constructor(
      * ([UserRegion.DEFAULT] for a viewer who never chose), so first-run routing cannot tell
      * "the default" from "nobody answered" without this.
      */
-    val regionChoiceRecorded: Flow<Boolean> = dataStore.data.map { preferences ->
+    val regionChoiceRecorded: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[REGION_RECORDED_KEY] == true
     }
 
@@ -243,7 +243,7 @@ class ServerSettingsRepository @Inject constructor(
      * reacts to this exact flow. Default is deliberately OFF: nothing binds a socket until the user
      * says so.
      */
-    val lanShareEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val lanShareEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[LAN_SHARE_ENABLED_KEY] ?: false
     }
 
@@ -258,7 +258,7 @@ class ServerSettingsRepository @Inject constructor(
      * separator-joined string rather than a string set: recency is the whole point, and a
      * `Set` cannot preserve it.
      */
-    val searchRecents: Flow<List<String>> = dataStore.data.map { preferences ->
+    val searchRecents: Flow<List<String>> = dataStore.safeData().map { preferences ->
         decodeSearchRecents(preferences[SEARCH_RECENTS_KEY])
     }
 
@@ -281,7 +281,7 @@ class ServerSettingsRepository @Inject constructor(
      * cap ([MaxSavedFilters]) and the encode/decode; this store keeps
      * exactly what it is given, and an empty list clears the key.
      */
-    val savedSearchFilters: Flow<List<String>> = dataStore.data.map { preferences ->
+    val savedSearchFilters: Flow<List<String>> = dataStore.safeData().map { preferences ->
         preferences[SAVED_SEARCH_FILTERS_KEY]
             ?.split(SAVED_SEARCH_FILTERS_SEPARATOR)
             ?.filter { it.isNotEmpty() }
@@ -314,7 +314,7 @@ class ServerSettingsRepository @Inject constructor(
      * one. A legacy plaintext value written before this release is returned once
      * and migrated in the background: the next read finds ciphertext.
      */
-    val syncKey: Flow<String?> = dataStore.data.map { preferences ->
+    val syncKey: Flow<String?> = dataStore.safeData().map { preferences ->
         val stored = preferences[SYNC_KEY_KEY]?.takeIf { it.isNotBlank() } ?: return@map null
         if (SyncKeyCrypto.isEncrypted(stored)) {
             val key = syncKeyKey ?: return@map null
@@ -371,12 +371,12 @@ class ServerSettingsRepository @Inject constructor(
     // would make a phone whose clock is a day fast lose a day nobody took from it.
 
     /** The trial's remaining seconds at the moment they were read; `0` means no trial recorded. */
-    val trialSecondsRemaining: Flow<Double> = dataStore.data.map { preferences ->
+    val trialSecondsRemaining: Flow<Double> = dataStore.safeData().map { preferences ->
         preferences[TRIAL_SECONDS_REMAINING_KEY] ?: 0.0
     }
 
     /** When this device read that answer, in epoch milliseconds. */
-    val trialRecordedAtMs: Flow<Long> = dataStore.data.map { preferences ->
+    val trialRecordedAtMs: Flow<Long> = dataStore.safeData().map { preferences ->
         preferences[TRIAL_RECORDED_AT_MS_KEY] ?: 0L
     }
 
@@ -400,7 +400,7 @@ class ServerSettingsRepository @Inject constructor(
      * once, when it was created") would be a lie about a key that was never shown at all. Cleared
      * when the viewer presses "Done showing this key".
      */
-    val trialKeyUnseen: Flow<Boolean> = dataStore.data.map { preferences ->
+    val trialKeyUnseen: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[TRIAL_KEY_UNSEEN_KEY] ?: false
     }
 
@@ -418,7 +418,7 @@ class ServerSettingsRepository @Inject constructor(
      * is already understood. Written when the note is dismissed; the trial itself is
      * unaffected (the grant still counts down in the ledger).
      */
-    val trialNoteDismissed: Flow<Boolean> = dataStore.data.map { preferences ->
+    val trialNoteDismissed: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[TRIAL_NOTE_DISMISSED_KEY] ?: false
     }
 
@@ -435,7 +435,7 @@ class ServerSettingsRepository @Inject constructor(
      * network load actually returned rows; a missing or corrupt value is
      * simply "no cache", never an error.
      */
-    val homeCacheJson: Flow<String?> = dataStore.data.map { preferences ->
+    val homeCacheJson: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[HOME_CACHE_JSON_KEY]
     }
 
@@ -456,7 +456,7 @@ class ServerSettingsRepository @Inject constructor(
      * serving stale copies behind a 304 forever.
      */
     suspend fun hostIsolationGenerationState(): Pair<String?, String?> {
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         return preferences[HOST_ISOLATION_GENERATION_APPLIED_KEY] to
             preferences[HOST_ISOLATION_PURGE_PENDING_KEY]
     }
@@ -493,7 +493,7 @@ class ServerSettingsRepository @Inject constructor(
      * signal itself, written from the detail and player
      * choke points. Persisted, so one browse records it for good.
      */
-    val firstBrowseDone: Flow<Boolean> = dataStore.data.map { preferences ->
+    val firstBrowseDone: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FIRST_BROWSE_DONE_KEY] ?: false
     }
 
@@ -510,7 +510,7 @@ class ServerSettingsRepository @Inject constructor(
      * banked between the v1 purge and the drift-accept hardening
      * may belong to another title. True once v2 has run.
      */
-    val resumeIdentityPurgeDone: Flow<Boolean> = dataStore.data.map { preferences ->
+    val resumeIdentityPurgeDone: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[RESUME_IDENTITY_PURGE_DONE_KEY] ?: false
     }
 
@@ -529,7 +529,7 @@ class ServerSettingsRepository @Inject constructor(
      * the ladder uses ([com.raddstream.app.player.LadderForScope.AUTO]) — and a fixed
      * band only applies when the viewer picked a rung themselves, never by guessing.
      */
-    val autoplayNext: Flow<Boolean> = dataStore.data.map { preferences ->
+    val autoplayNext: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[AUTOPLAY_NEXT_KEY] ?: true
     }
 
@@ -539,7 +539,7 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
-    val autoplayPreviews: Flow<Boolean> = dataStore.data.map { preferences ->
+    val autoplayPreviews: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[AUTOPLAY_PREVIEWS_KEY] ?: true
     }
 
@@ -549,7 +549,7 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
-    val defaultQuality: Flow<String> = dataStore.data.map { preferences ->
+    val defaultQuality: Flow<String> = dataStore.safeData().map { preferences ->
         // Only the rungs Settings offers; anything else stored (an older
         // build, a hand-edited store) reads as Auto, never as a band the
         // player cannot honour.
@@ -562,7 +562,7 @@ class ServerSettingsRepository @Inject constructor(
      * means both "never picked" and "picked Auto", and only the first starts
      * playback at 480p.
      */
-    val defaultQualitySet: Flow<Boolean> = dataStore.data.map { preferences ->
+    val defaultQualitySet: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences.contains(DEFAULT_QUALITY_KEY)
     }
 
@@ -578,7 +578,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** 3892 remembered choices: speed + aspect persist restart. */
-    val playbackSpeed: Flow<Float> = dataStore.data.map { preferences ->
+    val playbackSpeed: Flow<Float> = dataStore.safeData().map { preferences ->
         (preferences[PLAYBACK_SPEED_KEY] ?: 1f).takeIf { it.isFinite() }?.coerceIn(0.25f, 4f) ?: 1f
     }
 
@@ -587,7 +587,7 @@ class ServerSettingsRepository @Inject constructor(
         dataStore.edit { it[PLAYBACK_SPEED_KEY] = safe }
     }
 
-    val aspectMode: Flow<String?> = dataStore.data.map { preferences ->
+    val aspectMode: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[ASPECT_MODE_KEY]?.takeIf { it in ASPECT_MODES }
     }
 
@@ -597,7 +597,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** 3892 remembered external subtitle (title|uri|label). */
-    val externalSubtitle: Flow<String?> = dataStore.data.map { it[EXTERNAL_SUBTITLE_KEY] }
+    val externalSubtitle: Flow<String?> = dataStore.safeData().map { it[EXTERNAL_SUBTITLE_KEY] }
 
     suspend fun saveExternalSubtitle(value: String?) {
         dataStore.edit {
@@ -626,7 +626,7 @@ class ServerSettingsRepository @Inject constructor(
      * this value, and [com.raddstream.app.sync.SyncContract.quickLoginKey] for the fact that it is
      * not an input to it.
      */
-    val accountLabel: Flow<String?> = dataStore.data.map { preferences ->
+    val accountLabel: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[ACCOUNT_LABEL_KEY]?.takeIf { it.isNotBlank() }
     }
 
@@ -646,22 +646,22 @@ class ServerSettingsRepository @Inject constructor(
     // Every one defaults to the app's historical behaviour (no maintenance, feature on).
 
     /** True while the operator has put the whole catalog behind a maintenance notice. */
-    val maintenanceMode: Flow<Boolean> = dataStore.data.map { preferences ->
+    val maintenanceMode: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[MAINTENANCE_MODE_KEY] ?: false
     }
 
     /** Operator switch for background downloads; on unless the server says otherwise. */
-    val downloadsFeatureEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val downloadsFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_DOWNLOADS_KEY] ?: true
     }
 
     /** Operator switch for LAN sharing; on unless the server says otherwise. */
-    val sharingFeatureEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val sharingFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_SHARING_KEY] ?: true
     }
 
     /** Operator switch for catalog search; on unless the server says otherwise. */
-    val searchFeatureEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val searchFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_SEARCH_KEY] ?: true
     }
 
@@ -671,7 +671,7 @@ class ServerSettingsRepository @Inject constructor(
      * off is saying this build must always show its controls — so the player obeys it even for
      * a viewer whose own saved choice was cinema.
      */
-    val pureCinemaFeatureEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val pureCinemaFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_PURE_CINEMA_KEY] ?: true
     }
 
@@ -682,7 +682,7 @@ class ServerSettingsRepository @Inject constructor(
      * button and a session live at the time ends (see the service's
      * castAllowed collection).
      */
-    val castFeatureEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val castFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_CAST_KEY] ?: true
     }
 
@@ -714,7 +714,7 @@ class ServerSettingsRepository @Inject constructor(
      * operator never turned on. The watcher overwrites this on the first fetched body
      * either way, so a stored `true` means the server positively said on.
      */
-    val qualityGateEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val qualityGateEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_QUALITY_GATE_KEY] ?: false
     }
 
@@ -727,7 +727,7 @@ class ServerSettingsRepository @Inject constructor(
      * [com.raddstream.app.player.AdCadenceGovernor] reads this on every ask, which is what makes
      * flipping it off take effect inside the current window instead of after it expires.
      */
-    val adsEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val adsEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_ADS_KEY] ?: false
     }
 
@@ -765,7 +765,7 @@ class ServerSettingsRepository @Inject constructor(
      * defaults to the app this build has always shipped (dark, brand accent,
      * hero on, 6 slides).
      */
-    val themeSettings: Flow<PanelTheme> = dataStore.data.map { preferences ->
+    val themeSettings: Flow<PanelTheme> = dataStore.safeData().map { preferences ->
         PanelTheme(
             mode = preferences[THEME_MODE_KEY] ?: "dark",
             accent = preferences[THEME_ACCENT_KEY] ?: "",
@@ -782,7 +782,7 @@ class ServerSettingsRepository @Inject constructor(
      * Consumers treat these as defaults - a viewer's own stored choice
      * always beats the panel (see PanelControlPolicy).
      */
-    val panelControl: Flow<PanelControlState> = dataStore.data.map { preferences ->
+    val panelControl: Flow<PanelControlState> = dataStore.safeData().map { preferences ->
         PanelControlState(
             seekSeconds = preferences[PANEL_SEEK_SECONDS_KEY] ?: 10,
             subtitleSizeSp = preferences[PANEL_SUBTITLE_SP_KEY] ?: 16,
@@ -943,7 +943,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     /** Stable non-personal install key for rollout/test-device. */
     suspend fun installKey(): String {
-        val existing = dataStore.data.first()[INSTALL_KEY]
+        val existing = dataStore.safeData().first()[INSTALL_KEY]
         if (!existing.isNullOrBlank()) return existing
         val fresh = java.util.UUID.randomUUID().toString()
         dataStore.edit { preferences ->
@@ -951,7 +951,7 @@ class ServerSettingsRepository @Inject constructor(
                 preferences[INSTALL_KEY] = fresh
             }
         }
-        return dataStore.data.first()[INSTALL_KEY] ?: fresh
+        return dataStore.safeData().first()[INSTALL_KEY] ?: fresh
     }
 
     suspend fun promotePendingDesign() {
@@ -1100,7 +1100,7 @@ class ServerSettingsRepository @Inject constructor(
      * The version is what the app compares against what it has already
      * shown; a negative version is a typo and reads as 0.
      */
-    val disclaimer: Flow<PanelDisclaimer> = dataStore.data.map { preferences ->
+    val disclaimer: Flow<PanelDisclaimer> = dataStore.safeData().map { preferences ->
         PanelDisclaimer(
             text = preferences[DISCLAIMER_TEXT_KEY] ?: "",
             version = (preferences[DISCLAIMER_VERSION_KEY] ?: 0).coerceAtLeast(0),
@@ -1123,7 +1123,7 @@ class ServerSettingsRepository @Inject constructor(
      * because 0 is a real version the operator may have published, not the
      * absence of one.
      */
-    val disclaimerSeenVersion: Flow<Int> = dataStore.data.map { preferences ->
+    val disclaimerSeenVersion: Flow<Int> = dataStore.safeData().map { preferences ->
         preferences[DISCLAIMER_SEEN_VERSION_KEY] ?: -1
     }
 
@@ -1141,7 +1141,7 @@ class ServerSettingsRepository @Inject constructor(
      * Tracking A sends — headers, the usage block, and the counters
      * themselves — and it is changeable in Settings at any time.
      */
-    val analyticsConsent: Flow<Boolean?> = dataStore.data.map { preferences ->
+    val analyticsConsent: Flow<Boolean?> = dataStore.safeData().map { preferences ->
         when (preferences[ANALYTICS_CONSENT_KEY]) {
             "accepted" -> true
             "declined" -> false
@@ -1165,7 +1165,7 @@ class ServerSettingsRepository @Inject constructor(
      * more, and only after [ANALYTICS_SKIP_REASK_DELAY_MS] have passed
      * — never on the next launch.
      */
-    val analyticsConsentSkippedAt: Flow<Long?> = dataStore.data.map { preferences ->
+    val analyticsConsentSkippedAt: Flow<Long?> = dataStore.safeData().map { preferences ->
         preferences[ANALYTICS_CONSENT_SKIPPED_AT_KEY]
     }
 
@@ -1183,7 +1183,7 @@ class ServerSettingsRepository @Inject constructor(
      * [ensureInstallUuid]): an id that exists before consent would be an
      * identifier stored for a viewer who never agreed to be counted.
      */
-    suspend fun installUuid(): String? = dataStore.data.map { preferences ->
+    suspend fun installUuid(): String? = dataStore.safeData().map { preferences ->
         preferences[INSTALL_UUID_KEY]?.takeIf { it.isNotBlank() }
     }.first()
 
@@ -1204,7 +1204,7 @@ class ServerSettingsRepository @Inject constructor(
      * default: playback always starts at 480p unless the viewer set
      * their own default.
      */
-    val freeQualityCap: Flow<String> = dataStore.data.map { preferences ->
+    val freeQualityCap: Flow<String> = dataStore.safeData().map { preferences ->
         (preferences[FREE_QUALITY_CAP_KEY] ?: "480p")
             .takeIf { it == "480p" || it == "720p" } ?: "480p"
     }
@@ -1231,7 +1231,7 @@ class ServerSettingsRepository @Inject constructor(
     // else about the app.
 
     /** The operator's prober config, as last received (or the shipped defaults). */
-    override val probeConfig: Flow<ProbeConfig> = dataStore.data.map { preferences ->
+    override val probeConfig: Flow<ProbeConfig> = dataStore.safeData().map { preferences ->
         ProbeConfig(
             enabled = preferences[PROBE_ENABLED_KEY] ?: true,
             frequency = ProbeFrequency.entries.firstOrNull {
@@ -1261,12 +1261,12 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** The viewer's own helper consent switch; default OFF, off anytime. */
-    override val probeUserEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    override val probeUserEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[PROBE_USER_ENABLED_KEY] ?: false
     }
 
     /** Panel helper master/caps for the prober; default OFF. */
-    override val designTokens: Flow<AppDesignTokens> = dataStore.data.map { preferences ->
+    override val designTokens: Flow<AppDesignTokens> = dataStore.safeData().map { preferences ->
         AppDesignTokens.decode(preferences[PANEL_DESIGN_KEY])
     }
 
@@ -1284,7 +1284,7 @@ class ServerSettingsRepository @Inject constructor(
      * server's answer, never a second authority: a signed-out device clears it, and every
      * successful `GET /api/v2/account/entitlement` overwrites it.
      */
-    val storedEntitlement: Flow<AccountEntitlement?> = dataStore.data.map { preferences ->
+    val storedEntitlement: Flow<AccountEntitlement?> = dataStore.safeData().map { preferences ->
         val vip = preferences[VIP_ACTIVE_KEY] ?: return@map null
         AccountEntitlement(
             vip = vip,
@@ -1317,11 +1317,11 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
-    val vipPendingCancel: Flow<Boolean> = dataStore.data.map { preferences ->
+    val vipPendingCancel: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[VIP_PENDING_CANCEL_KEY] ?: false
     }
 
-    val vipPendingCancelReason: Flow<String?> = dataStore.data.map { preferences ->
+    val vipPendingCancelReason: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[VIP_PENDING_CANCEL_REASON_KEY]
     }
 
@@ -1350,7 +1350,7 @@ class ServerSettingsRepository @Inject constructor(
     // behaves exactly as it did before these keys existed.
 
     /** [com.raddstream.app.viewmodel.ImageQuality] enum name; `AUTO` unless told otherwise. */
-    val imageQualityChoice: Flow<String> = dataStore.data.map { preferences ->
+    val imageQualityChoice: Flow<String> = dataStore.safeData().map { preferences ->
         preferences[IMAGE_QUALITY_KEY] ?: DEFAULT_IMAGE_QUALITY
     }
 
@@ -1359,7 +1359,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** May images and kept items be fetched while on metered mobile data? */
-    val mobileDataAllowed: Flow<Boolean> = dataStore.data.map { preferences ->
+    val mobileDataAllowed: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[MOBILE_DATA_KEY] ?: false
     }
 
@@ -1373,7 +1373,7 @@ class ServerSettingsRepository @Inject constructor(
      * Pakistan Wi-Fi is slow, mobile is fast with big packages — data
      * saver only when the user turns it on in Settings).
      */
-    val dataSaver: Flow<Boolean> = dataStore.data.map { preferences ->
+    val dataSaver: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[DATA_SAVER_KEY] ?: false
     }
 
@@ -1387,7 +1387,7 @@ class ServerSettingsRepository @Inject constructor(
      * mistake this exists to prevent. The viewer can switch it off in
      * Settings; the download then starts on whatever network is up.
      */
-    val wifiOnlyDownloads: Flow<Boolean> = dataStore.data.map { preferences ->
+    val wifiOnlyDownloads: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[WIFI_ONLY_DOWNLOADS_KEY] ?: true
     }
 
@@ -1401,11 +1401,11 @@ class ServerSettingsRepository @Inject constructor(
      * the Settings "Data used" row reads. Flushed in 1 MB steps by the
      * tracker, so a hot path never writes per segment.
      */
-    val dataUsageStreamedBytes: Flow<Long> = dataStore.data.map { preferences ->
+    val dataUsageStreamedBytes: Flow<Long> = dataStore.safeData().map { preferences ->
         preferences[DATA_USAGE_STREAMED_BYTES_KEY] ?: 0L
     }
 
-    val dataUsageDownloadedBytes: Flow<Long> = dataStore.data.map { preferences ->
+    val dataUsageDownloadedBytes: Flow<Long> = dataStore.safeData().map { preferences ->
         preferences[DATA_USAGE_DOWNLOADED_BYTES_KEY] ?: 0L
     }
 
@@ -1430,7 +1430,7 @@ class ServerSettingsRepository @Inject constructor(
      * refused; it waits here until Wi-Fi arrives (or the viewer taps
      * "Download now"). The ids are the download rows' ids.
      */
-    val deferredDownloads: Flow<Set<String>> = dataStore.data.map { preferences ->
+    val deferredDownloads: Flow<Set<String>> = dataStore.safeData().map { preferences ->
         preferences[DEFERRED_DOWNLOADS_KEY] ?: emptySet()
     }
 
@@ -1456,7 +1456,7 @@ class ServerSettingsRepository @Inject constructor(
      * touched — one watched episode does not mean the season file is done.
      * The notice names what was deleted.
      */
-    val autoDeleteWatched: Flow<Boolean> = dataStore.data.map { preferences ->
+    val autoDeleteWatched: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[AUTO_DELETE_WATCHED_KEY] ?: false
     }
 
@@ -1472,7 +1472,7 @@ class ServerSettingsRepository @Inject constructor(
      * is always Wi-Fi-only and stops below the 500 MB free-space floor,
      * independent of [wifiOnlyDownloads].
      */
-    val smartDownloadsEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val smartDownloadsEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[SMART_DOWNLOADS_KEY] ?: false
     }
 
@@ -1488,7 +1488,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val smartDownloadSchedule:
         Flow<com.raddstream.app.data.downloads.DownloadSchedule> =
-        dataStore.data.map { preferences ->
+        dataStore.safeData().map { preferences ->
             com.raddstream.app.data.downloads.DownloadSchedule(
                 enabled = preferences[SMART_DOWNLOAD_SCHEDULE_KEY] ?: false,
                 startHour = preferences[SMART_DOWNLOAD_SCHEDULE_START_KEY]
@@ -1513,7 +1513,7 @@ class ServerSettingsRepository @Inject constructor(
      * still on the device, and an episode whose size the server never
      * stated counts as zero — never as a guess.
      */
-    val downloadsForYouCapGb: Flow<Int> = dataStore.data.map { preferences ->
+    val downloadsForYouCapGb: Flow<Int> = dataStore.safeData().map { preferences ->
         preferences[DOWNLOADS_FOR_YOU_CAP_GB_KEY]
             ?.takeIf { it in DOWNLOADS_FOR_YOU_CAP_OPTIONS }
             ?: DOWNLOADS_FOR_YOU_CAP_DEFAULT_GB
@@ -1532,7 +1532,7 @@ class ServerSettingsRepository @Inject constructor(
      * isPipAllowedBySystem): if PiP is off for this app in the system
      * settings, the auto-enter silently skips. Live never auto-enters.
      */
-    val autoPip: Flow<Boolean> = dataStore.data.map { preferences ->
+    val autoPip: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[AUTO_PIP_KEY] ?: true
     }
 
@@ -1541,7 +1541,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** How long an offline keep survives before the sweeper deletes it: 3 or 6 hours. */
-    val keepTtlHours: Flow<Int> = dataStore.data.map { preferences ->
+    val keepTtlHours: Flow<Int> = dataStore.safeData().map { preferences ->
         preferences[KEEP_TTL_KEY]?.takeIf { it == KEEP_TTL_HOURS_3 || it == KEEP_TTL_HOURS_6 }
             ?: DEFAULT_KEEP_TTL_HOURS
     }
@@ -1558,7 +1558,7 @@ class ServerSettingsRepository @Inject constructor(
      * indistinguishable from never-set; an explicit Off stored as nothing would come back as
      * the region's English on the next playback.
      */
-    val preferredSubtitleLanguage: Flow<String?> = dataStore.data.map { preferences ->
+    val preferredSubtitleLanguage: Flow<String?> = dataStore.safeData().map { preferences ->
         // 3960 panel consumption: user pick wins; otherwise panel
         // subtitle_default_on / default_subtitle_language decide.
         preferences[PREFERRED_SUBTITLE_LANGUAGE_KEY] ?: when {
@@ -1588,7 +1588,7 @@ class ServerSettingsRepository @Inject constructor(
      * [com.raddstream.app.data.local.TitleSyncPrefs] instead, keyed by workRef, and the
      * player re-applies its live offset through `withDelay` whenever this flow answers.
      */
-    val subtitleStyle: Flow<SubtitleUiSettings> = dataStore.data.map { preferences ->
+    val subtitleStyle: Flow<SubtitleUiSettings> = dataStore.safeData().map { preferences ->
         subtitleStyleOf(
             // Viewer never set a size: panel subtitle_size_sp is the default.
             sizePercent = preferences[SUBTITLE_SIZE_KEY]
@@ -1654,7 +1654,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /** Dynamic colour from the wallpaper: OFF, because the brand scheme is the design. */
-    val dynamicColorEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    val dynamicColorEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[DYNAMIC_COLOR_KEY] ?: false
     }
 
@@ -1669,7 +1669,7 @@ class ServerSettingsRepository @Inject constructor(
      * re-enter it for every episode, and a player that forgets it is a control that lies.
      * An unreadable stored name is [DEFAULT_VIEW_MODE], never a guess.
      */
-    val viewModeChoice: Flow<String> = dataStore.data.map { preferences ->
+    val viewModeChoice: Flow<String> = dataStore.safeData().map { preferences ->
         preferences[VIEW_MODE_KEY]?.takeIf { it == VIEW_MODE_STANDARD || it == VIEW_MODE_PURE_CINEMA }
             ?: DEFAULT_VIEW_MODE
     }
@@ -1688,7 +1688,7 @@ class ServerSettingsRepository @Inject constructor(
      * guess. The automatic failover never writes here: a fallback is ephemeral, and the
      * next title starts in the mode the viewer chose.
      */
-    val decoderMode: Flow<String> = dataStore.data.map { preferences ->
+    val decoderMode: Flow<String> = dataStore.safeData().map { preferences ->
         preferences[DECODER_MODE_KEY]?.takeIf { it == DECODER_MODE_HARDWARE || it == DECODER_MODE_SOFTWARE }
             ?: DEFAULT_DECODER_MODE
     }
@@ -1712,17 +1712,17 @@ class ServerSettingsRepository @Inject constructor(
     // See [com.raddstream.app.viewmodel.KidsLock].
 
     /** The salted hash of the parent PIN, or null when no PIN is set. */
-    val kidsLockPinHash: Flow<String?> = dataStore.data.map { preferences ->
+    val kidsLockPinHash: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[KIDS_LOCK_PIN_HASH_KEY]?.takeIf { it.isNotBlank() }
     }
 
     /** The salt the hash above was minted with, or null when no PIN is set. */
-    val kidsLockSalt: Flow<String?> = dataStore.data.map { preferences ->
+    val kidsLockSalt: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[KIDS_LOCK_SALT_KEY]?.takeIf { it.isNotBlank() }
     }
 
     /** True once a PIN exists — the setup flow's "already set up" answer. */
-    val kidsLockPinSet: Flow<Boolean> = dataStore.data.map { preferences ->
+    val kidsLockPinSet: Flow<Boolean> = dataStore.safeData().map { preferences ->
         !preferences[KIDS_LOCK_PIN_HASH_KEY].isNullOrBlank() &&
             !preferences[KIDS_LOCK_SALT_KEY].isNullOrBlank()
     }
@@ -1743,7 +1743,7 @@ class ServerSettingsRepository @Inject constructor(
     // and Home/Detail/Player re-ran their kids-mode reactions. Only a
     // real flip may emit now.
     val kidsModeActive: Flow<Boolean> =
-        dataStore.data.distinctBoolean(KIDS_MODE_ACTIVE_KEY, default = false)
+        dataStore.safeData().distinctBoolean(KIDS_MODE_ACTIVE_KEY, default = false)
 
     /**
      * b3745: synchronous Kids truth once known (null = store has not
@@ -1764,7 +1764,7 @@ class ServerSettingsRepository @Inject constructor(
      * code recovery is ready" answer. The verifier itself (salt + hash)
      * never leaves this class; no flow exposes it or the code.
      */
-    val kidsRecoverySet: Flow<Boolean> = dataStore.data.map { preferences ->
+    val kidsRecoverySet: Flow<Boolean> = dataStore.safeData().map { preferences ->
         !preferences[KIDS_RECOVERY_HASH_KEY].isNullOrBlank() &&
             !preferences[KIDS_RECOVERY_SALT_KEY].isNullOrBlank()
     }
@@ -1832,7 +1832,7 @@ class ServerSettingsRepository @Inject constructor(
         val code = syncKey.first()?.let {
             com.raddstream.app.viewmodel.KidsLock.normalizeRecoveryCode(it)
         } ?: return
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         val salt = preferences[KIDS_RECOVERY_SALT_KEY]?.takeIf { it.isNotBlank() }
         val hash = preferences[KIDS_RECOVERY_HASH_KEY]?.takeIf { it.isNotBlank() }
         if (com.raddstream.app.viewmodel.KidsLock.verifyRecoveryCode(code, salt, hash)) return
@@ -1850,7 +1850,7 @@ class ServerSettingsRepository @Inject constructor(
      * never stored, displayed, or logged.
      */
     suspend fun verifyKidsRecoveryCode(code: String): Boolean {
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         val salt = preferences[KIDS_RECOVERY_SALT_KEY]?.takeIf { it.isNotBlank() }
         val hash = preferences[KIDS_RECOVERY_HASH_KEY]?.takeIf { it.isNotBlank() }
         return com.raddstream.app.viewmodel.KidsLock.verifyRecoveryCode(code, salt, hash)
@@ -1862,7 +1862,7 @@ class ServerSettingsRepository @Inject constructor(
      * death or reboot cannot reset the lockout a guessing child earned.
      */
     suspend fun kidsAuthThrottle(): Pair<Int, Long?> {
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         return (preferences[KIDS_AUTH_FAILED_ATTEMPTS_KEY] ?: 0) to
             preferences[KIDS_AUTH_LAST_FAILED_AT_KEY]?.takeIf { it > 0L }
     }
@@ -1901,7 +1901,7 @@ class ServerSettingsRepository @Inject constructor(
      * exactly that. Storing it is not activation: nothing in this app treats a pending
      * reference as a paid account.
      */
-    val vipPendingSubmission: Flow<VipPendingSubmission?> = dataStore.data.map { preferences ->
+    val vipPendingSubmission: Flow<VipPendingSubmission?> = dataStore.safeData().map { preferences ->
         val transactionId = preferences[VIP_PENDING_TID_KEY]?.takeIf { it.isNotBlank() }
             ?: return@map null
         VipPendingSubmission(
@@ -1940,7 +1940,7 @@ class ServerSettingsRepository @Inject constructor(
      * no pass has ever been granted. Stored here rather than in a ViewModel because a
      * reward the app forgets on process death would be a reward the viewer did not get.
      */
-    val rewardedVipExpiresAt: Flow<Long> = dataStore.data.map { preferences ->
+    val rewardedVipExpiresAt: Flow<Long> = dataStore.safeData().map { preferences ->
         preferences[REWARDED_VIP_EXPIRES_AT_KEY] ?: 0L
     }
 

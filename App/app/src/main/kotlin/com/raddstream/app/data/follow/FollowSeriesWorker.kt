@@ -53,8 +53,9 @@ class FollowSeriesWorker @AssistedInject constructor(
                 com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "ok")
                 Result.success()
             },
-            onFailure = {
-                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "error", it)
+            onFailure = { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("followed-series", "error", error)
                 Result.success()
             },
         )
@@ -134,7 +135,7 @@ suspend fun checkFollowedSeries(
         runCatching { checkOneSeries(series, dao, catalog, onNewEpisode) }
             .onFailure {
                 com.raddstream.app.diagnostics.DiagnosticsBus
-                    .recordBackground("followed-series-one", "error", it)
+                    .recordBackground("followed-series-one", "error", error)
             }
     }
 }

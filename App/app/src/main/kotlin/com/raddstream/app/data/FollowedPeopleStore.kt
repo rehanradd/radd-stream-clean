@@ -32,7 +32,7 @@ class FollowedPeopleStore @Inject constructor(
     private val key = stringSetPreferencesKey("followed_people_names")
 
     fun isFollowed(name: String): Flow<Boolean> =
-        context.followedPeopleDataStore.data.map { name.trim().lowercase() in it[key].orEmpty() }
+        context.followedPeopleDataStore.safeData().map { name.trim().lowercase() in it[key].orEmpty() }
 
     suspend fun toggle(name: String): Boolean {
         val k = name.trim().lowercase()

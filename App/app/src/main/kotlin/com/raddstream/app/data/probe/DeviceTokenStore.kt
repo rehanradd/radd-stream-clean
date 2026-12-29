@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.raddstream.app.data.safeData
 import com.raddstream.app.data.settingsCorruptionHandler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -34,7 +35,7 @@ class DeviceTokenStore @Inject constructor(
 
     /** The stored token, or null when this install has never minted one. */
     suspend fun token(): String? =
-        dataStore.data.map { it[DEVICE_TOKEN_KEY]?.takeIf { value -> isUuid(value) } }.first()
+        dataStore.safeData().map { it[DEVICE_TOKEN_KEY]?.takeIf { value -> isUuid(value) } }.first()
 
     /** The install's token, minting one (a random UUID) the first time. */
     override suspend fun getOrCreate(): String {

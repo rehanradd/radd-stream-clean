@@ -82,7 +82,7 @@ class PreferredPrintStore @Inject constructor(
 
     suspend fun rememberedPrintFor(workRef: String): RememberedPrint? {
         if (workRef.isBlank()) return null
-        val preferences = dataStore.data.first()
+        val preferences = dataStore.safeData().first()
         return parseRememberedPrint(preferences[stringPreferencesKey(preferredPrintKey(workRef))])
     }
 

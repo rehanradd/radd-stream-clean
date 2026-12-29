@@ -427,8 +427,10 @@ object PanelKnobs {
         for ((from, to) in phrases) s = s.replace(from, to)
         // Any casing of the two-word name becomes the one brand name.
         s = s.replace(
-            Regex("(?i)\\b" + Brand.name.substringBefore(" ") + "\\s+" +
-                Brand.name.substringAfter(" ") + "\\b"),
+            Regex(
+                "(?i)\\b" + Regex.escape(Brand.name.substringBefore(" ")) + "\\s+" +
+                    Regex.escape(Brand.name.substringAfter(" ")) + "\\b",
+            ),
             Brand.name,
         )
         val words = listOf(

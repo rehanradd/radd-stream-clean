@@ -45,8 +45,9 @@ class ProbeWorker @AssistedInject constructor(
                 com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "ok")
                 Result.success()
             },
-            onFailure = {
-                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "error", it)
+            onFailure = { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                com.raddstream.app.diagnostics.DiagnosticsBus.recordBackground("device-probe", "error", error)
                 Result.success()
             },
         )
