@@ -62,6 +62,6 @@ class LaneHomeFlaws2Test {
         compose.onNodeWithContentDescription("Geo, live", substring = true)
             .assertWidthIsEqualTo(82.dp).assertHeightIsEqualTo(52.dp)
         compose.onNodeWithTag("homePremiumCrownGlyph", useUnmergedTree = true)
-            .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp) // approved crown
+            .assertWidthIsEqualTo(26.dp).assertHeightIsEqualTo(26.dp) // premium dead-feel fix
     }
 }

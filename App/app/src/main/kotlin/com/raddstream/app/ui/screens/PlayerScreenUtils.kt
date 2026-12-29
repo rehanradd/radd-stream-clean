@@ -319,10 +319,12 @@ internal fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
     return this
         .pressScale(source, pressedScale = 0.98f)
         .indication(source, ripple(bounded = true))
-        .clickable(
-            interactionSource = source,
-            indication = null,
-            role = Role.Button,
-            onClick = onClick,
+        .then(
+            Modifier.clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         )
 }

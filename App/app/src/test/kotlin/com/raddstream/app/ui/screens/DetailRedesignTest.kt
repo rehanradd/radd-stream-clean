@@ -315,7 +315,8 @@ class DetailRedesignTest {
         compose.onNodeWithContentDescription("Episode 1 \u00b7 Second, selected") // chip speaks proven title
             .performScrollTo().assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(null, played)
+        // Episode chip tap plays directly (30 Dec device flaw).
+        assertEquals(2 to 1, played)
         // Design lock 25 Dec: no Play Now pill — the hero centre
         // disc is the one Play and plays the selected episode.
         compose.onNodeWithText("Play Now").assertDoesNotExist()
