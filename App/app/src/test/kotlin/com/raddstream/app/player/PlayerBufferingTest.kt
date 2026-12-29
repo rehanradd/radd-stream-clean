@@ -355,14 +355,12 @@ class PlayerBufferingTest {
     }
 
     /** The four owner references inside one `setBufferDurationsMs` call, in the order they appear. */
-    private fun orderedOwners(text: String): List<MatchResult> =
-        Regex("""setBufferDurationsMs\(([^)]*)\)""").find(text)
-            ?.groupValues
-            ?.get(1)
-            ?.let { block ->
-                Regex("""PlayerBuffering\.(\w+)""").findAll(block).toList()
-            }
-            ?: emptyList()
+    private fun orderedOwners(text: String): List<MatchResult> {
+        val start = text.indexOf("setBufferDurationsMs(")
+        if (start < 0) return emptyList()
+        val block = text.substring(start, text.indexOf(".build()", start).takeIf { it > start } ?: text.length)
+        return Regex("""PlayerBuffering\.(\w+)""").findAll(block).toList()
+    }
 
     /**
      * The part of the service that builds the player and installs the policy on it. Every wiring
