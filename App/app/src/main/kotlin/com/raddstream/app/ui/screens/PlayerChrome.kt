@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -168,6 +169,8 @@ internal fun TopBar(
     // shrink first (PlayerAuditPolicy.topBarSeatBudget).
     val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(
         state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase,
+        firstFrameRendered = state.firstFrameRendered,
+        playWhenReady = state.playWhenReady,
     )
     // LIMRUN: audio/CC/PiP must never vanish narrow — always show,
     // smaller targets instead of hiding in More.
@@ -734,6 +737,7 @@ internal fun BottomControls(
     onActivity: () -> Unit,
     onScrubPreview: (Long) -> Unit = {},
     onScrubCommit: (Long) -> Unit,
+    onScrubCancel: () -> Unit = {},
     onTogglePlayPause: () -> Unit = {},
     onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
@@ -854,6 +858,7 @@ internal fun BottomControls(
                         onSeek = { onSeekTo(it) },
                         onScrubPreview = onScrubPreview,
                         onScrubCommit = onScrubCommit,
+                        onScrubCancel = onScrubCancel,
                         onActivity = onActivity,
                     )
                     Text(
@@ -1057,8 +1062,13 @@ internal fun HorizontalPlayerControls(
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onFullscreen: () -> Unit,
+    onScrubPreview: (Long) -> Unit = {},
+    onScrubCommit: ((Long) -> Unit)? = null,
+    onScrubCancel: () -> Unit = {},
+    onDoubleTapSideSeek: ((Long, com.raddstream.app.player.ScreenZone) -> Unit)? = null,
 ) {
     var userRequested by remember { mutableStateOf(true) }
+    var paneWidthPx by remember { mutableStateOf(0) }
     var autoHideElapsed by remember { mutableStateOf(false) }
     val centreIcon = horizontalCentreIcon(
         isPlaying = state.isPlaying,
@@ -1089,10 +1099,34 @@ internal fun HorizontalPlayerControls(
     val controlsEnter = if (reduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects())
     val controlsExit = if (reduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects())
     val centreFadeMs = if (reduceMotion) 30 else 160
-    Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")) {
-        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying, centreIcon) {
+    Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")
+        .onSizeChanged { paneWidthPx = it.width }) {
+        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying, centreIcon, paneWidthPx) {
             detectTapGestures(
-                onDoubleTap = { onFullscreen() },
+                onDoubleTap = { offset ->
+                    // Centre double-tap = fullscreen (locked rule);
+                    // side double-tap = seek with ripple.
+                    val width = paneWidthPx.toFloat().coerceAtLeast(1f)
+                    val zone = when {
+                        offset.x < width / 3f -> com.raddstream.app.player.ScreenZone.LEFT
+                        offset.x > width * 2f / 3f -> com.raddstream.app.player.ScreenZone.RIGHT
+                        else -> com.raddstream.app.player.ScreenZone.CENTER
+                    }
+                    val seek = onDoubleTapSideSeek
+                    if (seek != null && zone != com.raddstream.app.player.ScreenZone.CENTER) {
+                        userRequested = true
+                        seek(
+                            if (zone == com.raddstream.app.player.ScreenZone.LEFT) {
+                                -state.seekStepMs
+                            } else {
+                                state.seekStepMs
+                            },
+                            zone,
+                        )
+                    } else {
+                        onFullscreen()
+                    }
+                },
                 onTap = {
                     if (horizontalTapKeepsPlayIntent(centreIcon) ||
                         (actuallyPlaying && !controlsVisible)
@@ -1176,6 +1210,9 @@ internal fun HorizontalPlayerControls(
                     durationMs = state.displayDurationMs,
                     enabled = state.displayDurationMs > 0L,
                     onSeek = onSeekTo,
+                    onScrubPreview = onScrubPreview,
+                    onScrubCommit = onScrubCommit ?: onSeekTo,
+                    onScrubCancel = onScrubCancel,
                     onActivity = { userRequested = true },
                 )
                 IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {

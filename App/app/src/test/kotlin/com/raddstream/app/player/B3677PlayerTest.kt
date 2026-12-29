@@ -40,9 +40,11 @@ class B3677PlayerTest {
     }
 
     @Test
-    fun `declared language wins over contradictory label`() {
-        assertEquals("English", AudioTrackMatcher.displayAudioName("eng", "Hindi"))
-        assertEquals("Hindi", AudioTrackMatcher.displayAudioName("hin", "English"))
+    fun `label language wins over shared or contradictory tag`() {
+        // Deep audit 29 Dec: muxers stamp every dub "en"; the
+        // label is the sound the viewer actually hears.
+        assertEquals("Hindi", AudioTrackMatcher.displayAudioName("eng", "Hindi"))
+        assertEquals("English", AudioTrackMatcher.displayAudioName("hin", "English"))
     }
 
     @Test

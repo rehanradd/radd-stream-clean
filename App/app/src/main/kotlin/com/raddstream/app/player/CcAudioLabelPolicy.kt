@@ -118,6 +118,10 @@ object AudioTrackLabelPolicy {
         serverAudioLanguages: List<String> = emptyList(),
         audioTrackCount: Int = 1,
     ): String {
+        // Resolved label with a distinctness suffix (Hindi (5.1))
+        // is already truth; re-resolving would strip the suffix.
+        trackLabel?.trim()?.takeIf { it.contains(" (") && !isNumberedFallback(it) }
+            ?.let { return it }
         AudioTrackMatcher.displayAudioName(trackLanguage, trackLabel)
             ?.takeIf { !isNumberedFallback(it) }
             ?.let { return it }

@@ -273,9 +273,27 @@ object AudioTrackMatcher {
      * Null means the track has nothing worth printing, and the caller
      * omits the field instead of inventing a name.
      */
-    fun displayAudioName(language: String?, label: String?): String? =
-        displayName(language)
+    fun displayAudioName(language: String?, label: String?): String? {
+        // Shared/conflicting tag: muxers stamp every dub "en" while
+        // the label says Hindi/English. An unambiguous label
+        // language that conflicts with the tag is the truth the
+        // viewer hears; the tag wins only when they agree or the
+        // label names no single language.
+        val labelCode = languageCodeFromLabel(label)
+        val tagCode = canonicalLanguageCode(language)
+        if (labelCode != null && tagCode != null && labelCode != tagCode) {
+            return displayName(labelCode)
+        }
+        return displayName(language)
             ?: label?.trim()?.takeIf { it.isNotEmpty() && !isRawTrackId(it) && !isSiteTagLabel(it) }
+    }
+
+    /** Effective language code: conflicting unambiguous label wins over tag. */
+    fun effectiveLanguageCode(language: String?, label: String?): String? {
+        val labelCode = languageCodeFromLabel(label)
+        val tagCode = canonicalLanguageCode(language)
+        return if (labelCode != null && tagCode != null && labelCode != tagCode) labelCode else tagCode ?: labelCode
+    }
 
     /**
      * Lane4 audio proof: the one language a human label unambiguously
@@ -330,15 +348,14 @@ object AudioTrackMatcher {
     }
 
     private fun pickFor(tracks: List<AudioCandidate>, request: LanguageRequest): Pick {
-        // Tag match first: a declared language outranks whatever a label happens to say.
+        // Effective match first: tag, unless an unambiguous label
+        // language conflicts (shared "en" tag on Hindi+English dubs).
         val byTag = if (request.code == null) emptyList() else
-            tracks.filter { canonicalLanguageCode(it.language) == request.code }
+            tracks.filter { effectiveLanguageCode(it.language, it.label) == request.code }
         decide(byTag)?.let { return it }
 
-        // Label match second, for tracks that never declared a language worth trusting, so
-        // a track already judged by its own atom is never re-judged by its decoration.
         val byLabel = tracks.filter {
-            !declaresLanguage(it.language) && mentionsLanguage(it.label, request)
+            effectiveLanguageCode(it.language, it.label) == null && mentionsLanguage(it.label, request)
         }
         decide(byLabel)?.let { return it }
 

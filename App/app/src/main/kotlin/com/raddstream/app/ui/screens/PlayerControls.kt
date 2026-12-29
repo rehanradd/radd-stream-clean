@@ -254,6 +254,7 @@ internal fun Scrubber(
     onSeek: (Long) -> Unit,
     onScrubPreview: (Long) -> Unit = {},
     onScrubCommit: (Long) -> Unit = onSeek,
+    onScrubCancel: () -> Unit = {},
     onActivity: () -> Unit,
     // Title/episode identity: a drag target from the previous title
     // must never paint on the next title's line (27 Dec 2026).
@@ -276,6 +277,7 @@ internal fun Scrubber(
     val latestOnActivity by rememberUpdatedState(onActivity)
     val latestOnScrubPreview by rememberUpdatedState(onScrubPreview)
     val latestOnScrubCommit by rememberUpdatedState(onScrubCommit)
+    val latestOnScrubCancel by rememberUpdatedState(onScrubCancel)
     // P5 (player fixes) — WIRED by the 2026-11-25 BOM bump: material3 1.5.0
     // makes MotionScheme public and RaddStreamTheme sets
     // motionScheme = MotionScheme.expressive(). The expansion still rides the
@@ -395,12 +397,17 @@ internal fun Scrubber(
                             var latestTarget = targetFor(down.position.x)
                             var maxDragPx = 0f
                             var released = false
+                            var secondFinger = false
                             draggingTargetMs = latestTarget
                             latestOnActivity()
                             latestOnScrubPreview(latestTarget)
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Main)
+                                    if (event.changes.count { it.pressed } > 1) {
+                                        secondFinger = true
+                                        break
+                                    }
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     latestTarget = targetFor(change.position.x)
                                     maxDragPx = maxOf(maxDragPx, kotlin.math.abs(change.position.x - down.position.x))
@@ -418,8 +425,12 @@ internal fun Scrubber(
                                 // Unknown duration: a tap is not a seek
                                 // (relative target = current position,
                                 // committing it could reload the print).
-                                if (released && (latestDurationMs > 0L || maxDragPx > viewConfiguration.touchSlop)) {
+                                if (released && !secondFinger && (latestDurationMs > 0L || maxDragPx > viewConfiguration.touchSlop)) {
                                     latestOnScrubCommit(latestTarget)
+                                } else {
+                                    // Cancel/second finger: preview
+                                    // clears, no seek commits.
+                                    latestOnScrubCancel()
                                 }
                             }
                         }

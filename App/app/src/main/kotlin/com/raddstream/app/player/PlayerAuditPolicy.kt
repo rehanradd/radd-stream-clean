@@ -177,7 +177,9 @@ object PlayerAuditPolicy {
         isBuffering: Boolean,
         startSettled: Boolean,
         dialogBlocking: Boolean,
-    ): Boolean = visible && isPlaying && !isBuffering && startSettled && !dialogBlocking
+        firstFrameRendered: Boolean = true,
+    ): Boolean = visible && isPlaying && !isBuffering && startSettled &&
+        !dialogBlocking && firstFrameRendered
 
     /** Next candidates: same-season successor, then next season E1. */
     fun nextEpisodeCandidates(season: Int, episode: Int): List<Pair<Int, Int>> =
@@ -737,7 +739,10 @@ object PlayerAuditPolicy {
      * that the viewer and the new-title FIT reset own the aspect.
      */
     fun shouldApplySavedAspect(hasBundle: Boolean, alreadyApplied: Boolean): Boolean =
-        !hasBundle && !alreadyApplied
+        // Saved global preference honoured once per player, even if
+        // a bundle raced ahead of the DataStore read; later
+        // emissions never stomp a live viewer change.
+        !alreadyApplied
 
     /**
      * Lane B pillarbox: Fill width is the new-title default, so a
@@ -769,7 +774,10 @@ object PlayerAuditPolicy {
         locked: Boolean,
         inPip: Boolean,
         pureCinema: Boolean,
-    ): Boolean = !locked && !inPip && !pureCinema &&
+        horizontal: Boolean = false,
+        bottomChromeVisible: Boolean = false,
+    ): Boolean = !locked && !inPip && !pureCinema && !horizontal &&
+        !bottomChromeVisible &&
         mode in setOf(AspectMode.ZOOM, AspectMode.FILL, AspectMode.FIXED_HEIGHT)
 
     /**

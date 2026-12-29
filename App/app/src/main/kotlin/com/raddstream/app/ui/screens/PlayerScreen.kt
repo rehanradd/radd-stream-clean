@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,7 +105,6 @@ import com.raddstream.app.player.PipModeState
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.posterSeedVisible
 import com.raddstream.app.player.playerBottomChromeVisible
-import com.raddstream.app.player.playerCenterFeedback
 import com.raddstream.app.player.playerDisplayTitle
 import com.raddstream.app.player.showInPlaybackNext
 import com.raddstream.app.player.ScrubThumbnails
@@ -335,6 +335,8 @@ internal fun PlayerScreenContent(
     BackHandler { collapseBack() }
 
     var controlsVisible by remember { mutableStateOf(true) }
+    // Hidden back/pill wait for chrome exit fade: one seat only.
+    var chromeExitDone by remember { mutableStateOf(false) }
     var interactTick by remember { mutableStateOf(0L) }
     // B3634: unlock always lands on visible chrome, never a frozen
     // hidden-controls picture the viewer must tap blindly to recover.
@@ -420,28 +422,6 @@ internal fun PlayerScreenContent(
     var hud by remember { mutableStateOf<Hud?>(null) }
     var snackbar by remember { mutableStateOf<PlayerSnackbar?>(null) }
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
-
-    // PL-5 (player polish): the buffering spinner's anti-flicker delay. A
-    // sub-second stall used to flash the ring (and the "Buffering… 42%"
-    // plate) for a frame — the spinner only earns its place once the
-    // stall has lasted 300 ms. The gate lives here, outside CenterSpinner,
-    // so the playerCenterBuffering golden (which composes CenterSpinner
-    // directly) does not move. The wanted condition mirrors CenterSpinner's
-    // own early returns: after start, buffering; before the first frame,
-    // the SILENT stage only.
-    var bufferingFeedbackVisible by remember { mutableStateOf(false) }
-    val bufferingFeedbackWanted =
-        (state.startPhase == StartPhase.NONE && state.isBuffering) ||
-            (state.startPhase != StartPhase.NONE &&
-                state.startDeadlineStage == StartDeadlineStage.SILENT)
-    LaunchedEffect(bufferingFeedbackWanted) {
-        if (bufferingFeedbackWanted) {
-            delay(300)
-            bufferingFeedbackVisible = true
-        } else {
-            bufferingFeedbackVisible = false
-        }
-    }
 
     // Scrub thumbnails (P2-5, B-23): a sprite sheet built from the frames
     // the main player already decoded — no second ExoPlayer. The sheet
@@ -806,10 +786,11 @@ internal fun PlayerScreenContent(
     LaunchedEffect(controlsVisible, state.isPlaying) {
         if (controlsVisible && state.isPlaying) interactTick = System.nanoTime()
     }
-    LaunchedEffect(controlsVisible, state.isPlaying, state.startPhase, interactTick, state.dialogBlocking, scrubPreviewMs != null, state.boosting) {
+    LaunchedEffect(controlsVisible, state.isPlaying, state.startPhase, interactTick, state.dialogBlocking, scrubPreviewMs != null, state.boosting, state.firstFrameRendered) {
         if (scrubPreviewMs == null && !state.boosting && PlayerAuditPolicy.controlsAutoHideAllowed(
                 controlsVisible, state.isPlaying, state.isBuffering,
                 state.startPhase == StartPhase.NONE, state.dialogBlocking,
+                firstFrameRendered = state.firstFrameRendered || state.audioOnly,
             )
         ) {
             delay(PLAYER_CONTROLS_AUTO_HIDE_MS)
@@ -947,6 +928,8 @@ internal fun PlayerScreenContent(
                 isPlaying = state.isPlaying,
                 isBuffering = state.isBuffering || state.isBufferingPaused,
                 autoWavePending = state.autoWavePending,
+                firstFrameRendered = state.firstFrameRendered,
+                playWhenReady = state.playWhenReady,
             )
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -971,19 +954,72 @@ internal fun PlayerScreenContent(
         if (!inPipState) NativeSubtitlePill(state, subtitleClearanceDp)
 
 
+        // Skin change crossfades: horizontal fades out on the same
+        // alpha-only timing the landscape chrome fades in with.
+        // Same surface/controller/clock underneath — no reload,
+        // seek or pause; landscape seats and look are untouched.
+        val skinReduceMotion = rememberReduceMotion()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = horizontal,
+            enter = if (skinReduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects()),
+            exit = if (skinReduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects()),
+            modifier = Modifier.fillMaxSize()
+                // Exiting skin: no touch, no semantics — action
+                // layers above own the screen during crossfade.
+                .then(
+                    if (horizontal) Modifier else Modifier
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(
+                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+                                    ).changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                        .clearAndSetSemantics { },
+                ),
+        ) {
+            HorizontalPlayerControls(
+                state = state,
+                onBack = onBackClick,
+                showBack = !embeddedHorizontal,
+                onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
+                onSeekTo = { vm.seekTo(it, immediate = true) },
+                onScrubPreview = { scrubPreviewMs = it; interactTick = System.nanoTime() },
+                onScrubCommit = {
+                    vm.seekTo(it, immediate = true)
+                    scrubPreviewMs = null
+                    interactTick = System.nanoTime()
+                },
+                onScrubCancel = { scrubPreviewMs = null },
+                onDoubleTapSideSeek = { deltaMs, zone ->
+                    if (vm.seekBy(deltaMs)) vm.showRipple(zone, deltaMs)
+                    interactTick = System.nanoTime()
+                },
+                onFullscreen = {
+                    // Same player, shape only: no guard seek, no
+                    // reload, no pause — position/time continue.
+                    // Shape effect asserts landscape + fullscreen.
+                    setHorizontal(false)
+                },
+            )
+        }
+
         // 3 — gesture plane. In PiP only surface+subs render; system tap expands.
-        if (!inPipState && !horizontal) GestureOverlay(
+        if (!inPipState) GestureOverlay(
+            horizontal = horizontal,
             state = state,
             vm = vm,
             // 3487: while the bottom chrome is up, its band (seekbar +
             // control row) is excluded from the gesture plane so a
             // scrubber drag seeks instead of re-timing subtitles.
-            bottomChromeVisible = !state.locked && playerBottomChromeVisible(
+            bottomChromeVisible = horizontal || (!state.locked && playerBottomChromeVisible(
                 controlsVisible = controlsVisible,
                 startPhase = state.startPhase,
                 blockingCardVisible = blockingCardVisible,
                 resumeOfferVisible = state.resumeOfferMs != null,
-            ),
+            )),
             controlsVisible = controlsVisible,
             onToggleControls = {
                 // 3685: paused controls stay — tap only re-shows/resets.
@@ -1025,9 +1061,11 @@ internal fun PlayerScreenContent(
                 scrubPreviewMs = null
                 interactTick = System.nanoTime()
             },
+            onScrubCancel = { scrubPreviewMs = null },
             onBoostStart = {
+                // One badge: state.boosting BoostBadge only, and
+                // only when boost actually started.
                 vm.beginBoost()
-                hud = Hud.Boost
                 interactTick = System.nanoTime()
             },
             onBoostEnd = vm::endBoost,
@@ -1107,20 +1145,19 @@ internal fun PlayerScreenContent(
         // on a plain `if`. (MaterialTheme.motionScheme itself is internal in
         // the pinned material3 1.4.0; wiring it is the BOM-bump follow-up.)
         val inPip = inPipState
-        val chromeVisible = !horizontal && !inPip && (controlsVisible || state.startPhase != StartPhase.NONE)
+        val chromeVisible = !horizontal && !inPip && (controlsVisible || state.startPhase != StartPhase.NONE || state.awaitingFirstFrame)
+        LaunchedEffect(chromeVisible) {
+            if (chromeVisible) chromeExitDone = false else {
+                delay(400L)
+                chromeExitDone = true
+            }
+        }
         // Launch fix (13 Dec 2026): ONE centre narrator at a time, and
         // the bottom group stands down while a card owns the screen —
         // see playerCenterFeedback / playerBottomChromeVisible. The top
         // bar above still forces visible during a start (Back must
         // always be reachable); only the bottom stack yields.
-        val centerFeedback = playerCenterFeedback(
-            startPhase = state.startPhase,
-            startDeadlineStage = state.startDeadlineStage,
-            isBuffering = state.isBuffering || state.isBufferingPaused,
-            isPlaying = state.isPlaying,
-            blockingCardVisible = blockingCardVisible,
-            feedbackVisible = bufferingFeedbackVisible,
-        )
+        // One narrator: top label/pill + poster seed (awaitingFirstFrame).
         val bottomChromeVisible = !horizontal && playerBottomChromeVisible(
             controlsVisible = controlsVisible,
             startPhase = state.startPhase,
@@ -1167,6 +1204,8 @@ internal fun PlayerScreenContent(
                     visible = com.raddstream.app.player.PlayerAuditPolicy
                         .aspectResetChipVisible(
                             state.aspect, state.locked, inPip, state.pureCinema,
+                            horizontal = horizontal,
+                            bottomChromeVisible = bottomChromeVisible,
                         ),
                     enter = chipEnter,
                     exit = chipExit,
@@ -1197,6 +1236,7 @@ internal fun PlayerScreenContent(
                             scrubPreviewMs = null
                             interactTick = System.nanoTime()
                         },
+                        onScrubCancel = { scrubPreviewMs = null },
                         onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                         onPreviousEpisode = { vm.requestPreviousEpisode() },
                         onNextEpisode = { vm.requestNextEpisode() },
@@ -1218,7 +1258,7 @@ internal fun PlayerScreenContent(
         // 3892: back always one tap — chrome hidden used to eat
         // first tap just revealing controls (all titles). Small
         // persistent back top-left while chrome is hidden.
-        if (!horizontal && hiddenBackSeatVisible(state.locked, inPip, chromeVisible)) {
+        if (!horizontal && chromeExitDone && hiddenBackSeatVisible(state.locked, inPip, chromeVisible)) {
             Surface(
                 onClick = collapseBack,
                 shape = androidx.compose.foundation.shape.CircleShape,
@@ -1400,8 +1440,9 @@ internal fun PlayerScreenContent(
         // seat; this top pill is landscape-only, never a second
         // loader over the minimal horizontal skin.
         if (!horizontal && !inPipState && !blockingCardVisible &&
-            (state.startPhase != StartPhase.NONE || state.isBuffering || state.isBufferingPaused) &&
-            !(chromeVisible && !state.pureCinema && !state.locked)
+            (state.startPhase != StartPhase.NONE || state.isBuffering || state.isBufferingPaused || state.awaitingFirstFrame) &&
+            !(chromeVisible && !state.pureCinema && !state.locked) &&
+            (chromeExitDone || state.pureCinema || state.locked)
         ) {
             // APK4634: a lone 9dp static dot read as no loading
             // at all on black (Stranger S3E1). APK4740: small pill
@@ -1562,31 +1603,6 @@ internal fun PlayerScreenContent(
             }
         }
 
-        // Skin change crossfades: horizontal fades out on the same
-        // alpha-only timing the landscape chrome fades in with.
-        // Same surface/controller/clock underneath — no reload,
-        // seek or pause; landscape seats and look are untouched.
-        val skinReduceMotion = rememberReduceMotion()
-        androidx.compose.animation.AnimatedVisibility(
-            visible = horizontal,
-            enter = if (skinReduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects()),
-            exit = if (skinReduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects()),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            HorizontalPlayerControls(
-                state = state,
-                onBack = onBackClick,
-                showBack = !embeddedHorizontal,
-                onTogglePlayPause = { if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
-                onSeekTo = { vm.seekTo(it, immediate = true) },
-                onFullscreen = {
-                    // Same player, shape only: no guard seek, no
-                    // reload, no pause — position/time continue.
-                    // Shape effect asserts landscape + fullscreen.
-                    setHorizontal(false)
-                },
-            )
-        }
        }
        if (horizontal && !embeddedHorizontal) {
            // Below-video sheet fills the remaining height: title/
@@ -1669,6 +1685,7 @@ private fun PlayerSurface(
     onPlayerView: ((PlayerView?) -> Unit)? = null,
 ) {
     val player by vm.player.collectAsState()
+    val lastSubtitleStyleKey = remember { arrayOfNulls<String>(1) }
     AndroidView(
         modifier = Modifier
             .fillMaxSize()
@@ -1720,7 +1737,16 @@ private fun PlayerSurface(
                 .effectiveAspectMode(state.aspect, state.videoAspectRatio, inPip)
                 .resizeMode
             if (view.resizeMode != mode) { view.resizeMode = mode; view.requestLayout() } // b3765 PiP expand stale surface
-            styleNativeSubtitles(view, state, inPip, subtitleClearanceDp)
+            // Diff-guard: styling every recompose churned the
+            // SubtitleView; only restyle when inputs change.
+            val styleKey = listOf(
+                state.subtitle, state.nativeCuesUsePill, inPip,
+                subtitleClearanceDp, view.height,
+            ).joinToString("|")
+            if (lastSubtitleStyleKey[0] != styleKey) {
+                lastSubtitleStyleKey[0] = styleKey
+                styleNativeSubtitles(view, state, inPip, subtitleClearanceDp)
+            }
         },
         onRelease = { view ->
             // Native safety: detach surface before dispose so no

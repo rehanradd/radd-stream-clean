@@ -173,8 +173,8 @@ internal fun SubtitlePill(annotated: AnnotatedString, settings: SubtitleUiSettin
                     drawStyle = Stroke(width = 3f),
                 ),
                 textAlign = textAlign,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 3,
+                overflow = TextOverflow.Clip,
             )
         }
         Text(

@@ -940,6 +940,7 @@ class PlayerViewModel @Inject constructor(
                         preferredSubtitleLanguage = subtitle,
                     )
                 }
+                publishTrackIntent()
                 applyPreferredAudioTrack()
                 applyPreferredSubtitleTrack()
                 applyBundleCustomSubtitle() // batch4b: settings seed race
@@ -5219,13 +5220,11 @@ class PlayerViewModel @Inject constructor(
         }
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
             armTickerGateForNewItem()
-            // New title/episode starts Fill width (no large side
-            // bars on widescreen; narrow sources fit whole in the
-            // surface policy); prior Crop/Stretch and pan never
-            // carry across. Quality switch same scope keeps aspect.
+            // Saved global aspect preference is honoured across
+            // titles/episodes; only pan resets per scope.
             _ui.update {
                 it.copy(
-                    abRepeat = AbRepeat(), aspect = AspectMode.FIXED_WIDTH,
+                    abRepeat = AbRepeat(),
                     videoPan = Offset.Zero, hasNextEpisode = null,
                     // Shared-position flaw: a new title/episode must
                     // never paint the previous scope's clock/duration.
@@ -5286,10 +5285,7 @@ class PlayerViewModel @Inject constructor(
                 .any { store.isLiveChannel(it) }
         }
         if (stagedLiveChannel) {
-            // Live always opens Fill width, even reopening the same
-            // channel/scope after a previous zoom; a narrow SD
-            // channel still fits whole in the surface policy.
-            _ui.update { it.copy(aspect = AspectMode.FIXED_WIDTH, videoPan = Offset.Zero, isLive = true) }
+            _ui.update { it.copy(videoPan = Offset.Zero, isLive = true) }
         }
         // Gap A3: the bundle's own SRT/VTT subtitle loads into the overlay
         // here (and again when the tracks report, below) — the preference
@@ -6452,19 +6448,22 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { _events.emit(PlayerEvent.Message("Speed: ${label}×")) }
     }
 
-    /** Long-press speed boost (MX): the screen MUST call [endBoost] on release. */
-    fun beginBoost(boostSpeed: Float = 2f) {
-        val c = controller ?: return
-        if (_ui.value.boosting) return
+    /** Long-press boost; true only when boost actually started. */
+    fun beginBoost(boostSpeed: Float = 2f): Boolean {
+        val c = controller ?: return false
+        if (_ui.value.boosting) return false
         // Launch fix (13 Dec 2026): boost is a playing-speed, so a long
         // press while paused / ended / live / still starting must not
         // raise the 2x badge over a picture that is not moving (and a
         // live stream has no faster to go). The release path still
         // restores whatever speed a real boost set.
         val s = _ui.value
-        if (!s.isPlaying || s.isEnded || s.startPhase != StartPhase.NONE) return // live boost catches up to edge (MX)
+        if (!s.isPlaying || s.isEnded || s.startPhase != StartPhase.NONE) return false
         _ui.update { it.copy(boosting = true) }
-        c.playbackParameters = PlaybackParameters(boostSpeed.coerceIn(0.25f, 4f))
+        // Boost never slows: at 3x a 2x boost would be a brake.
+        val target = maxOf(s.speed, boostSpeed).coerceIn(0.25f, 4f)
+        c.playbackParameters = PlaybackParameters(target)
+        return true
     }
 
     fun endBoost() {
@@ -8681,14 +8680,21 @@ class PlayerViewModel @Inject constructor(
     // ── Aspect / rotation / lock / audio-only ────────────────────────────────────
 
     fun cycleAspect() {
-        val next = AspectMode.nextOf(_ui.value.aspect)
-        _ui.update { it.copy(aspect = next, videoPan = Offset.Zero) }
-        viewModelScope.launch { settingsRepository.saveAspectMode(next.name) }
-        viewModelScope.launch { _events.emit(PlayerEvent.Message("Picture size: ${next.label}")) }
+        // One narrator: the AspectToast pill in BottomControls.
+        // No VM snackbar duplicate.
+        setAspect(AspectMode.nextOf(_ui.value.aspect))
     }
 
     fun setAspect(mode: AspectMode) {
-        _ui.update { it.copy(aspect = mode, videoPan = Offset.Zero) }
+        val current = _ui.value
+        if (current.aspect == mode) return
+        _ui.update {
+            it.copy(
+                aspect = mode,
+                // Pan survives staying in ZOOM; leaving ZOOM resets.
+                videoPan = if (mode == AspectMode.ZOOM) it.videoPan else Offset.Zero,
+            )
+        }
         viewModelScope.launch { settingsRepository.saveAspectMode(mode.name) }
     }
 
@@ -8703,7 +8709,14 @@ class PlayerViewModel @Inject constructor(
      * so they need no toast.
      */
     fun setAspectFromPinch(mode: AspectMode) {
-        _ui.update { it.copy(aspect = mode, videoPan = Offset.Zero) }
+        if (_ui.value.aspect == mode) return
+        _ui.update {
+            it.copy(
+                aspect = mode,
+                videoPan = if (mode == AspectMode.ZOOM) it.videoPan else Offset.Zero,
+            )
+        }
+        viewModelScope.launch { settingsRepository.saveAspectMode(mode.name) }
         val message = if (mode == AspectMode.ZOOM) {
             "Zoomed in — tap Fit to reset"
         } else {
@@ -8834,6 +8847,7 @@ class PlayerViewModel @Inject constructor(
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, to)
             .build()
         _ui.update { it.copy(audioOnly = to) }
+        publishTrackIntent()
     }
 
     /**
@@ -8847,6 +8861,7 @@ class PlayerViewModel @Inject constructor(
             .setMaxAudioChannelCount(if (to) 2 else Integer.MAX_VALUE)
             .build()
         _ui.update { it.copy(stereoOnly = to) }
+        publishTrackIntent()
     }
 
     // ── Tracks: audio & subtitle selection ───────────────────────────────────────
@@ -9036,7 +9051,45 @@ class PlayerViewModel @Inject constructor(
         val pick = language?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (manualAudioLanguage == pick) return
         manualAudioLanguage = pick
+        // Publish before any load/prepare, controller or not: the
+        // service installs it atomically at setMediaItem.
+        publishTrackIntent()
         applyPreferredAudioTrack()
+    }
+
+    /**
+     * Publish the standing track intent to the store so the service
+     * can install it before prepare. Reads manual picks first, then
+     * preferences; Off subtitle = text disabled; a loaded custom
+     * overlay also silences native text. Safe with no controller.
+     */
+    private fun publishTrackIntent() {
+        val state = _ui.value
+        val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
+            ?.takeIf { it.isNotBlank() }
+        val fallback = if (manualAudioLanguage != null) {
+            LanguageDefaults.fallbackFor(preferred)
+        } else {
+            state.preferredAudioFallback
+        }
+        val subtitle = manualSubtitleLanguage ?: state.preferredSubtitleLanguage
+        val subtitleOff = subtitle?.trim().equals(
+            ServerSettingsRepository.SUBTITLE_OFF, ignoreCase = true,
+        ) || subtitle?.trim().equals("Off", ignoreCase = true)
+        store.setTrackIntent(
+            com.raddstream.app.player.PlayerSessionStore.TrackIntent(
+                audioTags = AudioTrackPolicy.preferredAudioLanguageTags(
+                    preferred, fallback.takeIf { preferred != null },
+                ),
+                textTag = if (subtitleOff) null else
+                    AudioTrackMatcher.preferredTextLanguageTag(subtitle),
+                textDisabled = subtitleOff || (state.customSubtitleLoaded != null &&
+                    (state.selectedSubtitleId == "custom-external" ||
+                        state.selectedSubtitleId?.startsWith("bundle-sub-") == true)),
+                stereoOnly = state.stereoOnly,
+                audioOnly = state.audioOnly,
+            ),
+        )
     }
 
     private fun applyPreferredAudioTrack() {
@@ -9424,6 +9477,7 @@ class PlayerViewModel @Inject constructor(
             val label = AudioTrackPolicy.nameFor(picked.language)
                 ?: AudioTrackMatcher.displayableLanguageTag(picked.language) ?: "Subtitles"
             _ui.update { it.copy(customSubtitleLoaded = label, selectedSubtitleId = picked.id) }
+            publishTrackIntent()
         }
     }
 
@@ -9455,7 +9509,7 @@ class PlayerViewModel @Inject constructor(
                 return@launch
             }
             finishManualSubtitleLoad(loadGeneration)
-            if (file == null) {
+            if (file == null || file.cueBoundaries().isEmpty()) {
                 _events.emit(PlayerEvent.Message("Could not load subtitle file: ${option.label}"))
                 return@launch
             }
@@ -9481,6 +9535,7 @@ class PlayerViewModel @Inject constructor(
             val label = AudioTrackPolicy.nameFor(option.language)
                 ?: AudioTrackMatcher.displayableLanguageTag(option.language) ?: option.label
             _ui.update { it.copy(customSubtitleLoaded = label, selectedSubtitleId = option.id) }
+            publishTrackIntent()
             if (announce) {
                 _events.emit(PlayerEvent.Message("Subtitles: $label"))
             }
@@ -9516,12 +9571,51 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val option = state.audioTracks.firstOrNull { it.id == next } ?: return
-        selectAudioTrack(option)
-        // Same clean name the sheets print — never a raw muxer label.
-        val name = AudioTrackMatcher.displayAudioName(option.language, option.label)
-            ?: AudioTrackPolicy.nameFor(option.language) ?: option.label
-        viewModelScope.launch {
-            _events.emit(PlayerEvent.Message("Sound: $name"))
+        // Announce rides the confirm path: toast names actual.
+        selectAudioTrack(option, announce = true)
+    }
+
+    private var pendingAnnounceJob: Job? = null
+
+    /**
+     * Toast only what Media3 actually selected: poll the actual
+     * selection briefly; on timeout name the actual track instead
+     * of the requested one (a check/toast for a track that never
+     * landed is a lie the viewer hears).
+     */
+    private fun announceTrackOnConfirm(trackType: Int, option: TrackUiOption?, message: String) {
+        pendingAnnounceJob?.cancel()
+        pendingAnnounceJob = viewModelScope.launch {
+            repeat(12) {
+                val state = _ui.value
+                val actualId = if (trackType == C.TRACK_TYPE_AUDIO) {
+                    state.actualSelectedAudioId
+                } else {
+                    state.actualSelectedSubtitleId
+                }
+                val confirmed = if (option == null) {
+                    actualId == null && state.customSubtitleLoaded == null
+                } else {
+                    actualId == option.id
+                }
+                if (confirmed) {
+                    _events.emit(PlayerEvent.Message(message))
+                    return@launch
+                }
+                delay(250L)
+            }
+            val state = _ui.value
+            val actual = if (trackType == C.TRACK_TYPE_AUDIO) {
+                state.audioTracks.firstOrNull { it.selected }
+            } else {
+                state.subtitleTracks.firstOrNull { it.selected }
+            }
+            val actualMessage = when {
+                trackType == C.TRACK_TYPE_AUDIO -> "Sound: ${actual?.label ?: "Unknown"}"
+                actual == null -> "Subtitles off"
+                else -> "Subtitles: ${actual.label}"
+            }
+            _events.emit(PlayerEvent.Message(actualMessage))
         }
     }
 
@@ -9590,6 +9684,10 @@ class PlayerViewModel @Inject constructor(
         val language = persistedLanguageFor(option)
         if (trackType == C.TRACK_TYPE_AUDIO && language != null) manualAudioLanguage = language
         if (trackType == C.TRACK_TYPE_TEXT && language != null) manualSubtitleLanguage = language
+        if (trackType == C.TRACK_TYPE_TEXT && option == null) {
+            manualSubtitleLanguage = ServerSettingsRepository.SUBTITLE_OFF
+        }
+        publishTrackIntent()
         // PL-4 (player polish): a sheet pick says its name out loud; an
         // auto-apply at load passes announce = false and stays silent, and
         // the audio cycle keeps its own toast (see [cycleAudioTrack]).
@@ -9597,11 +9695,11 @@ class PlayerViewModel @Inject constructor(
         if (announce) {
             val message = when {
                 trackType == C.TRACK_TYPE_AUDIO ->
-                    "Sound: ${AudioTrackMatcher.displayAudioName(option?.language, option?.label) ?: "Unknown"}"
+                    "Sound: ${option?.label ?: "Unknown"}"
                 option == null -> "Subtitles off"
-                else -> "Subtitles: ${AudioTrackMatcher.displayAudioName(option.language, option.label) ?: "Unknown"}"
+                else -> "Subtitles: ${option.label}"
             }
-            viewModelScope.launch { _events.emit(PlayerEvent.Message(message)) }
+            announceTrackOnConfirm(trackType, option, message)
         }
         // Remember the pick: the next episode (and the next visit) auto-applies this
         // language, not the old Settings choice. The sync delay is deliberately never
@@ -9699,13 +9797,20 @@ class PlayerViewModel @Inject constructor(
                     SubtitleParser.parseOverlay(text, SubtitleFormat.fromFileNameOrMime(formatHint))
                 }.getOrNull()
                 finishManualSubtitleLoad(loadGeneration)
-                if (file == null) {
+                if (file == null || file.cueBoundaries().isEmpty()) {
+                    // Empty/invalid file rejected; previous
+                    // subtitle (native or overlay) stays playing.
                     _events.emit(PlayerEvent.Message("Could not load subtitle file: $label"))
                     return@launch
                 }
+                // SAF pick silences native text like a bundle pick.
+                selectTrack(C.TRACK_TYPE_TEXT, null, persist = false)
                 customSubtitleFile = file
                 customSubtitleFromBundle = false
-                _ui.update { it.copy(customSubtitleLoaded = label) }
+                _ui.update {
+                    it.copy(customSubtitleLoaded = label, selectedSubtitleId = "custom-external")
+                }
+                publishTrackIntent()
                 // 3892 remember device subtitle choice for the
                 // title it was picked on, not the title at landing.
                 settingsRepository.saveExternalSubtitle(
@@ -9750,9 +9855,10 @@ class PlayerViewModel @Inject constructor(
             state.copy(
                 customSubtitleLoaded = null,
                 selectedSubtitleId = state.selectedSubtitleId
-                    ?.takeUnless { it.startsWith("bundle-sub-") },
+                    ?.takeUnless { it.startsWith("bundle-sub-") || it == "custom-external" },
             )
         }
+        publishTrackIntent()
     }
 
     /**
@@ -10517,11 +10623,24 @@ internal object TrackMapper {
                         // 3677 truth: declared language wins over a
                         // contradictory muxer label (eng labelled
                         // "Hindi" must not claim Hindi, or vice versa).
-                        label = AudioTrackMatcher.displayAudioName(
+                        label = (AudioTrackMatcher.displayAudioName(
                             format.language, format.label?.toString(),
                         ) ?: AudioTrackMatcher.displayableLanguageTag(format.language)
-                            ?: fallback,
+                            ?: fallback) + com.raddstream.app.player.trackLabelSuffix(
+                            TrackUiOption(
+                                id = "", group = group.mediaTrackGroup, trackIndex = i,
+                                label = "", language = format.language,
+                                supported = true, selected = false,
+                                rawLabel = format.label?.toString(),
+                                roleFlags = format.roleFlags,
+                                channelCount = format.channelCount,
+                            ),
+                        ),
                         language = format.language,
+                        rawLabel = format.label?.toString(),
+                        roleFlags = format.roleFlags,
+                        channelCount = format.channelCount,
+                        codecs = format.codecs,
                         // allowExceedsCapabilities: a 5.1 Hindi track on a stereo
                         // device is playable (downmixed), not "unsupported".
                         // A disabled text type reports unsupported for every

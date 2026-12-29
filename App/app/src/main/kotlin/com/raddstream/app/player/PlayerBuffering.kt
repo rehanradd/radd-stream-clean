@@ -114,7 +114,11 @@ fun bufferingLabelVisible(
     isBuffering: Boolean,
     isBufferingPaused: Boolean,
     startPhase: StartPhase,
-): Boolean = !isPlaying && (isBuffering || isBufferingPaused || startPhase != StartPhase.NONE)
+    firstFrameRendered: Boolean = true,
+    playWhenReady: Boolean = false,
+): Boolean = (!(isPlaying && firstFrameRendered)) &&
+    (isBuffering || isBufferingPaused || startPhase != StartPhase.NONE ||
+        (playWhenReady && !firstFrameRendered))
 
 fun playerCenterFeedback(
     startPhase: StartPhase,
@@ -123,6 +127,7 @@ fun playerCenterFeedback(
     isPlaying: Boolean,
     blockingCardVisible: Boolean,
     feedbackVisible: Boolean,
+    awaitingFirstFrame: Boolean = false,
 ): PlayerCenterFeedback = when {
     // 3685: no big Preparing/buffering card over the centre, ever.
     // The small top dot (TopBar / standalone overlay) is the only
@@ -130,7 +135,7 @@ fun playerCenterFeedback(
     // buffering ends. SPINNER here is semantics-only (CenterSpinner
     // paints nothing). Blocking give-up cards still own the screen.
     blockingCardVisible -> PlayerCenterFeedback.NONE
-    startPhase != StartPhase.NONE || isBuffering ->
+    startPhase != StartPhase.NONE || isBuffering || awaitingFirstFrame ->
         if (feedbackVisible) PlayerCenterFeedback.SPINNER else PlayerCenterFeedback.NONE
     else -> PlayerCenterFeedback.NONE
 }

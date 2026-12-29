@@ -15,9 +15,9 @@ class Apk4740PlayerTelemetryTest {
 
     @Test fun savedAspectAppliesOnceBeforeBundleOnly() {
         assertTrue(PlayerAuditPolicy.shouldApplySavedAspect(hasBundle = false, alreadyApplied = false))
-        // New title installed (FIT reset owns aspect): a re-emitted
-        // saved ZOOM/FILL must never stomp it into pillarbox/crop.
-        assertFalse(PlayerAuditPolicy.shouldApplySavedAspect(hasBundle = true, alreadyApplied = false))
+        // Saved global preference honoured once even if a bundle
+        // raced the DataStore read; re-emissions never stomp.
+        assertTrue(PlayerAuditPolicy.shouldApplySavedAspect(hasBundle = true, alreadyApplied = false))
         assertFalse(PlayerAuditPolicy.shouldApplySavedAspect(hasBundle = false, alreadyApplied = true))
         assertFalse(PlayerAuditPolicy.shouldApplySavedAspect(hasBundle = true, alreadyApplied = true))
     }
@@ -35,9 +35,8 @@ class Apk4740PlayerTelemetryTest {
         val vm = src("viewmodel/PlayerViewModel.kt")
         assertTrue(vm.contains("aspectMode.distinctUntilChanged()"))
         assertTrue(vm.contains("shouldApplySavedAspect("))
-        // New-title FIT reset still present (same copy keeps aspect
-        // on quality switch; new scope starts FIT).
-        assertTrue(vm.contains("aspect = AspectMode.FIXED_WIDTH"))
+        // No forced new-title aspect reset: saved preference owns it.
+        assertFalse(vm.contains("aspect = AspectMode.FIXED_WIDTH"))
     }
 
     @Test fun oneResumeDialogOneClaimButtonsOnly() {

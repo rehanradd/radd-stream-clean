@@ -219,6 +219,11 @@ data class TrackUiOption(
     val language: String?,
     val supported: Boolean,
     val selected: Boolean,
+    /** Raw muxer label before display resolution; dedupe/matching truth. */
+    val rawLabel: String? = null,
+    val roleFlags: Int = 0,
+    val channelCount: Int = 0,
+    val codecs: String? = null,
 )
 
 /** Double-tap ripple feedback: which side, which delta, and a nonce to retrigger animation. */
@@ -685,7 +690,10 @@ data class PlayerUiState(
             connectionError != null -> StartPhase.NONE
             giveUp != null -> StartPhase.NONE
             resumeOfferMs != null -> StartPhase.NONE
-            isPlaying -> StartPhase.NONE
+            // Black-silent hole: isPlaying can be true with no frame
+            // rendered (audio clock running, picture black). The
+            // narrator stands down only on a proven first frame.
+            isPlaying && firstFrameRendered -> StartPhase.NONE
             isEnded -> StartPhase.NONE
             // APK4634 Stranger S3E1 black ~25 s, no loading: a
             // silent wave/failover mint (autoWavePending) after an
@@ -693,12 +701,19 @@ data class PlayerUiState(
             // player idle while minting, isBuffering false — so no
             // narrator painted at all. Minting IS loading.
             autoWavePending -> StartPhase.STARTING
+            // Play intent with no frame yet is a start, whatever
+            // isPlaying/duration/last-frame history say.
+            playWhenReady && !firstFrameRendered && !audioOnly -> StartPhase.STARTING
             lastFirstFrameMs != null -> StartPhase.NONE
             isLive -> StartPhase.NONE
             !connected -> StartPhase.CONNECTING_PLAYER
             durationMs == 0L -> StartPhase.STARTING
             else -> StartPhase.NONE
         }
+
+    /** Narrator truth: meant to play, no frame proven yet. */
+    val awaitingFirstFrame: Boolean
+        get() = playWhenReady && !firstFrameRendered && !audioOnly && !isEnded
 
     /**
      * Which moment of the start budget the screen is in. The phase decides whether a start

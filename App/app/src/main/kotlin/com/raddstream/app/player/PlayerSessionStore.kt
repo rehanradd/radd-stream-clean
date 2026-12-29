@@ -429,6 +429,28 @@ class PlayerSessionStore(
     @Volatile
     var subtitleOffsetMs: Long = 0L
 
+    /**
+     * Track intent in force BEFORE prepare: preferred audio tags
+     * (preference + fallback), subtitle tag or Off, stereo cap and
+     * audio-only. The ViewModel publishes it the moment a
+     * preference/Detail pick exists (controller or not); the
+     * service installs it atomically before setMediaItem and on
+     * every player rebuild, so the first buffered audio is already
+     * the right language instead of a post-prepare override that
+     * discards the buffered default into black silence.
+     */
+    data class TrackIntent(
+        val audioTags: List<String> = emptyList(),
+        val textTag: String? = null,
+        val textDisabled: Boolean = false,
+        val stereoOnly: Boolean = false,
+        val audioOnly: Boolean = false,
+    )
+
+    private val _trackIntent = MutableStateFlow(TrackIntent())
+    val trackIntent: StateFlow<TrackIntent> = _trackIntent.asStateFlow()
+    fun setTrackIntent(intent: TrackIntent) { _trackIntent.value = intent }
+
     /** Load requests posted by the ViewModel, consumed by the service via [currentRequest]. */
     private val _loadRequest = MutableStateFlow<LoadRequest?>(null)
     val loadRequest: StateFlow<LoadRequest?> = _loadRequest.asStateFlow()

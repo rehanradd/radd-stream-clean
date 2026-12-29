@@ -878,14 +878,27 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     !state.isPlaying && state.positionMs <= 0L,
             )
             var onlineNote by remember { mutableStateOf(false) }
+            // SAF/custom checked row (bundle rows check themselves
+            // in TRACKS): a loaded file is a visible selection.
+            if (state.customSubtitleLoaded != null &&
+                state.bundleSubtitleTracks.none { it.id == state.selectedSubtitleId }
+            ) {
+                SubtitlePillRow(label = state.customSubtitleLoaded ?: "", selected = true) {
+                    vm.hideSubtitleSheet()
+                }
+            }
+            if (state.customSubtitleLoaded == null) {
+                state.nativeExternals.forEach { ext ->
+                    SubtitlePillRow(
+                        label = ext.label,
+                        selected = checkedSubtitleId(state) != null,
+                    ) { vm.hideSubtitleSheet() }
+                }
+            }
             ccPlan.rows.forEach { row ->
                 when (row) {
                     com.raddstream.app.player.CcSheetPolicy.Row.OFF -> {
-                        // APK4625 lane D: the Subtitles header sits
-                        // BEFORE Off — Off used to render directly
-                        // under the Sound rows and read as a sound
-                        // choice, with the header only on TRACKS.
-                        SheetSection(stringResource(R.string.player_subtitles_title))
+                        // One heading only: SheetTitle above.
                         SubtitlePillRow(
                             label = stringResource(R.string.player_off_label),
                             selected = ccPlan.offSelected,
@@ -896,7 +909,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     com.raddstream.app.player.CcSheetPolicy.Row.TRACKS -> {
                         val dedupedSubtitles = com.raddstream.app.player.orderSubtitleRows(
                             dedupeTrackRows(
-                                state.subtitleTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
+                                state.subtitleTracks, { com.raddstream.app.player.trackDedupeKey(it) },
                                 { it.id == checkedSubtitleId(state) }, { it.supported },
                             ),
                             { it.language },
@@ -916,8 +929,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             // exactly when the flag lied. Audio rows keep
                             // the supported gate above.
                             SubtitlePillRow(
-                                label = AudioTrackMatcher.displayAudioName(track.language, track.label)
-                                    ?: track.label,
+                                label = track.label,
                                 selected = track.id == checkedSubtitleId(state),
                                 enabled = true,
                             ) {
@@ -944,8 +956,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                         }
                             .forEach { track ->
                             SubtitlePillRow(
-                                label = AudioTrackMatcher.displayAudioName(track.language, track.label)
-                                    ?: track.label,
+                                label = track.label,
                                 selected = track.id == state.selectedSubtitleId,
                             ) {
                                 vm.selectBundleSubtitle(track, announce = true); vm.hideSubtitleSheet()
@@ -1054,8 +1065,8 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             StepperHeaderRow(
                 label = stringResource(R.string.player_subtitle_position_label),
                 valueLabel = stringResource(R.string.player_percent, (state.subtitle.bottomFraction * 100).toInt()),
-                onDown = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction - 0.05f).coerceIn(0f, 0.3f))) },
-                onUp = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction + 0.05f).coerceIn(0f, 0.3f))) },
+                onDown = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction - 0.05f).coerceIn(0f, 0.4f))) },
+                onUp = { vm.setSubtitleSettings(state.subtitle.copy(bottomFraction = (state.subtitle.bottomFraction + 0.05f).coerceIn(0f, 0.4f))) },
                 downDescription = stringResource(R.string.player_subtitle_position_down),
                 upDescription = stringResource(R.string.player_subtitle_position_up),
             )
@@ -1218,7 +1229,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
+            dedupeTrackRows(state.audioTracks, { com.raddstream.app.player.trackDedupeKey(it) }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
                 SheetRow(
                     // PL-15: see the Subtitles sheet — one clean name, one
                     // checkmark source. PL-2: a pick closes the sheet.

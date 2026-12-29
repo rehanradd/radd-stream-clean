@@ -62,7 +62,12 @@ private const val TWO_FINGER_TAP_GUARD_NS = 250_000_000L
  * it up. A drag starting in this band belongs to the seekbar and
  * the control row; the subtitle-sync and scrub lanes stand down.
  */
-private const val BOTTOM_CHROME_EXCLUSION_DP = 128
+private const val BOTTOM_CHROME_EXCLUSION_DP = 72
+private const val HORIZONTAL_BOTTOM_EXCLUSION_DP = 64
+
+/** Bottom exclusion = actual bar height + small headroom. Pure. */
+internal fun bottomChromeExclusionDp(horizontal: Boolean): Int =
+    if (horizontal) HORIZONTAL_BOTTOM_EXCLUSION_DP else BOTTOM_CHROME_EXCLUSION_DP
 
 // ── 3. Gesture plane ───────────────────────────────────────────────────────────
 
@@ -70,6 +75,10 @@ private const val BOTTOM_CHROME_EXCLUSION_DP = 128
 internal fun GestureOverlay(
     state: PlayerUiState,
     vm: PlayerViewModel,
+    // Horizontal minimal skin: drag lane only (scrub preview +
+    // brightness/volume HUD). Tap/play/fullscreen stay owned by
+    // HorizontalPlayerControls; pinch/two-finger stand down.
+    horizontal: Boolean = false,
     // 3487: while the bottom chrome (seekbar + control row) is up,
     // its band is excluded from every gesture lane below.
     bottomChromeVisible: Boolean = false,
@@ -79,6 +88,7 @@ internal fun GestureOverlay(
     onVolume: (Float) -> Unit,
     onScrubPreview: (Long) -> Unit,
     onScrubCommit: (Long) -> Unit,
+    onScrubCancel: () -> Unit = {},
     onBoostStart: () -> Unit,
     onBoostEnd: () -> Unit,
     onSubtitleHud: (SubtitleHudValue) -> Unit,
@@ -125,6 +135,8 @@ internal fun GestureOverlay(
     val suppressNextTapToggle = remember { BooleanArray(1) }
     val latestOnScrubPreview by rememberUpdatedState(onScrubPreview)
     val latestOnScrubCommit by rememberUpdatedState(onScrubCommit)
+    val latestOnScrubCancel by rememberUpdatedState(onScrubCancel)
+    val latestHorizontal by rememberUpdatedState(horizontal)
     val latestOnBoostStart by rememberUpdatedState(onBoostStart)
     val latestOnBoostEnd by rememberUpdatedState(onBoostEnd)
     val latestBottomChromeVisible by rememberUpdatedState(bottomChromeVisible)
@@ -152,12 +164,13 @@ internal fun GestureOverlay(
             .onSizeChanged { paneSizeState = it }
             // Lane E — two fingers down, still, together → the Ghost rewind. Reads only, never
             // consumes, so lanes A–D keep working exactly as they did.
-            .pointerInput(Unit) {
+            .pointerInput(horizontal) {
+                if (horizontal) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // 3487: bottom chrome owns its band (see exclusion).
                     val bottomChromePxE = if (latestBottomChromeVisible) {
-                        with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                        with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                     } else {
                         0f
                     }
@@ -204,7 +217,8 @@ internal fun GestureOverlay(
                 }
             }
             // Lane A — taps: single → controls, double → ±10s ripple / play-pause, long → boost
-            .pointerInput(Unit) {
+            .pointerInput(horizontal) {
+                if (horizontal) return@pointerInput
                 detectTapGestures(
                     // 3889/3956: tap shows controls on DOWN, not after
                     // the double-tap wait — only the centre third did,
@@ -215,7 +229,7 @@ internal fun GestureOverlay(
                     // confirmed single tap so double-tap seek survives.
                     onPress = { offset ->
                         val bottomChromePx = if (latestBottomChromeVisible) {
-                            with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                            with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                         } else {
                             0f
                         }
@@ -238,7 +252,7 @@ internal fun GestureOverlay(
                         // 3487: a tap on the seekbar/control row is the
                         // chrome's, never a chrome toggle.
                         val bottomChromePx = if (latestBottomChromeVisible) {
-                            with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                            with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                         } else {
                             0f
                         }
@@ -258,7 +272,7 @@ internal fun GestureOverlay(
                         // it — the next genuine single tap was swallowed.
                         suppressNextTapToggle[0] = false
                         val bottomChromePx = if (latestBottomChromeVisible) {
-                            with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                            with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                         } else {
                             0f
                         }
@@ -283,7 +297,7 @@ internal fun GestureOverlay(
                     onLongPress = { offset ->
                         suppressNextTapToggle[0] = false
                         val bottomChromePx = if (latestBottomChromeVisible) {
-                            with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                            with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                         } else {
                             0f
                         }
@@ -296,7 +310,8 @@ internal fun GestureOverlay(
                 )
             }
             // Lane B — any gesture *release* restores boosted speed (MX boost semantics)
-            .pointerInput(Unit) {
+            .pointerInput(horizontal) {
+                if (horizontal) return@pointerInput
                 awaitEachGesture {
                     try {
                         awaitFirstDown(requireUnconsumed = false)
@@ -328,7 +343,7 @@ internal fun GestureOverlay(
                     // drag must seek, never re-time subtitles (+0.5s)
                     // or preview a gesture scrub.
                     val bottomChromePx = if (latestBottomChromeVisible) {
-                        with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                        with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                     } else {
                         0f
                     }
@@ -372,12 +387,13 @@ internal fun GestureOverlay(
                     )
                     val basePosition = latestPosition
                     var scrubTarget: Long? = null
+                    var releasedNormally = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
-                            if (event.changes.count { it.pressed } > 1) { scrubTarget = null; break }
+                            if (event.changes.count { it.pressed } > 1) break
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            if (!change.pressed) { releasedNormally = true; break }
                             // B3634: separate pointerInput lanes — the tap
                             // lane consuming the down must not starve this
                             // drag lane (volume/brightness showed no HUD).
@@ -388,6 +404,9 @@ internal fun GestureOverlay(
                             val totalDy = lastY - startY
                             if (axis == DominantAxis.NONE) {
                                 axis = dominantAxis(totalDx, totalDy, viewConfiguration.touchSlop)
+                                // A committed drag is not a tap: clear
+                                // any stale tap-suppress it would eat.
+                                if (axis != DominantAxis.NONE) suppressNextTapToggle[0] = false
                             }
                             when (axis) {
                                 DominantAxis.VERTICAL -> if (!inBottomChrome) {
@@ -429,8 +448,15 @@ internal fun GestureOverlay(
                             if (!inBottomChrome && axis != DominantAxis.NONE) change.consume()
                         }
                     } finally {
+                        suppressNextTapToggle[0] = false
                         if (axis == DominantAxis.HORIZONTAL) {
-                            scrubTarget?.let { latestOnScrubCommit(it) }
+                            // Commit only on release; cancel/second
+                            // finger clears the preview, never seeks.
+                            if (releasedNormally) {
+                                scrubTarget?.let { latestOnScrubCommit(it) }
+                            } else if (scrubTarget != null) {
+                                latestOnScrubCancel()
+                            }
                         }
                         if (axis == DominantAxis.VERTICAL && inSubtitleZone && !latestSettings.lockGestures) {
                             val durationMs = System.currentTimeMillis() - subtitleDragStartMs
@@ -454,7 +480,8 @@ internal fun GestureOverlay(
             //           On the subtitle strip the same two fingers work on the subtitles
             //           instead (MX idea #5): a pinch resizes them live, a mostly-horizontal
             //           two-finger swipe re-times them a coarse step per 10% of width.
-            .pointerInput(Unit) {
+            .pointerInput(horizontal) {
+                if (horizontal) return@pointerInput
                 // The re-time banks sub-step travel across transform callbacks; a gap over
                 // half a second means a new gesture, and the bank starts over. The size
                 // banks the same way, for the same frame-lag reason as the Lane C seat.
@@ -466,6 +493,8 @@ internal fun GestureOverlay(
                 var subtitleSize = 0
                 var videoPanAccum = Offset.Zero
                 var transformInSubtitleZone: Boolean? = null
+                var cumulativeZoom = 1f
+                var pinchEmitted = false
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     // Batch8: one finger is Lane C's scrub/volume, never
                     // a transform — see pointerCount above.
@@ -478,13 +507,16 @@ internal fun GestureOverlay(
                         retimeAccumPx = 0f
                         subtitleSize = latestSubtitle.sizePercent
                         videoPanAccum = latestVideoPan
+                        cumulativeZoom = 1f
+                        pinchEmitted = false
                     }
+                    cumulativeZoom *= zoom
                     lastTransformMs = nowMs
                     // 3487: a transform starting on the seekbar/bottom
                     // chrome is the chrome's drag, not a subtitle
                     // re-time/size gesture — stand down entirely.
                     val bottomChromePx = if (latestBottomChromeVisible) {
-                        with(density) { BOTTOM_CHROME_EXCLUSION_DP.dp.toPx() }
+                        with(density) { bottomChromeExclusionDp(latestHorizontal).dp.toPx() }
                     } else {
                         0f
                     }
@@ -536,11 +568,16 @@ internal fun GestureOverlay(
                             vm.setVideoPan(videoPanAccum)
                         }
                     }
+                    // Cumulative from gesture start, once: per-
+                    // callback thresholds flooded toasts and flipped
+                    // modes repeatedly inside one pinch.
                     val cause = when {
-                        zoom > 1.02f -> "out"
-                        zoom < 0.98f -> "in"
+                        pinchEmitted -> ""
+                        cumulativeZoom >= 1.15f -> "out"
+                        cumulativeZoom <= 0.87f -> "in"
                         else -> ""
                     }
+                    if (cause.isNotEmpty()) pinchEmitted = true
                     when (GestureMapper.onPinch(cause, latestSettings)) {
                         // PL-4 (player polish): the pinch path announces
                         // the zoom (see setAspectFromPinch) — an accidental

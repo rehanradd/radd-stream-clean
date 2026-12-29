@@ -4732,6 +4732,9 @@ private fun DetailOnePlayerSurface(
             onTogglePlayPause = { if (state.isEnded) playerViewModel.playFrom(0) else playerViewModel.togglePlayPause() },
             onSeekTo = { playerViewModel.seekTo(it, immediate = true) },
             onFullscreen = onExpand,
+            onDoubleTapSideSeek = { deltaMs, zone ->
+                if (playerViewModel.seekBy(deltaMs)) playerViewModel.showRipple(zone, deltaMs)
+            },
         )
         if (errorMessage != null && visual == DetailHorizontalPlayVisual.ERROR) {
             Column(

@@ -73,6 +73,48 @@ fun <T> dedupeTrackRows(rows: List<T>, label: (T) -> String, selected: (T) -> Bo
     }
 
 /**
+ * Dedupe identity for a track row: canonical effective language +
+ * label language + role + channels + codec family. Same-tag
+ * Hindi/English dubs, 5.1 vs stereo and commentary vs main are
+ * different rows and must never collapse into one.
+ */
+fun trackDedupeKey(option: TrackUiOption): String {
+    val effective = AudioTrackMatcher.effectiveLanguageCode(option.language, option.rawLabel ?: option.label)
+    val labelCode = AudioTrackMatcher.languageCodeFromLabel(option.rawLabel ?: option.label)
+    val role = when {
+        option.roleFlags and 8 != 0 -> "commentary" // C.ROLE_FLAG_COMMENTARY
+        (option.rawLabel ?: option.label).contains("commentary", ignoreCase = true) -> "commentary"
+        option.roleFlags != 0 -> "role" + option.roleFlags
+        else -> "main"
+    }
+    val channels = when {
+        option.channelCount >= 6 -> "5.1"
+        option.channelCount == 2 -> "stereo"
+        option.channelCount > 0 -> option.channelCount.toString() + "ch"
+        (option.rawLabel ?: "").contains("5.1") -> "5.1"
+        (option.rawLabel ?: "").contains("stereo", ignoreCase = true) -> "stereo"
+        else -> ""
+    }
+    val codec = option.codecs?.substringBefore('.')?.lowercase().orEmpty()
+    return listOf(effective.orEmpty(), labelCode.orEmpty(), role, channels, codec,
+        if (effective == null && labelCode == null) option.label.lowercase() else "").joinToString("|")
+}
+
+/** Display suffix keeping 5.1/stereo/commentary distinct in the row label. */
+fun trackLabelSuffix(option: TrackUiOption): String {
+    val parts = mutableListOf<String>()
+    val raw = option.rawLabel.orEmpty()
+    when {
+        option.channelCount >= 6 || raw.contains("5.1") -> parts.add("5.1")
+        option.channelCount == 2 || raw.contains("stereo", ignoreCase = true) -> parts.add("Stereo")
+    }
+    if (option.roleFlags and 8 != 0 || raw.contains("commentary", ignoreCase = true)) {
+        parts.add("Commentary")
+    }
+    return if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")"
+}
+
+/**
  * MovieBox subtitle logic (owner clips 24 Dec): the language sheet puts
  * English first and highlighted, then the viewer's own languages, so a
  * Chinese/Korean drama viewer finds English subtitles in one glance

@@ -894,6 +894,9 @@ class PlaybackService : MediaSessionService() {
         session.addListener(playerListener)
         exo.addAnalyticsListener(autoQualityListener)
         player = session
+        // Rebuilt player starts from default parameters: re-install
+        // track intent even when no reload follows.
+        applyTrackIntent(exo)
         // The session survives the rebuild: the controller never rebinds.
         mediaSession?.setPlayer(session)
         // Old player released last, after nothing points at it.
@@ -1371,6 +1374,22 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Install the store track intent atomically on [exo]. */
+    private fun applyTrackIntent(exo: ExoPlayer) {
+        val intent = store.trackIntent.value
+        runCatching {
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setPreferredAudioLanguages(*intent.audioTags.toTypedArray())
+                .setPreferredTextLanguage(intent.textTag)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, intent.textDisabled)
+                .setMaxAudioChannelCount(if (intent.stereoOnly) 2 else Int.MAX_VALUE)
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, intent.audioOnly)
+                .build()
+        }
+    }
+
     private fun loadRendition(bundle: PlaybackBundle, index: Int, isSeekReload: Boolean = false) =
         loadRenditionOf(bundle, bundle.renditions.getOrNull(index), isSeekReload = isSeekReload)
 
@@ -1555,6 +1574,11 @@ class PlaybackService : MediaSessionService() {
                 "local-load scheme=${effectiveRendition.playback.playUrl?.substringBefore(':')} startMs=$startMs",
             )
         }
+        // Track intent before prepare: one atomic parameters write
+        // (clear stale audio/text overrides, preferred languages,
+        // text Off, stereo cap, audio-only) so selection is right
+        // from the first buffered sample.
+        applyTrackIntent(exo)
         exo.setMediaItem(item, startMs.coerceAtLeast(0L))
         // Batch6+8: honour play/pause intent across reloads, set
         // BEFORE prepare so a paused quality switch never flashes

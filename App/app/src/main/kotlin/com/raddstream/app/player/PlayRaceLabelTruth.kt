@@ -112,8 +112,13 @@ fun posterSeedVisible(
     isPlaying: Boolean,
     isBuffering: Boolean,
     autoWavePending: Boolean,
-): Boolean = !posterUrl.isNullOrBlank() && !isPlaying &&
-    (startPhase != StartPhase.NONE || isBuffering || autoWavePending)
+    firstFrameRendered: Boolean = true,
+    playWhenReady: Boolean = false,
+): Boolean = !posterUrl.isNullOrBlank() &&
+    // Black-silent: playing clock, no frame -> poster stays.
+    (!(isPlaying && firstFrameRendered)) &&
+    (startPhase != StartPhase.NONE || isBuffering || autoWavePending ||
+        (playWhenReady && !firstFrameRendered))
 
 /**
  * Parallel crown policy (first frame seconds): truth waves race
