@@ -574,7 +574,7 @@ fun PosterCard(
     ) {
         val posterAspect =
             com.raddstream.app.ui.theme.LocalAppDesign.current
-                .posterAspectX100.takeIf { it != 67 }
+                .posterAspectX100.takeIf { it in 30..150 && it != 67 }
                 ?.let { it / 100f }
                 ?: if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT
                    else CardGeometry.POSTER_ASPECT
@@ -588,7 +588,7 @@ fun PosterCard(
                 // lifts Cards off the 10/12dp cap the re-rate measured.
                 .clip(
                     com.raddstream.app.ui.theme.LocalAppDesign.current
-                        .posterRadiusDp.takeIf { it != 16 }
+                        .posterRadiusDp.takeIf { it != 16 }?.coerceIn(0, 40)
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
                         ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(10.dp) // token-exempt: approved mockup poster radius
                         else RaddTokens.Shape.Poster)

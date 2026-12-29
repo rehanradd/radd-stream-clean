@@ -230,6 +230,47 @@ data class VipRemoteConfig(
 ) {
     // Structured safety block wins, then top-level, then the
     // flat control knob; absent everywhere stays unknown.
+    /**
+     * Crash scan 29 Dec: Gson writes explicit JSON nulls over Kotlin
+     * non-null defaults ("sections": null). Every reader then NPEs.
+     * Normalize once at the watcher door: null objects/lists/maps/
+     * strings become defaults, null list elements are dropped.
+     */
+    @Suppress("UNNECESSARY_SAFE_CALL", "UNCHECKED_CAST")
+    fun sanitized(): VipRemoteConfig = copy(
+        currency = currency ?: "PKR",
+        freeQualityCap = freeQualityCap ?: "480p",
+        apkUpdateUrl = apkUpdateUrl ?: "",
+        forceUpdate = forceUpdate ?: ForceUpdate(),
+        vip = vip ?: VipRemotePricing(),
+        payments = payments ?: VipRemotePayments(),
+        featureFlags = featureFlags ?: VipRemoteFeatureFlags(),
+        ads = ads ?: VipRemoteAds(),
+        engagement = engagement ?: VipRemoteEngagement(),
+        sections = (sections as List<PanelSection?>?)?.filterNotNull() ?: emptyList(),
+        items = (items as Map<String, com.raddstream.app.network.models.Post?>?)
+            ?.filterValues { it != null }
+            ?.mapValues { it.value!! } ?: emptyMap(),
+        homeSectionOrder = (homeSectionOrder as List<String?>?)?.filterNotNull() ?: emptyList(),
+        broadcasts = (broadcasts as List<PanelBroadcast?>?)?.filterNotNull() ?: emptyList(),
+        hiddenWorkIds = (hiddenWorkIds as List<Int?>?)?.filterNotNull() ?: emptyList(),
+        theme = theme ?: PanelTheme(),
+        disclaimer = disclaimer ?: PanelDisclaimer(),
+        appTuning = appTuning ?: AppTuning(),
+        ranking = ranking ?: RankingTuning(),
+        premiumModel = premiumModel ?: "",
+        premiumLocks = premiumLocks ?: VipPremiumLocks(),
+        control = control ?: PanelControl(),
+        detail = detail ?: VipDetailConfig(),
+        design = design ?: VipDesignConfig(),
+        ui = ui ?: VipUiConfig(),
+        features = (features as Map<String, Boolean?>?)
+            ?.filterValues { it != null }?.mapValues { it.value!! } ?: emptyMap(),
+        rules = (rules as List<VipSafeRule?>?)?.filterNotNull() ?: emptyList(),
+        helper = helper ?: VipHelperConfig(),
+        regionOrder = (regionOrder as List<String?>?)?.filterNotNull() ?: emptyList(),
+    )
+
     fun effectiveConfigVersion(): Long? =
         configSafety?.blockVersion?.toLong()
             ?: wireVersionNumber(configVersionWire)

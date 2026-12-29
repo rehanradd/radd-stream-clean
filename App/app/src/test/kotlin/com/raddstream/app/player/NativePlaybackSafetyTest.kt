@@ -10,13 +10,15 @@ import org.junit.Test
 class NativePlaybackSafetyTest {
 
     @Test
-    fun defaultIsPlatformFirstRescueIsFfmpegFirst() {
+    fun platformFirstAlwaysRescueNeverReentersPrefer() {
         assertEquals(
             DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
             NativePlaybackSafety.extensionRendererMode(preferFfmpegAudio = false),
         )
+        // Rescue rebuilds fresh but stays platform-first: PREFER is
+        // the exact native path that SIGSEGV'd on common formats.
         assertEquals(
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER,
+            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
             NativePlaybackSafety.extensionRendererMode(preferFfmpegAudio = true),
         )
     }

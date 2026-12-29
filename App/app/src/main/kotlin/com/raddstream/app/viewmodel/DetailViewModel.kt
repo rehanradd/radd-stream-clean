@@ -7273,7 +7273,19 @@ class DetailViewModel @Inject constructor(
                                 requestHeaderNames = headers.keys,
                                 responseHeaderNames = c.headerFields.keys.filterNotNull(),
                             )
-                            return c.inputStream.bufferedReader().use { it.readText() }
+                            return c.inputStream.use { stream ->
+                                val out = java.io.ByteArrayOutputStream()
+                                val buf = ByteArray(8192)
+                                while (true) {
+                                    val n = stream.read(buf)
+                                    if (n < 0) break
+                                    if (out.size() + n > 1_000_000) {
+                                        throw java.io.IOException("playlist too large")
+                                    }
+                                    out.write(buf, 0, n)
+                                }
+                                out.toString(Charsets.UTF_8.name())
+                            }
                         } catch (e: Exception) {
                             DiagnosticsBus.recordRawHttp(
                                 door = "trailer", method = "GET", status = null,

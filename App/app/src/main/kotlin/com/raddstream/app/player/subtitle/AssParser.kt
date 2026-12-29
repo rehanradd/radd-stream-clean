@@ -251,7 +251,8 @@ private class AssParserImpl(private val content: String) {
         return AssStyle(
             name = name,
             fontName = row["fontname"]?.trim().orEmpty().ifEmpty { "Arial" },
-            fontSizePt = row["fontsize"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 20f,
+            fontSizePt = row["fontsize"]?.trim()?.toFloatOrNull()
+                ?.takeIf { it.isFinite() && it > 0f }?.coerceIn(6f, 96f) ?: 20f,
             primaryArgb = assColorToArgb(row["primarycolour"]) ?: 0xFFFFFFFF.toInt(),
             outlineArgb = assColorToArgb(row["outlinecolour"]) ?: 0xFF000000.toInt(),
             backArgb = assColorToArgb(row["backcolour"]) ?: 0xFF000000.toInt(),
@@ -430,7 +431,8 @@ private class AssParserImpl(private val content: String) {
                 "u" -> run.underline = value != "0"
                 "s" -> run.strike = value != "0"
                 "c", "1c" -> assColorToArgb(value)?.let { run.colorArgb = it }
-                "fs" -> value.toFloatOrNull()?.takeIf { it > 0f }?.let { run.fontSizeScale = it / base.fontSizePt }
+                "fs" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+                    ?.let { run.fontSizeScale = (it / base.fontSizePt).coerceIn(0.25f, 4f) }
                 "an" -> value.toIntOrNull()?.let { onAlignment(AssAlignment.fromNumpad(it)) }
                 "pos" -> parsePos(value, playResX, playResY)?.let { onPosition(it) }
                 "r" -> {

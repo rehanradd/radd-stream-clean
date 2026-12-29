@@ -270,6 +270,7 @@ class LenientIntAdapter : TypeAdapter<Int?>() {
     override fun read(reader: JsonReader): Int? = when (reader.peek()) {
         JsonToken.NULL -> { reader.nextNull(); null }
         JsonToken.BOOLEAN -> { reader.nextBoolean(); null }
+        JsonToken.BEGIN_OBJECT, JsonToken.BEGIN_ARRAY -> { reader.skipValue(); null }
         else -> parseLenientInt(reader.nextString())
     }
 }
@@ -283,6 +284,7 @@ class LenientLongAdapter : TypeAdapter<Long?>() {
     override fun read(reader: JsonReader): Long? = when (reader.peek()) {
         JsonToken.NULL -> { reader.nextNull(); null }
         JsonToken.BOOLEAN -> { reader.nextBoolean(); null }
+        JsonToken.BEGIN_OBJECT, JsonToken.BEGIN_ARRAY -> { reader.skipValue(); null }
         else -> parseLenientLong(reader.nextString())
     }
 }
@@ -296,6 +298,7 @@ class LenientDoubleAdapter : TypeAdapter<Double?>() {
     override fun read(reader: JsonReader): Double? = when (reader.peek()) {
         JsonToken.NULL -> { reader.nextNull(); null }
         JsonToken.BOOLEAN -> { reader.nextBoolean(); null }
+        JsonToken.BEGIN_OBJECT, JsonToken.BEGIN_ARRAY -> { reader.skipValue(); null }
         else -> reader.nextString().trim().toDoubleOrNull()
     }
 }
@@ -313,6 +316,7 @@ class LenientBooleanAdapter : TypeAdapter<Boolean?>() {
     override fun read(reader: JsonReader): Boolean? = when (reader.peek()) {
         JsonToken.NULL -> { reader.nextNull(); null }
         JsonToken.BOOLEAN -> reader.nextBoolean()
+        JsonToken.BEGIN_OBJECT, JsonToken.BEGIN_ARRAY -> { reader.skipValue(); null }
         else -> parseLenientBoolean(reader.nextString())
     }
 }

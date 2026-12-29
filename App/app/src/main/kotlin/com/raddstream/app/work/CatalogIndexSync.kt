@@ -33,7 +33,8 @@ suspend fun syncCatalogIndexDoor(
             val manifest = manifestResp.body()
             if (!manifestResp.isSuccessful || manifest == null || !manifest.ok ||
                 manifest.schema != 1 || manifest.generation.isNullOrBlank() ||
-                manifest.count < 0 || manifest.pageSize <= 0
+                manifest.count < 0 || manifest.count > 100_000 ||
+                manifest.pageSize <= 0 || manifest.pageSize > 5_000
             ) return@withLock CatalogIndexSyncOutcome.KeptOld("manifest")
             val generation = manifest.generation
             val localGeneration = dao.meta("generation")

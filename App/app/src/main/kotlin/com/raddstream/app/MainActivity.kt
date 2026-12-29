@@ -551,8 +551,27 @@ class MainActivity : ComponentActivity() {
                 val safe = raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "local-video.mp4" }
                 val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
                 val out = java.io.File(dir, "$nonce-$safe")
+                // Crash scan: never stage a file that fills storage.
+                // Keep a 256 MB reserve; past it, fall back to the
+                // original URI instead of copying.
+                val reserve = 256L * 1024 * 1024
                 (contentResolver.openInputStream(data) ?: data.path?.let { java.io.File(it).inputStream() })
-                    ?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
+                    ?.use { inp ->
+                        out.outputStream().use { sink ->
+                            val buf = ByteArray(64 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n < 0) break
+                                copied += n
+                                if (copied > dir.usableSpace - reserve) {
+                                    out.delete()
+                                    error("not enough space to stage local video")
+                                }
+                                sink.write(buf, 0, n)
+                            }
+                        }
+                    } ?: error("no stream")
                 dir.listFiles()?.sortedByDescending { it.lastModified() }
                     ?.drop(3)?.forEach { runCatching { it.delete() } }
                 Uri.fromFile(out)

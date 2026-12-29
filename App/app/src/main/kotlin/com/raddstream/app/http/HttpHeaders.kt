@@ -16,6 +16,11 @@ package com.raddstream.app.http
  */
 object HttpHeaders {
 
+    /** RFC 7230 token characters, the only legal header-name alphabet. */
+    private val HEADER_TOKEN_CHARS: Set<Char> =
+        ("!#\$%&'*+-.^_`|~" + ('0'..'9').joinToString("") +
+            ('a'..'z').joinToString("") + ('A'..'Z').joinToString("")).toSet()
+
     /**
      * Headers a per-link map must never carry onto a request, even when the
      * server sent them: hop-by-hop framing the transport owns, and `Host`,
@@ -65,6 +70,12 @@ object HttpHeaders {
             val cleanName = name.trim()
             val cleanValue = value.trim()
             if (cleanName.isEmpty() || cleanValue.isEmpty()) continue
+            // Crash scan: OkHttp throws on non-token names and on
+            // CR/LF/NUL/control values. A bad recipe header must be
+            // dropped, never crash the request path.
+            if (cleanName.length > 256 || cleanValue.length > 8192) continue
+            if (!cleanName.all { it in HEADER_TOKEN_CHARS }) continue
+            if (cleanValue.any { (it < ' ' && it != '\t') || it == '\u007F' }) continue
             val lower = cleanName.lowercase()
             if (lower in FORBIDDEN_NAMES || lower.startsWith("if-")) continue
             // Case-insensitive dedupe, last wins (same rule as merge):

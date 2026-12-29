@@ -9781,12 +9781,26 @@ class PlayerViewModel @Inject constructor(
      * fetches exactly as before, and any session cookie the host sets
      * is harvested for later requests to it.
      */
+    /** Read at most [cap] bytes; null past the cap. Never loads an
+     * unbounded body to check its size afterwards (OOM). */
+    private fun readCappedText(stream: java.io.InputStream, cap: Int): String? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            if (out.size() + n > cap) return null
+            out.write(buf, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     private suspend fun fetchSubtitleText(url: String): String? = withContext(Dispatchers.IO) {
         try {
             when {
                 url.startsWith("content://") ->
                     appContext.contentResolver.openInputStream(Uri.parse(url))?.use { stream ->
-                        stream.bufferedReader().readText().takeIf { it.length < MAX_SUBTITLE_BYTES }
+                        readCappedText(stream, MAX_SUBTITLE_BYTES)
                     }
                 url.startsWith("http://") || url.startsWith("https://") -> {
                     // G7 + #1: headers come from the subtitleHeaderProvider
@@ -9802,7 +9816,9 @@ class PlayerViewModel @Inject constructor(
                     subtitleClient.newCall(request).execute().use { response ->
                         CookieSessionStore.shared.harvestFrom(url, response)
                         if (!response.isSuccessful) null
-                        else response.body?.string()?.takeIf { it.length < MAX_SUBTITLE_BYTES }
+                        else response.body?.byteStream()?.use {
+                            readCappedText(it, MAX_SUBTITLE_BYTES)
+                        }
                     }
                 }
                 else -> null

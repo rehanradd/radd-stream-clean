@@ -1383,7 +1383,7 @@ class PlaybackService : MediaSessionService() {
         // A fresh load supersedes any hop still waiting out its backoff —
         // the hop's copy is no longer the next load. (A hop's own load is
         // safe: scheduleHop cleared the job before calling here.)
-        cancelPendingHop()
+        runCatching { cancelPendingHop() }
         pendingSeedRendition = null
         disarmStartWatchdog()
         // A new load starts buffering again: until its first frame lands,
@@ -3494,7 +3494,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun handleEnded() {
         pendingSeedRendition = null
-        flushDataUsage()
+        runCatching { flushDataUsage() }
         val bundle = store.bundle.value ?: return
         val active = store.activeRendition() ?: return
         // Black-then-Next guard (14 Dec 2026, Ramparts S1E1): ENDED
@@ -3554,7 +3554,7 @@ class PlaybackService : MediaSessionService() {
             -> {
                 // The bundle ends here; the next episode is a new load with
                 // a new beacon. This session played: a first frame landed.
-                beaconRecorder.finishCurrent()?.let { recordBeacon(it) }
+                runCatching { beaconRecorder.finishCurrent()?.let { recordBeacon(it) } }
                 store.awaitNextEpisode(action)
             }
 
@@ -3603,9 +3603,9 @@ class PlaybackService : MediaSessionService() {
         // The CastPlayer's release releases the local player it wrapped
         // (see CastTransferManager); when no CastPlayer was ever built,
         // the session player is the local player itself.
-        if (castTransferManager?.castPlayer == null) localPlayer?.release()
-        castTransferManager?.release()
-        mediaSession?.release()
+        runCatching { if (castTransferManager?.castPlayer == null) localPlayer?.release() }
+        runCatching { castTransferManager?.release() }
+        runCatching { mediaSession?.release() }
         mediaSession = null
         player = null
         localPlayer = null

@@ -180,7 +180,7 @@ class RemoteConfigWatcher @Inject constructor(
                             gen != null -> CacheGeneration.current = gen
                             else -> Unit // old server: first real poll purges
                         }
-                        _lastConfig.value = lastGood.config
+                        _lastConfig.value = lastGood.config.sanitized()
                         etag = lastGood.etag
                         etagServer = coldServer
                     }
@@ -446,13 +446,14 @@ class RemoteConfigWatcher @Inject constructor(
     }
 
     private suspend fun applyConfig(
-        config: VipRemoteConfig,
+        rawConfig: VipRemoteConfig,
         etagToStore: String? = etag,
     ) {
         // FIX 9: publish the body for Home (and any other reader) — the
         // watcher is the one owner that fetches it, so a screen that needs
         // the panel feed or the update notice reads this instead of
         // paying a second `/remote-config` call for the same body.
+        val config = rawConfig.sanitized()
         _lastConfig.value = config
         // Invariant (generation purge): observeGeneration already
         // purged before this store in both the direct and staged

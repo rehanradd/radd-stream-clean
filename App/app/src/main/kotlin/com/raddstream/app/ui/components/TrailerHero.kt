@@ -309,14 +309,14 @@ private fun TrailerWebView(
     onFailed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var webView by remember(embedUrl) { mutableStateOf<WebView?>(null) }
+    var webView by remember(embedUrl) { mutableStateOf<android.view.View?>(null) }
     DisposableEffect(embedUrl) {
         onDispose {
             runCatching {
-                webView?.stopLoading()
-                webView?.removeJavascriptInterface("RaddTrailer")
-                webView?.loadUrl("about:blank")
-                webView?.destroy()
+                (webView as? WebView)?.stopLoading()
+                (webView as? WebView)?.removeJavascriptInterface("RaddTrailer")
+                (webView as? WebView)?.loadUrl("about:blank")
+                (webView as? WebView)?.destroy()
             }
             webView = null
         }
@@ -440,7 +440,7 @@ private fun TrailerWebView(
                 }
             }.getOrElse {
                 Handler(Looper.getMainLooper()).post { onFailed() }
-                WebView(ctx)
+                android.view.View(ctx)
             }.also { webView = it }
         },
     )

@@ -973,7 +973,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     )
                     com.raddstream.app.player.CcSheetPolicy.Row.ADD_FROM_DEVICE ->
                         SheetRow(label = stringResource(R.string.player_subtitle_load)) {
-                            picker.launch(arrayOf("*/*"))
+                            runCatching { picker.launch(arrayOf("*/*")) }
                         }
                     com.raddstream.app.player.CcSheetPolicy.Row.SEARCH_ONLINE -> {
                         // Honest not-ready note on tap — never dead,

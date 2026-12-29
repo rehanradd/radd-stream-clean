@@ -1406,8 +1406,18 @@ class HlsFileDownloader(
     ): HlsFileOutcome.Failed? = coroutineScope {
         val window = ArrayDeque<kotlinx.coroutines.Deferred<SegmentBytes>>()
         var next = 0
+        // Crash scan: segments live in RAM. Known-large byte-range
+        // segments shrink the window so 6 x 64 MB can never be in
+        // flight at once on a low-RAM phone.
+        val largestKnown = segments.maxOfOrNull { it.byteRange?.length ?: 0L } ?: 0L
+        val effectiveWindow = when {
+            largestKnown > 16L * 1024 * 1024 -> 1
+            largestKnown > 8L * 1024 * 1024 -> 2
+            largestKnown > 4L * 1024 * 1024 -> 3
+            else -> segmentWindow
+        }.coerceIn(1, HLS_SEGMENT_WINDOW)
         fun fill() {
-            while (window.size < segmentWindow.coerceIn(1, HLS_SEGMENT_WINDOW) && next < segments.size) {
+            while (window.size < effectiveWindow && next < segments.size) {
                 val segment = segments[next++]
                 window.addLast(async {
                     val segmentUrl = HlsAheadBuffer.resolveUrl(baseUrl, segment.uri)
@@ -1697,13 +1707,13 @@ class HlsFileDownloader(
         var fetchedBytes = 0L
         val code = try {
             fetcher.fetchBytesStreaming(url, headers, range) { chunk, length ->
-                collected.write(chunk, 0, length)
                 fetchedBytes += length
                 if (fetchedBytes > HLS_FILE_SEGMENT_MAX_BYTES) {
                     throw HlsFileLimitException(
                         "Response over the segment cap.",
                     )
                 }
+                collected.write(chunk, 0, length)
                 onFetched(fetchedBytes)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {

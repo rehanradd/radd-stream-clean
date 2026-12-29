@@ -5343,8 +5343,8 @@ internal fun detailSeasonMetaLabel(seasonNumbers: List<Int>): String? {
     if (numbers.size == 1) {
         return if (numbers.first() > 1) "Season ${numbers.first()}" else "1 season"
     }
-    val complete = numbers == (numbers.first()..numbers.last()).toList() &&
-        numbers.first() == 1
+    val complete = numbers.first() == 1 &&
+        numbers.size.toLong() == numbers.last().toLong() - numbers.first().toLong() + 1L
     return if (complete) "${numbers.size} seasons" else "${numbers.size} seasons here"
 }
 

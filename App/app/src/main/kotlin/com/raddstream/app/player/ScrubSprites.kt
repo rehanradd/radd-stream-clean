@@ -192,17 +192,21 @@ class SpriteThumbnailCache {
  */
 internal fun requestSpriteCapture(surface: Surface, onFrame: (Bitmap?) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) { onFrame(null); return }
-    val bitmap = Bitmap.createBitmap(
-        ScrubThumbnails.CELL_WIDTH_PX,
-        ScrubThumbnails.CELL_HEIGHT_PX,
-        Bitmap.Config.ARGB_8888,
-    )
-    PixelCopy.request(
+    val bitmap = runCatching {
+        Bitmap.createBitmap(
+            ScrubThumbnails.CELL_WIDTH_PX,
+            ScrubThumbnails.CELL_HEIGHT_PX,
+            Bitmap.Config.ARGB_8888,
+        )
+    }.getOrNull() ?: return
+    runCatching {
+        PixelCopy.request(
         surface,
         bitmap,
         { result ->
             if (result == PixelCopy.SUCCESS) onFrame(bitmap) else { bitmap.recycle(); onFrame(null) }
         },
-        Handler(Looper.getMainLooper()),
-    )
+            Handler(Looper.getMainLooper()),
+        )
+    }.onFailure { bitmap.recycle() }
 }

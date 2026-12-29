@@ -233,7 +233,12 @@ fun EmbedWebViewScreen(
                                 .fillMaxWidth()
                                 .weight(1f),
                             factory = { ctx ->
-                                WebView(ctx).apply {
+                                runCatching { WebView(ctx) }.getOrElse {
+                                    loadFailure = true
+                                    android.view.View(ctx)
+                                }.also { if (it is WebView) webView = it }
+                                    .let { created ->
+                                        (created as? WebView)?.apply {
                                     configureAsProviderView()
                                     webViewClient = providerWebViewClient(
                                         onProgress = { progress = it },
@@ -251,9 +256,12 @@ fun EmbedWebViewScreen(
                                             exitCustomView = null
                                         },
                                     )
-                                }.also { webView = it }
+                                        }
+                                        created
+                                    }
                             },
-                            onRelease = { view ->
+                            onRelease = { rawView ->
+                                val view = rawView as? WebView ?: return@AndroidView
                                 // Crash/leak safety: a WebView left
                                 // alive after dispose keeps its
                                 // renderer and can crash on the next
@@ -266,7 +274,8 @@ fun EmbedWebViewScreen(
                                 }
                                 if (webView === view) webView = null
                             },
-                            update = { view ->
+                            update = { rawView ->
+                                val view = rawView as? WebView ?: return@AndroidView
                                 val target = state.url
                                 if (loadedUrl != target) {
                                     loadedUrl = target

@@ -557,6 +557,8 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
     // duplicate section titles anywhere on one Home.
     return kept.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
         .distinctBy { it.title.lowercase().trim() }
+        // LazyColumn keys are rail:<key>; duplicate keys crash Home.
+        .distinctBy { it.key }
 }
 
 /**

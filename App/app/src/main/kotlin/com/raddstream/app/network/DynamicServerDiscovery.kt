@@ -238,8 +238,12 @@ open class DynamicServerDiscovery @Inject constructor(
          * be persisted — see [discoverAndPersistWorkingServer].
          */
         fun isPersistableCandidate(url: String): Boolean {
-            val scheme = runCatching { URI(url.trim()).scheme }.getOrNull()?.lowercase() ?: return false
-            return scheme == "https"
+            // Crash scan: HTTPS alone is not enough — a candidate with
+            // userinfo/query/fragment persists, then normalizeServerUrl
+            // throws on every API call until data is cleared. Only a
+            // URL that normalizes cleanly may be saved.
+            val normalized = runCatching { normalizeServerUrl(url) }.getOrNull() ?: return false
+            return normalized.startsWith("https://")
         }
 
         /**

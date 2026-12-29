@@ -116,7 +116,7 @@ class CodecPackWorker(
                             if (n < 0) break
                             written += n
                             // Cap: a wrong/hostile body cannot fill disk.
-                            if (sizeBytes > 0 && written > sizeBytes) {
+                            if (written > 512L * 1024 * 1024 || (sizeBytes > 0 && written > sizeBytes)) {
                                 part.delete(); return Result.retry()
                             }
                             out.write(buf, 0, n)

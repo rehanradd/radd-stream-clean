@@ -334,7 +334,9 @@ class ServerSettingsRepository @Inject constructor(
         val clean = key?.trim()?.takeIf { it.isNotEmpty() }
         dataStore.edit { preferences ->
             if (clean == null) preferences.remove(SYNC_KEY_KEY)
-            else preferences[SYNC_KEY_KEY] = syncKeyKey?.let { SyncKeyCrypto.encrypt(clean, it) } ?: clean
+            else preferences[SYNC_KEY_KEY] = syncKeyKey?.let {
+                    runCatching { SyncKeyCrypto.encrypt(clean, it) }.getOrNull()
+                } ?: clean
         }
         // Kids recovery follows the account: a sign-in or account switch
         // re-mints the salted-hash verifier from the new code (hash only,
@@ -354,7 +356,8 @@ class ServerSettingsRepository @Inject constructor(
      */
     private suspend fun migrateLegacySyncKey(plaintext: String) {
         val key = syncKeyKey ?: return
-        val encrypted = SyncKeyCrypto.encrypt(plaintext, key)
+        val encrypted = runCatching { SyncKeyCrypto.encrypt(plaintext, key) }
+            .getOrNull() ?: return
         dataStore.edit { preferences ->
             if (preferences[SYNC_KEY_KEY] == plaintext) preferences[SYNC_KEY_KEY] = encrypted
         }
