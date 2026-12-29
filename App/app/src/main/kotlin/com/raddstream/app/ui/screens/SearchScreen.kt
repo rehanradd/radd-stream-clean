@@ -3915,8 +3915,8 @@ internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): L
  * "movie-0-lang-" twice and the lazy list threw on duplicate
  * keys. Pure.
  */
-internal fun searchResultCellKey(typeKey: String, post: Post): String =
-    typeKey + "-" + post.listKey
+internal fun searchResultCellKey(typeKey: String?, post: Post): String =
+    (typeKey ?: "unknown") + "-" + post.listKey
 
 @Composable
 private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
