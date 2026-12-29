@@ -102,8 +102,9 @@ class DownloadsBadgePredicateTest {
             downloadRowSection(ghostKeep),
         )
         assertEquals(1, downloadedRowCount(listOf(ghostDevice, ghostKeep, real)))
-        // A merged row is downloaded only when both halves prove it.
-        assertFalse(
+        // A merged row is downloaded when either half proves it:
+        // one finished copy plays offline.
+        assertTrue(
             downloadRowIsDownloaded(
                 DownloadRow.Both(device(), keep(streamHandle = null)),
             ),

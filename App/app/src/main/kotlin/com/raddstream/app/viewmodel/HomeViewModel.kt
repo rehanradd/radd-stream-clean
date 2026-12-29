@@ -1187,8 +1187,8 @@ internal fun mergePanelFeed(
         mockupHomeSections()).filter {
         it.key in droppedPanelKeys && it.key !in presentKeys
     }
-    val builtIn = currentBuiltIn + backfill
-        .filter { !it.panelManaged }
+    val builtIn = (currentBuiltIn.filter { it.key !in panelKeys } +
+        backfill)
         // The built-ins carry their raw order names ("Most copies"); the
         // viewer reads the mapped word, same as a panel section.
         .map {

@@ -187,15 +187,16 @@ class Lane3DownloadsDeepTest {
             ),
         )
         val sectioned = sectionedDownloadRows(rows)
-        assertEquals(listOf("b", "d", "e", "a", "c"), sectioned.map {
+        // Either-half: e (device READY) is Downloaded with a/c.
+        assertEquals(listOf("b", "d", "a", "c", "e"), sectioned.map {
             when (it) {
                 is DownloadRow.Device -> it.download.id
                 is DownloadRow.Keep -> it.item.id
                 is DownloadRow.Both -> it.download.id
             }
         })
-        // Merged row is downloaded only when BOTH halves are ready.
-        assertFalse(downloadRowIsDownloaded(rows[4]))
+        // Merged row is downloaded when EITHER half is ready.
+        assertTrue(downloadRowIsDownloaded(rows[4]))
         assertTrue(downloadRowIsDownloaded(rows[0]))
     }
 
