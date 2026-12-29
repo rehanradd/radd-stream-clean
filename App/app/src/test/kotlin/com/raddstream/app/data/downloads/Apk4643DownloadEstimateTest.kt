@@ -116,15 +116,15 @@ class Apk4643DownloadEstimateTest {
             isProviderPage = false,
         )
         assertEquals(
-            "3.8 GB (2.7 GB–7.7 GB)",
+            "≈ 3.8 GB (2.7 GB–7.7 GB)",
             option(2_700_000_000L, 7_700_000_000L).sizeLine,
         )
         // Tight measured range: point alone.
         assertEquals(
-            "3.8 GB",
+            "≈ 3.8 GB",
             option(3_600_000_000L, 4_000_000_000L).sizeLine,
         )
-        assertEquals("3.8 GB", option(null, null).sizeLine)
+        assertEquals("≈ 3.8 GB", option(null, null).sizeLine)
     }
 
     private class MemorySink : HlsFileSink {

@@ -30,7 +30,7 @@ class B3849AudioSubtitleTest {
         assertTrue(vm.contains("var ordinal = 0"))
         assertFalse(vm.contains("\"Audio \${i + 1}\""))
         val sheets = File("src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt").readText()
-        assertTrue(sheets.contains("if (state.hasSubtitles) SheetRow("))
+        assertTrue(sheets.contains("CcSheetPolicy.Row.SYNC_OFFSET"))
         assertTrue(sheets.contains("SheetRow(label = stringResource(R.string.player_subtitle_sync")) // 3892 sync always
         assertFalse(PlayerUiState().hasSubtitles)
     }

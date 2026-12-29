@@ -32,11 +32,11 @@ class DownloadSizeBandGuide20261224Test {
     fun `labelled estimate size shows approx never hidden`() {
         // Dhurandhar 1080p band-guide estimate, exact bytes pinned.
         assertEquals(
-            "3.1 GB",
+            "≈ 3.1 GB",
             option(3_083_750_000L, "estimate_band_guide_x_duration").sizeLine,
         )
         assertEquals(
-            "3.1 GB",
+            "≈ 3.1 GB",
             option(3_083_750_000L, "unknown_or_estimate").sizeLine,
         )
         // Truly unknown stays unknown; implausible stays hidden.
@@ -71,7 +71,7 @@ class DownloadSizeBandGuide20261224Test {
             buildOptionGroups(listOf(print), "https://example.invalid"), null, null,
         )
         assertEquals(3_083_750_000L, ladder.options.single().sizeBytes)
-        assertEquals("3.1 GB", ladder.options.single().sizeLine)
+        assertEquals("≈ 3.1 GB", ladder.options.single().sizeLine)
     }
 
     @Test

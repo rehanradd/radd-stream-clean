@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Player exact-mockup pins (23 Dec 2026): centre clear with buffering
  * beside the title, no host/trying card, Share removed, jade only
- * (never red/coral), cast entry gated on castAvailable, PiP wired from top bar and More sheet.
+ * (never red/coral), cast entry gated on castAvailable, PiP wired from top bar only.
  */
 class PlayerExactMockupTest {
 
@@ -77,8 +77,10 @@ class PlayerExactMockupTest {
         val screen = read("$screensDir/PlayerScreen.kt")
         assertTrue(screen.contains("onEnterPip = launchPip"))
         assertTrue(screen.contains("rememberPipLauncher"))
+        val chrome = read("$screensDir/PlayerChrome.kt")
+        assertTrue(chrome.contains("R.string.player_pip"))
         val sheets = read("$screensDir/PlayerSheets.kt")
-        assertTrue(sheets.contains("R.string.player_pip"))
+        assertTrue(!sheets.contains("R.string.player_pip"))
         val manifest = read("App/app/src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("android:supportsPictureInPicture=\"true\""))
     }

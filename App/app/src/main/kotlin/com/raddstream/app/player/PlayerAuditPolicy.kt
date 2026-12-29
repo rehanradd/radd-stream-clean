@@ -100,6 +100,8 @@ object PlayerAuditPolicy {
         // runtime vs measured file differed by minutes and the
         // stale longer value never converged). Only a candidate
         // far below previous is a partial manifest and keeps it.
+        // Material correction (at most half) is a different print, lands.
+        if (candidate <= previous / 2) return candidate
         if (candidate < previous * 9 / 10) return previous
         return candidate
     }

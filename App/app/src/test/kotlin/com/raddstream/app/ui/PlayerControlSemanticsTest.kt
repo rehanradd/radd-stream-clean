@@ -733,8 +733,8 @@ class PlayerControlSemanticsTest {
             "an audio pick must close the Tracks sheet",
             source.contains("vm.selectAudioTrack(track, announce = true); vm.hideTracksSheet()"),
         )
-        assertTrue(
-            "an audio pick must close the Subtitle sheet",
+        assertFalse(
+            "subtitle sheet must not carry audio picks",
             source.contains("vm.selectAudioTrack(track, announce = true); vm.hideSubtitleSheet()"),
         )
         assertTrue(

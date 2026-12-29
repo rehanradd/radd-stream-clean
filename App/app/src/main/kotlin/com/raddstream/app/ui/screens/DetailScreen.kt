@@ -24,7 +24,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -134,6 +133,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -231,7 +232,6 @@ import com.raddstream.app.ui.components.RaddTextSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
-import com.raddstream.app.viewmodel.DetailDownloadAction
 import com.raddstream.app.viewmodel.DetailDownloadProgress
 import com.raddstream.app.viewmodel.DetailNavigationEvent
 import com.raddstream.app.viewmodel.BatchEpisodeTarget
@@ -246,7 +246,6 @@ import com.raddstream.app.viewmodel.QualitySheetRow
 import com.raddstream.app.viewmodel.PlayerViewModel
 import com.raddstream.app.viewmodel.QualitySheetState
 import com.raddstream.app.viewmodel.RankedPrint
-import com.raddstream.app.viewmodel.detailDownloadActionFor
 import com.raddstream.app.viewmodel.detailWarmAudio
 import com.raddstream.app.viewmodel.detailDownloadStateLabel
 import com.raddstream.app.viewmodel.downloadMorphDescriptionFor
@@ -1650,18 +1649,18 @@ internal fun DetailContent(
     downloadEnabled: Boolean = false,
     onDownloadPrimary: () -> Unit = {},
     /**
-     * Spacious progress lane (7 Dec 2026): the active download for
+     * Minimal download pill (29 Dec 2026): the active download for
      * this title, from the same ledger the Downloads screen reads —
-     * null when nothing for this title is moving. The button morphs
-     * on it, the inline row under the actions paints it, and the
-     * sheet rungs read it by handle. [onPauseDownload] /
-     * [onResumeDownload] are the row's in-place actions; a tap on the
-     * row itself opens Downloads via [onOpenDownloads].
+     * null when nothing for this title is moving. The one Download
+     * pill morphs on it (ring + % + pause/resume seat); there is no
+     * second progress card, detail lives on the Downloads page.
+     * [onPauseDownload] / [onResumeDownload] stay for callers; the
+     * pill tap itself routes through onDownloadPrimary.
      *
      * Perf (29 Dec 2026): a provider, not a value — it is read only
-     * inside the actions/progress-row item scopes (and as a derived
-     * presence boolean for the hero), so a percent tick never
-     * recomposes this whole content body.
+     * inside the actions item scope (and as a derived presence
+     * boolean for the hero), so a percent tick never recomposes
+     * this whole content body.
      */
     downloadProgressProvider: () -> DetailDownloadProgress? = { null },
     onPauseDownload: () -> Unit = {},
@@ -2243,38 +2242,12 @@ internal fun DetailContent(
             }
         }
 
-        // Spacious progress lane (7 Dec 2026): the inline progress row
-        // sits directly under the actions, as an in-flow list item —
-        // quality + % + bytes + state + pause/resume, from the same
-        // ledger the Downloads screen reads. It replaces the D1 banner
-        // card in this seat: same dark card, richer state, and it stays
-        // while the download moves instead of clearing 4 s after it
-        // lands (a landed file is the button's own "✓ Downloaded").
-        // A tap opens Downloads; the action button pauses / resumes in
-        // place. Nothing renders when no download exists for the title.
-        // Perf (29 Dec 2026): existence reads the derived presence
-        // boolean; the full value is read inside the item, so a
-        // percent tick recomposes only this row.
-        if (hasDownloadProgress) {
-            item(key = "detail-download-progress", contentType = "detail-download-progress") {
-                downloadProgressProvider()?.let { progress ->
-                    DetailDownloadProgressRow(
-                        progress = progress,
-                        modifier = pageSides,
-                        onAction = {
-                            when (detailDownloadActionFor(progress, hasLocalUri = false)) {
-                                DetailDownloadAction.PAUSE -> onPauseDownload()
-                                DetailDownloadAction.RESUME,
-                                DetailDownloadAction.RETRY -> onResumeDownload()
-                                DetailDownloadAction.PLAY_LOCAL,
-                                DetailDownloadAction.NONE -> Unit
-                            }
-                        },
-                        onOpenDownloads = onOpenDownloads,
-                    )
-                }
-            }
-        }
+        // Minimal download feedback (29 Dec 2026): no second
+        // progress card under the actions. The one Download pill
+        // above carries ring + % + pause/resume; bytes, speed and
+        // ETA detail live on the Downloads page only. Removing
+        // the card also locks the page seat: dropdowns below
+        // never jump when a download starts or lands.
 
         // Owner 25 Dec: ONE dropdown row on every Detail —
         // audio language + quality with icons, plus season on a
@@ -6075,164 +6048,6 @@ internal const val DetailContentListTag = "detailContentList"
  * and its content padding tightened so the short label fits on one
  * line at PIXEL_5 width and at 1.3x font scale.
  */
-/**
- * Spacious progress lane (7 Dec 2026): the inline download row — a
- * dark in-flow card under the action buttons, never a white snackbar
- * and never covering list rows. It shows the active download for THIS
- * title: the rung's label, the real percent and bytes, the state
- * (Downloading / Queued / Paused / failed with its cause), and a
- * one-tap pause / resume / retry — all from the same ledger row the
- * Downloads screen reads, never a fake animation. The wave bar is
- * the M3 Expressive determinate [LinearWavyProgressIndicator] in
- * jade; a paused row dims it instead of hiding it, so a pause reads
- * as a pause and not a disappearance. A tap anywhere else on the card
- * opens Downloads. The row only ever renders while a download for
- * this title is moving or stopped — a landed file is the button's own
- * "✓ Downloaded", and a title with no download shows nothing here.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailDownloadProgressRow(
-    progress: DetailDownloadProgress,
-    modifier: Modifier = Modifier,
-    onAction: () -> Unit = {},
-    onOpenDownloads: () -> Unit = {},
-) {
-    val action = detailDownloadActionFor(progress, hasLocalUri = false)
-    val stateLabel = detailDownloadStateLabel(progress)
-    val percentText = if (progress.finishing) "" else {
-        progress.percent?.let { " · $it%" }.orEmpty()
-    }
-    val bytesLine = when (progress.state) {
-        DeviceDownloadState.DOWNLOADING -> when {
-            progress.stalled -> "Stopped — check internet"
-            progress.bytesTotal > 0 ->
-                "${formatMiB(progress.bytesDownloaded)} of " +
-                    "${if (progress.totalApprox) "≈ " else ""}${formatMiB(progress.bytesTotal)}$percentText"
-            // UI-2027 lane 2: a download that has not moved a byte yet
-            // says "Preparing…" — never "0 B downloaded", which reads as
-            // stuck at 0% with no explanation.
-            progress.bytesDownloaded <= 0 -> "Preparing…"
-            else -> "${formatMiB(progress.bytesDownloaded)} downloaded"
-        }
-        DeviceDownloadState.QUEUED ->
-            com.raddstream.app.viewmodel.detailWaitingLabel(progress)
-        // 3714: preparing is not paused-with-bytes — no "0 B saved".
-        DeviceDownloadState.PAUSED -> if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
-            // 3960: shown before any tap this session (stale row) —
-            // say it has not started, not that it is preparing now.
-            "Download not started yet"
-        } else if (progress.bytesTotal > 0) {
-            "${formatMiB(progress.bytesDownloaded)} of " +
-                "${if (progress.totalApprox) "≈ " else ""}${formatMiB(progress.bytesTotal)} saved$percentText"
-        } else {
-            "${formatMiB(progress.bytesDownloaded)} saved"
-        }
-        DeviceDownloadState.FAILED ->
-            (progress.failureReason ?: "Download stopped") +
-                (progress.percent?.let { " · $it% saved" } ?: "")
-        DeviceDownloadState.PARTIAL ->
-            progress.failureReason ?: "Half saved — tap Retry to finish"
-        DeviceDownloadState.READY -> "Downloaded"
-    }
-    val pauseSource = remember { MutableInteractionSource() }
-    val resumeSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RaddTokens.Shape.Card)
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onOpenDownloads)
-            .padding(RaddTokens.Space.Lg),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        ) {
-            Icon(
-                painter = painterResource(
-                    when (progress.state) {
-                        DeviceDownloadState.PAUSED -> R.drawable.ic_player_pause
-                        DeviceDownloadState.FAILED,
-                        DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
-                        DeviceDownloadState.READY -> R.drawable.ic_action_check
-                        else -> R.drawable.ic_action_download
-                    },
-                ),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(RaddTokens.Icon.Md),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${progress.label} · $stateLabel",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = bytesLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            when (action) {
-                DetailDownloadAction.PAUSE -> {
-                    IconButton(
-                        onClick = onAction,
-                        interactionSource = pauseSource,
-                        modifier = Modifier
-                            .pressScale(pauseSource)
-                            .semantics { contentDescription = "Pause download" },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_player_pause),
-                            contentDescription = null,
-                        )
-                    }
-                }
-                DetailDownloadAction.RESUME, DetailDownloadAction.RETRY -> {
-                    val label = if (action == DetailDownloadAction.RETRY) "Retry" else "Resume"
-                    OutlinedButton(
-                        onClick = onAction,
-                        interactionSource = resumeSource,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .pressScale(resumeSource)
-                            .semantics { contentDescription = "$label download" },
-                    ) {
-                        Text(label)
-                    }
-                }
-                DetailDownloadAction.PLAY_LOCAL, DetailDownloadAction.NONE -> Unit
-            }
-        }
-        if (progress.state == DeviceDownloadState.DOWNLOADING ||
-            progress.state == DeviceDownloadState.QUEUED ||
-            progress.state == DeviceDownloadState.PAUSED
-        ) {
-            LinearWavyProgressIndicator(
-                progress = { progress.progress ?: Float.NaN },
-                // 3669: M3 stop dot sits far right at 0-2% and read
-                // as the progress itself. No stop dot, no gap.
-                stopSize = 0.dp,
-                gapSize = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (progress.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-    }
-    PressHaptics(pauseSource)
-    PressHaptics(resumeSource)
-}
-
 /** Proven audio languages only: full track objects from the ladder copies. Pure. */
 internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<String> {
     // Lane6 chips missing root cause: server tracks=[] means
@@ -6661,6 +6476,54 @@ internal fun detailDownloadMorphVisible(
     else -> true
 }
 
+/** Trailing control painted at the pill's right seat. Pure. */
+internal enum class DetailDownloadPillTrailing { NONE, PAUSE, RESUME, RETRY, PLAY }
+
+/**
+ * Minimal pill truth (29 Dec 2026): one pill, locked seat.
+ * Preparing while queued/preparing, % while downloading,
+ * Paused with its % kept, Retry when stopped, Downloaded
+ * with a play seat (tap plays the saved file offline).
+ * Bytes/speed/ETA never paint here — Downloads page owns detail.
+ */
+internal fun detailDownloadPillText(progress: DetailDownloadProgress): String = when (progress.state) {
+    DeviceDownloadState.QUEUED -> "Preparing\u2026"
+    DeviceDownloadState.PAUSED ->
+        if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing\u2026"
+        else progress.percent?.let { "Paused \u00B7 $it%" } ?: "Paused"
+    else -> downloadMorphTextFor(progress)
+}
+
+internal fun detailDownloadPillTrailing(
+    progress: DetailDownloadProgress?,
+    morphVisible: Boolean,
+): DetailDownloadPillTrailing {
+    if (!morphVisible || progress == null) return DetailDownloadPillTrailing.NONE
+    return when (progress.state) {
+        DeviceDownloadState.DOWNLOADING, DeviceDownloadState.QUEUED ->
+            DetailDownloadPillTrailing.PAUSE
+        DeviceDownloadState.PAUSED ->
+            if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
+                DetailDownloadPillTrailing.NONE
+            } else {
+                DetailDownloadPillTrailing.RESUME
+            }
+        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL ->
+            DetailDownloadPillTrailing.RETRY
+        DeviceDownloadState.READY -> DetailDownloadPillTrailing.PLAY
+    }
+}
+
+/** Soft-fill share of the pill, 0..1; unknown total fills nothing. Pure. */
+internal fun detailDownloadPillFill(
+    progress: DetailDownloadProgress?,
+    morphVisible: Boolean,
+): Float {
+    if (!morphVisible || progress == null) return 0f
+    if (progress.state == DeviceDownloadState.READY) return 1f
+    return (progress.progress ?: 0f).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun PrimaryActions(
     modifier: Modifier = Modifier,
@@ -6682,12 +6545,14 @@ private fun PrimaryActions(
     downloadLabel: String,
     downloadEnabled: Boolean,
     /**
-     * Spacious progress lane (7 Dec 2026): the active download for
-     * this title, or null when nothing for it is moving. The Download
-     * button morphs on it in place — ring + % while downloading,
-     * "Paused" / "Retry" while stopped, check + "Downloaded" once it
-     * lands — and the tap pauses / resumes / retries instead of
-     * opening the sheet. Null keeps the exact idle button.
+     * Minimal download pill (29 Dec 2026): the active download for
+     * this title, or null when nothing for it is moving. The one
+     * Download pill morphs on it in its locked seat — ring + % +
+     * soft fill while downloading, pause/resume icon at the right
+     * seat, "Retry" while stopped, check + "Downloaded" + play seat
+     * once it lands — and the tap pauses / resumes / retries /
+     * plays offline instead of opening the sheet. Null keeps the
+     * idle button in the same seat.
      */
     downloadProgress: DetailDownloadProgress? = null,
     onDownloadPrimary: () -> Unit,
@@ -6780,13 +6645,13 @@ private fun PrimaryActions(
             val fontScale = LocalDensity.current.fontScale
             val playText = playDisplayLabel.ifBlank { "Play Now" }
             val downloadText = if (showDownloadMorph && downloadProgress != null) {
-                downloadMorphTextFor(downloadProgress)
+                detailDownloadPillText(downloadProgress)
             } else {
                 downloadDisplayLabel
             }
             val saveText = if (isFavorite) "Saved" else "Save"
             val playMinWidth = detailActionMinWidthDp(playText, 15f, fontScale, 0.64f)
-            val downloadMinWidth = detailActionMinWidthDp(downloadText, 13f, fontScale, 0.66f)
+            val downloadMinWidth = detailActionMinWidthDp(downloadText, 13f, fontScale, 0.66f) + 28f // trailing pause/resume seat, always reserved
             val saveMinWidth = if (showAddAction) {
                 detailActionMinWidthDp(saveText, 13f, fontScale, 0.66f)
             } else {
@@ -6846,16 +6711,41 @@ private fun PrimaryActions(
                     )
                 }
             }
+            // Minimal download pill (29 Dec 2026): ONE pill in a
+            // locked 44dp seat — small ring + % left, pause/resume
+            // icon at the fixed right seat, soft jade fill behind
+            // (never the full-bright bar). No duplicate progress
+            // card below; bytes/speed/ETA live on Downloads page.
+            // Tap: pause a moving download, resume/retry a stopped
+            // one, play the saved file offline once Downloaded
+            // (DetailViewModel.onDownloadPrimary owns that truth).
+            val pillBaseColor = MaterialTheme.colorScheme.surfaceVariant
+            val pillFillColor = MaterialTheme.colorScheme.primary
+            val pillFill by animateFloatAsState(
+                targetValue = detailDownloadPillFill(downloadProgress, showDownloadMorph),
+                label = "downloadPillSoftFill",
+            )
+            val pillTrailing = detailDownloadPillTrailing(downloadProgress, showDownloadMorph)
             val downloadButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 FilledTonalButton(
                     onClick = { downloadTapped = true; onDownloadPrimary() },
                     enabled = downloadEnabled,
                     interactionSource = downloadSource,
                     modifier = buttonModifier
-                        .heightIn(min = 44.dp) // token-exempt: v8 button height
+                        .height(44.dp) // token-exempt: locked pill seat, never jumps
                         .graphicsLayer {
                             scaleX = downloadPulseScale
                             scaleY = downloadPulseScale
+                        }
+                        .clip(CircleShape)
+                        .drawBehind {
+                            drawRect(pillBaseColor)
+                            if (pillFill > 0f) {
+                                drawRect(
+                                    color = pillFillColor.copy(alpha = 0.20f),
+                                    size = Size(size.width * pillFill, size.height),
+                                )
+                            }
                         }
                         .pressScale(downloadSource)
                         .testTag(PrimaryDownloadPillTag)
@@ -6867,116 +6757,101 @@ private fun PrimaryActions(
                             } else {
                                 downloadLabel
                             }
-                    },
+                        },
                     shape = CircleShape,
-                    // Audit Q3 (1 Dec 2026): explicit colors — the default tonal
-                    // colors resolve to the coral secondaryContainer, which reads
-                    // as an error. A neutral dark container with jade content
-                    // keeps Download a quiet secondary next to the jade Play.
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        containerColor = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContainerColor = Color.Transparent,
                         disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                    // P2 (Nov 2026): the default button padding (24dp a side)
-                    // leaves no room for the label in this narrow pill — the
-                    // tighter padding plus the short verb is what fits.
-                    contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = 0.dp),
                 ) {
-                    // Verified-only downloads (Dec 2026): the pill spells the
-                    // prepare state out — a spinner + "Preparing…" while the
-                    // verdict is in flight. When nothing verified, the pill
-                    // reads "Download" at the normal button size, disabled:
-                    // the 12sp two-line "No download available" was the
-                    // smallest text on the page, and the reason line under
-                    // the pill ("No verified copy to save right now.")
-                    // already says it better. The exact label stays the
-                    // button's spoken name (the semantics above), so
-                    // TalkBack hears the full sentence either way.
-                    //
-                    // Spacious progress lane (7 Dec 2026): the pill morphs
-                    // in place on the live download — a determinate ring +
-                    // % while it moves (indeterminate while the total is
-                    // still unknown, never a guessed share), "Paused" /
-                    // "Retry" while it is stopped, check + "Downloaded"
-                    // once it lands. The morph rides the same state the
-                    // inline row paints, so the button and the row can
-                    // never disagree; the 2829 paths above (RETRY_LOAD /
-                    // REPREPARE / SHOW_NO_COPY) never reach a morph state,
-                    // because there is no download to morph on. The tap
-                    // pauses / resumes / retries in place.
-                    if (showDownloadMorph && downloadProgress != null) {
-                        when (downloadProgress.state) {
-                            DeviceDownloadState.DOWNLOADING -> {
-                                CircularProgressIndicator(
-                                    progress = { downloadProgress.progress ?: Float.NaN },
-                                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
-                                )
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    text = downloadMorphTextFor(downloadProgress),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            DeviceDownloadState.QUEUED -> {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
-                                )
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    text = downloadMorphTextFor(downloadProgress),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            DeviceDownloadState.PAUSED -> {
-                                Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    text = downloadMorphTextFor(downloadProgress),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
-                                Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    text = downloadMorphTextFor(downloadProgress),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            DeviceDownloadState.READY -> {
-                                Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    text = downloadMorphTextFor(downloadProgress),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Leading seat: fixed 24dp in every state.
+                        Box(
+                            modifier = Modifier.size(24.dp), // token-exempt: locked leading seat
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                showDownloadMorph && downloadProgress != null &&
+                                    downloadProgress.state == DeviceDownloadState.READY ->
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_check),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(RaddTokens.Icon.Md),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                showDownloadMorph && downloadProgress != null &&
+                                    (downloadProgress.state == DeviceDownloadState.FAILED ||
+                                        downloadProgress.state == DeviceDownloadState.PARTIAL) ->
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_refresh),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(RaddTokens.Icon.Md),
+                                    )
+                                showDownloadMorph && downloadProgress != null &&
+                                    downloadProgress.progress != null ->
+                                    CircularProgressIndicator(
+                                        progress = { downloadProgress.progress ?: Float.NaN },
+                                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
+                                    )
+                                showDownloadMorph && downloadProgress != null ->
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
+                                    )
+                                else ->
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_download_filled),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(RaddTokens.Icon.Md),
+                                    )
                             }
                         }
-                    } else {
-                        Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
                         Spacer(Modifier.width(RaddTokens.Space.Xxs))
                         Text(
-                            text = downloadDisplayLabel,
+                            text = downloadText,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        Spacer(Modifier.weight(1f))
+                        // Trailing seat: fixed 24dp, reserved even
+                        // when empty, so % text never shifts.
+                        Box(
+                            modifier = Modifier.size(24.dp), // token-exempt: locked trailing seat
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (pillTrailing) {
+                                DetailDownloadPillTrailing.PAUSE -> Icon(
+                                    painterResource(R.drawable.ic_player_pause),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(RaddTokens.Icon.Md),
+                                )
+                                DetailDownloadPillTrailing.RESUME,
+                                DetailDownloadPillTrailing.PLAY -> Icon(
+                                    painterResource(R.drawable.ic_player_play_filled),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(RaddTokens.Icon.Md),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                DetailDownloadPillTrailing.RETRY -> Icon(
+                                    painterResource(R.drawable.ic_action_refresh),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(RaddTokens.Icon.Md),
+                                )
+                                DetailDownloadPillTrailing.NONE -> Unit
+                            }
+                        }
                     }
                 }
             }
