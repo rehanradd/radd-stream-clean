@@ -135,7 +135,7 @@ suspend fun checkFollowedSeries(
         runCatching { checkOneSeries(series, dao, catalog, onNewEpisode) }
             .onFailure {
                 com.raddstream.app.diagnostics.DiagnosticsBus
-                    .recordBackground("followed-series-one", "error", error)
+                    .recordBackground("followed-series-one", "error", it)
             }
     }
 }
