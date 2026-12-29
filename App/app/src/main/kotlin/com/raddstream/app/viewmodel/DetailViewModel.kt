@@ -10009,12 +10009,18 @@ data class ResumePoint(
 }
 
 /**
- * The latest resumable row, newest first — a finished row is not a resume.
- * `rows` arrives newest first from the DAO; a caller passing them in any
- * other order gets the first resumable row of the list it gave.
+ * The Resume button's target is the LATEST history event only,
+ * judged by its write time — never the first resumable row in
+ * list order and never an older resumable episode behind a
+ * newer event. A latest event that finished, restarted at
+ * zero, or stopped before the resume floor is a tombstone:
+ * no resume is offered, exactly as the player's latest-event
+ * seed treats it. Falling through to an older episode would
+ * resurrect a place the viewer already left.
  */
 fun resumePointFor(rows: List<WatchHistoryEntity>): ResumePoint? {
-    val row = rows.firstOrNull { it.resumable } ?: return null
+    val row = rows.maxByOrNull { it.updatedAt } ?: return null
+    if (!row.resumable) return null
     return ResumePoint(row.seasonNumber, row.episodeNumber, row.positionMs, row.durationMs)
 }
 
@@ -10052,18 +10058,23 @@ fun localPlayStartMs(resume: ResumePoint?, season: Int?, episode: Int?): Long {
 
 /** One entry per watched scope, keyed by (season, episode). */
 fun episodeProgressFor(rows: List<WatchHistoryEntity>): Map<Pair<Int, Int>, EpisodeProgress> =
-    rows.associate { row ->
-        val watched = row.durationMs > 0L &&
-            row.positionMs >= row.durationMs - WatchHistoryEntity.END_GUARD_MS
-        (row.seasonNumber to row.episodeNumber) to EpisodeProgress(
-            fraction = ContinueWatchingTile.progressFraction(row.positionMs, row.durationMs),
-            watched = watched,
-            // A watched episode has nothing left to promise: "Less than a minute left"
-            // under a full bar is a lie about a finished episode.
-            remainingLabel = if (watched) null
-                else ContinueWatchingTile.progressLabel(row.positionMs, row.durationMs),
-        )
-    }
+    // Latest event per scope only: a duplicate scope row can
+    // never let an older write overwrite the newest mark,
+    // whatever order the caller listed them in.
+    rows.groupBy { it.seasonNumber to it.episodeNumber }
+        .values.map { scoped -> scoped.maxByOrNull { it.updatedAt }!! }
+        .associate { row ->
+            val watched = row.durationMs > 0L &&
+                row.positionMs >= row.durationMs - WatchHistoryEntity.END_GUARD_MS
+            (row.seasonNumber to row.episodeNumber) to EpisodeProgress(
+                fraction = ContinueWatchingTile.progressFraction(row.positionMs, row.durationMs),
+                watched = watched,
+                // A watched episode has nothing left to promise: "Less than a minute left"
+                // under a full bar is a lie about a finished episode.
+                remainingLabel = if (watched) null
+                    else ContinueWatchingTile.progressLabel(row.positionMs, row.durationMs),
+            )
+        }
 
 /** The print the Resume button would play, or null when it has none. */
 fun resumePrintFor(layout: ReleaseLayout, resume: ResumePoint?): RankedPrint? {

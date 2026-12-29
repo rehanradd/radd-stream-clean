@@ -40,6 +40,7 @@ import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.http.CookieSessionStore
+import com.raddstream.app.http.SensitiveRedirectGuard
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
@@ -103,6 +104,33 @@ internal class DownloadValidatorChangedException :
 // plus everything still queued behind it, each once. Pure.
 internal fun fgsTimeoutPauseIds(active: Collection<String>, queued: Collection<String>): List<String> =
     (active + queued).filter { it.isNotBlank() }.distinct()
+
+/**
+ * The one download client (single, segmented and HLS-file pulls
+ * all share it). Redirect hops are new legs the header resolver
+ * never sees, so the same [SensitiveRedirectGuard] the player
+ * client carries strips origin Cookie/Authorization cross-host
+ * or on an https-to-http downgrade unless exact-registered.
+ */
+internal fun downloadOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
+    .addNetworkInterceptor(SensitiveRedirectGuard())
+    // HLS window (6) + segmented workers (up to 8) share this
+    // client: OkHttp's default per-host cap (5) was below both,
+    // so fetches queued head-of-line behind the dispatcher.
+    .dispatcher(Dispatcher().apply {
+        maxRequests = DownloadService.DOWNLOAD_MAX_REQUESTS
+        maxRequestsPerHost = DownloadService.DOWNLOAD_MAX_REQUESTS_PER_HOST
+    })
+    .followRedirects(true)
+    .followSslRedirects(true)
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    // Chunk 2 (2026-11-29, D-GAP-3): the download pull is a network
+    // call like any other — the same debug-only timing interceptor
+    // as the catalog client. Null (release) adds nothing.
+    .apply { diagnosticsTimingInterceptor("download")?.let { addInterceptor(it) } }
+    .build()
 
 /**
  * Progressive download identity: the headers persisted on the entry
@@ -251,24 +279,7 @@ class DownloadService : Service() {
         activeCalls.remove(id)?.forEach { runCatching { it.cancel() } }
     }
 
-    private val client = OkHttpClient.Builder()
-        .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
-        // HLS window (6) + segmented workers (up to 8) share this
-        // client: OkHttp's default per-host cap (5) was below both,
-        // so fetches queued head-of-line behind the dispatcher.
-        .dispatcher(Dispatcher().apply {
-            maxRequests = DOWNLOAD_MAX_REQUESTS
-            maxRequestsPerHost = DOWNLOAD_MAX_REQUESTS_PER_HOST
-        })
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        // Chunk 2 (2026-11-29, D-GAP-3): the download pull is a network
-        // call like any other — the same debug-only timing interceptor
-        // as the catalog client. Null (release) adds nothing.
-        .apply { diagnosticsTimingInterceptor("download")?.let { addInterceptor(it) } }
-        .build()
+    private val client = downloadOkHttpClient()
 
     private val notifications by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

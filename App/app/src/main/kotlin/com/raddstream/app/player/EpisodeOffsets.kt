@@ -173,6 +173,41 @@ object EpisodeOffsets {
         }
     }
 
+    /**
+     * Initial-play start for a resolved pack offset, or null to
+     * keep the caller's start unchanged. [resolution] must come
+     * from [resolveStart] with the same [resumeMs] passed as its
+     * episode-relative resume (null when [overrideMs] is set).
+     *
+     * - An explicit positive override is an absolute scene
+     *   position (quality switch, seek): never composed.
+     * - Override 0 is start-over for THIS episode, so it lands
+     *   on the episode offset, not pack position zero.
+     * - A resume already at or past the offset is kept as-is:
+     *   a position banked while playing the pack file is
+     *   file-absolute, and composing it again would double-add
+     *   the offset on every reopen. (An episode-relative resume
+     *   longer than the offset is indistinguishable from that
+     *   case and keeps today's start; it never moves backwards.)
+     * - FromZero / NeedsCalibration invent nothing: null.
+     */
+    fun initialStartMs(
+        resolution: StartResolution,
+        resumeMs: Long?,
+        overrideMs: Long?,
+    ): Long? {
+        if (overrideMs != null && overrideMs > 0L) return null
+        val at = resolution as? StartResolution.At ?: return null
+        val resume = (resumeMs ?: 0L).coerceAtLeast(0L)
+        val offsetMs = (at.positionMs - resume).coerceAtLeast(0L)
+        if (overrideMs == null && resume > 0L && offsetMs > 0L &&
+            resume >= offsetMs
+        ) {
+            return resume
+        }
+        return at.positionMs.coerceAtLeast(0L)
+    }
+
     /** Build the report the backend persists into `cat_offsets` via record_offset(). */
     fun buildReport(
         target: PlayTarget,

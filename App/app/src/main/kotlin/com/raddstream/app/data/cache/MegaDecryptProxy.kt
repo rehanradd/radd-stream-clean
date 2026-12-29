@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import android.net.Uri
+import com.raddstream.app.http.SensitiveRedirectGuard
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import java.io.OutputStream
 import java.net.InetAddress
@@ -337,6 +338,7 @@ class MegaDecryptProxy(
 
         /** A production fetcher with the timeouts a player can afford to wait on. */
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .addNetworkInterceptor(SensitiveRedirectGuard())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             // Chunk 2 (2026-11-29, D-GAP-3): the Mega byte fetch is a

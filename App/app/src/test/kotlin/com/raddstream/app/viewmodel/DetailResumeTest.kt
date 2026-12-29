@@ -20,6 +20,7 @@ class DetailResumeTest {
         episode: Int = 3,
         positionMs: Long = 600_000L,
         durationMs: Long = 3_600_000L,
+        updatedAt: Long = 1L,
     ) = WatchHistoryEntity(
         workRef = "imdb:tt9999999",
         postId = 101,
@@ -29,7 +30,7 @@ class DetailResumeTest {
         episodeNumber = episode,
         positionMs = positionMs,
         durationMs = durationMs,
-        updatedAt = 1L,
+        updatedAt = updatedAt,
     )
 
     @Test
@@ -52,6 +53,48 @@ class DetailResumeTest {
         assertEquals(1, resume.season)
         assertEquals(4, resume.episode)
         assertEquals("Resume S1 E4 · 45 min left", resume.label)
+    }
+
+    @Test
+    fun `latest event only - order never resurrects an older episode`() {
+        // Listed oldest-resumable first: write time decides.
+        val resume = resumePointFor(
+            listOf(
+                row(episode = 3, positionMs = 600_000L, updatedAt = 10L),
+                row(episode = 5, positionMs = 300_000L, updatedAt = 20L),
+            ),
+        )!!
+        assertEquals(5, resume.episode)
+        assertEquals(300_000L, resume.positionMs)
+        // Latest event finished: no fall-through to older E3.
+        assertNull(
+            resumePointFor(
+                listOf(
+                    row(episode = 3, positionMs = 600_000L, updatedAt = 10L),
+                    row(episode = 5, positionMs = 3_595_000L, updatedAt = 20L),
+                ),
+            ),
+        )
+        // Latest event restarted at zero: tombstone, no resume.
+        assertNull(
+            resumePointFor(
+                listOf(
+                    row(episode = 3, positionMs = 600_000L, updatedAt = 10L),
+                    row(episode = 5, positionMs = 0L, updatedAt = 20L),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `episode progress keeps latest event per scope`() {
+        val marks = episodeProgressFor(
+            listOf(
+                row(episode = 3, positionMs = 1_800_000L, updatedAt = 20L),
+                row(episode = 3, positionMs = 360_000L, updatedAt = 10L),
+            ),
+        )
+        assertEquals(0.5f, marks[1 to 3]!!.fraction)
     }
 
     @Test

@@ -5,7 +5,12 @@ import com.raddstream.app.data.formatLocalResume
 import com.raddstream.app.data.parseLocalResume
 import com.raddstream.app.data.parseLocalResumeEvent
 import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.player.Coverage
+import com.raddstream.app.player.EpisodeCoverage
 import com.raddstream.app.player.EpisodeOffsets
+import com.raddstream.app.player.LearnedOffsetStore
+import com.raddstream.app.player.PlayTarget
+import com.raddstream.app.player.StartResolution
 import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.PlaybackBundle
 import com.raddstream.app.player.PlaybackInfo
@@ -292,6 +297,74 @@ class BatchCMintExpiryResumeTest {
         assertEquals(
             0L,
             EpisodeOffsets.packResumeStartMs(-5L, -7L),
+        )
+    }
+
+    @Test
+    fun packInitialStartResolvesOffsetPlusResume() {
+        val rendition = PlaybackRendition(
+            coverage = Coverage(
+                typeWire = "season_pack",
+                season = 1,
+                episodes = listOf(
+                    EpisodeCoverage(number = 1, offsetSeconds = 0),
+                    EpisodeCoverage(number = 2, offsetSeconds = 1_200),
+                ),
+            ),
+        )
+        val target = PlayTarget(workKey = "w1", season = 1, episode = 2)
+        val learned = LearnedOffsetStore()
+        fun initial(resumeMs: Long?, overrideMs: Long?) =
+            EpisodeOffsets.initialStartMs(
+                EpisodeOffsets.resolveStart(
+                    rendition, target, learned,
+                    episodeRelativeResumeMs =
+                        if (overrideMs == null) resumeMs else null,
+                ),
+                resumeMs = if (overrideMs == null) resumeMs else null,
+                overrideMs = overrideMs,
+            )
+        // First play: episode start inside the pack, not zero.
+        assertEquals(1_200_000L, initial(null, null))
+        // Episode-relative resume composes onto the offset.
+        assertEquals(1_500_000L, initial(300_000L, null))
+        // A position banked from the pack file is already
+        // file-absolute: never double-add the offset.
+        assertEquals(1_500_000L, initial(1_500_000L, null))
+        // Start-over lands on this episode, not pack zero.
+        assertEquals(1_200_000L, initial(null, 0L))
+        // A positive override is an absolute scene position.
+        assertNull(initial(null, 900_000L))
+        // Unknown offset invents nothing.
+        val unknown = PlaybackRendition(
+            coverage = Coverage(typeWire = "season_pack", season = 1),
+        )
+        assertNull(
+            EpisodeOffsets.initialStartMs(
+                EpisodeOffsets.resolveStart(
+                    unknown, target, learned, 300_000L,
+                ),
+                resumeMs = 300_000L,
+                overrideMs = null,
+            ),
+        )
+        assertTrue(
+            EpisodeOffsets.resolveStart(
+                unknown, target, learned, 300_000L,
+            ) is StartResolution.NeedsCalibration,
+        )
+        // A single-episode file keeps the caller's start.
+        val single = PlaybackRendition(
+            coverage = Coverage(typeWire = "single_episode", season = 1),
+        )
+        assertNull(
+            EpisodeOffsets.initialStartMs(
+                EpisodeOffsets.resolveStart(
+                    single, target, learned, 300_000L,
+                ),
+                resumeMs = 300_000L,
+                overrideMs = null,
+            ),
         )
     }
 }

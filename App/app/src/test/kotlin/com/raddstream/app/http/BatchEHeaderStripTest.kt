@@ -11,6 +11,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.raddstream.app.data.cache.MegaDecryptProxy
+import com.raddstream.app.data.downloads.downloadOkHttpClient
+import com.raddstream.app.di.CacheModule
 
 // Batch E: Cookie/Authorization ride only the same host
 // without a downgrade, or an exact-registered leg. Identity
@@ -153,6 +156,26 @@ class BatchEHeaderStripTest {
                 originCookiePairs = setOf("sess=origin"),
                 registeredExact = true,
             ),
+        )
+    }
+
+    @Test
+    fun downloadAndCacheClientsCarryRedirectGuard() {
+        // Every bulk-byte door, not only the player: a redirect
+        // hop inside download/cache fetches strips the same
+        // origin secrets. Keep/ahead/range ride the cache
+        // client; single/segmented/HLS-file ride download.
+        assertTrue(
+            downloadOkHttpClient().networkInterceptors
+                .any { it is SensitiveRedirectGuard },
+        )
+        assertTrue(
+            CacheModule.provideCacheOkHttpClient().networkInterceptors
+                .any { it is SensitiveRedirectGuard },
+        )
+        assertTrue(
+            MegaDecryptProxy.defaultOkHttpClient().networkInterceptors
+                .any { it is SensitiveRedirectGuard },
         )
     }
 

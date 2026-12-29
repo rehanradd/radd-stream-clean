@@ -26,6 +26,7 @@ import com.raddstream.app.data.cache.TtlHours
 import com.raddstream.app.data.cache.UptimeClock
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.http.SensitiveRedirectGuard
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import com.raddstream.app.player.recipe.RecipeReporter
@@ -68,6 +69,10 @@ object CacheModule {
     @Singleton
     fun provideCacheOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
+        // Redirect hops are new legs: strip origin Cookie and
+        // Authorization cross-host or on a downgrade, exactly
+        // as the player and download clients do.
+        .addNetworkInterceptor(SensitiveRedirectGuard())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .followRedirects(true)

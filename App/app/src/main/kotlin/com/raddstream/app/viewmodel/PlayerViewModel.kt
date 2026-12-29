@@ -5299,15 +5299,43 @@ class PlayerViewModel @Inject constructor(
             )
         }
         val resume = if (stagedLiveChannel) 0L else activeResumeMapKey?.let { resumeByTarget[it] } ?: 0L
+        // Pack initial start: a season-pack file holding this
+        // episode at a known in-file offset must open there
+        // (plus the episode-relative resume), not at pack zero
+        // or at the bare resume inside an earlier episode.
+        // resolveStart had no production caller; beginBundle is
+        // the initial door, so it resolves here once. A quality
+        // switch keeps its absolute scene position, live keeps
+        // zero, and an unknown offset invents nothing.
+        val packStartMs = if (stagedLiveChannel || isQualitySwitch) {
+            null
+        } else {
+            bundle.renditions.firstOrNull()?.let { rendition ->
+                EpisodeOffsets.initialStartMs(
+                    resolution = EpisodeOffsets.resolveStart(
+                        rendition = rendition,
+                        target = bundle.target,
+                        learned = store.learnedOffsets,
+                        episodeRelativeResumeMs =
+                            if (overrideMs == null) resume.takeIf { it > 0L }
+                            else null,
+                    ),
+                    resumeMs = if (overrideMs == null) resume else null,
+                    overrideMs = overrideMs,
+                )
+            }
+        }
+        val effectiveResume = packStartMs ?: resume
         when {
             // A quality switch lands on a new address mid-scene: the position is the one
             // thing it must not lose, so it is an override, never a "resume from?" prompt.
             overrideMs != null -> loadNow(
-                title, resumeKey, resumePosition = 0, override = if (stagedLiveChannel) 0L else overrideMs,
+                title, resumeKey, resumePosition = 0,
+                override = if (stagedLiveChannel) 0L else packStartMs ?: overrideMs,
                 isQualitySwitch = isQualitySwitch,
             )
 
-            resume > RESUME_PROMPT_THRESHOLD_MS -> {
+            effectiveResume > RESUME_PROMPT_THRESHOLD_MS -> {
                 // Auto-resume (14 Dec 2026): the prompt blocked
                 // buffering behind a tap — black screen, no bytes
                 // moving, until Resume was pressed. A saved position
@@ -5315,14 +5343,14 @@ class PlayerViewModel @Inject constructor(
                 // Start-over stays one seek/scrub away, and the
                 // guard arms at the resume point exactly as the
                 // prompt path armed it.
-                resumeGuardMs = resume
-                loadNow(title, resumeKey, resumePosition = resume, override = null)
+                resumeGuardMs = effectiveResume
+                loadNow(title, resumeKey, resumePosition = effectiveResume, override = null)
             }
 
             // Below the ask threshold the position is still real — a 4 s stop
             // resumes silently at 4 s instead of being thrown away. The
             // threshold only decides whether to ASK, never whether to keep.
-            else -> loadNow(title, resumeKey, resumePosition = resume, override = null)
+            else -> loadNow(title, resumeKey, resumePosition = effectiveResume, override = null)
         }
     }
 
