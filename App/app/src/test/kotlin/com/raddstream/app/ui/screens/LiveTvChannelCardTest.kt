@@ -307,6 +307,20 @@ class LiveTvChannelCardTest {
     }
 
     @Test
+    fun liveTvRailOrderDropsTwinChannelIds() {
+        fun ch(id: Int, name: String) = LiveTvChannel(
+            id = id, name = name, category = "news", country = "PK",
+            language = "urdu", logoUrl = "https://x/$id.png", streamId = "s$id-$name",
+        )
+        val order = liveTvRailOrder(
+            listOf(ch(1, "One"), ch(1, "One twin"), ch(2, "Two")),
+            emptySet(), seed = 1L, limit = 10,
+        )
+        assertEquals(listOf(1, 2), order.map { it.id }.sorted())
+        assertEquals(order.map { it.id }.distinct().size, order.size)
+    }
+
+    @Test
     fun deadChannelCardWearsUnavailableInsteadOfLive() {
         // NV-3 (Dec 2026): a channel this device learned is dead marks
         // itself in the grid — "Unavailable" where a live channel wears

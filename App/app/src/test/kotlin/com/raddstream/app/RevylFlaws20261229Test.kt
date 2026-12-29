@@ -94,10 +94,13 @@ class RevylFlaws20261229Test {
             5_100_000L,
             PlayerAuditPolicy.resolveDurationMs(false, 5_100_000L, 0L, catalog),
         )
-        // Partial manifest far below: previous kept.
+        // Partial-manifest shrink (50-90% of previous): kept.
+        // At most half is a material correction to a different
+        // print and lands instead (B3729 contract), so a far-
+        // below value cannot double as the partial example.
         assertEquals(
             catalog,
-            PlayerAuditPolicy.resolveDurationMs(false, 600_000L, 0L, catalog),
+            PlayerAuditPolicy.resolveDurationMs(false, 4_800_000L, 0L, catalog),
         )
     }
 }

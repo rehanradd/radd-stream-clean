@@ -1090,10 +1090,21 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
     PressHaptics(entrySource)
 }
 
-/** Rows Pause all can act on: moving/queued device rows + keeps. Pure. */
+/** Rows Pause all can act on, counted per painted row: a merged
+ * Both row is ONE download, so its two active halves must not
+ * reach the >=2 gate alone and paint Pause all beside its own
+ * pause. Pure. */
 internal fun pausableDownloadCount(state: DownloadsUiState): Int =
-    state.deviceDownloads.count { it.canPause } +
-        state.items.count { it.state == KeepState.DOWNLOADING || it.state == KeepState.QUEUED }
+    state.allDownloads.count { row ->
+        when (row) {
+            is DownloadRow.Device -> row.download.canPause
+            is DownloadRow.Keep -> row.item.state == KeepState.DOWNLOADING ||
+                row.item.state == KeepState.QUEUED
+            is DownloadRow.Both -> row.download.canPause ||
+                row.item.state == KeepState.DOWNLOADING ||
+                row.item.state == KeepState.QUEUED
+        }
+    }
 
 @Composable
 internal fun StorageCard(
@@ -1120,7 +1131,7 @@ internal fun StorageCard(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_download),
-                contentDescription = "Download",
+                contentDescription = null, // decorative: "Phone space" text beside it
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
@@ -1149,7 +1160,8 @@ internal fun StorageCard(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_info),
-                        contentDescription = "How to free space",
+                        // The button semantics above carry the name once.
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -2172,7 +2184,7 @@ private fun DownloadThumb(posterUrl: String?) {
         } else {
             CatalogImage(
                 url = posterUrl,
-                contentDescription = "Download",
+                contentDescription = null, // decorative: title text beside the thumb
                 // Speed audit S-7 (Dec 2026): a row thumb, not a rail tile.
                 surface = ImageSurface.Thumb,
                 // Video audit issue 32: no monogram on the error slot either —
@@ -2515,7 +2527,7 @@ private fun DoneCheck(modifier: Modifier = Modifier) {
     }
     Icon(
         painter = painterResource(R.drawable.ic_action_check),
-        contentDescription = "Download",
+        contentDescription = null, // decorative: "Ready offline" text beside it
         tint = MaterialTheme.colorScheme.primary,
         modifier = modifier
             .size(RaddTokens.Icon.Standard)

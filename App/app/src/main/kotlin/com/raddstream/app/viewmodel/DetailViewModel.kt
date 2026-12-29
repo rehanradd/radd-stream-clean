@@ -10206,12 +10206,20 @@ internal fun filterSimilarTitles(candidates: List<Post>, current: PostDetail): L
         val key = UserWords.workKey(post.workRef, post.displayTitle, post.year)
         val titleKey = UserWords.workKey(null, post.displayTitle, post.year)
         if (key in seen || titleKey in seen) continue
-        if (post.workId != null && post.workId > 0L && !seenWorkIds.add(post.workId)) continue
+        // Register identity only for a KEPT card: a candidate dropped
+        // for a duplicate poster used to register its work/imdb/tmdb
+        // ids anyway, so its twin with its own poster was dropped too
+        // and the title vanished from the rail entirely.
+        if (post.workId != null && post.workId > 0L && post.workId in seenWorkIds) continue
         val imdbKey = post.imdbId?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-        if (imdbKey != null && !seenImdbIds.add(imdbKey)) continue
-        if (post.tmdbId != null && post.tmdbId > 0 && !seenTmdbIds.add(post.tmdbId)) continue
+        if (imdbKey != null && imdbKey in seenImdbIds) continue
+        if (post.tmdbId != null && post.tmdbId > 0 && post.tmdbId in seenTmdbIds) continue
         val posterKey = posterIdentity(post.posterUrl)
-        if (posterKey != null && !seenPosters.add(posterKey)) continue
+        if (posterKey != null && posterKey in seenPosters) continue
+        if (post.workId != null && post.workId > 0L) seenWorkIds.add(post.workId)
+        if (imdbKey != null) seenImdbIds.add(imdbKey)
+        if (post.tmdbId != null && post.tmdbId > 0) seenTmdbIds.add(post.tmdbId)
+        if (posterKey != null) seenPosters.add(posterKey)
         seen.add(key)
         seen.add(titleKey)
         out.add(post)

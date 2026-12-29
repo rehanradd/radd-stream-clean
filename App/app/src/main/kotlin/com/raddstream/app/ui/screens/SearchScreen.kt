@@ -145,7 +145,6 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
-import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.isFutureDated
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.displayRatingOrNull
@@ -747,7 +746,7 @@ fun SearchScreen(
                 // paints the shared CastRow above the results — while
                 // typing and after submit — and a tap opens the
                 // person's page. No people, no row, no apology.
-                if (state.visiblePeople.isNotEmpty() && groups.isEmpty()) {
+                if (state.visiblePeople.isNotEmpty()) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -816,17 +815,6 @@ fun SearchScreen(
                     )
                 }
             }
-            if (state.visiblePeople.isNotEmpty() && groups.isNotEmpty()) {
-                    Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm).testTag(SearchPeopleRowTag)) {
-                        CastRow(
-                            cast = state.visiblePeople.map { it.name },
-                            photos = state.visiblePeople.associate { it.name to it.photoUrl },
-                            characters = state.visiblePeople.associate { it.name to personRoleLabel(it.type) },
-                            onActorClick = { name -> dismissKeyboard(); onPersonClick(name) },
-                            title = "Cast", showMoreDetailsAction = false, compact = true, edgeInset = false,
-                        )
-                    }
-                }
             } else if (state.visibleRecents.isNotEmpty()) {
                 // A pasted link replaces the results, not the history: the
                 // recents stay reachable so the viewer is never stranded on
@@ -2434,7 +2422,7 @@ internal fun SearchContinueWatchingRow(
         if (thumbUrl != null) {
             CatalogImage(
                 url = thumbUrl,
-                contentDescription = "Search", // the title beside it says which title this is
+                contentDescription = null, // decorative: the title beside it says which title this is
                 fallbackLabel = tile.post.displayTitle,
                 slotAspect = CardGeometry.POSTER_ASPECT,
                 fitWideArt = true,
@@ -3257,15 +3245,9 @@ internal fun SearchContent(
                     // keys collide — and opening Season 2 opens Season 2.
                     items(
                         group.items,
-                        key = { post ->
-                            group.typeKey + "-" + post.id +
-                                (post.openSeasonEffective?.let { season -> "s$season" } ?: "") +
-                                "-lang-" + (post.cardLanguageEffective ?: "")
-                        },
+                        key = { post -> searchResultCellKey(group.typeKey, post) },
                     ) { post ->
-                        val cellKey = group.typeKey + "-" + post.id +
-                            (post.openSeasonEffective?.let { season -> "s$season" } ?: "") +
-                            "-lang-" + (post.cardLanguageEffective ?: "")
+                        val cellKey = searchResultCellKey(group.typeKey, post)
                         SearchStaggeredFade(
                             delayMillis = searchEntranceDelayMs(group.items.indexOf(post)),
                             enterId = cellKey,
@@ -3836,7 +3818,9 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
         if (icon != null) {
             Icon(
                 painterResource(icon),
-                contentDescription = "Search",
+                // Decorative: the section title beside it is the label;
+                // "Search" here made every facet announce as Search.
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
@@ -3915,10 +3899,24 @@ internal fun personRoleLabel(type: String?): String? {
 internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): List<LiveTvChannel> {
     val q = query.trim().lowercase()
     if (q.length < 2 || isLiveTvSearchQuery(q)) return emptyList()
+    // One card per stream: the channel list can file one stream
+    // twice (Live TV dedupes it too), and the row key is the
+    // streamId — twins painted duplicate cards and collided keys.
+    // Dedupe before the cap so twins never eat a slot.
     return channels.filter { channel ->
         channel.name.lowercase().contains(q) || channel.category.lowercase().contains(q)
-    }.take(5)
+    }.distinctBy { it.streamId }.take(5)
 }
+
+/**
+ * Search result lazy identity. [Post.listKey] (work/post/family +
+ * season + card language), never the raw post id: v2 rows share
+ * the 0/negative sentinel id, so two distinct works keyed
+ * "movie-0-lang-" twice and the lazy list threw on duplicate
+ * keys. Pure.
+ */
+internal fun searchResultCellKey(typeKey: String, post: Post): String =
+    typeKey + "-" + post.listKey
 
 @Composable
 private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {

@@ -112,8 +112,10 @@ class DetailDownloadPillTest {
         assertFalse(source.contains("DetailDownloadProgressRow"))
         assertFalse(source.contains("detail-download-progress"))
         assertFalse(source.contains("LinearWavyProgressIndicator"))
-        // Locked 44dp seat, soft fill, reserved trailing seat.
-        assertTrue(source.contains(".height(44.dp) // token-exempt: locked pill seat"))
+        // Locked 44dp seat (minimum: large font grows, never
+        // clips), soft fill, reserved trailing seat.
+        assertTrue(source.contains(".heightIn(min = 44.dp) // token-exempt: locked pill seat"))
+        assertFalse(source.contains(".height(44.dp)"))
         assertTrue(source.contains("pillFillColor.copy(alpha = 0.20f)"))
         assertTrue(source.contains("locked trailing seat"))
         assertTrue(source.contains("locked leading seat"))

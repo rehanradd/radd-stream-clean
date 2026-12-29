@@ -116,16 +116,19 @@ class DetailPerfScopeCTest {
         assertFalse(s.contains("state.downloadProgress"))
         assertFalse(s.contains("state.downloadBanner"))
         // Collected unread in DetailScreen; providers read it inside
-        // the actions item, the progress-row item and the sheet.
+        // the actions item (the one download pill) and the sheet.
+        // The duplicate progress-row card is gone (29 Dec 2026), so
+        // no second reader exists to tick-recompose.
         assertTrue(s.contains("val downloadProgressState = viewModel.downloadProgressState.collectAsState()"))
         assertTrue(s.contains("downloadProgressProvider = { downloadProgressState.value.progress }"))
         assertTrue(s.contains("downloadProgressByHandleProvider = { downloadProgressState.value.byHandle }"))
         assertTrue(s.contains("downloadProgress = downloadProgressProvider()"))
-        // Hero + row existence ride a derived presence boolean, so
-        // percent ticks invalidate neither.
+        assertFalse(s.contains("DetailDownloadProgressRow"))
+        assertFalse(s.contains("detail-download-progress"))
+        // Hero rides a derived presence boolean, so percent ticks
+        // invalidate neither it nor the page body.
         assertTrue(s.contains("derivedStateOf { currentDownloadProgressProvider() != null }"))
         assertTrue(s.contains("inlinePaused = playStarting || hasDownloadProgress"))
-        assertTrue(s.contains("if (hasDownloadProgress) {"))
     }
 
     @Test

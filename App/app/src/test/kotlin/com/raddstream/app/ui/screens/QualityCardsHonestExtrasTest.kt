@@ -13,6 +13,9 @@ import com.raddstream.app.viewmodel.QualitySheetRow
 import com.raddstream.app.viewmodel.KeptItem
 import com.raddstream.app.viewmodel.RankedLink
 import com.raddstream.app.viewmodel.RankedPrint
+import com.raddstream.app.data.downloads.DeviceDownload
+import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.data.downloads.DownloadScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -144,6 +147,33 @@ class QualityCardsHonestExtrasTest {
             ),
         )
         assertEquals(2, pausableDownloadCount(state))
+    }
+
+    @Test fun pausableCountMergedBothRowCountsOnce() {
+        // One download saved both ways paints ONE merged row; its two
+        // active halves alone must not paint Pause all (>= 2 gate).
+        val scope = DownloadScope(season = 1, episode = 1, postId = 42)
+        val state = DownloadsUiState(
+            deviceDownloads = listOf(
+                DeviceDownload(
+                    id = "d1", title = "Poison", printLabel = "720p",
+                    state = DeviceDownloadState.DOWNLOADING,
+                    bytesDownloaded = 10L, bytesTotal = 100L, localUri = null,
+                    mimeType = "video/mp4", fileName = "p.mp4",
+                    handle = "h1", band = "720P", scope = scope,
+                ),
+            ),
+            items = listOf(
+                KeptItem(
+                    id = "7", title = "Poison", printLabel = "720p",
+                    bytesDownloaded = 10L, bytesTotal = 100L,
+                    state = KeepState.DOWNLOADING, expiresAtMillis = null,
+                    streamHandle = "h1", scope = scope, band = "720p",
+                ),
+            ),
+        )
+        assertEquals(1, state.allDownloads.size)
+        assertEquals(1, pausableDownloadCount(state))
     }
 
     private fun option(

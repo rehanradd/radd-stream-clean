@@ -69,6 +69,21 @@ class DetailSimilarTitlesTest {
     }
 
     @Test
+    fun `filterSimilarTitles poster-dropped candidate does not poison its twin`() {
+        // First filing of work 500 carries a poster already kept, so
+        // it drops; its twin (same work id, own poster) must still
+        // paint — registering the dropped row's ids lost the title.
+        val current = PostDetail(id = 42, title = "Inception", cleanTitle = "Inception", year = 2010)
+        val sharedPoster = "https://image.tmdb.org/t/p/original/shared.jpg"
+        val candidates = listOf(
+            Post(id = 100, title = "Keeper", cleanTitle = "Keeper", year = 2023, posterUrl = sharedPoster),
+            Post(id = 101, title = "Twin A", cleanTitle = "Twin A", year = 2022, workId = 500L, posterUrl = sharedPoster),
+            Post(id = 102, title = "Twin B", cleanTitle = "Twin B", year = 2022, workId = 500L, posterUrl = "https://example.test/twin.jpg"),
+        )
+        assertEquals(listOf(100, 102), filterSimilarTitles(candidates, current).map { it.id })
+    }
+
+    @Test
     fun `detailErrorMetadataLine formats known year, type, and drops Unknown or N_A languages`() {
         val post = Post(
             id = 10,

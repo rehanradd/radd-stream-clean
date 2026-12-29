@@ -2493,8 +2493,11 @@ internal fun liveTvRailOrder(
     limit: Int,
     deadChannelIds: Set<Int> = emptySet(),
 ): List<LiveTvChannel> {
-    val withLogo = channels.filter { !it.logoUrl.isNullOrBlank() }
-    val pool = if (withLogo.isEmpty()) channels else withLogo
+    // One card per channel id: the rail key is the id, so a twin
+    // filing painted duplicate cards and collided lazy keys.
+    val unique = channels.distinctBy { it.id }
+    val withLogo = unique.filter { !it.logoUrl.isNullOrBlank() }
+    val pool = if (withLogo.isEmpty()) unique else withLogo
     // Alive favourites first, alive shuffled, dead only fill leftover
     // slots — a dead favourite must not headline the rail.
     val (alive, dead) = pool.partition { it.id !in deadChannelIds }
@@ -2553,7 +2556,7 @@ internal fun LiveTvRail(
     // reshuffle under the viewer's finger; leaving and returning to
     // Home composes a new rail and a new order.
     val shuffleSeed = remember { Random.nextLong() }
-    val railChannels = remember(channels, favoriteChannelIds, shuffleSeed) {
+    val railChannels = remember(channels, favoriteChannelIds, shuffleSeed, deadChannelIds) {
         liveTvRailOrder(channels, favoriteChannelIds, shuffleSeed, LIVE_TV_RAIL_LIMIT, deadChannelIds)
     }
     Column(modifier = modifier.testTag(LiveTvRailTag)) {
@@ -2918,7 +2921,7 @@ internal fun MyListStrip(
                 seeAllDescription = "View all My List",
             )
             MediaRail(
-                items = homeRailItemsWithArt(savedPosts),
+                items = homeRailItemsWithArt(savedPosts).distinctBy { it.listKey },
                 key = { post -> post.listKey },
                 contentPadding = PaddingValues(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
                 itemWidthDp = itemWidthDp,

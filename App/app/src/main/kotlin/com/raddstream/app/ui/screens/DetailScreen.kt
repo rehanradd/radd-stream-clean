@@ -1843,11 +1843,10 @@ internal fun DetailContent(
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     val directorLabel = stringResource(R.string.detail_director_title)
     // Perf (29 Dec 2026): download-progress presence as a derived
-    // boolean — the hero's inlinePaused and the progress row's
-    // existence flip only when a download starts/stops, so percent
-    // ticks in between invalidate neither this body nor the hero.
-    // The full progress value is read inside the actions and
-    // progress-row items below.
+    // boolean — the hero's inlinePaused flips only when a download
+    // starts/stops, so percent ticks in between invalidate neither
+    // this body nor the hero. The full progress value is read
+    // inside the actions item (the one download pill) below.
     val currentDownloadProgressProvider by rememberUpdatedState(downloadProgressProvider)
     val hasDownloadProgress by remember {
         derivedStateOf { currentDownloadProgressProvider() != null }
@@ -6749,7 +6748,10 @@ private fun PrimaryActions(
                     enabled = downloadEnabled,
                     interactionSource = downloadSource,
                     modifier = buttonModifier
-                        .height(44.dp) // token-exempt: locked pill seat, never jumps
+                        // Locked 44dp seat at normal font; a minimum,
+                        // not fixed, so large font grows instead of
+                        // clipping (LaneResponsive2 contract).
+                        .heightIn(min = 44.dp) // token-exempt: locked pill seat
                         .graphicsLayer {
                             scaleX = downloadPulseScale
                             scaleY = downloadPulseScale
