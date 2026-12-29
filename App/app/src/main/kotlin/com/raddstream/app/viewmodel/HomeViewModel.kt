@@ -99,6 +99,32 @@ import kotlinx.coroutines.withContext
 internal fun homeRailShouldRetry(attempt: Int, hasItems: Boolean): Boolean =
     attempt == 0 && !hasItems
 
+/**
+ * Small-flaws lane: New Releases answering empty (server empty, or
+ * every row future-filtered) used to vanish with no Retry — the
+ * settled empty rail is filtered out of visibleSections and
+ * HomeRailSection has no empty branch. The head rail instead gets
+ * one silent auto-retry (same bound as a failed fetch), then an
+ * error line, so the existing error row paints header + Retry.
+ * Panel/For-you rails never load through loadSection, so their
+ * empty state keeps dropping as before (3941 empty-shelf rule);
+ * ordinary empty rails also keep dropping. Pure.
+ */
+internal fun homeNewReleasesEmptyError(section: HomeSection, hasItems: Boolean): String? =
+    if (!hasItems && !section.panelManaged && !section.forYou &&
+        isNewReleasesSectionKey(section.key, section.title)
+    ) {
+        "No new releases yet. Tap Retry to check again."
+    } else {
+        null
+    }
+
+internal fun homeNewReleasesShouldAutoRetryEmpty(
+    section: HomeSection,
+    attempt: Int,
+    hasItems: Boolean,
+): Boolean = attempt == 0 && homeNewReleasesEmptyError(section, hasItems) != null
+
 fun visibleHomeRows(sections: List<HomeSection>, hasContinueWatching: Boolean): List<HomeSection> {
     val contentRows = if (hasContinueWatching) MAX_HOME_ROWS - 1 else MAX_HOME_ROWS
     // 3941 flaw 7: the cap counts CONTENT rails only. Loading/error
@@ -2939,6 +2965,19 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
+            // Empty New Releases: one silent retry before the error
+            // row, same token/continuation rule as the failure retry
+            // below — a transient empty answer must not strand the
+            // head rail, and a second empty answer must not vanish.
+            if (homeNewReleasesShouldAutoRetryEmpty(section, attempt, results.isNotEmpty())) {
+                if (!isCurrentSectionLoad(token)) {
+                    dropStaleSectionLoad(token)
+                    return
+                }
+                delay(700)
+                loadSection(section, token, attempt + 1)
+                return
+            }
             // A live answer replaces the rail whole — including a seeded
             // rail, whose flag clears with its rows: the seed was a
             // first-open bridge, and the server's rows are the fact now.
@@ -2946,7 +2985,16 @@ class HomeViewModel @Inject constructor(
             // a stale completion (older generation, previous server,
             // superseded seed/retry) writes nothing over the newer load.
             if (!markSectionIfCurrent(token) {
-                    it.copy(items = results, loading = false, error = null, seeded = false, restored = false)
+                    it.copy(
+                        items = results,
+                        loading = false,
+                        // Empty New Releases keeps an error so the
+                        // section error row (header + Retry) paints
+                        // instead of the rail silently disappearing.
+                        error = homeNewReleasesEmptyError(section, results.isNotEmpty()),
+                        seeded = false,
+                        restored = false,
+                    )
                 }
             ) {
                 dropStaleSectionLoad(token)

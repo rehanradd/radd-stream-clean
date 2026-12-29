@@ -3615,7 +3615,12 @@ private fun HomeRailSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
-                OutlinedButton(onClick = onRetry) { Text("Retry") }
+                // Retry aligns with the error text gutter, not the
+                // screen edge (it sat flush-left of its own message).
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(start = 12.dp), // token-exempt: Home v4 mockup rail geometry
+                ) { Text("Retry") }
             }
         }
         section.loading && section.items.isEmpty() -> {

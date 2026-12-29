@@ -11,6 +11,7 @@ import com.raddstream.app.ui.components.heroIsMostlyVisible
 import com.raddstream.app.ui.components.heroMetaLine
 import com.raddstream.app.ui.components.heroVisibleFraction
 import com.raddstream.app.ui.components.heroPlayPage
+import com.raddstream.app.ui.components.heroPeekPost
 import com.raddstream.app.ui.components.heroPostAtPress
 import com.raddstream.app.ui.components.heroPressIsSwipe
 import com.raddstream.app.ui.components.heroSlidesWithUsableArt
@@ -376,6 +377,29 @@ class HeroCarouselTest {
         assertNull(heroPostAtPress(emptyList(), 0, 0, false))
         // Out-of-range page clamps to the last slide, never crashes.
         assertEquals(3, heroPostAtPress(slides, 9, 9, true)?.id)
+    }
+
+    // Small-flaws lane: the peek (next) card froze on nothing — a
+    // rotation between press-down and release retargeted its tap.
+    // It now follows the captured post's identity.
+    @Test
+    fun heroPeekPostFollowsCapturedIdentity() {
+        val a = post(id = 1)
+        val b = post(id = 2)
+        val c = post(id = 3)
+        val slides = listOf(a, b, c)
+        // No press: slide after dominant, wrapping.
+        assertEquals(2, heroPeekPost(slides, dominantIndex = 0, captured = null)?.id)
+        assertEquals(1, heroPeekPost(slides, dominantIndex = 2, captured = null)?.id)
+        // Pressed on A, rotation landed on B: peek stays B (after A),
+        // never C (after the new dominant).
+        assertEquals(2, heroPeekPost(slides, dominantIndex = 1, captured = a)?.id)
+        // Pressed on C: peek wraps to A even if dominant moved.
+        assertEquals(1, heroPeekPost(slides, dominantIndex = 0, captured = c)?.id)
+        // Captured slide dropped: no peek, never a guessed neighbour.
+        assertNull(heroPeekPost(listOf(b, c), dominantIndex = 0, captured = a))
+        assertNull(heroPeekPost(listOf(a), dominantIndex = 0, captured = null))
+        assertNull(heroPeekPost(emptyList(), dominantIndex = 0, captured = null))
     }
 
     @Test

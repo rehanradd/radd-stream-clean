@@ -1,5 +1,7 @@
 package com.raddstream.app.ui.components
 
+import com.raddstream.app.network.models.Post
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,5 +56,69 @@ class CatalogImageRetryTest {
     fun delayedRetryStopsAfterFour() {
         assertFalse(shouldDelayedRetryImage(delayedAttempts = 4))
         assertFalse(shouldDelayedRetryImage(delayedAttempts = 99))
+    }
+
+    // Small-flaws lane (poster blank): a blank/placeholder/logo
+    // poster never wins the tile — the backdrop candidate paints,
+    // and a row with no usable art at all yields no candidate, so
+    // PosterCard paints the branded fallback instead of a blank.
+    @Test
+    fun posterCandidatesSkipBlankAndPlaceholderArt() {
+        val backdropOnly = Post(
+            id = 1, title = "T", posterUrl = "  ",
+            backdropUrls = "[\"https://img.example/backdrop.jpg\"]",
+        )
+        assertEquals(
+            listOf("https://img.example/backdrop.jpg"),
+            posterCandidateUrls(backdropOnly),
+        )
+        val placeholderPoster = Post(
+            id = 2, title = "T",
+            posterUrl = "https://img.example/no-poster.jpg",
+            backdropUrls = "[\"https://img.example/backdrop.jpg\"]",
+        )
+        assertEquals(
+            listOf("https://img.example/backdrop.jpg"),
+            posterCandidateUrls(placeholderPoster),
+        )
+        val noArt = Post(id = 3, title = "T", posterUrl = null, backdropUrls = null)
+        assertTrue(posterCandidateUrls(noArt).isEmpty())
+    }
+
+    // Small-flaws lane (badge overlap): top-start pills stack in
+    // one Column in language/premium/downloaded order; non-Home
+    // language stays top-end outside the stack. Rating lifts
+    // clear of a bottom-end control.
+    @Test
+    fun posterBadgeStackOrderAndRatingLift() {
+        assertEquals(
+            listOf(PosterBadge.Language, PosterBadge.Premium, PosterBadge.Downloaded),
+            posterBadgeStack(
+                homeRailStyle = true, languageShown = true,
+                premiumLocked = true, isDownloaded = true,
+            ),
+        )
+        assertEquals(
+            listOf(PosterBadge.Premium, PosterBadge.Downloaded),
+            posterBadgeStack(
+                homeRailStyle = false, languageShown = true,
+                premiumLocked = true, isDownloaded = true,
+            ),
+        )
+        assertEquals(
+            listOf(PosterBadge.Downloaded),
+            posterBadgeStack(
+                homeRailStyle = false, languageShown = true,
+                premiumLocked = false, isDownloaded = true,
+            ),
+        )
+        assertTrue(
+            posterBadgeStack(
+                homeRailStyle = true, languageShown = false,
+                premiumLocked = false, isDownloaded = false,
+            ).isEmpty(),
+        )
+        assertEquals(8, posterRatingBottomPaddingDp(hasBottomEndControl = false))
+        assertEquals(52, posterRatingBottomPaddingDp(hasBottomEndControl = true))
     }
 }

@@ -1635,8 +1635,12 @@ internal fun DeviceDownloadRow(
                             onDownloadNow,
                         )
                     item.canResume -> SimpleIconAction(
-                        R.drawable.ic_player_play_filled,
-                        "${if (item.state == DeviceDownloadState.FAILED) "Retry" else "Continue"} $cleanTitle",
+                        if (item.state == DeviceDownloadState.PAUSED) {
+                            R.drawable.ic_player_play_filled
+                        } else {
+                            R.drawable.ic_action_refresh
+                        },
+                        "${deviceResumeActionLabel(item.state)} $cleanTitle",
                         resumeSource,
                         onResume,
                     )
@@ -1703,7 +1707,7 @@ internal fun deviceStatusLine(item: DeviceDownload, nowMs: Long = System.current
         // icon beside this text — "Downloaded ✓" in words is a SECOND
         // checkmark. One check only: the icon draws it, the words say it.
         DeviceDownloadState.READY -> "Downloaded"
-        DeviceDownloadState.FAILED -> "Stopped — tap Continue or Retry"
+        DeviceDownloadState.FAILED -> "Stopped — tap Retry"
         // P1-13: no percent here — the saved-bytes line below already
         // carries it ("450 MB of 1.0 GB saved · 45%"), and the same
         // wording without a percent is what the notification already
@@ -1980,10 +1984,12 @@ internal fun KeptItemRow(
                         R.drawable.ic_player_pause, "Pause $cleanTitle", pauseSource, onPause,
                     )
                     KeepState.PAUSED -> SimpleIconAction(
-                        R.drawable.ic_player_play_filled, "Continue $cleanTitle", retrySource, onRetry,
+                        R.drawable.ic_player_play_filled,
+                        "${keepResumeActionLabel(item.state)} $cleanTitle", retrySource, onRetry,
                     )
                     KeepState.FAILED, KeepState.NO_SPACE -> SimpleIconAction(
-                        R.drawable.ic_action_refresh, "Retry $cleanTitle", retrySource, onRetry,
+                        R.drawable.ic_action_refresh,
+                        "${keepResumeActionLabel(item.state)} $cleanTitle", retrySource, onRetry,
                     )
                     KeepState.GATED -> OutlinedButton(
                         onClick = onUpgrade,
@@ -2022,6 +2028,26 @@ internal fun deviceRemoveLabel(state: DeviceDownloadState): String = when (state
 internal fun keepRemoveLabel(state: KeepState): String = when (state) {
     KeepState.READY, KeepState.EXPIRING, KeepState.EXPIRED -> "Delete"
     else -> "Cancel"
+}
+
+/**
+ * One resume truth for every row kind: a row the viewer paused says
+ * Continue; a row that stopped on its own (FAILED, PARTIAL, NO_SPACE)
+ * says Retry, and Retry resumes the same copy and saved bytes. Null
+ * when the state offers no resume action at all.
+ */
+internal fun deviceResumeActionLabel(state: DeviceDownloadState): String? = when (state) {
+    DeviceDownloadState.PAUSED -> "Continue"
+    DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> "Retry"
+    DeviceDownloadState.QUEUED, DeviceDownloadState.DOWNLOADING,
+    DeviceDownloadState.READY -> null
+}
+
+internal fun keepResumeActionLabel(state: KeepState): String? = when (state) {
+    KeepState.PAUSED -> "Continue"
+    KeepState.FAILED, KeepState.NO_SPACE -> "Retry"
+    KeepState.QUEUED, KeepState.DOWNLOADING, KeepState.READY,
+    KeepState.EXPIRING, KeepState.GATED, KeepState.EXPIRED -> null
 }
 
 internal fun keepActionLabel(state: KeepState): String? = when (state) {
@@ -2706,9 +2732,9 @@ private fun downloadSwipeActions(
                 startIconRes = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
                     item.state == DeviceDownloadState.DOWNLOADING -> R.drawable.ic_player_pause
-                    item.state == DeviceDownloadState.PAUSED ||
-                        item.state == DeviceDownloadState.FAILED ||
-                        item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_player_play_filled
+                    item.state == DeviceDownloadState.PAUSED -> R.drawable.ic_player_play_filled
+                    item.state == DeviceDownloadState.FAILED ||
+                        item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
                     else -> null
                 },
                 endToStart = { requestRemoval(item.title, deviceRemoveLabel(item.state)) { viewModel.removeDownload(item) } },
@@ -2731,9 +2757,9 @@ private fun downloadSwipeActions(
                 startIconRes = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
                     item.state == DeviceDownloadState.DOWNLOADING -> R.drawable.ic_player_pause
-                    item.state == DeviceDownloadState.PAUSED ||
-                        item.state == DeviceDownloadState.FAILED ||
-                        item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_player_play_filled
+                    item.state == DeviceDownloadState.PAUSED -> R.drawable.ic_player_play_filled
+                    item.state == DeviceDownloadState.FAILED ||
+                        item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
                     else -> null
                 },
                 endToStart = null,
@@ -2745,12 +2771,14 @@ private fun downloadSwipeActions(
             SwipeActions(
                 startToEnd = when (item.state) {
                     KeepState.DOWNLOADING -> { { viewModel.pause(item) } }
-                    KeepState.PAUSED -> { { viewModel.retry(item) } }
+                    KeepState.PAUSED, KeepState.FAILED, KeepState.NO_SPACE ->
+                        { { viewModel.retry(item) } }
                     else -> null
                 },
                 startIconRes = when (item.state) {
                     KeepState.DOWNLOADING -> R.drawable.ic_player_pause
                     KeepState.PAUSED -> R.drawable.ic_player_play_filled
+                    KeepState.FAILED, KeepState.NO_SPACE -> R.drawable.ic_action_refresh
                     else -> null
                 },
                 endToStart = { requestRemoval(item.title, keepRemoveLabel(item.state)) { viewModel.cancel(item) } },

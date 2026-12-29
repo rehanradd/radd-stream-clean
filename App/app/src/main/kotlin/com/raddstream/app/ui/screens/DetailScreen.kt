@@ -4407,7 +4407,8 @@ private fun DetailInlinePosterArt(
     var artIndex by remember(post.id, post.workRef, candidates) { mutableIntStateOf(0) }
     val artUrl = candidates.getOrNull(artIndex)
     if (artUrl == null) {
-        DetailHeroPosterPlaceholder(post)
+        // Hero slot: clear the before-play time/seek row below.
+        DetailHeroPosterPlaceholder(post, clearBottomRow = true)
         return
     }
     CatalogImage(
@@ -4439,8 +4440,8 @@ private fun DetailInlinePosterArt(
             if (artUrl == backdropUrl) onBackdropFailed(artUrl)
             artIndex += 1
         },
-        loadingContent = { DetailHeroPosterPlaceholder(post) },
-        errorContent = { DetailHeroPosterPlaceholder(post) },
+        loadingContent = { DetailHeroPosterPlaceholder(post, clearBottomRow = true) },
+        errorContent = { DetailHeroPosterPlaceholder(post, clearBottomRow = true) },
     )
 }
 
@@ -5531,8 +5532,23 @@ internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
  * a dark void read as a broken empty hero (APK4753 golden);
  * the Play disc now sits bottom-left, clear of the centre.
  */
+/**
+ * Bottom clearance for the hero placeholder title/spinner. In the
+ * hero slot the before-play row (54dp: time, seek, fullscreen)
+ * paints over the placeholder, so bottom = Md put the title
+ * straight over the time label and the spinner over fullscreen.
+ * 62dp is the same above-the-bottom-row line the inline Retry
+ * uses. The More sheet's small poster has no such row and keeps
+ * the Md inset. Pure, so the clearance is pinned in a test.
+ */
+internal fun detailHeroPlaceholderBottomPaddingDp(clearBottomRow: Boolean): Int =
+    if (clearBottomRow) 62 else 12
+
 @Composable
-private fun DetailHeroPosterPlaceholder(post: PostDetail) {
+private fun DetailHeroPosterPlaceholder(
+    post: PostDetail,
+    clearBottomRow: Boolean = false,
+) {
     // APK4886 black hero: the old placeholder retried the same
     // poster image inside itself, so a slow/dead backdrop sat as a
     // black void for seconds. Branded jade gradient + R + title
@@ -5566,11 +5582,18 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = RaddTokens.Space.Gutter, end = 96.dp, bottom = RaddTokens.Space.Md), // token-exempt: clear of seek/fullscreen row
+                .padding(
+                    start = RaddTokens.Space.Gutter,
+                    end = 96.dp, // token-exempt: clear of seek/fullscreen row
+                    bottom = detailHeroPlaceholderBottomPaddingDp(clearBottomRow).dp,
+                ),
         )
         CircularProgressIndicator(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(RaddTokens.Space.Md)
+                .padding(
+                    end = RaddTokens.Space.Md,
+                    bottom = detailHeroPlaceholderBottomPaddingDp(clearBottomRow).dp,
+                )
                 .size(RaddTokens.Spinner.Inline),
             color = MaterialTheme.colorScheme.primary,
             strokeWidth = RaddTokens.Spinner.StrokeInline,

@@ -249,4 +249,16 @@ class DetailInlinePlayerTest {
         )
         assertTrue(off.localConfiguration?.subtitleConfigurations.isNullOrEmpty())
     }
+
+    // Small-flaws lane: hero placeholder title/spinner sat at
+    // bottom = Md, straight over the before-play time label and
+    // fullscreen button (54dp bottom row). Hero slot clears that
+    // row (62dp, the inline Retry line); the More sheet's small
+    // poster has no such row and keeps the Md inset.
+    @Test
+    fun heroPlaceholderClearsBeforePlayTimeRow() {
+        assertEquals(62, detailHeroPlaceholderBottomPaddingDp(clearBottomRow = true))
+        assertTrue(detailHeroPlaceholderBottomPaddingDp(clearBottomRow = true) > 54)
+        assertEquals(12, detailHeroPlaceholderBottomPaddingDp(clearBottomRow = false))
+    }
 }

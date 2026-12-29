@@ -952,26 +952,60 @@ fun PosterCard(
                         .clearAndSetSemantics { },
                 )
             }
-            // Dub/Sub pill, top-start: the audience fact in one
-            // glance. Dark glass + jade border + white bold, same
-            // family as the Season pill at bottom-start, so the
-            // hierarchy is clear and neither pill shouts. Paint-only;
-            // the spoken sentence above already says it.
-            if (languageBadgeShown) {
+            // Top-start badge stack: language (Home rails), premium,
+            // downloaded — one Column, in that order. The old fixed
+            // tops (32dp / 56dp) assumed 1.0x text: at large font
+            // scale each pill grows past its slot and the next pill
+            // painted over it. A Column cannot overlap at any scale.
+            // Non-Home grids keep the language pill top-end, as
+            // before; premium/downloaded still stack top-start.
+            if (languageBadgeShown && !homeRailStyle) {
                 AudioBadgeChipRow(
                     badges = tileBadges,
                     label = if (futureDated) "Coming soon"
                         else TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
-                    // Best target: language badge top-left on Home
-                    // rails; other grids keep top-right.
-                    modifier = if (homeRailStyle) {
-                        Modifier.align(Alignment.TopStart)
-                            .padding(start = 6.dp, top = 6.dp) // token-exempt: badge inset
-                    } else {
-                        Modifier.align(Alignment.TopEnd)
-                            .padding(end = 6.dp, top = 6.dp) // token-exempt: badge inset, same all corners
-                    },
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(end = 6.dp, top = 6.dp), // token-exempt: badge inset, same all corners
                 )
+            }
+            val badgeStack = posterBadgeStack(
+                homeRailStyle = homeRailStyle,
+                languageShown = languageBadgeShown,
+                premiumLocked = premiumLocked,
+                isDownloaded = isDownloaded,
+            )
+            if (badgeStack.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = RaddTokens.Space.Micro,
+                            top = if (homeRailStyle) 6.dp else RaddTokens.Space.Micro, // token-exempt: badge inset
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: badge stack gap
+                ) {
+                    badgeStack.forEach { badge ->
+                        when (badge) {
+                            PosterBadge.Language -> AudioBadgeChipRow(
+                                badges = tileBadges,
+                                label = if (futureDated) "Coming soon"
+                                    else TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
+                                // Language inset was 6dp; the stack
+                                // column sits at Micro (2dp) for the
+                                // premium/downloaded pills below it.
+                                modifier = Modifier.padding(start = 4.dp), // token-exempt: badge inset
+                            )
+                            PosterBadge.Premium -> PremiumLockBadge(
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
+                            // Micro start inset via the column, not
+                            // Sm: at 1.3x font the Sm inset ate the
+                            // last letter ("Downloade", record
+                            // 51510578232) on a 106dp card.
+                            PosterBadge.Downloaded -> DownloadedBadge()
+                        }
+                    }
+                }
             }
             if (gridStyle) {
                 post.displayRatingOrNull?.let { rating ->
@@ -983,7 +1017,17 @@ fun PosterCard(
                         maxLines = 1,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Sm)
+                            .padding(
+                                end = RaddTokens.Space.Sm,
+                                // Lift clear of a bottom-end control
+                                // (remove/toggle disc, saved check)
+                                // instead of painting over it.
+                                bottom = posterRatingBottomPaddingDp(
+                                    hasBottomEndControl = onRemove != null ||
+                                        (onToggleMyList != null && !homeRailStyle) ||
+                                        (homeRailStyle && isInMyList),
+                                ).dp,
+                            )
                             .clip(RaddTokens.Shape.Pill)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
                             .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
@@ -991,42 +1035,6 @@ fun PosterCard(
                             .clearAndSetSemantics { },
                     )
                 }
-            }
-            // The downloaded badge is the one functional label that
-            // stays on the art — "on this device" must read at a glance,
-            // and the spoken sentence already says it; poster-first
-            // dropped the painting, not the fact. Small pill,
-            // top-start, clear of the toggle disc.
-            if (premiumLocked) {
-                PremiumLockBadge(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(
-                            start = RaddTokens.Space.Micro,
-                            top = if (homeRailStyle && languageBadgeShown) {
-                                RaddTokens.Space.Xxl
-                            } else {
-                                RaddTokens.Space.Micro
-                            },
-                        )
-                        .clearAndSetSemantics { },
-                )
-            }
-            if (isDownloaded) {
-                DownloadedBadge(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        // Micro start inset, not Sm: at 1.3x font the
-                        // Sm inset ate the last letter ("Downloade",
-                        // record 51510578232) on a 106dp card. Below
-                        // the language pill when both show: side by
-                        // side they overlap and hide "Hindi" (record
-                        // 51511601396).
-                        .padding(
-                            start = RaddTokens.Space.Micro,
-                            top = when { languageBadgeShown && premiumLocked -> 56.dp; languageBadgeShown || premiumLocked -> RaddTokens.Space.Xxl; else -> RaddTokens.Space.Micro }, // token-exempt: badge stack clears both pills
-                        ),
-                )
             }
         }
 
@@ -1404,6 +1412,34 @@ internal fun posterCandidateUrls(post: Post): List<String> =
         post.backdropList + listOfNotNull(post.heroArtUrl)).distinct()
         .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
         .take(MAX_POSTER_CANDIDATES)
+
+/** One pill in the poster's top-start badge stack. */
+internal enum class PosterBadge { Language, Premium, Downloaded }
+
+/**
+ * Top-start badge order, pure: language first (Home rails only —
+ * other grids paint it top-end, outside this stack), then premium,
+ * then downloaded. The stack is a Column, so no two pills can
+ * overlap at any font scale; the old fixed 32dp/56dp tops could.
+ */
+internal fun posterBadgeStack(
+    homeRailStyle: Boolean,
+    languageShown: Boolean,
+    premiumLocked: Boolean,
+    isDownloaded: Boolean,
+): List<PosterBadge> = listOfNotNull(
+    PosterBadge.Language.takeIf { homeRailStyle && languageShown },
+    PosterBadge.Premium.takeIf { premiumLocked },
+    PosterBadge.Downloaded.takeIf { isDownloaded },
+)
+
+/**
+ * Grid rating pill bottom inset, pure: the usual Sm (8dp), or
+ * lifted above a bottom-end control (48dp remove/toggle target,
+ * saved check) so the pill never paints over it.
+ */
+internal fun posterRatingBottomPaddingDp(hasBottomEndControl: Boolean): Int =
+    if (hasBottomEndControl) 52 else 8
 
 /** Brand view: quality badge only — internal proof words never reach Home/Search. */
 internal fun cleanQualityBadge(raw: String): String? =

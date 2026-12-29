@@ -53,6 +53,10 @@ import kotlinx.coroutines.withTimeout
 
 enum class KeepState { QUEUED, DOWNLOADING, PAUSED, READY, EXPIRING, NO_SPACE, FAILED, GATED, EXPIRED }
 
+/** Keep states whose row offers Continue/Retry; every other state must not resume. */
+internal fun keepRetryAllowed(state: KeepState): Boolean =
+    state == KeepState.PAUSED || state == KeepState.FAILED || state == KeepState.NO_SPACE
+
 /**
  * Frame-audit D3/D5 (29 Nov 2026): the title a download row (and the
  * completion notice) may show. Some stored rows carry the quality label
@@ -1164,6 +1168,23 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun retry(item: KeptItem) {
+        // One truth with the row: only PAUSED (Continue) and
+        // FAILED/NO_SPACE (Retry) resume. A stale tap on any other
+        // state must say so instead of silently doing nothing
+        // (READY/EXPIRING), restarting an expired keep, or clearing
+        // a Premium gate the row never offered to clear.
+        if (!keepRetryAllowed(item.state)) {
+            _uiState.update { s ->
+                s.copy(statusMessage = when (item.state) {
+                    KeepState.READY, KeepState.EXPIRING -> "That download is already saved."
+                    KeepState.DOWNLOADING, KeepState.QUEUED -> "That download is already on its way."
+                    KeepState.GATED -> "That download needs Premium."
+                    KeepState.EXPIRED -> "That download has expired. Remove it and download it again."
+                    else -> "Could not continue that download."
+                })
+            }
+            return
+        }
         val taskId = item.id.toLongOrNull()
         if (taskId == null) {
             _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") }
@@ -1221,6 +1242,21 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun resumeDownload(item: DeviceDownload) {
+        // Stale tap on a row that offers no Continue/Retry: name the
+        // real state. The repository answer for these rows used to
+        // read "remove it and download it again" even for a READY
+        // file or a download already moving.
+        if (!item.canResume) {
+            _uiState.update { s ->
+                s.copy(statusMessage = when {
+                    item.state == DeviceDownloadState.READY -> "That download is already saved."
+                    item.pauseKind == DeviceDownloadPauseKind.PREPARING ->
+                        "That download is still being prepared."
+                    else -> "That download is already on its way."
+                })
+            }
+            return
+        }
         // DL-7: a Retry that starts nothing must say why — the old call
         // returned Unit, so an exhausted row (Attempt 6 of 6) and an
         // offline row both sat unchanged with no visible answer at all.
@@ -1280,9 +1316,23 @@ class DownloadsViewModel @Inject constructor(
     /** 3834: a stalled moving row gets a real Retry — restart the
      *  transfer (bytes kept) instead of only naming the stall. */
     fun restartDownload(item: DeviceDownload) {
-        if (item.state != DeviceDownloadState.DOWNLOADING) {
+        // Retry on a stalled row only: a stale tap after the transfer
+        // recovered must not restart a healthy download, and an
+        // offline tap must say so like Continue/Retry do instead of
+        // claiming "Restarting" and then failing silently.
+        if (item.state != DeviceDownloadState.DOWNLOADING || !item.stalled) {
             _uiState.update { s ->
-                s.copy(statusMessage = "That download is not running, so there is nothing to restart.")
+                s.copy(statusMessage = if (item.state == DeviceDownloadState.DOWNLOADING) {
+                    "That download is already moving."
+                } else {
+                    "That download is not running, so there is nothing to restart."
+                })
+            }
+            return
+        }
+        if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
+            _uiState.update { s ->
+                s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
             }
             return
         }

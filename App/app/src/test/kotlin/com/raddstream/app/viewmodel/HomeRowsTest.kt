@@ -2,6 +2,8 @@ package com.raddstream.app.viewmodel
 
 import com.raddstream.app.network.models.Post
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +69,42 @@ class HomeRowsTest {
         val error = HomeSection(key = "error", title = "error", type = null, error = "boom")
         val kept = dropEmptyHomeRails(listOf(empty, loading, error, section("real")))
         assertEquals(listOf("loading", "error", "real"), kept.map { it.key })
+    }
+
+    // Small-flaws lane: empty New Releases must surface the section
+    // error row (header + Retry), not vanish; one silent auto-retry
+    // first. Ordinary/panel/For-you empty rails keep dropping.
+    @Test
+    fun `empty new releases gets retry error, others stay silent`() {
+        val newReleases = HomeSection(
+            key = NEW_RELEASES_SECTION_KEY, title = "New releases",
+            type = null, sort = "released",
+        )
+        assertTrue(homeNewReleasesEmptyError(newReleases, hasItems = false) != null)
+        assertNull(homeNewReleasesEmptyError(newReleases, hasItems = true))
+        assertTrue(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 0, hasItems = false))
+        assertFalse(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 1, hasItems = false))
+        assertFalse(homeNewReleasesShouldAutoRetryEmpty(newReleases, attempt = 0, hasItems = true))
+
+        val ordinary = HomeSection(key = "movie", title = "Movies", type = "movie")
+        assertNull(homeNewReleasesEmptyError(ordinary, hasItems = false))
+        assertNull(
+            homeNewReleasesEmptyError(
+                newReleases.copy(panelManaged = true), hasItems = false,
+            ),
+        )
+        assertNull(
+            homeNewReleasesEmptyError(
+                newReleases.copy(forYou = true), hasItems = false,
+            ),
+        )
+        // The error row is what keeps the rail through every filter.
+        val errored = newReleases.copy(
+            error = homeNewReleasesEmptyError(newReleases, hasItems = false),
+        )
+        assertEquals(
+            listOf(NEW_RELEASES_SECTION_KEY),
+            dropEmptyHomeRails(listOf(errored)).map { it.key },
+        )
     }
 }

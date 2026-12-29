@@ -616,9 +616,11 @@ fun HeroCarousel(
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            val nextPost = if (slides.size > 1) {
-                slides.getOrNull((dominantIndex + 1) % slides.size)
-            } else null
+            // Peek card follows the same press freeze as the main
+            // card: computed from dominantIndex alone, a rotation
+            // between press-down and release recomposed the peek
+            // onto the following title and its tap opened that one.
+            val nextPost = heroPeekPost(slides, dominantIndex, pressedHeroPost)
             // Approved layout info carousel, no dots: 82% glass card, next card
             // peek, small poster overlaps card top, normal 15sp title.
             Column(
@@ -905,6 +907,26 @@ internal fun heroPostAtPress(
 /** P0-7: a captured press post wins over whatever rotated in since. Pure. */
 internal fun heroClickPost(captured: Post?, dominant: Post?): Post? =
     captured ?: dominant
+
+/**
+ * Small-flaws lane: the peek (next) info card's post. Without a
+ * press it is the slide after the dominant page, wrapping. While
+ * a finger is down it is the slide after the CAPTURED post, found
+ * by slide identity — rotation or a failed-slide drop between
+ * press-down and release must not retarget the peek tap onto a
+ * title the viewer did not press. A captured post no longer in
+ * the slide set has no peek (null), never a guessed neighbour.
+ * Pure.
+ */
+internal fun heroPeekPost(slides: List<Post>, dominantIndex: Int, captured: Post?): Post? {
+    if (slides.size <= 1) return null
+    if (captured == null) {
+        return slides.getOrNull((dominantIndex + 1) % slides.size)
+    }
+    val capturedIndex = slides.indexOfFirst { heroSlideKey(it) == heroSlideKey(captured) }
+    if (capturedIndex < 0) return null
+    return slides.getOrNull((capturedIndex + 1) % slides.size)
+}
 
 /**
  * P0-7: a press that travelled past touch slop is a swipe — the frozen
