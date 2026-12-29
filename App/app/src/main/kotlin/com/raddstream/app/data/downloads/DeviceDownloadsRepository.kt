@@ -3268,6 +3268,10 @@ class DeviceDownloadsRepository @Inject constructor(
                     runCatching { Uri.parse(raw) }.getOrNull()
                         ?.takeIf { it.scheme == "file" }?.path
                         ?.let { name to File(it) }
+                        ?.takeIf { (fileName, file) ->
+                            file.isFile &&
+                                classifyOfflineSidecar(fileName, raw) != null
+                        }
                 }
             val wrapped = runCatching {
                 wrapLegacyMergedIntoPackage(
@@ -3378,6 +3382,26 @@ class DeviceDownloadsRepository @Inject constructor(
             for ((src, dst) in moves.asReversed()) {
                 if (dst.exists() && !src.exists()) {
                     runCatching { dst.renameTo(src) }
+                }
+            }
+            // Crash-recovered files were already inside the
+            // package: move them back to their ledger paths
+            // before the package directory goes, never delete
+            // the only copy of the download.
+            if (sourceMedia.absolutePath.startsWith(packageDir.absolutePath) &&
+                sourceMedia.exists() && !mediaFile.exists()
+            ) {
+                runCatching { sourceMedia.renameTo(mediaFile) }
+            }
+            for ((_, source) in sidecarFiles) {
+                val moved = packageDir.listFiles()?.firstOrNull {
+                    it.isFile && it.name != HLS_PACKAGE_MASTER &&
+                        it.name != HLS_PACKAGE_VIDEO &&
+                        !it.name.endsWith(".m3u8") &&
+                        it.absolutePath != sourceMedia.absolutePath
+                }
+                if (!source.exists() && moved != null) {
+                    runCatching { moved.renameTo(source) }
                 }
             }
             runCatching { packageDir.deleteRecursively() }
@@ -3509,7 +3533,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 // sample parse already handled it when present.
                 if (box.size < 8L) break
                 out += box
-                if (box.type == "moof" || box.type == "styp") break
+                if (box.type == "moof") break
+                if (box.type == "styp" && out.any { it.type == "moov" }) break
                 offset += box.size
             }
         }

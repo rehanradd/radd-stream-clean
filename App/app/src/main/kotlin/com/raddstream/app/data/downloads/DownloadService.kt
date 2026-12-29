@@ -1411,6 +1411,13 @@ class DownloadService : Service() {
                     packageDir.deleteRecursively()
                     if (!isHlsPackageUri(entry.localUri)) {
                         repo.deleteOutput(entry.copy(sidecarUris = emptyList()))
+                        // prepareOutput may have created an empty
+                        // .part for a row with no stored URI yet.
+                        target.uri.path?.let { path ->
+                            partSiblingPaths(path).forEach { sibling ->
+                                runCatching { File(sibling).delete() }
+                            }
+                        }
                     }
                 }
                 packageDir.mkdirs()

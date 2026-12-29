@@ -501,8 +501,10 @@ internal fun legacyMergedWrapPlan(
     }
     // fMP4: ftyp/moov init, then moof media. The init length is
     // the offset of the first media box.
-    val firstMedia = boxes.firstOrNull { it.type == "moof" || it.type == "styp" }
-        ?: return null
+    val moovIndex = boxes.indexOfFirst { it.type == "moov" }
+    val firstMedia = boxes.withIndex().firstOrNull { (index, box) ->
+        box.type == "moof" || (box.type == "styp" && index > moovIndex && moovIndex >= 0)
+    }?.value ?: return null
     val hasInit = boxes.any { it.type == "moov" } &&
         boxes.firstOrNull()?.type in setOf("ftyp", "styp", "free", "skip", "wide")
     if (!hasInit) return null
@@ -536,7 +538,7 @@ internal fun legacyMergedWrapPlan(
  * Where package files land. Names are bare file names inside one
  * package directory; the downloader never invents a path.
  */
-internal interface HlsPackageSink {
+interface HlsPackageSink {
     /** Write one package file atomically (part file + rename). */
     fun writeFile(name: String, bytes: ByteArray)
 
