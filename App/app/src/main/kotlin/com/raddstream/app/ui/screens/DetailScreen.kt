@@ -4396,7 +4396,7 @@ private fun DetailHeroSection(
                         fontSize = brandSp(11),
                         lineHeight = brandSp(12),
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.width(playerTimeSeatWidth(posterClockDurationMs)).testTag("detail-before-play-time"),
                     )
                     BoxWithConstraints(
@@ -5311,7 +5311,7 @@ private fun DetailInlineTitlePlayer(
                     durationMs,
                 ),
                 color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12),
-                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(playerTimeSeatWidth(durationMs)).testTag("detail-inline-time"),
             )
             val seekPlayerNow by rememberUpdatedState(player)

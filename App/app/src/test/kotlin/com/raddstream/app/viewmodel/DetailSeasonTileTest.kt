@@ -41,11 +41,12 @@ class DetailSeasonTileTest {
         quality: String,
         playability: Playability = Playability.BOTH,
         kind: String = "direct",
+        languages: List<String> = emptyList(),
     ) = RankedPrint(
         releaseId = releaseId,
         rawTitle = "$quality copy",
         descriptor = ReleaseLabelParsing.describe(releaseTitle = "A Show", quality = quality),
-        languages = emptyList(),
+        languages = languages,
         sizeBytes = null,
         coverage = CoverageType.SINGLE_EPISODE,
         season = null,
@@ -116,6 +117,29 @@ class DetailSeasonTileTest {
         val page = print(1, "1080p", playability = Playability.WEBVIEW, kind = "external")
         val layout = layoutWithEpisode(episode = 2, prints = listOf(page))
         assertEquals(1, episodePlayPrint(layout, season = 1, episode = 2)?.releaseId)
+    }
+
+    @Test
+    fun hindiPickNeverPlaysHigherRankedJapaneseEpisode() {
+        val layout = layoutWithEpisode(
+            episode = 2,
+            prints = listOf(
+                print(1, "720p", languages = listOf("hindi")),
+                print(2, "1080p", languages = listOf("japanese")),
+            ),
+        )
+        assertEquals(
+            1,
+            episodePlayPrint(layout, season = 1, episode = 2, audioLanguage = "hindi")?.releaseId,
+        )
+        // Known-other only: honest nothing, never silent Japanese.
+        val japaneseOnly = layoutWithEpisode(
+            episode = 2,
+            prints = listOf(print(2, "1080p", languages = listOf("japanese"))),
+        )
+        assertNull(
+            episodePlayPrint(japaneseOnly, season = 1, episode = 2, audioLanguage = "hindi"),
+        )
     }
 
     @Test

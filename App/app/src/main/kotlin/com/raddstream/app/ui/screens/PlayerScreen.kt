@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1057,7 +1058,10 @@ internal fun PlayerScreenContent(
             visible = horizontal,
             enter = if (skinReduceMotion) fadeIn(tween(30)) else fadeIn(RaddMotion.fastEffects()),
             exit = if (skinReduceMotion) fadeOut(tween(30)) else fadeOut(RaddMotion.defaultEffects()),
-            modifier = Modifier.fillMaxSize()
+            // Horizontal controls own fullscreen/seek taps: above
+            // the gesture plane composed after this skin, whose
+            // drag lane ate bottom-row taps on device (30 Dec).
+            modifier = Modifier.fillMaxSize().zIndex(2f)
                 // Exiting skin: no touch, no semantics — action
                 // layers above own the screen during crossfade.
                 .then(

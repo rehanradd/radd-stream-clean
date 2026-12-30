@@ -7014,7 +7014,10 @@ class DetailViewModel @Inject constructor(
     fun resolveInlineSelection(season: Int?, episode: Int?) {
         if (futurePlayBlocked()) return
         val print = if (season != null && episode != null) {
-            episodePlayPrint(_uiState.value.layout, season, episode)
+            episodePlayPrint(
+                _uiState.value.layout, season, episode,
+                requestedOpenAudio ?: effectiveDetailAudioPick(),
+            )
         } else {
             null
         }
@@ -9090,7 +9093,10 @@ class DetailViewModel @Inject constructor(
      */
     fun playEpisode(season: Int, episode: Int) {
         if (futurePlayBlocked()) return
-        val print = episodePlayPrint(_uiState.value.layout, season, episode)
+        val print = episodePlayPrint(
+            _uiState.value.layout, season, episode,
+            requestedOpenAudio ?: effectiveDetailAudioPick(),
+        )
         if (print == null) {
             // Season quality switch (Dec 2026): name the next episode
             // that does have a copy, so the viewer is never left at a
@@ -10256,12 +10262,29 @@ internal suspend fun <T, R> List<T>.mapWithConcurrencyCap(
  * shows dimmed and never calls play. Pure so a test can pin it without
  * a ViewModel.
  */
-internal fun episodePlayPrint(layout: ReleaseLayout?, season: Int, episode: Int): RankedPrint? =
-    layout?.seasons
+internal fun episodePlayPrint(
+    layout: ReleaseLayout?,
+    season: Int,
+    episode: Int,
+    audioLanguage: String? = null,
+): RankedPrint? {
+    val prints = layout?.seasons
         ?.firstOrNull { it.number == season }
         ?.episodes?.firstOrNull { it.numberWithinSeason == episode }
         ?.prints?.filter { it.playableHere || it.opensProviderPage }
-        ?.maxByOrNull { it.rankKey }
+        .orEmpty()
+    // Hindi pick must never silently play a higher-ranked known
+    // Japanese copy (Revyl Ep1 Hindi -> Ep2 Japanese): matching
+    // audio first, unknown-language next, known-other never.
+    val wire = com.raddstream.app.network.models.WireText
+    val audio = wire.normalizeLanguage(audioLanguage)
+        ?: return prints.maxByOrNull { it.rankKey }
+    val wanted = setOfNotNull(audio, wire.audioFallbackLanguage(audio))
+    return prints.filter { wire.normalizedLanguages(it.languages).any { l -> l in wanted } }
+        .maxByOrNull { it.rankKey }
+        ?: prints.filter { wire.normalizedLanguages(it.languages).isEmpty() }
+            .maxByOrNull { it.rankKey }
+}
 
 /** "2 h 10 m", "1 h 40 m", "96 min" — null when the server sent no runtime. */
 fun formatRuntimeMinutes(minutes: Int?): String? {
