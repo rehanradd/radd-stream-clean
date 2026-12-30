@@ -5225,7 +5225,7 @@ private fun DetailInlineTitlePlayer(
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { // token-exempt: centre disc seat
                         if (loading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(36.dp) // token-exempt: centre ring seat
+                                modifier = Modifier.size(RaddTokens.Spinner.Append)
                                     .testTag(if (nextLoading) "detail-next-loading" else "detail-play-loading"),
                                 color = Color.White,
                                 strokeWidth = RaddTokens.Spinner.StrokeLarge,

@@ -23,7 +23,7 @@ class PlayerHorizontalEndedTest {
             File("../app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt"),
         ).first { it.isFile }.readText()
         val horizontal = src.substringAfter("horizontal-player-bottom-row")
-        assertTrue(horizontal.contains("PLAYER_TIME_SEAT_WIDTH"))
+        assertTrue(horizontal.contains("playerTimeSeatWidth"))
         assertFalse(horizontal.contains("widthIn(min = 96.dp)"))
     }
 }
