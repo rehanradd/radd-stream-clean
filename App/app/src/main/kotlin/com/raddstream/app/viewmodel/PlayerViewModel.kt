@@ -4957,10 +4957,9 @@ class PlayerViewModel @Inject constructor(
         }
         // The rung's own headers ride the commit too, so the real load
         // sends exactly what the staged loader proved with.
-        if (rung.headers.isNotEmpty()) {
-            store.stageHeaders(rung.streamId, rung.headers)
-            rung.backupHandles.forEach { store.stageHeaders(it, rung.headers) }
-        }
+        // Rung headers only on rung handle: backups are other
+        // hosts, cross-staging sends wrong Cookie/Referer.
+        if (rung.headers.isNotEmpty()) store.stageHeaders(rung.streamId, rung.headers)
         // The work did not change, only its address: carry the scope
         // over (3902: through every handle / the bundle target, not
         // only the active handle), so a quality switch keeps resume

@@ -818,9 +818,10 @@ class PlayerSessionStore(
     private val stagedHeaders = LinkedHashMap<String, Map<String, String>>()
 
     fun stageHeaders(streamId: String, headers: Map<String, String>) {
-        if (streamId.isBlank()) return
+        // Empty staging must never wipe a staged identity.
+        if (streamId.isBlank() || headers.isEmpty()) return
         stagedHeaders.remove(streamId)
-        if (headers.isNotEmpty()) stagedHeaders[streamId] = headers
+        stagedHeaders[streamId] = headers
         while (stagedHeaders.size > MAX_STAGED_FAILOVERS) {
             stagedHeaders.remove(stagedHeaders.keys.first())
         }
