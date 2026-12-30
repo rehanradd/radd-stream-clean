@@ -3065,7 +3065,18 @@ class PlayerViewModel @Inject constructor(
             // the dead item (checker 5085 play-fail class).
             val attemptFailed = _ui.value.giveUp != null || _ui.value.deadlineGiveUp ||
                 _ui.value.connectionError != null || _ui.value.isOffline
-            if (!attemptFailed && shouldSkipBeginBundle(
+            // Filesunny 409: Detail preload already began the staged
+            // stream bundle, so Play skipped beginBundle and never
+            // reached mint-before-stream; the staged URL then 409s.
+            // No first frame + a mintable staged plan = do not skip.
+            val mintableStagedPlan = store.peekRecipePlan(streamId)
+            val needsMintBeforeStream = !_ui.value.firstFrameRendered &&
+                shouldMintBeforeStream(
+                    mintableStagedPlan, hasDirectUrl = false,
+                    isLiveManifest = store.peekManifestMime(streamId) != null ||
+                        store.isLiveChannel(streamId),
+                )
+            if (!attemptFailed && !needsMintBeforeStream && shouldSkipBeginBundle(
                     begunResumeKey,
                     begunIdentity(streamId, scope?.season ?: currentBundle?.target?.season ?: 0, scope?.episode ?: currentBundle?.target?.episode ?: 0),
                     store.activeRendition()?.playback?.streamId == streamId &&
