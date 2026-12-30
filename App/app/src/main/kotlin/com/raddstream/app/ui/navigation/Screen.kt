@@ -340,4 +340,6 @@ sealed class Screen(val route: String) {
      * with a way home, instead of silently opening Home as if nothing happened.
      */
     object DeadLink : Screen("dead_link")
+    /** Hidden host debug testing page (Settings diagnostics row). */
+    object HostDebug : Screen("host_debug")
 }

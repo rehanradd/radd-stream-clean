@@ -114,6 +114,7 @@ import com.raddstream.app.ui.screens.NetworkScreen
 import com.raddstream.app.ui.screens.RankingScreen
 import com.raddstream.app.ui.screens.DashboardScreen
 import com.raddstream.app.ui.screens.DeadLinkScreen
+import com.raddstream.app.ui.screens.HostDebugScreen
 import com.raddstream.app.ui.screens.DetailScreen
 import com.raddstream.app.ui.screens.DownloadsScreen
 import com.raddstream.app.ui.screens.EmbedWebViewScreen
@@ -1989,15 +1990,17 @@ fun RaddStreamNavGraph(
                     onOpenLanguages = { navController.navigate(Screen.Languages.route) { launchSingleTop = true } },
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
                     onOpenDiagnostics = {
-                        if (DiagnosticsBus.isEnabled()) {
-                            Unit
-                        }
+                        navController.navigate(Screen.HostDebug.route) { launchSingleTop = true }
                     },
-                    showDiagnostics = false,
+                    showDiagnostics = true,
                     scrollToContact = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_CONTACT,
                     scrollToKidsLock = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_KIDS_LOCK,
                     )
                 }
+            }
+
+            composable(Screen.HostDebug.route) {
+                HostDebugScreen(onBackClick = safePopBackStack)
             }
 
             // Sample field-test harness deleted 30 Dec 2026 (zero-sample
