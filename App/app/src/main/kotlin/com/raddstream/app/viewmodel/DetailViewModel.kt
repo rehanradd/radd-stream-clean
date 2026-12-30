@@ -1572,7 +1572,10 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    private val _navEvents = MutableSharedFlow<DetailNavigationEvent>()
+    // Buffer 1: a Play event emitted before the Detail collector
+    // is active must not park forever (winner crowned, no player,
+    // earnvids 31 Dec 2026). Latest event wins in the collector.
+    private val _navEvents = MutableSharedFlow<DetailNavigationEvent>(extraBufferCapacity = 1)
     val navEvents: SharedFlow<DetailNavigationEvent> = _navEvents.asSharedFlow()
 
     // Detail-crash NPE (2026-11-28, Revyl trace): Kotlin runs property
