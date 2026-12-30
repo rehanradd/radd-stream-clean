@@ -1835,7 +1835,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // pass that first check before either adopts, and without
         // this recheck both wrote a row for the same file (the
         // direct door already rechecks under its lock).
-        val (adopted, racedDuplicate) = synchronized(this) {
+        val (adopted, racedDuplicate) = synchronized(this@DeviceDownloadsRepository) {
             val current = load()
             val currentRow = current.firstOrNull { it.id == entry.id }
             if (preparing != null && (currentRow == null ||
@@ -2195,7 +2195,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // pass that first check before either adopts, and without
         // this recheck both wrote a row for the same file (the
         // direct door already rechecks under its lock).
-        val (adopted, racedDuplicate) = synchronized(this) {
+        val (adopted, racedDuplicate) = synchronized(this@DeviceDownloadsRepository) {
             val current = load()
             val currentRow = current.firstOrNull { it.id == entry.id }
             if (preparing != null && (currentRow == null ||
