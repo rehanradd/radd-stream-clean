@@ -339,7 +339,7 @@ object CrashRecorder {
                     info
                 }
             }.getOrNull()
-            file.writeText(buildString {
+            val reportText = buildString {
                 appendLine("time=${System.currentTimeMillis()}")
                 // Facts AT CRASH TIME, not upload time: an app update
                 // between the crash and the next launch must not
@@ -357,7 +357,27 @@ object CrashRecorder {
                 breadcrumbs.forEach { appendLine("  $it") }
                 appendLine("---")
                 append(error.stackTraceToString())
-            })
+            }
+            // Atomic + durable (30 Dec 2026): write a pending
+            // file, fsync it, then rename into place. The old
+            // direct writeText left a truncated crash-*.txt if
+            // the process/power died mid-write, and the uploader
+            // sent that partial stack once and marked it sent —
+            // the complete report was lost. Now a report file
+            // either exists whole or not at all; a leftover
+            // pending file is never listed as a report.
+            val pending = File(dir, "pending-${file.name}.tmp")
+            java.io.FileOutputStream(pending).use { out ->
+                out.write(reportText.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            if (!pending.renameTo(file)) {
+                // Rename refused (cross-device cannot happen in
+                // one dir; a racing same-stamp file can): fall
+                // back to a direct write rather than lose it.
+                file.writeText(reportText)
+                runCatching { pending.delete() }
+            }
             pruneOldReports(dir)
             file
         }.getOrNull()
@@ -366,7 +386,10 @@ object CrashRecorder {
     fun listReports(context: Context): List<File> = runCatching {
         val dir = File(context.filesDir, DIR_NAME)
         if (!dir.isDirectory) return emptyList()
-        dir.listFiles { file -> file.isFile && file.name.startsWith(CRASH_PREFIX) }
+        dir.listFiles { file ->
+            file.isFile && file.name.startsWith(CRASH_PREFIX) &&
+                file.name.endsWith(".txt")
+        }
             ?.sortedByDescending { it.name }
             .orEmpty()
     }.getOrDefault(emptyList())
@@ -432,10 +455,21 @@ object CrashRecorder {
 
     private fun pruneOldReports(dir: File) {
         runCatching {
-            val files = dir.listFiles { file -> file.isFile && file.name.startsWith(CRASH_PREFIX) }
+            val files = dir.listFiles { file ->
+                file.isFile && file.name.startsWith(CRASH_PREFIX) &&
+                    file.name.endsWith(".txt")
+            }
                 ?.sortedByDescending { it.name }
                 .orEmpty()
             files.drop(MAX_CRASH_FILES).forEach { runCatching { it.delete() } }
+            // A pending file still here after a completed write
+            // is a truncated report from a process that died
+            // mid-write: incomplete by definition, never a
+            // report — drop it instead of accumulating.
+            dir.listFiles { file ->
+                file.isFile && file.name.startsWith("pending-") &&
+                    file.name.endsWith(".tmp")
+            }?.forEach { runCatching { it.delete() } }
         }
     }
 

@@ -24,6 +24,19 @@ data class BingePreloadState(
     val bufferedAheadMs: Long,
 )
 
+/**
+ * Seed byte cap for one next-episode intro preload, or null for
+ * the full first-seed window. Metered data and Data Saver get
+ * the small seed (256 KiB — the same cap the playback service's
+ * preload lane already enforced); unmetered Wi-Fi keeps the
+ * full intro window. ONE definition for both preload lanes
+ * (30 Dec 2026): the ViewModel lane passed no cap at all, so
+ * whichever lane won the shared claim decided whether a metered
+ * phone spent 256 KiB or the full ~8 MiB first-seed window.
+ */
+internal fun nextEpisodeSeedBytesCap(metered: Boolean, dataSaver: Boolean): Long? =
+    if (metered || dataSaver) 256L * 1024 else null
+
 /** Why a tick asked for nothing. For diagnostics and future tuning — never user-facing copy. */
 enum class BingeSkipReason {
     NOT_A_SERIES,

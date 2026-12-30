@@ -34,21 +34,19 @@ enum class PersonState { Loading, Found, NotFound, Unavailable }
 
 /**
  * The actor name as the nav argument actually carries it (3496).
- * Navigation percent-decodes the path segment on the way in, so a
- * current route arrives as the plain name ("Noriaki Sugiyama") and
- * passes through. Two older shapes still decode: an escape still
- * visible ("%20" — a route that was never decoded), and the legacy
- * form-encoded route ("Noriaki+Sugiyama", from when the route codec
- * used URLEncoder's '+' for a space) sitting in saved state. The
- * plus rewrite only fires when no real space is present, and parsed
- * cast names hold no '+' anyway (see `parseCastNames`), so a name
- * that genuinely carries both keeps its plus.
+ * Navigation percent-decodes the path segment once on the way in
+ * ([Screen.Actor.createRoute] encoded it), so the argument IS the
+ * original name and passes through untouched. The old "legacy
+ * rescue" decoded a second time: a name with a literal "%20"/"%25"
+ * came back with a space/'%' instead, and a bare '+' (no space in
+ * the name) was rewritten to a space — both sent the person lookup
+ * and works search after a name nobody tapped. A legacy
+ * form-encoded name in saved state ("Noriaki+Sugiyama") is
+ * indistinguishable from a name that really carries a '+', so no
+ * rescue can be provably safe; it reads as written, and the next
+ * cast tap routes the plain name again.
  */
-internal fun actorNameFromNavArg(raw: String): String = when {
-    '%' in raw -> Screen.Actor.decode(raw)
-    '+' in raw && ' ' !in raw -> raw.replace('+', ' ')
-    else -> raw
-}
+internal fun actorNameFromNavArg(raw: String): String = Screen.Actor.decode(raw)
 
 /**
  * Actor screen state. [rawName] is the scraped cast string from the

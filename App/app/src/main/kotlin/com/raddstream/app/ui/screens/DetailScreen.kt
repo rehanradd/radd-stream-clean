@@ -452,7 +452,17 @@ fun DetailScreen(
     // 200ms player ticker, so fullscreen play redrew Detail under
     // the player 5x/s. Only small slot composables read the holder.
     val playerStateHolder = playerViewModel?.uiState?.collectAsState()
-    DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
+    // Stacked Detail: playerStarted is this entry's own memory, but
+    // the shared player's surface holds whichever title loaded last.
+    // Returning here after the Detail above played bound that other
+    // title's video under this title's chrome until Play. Show the
+    // player surface only while this ViewModel owns the loaded
+    // media; otherwise the existing poster + centre Play paints
+    // (same look as before first Play) and Play reloads this title.
+    val ownsSharedMediaHolder = playerViewModel?.ownsSharedMedia?.collectAsState()
+    val showPlayerSurface = playerStarted && ownsSharedMediaHolder?.value == true
+    val latestShowPlayerSurface by rememberUpdatedState(showPlayerSurface)
+    DisposableEffect(playerViewModel) { onDispose { if (latestShowPlayerSurface) playerViewModel?.pauseForPipClose() } }
     // Deferred player: the nav-event collector below is keyed on the
     // event flow only, so it must read the CURRENT ViewModel, not the
     // null it was first composed with.
@@ -897,7 +907,7 @@ fun DetailScreen(
                     animatedVisibilityScope = animatedVisibilityScope,
                     playerViewModel = playerViewModel,
                     playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
-                    playerStarted = playerStarted,
+                    playerStarted = showPlayerSurface,
                     playerExpanded = playerExpanded,
                     playerStateHolder = playerStateHolder,
                     playerContent = detailPlayerContent,
@@ -1197,7 +1207,7 @@ fun DetailScreen(
                 showRestart = state.resume != null && state.resumePlayable,
                 onFullscreenInline = { positionMs, durationMs ->
                     bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
-                    if (playerStarted && playerViewModel != null) {
+                    if (showPlayerSurface && playerViewModel != null) {
                         // Shape only; orientation/fullscreen follow.
                         fullscreenIntent = null
                         playerIntentExpanded = false
@@ -1209,13 +1219,13 @@ fun DetailScreen(
                 },
                 playerViewModel = playerViewModel,
                 playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
-                playerStarted = playerStarted,
+                playerStarted = showPlayerSurface,
                 playerExpanded = playerExpanded,
                 playerStateHolder = playerStateHolder,
                 playerContent = detailPlayerContent,
                 onExpandPlayer = {
                     bindFullscreenIntent(true, state.inlinePreview?.season, state.inlinePreview?.episode)
-                    if (playerStarted && playerViewModel != null) {
+                    if (showPlayerSurface && playerViewModel != null) {
                         // Shape only; orientation/fullscreen follow.
                         fullscreenIntent = null
                         playerIntentExpanded = false
@@ -1273,7 +1283,7 @@ fun DetailScreen(
             suppressRotateExpand = false
         }
     }
-    if (playerExpanded && playerStarted && playerViewModel != null && playerStateHolder != null) {
+    if (playerExpanded && showPlayerSurface && playerViewModel != null && playerStateHolder != null) {
         // Same movable player as the hero slot, landscape shape.
         // Read inside the slot only (see holder note above).
         DetailPlayerSlot(playerStateHolder, detailPlayerContent, expanded = true)

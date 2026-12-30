@@ -241,7 +241,14 @@ sealed class Screen(val route: String) {
         fun createRoute(name: String): String =
             "actor/${encodeRouteArg(name)}"
 
-        fun decode(encoded: String): String = decodeRouteArg(encoded)
+        // Same single-decode rule as [Player]/[Network]: Navigation
+        // percent-decodes the path argument once before the
+        // destination reads it, so the argument handed over IS the
+        // original name. Decoding again turned a literal '+' into
+        // a space (URLDecoder is form decoding) and a literal
+        // "%20"/"%25" in a name into a space/'%', so the person
+        // lookup and works search missed the tapped actor.
+        fun decode(navigationArgument: String): String = navigationArgument
     }
     /**
      * The player is addressed by the server's OPAQUE STREAM HANDLE, never by a URL: a route

@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +41,36 @@ class PlayerOwnershipTest {
         assertTrue(PlayerOwnership.isActive(top))
         PlayerOwnership.release(top)
         assertFalse(PlayerOwnership.isActive(top))
+    }
+
+    @Test
+    fun `media owner is the last load, not the last screen shown`() {
+        val detailA = PlayerOwnership.newOwnerId()
+        val detailB = PlayerOwnership.newOwnerId()
+        // A plays, then B (stacked above) plays: B holds the media.
+        PlayerOwnership.claim(detailA)
+        PlayerOwnership.claimMedia(detailA)
+        assertTrue(PlayerOwnership.isMediaOwner(detailA))
+        PlayerOwnership.claim(detailB)
+        PlayerOwnership.claimMedia(detailB)
+        assertFalse(PlayerOwnership.isMediaOwner(detailA))
+        assertTrue(PlayerOwnership.isMediaOwner(detailB))
+        // Back to A: control re-claims, but the shared surface still
+        // holds B's title — A must not bind it until A plays again.
+        PlayerOwnership.claim(detailA)
+        assertTrue(PlayerOwnership.isActive(detailA))
+        assertFalse(PlayerOwnership.isMediaOwner(detailA))
+        assertEquals(detailB, PlayerOwnership.mediaOwnerId.value)
+        // A plays again: the media is A's from that load.
+        PlayerOwnership.claimMedia(detailA)
+        assertTrue(PlayerOwnership.isMediaOwner(detailA))
+        // Clearing a bystander never drops the media owner; clearing
+        // the media owner does.
+        PlayerOwnership.release(detailB)
+        assertTrue(PlayerOwnership.isMediaOwner(detailA))
+        PlayerOwnership.release(detailA)
+        assertFalse(PlayerOwnership.isMediaOwner(detailA))
+        assertEquals(0, PlayerOwnership.mediaOwnerId.value)
     }
 
     @Test

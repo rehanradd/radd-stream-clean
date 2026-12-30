@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.navigation
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,18 @@ class DetailDeferredPlayerTest {
         // Returning to a screen re-claims ownership.
         val detail = source("ui/screens/DetailScreen.kt")
         assertTrue(detail.contains("playerViewModel?.claimPlayerOwnership()"))
+        // But the surface binds only while this Detail's ViewModel
+        // loaded the shared media: returning after the stacked
+        // entry above played showed that other title's video under
+        // this title's chrome until Play. Poster + Play instead.
+        assertTrue(detail.contains("playerViewModel?.ownsSharedMedia?.collectAsState()"))
+        assertTrue(detail.contains("val showPlayerSurface = playerStarted && ownsSharedMediaHolder?.value == true"))
+        // Both root hero call sites pass the gated flag (the
+        // DetailContent pass-through below them already carries it).
+        assertEquals(2, detail.split("playerStarted = showPlayerSurface,").size - 1)
+        assertTrue(detail.contains("if (playerExpanded && showPlayerSurface"))
+        // Only a load starting through a ViewModel claims the media.
+        assertEquals(2, vm.split("PlayerOwnership.claimMedia(ownerId)").size - 1)
         val player = source("ui/screens/PlayerScreen.kt")
         assertTrue(player.contains("LaunchedEffect(vm) { vm.claimPlayerOwnership() }"))
     }

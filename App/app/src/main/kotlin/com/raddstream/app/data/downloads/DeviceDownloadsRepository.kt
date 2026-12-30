@@ -3250,9 +3250,15 @@ class DeviceDownloadsRepository @Inject constructor(
         if (!isCurrentGeneration(id, generation)) return
         if (entity(id) == null) return
         val edit = prefs.edit().putString(KEY_SEGMENTS + id, journal.encode())
-        // Always commit (lane 5): a lost journal/checkpoint
-        // apply() can splice or re-download after power loss.
-        edit.commit()
+        // Honour [durable] (30 Dec 2026): the rolling tick fires
+        // every 250 ms and commit() rewrites + fsyncs the WHOLE
+        // prefs file (ledger + every journal) on the download
+        // thread — that stall is the hang. A lost rolling tick is
+        // safe: it only ever claims ranges already written, so
+        // losing it claims LESS and resume re-fetches the tail,
+        // never splices. Identity/pause/partial/complete/fail
+        // saves pass durable=true and still commit immediately.
+        if (durable) edit.commit() else edit.apply()
     }
 
     /** The stored segment journal for one download id, or null when absent or corrupt. */
@@ -3301,10 +3307,34 @@ class DeviceDownloadsRepository @Inject constructor(
      * The service saves it after every segment, so a pause, kill, or reboot resumes
      * from the next un-fetched segment, never from zero.
      */
-    internal fun saveHlsFileCheckpoint(id: String, checkpoint: HlsFileCheckpoint) {
-        // Lane 5: same durability rule as the segment journal — the
-        // checkpoint claims segments the file must really hold.
-        prefs.edit().putString(KEY_HLS_FILE + id, checkpoint.encode()).commit()
+    internal fun saveHlsFileCheckpoint(
+        id: String,
+        checkpoint: HlsFileCheckpoint,
+        durable: Boolean = false,
+    ) {
+        // Same rule as the segment journal (30 Dec 2026): the
+        // per-segment rolling save is apply() — commit() per
+        // segment rewrote + fsynced the whole prefs file on the
+        // download thread. The checkpoint only claims segments
+        // already appended, so a lost rolling save resumes from
+        // the older checkpoint and re-fetches, never splices
+        // (resume also judges checkpoint bytes against the file /
+        // segment files on disk). Drive end calls
+        // [flushHlsFileCheckpoint] so pause/complete/fail still
+        // land durably at once.
+        val edit = prefs.edit().putString(KEY_HLS_FILE + id, checkpoint.encode())
+        if (durable) edit.commit() else edit.apply()
+    }
+
+    /**
+     * Make the stored HLS checkpoint durable NOW (drive end:
+     * pause, complete, fail, partial). Re-commits the current
+     * value so any rolling apply() still queued is flushed with
+     * it; no checkpoint stored (cleared on complete) is a no-op.
+     */
+    internal fun flushHlsFileCheckpoint(id: String) {
+        val raw = prefs.getString(KEY_HLS_FILE + id, null) ?: return
+        prefs.edit().putString(KEY_HLS_FILE + id, raw).commit()
     }
 
     /** The stored HLS-file checkpoint for one download id, or null when absent or corrupt. */

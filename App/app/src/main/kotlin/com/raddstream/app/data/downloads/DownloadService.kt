@@ -2033,6 +2033,12 @@ class DownloadService : Service() {
         } finally {
             closeQuietly(output)
             sidecarOutputs.forEach { closeQuietly(it.stream) }
+            // Rolling per-segment checkpoint saves are apply()
+            // (30 Dec 2026); every drive end — pause, complete,
+            // fail, partial — flushes the stored checkpoint
+            // durably here, exactly once. Cleared on complete:
+            // the flush is then a no-op.
+            repo.flushHlsFileCheckpoint(id)
         }
     }
 

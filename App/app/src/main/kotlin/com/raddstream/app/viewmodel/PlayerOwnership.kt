@@ -1,6 +1,9 @@
 package com.raddstream.app.viewmodel
 
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * One shared player (the PlaybackService ExoPlayer behind every
@@ -28,6 +31,20 @@ internal object PlayerOwnership {
     private val nextId = AtomicInteger(0)
     private val activeId = AtomicInteger(0)
 
+    /**
+     * Which ViewModel loaded the media the shared player currently
+     * holds — a different fact from [activeId]. Returning to a
+     * stacked Detail re-claims control ownership, but the shared
+     * player's surface still shows the title the stacked entry
+     * above it loaded; binding that surface under the returned
+     * Detail painted the other title's video (with this title's
+     * chrome) until Play was pressed again. Only a load starting
+     * through a ViewModel ([claimMedia]) makes it the media owner,
+     * so a Detail shows its player surface only while it is.
+     */
+    private val _mediaOwnerId = MutableStateFlow(0)
+    val mediaOwnerId: StateFlow<Int> = _mediaOwnerId.asStateFlow()
+
     /** A fresh identity for one PlayerViewModel; never 0 ("no owner"). */
     fun newOwnerId(): Int = nextId.incrementAndGet()
 
@@ -37,7 +54,17 @@ internal object PlayerOwnership {
 
     fun isActive(ownerId: Int): Boolean = ownerId != 0 && activeId.get() == ownerId
 
+    /** A load is starting through [ownerId]: the shared media is its title from here. */
+    fun claimMedia(ownerId: Int) {
+        if (ownerId != 0) _mediaOwnerId.value = ownerId
+    }
+
+    fun isMediaOwner(ownerId: Int): Boolean = ownerId != 0 && _mediaOwnerId.value == ownerId
+
     fun release(ownerId: Int) {
         activeId.compareAndSet(ownerId, 0)
+        // A cleared media owner no longer holds the surface: the
+        // next Detail back must not bind its (stopped) frame.
+        _mediaOwnerId.compareAndSet(ownerId, 0)
     }
 }

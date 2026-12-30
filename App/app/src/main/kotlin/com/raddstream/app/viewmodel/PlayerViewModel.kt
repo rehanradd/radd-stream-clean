@@ -225,6 +225,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -232,6 +233,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -298,6 +301,19 @@ class PlayerViewModel @Inject constructor(
     fun claimPlayerOwnership() {
         PlayerOwnership.claim(ownerId)
     }
+
+    /**
+     * True while the shared player's loaded media is the title this
+     * ViewModel started (see [PlayerOwnership.mediaOwnerId]).
+     * Detail binds its video surface only then: a stacked Detail
+     * returned to after the entry above it played would otherwise
+     * paint that other title's frames under this title's chrome
+     * until Play. Eagerly, so the value is already true/false on
+     * the first frame back, never a poster flash either way.
+     */
+    val ownsSharedMedia: StateFlow<Boolean> = PlayerOwnership.mediaOwnerId
+        .map { it == ownerId }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerOwnership.isMediaOwner(ownerId))
 
     /**
      * G7 — SEAM: the headers subtitle fetches send. Default: the active
@@ -2972,6 +2988,7 @@ class PlayerViewModel @Inject constructor(
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
         claimPlayerOwnership()
+        PlayerOwnership.claimMedia(ownerId)
         // Lane P3: latest-wins load token + own-start seed BEFORE
         // any await. A slower seed for an older tap must never
         // begin over this one; the clock paints this load's own
@@ -3226,6 +3243,7 @@ class PlayerViewModel @Inject constructor(
         explicitStartOver: Boolean = false,
     ) {
         claimPlayerOwnership()
+        PlayerOwnership.claimMedia(ownerId)
         val clean = uri.trim()
         if (clean.isEmpty()) return
         _ui.update { it.copy(isDownloadedLocal = true) }
@@ -8291,6 +8309,16 @@ class PlayerViewModel @Inject constructor(
                             // window), not the full 40 MiB ahead window
                             // while the current episode still plays.
                             firstSeed = true,
+                            // Metered / Data Saver: 256 KiB small seed,
+                            // same cap the service lane enforces — this
+                            // lane used to pass no cap, so a metered
+                            // phone spent the full window whenever the
+                            // ViewModel won the shared preload claim.
+                            seedBytesCap =
+                                com.raddstream.app.player.nextEpisodeSeedBytesCap(
+                                    metered = connectivityProbe.isMetered(),
+                                    dataSaver = dataSaver,
+                                ),
                             printLabel = label,
                             // DL-4 (7 Dec 2026): the successor's title rides
                             // along — the prepared title when this probe is
