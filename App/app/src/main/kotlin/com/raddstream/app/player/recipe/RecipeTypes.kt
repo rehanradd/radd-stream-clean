@@ -271,6 +271,63 @@ data class MintedRecipe(
 fun shouldRaceRecipePlan(plan: RecipePlan?): Boolean =
     plan != null && plan.recipes.isNotEmpty()
 
+/**
+ * Filesunny 403 hardening (30 Dec 2026): the band a device mint
+ * actually serves — the plan's stamped band, else the minted
+ * recipe's own band. The print resolution (1080p) is NOT this
+ * band when the race winner minted 720p; beacon/failover labels
+ * reading the print minted the wrong band on refusal.
+ */
+fun RecipePlan.mintedBand(): String? =
+    band?.trim()?.takeIf { it.isNotEmpty() }
+        ?: recipeById(mintedRecipeId)?.band?.trim()?.takeIf { it.isNotEmpty() }
+        ?: remintRecipe()?.band?.trim()?.takeIf { it.isNotEmpty() }
+
+/**
+ * Player-door rule: a staged recipe plan mints on THIS device
+ * before any legacy `/api/v1/stream` load — that redirector URL
+ * is server-minted and IP-bound, so a host like filesunny
+ * answers it 403 while the device-minted winner plays. The
+ * stream URL is last resort only: no plan, a direct URL already
+ * staged, a live manifest, or a plan whose every recipe already
+ * tried-and-failed this play (candidate fallback after an
+ * all-failed race must not re-mint the dead set before stream).
+ */
+fun shouldMintBeforeStream(
+    plan: RecipePlan?,
+    hasDirectUrl: Boolean,
+    isLiveManifest: Boolean,
+): Boolean {
+    if (hasDirectUrl || isLiveManifest || !shouldRaceRecipePlan(plan)) return false
+    val tried = plan!!.triedRecipeIds.orEmpty().toSet()
+    if (tried.isEmpty()) return true
+    val ids = plan.ordered().mapNotNull { it.recipeId }
+    return ids.isEmpty() || ids.any { it !in tried }
+}
+
+/**
+ * One same-recipe re-mint on a pre-first-frame HTTP 403, or
+ * 409 recipe_mint_required (backend now refuses a stale staged
+ * stream URL that way; Revyl reproof: beacon http=409,
+ * firstFrame=-1, race winner never played): the
+ * loaded URL was server-minted/IP-bound (or a stale mint), so
+ * re-mint the SAME recipe at the SAME (minted) band on-device
+ * and load it at once, before any next-host/band walk. Once
+ * only — a second 403 is a real refusal and falls through to
+ * the ordinary host walk. Local copies and mid-play expiry
+ * keep their own paths.
+ */
+fun shouldRemintSameRecipeOn403or409(
+    httpStatus: Int,
+    beforeFirstFrame: Boolean,
+    isLocalCopy: Boolean,
+    alreadyRemintedSame: Boolean,
+    plan: RecipePlan?,
+): Boolean =
+    (httpStatus == 403 || httpStatus == 409) && beforeFirstFrame && !isLocalCopy &&
+        !alreadyRemintedSame && shouldRaceRecipePlan(plan) &&
+        plan!!.remintRecipe()?.recipeId != null
+
 /** The ranked recipe set for one play, as the runner sees it. */
 // Batch B: every recipe past its proof TTL. Stale is a
 // revalidation trigger, never a block: callers refresh first

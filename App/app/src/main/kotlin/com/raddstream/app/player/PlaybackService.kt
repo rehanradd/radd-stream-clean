@@ -59,6 +59,8 @@ import com.raddstream.app.diagnostics.PostHealthOutcome
 import com.raddstream.app.player.audio.DelayAudioProcessor
 import com.raddstream.app.player.audio.EnhancementAudioProcessor
 import com.raddstream.app.player.recipe.GiantsPreloadPolicy
+import com.raddstream.app.player.recipe.mintedBand
+import com.raddstream.app.player.recipe.shouldRemintSameRecipeOn403or409
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1060,6 +1062,7 @@ class PlaybackService : MediaSessionService() {
         if (shouldResetFallbackWalk(request.retryActive, request.freshAttempt)) {
             refusedBandsByHandle.clear()
             triedRecipeIdsByHandle.clear()
+            sameRecipeRemintUsed.clear()
         }
         // A new title is a new stall session: the consecutive-watchdog
         // count must not carry over from the title before it.
@@ -1110,6 +1113,7 @@ class PlaybackService : MediaSessionService() {
             // 3856: new title/episode — refused-band walk starts fresh.
             refusedBandsByHandle.clear()
             triedRecipeIdsByHandle.clear()
+            sameRecipeRemintUsed.clear()
             lastKnownPositionMs = pendingResumeMs ?: 0L
             resumeGuardMs = pendingResumeMs ?: 0L
             lastKnownPositionTarget = positionTargetKey
@@ -1762,6 +1766,8 @@ class PlaybackService : MediaSessionService() {
     /** 3864: recipe ids already tried, PER HANDLE — a global set leaked
      *  across titles (sample recipe ids repeat) and blocked fallback. */
     private val triedRecipeIdsByHandle = HashMap<String, MutableSet<String>>()
+    /** Filesunny 403: handle+recipe already same-recipe re-minted once. */
+    private val sameRecipeRemintUsed = HashSet<String>()
 
     /**
      * 3856 refused-band fallback. Returns true when a lower proven
@@ -2117,6 +2123,13 @@ class PlaybackService : MediaSessionService() {
      * an Auto rung are described the same way; otherwise the staged start band.
      */
     private fun bandOfRendition(rendition: PlaybackRendition?): String? {
+        // Filesunny 403: the minted band (720p) is the truth for
+        // beacon + failover, never the print resolution (1080p)
+        // when a recipe plan minted this copy — reading the print
+        // labelled the beacon 1080 and failover minted wrong band.
+        val handle = rendition?.playback?.streamId?.takeIf { it.isNotBlank() }
+        val minted = handle?.let { store.peekRecipePlan(it) }?.mintedBand()
+        if (!minted.isNullOrBlank()) return minted.lowercase()
         val resolution = rendition?.print?.resolution?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         return if (resolution != null && store.autoQuality.rungFor(resolution) != null) {
             resolution
@@ -3367,6 +3380,46 @@ class PlaybackService : MediaSessionService() {
             val hostRefusal = shouldTryNextRecipeHost(
                 error.errorCode, rateLimited, lastLoadedWasLocalCopy,
             )
+            // Filesunny 403 hardening: a pre-first-frame 403 on a
+            // server-minted/IP-bound stream URL re-mints the SAME
+            // recipe at the minted band on-device, once, and loads
+            // it immediately (applyMintedRecipe) — never discard
+            // the winner into the next-host/band walk first.
+            if (!gateRefusal && !rateLimited) {
+                val active403 = store.activeRendition()
+                val handle403 = active403?.playback?.streamId
+                    ?.takeIf { it.isNotBlank() }
+                val plan403 = handle403?.let { store.peekRecipePlan(it) }
+                    ?: bundle.recipePlan
+                val recipe403 = plan403?.remintRecipe()?.recipeId
+                val remintKey = handle403 + "|" + recipe403
+                if (handle403 != null && shouldRemintSameRecipeOn403or409(
+                        httpStatusOf(error), beforeFirstFrame,
+                        lastLoadedWasLocalCopy,
+                        remintKey in sameRecipeRemintUsed, plan403,
+                    )
+                ) {
+                    sameRecipeRemintUsed += remintKey
+                    val remintPlan = plan403!!.copy(
+                        band = plan403.mintedBand() ?: plan403.band,
+                        mintedRecipeId = recipe403,
+                        recommendedRecipeId = recipe403,
+                    )
+                    store.appendFailover(listOf(FailoverRecord(
+                        active403.rank, active403.releaseId,
+                        active403.displayLabel(), rawSummary,
+                        "403/409 before first frame — re-minting same recipe " +
+                            (remintPlan.band ?: ""),
+                    )))
+                    disarmStartWatchdog()
+                    store.clearGaveUp()
+                    store.requestRecipeRemint(
+                        remintPlan, store.activeRenditionIndex.value,
+                        lastKnownPositionMs,
+                    )
+                    return
+                }
+            }
             if ((gateRefusal || hostRefusal) && !expiredMidPlay && !lastLoadedWasLocalCopy) {
                 if (tryRefusedBandFallback(
                         bundle, rawSummary,

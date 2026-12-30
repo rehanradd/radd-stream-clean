@@ -8363,9 +8363,15 @@ class DetailViewModel @Inject constructor(
         ) return false
         // Probe head first (already fetched, zero network).
         if (minted.probeHeadCacheSafe) {
-            PlaybackCache.writeHeadBytes(
+            val probeWrote = PlaybackCache.writeHeadBytes(
                 appContext, minted.fileUrl,
                 minted.probeHeadBytes, minted.probeTotalBytes,
+            )
+            Log.i(
+                "DetailSeed",
+                "probeSeed host=" + (minted.recipe.host ?: "?") +
+                    " bytes=" + minted.probeHeadBytes.size +
+                    " wrote=" + probeWrote,
             )
         } else {
             // HLS manifest / cross-host redirect / no raw head:
@@ -8373,9 +8379,15 @@ class DetailViewModel @Inject constructor(
             // winner URL. Honest no-seed, Play races as before.
             return false
         }
-        // 10-20s seed at winner band, Wi-Fi and mobile both.
-        val cap = com.raddstream.app.player.recipe
-            .seedBytesForBand(minted.band, dataSaver)
+        // 10-20s seed at winner band, Wi-Fi and mobile both —
+        // capped to what PlaybackCache accepts: the uncapped 720p
+        // budget (5,625,000 B) exceeded MAX_HEAD_SEED_BYTES and
+        // the fetched head was thrown away (filesunny seed bug).
+        val cap = minOf(
+            com.raddstream.app.player.recipe
+                .seedBytesForBand(minted.band, dataSaver),
+            PlaybackCache.MAX_HEAD_SEED_BYTES,
+        )
         if (cap <= minted.probeHeadBytes.size) return true
         UrlHeaderRegistry.shared.register(minted.fileUrl, minted.headers)
         val transport = OkHttpRecipeTransport()
@@ -8428,7 +8440,7 @@ class DetailViewModel @Inject constructor(
                             ?.toLongOrNull()?.takeIf { it > 0 }
                             ?: minted.probeTotalBytes
                             ?: best.sizeBytes?.takeIf { it > 0L }
-                        PlaybackCache.writeHeadBytes(
+                        val wrote = PlaybackCache.writeHeadBytes(
                             appContext, minted.fileUrl,
                             response.bodyBytes, total,
                         )
@@ -8437,7 +8449,7 @@ class DetailViewModel @Inject constructor(
                             "winnerSeed host=" +
                                 (minted.recipe.host ?: "?") +
                                 " bytes=" + response.bodyBytes.size +
-                                " cap=" + cap,
+                                " cap=" + cap + " wrote=" + wrote,
                         )
                     }
                     return true

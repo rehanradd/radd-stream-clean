@@ -110,6 +110,13 @@ object PlaybackMediaItemFactory {
         if (playback.isHls() || playback.isDash()) return null
         val handle = playback.streamId?.trim()?.takeIf { it.isNotEmpty() && it != "local" }
             ?: return null
+        // Filesunny seed bug: a device-minted copy plays under a
+        // fresh direct-<uuid> key, so a stable key built from it
+        // never matches the probe head seeded under the raw file
+        // URL (and never hits on a re-mint either). The minted URL
+        // itself is the identity — keep Media3's URL key so the
+        // seeded head span actually serves.
+        if (handle.startsWith("direct-")) return null
         val url = playback.playUrl?.trim().orEmpty()
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
         // Team C 24 Dec cache poisoning: unknown band / zero size

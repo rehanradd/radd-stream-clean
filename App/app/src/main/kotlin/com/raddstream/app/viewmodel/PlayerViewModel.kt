@@ -119,6 +119,8 @@ import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
+import com.raddstream.app.player.recipe.shouldMintBeforeStream
+import com.raddstream.app.player.recipe.mintedBand
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.RecipeWaveOutcome
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -3083,6 +3085,22 @@ class PlayerViewModel @Inject constructor(
                 )
                 return@launch
             }
+            // Filesunny 403 hardening: a staged recipe plan mints
+            // on THIS device before any legacy /api/v1/stream load
+            // (server-minted, IP-bound — filesunny answers it 403
+            // while the device-minted winner plays). Stream below
+            // is last resort: mint all-failed falls through to it.
+            val stagedPlan = store.peekRecipePlan(streamId)
+            if (shouldMintBeforeStream(
+                    stagedPlan, hasDirectUrl = false,
+                    isLiveManifest = store.peekManifestMime(streamId) != null ||
+                        store.isLiveChannel(streamId),
+                ) && mintStagedPlanBeforeStream(
+                    streamId, stagedPlan!!, title,
+                    startOverrideMs, isQualitySwitch, loadToken,
+                )
+            ) return@launch
+            if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
             val vipPass = syncAccountRepository.currentVipPass()
             val baseUrl = apiProvider.currentBaseUrl()
             // Initial-play truth (Auto locks once): name the resolved
@@ -3517,6 +3535,103 @@ class PlayerViewModel @Inject constructor(
     }
 
     /**
+     * Filesunny 403: mint the staged plan on-device and begin the
+     * minted copy directly. The winner recipe (mintedRecipeId)
+     * goes first at its minted band; otherwise the recommended
+     * recipe heads the race. False = all-failed / superseded —
+     * caller falls through to the stream URL as last resort.
+     * Staged scope/ladder/coverage/tracks/segments/failover carry
+     * to the direct key so identity survives the swap.
+     */
+    private suspend fun mintStagedPlanBeforeStream(
+        streamId: String,
+        plan: RecipePlan,
+        title: String,
+        startOverrideMs: Long?,
+        isQualitySwitch: Boolean,
+        loadToken: Long,
+    ): Boolean {
+        beginHostAttempt()
+        val generation = CacheGeneration.current
+        val runner = recipeRunner()
+        val attempt = try {
+            runner.mintFrom(
+                plan,
+                plan.mintedRecipeId?.takeIf { it.isNotBlank() }
+                    ?: plan.recommendedRecipeId,
+                triedIds = plan.triedRecipeIds.orEmpty().toSet(),
+            )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
+        val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+            ?: return false
+        if (!loadTokenIsLatest(loadToken, latestLoadToken)) return true
+        val mintedPlan = plan.copy(
+            band = minted.band ?: plan.mintedBand(),
+            mintedRecipeId = minted.recipe.recipeId,
+        )
+        val key = store.stageDirectUrl(minted.fileUrl)
+        store.stageHeaders(key, minted.headers)
+        store.stageRangeSupported(key, minted.rangeSupported)
+        store.stageTracks(key, recipeSubtitleTracks(minted.recipe))
+        store.peekCoverage(streamId)?.let { store.stageCoverage(key, it) }
+        store.peekSegments(streamId).takeIf { it.isNotEmpty() }
+            ?.let { store.stageSegments(key, it) }
+        store.stageFailover(
+            key, store.peekFailover(streamId), generation = generation,
+        )
+        store.peekWorkRef(streamId)?.let { store.stageWorkRef(key, it) }
+        store.peekTitleMeta(streamId)?.let { store.stageTitleMeta(key, it) }
+        store.peekAutoLadder(streamId)?.takeIf { it.rungs.isNotEmpty() }
+            ?.let { ladder ->
+                store.stageAutoLadder(
+                    key,
+                    remapRungsToDirectKey(ladder.rungs, streamId, key),
+                    startBand = minted.band ?: ladder.startBand,
+                    auto = ladder.auto,
+                    explicitStart = ladder.explicitStart,
+                    resolvedStart = true,
+                    autoBand = if (ladder.auto) {
+                        minted.band ?: ladder.autoBand
+                    } else {
+                        null
+                    },
+                    lockedWinner = ladder.auto && minted.band != null,
+                    generation = generation,
+                )
+            }
+        store.stageRecipePlan(key, mintedPlan, generation = generation)
+        store.stagePendingPlayedReport(
+            key, mintedPlan, minted.recipe, mintedBand = minted.band,
+            generation = generation,
+        )
+        // Probe head under the raw minted URL: direct copies keep
+        // Media3's URL cache key, so this span serves at load.
+        if (minted.probeHeadCacheSafe) {
+            PlaybackCache.writeHeadBytes(
+                appContext, minted.fileUrl,
+                minted.probeHeadBytes, minted.probeTotalBytes,
+            )
+        }
+        Log.i(
+            "RaddPlayer",
+            "mintBeforeStream host=" + (minted.recipe.host ?: "?") +
+                " band=" + (minted.band ?: mintedPlan.band ?: "?"),
+        )
+        beginBundle(
+            directPlaybackBundle(key, minted.fileUrl),
+            title,
+            resumeKey = key,
+            overrideMs = startOverrideMs,
+            isQualitySwitch = isQualitySwitch,
+        )
+        return true
+    }
+
+    /**
      * 3864: swap a freshly minted recipe URL into the active rendition:
      * URL + headers (Media3 reads PlaybackInfo.httpHeaders) + host +
      * band, plan re-pointed at the minted recipe, sheets closed (never
@@ -3530,7 +3645,11 @@ class PlayerViewModel @Inject constructor(
         manual: Boolean = false,
     ) {
         val current = store.renditions().getOrNull(index) ?: return
-        val updatedPlan = plan.copy(mintedRecipeId = minted.recipe.recipeId)
+        val updatedPlan = plan.copy(
+            mintedRecipeId = minted.recipe.recipeId,
+            // Minted band truth (720p), never the print res (1080p).
+            band = minted.band ?: plan.mintedBand(),
+        )
         // Lane3 one-copy subtitles: the minted copy's own proven
         // external tracks replace the previous copy's — keeping the
         // old copy's SRT over a fallback print is wrong timing/
@@ -3558,6 +3677,22 @@ class PlayerViewModel @Inject constructor(
             ),
         )
         store.replaceRendition(index, fresh)
+        // Probe head under the player's stable cache key for this
+        // rendition (raw fileUrl is never the key it reads), so
+        // the seeded span serves instead of refetching.
+        if (minted.probeHeadCacheSafe) {
+            PlaybackCache.writeHeadBytes(
+                appContext, minted.fileUrl,
+                minted.probeHeadBytes, minted.probeTotalBytes,
+                cacheKey = com.raddstream.app.player
+                    .PlaybackMediaItemFactory.stableCacheKey(fresh),
+            )
+        }
+        // Filesunny stale gate: this minted winner is THIS load's
+        // own item — the ticker gate must not discard it as a
+        // stale previous-title item (blocked_stale_item).
+        tickerGateBundleFresh = true
+        tickerGateBlockedSinceMs = 0L
         // 3872: the minted rendition IS the active copy. Without this
         // the reload selected rank 1 again (vidout) and the manual /
         // fallback host never played.

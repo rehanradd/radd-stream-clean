@@ -130,11 +130,21 @@ object PlaybackCache {
         uriString: String,
         bytes: ByteArray,
         totalBytes: Long?,
+        cacheKey: String? = null,
     ): Boolean {
-        if (bytes.isEmpty() || bytes.size > MAX_HEAD_SEED_BYTES) return false
+        if (bytes.isEmpty()) return false
+        // Filesunny seed bug: a 720p seed budget (5,625,000 B)
+        // exceeded MAX_HEAD_SEED_BYTES and the whole head was
+        // thrown away while the caller logged success. Keep the
+        // first MAX bytes — a capped head still serves moov/start.
+        val head = headSeedSlice(bytes)
         val uri = runCatching { Uri.parse(uriString) }.getOrNull()
             ?: return false
         if (isManifestUri(uri)) return false
+        // Player stable-cache-key truth: when the player will open
+        // this copy under a customCacheKey, the seed must land
+        // under THAT key, not the raw file URL it never reads.
+        val key = cacheKey?.trim()?.takeIf { it.isNotEmpty() } ?: uriString
         return runCatching {
             val cache = get(context.applicationContext)
             // CacheDataSink alone refuses: startFile/commitFile
@@ -144,29 +154,29 @@ object PlaybackCache {
             // it). Non-blocking: a span another writer holds
             // means the head is already being fetched.
             val span = cache.startReadWriteNonBlocking(
-                uriString, 0L, bytes.size.toLong(),
+                key, 0L, head.size.toLong(),
             ) ?: return@runCatching false
             if (span.isCached) {
                 // Head already on disk (at least this span).
-                return@runCatching span.length >= bytes.size
+                return@runCatching span.length >= head.size
             }
             var committed = false
             try {
                 val file = cache.startFile(
-                    uriString, 0L, bytes.size.toLong(),
+                    key, 0L, head.size.toLong(),
                 )
-                FileOutputStream(file).use { it.write(bytes) }
-                cache.commitFile(file, bytes.size.toLong())
+                FileOutputStream(file).use { it.write(head) }
+                cache.commitFile(file, head.size.toLong())
                 committed = true
             } finally {
                 if (!committed) {
                     runCatching { cache.releaseHoleSpan(span) }
                 }
             }
-            if (totalBytes != null && totalBytes >= bytes.size) {
+            if (totalBytes != null && totalBytes >= head.size) {
                 runCatching {
                     cache.applyContentMetadataMutations(
-                        uriString,
+                        key,
                         ContentMetadataMutations().set(
                             ContentMetadata.KEY_CONTENT_LENGTH,
                             totalBytes,
@@ -180,6 +190,11 @@ object PlaybackCache {
 
     /** Head seed ceiling: Wi-Fi Detail winner seed budget. */
     const val MAX_HEAD_SEED_BYTES: Int = 2 * 1024 * 1024
+
+    /** Seed bytes capped to what the cache accepts. Pure. */
+    fun headSeedSlice(bytes: ByteArray): ByteArray =
+        if (bytes.size <= MAX_HEAD_SEED_BYTES) bytes
+        else bytes.copyOf(MAX_HEAD_SEED_BYTES)
 
     /** Evict one URI's spans from the playback cache only. */
     fun evictUri(context: Context, uri: Uri) {
