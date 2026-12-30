@@ -454,6 +454,11 @@ class PlayerViewModel @Inject constructor(
          * possibly different copy; null until a play bundle names it.
          */
         val recipePlan: RecipePlan? = null,
+        /** This copy's known audio languages; empty = unknown.
+         *  A prepared/cached neighbour in a known other language
+         *  must never open under the playing language (Ep1 Hindi
+         *  -> Ep2 Japanese, 30 Dec 2026). */
+        val audioLanguages: List<String> = emptyList(),
         /** Minted URL kept in memory only, reused inside mint TTL for instant back-play. */
         val minted: com.raddstream.app.player.recipe.MintedRecipe? = null,
         /**
@@ -6481,10 +6486,9 @@ class PlayerViewModel @Inject constructor(
         _ui.update { current ->
             val previous = current.ripple
             val accumulated = if (previous != null && previous.zone == zone &&
-                (previous.deltaMs >= 0) == (deltaMs >= 0) &&
                 System.nanoTime() - previous.nonce < RIPPLE_ACCUMULATION_WINDOW_NS
             ) {
-                previous.deltaMs + deltaMs
+                com.raddstream.app.ui.screens.accumulateRippleDelta(previous.deltaMs, deltaMs)
             } else {
                 deltaMs
             }
@@ -7811,7 +7815,7 @@ class PlayerViewModel @Inject constructor(
             if (it is CancellationException) throw it
         }
         val detail = detailResult.getOrNull() ?: return EpisodeLookup.Transient
-        val ladder = VipQualityGate.gate(
+        val gated = VipQualityGate.gate(
             QualityLadder.forNumberedScope(
                 detail.optionGroups,
                 season.takeIf { it > 0 },
@@ -7820,6 +7824,18 @@ class PlayerViewModel @Inject constructor(
             premiumAccess,
             freeQualityCap,
         )
+        // Episode language (30 Dec 2026): the successor copy must
+        // carry the playing/preferred audio (or unknown), never a
+        // known other language — AUTO resolved the highest rung
+        // regardless, so Ep2 opened Japanese under a Hindi pick.
+        val wantedAudio = manualAudioLanguage ?: _ui.value.preferredAudioLanguage
+        val audioOptions = gated.options.filter { option ->
+            episodeAudioMatches(
+                wantedAudio,
+                option.audioLanguages + option.audioTracks.mapNotNull { it.language ?: it.name },
+            )
+        }
+        val ladder = gated.copy(options = audioOptions)
         val option = ladder.resolvedFor(LadderForScope.AUTO)
             ?: return lookupEpisodeByGuideUnit(detail, season, episode, generationAtStart)
         // Server answered, rung names no handle: dead/missing copy.
@@ -7867,6 +7883,8 @@ class PlayerViewModel @Inject constructor(
             releaseId = releaseId,
             legacyReleaseId = (store.currentSyncScope()?.workId ?: 0L) <= 0L,
             generation = generationAtStart,
+            audioLanguages = option.audioLanguages +
+                option.audioTracks.mapNotNull { it.language ?: it.name },
         ))
     }
 
@@ -7888,6 +7906,11 @@ class PlayerViewModel @Inject constructor(
         val unitId = EpisodeGuideNextPolicy.unitFor(detail.episodeGuide, season, episode)
             ?: return EpisodeLookup.Missing
         val row = EpisodeGuideNextPolicy.rowFor(detail.episodeGuide, season, episode)
+        if (!episodeAudioMatches(
+                manualAudioLanguage ?: _ui.value.preferredAudioLanguage,
+                row?.audioLanguages.orEmpty(),
+            )
+        ) return EpisodeLookup.Missing
         // Play fetch failed or timed out: no trustworthy
         // answer about this episode, so Transient, not Missing.
         val playResult = runCatching {
@@ -7960,6 +7983,7 @@ class PlayerViewModel @Inject constructor(
             legacyReleaseId = true,
             recipePlan = plan,
             generation = generationAtStart,
+            audioLanguages = row?.audioLanguages.orEmpty(),
         ))
     }
 
@@ -8287,12 +8311,15 @@ class PlayerViewModel @Inject constructor(
         // reopened the episode already playing (Prev E7->E6 missing
         // probed E6..E10 and landed back on E7; Retry could skip
         // silently to the next episode). Only Next probes up.
+        val wantedAudio = manualAudioLanguage ?: _ui.value.preferredAudioLanguage
         val prepared = preparedNextEpisode
             ?.takeIf {
                 it.season == season && it.episode == episode &&
-                    it.generation == CacheGeneration.current
+                    it.generation == CacheGeneration.current &&
+                    episodeAudioMatches(wantedAudio, it.audioLanguages)
             }
             ?: episodeLinkCache.get(EpisodeLinkCache.key(cachePostId, season, episode))
+                ?.takeIf { episodeAudioMatches(wantedAudio, it.audioLanguages) }
             ?: if (exactOnly) {
                 lookupEpisodeExact(
                     postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
@@ -11372,4 +11399,19 @@ internal fun seasonEpisodesFrom(
     val total = detail.episodeGuide.filter { it.season == season }
         .maxOfOrNull { maxOf(it.episodeCount, it.enumeratedEpisodeCount) } ?: 0
     return if (total > 0) (1..total).toList() else emptyList()
+}
+
+
+/** Episode-switch language gate (30 Dec 2026): a copy matches when
+ *  no language is wanted, its languages are unknown, or it carries
+ *  the wanted language (Hindi/Urdu pair included). Known-other
+ *  never matches. Pure. */
+internal fun episodeAudioMatches(wanted: String?, languages: List<String>): Boolean {
+    val wire = com.raddstream.app.network.models.WireText
+    val audio = wire.normalizeLanguage(wanted) ?: return true
+    val known = wire.normalizedLanguages(languages)
+        .filter { it !in setOf("dual", "multi", "dual audio") }
+    if (known.isEmpty()) return true
+    val accepted = setOfNotNull(audio, wire.audioFallbackLanguage(audio))
+    return known.any { it in accepted }
 }

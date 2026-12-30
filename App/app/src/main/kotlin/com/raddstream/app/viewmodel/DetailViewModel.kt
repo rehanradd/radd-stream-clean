@@ -459,6 +459,12 @@ data class DetailUiState(
      * memory-only: never logged, never persisted.
      */
     val inlinePreview: DetailInlinePreview? = null,
+    /** Saved aspect for the inline preview surface (30 Dec 2026):
+     *  fullscreen aspect choice persists inline instead of the
+     *  inline PlayerView hardcoding FIT. Restored-aspect policy
+     *  applies (Crop/Stretch never distort a new title). */
+    val inlineAspect: com.raddstream.app.player.AspectMode =
+        com.raddstream.app.player.AspectMode.FIT,
 )
 
 /**
@@ -2003,6 +2009,16 @@ class DetailViewModel @Inject constructor(
             settingsRepository.deferredDownloads.collect { ids ->
                 deferredDownloadIds = ids
                 publishDownloadProgress()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.aspectMode.collect { name ->
+                val mode = com.raddstream.app.player.AspectMode.entries
+                    .firstOrNull { it.name == name }
+                    ?: com.raddstream.app.player.AspectMode.FIT
+                _uiState.update {
+                    it.copy(inlineAspect = com.raddstream.app.player.PlayerAuditPolicy.restoredAspect(mode))
+                }
             }
         }
         viewModelScope.launch {

@@ -84,7 +84,7 @@ import kotlin.math.roundToInt
  * rounded-up "+4s" or a stale "+10s"). Pure.
  */
 internal fun rippleLabel(zone: ScreenZone, deltaMs: Long): String {
-    val sign = if (zone == ScreenZone.LEFT) "\u2212" else "+"
+    val sign = if (zone == ScreenZone.LEFT) "-" else "+"
     val absMs = kotlin.math.abs(deltaMs)
     val seconds = if (absMs % 1000L == 0L) {
         (absMs / 1000L).toString()
@@ -92,6 +92,17 @@ internal fun rippleLabel(zone: ScreenZone, deltaMs: Long): String {
         (absMs / 1000L).toString() + "." + ((absMs % 1000L) / 100L).toString()
     }
     return sign + seconds + "s"
+}
+
+/** Accumulated ripple total: a boundary-clamped 0 keeps the prior
+ *  total (left at 0:05: -5s then -0 must stay -5s, never "-0s");
+ *  opposite-sign only resets. Pure. */
+internal fun accumulateRippleDelta(previousDeltaMs: Long?, deltaMs: Long): Long = when {
+    previousDeltaMs == null -> deltaMs
+    deltaMs == 0L -> previousDeltaMs
+    previousDeltaMs == 0L -> deltaMs
+    (previousDeltaMs >= 0) == (deltaMs >= 0) -> previousDeltaMs + deltaMs
+    else -> deltaMs
 }
 
 @Composable

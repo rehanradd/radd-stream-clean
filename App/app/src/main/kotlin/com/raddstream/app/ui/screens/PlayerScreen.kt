@@ -1298,7 +1298,11 @@ internal fun PlayerScreenContent(
                     enter = chromeEnter,
                     exit = chromeExit,
                 ) {
+                    // Chrome owns its taps: above gesture/ripple planes,
+                    // so the close chevron tap is never clipped/eaten.
+                    Box(Modifier.zIndex(3f)) {
                     TopBar(state = state, onBack = collapseBack, onShowSleepSheet = { vm.showSleepSheet() }, onShowQualitySheet = { vm.showQualitySheet() }, onShowSubtitleSheet = { vm.showSubtitleSheet() }, onShowAudioSheet = { vm.showTracksSheet() }, onShowMoreSheet = { vm.showMoreSheet() }, onEnterPip = launchPip, onShowQueueSheet = { vm.showQueueSheet() }, onActivity = { interactTick = System.nanoTime() })
+                    }
                 }
                 // P10 (round 2): the zoom-reset chip — a visible way back
                 // to Fit while zoomed. PL-4 (player polish): it stays
@@ -1375,6 +1379,7 @@ internal fun PlayerScreenContent(
                 shape = androidx.compose.foundation.shape.CircleShape,
                 color = Color.Black.copy(alpha = 0.45f),
                 modifier = Modifier
+                    .zIndex(3f)
                     .align(Alignment.TopStart)
                     // APK4625 lane D: the hidden-controls back seat is
                     // the SAME seat as the TopBar back (safeDrawing

@@ -84,11 +84,20 @@ class CinemaChromeTest {
         assertEquals("+10s", rippleLabel(ScreenZone.RIGHT, 10_000L))
         assertEquals("+20s", rippleLabel(ScreenZone.RIGHT, 20_000L))
         assertEquals("+40s", rippleLabel(ScreenZone.RIGHT, 40_000L))
-        assertEquals("\u221210s", rippleLabel(ScreenZone.LEFT, -10_000L))
+        assertEquals("-10s", rippleLabel(ScreenZone.LEFT, -10_000L))
         // Boundary-clamped jumps say what actually moved.
         assertEquals("+3.5s", rippleLabel(ScreenZone.RIGHT, 3_500L))
         assertEquals("+0s", rippleLabel(ScreenZone.RIGHT, 0L))
-        assertEquals("\u22120s", rippleLabel(ScreenZone.LEFT, 0L))
+        assertEquals("-0s", rippleLabel(ScreenZone.LEFT, 0L))
+    }
+
+    @Test
+    fun rippleAccumulationKeepsTotalAtBoundary() {
+        // Left at 0:05: -5s, then clamped -0 keeps -5s (never -0s).
+        assertEquals(-5_000L, com.raddstream.app.ui.screens.accumulateRippleDelta(-5_000L, 0L))
+        assertEquals(-20_000L, com.raddstream.app.ui.screens.accumulateRippleDelta(-10_000L, -10_000L))
+        assertEquals(10_000L, com.raddstream.app.ui.screens.accumulateRippleDelta(-10_000L, 10_000L))
+        assertEquals(-10_000L, com.raddstream.app.ui.screens.accumulateRippleDelta(null, -10_000L))
     }
 
     @Test

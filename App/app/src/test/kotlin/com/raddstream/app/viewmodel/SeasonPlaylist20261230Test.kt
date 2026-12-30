@@ -4,6 +4,8 @@ import com.raddstream.app.network.models.EpisodeGuideEntry
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.PostDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Fullscreen episodes list-all (30 Dec 2026): v1 guide is per-episode rows. */
@@ -44,5 +46,14 @@ class SeasonPlaylist20261230Test {
         )
         assertEquals(listOf(1, 2, 3, 4), seasonEpisodesFrom(detail, 1))
         assertEquals(emptyList<Int>(), seasonEpisodesFrom(detail, 0))
+    }
+
+    @Test
+    fun `episode switch keeps playing language`() {
+        assertTrue(episodeAudioMatches("Hindi", listOf("Hindi", "Japanese")))
+        assertTrue(episodeAudioMatches("Hindi", listOf("Urdu")))
+        assertTrue(episodeAudioMatches("Hindi", emptyList()))
+        assertTrue(episodeAudioMatches(null, listOf("Japanese")))
+        assertFalse(episodeAudioMatches("Hindi", listOf("Japanese")))
     }
 }

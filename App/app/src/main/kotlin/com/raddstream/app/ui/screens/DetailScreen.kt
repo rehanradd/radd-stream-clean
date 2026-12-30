@@ -1129,6 +1129,7 @@ fun DetailScreen(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
                 inlinePreview = state.inlinePreview,
+                inlineAspect = state.inlineAspect,
                 selectedAudio = state.openAudioLanguage ?: post.openAudio
                     ?: detailWarmAudio(state.region) ?: post.cardLanguage,
                 onSelectAudio = viewModel::selectAudioLanguage,
@@ -1897,6 +1898,7 @@ internal fun DetailContent(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /** Detail inline player: prewarm winner copy, or null = poster/trailer surface. */
     inlinePreview: DetailInlinePreview? = null,
+    inlineAspect: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
     /** Language dropdown: selected audio + tap locks that track. */
     selectedAudio: String? = null,
     onSelectAudio: (String) -> Unit = {},
@@ -2215,6 +2217,7 @@ internal fun DetailContent(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     inlinePreview = inlinePreview,
+                    inlineAspect = inlineAspect,
                     // Never steal Play/Download bandwidth: preview
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || hasDownloadProgress,
@@ -3962,6 +3965,7 @@ private fun DetailHeroSection(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /** Prewarm winner copy for the inline preview; null = trailer/poster surface. */
     inlinePreview: DetailInlinePreview? = null,
+    inlineAspect: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
     /** Pause the preview (Play resolving / download moving). */
     inlinePaused: Boolean = false,
     /** Fullscreen carrying inline position/duration. */
@@ -4185,6 +4189,7 @@ private fun DetailHeroSection(
                     },
                     paused = inlinePaused,
                     startPositionMs = inlineStartPositionMs,
+                    aspectMode = inlineAspect,
                     rotateToFullscreen = false,
                     onShare = onShare,
                     onMore = onMore,
@@ -4750,7 +4755,13 @@ private fun DetailOnePlayerSurface(
         if (controller != null) {
             AndroidView(
                 factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
-                update = { if (it.player !== controller) it.player = controller },
+                update = {
+                    if (it.player !== controller) it.player = controller
+                    if (it.resizeMode != state.aspect.resizeMode) {
+                        it.resizeMode = state.aspect.resizeMode
+                        it.requestLayout()
+                    }
+                },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -4833,6 +4844,7 @@ private fun DetailInlineTitlePlayer(
     nextLoading: Boolean = false,
     onFirstFrame: () -> Unit = {},
     startPositionMs: Long = 0L,
+    aspectMode: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
 ) {
     val context = LocalContext.current
     // Rendered only after the viewer's Play tap: start at once,
@@ -5141,14 +5153,21 @@ private fun DetailInlineTitlePlayer(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        resizeMode = aspectMode.resizeMode
                         setKeepContentOnPlayerReset(false) // previous title frame never leaks
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         this.player = player
                     }
                 },
-                update = { if (it.player !== player) it.player = player },
+                update = {
+                    if (it.player !== player) it.player = player
+                    // Saved aspect persists inline, live on change.
+                    if (it.resizeMode != aspectMode.resizeMode) {
+                        it.resizeMode = aspectMode.resizeMode
+                        it.requestLayout()
+                    }
+                },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -5186,10 +5205,9 @@ private fun DetailInlineTitlePlayer(
                                 }
                                 val previous = inlineRipple
                                 val accumulated = if (previous != null && previous.zone == zone &&
-                                    (previous.deltaMs >= 0) == (honest >= 0) &&
                                     System.nanoTime() - previous.nonce < 900_000_000L
                                 ) {
-                                    previous.deltaMs + honest
+                                    accumulateRippleDelta(previous.deltaMs, honest)
                                 } else {
                                     honest
                                 }
