@@ -1303,7 +1303,7 @@ class RecipeEngine(
             val n = obj.get("n")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
                 ?.asString.orEmpty()
             if (d.isEmpty() || d.length > WireRecipe.MAX_DECODE_INPUT_CHARS ||
-                n.length > 512
+                n.isEmpty() || n.length > 512
             ) return null
             n to d
         } catch (_: Exception) {
@@ -1817,7 +1817,9 @@ class RecipeEngine(
         f.errorClass == RecipeErrorClass.NETWORK ||
             f.errorClass == RecipeErrorClass.TIMEOUT ||
             (f.errorClass == RecipeErrorClass.HTTP_STATUS &&
-                (f.httpStatus == 429 || f.httpStatus in 500..599))
+                // 403 only reaches here when step retries hint set.
+                (f.httpStatus == 403 || f.httpStatus == 429 ||
+                    f.httpStatus in 500..599))
 
     private suspend fun runStepHttp(
         url: String,
