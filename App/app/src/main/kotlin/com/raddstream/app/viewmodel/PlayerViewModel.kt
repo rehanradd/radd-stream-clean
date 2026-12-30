@@ -4952,7 +4952,10 @@ class PlayerViewModel @Inject constructor(
         }
         // The rung's own headers ride the commit too, so the real load
         // sends exactly what the staged loader proved with.
-        if (rung.headers.isNotEmpty()) store.stageHeaders(rung.streamId, rung.headers)
+        if (rung.headers.isNotEmpty()) {
+            store.stageHeaders(rung.streamId, rung.headers)
+            rung.backupHandles.forEach { store.stageHeaders(it, rung.headers) }
+        }
         // The work did not change, only its address: carry the scope
         // over (3902: through every handle / the bundle target, not
         // only the active handle), so a quality switch keeps resume
@@ -7543,6 +7546,15 @@ class PlayerViewModel @Inject constructor(
         if (winnerHandle == activeHandle) return false
         val backups = result.bundle.renditions.drop(1).mapNotNull { it.streamId }
         store.stageFailover(winnerHandle, backups, generation = generationAtStart)
+        // Winner + backups keep their own identity headers; this
+        // path previously staged none and loads went raw.
+        result.bundle.renditions.forEach { rendition ->
+            val handle = rendition.streamId?.takeIf { it.isNotBlank() }
+            val headers = rendition.playback.httpHeaders
+            if (handle != null && headers.isNotEmpty()) {
+                store.stageHeaders(handle, headers)
+            }
+        }
         carryScopeTo(listOf(winnerHandle) + backups, scope)
         store.peekTitleMeta(activeHandle)?.let { meta ->
             store.stageTitleMeta(winnerHandle, meta)
