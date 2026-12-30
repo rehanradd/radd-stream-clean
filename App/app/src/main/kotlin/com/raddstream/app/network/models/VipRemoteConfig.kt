@@ -114,6 +114,9 @@ data class VipRemoteConfig(
      * changes nothing: see [VipRemoteAdCadence].
      */
     val engagement: VipRemoteEngagement = VipRemoteEngagement(),
+    /** Internal Host Debug knobs (bounded, no code). Absent = defaults. */
+    @SerializedName("host_debug")
+    val hostDebug: HostDebugRemoteConfig = HostDebugRemoteConfig(),
     /**
      * The operator's home feed, published by the admin panel and served on this
      * same body so no second call is needed: the sections the panel built, the
@@ -247,6 +250,7 @@ data class VipRemoteConfig(
         featureFlags = featureFlags ?: VipRemoteFeatureFlags(),
         ads = ads ?: VipRemoteAds(),
         engagement = engagement ?: VipRemoteEngagement(),
+        hostDebug = hostDebug ?: HostDebugRemoteConfig(),
         sections = (sections as List<PanelSection?>?)?.filterNotNull() ?: emptyList(),
         items = (items as Map<String, com.raddstream.app.network.models.Post?>?)
             ?.filterValues { it != null }
@@ -1203,4 +1207,16 @@ data class VipConfigSafety(
     @SerializedName("apply_rule") val applyRule: String? = null,
     @SerializedName("signature_sha256") val signatureSha256: String? = null,
     val serving: String? = null,
+)
+
+/** Backend host_debug block: tuning only, clamped in HostDebugConfig. */
+data class HostDebugRemoteConfig(
+    val enabled: Boolean = true,
+    @SerializedName("title_count") val titleCount: Int = 100,
+    @SerializedName("host_filter") val hostFilter: List<String> = emptyList(),
+    @SerializedName("header_variant") val headerVariant: String = "corrected",
+    @SerializedName("timeout_ms") val timeoutMs: Long = 20_000,
+    @SerializedName("probe_depth") val probeDepth: String = "deep",
+    @SerializedName("play_probe") val playProbe: Boolean = true,
+    @SerializedName("download_bytes") val downloadBytes: Int = 65_536,
 )

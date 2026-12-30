@@ -146,7 +146,21 @@ class RecipeRunner(
     /** Probe seed cap for speculative mobile races (32/64 KiB);
      *  Play's own runner keeps the full probe. */
     private val probeSeedBytesCap: Int = PROBE_MAX_BODY_BYTES,
+    /** Host Debug only: per-leg probe lines (host/ext/status, no URLs). */
+    private val probeObserver: ((String) -> Unit)? = null,
+    /** Host Debug header A/B variant; play/download keep "corrected". */
+    private val headerVariant: String = "corrected",
 ) {
+    private fun observe(line: String) {
+        runCatching { probeObserver?.invoke(line) }
+    }
+
+    private fun variantHeaders(
+        raw: Map<String, String>, fileUrl: String,
+    ): Map<String, String> = com.raddstream.app.diagnostics.applyHeaderVariant(
+        headerVariant, raw,
+        com.raddstream.app.http.HttpHeaders.correctedMediaHeaders(raw, fileUrl),
+    )
     private val probeCap: Int =
         probeSeedBytesCap.coerceIn(8 * 1024, PROBE_MAX_BODY_BYTES)
 
@@ -1191,11 +1205,10 @@ class RecipeRunner(
                             // so player/download send the same
                             // identity the probe proved.
                             val corrected = outcome.minted.copy(
-                                headers = com.raddstream.app.http
-                                    .HttpHeaders.correctedMediaHeaders(
-                                        outcome.minted.headers,
-                                        outcome.minted.fileUrl,
-                                    ),
+                                headers = variantHeaders(
+                                    outcome.minted.headers,
+                                    outcome.minted.fileUrl,
+                                ),
                             )
                             com.raddstream.app.http
                                 .UrlHeaderRegistry.shared.register(
@@ -1438,6 +1451,16 @@ class RecipeRunner(
                     ), rangeSupported,
                 )
             }
+            observe(
+                "LEG probe host=" + hostOf(url) +
+                    " ext=" + url.substringBefore('?').substringAfterLast('.', "").take(8) +
+                    " status=" + response.status +
+                    " rangeSent=" + sentRange +
+                    " bytes=" + response.bodyBytes.size +
+                    " contentType=" + (response.header("Content-Type") ?: "?") +
+                    " contentRange=" + (response.header("Content-Range")?.substringBefore('/') ?: "-") +
+                    " headerNames=" + headers.keys.sorted(),
+            )
             when {
                 response.status in 300..399 -> {
                     val location = response.header("Location")
@@ -1679,12 +1702,22 @@ class RecipeRunner(
                     diagnosticsHost = minted.recipe.host))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                observe("LEG " + what + " host=" + hostOf(current) +
+                    " FAIL " + e.javaClass.simpleName)
                 return null to RecipeFailure(
                     if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
                     else RecipeErrorClass.NETWORK, 0,
                     detail = "probe $what failed: ${e.javaClass.simpleName}",
                 )
             }
+            observe(
+                "LEG " + what + " host=" + hostOf(current) +
+                    " ext=" + current.substringBefore('?').substringAfterLast('.', "").take(8) +
+                    " status=" + resp.status + " rangeSent=" + range +
+                    " bytes=" + resp.bodyBytes.size +
+                    " contentType=" + (resp.header("Content-Type") ?: "?") +
+                    " headerNames=" + headers.keys.sorted(),
+            )
             if (resp.status in 300..399) {
                 val location = resp.header("Location")
                     ?: return null to RecipeFailure(
@@ -1920,11 +1953,10 @@ class RecipeRunner(
                     // Corrected Referer/Origin before first
                     // probe/media, same as a first mint.
                     val corrected = outcome.minted.copy(
-                        headers = com.raddstream.app.http.HttpHeaders
-                            .correctedMediaHeaders(
-                                outcome.minted.headers,
-                                outcome.minted.fileUrl,
-                            ),
+                        headers = variantHeaders(
+                            outcome.minted.headers,
+                            outcome.minted.fileUrl,
+                        ),
                     )
                     com.raddstream.app.http.UrlHeaderRegistry.shared
                         .register(corrected.fileUrl, corrected.headers)

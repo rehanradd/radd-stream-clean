@@ -1992,7 +1992,7 @@ fun RaddStreamNavGraph(
                     onOpenDiagnostics = {
                         navController.navigate(Screen.HostDebug.route) { launchSingleTop = true }
                     },
-                    showDiagnostics = true,
+                    showDiagnostics = com.raddstream.app.diagnostics.HostDebugGate.ENABLED,
                     scrollToContact = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_CONTACT,
                     scrollToKidsLock = backStackEntry.arguments?.getString(Screen.Settings.ARG_SCROLL_TO) == Screen.Settings.SCROLL_TO_KIDS_LOCK,
                     )
@@ -2000,7 +2000,10 @@ fun RaddStreamNavGraph(
             }
 
             composable(Screen.HostDebug.route) {
-                HostDebugScreen(onBackClick = safePopBackStack)
+                // Internal only: disabled gate = route renders nothing.
+                if (com.raddstream.app.diagnostics.HostDebugGate.ENABLED) {
+                    HostDebugScreen(onBackClick = safePopBackStack)
+                }
             }
 
             // Sample field-test harness deleted 30 Dec 2026 (zero-sample
