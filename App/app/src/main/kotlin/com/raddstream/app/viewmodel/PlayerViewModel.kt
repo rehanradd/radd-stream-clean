@@ -10086,12 +10086,35 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private var pendingTrackSwitchJob: Job? = null
+    // One confirm job PER track type: a subtitle pick must not cancel
+    // an audio pick's confirm (or the reverse) — the cancelled pick
+    // would never save on success and never revert on failure.
+    private var pendingAudioTrackSwitchJob: Job? = null
+    private var pendingSubtitleTrackSwitchJob: Job? = null
+
+    /**
+     * Identity of the file a track pick was made on: episode key,
+     * title/season/episode and the active rendition's stream. Any
+     * episode/title switch, quality switch or failover hop changes
+     * it, which is exactly when the pick's positional row seat
+     * ("g<group>-t<index>") stops naming the same track.
+     */
+    private fun trackSwitchIdentity(): String {
+        val state = _ui.value
+        return listOf(
+            bingeBundleKey(store.bundle.value).orEmpty(),
+            state.pendingTitle.orEmpty(),
+            state.currentSeason.toString(),
+            state.currentEpisode.toString(),
+            state.activeRendition?.playback?.streamId.orEmpty(),
+        ).joinToString("|")
+    }
 
     private fun isTrackSwitchConfirmed(
         trackType: Int,
         option: TrackUiOption?,
         language: String?,
+        pickIdentity: String,
     ): Boolean {
         val state = _ui.value
         val tracks = if (trackType == C.TRACK_TYPE_AUDIO) state.audioTracks else state.subtitleTracks
@@ -10103,6 +10126,7 @@ class PlayerViewModel @Inject constructor(
             actualLanguage = actual?.language,
             requestedStillListed = option != null && tracks.any { it.id == option.id },
             customOverlayLoaded = state.customSubtitleLoaded != null,
+            samePlaybackIdentity = trackSwitchIdentity() == pickIdentity,
         )
     }
 
@@ -10113,8 +10137,14 @@ class PlayerViewModel @Inject constructor(
      * the requested track is actually selected. If it never lands,
      * nothing was saved, the previous track/intent is restored, and
      * the viewer is told — a saved preference for a track that never
-     * played used to poison every next episode. A newer pick cancels
-     * this job, so a superseded switch neither saves nor reverts.
+     * played used to poison every next episode. A newer pick of the
+     * SAME type cancels this job, so a superseded switch neither
+     * saves nor reverts; a pick of the other type runs beside it.
+     * An episode/title/file change under the window confirms by
+     * language only and never reverts (see [trackSwitchConfirmed] /
+     * [trackSwitchStillCurrent]): the manual language stays in force
+     * for the next episode that carries it, unsaved until a switch
+     * is actually confirmed playing.
      */
     private fun confirmTrackSwitch(
         trackType: Int,
@@ -10123,22 +10153,32 @@ class PlayerViewModel @Inject constructor(
         previous: TrackSwitchSnapshot,
         announce: Boolean,
     ) {
-        pendingTrackSwitchJob?.cancel()
-        pendingTrackSwitchJob = viewModelScope.launch {
+        val pickIdentity = trackSwitchIdentity()
+        if (trackType == C.TRACK_TYPE_AUDIO) {
+            pendingAudioTrackSwitchJob?.cancel()
+        } else {
+            pendingSubtitleTrackSwitchJob?.cancel()
+        }
+        val job = viewModelScope.launch {
             repeat(12) {
-                if (isTrackSwitchConfirmed(trackType, option, language)) {
+                if (isTrackSwitchConfirmed(trackType, option, language, pickIdentity)) {
                     persistTrackPick(trackType, language)
                     if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
                     return@launch
                 }
                 delay(250L)
             }
-            if (isTrackSwitchConfirmed(trackType, option, language)) {
+            if (isTrackSwitchConfirmed(trackType, option, language, pickIdentity)) {
                 persistTrackPick(trackType, language)
                 if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
                 return@launch
             }
-            revertFailedTrackSwitch(trackType, option, language, previous)
+            revertFailedTrackSwitch(trackType, option, language, previous, pickIdentity)
+        }
+        if (trackType == C.TRACK_TYPE_AUDIO) {
+            pendingAudioTrackSwitchJob = job
+        } else {
+            pendingSubtitleTrackSwitchJob = job
         }
     }
 
@@ -10178,6 +10218,7 @@ class PlayerViewModel @Inject constructor(
         option: TrackUiOption?,
         language: String?,
         previous: TrackSwitchSnapshot,
+        pickIdentity: String,
     ) {
         val state = _ui.value
         val stillCurrent = trackSwitchStillCurrent(
@@ -10193,6 +10234,7 @@ class PlayerViewModel @Inject constructor(
             },
             requestedId = option?.id,
             requestedLanguage = language,
+            samePlaybackIdentity = trackSwitchIdentity() == pickIdentity,
         )
         if (!stillCurrent) return
         if (trackType == C.TRACK_TYPE_AUDIO) {

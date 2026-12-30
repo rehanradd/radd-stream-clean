@@ -537,4 +537,67 @@ class PlayerDefaultsTest {
             ),
         )
     }
+
+    @Test
+    fun `episode change under confirm window confirms by language not seat`() {
+        // Row ids are positional seats (g<group>-t<index>): the Hindi
+        // seat picked in E1 exists in E2 holding Japanese, while Hindi
+        // plays from another seat. The listed seat must not block the
+        // language confirm, and the seat alone must not fake one.
+        assertTrue(
+            trackSwitchConfirmed(
+                requestedId = "g1-t0", requestedLanguage = "hi",
+                actualId = "g2-t0", actualLanguage = "hin",
+                requestedStillListed = true, customOverlayLoaded = false,
+                samePlaybackIdentity = false,
+            ),
+        )
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = "g1-t0", requestedLanguage = "hi",
+                actualId = "g1-t0", actualLanguage = "ja",
+                requestedStillListed = true, customOverlayLoaded = false,
+                samePlaybackIdentity = false,
+            ),
+        )
+        // Untagged pick across an episode change can never confirm by
+        // seat: nothing may save from a seat collision.
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = "g1-t0", requestedLanguage = null,
+                actualId = "g1-t0", actualLanguage = null,
+                requestedStillListed = true, customOverlayLoaded = false,
+                samePlaybackIdentity = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `failed switch never reverts across an episode or file change`() {
+        // The pick is still the manual language, but playback moved to
+        // the next episode (which may not carry Hindi): reverting
+        // would select the old seat in the new file and erase the
+        // viewer's choice. Same identity still reverts as before.
+        assertFalse(
+            trackSwitchStillCurrent(
+                currentSelectedId = "g1-t0", currentManualLanguage = "hi",
+                requestedId = "g1-t0", requestedLanguage = "hi",
+                samePlaybackIdentity = false,
+            ),
+        )
+        assertFalse(
+            trackSwitchStillCurrent(
+                currentSelectedId = null, currentManualLanguage = "Off",
+                requestedId = null, requestedLanguage = "Off",
+                samePlaybackIdentity = false,
+            ),
+        )
+        assertTrue(
+            trackSwitchStillCurrent(
+                currentSelectedId = "g0-t0", currentManualLanguage = "hi",
+                requestedId = "g1-t0", requestedLanguage = "hi",
+                samePlaybackIdentity = true,
+            ),
+        )
+    }
 }

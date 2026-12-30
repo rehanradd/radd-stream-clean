@@ -159,6 +159,13 @@ fun ramTierAutoDefaultBand(baseBand: String, tier: RamTier): String {
  * the requested row is still listed, a different row of the same
  * language playing is NOT a confirmation — that is the switch having
  * failed onto the previous track.
+ *
+ * [samePlaybackIdentity] is false when the episode/title/file changed
+ * under the confirm window. Row ids are positional seats
+ * ("g<group>-t<index>"), so the same seat exists in the next file
+ * holding a different track: across an identity change a seat match
+ * proves nothing and a listed seat must not block the language
+ * check — only the chosen language actually playing confirms.
  */
 fun trackSwitchConfirmed(
     requestedId: String?,
@@ -167,8 +174,12 @@ fun trackSwitchConfirmed(
     actualLanguage: String?,
     requestedStillListed: Boolean,
     customOverlayLoaded: Boolean,
+    samePlaybackIdentity: Boolean = true,
 ): Boolean = when {
     requestedId == null -> actualId == null && !customOverlayLoaded
+    !samePlaybackIdentity -> requestedLanguage != null && actualLanguage != null &&
+        AudioTrackMatcher.canonicalLanguageCode(requestedLanguage) ==
+        AudioTrackMatcher.canonicalLanguageCode(actualLanguage)
     actualId == requestedId -> true
     requestedStillListed -> false
     else -> requestedLanguage != null && actualLanguage != null &&
@@ -182,14 +193,22 @@ fun trackSwitchConfirmed(
  * manual language, or — for an untagged pick that set no language —
  * its row is still the checked row). A newer pick, a Detail
  * dropdown change, or any other intent change supersedes the failed
- * switch, and reverting then would clobber the newer choice.
+ * switch, and reverting then would clobber the newer choice. An
+ * episode/title/file change ([samePlaybackIdentity] false) also
+ * supersedes it: the snapshot's row is a positional seat in the old
+ * file, so "reverting" would select whatever track sits in that
+ * seat in the new file and erase the viewer's language choice just
+ * because one episode does not carry it.
  */
 fun trackSwitchStillCurrent(
     currentSelectedId: String?,
     currentManualLanguage: String?,
     requestedId: String?,
     requestedLanguage: String?,
-): Boolean = if (requestedLanguage != null) {
+    samePlaybackIdentity: Boolean = true,
+): Boolean = if (!samePlaybackIdentity) {
+    false
+} else if (requestedLanguage != null) {
     currentManualLanguage != null &&
         AudioTrackMatcher.canonicalLanguageCode(currentManualLanguage) ==
         AudioTrackMatcher.canonicalLanguageCode(requestedLanguage)

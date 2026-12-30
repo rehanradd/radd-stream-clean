@@ -147,6 +147,27 @@ object RetryPolicy {
         return BASE_MS + (mixed % (ceiling - BASE_MS + 1))
     }
 
+    /**
+     * True when a persisted `nextRetryAtElapsedRealtime` [stamp] cannot be a
+     * live backoff from THIS boot and must be a leftover from before a
+     * reboot. `elapsedRealtime` restarts near zero at boot, so a stamp
+     * written after days of uptime (previous-boot uptime + at most
+     * [CAP_MS] of backoff) sits far in this boot's future: honouring it
+     * would hold the download out until this boot's uptime catches up —
+     * days or weeks for a 30-minute backoff. A stamp written this boot is
+     * at most [CAP_MS] ahead of the instant it was written, hence never
+     * more than [CAP_MS] ahead of [nowElapsedRealtime]; anything further
+     * out (but short of the deliberate [parkedStamp] park, which only an
+     * explicit Resume clears) is stale and its row is due now. The attempt
+     * counter is untouched, so the next failure backs off as usual. A
+     * same-boot process restart keeps its stamp and its backoff.
+     */
+    fun isStalePreviousBootRetryStamp(
+        stamp: Long,
+        nowElapsedRealtime: Long,
+        parkedStamp: Long,
+    ): Boolean = stamp > nowElapsedRealtime + CAP_MS && stamp < parkedStamp
+
     private fun Long.toUnsignedPositiveLong(): Long =
         if (this == Long.MIN_VALUE) 0L else kotlin.math.abs(this)
 }

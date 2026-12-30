@@ -892,6 +892,36 @@ class OfflineCacheWiringTest {
         assertTrue("past the backoff the eligible keep runs again", w.ahead.seenTasks.size > passesAfterPark)
     }
 
+    @Test
+    fun `a backoff stamp from before a reboot does not hold the keep out after it`() = runBlocking {
+        // The stamp is previous-boot elapsedRealtime (ten days of uptime +
+        // backoff); this boot's clock starts at 0 in the wiring. Before the
+        // fix listSchedulable held the row out until uptime caught up.
+        val w = wiring(coroutineContext, FakeAhead(FetchOutcome.COMPLETED))
+        w.taskDao.insertIfAbsent(
+            newTask("HDL-17b", id = 601L, state = CacheTaskState.PAUSED, url = "x", downloaded = 10, total = 1000)
+                .copy(attempt = 2, nextRetryAtElapsedRealtime = 10L * 24 * 3_600_000L)
+        )
+        // A deliberate park (user pause / gated / exhausted) at the same
+        // instant must survive the normalisation untouched.
+        w.taskDao.insertIfAbsent(
+            newTask("HDL-17c", id = 602L, state = CacheTaskState.PAUSED, url = "x", downloaded = 10, total = 1000)
+                .copy(nextRetryAtElapsedRealtime = CacheCoordinator.PARKED_NEXT_RETRY_AT)
+        )
+
+        w.coordinator.tick()
+        awaitPasses(w.ahead, 1)
+        pump()
+
+        assertEquals("only the stale-stamped keep runs", 1, w.ahead.seenTasks.size)
+        assertEquals(601L, w.ahead.seenTasks.single().id)
+        assertEquals(
+            "the deliberate park is never cleared by the reboot normalisation",
+            CacheCoordinator.PARKED_NEXT_RETRY_AT,
+            w.taskDao.getById(602L)!!.nextRetryAtElapsedRealtime,
+        )
+    }
+
     // ── (h) a gated rung (402 from our redirector) is not an engine failure ───
 
     @Test

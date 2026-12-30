@@ -159,9 +159,39 @@ class CacheCoordinator(
         if (byte > 0L) primedPlayheadBytes[sourceKey] = byte
     }
 
+    /** Previous-boot retry stamps are normalised once per process (see [tick]). */
+    private val staleRetryStampsChecked =
+        java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** One scheduling tick: decide who runs given priorities, cap, network, and budget. */
     suspend fun tick() {
         val now = clock.nowElapsedRealtime()
+        // Reboot durability: a backoff stamp persisted before a reboot is
+        // in the previous boot's elapsedRealtime frame and can sit days
+        // ahead of this boot's clock, holding a resumable download out
+        // long past its 30-minute backoff. Clear only those provably
+        // stale stamps (never the deliberate PARKED park — user pause,
+        // gated, exhausted — which Resume alone clears), once per
+        // process: a reboot kills the process, so no new stale stamp can
+        // appear while this one lives. setNextRetryAt keeps lastError,
+        // so the row still says why it last failed.
+        if (staleRetryStampsChecked.compareAndSet(false, true)) {
+            try {
+                taskDao.listByStates(
+                    listOf(
+                        CacheTaskState.QUEUED.name, CacheTaskState.LOADING.name,
+                        CacheTaskState.PAUSED.name, CacheTaskState.FAILED.name,
+                    )
+                ).filter {
+                    RetryPolicy.isStalePreviousBootRetryStamp(
+                        it.nextRetryAtElapsedRealtime, now, PARKED_NEXT_RETRY_AT,
+                    )
+                }.forEach { taskDao.setNextRetryAt(it.id, 0L) }
+            } catch (e: Exception) {
+                staleRetryStampsChecked.set(false)
+                throw e
+            }
+        }
         val schedulable = taskDao.listSchedulable(now)
         // Sample every running task's committed bytes: the Downloads list
         // and the player chip read the rolling rate from these samples, and

@@ -131,5 +131,23 @@ class RetryPolicyTest {
         assertEquals(a, b)
     }
 
+    @Test
+    fun `a retry stamp from before a reboot is stale, a live backoff is not`() {
+        val parked = CacheCoordinator.PARKED_NEXT_RETRY_AT
+        val cap = 30L * 60_000L
+        // Five minutes after a reboot, a stamp written at ten days of
+        // previous-boot uptime cannot be this boot's backoff.
+        val now = 5L * 60_000L
+        assertTrue(RetryPolicy.isStalePreviousBootRetryStamp(10L * 24 * 3_600_000L, now, parked))
+        assertTrue(RetryPolicy.isStalePreviousBootRetryStamp(now + cap + 1L, now, parked))
+        // The furthest a stamp written this boot can sit: exactly the cap.
+        assertFalse(RetryPolicy.isStalePreviousBootRetryStamp(now + cap, now, parked))
+        assertFalse(RetryPolicy.isStalePreviousBootRetryStamp(now + 2_000L, now, parked))
+        // Due, never-backed-off, and the deliberate park are all left alone.
+        assertFalse(RetryPolicy.isStalePreviousBootRetryStamp(now, now, parked))
+        assertFalse(RetryPolicy.isStalePreviousBootRetryStamp(0L, now, parked))
+        assertFalse(RetryPolicy.isStalePreviousBootRetryStamp(parked, now, parked))
+    }
+
     private fun seed(i: Int): Long = i.toLong() * 265_443_5761L
 }
