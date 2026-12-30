@@ -2,6 +2,7 @@ package com.raddstream.app.player
 
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
+import com.raddstream.app.player.recipe.ladderPlayUsesPrintPath
 import com.raddstream.app.player.recipe.mintedBand
 import com.raddstream.app.player.recipe.shouldMintBeforeStream
 import com.raddstream.app.player.recipe.shouldRemintSameRecipeOn403or409
@@ -111,6 +112,30 @@ class Filesunny403HardeningTest {
                 alreadyRemintedSame = false, plan = null,
             ),
         )
+    }
+
+    @Test
+    fun `ladder rung with a print routes to print path even without a plan`() {
+        // Release 3133 device proof: v2 ladder rung recipePlan=null
+        // (recipes only in the play bundle) went direct to the
+        // legacy stream door and 409'd. Print known + plays here
+        // must mint via the print path regardless of rung plan.
+        assertTrue(ladderPlayUsesPrintPath(hasPrint = true, playsHere = true))
+        // No print (recipe-only local handle / deep link): direct
+        // staged-plan path as before.
+        assertFalse(ladderPlayUsesPrintPath(hasPrint = false, playsHere = true))
+        // Download-only / provider rung never routes to Play.
+        assertFalse(ladderPlayUsesPrintPath(hasPrint = true, playsHere = false))
+        assertFalse(ladderPlayUsesPrintPath(hasPrint = false, playsHere = false))
+    }
+
+    @Test
+    fun `resume seed lookup has a total cap including purge and room`() {
+        // First-tap no-start: sync reads were capped, purge/Room
+        // were not, so Play waited 139 s. Total cap floors at 5 s.
+        assertEquals(5_000L, com.raddstream.app.viewmodel.ResumeSeed.totalCapMs(1_000L))
+        assertEquals(5_000L, com.raddstream.app.viewmodel.ResumeSeed.totalCapMs(5_000L))
+        assertEquals(8_000L, com.raddstream.app.viewmodel.ResumeSeed.totalCapMs(8_000L))
     }
 
     @Test

@@ -272,6 +272,23 @@ fun shouldRaceRecipePlan(plan: RecipePlan?): Boolean =
     plan != null && plan.recipes.isNotEmpty()
 
 /**
+ * Filesunny 409 (31 Dec 2026, release 3133 device proof): a Detail
+ * ladder rung built from the v2 print links carries NO recipe plan
+ * (recipes live only in the /api/v2/play bundle), so gating the
+ * print path on [shouldRaceRecipePlan] sent every explicit-band /
+ * first-tap ladder play straight to the legacy /api/v1/stream door
+ * with plan=false staged — which the backend refuses 409
+ * recipe_mint_required for recipe copies. The print path is the
+ * only door that fetches the bundle recipes and mints on-device,
+ * so a ladder play whose handle belongs to a known print always
+ * routes there (its candidate fallback still covers race-all-fail
+ * and no-recipe bundles). No print (recipe-only local handle,
+ * deep link) keeps the direct staged-plan path exactly as before.
+ */
+fun ladderPlayUsesPrintPath(hasPrint: Boolean, playsHere: Boolean): Boolean =
+    hasPrint && playsHere
+
+/**
  * Filesunny 403 hardening (30 Dec 2026): the band a device mint
  * actually serves — the plan's stamped band, else the minted
  * recipe's own band. The print resolution (1080p) is NOT this

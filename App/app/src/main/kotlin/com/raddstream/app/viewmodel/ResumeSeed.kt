@@ -23,6 +23,17 @@ package com.raddstream.app.viewmodel
  */
 object ResumeSeed {
 
+    /**
+     * Total cap for one seed lookup, purge + Room + sync included.
+     * The sync reads were capped individually, but the purge/Room
+     * reads before them were not — a hung first-launch purge held
+     * the first Play tap for 139 s on device (filesunny proof,
+     * 31 Dec 2026) while the call-site comment promised five
+     * seconds. The seed is a nicety: past this cap Play starts
+     * from the local seed already applied (or 0), never waits.
+     */
+    fun totalCapMs(syncTimeoutMs: Long): Long = maxOf(syncTimeoutMs, 5_000L)
+
     fun seedFor(
         explicitStartMs: Long?,
         inProcessMs: Long?,

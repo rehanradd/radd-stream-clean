@@ -96,6 +96,7 @@ import com.raddstream.app.player.recipe.mintWarmJoinReusable
 import com.raddstream.app.player.recipe.mintWarmScopeKey
 import com.raddstream.app.player.recipe.mintWarmWinnerAudioLanguages
 import com.raddstream.app.player.recipe.mintWarmWinnerSubtitleLanguages
+import com.raddstream.app.player.recipe.ladderPlayUsesPrintPath
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -2331,7 +2332,10 @@ class DetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             // Poisoned pre-fix clocks never paint as this title's resume.
-            resumeIdentityPurge?.ensure()
+            // Bounded: a hung purge must not leave resumeLoaded false
+            // forever — Play queues on that flag, so an uncapped wait
+            // here is a dead first Play tap (filesunny, 31 Dec 2026).
+            withTimeoutOrNull(5_000L) { resumeIdentityPurge?.ensure() }
             val rows = runCatching { watchHistoryDao.findWork(workRef) }.getOrNull()
             if (!resumeLookupStillCurrent(resumePostId, _uiState.value.post?.id)) return@launch
             if (rows == null) {
@@ -8656,9 +8660,17 @@ class DetailViewModel @Inject constructor(
         // print path; the candidate handle is only the no-plan /
         // race-all-failed fallback, never a short-circuit that leaves
         // the other hosts untried behind a refusing rank-1.
-        if ((isManifestOption(effective) || shouldRaceRecipePlan(effective.recipePlan)) &&
-            effective.playsHere) {
-            val print = printForHandle(effective.streamId, season, episode)
+        // Filesunny 409 (31 Dec 2026): a v2 ladder rung carries NO
+        // recipe plan at all (recipes live only in the play bundle),
+        // so the manifest/plan gate above sent explicit-band and
+        // first-tap plays to the legacy stream door plan-less,
+        // which the backend 409s for recipe copies. A rung whose
+        // handle belongs to a known print always takes the print
+        // path now; only a print-less handle (recipe-only local
+        // handle / deep link) keeps the direct staged path below.
+        val ladderPrint = printForHandle(effective.streamId, season, episode)
+        if (ladderPlayUsesPrintPath(ladderPrint != null, effective.playsHere)) {
+            val print = ladderPrint
             if (print != null) {
                 pendingExplicitPlayBand = if (explicitPick) effective.band else null
                 pendingManualRecipePlan = if (explicitPick) effective.recipePlan.withSubtitlePreference() else null

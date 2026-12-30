@@ -3914,6 +3914,17 @@ class PlayerViewModel @Inject constructor(
      * has nothing to look up at all.
      */
     private suspend fun seedResumeFromStoredPositions(resumeKey: String, explicitStartMs: Long?, syncTimeoutMs: Long = 5_000) {
+        // Filesunny first-tap no-start (31 Dec 2026): only the sync
+        // reads inside were capped; the purge/Room reads before
+        // them could hold Play indefinitely (139 s on device).
+        // The whole lookup is capped now — past the cap Play
+        // starts from whatever seed already applied, or 0.
+        withTimeoutOrNull(ResumeSeed.totalCapMs(syncTimeoutMs)) {
+            seedResumeFromStoredPositionsInner(resumeKey, explicitStartMs, syncTimeoutMs)
+        }
+    }
+
+    private suspend fun seedResumeFromStoredPositionsInner(resumeKey: String, explicitStartMs: Long?, syncTimeoutMs: Long = 5_000) {
         if (explicitStartMs != null) return
         // A poisoned pre-fix clock must never seed this load.
         resumeIdentityPurge?.ensure()
