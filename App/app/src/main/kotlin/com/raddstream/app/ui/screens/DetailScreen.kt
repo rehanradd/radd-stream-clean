@@ -754,7 +754,9 @@ fun DetailScreen(
                     ),
                 windowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
                 navigationIcon = {
-                    DetailTopBarTarget(onClick = onBackClick) {
+                    // Landscape player owns its back arrow; Detail's
+                    // arrow over it painted a duplicate. Portrait keeps it.
+                    if (!playerExpanded) DetailTopBarTarget(onClick = onBackClick) {
                         Icon(painterResource(R.drawable.ic_player_back), contentDescription = "Back", tint = Color.White)
                     }
                 },
@@ -4398,7 +4400,7 @@ private fun DetailHeroSection(
                     )
                     BoxWithConstraints(
                         Modifier.weight(1f).height(48.dp)
-                            .padding(horizontal = 10.dp) // token-exempt: seek same baseline
+                            .padding(horizontal = 4.dp) // token-exempt: seek fits, no dead gap
                             .testTag("detail-before-play-seek"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
@@ -5305,7 +5307,7 @@ private fun DetailInlineTitlePlayer(
             val seekPlayerNow by rememberUpdatedState(player)
             val seekDurationNow by rememberUpdatedState(durationMs)
             BoxWithConstraints(
-                modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 10.dp) // token-exempt: seek 48dp touch, same baseline
+                modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 4.dp) // token-exempt: seek fits, no dead gap
                     // Drag exact (27 Dec 2026): tap AND drag map x to
                     // this title's own duration, preview while
                     // dragging, commit the exact target on release.

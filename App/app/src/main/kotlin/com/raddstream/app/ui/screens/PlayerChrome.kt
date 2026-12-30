@@ -1114,7 +1114,7 @@ internal fun horizontalActuallyPlaying(
 /** Horizontal chrome hide: 5s (2.5s hid mid-reach for fullscreen/seek). */
 internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
 /** One time seat every Detail/horizontal bottom row: seekbar never shrinks on play. */
-internal val PLAYER_TIME_SEAT_WIDTH = 100.dp // Revyl portrait: 128 pushed thumb to mid-screen
+internal val PLAYER_TIME_SEAT_WIDTH = 86.dp // fit widest h:mm:ss / h:mm:ss at 11sp, no dead gap before track
 
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
@@ -1308,7 +1308,7 @@ internal fun HorizontalPlayerControls(
                     modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH),
                 )
                 Scrubber(
-                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                     chrome = com.raddstream.app.ui.theme.PlayerChromeTheme.Default,
                     positionMs = state.displayPositionMs,
                     bufferedMs = state.displayBufferedMs,
