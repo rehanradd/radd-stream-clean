@@ -475,7 +475,10 @@ fun DetailScreen(
             playerStarted = true
         }
     }
-    val showPlayerSurface = playerStarted && ownsSharedMediaHolder?.value == true
+    // Ownership is truth: playerStarted can reset on identity
+    // flip while media plays behind poster. playRequestedHere
+    // keeps stacked bystander Detail from showing surface.
+    val showPlayerSurface = playRequestedHere && ownsSharedMediaHolder?.value == true
     LaunchedEffect(showPlayerSurface, playerStarted, ownsSharedMediaHolder?.value) {
         android.util.Log.i(
             "RaddSurface",
