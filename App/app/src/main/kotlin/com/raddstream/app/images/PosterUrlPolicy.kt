@@ -40,7 +40,9 @@ object PosterUrlPolicy {
         val sized = TMDB_SIZE_REGEX.find(url)
         if (sized != null) {
             val current = sized.groupValues[1].toIntOrNull() ?: return url
-            return if (current >= size) url else url.replace(sized.value, "/t/p/w$size/")
+            // Exact-size compression: a w500/w780 source for a card/detail
+            // slot is rewritten DOWN to w342/w500 too, not only up.
+            return if (current == size) url else url.replace(sized.value, "/t/p/w$size/")
         }
         val marker = "/t/p/original/"
         if (!url.contains(marker)) return url

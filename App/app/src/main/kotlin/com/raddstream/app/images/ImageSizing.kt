@@ -54,16 +54,16 @@ enum class ImageSurface(
     val cappedByQuality: Boolean,
 ) {
     /** Poster tiles: home rails, browse/search grids, search rows, Continue Watching. Rail cards run ~100-132 dp wide (≈350 px @xhdpi); 360 px covers the slot through xxhdpi. */
-    Rail(360, 540, true),
+    Rail(342, 513, true),
 
     /** The detail header's poster column: the screen's focal poster, also the accent sampler. */
-    DetailPoster(720, 1080, false),
+    DetailPoster(500, 750, false),
 
     /** Full-width 16:9 backdrops: the home hero slides and the detail hero. Never square, never capped. */
-    Hero(1080, 608, false),
+    Hero(780, 439, false),
 
     /** 16:9 episode stills, Live TV logo plates, player up-next thumbs. */
-    Still(360, 203, true),
+    Still(342, 192, true),
 
     /** Small 2:3 row thumbs (48–72 dp): downloads, history, detail related rows, cast circles. */
     Thumb(240, 360, true),

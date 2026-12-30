@@ -84,16 +84,16 @@ class ImageSizingPolicyTest {
     // poster-class art only.
 
     @Test
-    fun `rail asks for 360 wide and is capped by the quality row`() {
-        // HIGH (640): the rail target stands — 360x540, not a 640 square.
+    fun `rail asks for 342 wide and is capped by the quality row`() {
+        // HIGH (640): the rail target stands — 342x513, not a 640 square.
         val high = ImageSizingPolicy.decideForSurface(ImageSurface.Rail, 640, imagesAllowedOnMobileData = false, metered = false)
-        assertEquals(360, high.widthPx)
-        assertEquals(540, high.heightPx)
+        assertEquals(342, high.widthPx)
+        assertEquals(513, high.heightPx)
         assertTrue(high.shouldLoad)
         // MEDIUM (400): the rail target still stands — 360 is under the cap.
         val medium = ImageSizingPolicy.decideForSurface(ImageSurface.Rail, 400, imagesAllowedOnMobileData = false, metered = false)
-        assertEquals(360, medium.widthPx)
-        assertEquals(540, medium.heightPx)
+        assertEquals(342, medium.widthPx)
+        assertEquals(513, medium.heightPx)
         // LOW (240): the cap wins — the rail shrinks to 240x360, keeping 2:3.
         val low = ImageSizingPolicy.decideForSurface(ImageSurface.Rail, 240, imagesAllowedOnMobileData = false, metered = false)
         assertEquals(240, low.widthPx)
@@ -101,27 +101,27 @@ class ImageSizingPolicyTest {
     }
 
     @Test
-    fun `detail poster asks for 720x1080 on every quality tier`() {
+    fun `detail poster asks for 500x750 on every quality tier`() {
         // Focal art, like the hero: its 720 px target sits above the
         // 640 px quality ceiling, so capping it would leave the detail
         // poster exactly where it is today — the defect this fix removes.
         for (qualityWidth in listOf(640, 400, 240)) {
             val poster = ImageSizingPolicy.decideForSurface(ImageSurface.DetailPoster, qualityWidth, imagesAllowedOnMobileData = false, metered = false)
-            assertEquals(720, poster.widthPx)
-            assertEquals(1080, poster.heightPx)
+            assertEquals(500, poster.widthPx)
+            assertEquals(750, poster.heightPx)
             assertTrue(poster.shouldLoad)
         }
     }
 
     @Test
-    fun `hero asks for 1080x608 on every quality tier, never a square`() {
+    fun `hero asks for 780x439 on every quality tier, never a square`() {
         // A backdrop is not a poster: the quality cap never shrinks it,
         // so the hero is never the blurry 640 px square it used to be.
         // LOW included — the cap governs posters, not backdrops.
         for (qualityWidth in listOf(640, 400, 240)) {
             val hero = ImageSizingPolicy.decideForSurface(ImageSurface.Hero, qualityWidth, imagesAllowedOnMobileData = false, metered = false)
-            assertEquals(1080, hero.widthPx)
-            assertEquals(608, hero.heightPx)
+            assertEquals(780, hero.widthPx)
+            assertEquals(439, hero.heightPx)
             assertTrue(hero.shouldLoad)
         }
     }
@@ -129,8 +129,8 @@ class ImageSizingPolicyTest {
     @Test
     fun `stills and thumbs ask for their slot size, capped by quality`() {
         val still = ImageSizingPolicy.decideForSurface(ImageSurface.Still, 640, imagesAllowedOnMobileData = false, metered = false)
-        assertEquals(360, still.widthPx)
-        assertEquals(203, still.heightPx)
+        assertEquals(342, still.widthPx)
+        assertEquals(192, still.heightPx)
         val thumb = ImageSizingPolicy.decideForSurface(ImageSurface.Thumb, 640, imagesAllowedOnMobileData = false, metered = false)
         assertEquals(240, thumb.widthPx)
         assertEquals(360, thumb.heightPx)
@@ -148,7 +148,7 @@ class ImageSizingPolicyTest {
         assertEquals(360, poster.heightPx)
         // Wi-Fi: Data Saver changes nothing, even for the hero.
         val wifi = ImageSizingPolicy.decideForSurface(ImageSurface.Hero, 640, imagesAllowedOnMobileData = true, metered = false, dataSaver = true)
-        assertEquals(1080, wifi.widthPx)
+        assertEquals(780, wifi.widthPx)
     }
 
     @Test
