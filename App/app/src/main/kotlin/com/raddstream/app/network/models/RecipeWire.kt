@@ -937,7 +937,7 @@ data class WireRecipe(
          * maps and non-token names never qualify. Returns the var name.
          */
         val STEP_TOKEN_PLACEHOLDER: Regex =
-            Regex("""\\$\\{([a-z][a-z0-9_]{0,31})\\}""")
+            Regex("""\$\{([a-z][a-z0-9_]{0,31})\}""")
 
         fun stepTokenVar(name: String, value: String): String? {
             if (!isSecretHeaderName(name)) return null
