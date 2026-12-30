@@ -1753,7 +1753,19 @@ class PlayerViewModel @Inject constructor(
                 // (known-empty), so audio/CC sheets stop Checking.
                 val willAutoWave = isActiveOwner() && pair != null &&
                     DownloadedLocalPolicy.autoWaveAllowed(isDownloadedLocalNow()) &&
-                    store.currentSyncScope()?.postId?.let { it > 0 } == true &&
+                    // Same postId truth Retry itself resolves
+                    // (carry scope, then bundle target): the old
+                    // active-handle-only gate never waved when a
+                    // failover hop landed on a handle with no
+                    // staged scope (rank/backup hop, evicted
+                    // staging), so the first exhausted batch went
+                    // straight to the Retry/Next/Change row even
+                    // though more copies existed server-side.
+                    autoWavePostId(
+                        currentScopeForCarry()?.postId,
+                        store.bundle.value?.target?.id
+                            ?: _ui.value.bundle?.target?.id,
+                    ) != null &&
                     autoWaveJob?.isActive != true &&
                     shouldAutoWaveFetch()
                 _ui.update {
@@ -8509,8 +8521,12 @@ class PlayerViewModel @Inject constructor(
         val openBackups = chosenRung?.backupHandles ?: prepared.backupHandles
         // Carry the work's scope onto every address of the successor, exactly as the detail
         // screen does when it launches a rung: a resume point belongs to the episode, not to
-        // whichever handle happens to serve it.
-        store.currentSyncScope()?.let { current ->
+        // whichever handle happens to serve it. Carry-scope truth (any bundle
+        // handle / target), not active-handle only — the minted path below
+        // already carries this way, and an active handle with no staged
+        // scope left the candidate-fallback successor scope-less, which
+        // also disarmed the silent give-up wave for it.
+        currentScopeForCarry()?.let { current ->
             val scope = current.copy(season = prepared.season, episode = prepared.episode)
             (listOf(prepared.handle) + prepared.backupHandles +
                 prepared.rungs.flatMap { listOf(it.streamId) + it.backupHandles })
@@ -11689,6 +11705,17 @@ internal enum class EpisodeLookupKind { FOUND, MISSING, TRANSIENT }
 
 internal fun episodeProbeMayContinue(kind: EpisodeLookupKind): Boolean =
     kind == EpisodeLookupKind.MISSING
+
+// Give-up auto-wave identity (30 Dec 2026, episode E2 load
+// failure): the silent next-batch wave may fire whenever Retry
+// itself could resolve a post — carry scope first, then the
+// bundle target. The old gate read only the ACTIVE handle's
+// staged scope, so a failover hop onto a scope-less handle
+// (rank/backup hop, evicted staging) disarmed the wave and the
+// first exhausted batch showed Retry/Next/Change while more
+// copies existed. 0/null is "no post", never a wave. Pure.
+internal fun autoWavePostId(carryScopePostId: Int?, bundleTargetId: Int?): Int? =
+    carryScopePostId?.takeIf { it > 0 } ?: bundleTargetId?.takeIf { it > 0 }
 
 // Batch D download-current pin (29 Dec 2026): a redirector
 // address names the handle copy actually playing (primary or

@@ -146,20 +146,57 @@ class CrashCompleteness20261230Test {
 
     @Test
     fun sentFingerprintSuppressesSameVersionButNotNewBuild() {
+        // Fixed clock through the existing nowMs seams: the suppress
+        // window must not depend on the wall clock (an NTP step
+        // backwards between record and pending made the age negative
+        // and the suppression silently not apply).
+        val sentMs = 1_700_000_000_000L
+        val dayMs = 24L * 60L * 60L * 1000L
         CrashRecorder.writeCrashReport(context, Thread("main"), RuntimeException("boom"))
-        val pending = CrashReportUploader.pendingReports(context)
+        val pending = CrashReportUploader.pendingReports(context, nowMs = sentMs)
         assertEquals(1, pending.size)
         // Sent under an older build: a new build re-reports (regression check).
         CrashReportUploader.recordFingerprintSent(
             context, pending[0].fingerprint, pending[0].wire.versionCode - 1,
+            nowMs = sentMs,
         )
-        assertEquals(1, CrashReportUploader.pendingReports(context).size)
+        assertEquals(
+            1,
+            CrashReportUploader.pendingReports(context, nowMs = sentMs).size,
+        )
         // Sent under this build inside the window: suppressed, queue drained.
         CrashReportUploader.recordFingerprintSent(
             context, pending[0].fingerprint, pending[0].wire.versionCode,
+            nowMs = sentMs,
         )
-        assertTrue(CrashReportUploader.pendingReports(context).isEmpty())
-        assertTrue(CrashReportUploader.pendingReports(context).isEmpty())
+        assertTrue(
+            CrashReportUploader.pendingReports(context, nowMs = sentMs + 6 * dayMs)
+                .isEmpty(),
+        )
+        assertTrue(
+            CrashReportUploader.pendingReports(context, nowMs = sentMs + 6 * dayMs)
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun sentFingerprintWindowExpiryReReports() {
+        val sentMs = 1_700_000_000_000L
+        val dayMs = 24L * 60L * 60L * 1000L
+        CrashRecorder.writeCrashReport(context, Thread("main"), RuntimeException("boom"))
+        val pending = CrashReportUploader.pendingReports(context, nowMs = sentMs)
+        assertEquals(1, pending.size)
+        CrashReportUploader.recordFingerprintSent(
+            context, pending[0].fingerprint, pending[0].wire.versionCode,
+            nowMs = sentMs,
+        )
+        // Past the 7-day suppress window the same build re-reports, so
+        // a still-crashing bug resurfaces instead of staying muted.
+        assertEquals(
+            1,
+            CrashReportUploader.pendingReports(context, nowMs = sentMs + 8 * dayMs)
+                .size,
+        )
     }
 
     @Test

@@ -317,46 +317,60 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
             override fun onActivityDestroyed(a: android.app.Activity) = Unit
         })
         PlaybackBeacons.init(this)
-        CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
-            runCatching { Telemetry.refresh(settingsRepository) }
-            // Automatic crash reports: queue from previous process
-            // (JVM files + native exit) flushes after consent refresh;
-            // offline failure keeps the queue for next launch.
-            runCatching { CrashReportUploader.flush(this@RaddStreamApplication, apiProvider) }
-            runCatching {
-                PlaybackBeacons.setPanelTracking(
-                    settingsRepository.panelControl.first()
-                        .futureGateEnabled("future_tracking_enabled"),
-                )
-            }
-        }
-        // Consent accepted later (Settings toggle) flushes the queue in
-        // the same session instead of waiting for the next launch.
-        // Refresh first: flush gates on the refreshed snapshot, and the
-        // DataStore emission can beat the Settings refresh.
-        // Once per process: collect() never ends, so a repeated
-        // onCreate (Robolectric recreates the Application per test)
-        // stacked a new collector every time — one consent flip then
-        // fired 33 refresh+flush pairs (CI 52625169968), each decline
-        // refresh clearing the queue/breadcrumb ring under later tests.
-        if (consentFlushWatcherStarted.compareAndSet(false, true)) {
-            CoroutineScope(
-                SupervisorJob() + Dispatchers.IO +
-                    CrashRecorder.coroutineExceptionHandler("application"),
-            ).launch {
+        // Skipped in a unit-test JVM, like the remote-config watcher
+        // below: Robolectric recreates this Application per test, so
+        // the launch refresh+flush below raced every test that touches
+        // the crash queue — a leftover declined consent made the
+        // background refresh clearQueue() under
+        // CrashCompleteness20261230Test (deleting the crash file /
+        // fingerprint ledger mid-assertion), and a leftover accepted
+        // consent made the background flush send for real and mark
+        // reports sent. Cold first CI attempts landed it mid-test,
+        // warm reruns landed it before the test body: the same code
+        // failed then passed. Tests drive refresh/flush explicitly
+        // through their seams; a phone never has Robolectric classes.
+        if (!isUnitTest()) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashRecorder.coroutineExceptionHandler("application")).launch {
+                runCatching { Telemetry.refresh(settingsRepository) }
+                // Automatic crash reports: queue from previous process
+                // (JVM files + native exit) flushes after consent refresh;
+                // offline failure keeps the queue for next launch.
+                runCatching { CrashReportUploader.flush(this@RaddStreamApplication, apiProvider) }
                 runCatching {
-                    settingsRepository.analyticsConsent
-                        .distinctUntilChanged()
-                        .collect { consent ->
-                            if (consent == true) {
-                                runCatching { Telemetry.refresh(settingsRepository) }
-                                runCatching {
-                                    CrashReportUploader.flush(
-                                        this@RaddStreamApplication, apiProvider,
-                                    )
+                    PlaybackBeacons.setPanelTracking(
+                        settingsRepository.panelControl.first()
+                            .futureGateEnabled("future_tracking_enabled"),
+                    )
+                }
+            }
+            // Consent accepted later (Settings toggle) flushes the queue in
+            // the same session instead of waiting for the next launch.
+            // Refresh first: flush gates on the refreshed snapshot, and the
+            // DataStore emission can beat the Settings refresh.
+            // Once per process: collect() never ends, so a repeated
+            // onCreate (Robolectric recreates the Application per test)
+            // stacked a new collector every time — one consent flip then
+            // fired 33 refresh+flush pairs (CI 52625169968), each decline
+            // refresh clearing the queue/breadcrumb ring under later tests.
+            if (consentFlushWatcherStarted.compareAndSet(false, true)) {
+                CoroutineScope(
+                    SupervisorJob() + Dispatchers.IO +
+                        CrashRecorder.coroutineExceptionHandler("application"),
+                ).launch {
+                    runCatching {
+                        settingsRepository.analyticsConsent
+                            .distinctUntilChanged()
+                            .collect { consent ->
+                                if (consent == true) {
+                                    runCatching { Telemetry.refresh(settingsRepository) }
+                                    runCatching {
+                                        CrashReportUploader.flush(
+                                            this@RaddStreamApplication, apiProvider,
+                                        )
+                                    }
                                 }
                             }
-                        }
+                    }
                 }
             }
         }
