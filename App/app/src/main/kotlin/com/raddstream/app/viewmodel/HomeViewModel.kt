@@ -899,6 +899,24 @@ data class HomeUiState(
      */
     val visibleSavedPosts: List<Post>
         get() = if (!kidsMode) savedPosts else savedPosts.filter { KidsLock.isKidAppropriate(it) }
+
+    /**
+     * MX #7 — Kids Lock: the named-language chip pools (Hindi/Urdu/
+     * Punjabi) a kid may see. The raw [languagePools] are fetched
+     * unfiltered (and prefetched in normal mode), so painting them
+     * directly leaked non-kid titles into the pool rail, its hero and
+     * the category art in Kids Mode. Filter at paint, like
+     * [visibleSections]: the raw pool stays whole underneath, so
+     * leaving Kids Mode restores it with no re-fetch. Keys are kept
+     * (even when every title filters out) so "fetched, none kid-safe"
+     * still reads as an empty pool, not as never-fetched. A pool the
+     * filter does not touch keeps its own instance (S-2).
+     */
+    val visibleLanguagePools: Map<String, List<Post>>
+        get() = if (!kidsMode) languagePools else languagePools.mapValues { (_, pool) ->
+            val kidItems = pool.filter { KidsLock.isKidAppropriate(it) }
+            if (kidItems == pool) pool else kidItems
+        }
 }
 
 /**

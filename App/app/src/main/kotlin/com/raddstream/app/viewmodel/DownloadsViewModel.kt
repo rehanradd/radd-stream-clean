@@ -40,6 +40,7 @@ import com.raddstream.app.repository.KeepOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -846,10 +847,19 @@ class DownloadsViewModel @Inject constructor(
         tasksJob?.cancel()
         tasksJob = viewModelScope.launch {
             // 1-23: corrupt Room DB degrades to loadError + Retry re-collects.
+            // No trailing empty-list emission after the error: it
+            // ran the collect below, which cleared loadError in the same
+            // breath — the error erased itself, the Retry button never
+            // showed, and refresh() never re-collected. The flow simply
+            // ends; the error stays until a retry succeeds (collect
+            // clears it) or fails again (this catch re-sets it).
+            // seenTasksEmission marks the tasks side answered-with-error
+            // so the device-downloads collector cannot flip isLoading
+            // back on and hide the error behind the skeleton.
             cacheRepository.tasksFlow()
                 .catch {
+                    seenTasksEmission = true
                     _uiState.update { s -> s.copy(loadError = "Downloads did not load. Try again.", isLoading = false) }
-                    emit(emptyList())
                 }
                 .collect { rows ->
                     lastTasks = rows
@@ -924,7 +934,11 @@ class DownloadsViewModel @Inject constructor(
         com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "refresh")
         if (_uiState.value.loadError != null) collectTasks()
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, loadError = null, storage = readStorage()) }
+            // loadError is NOT cleared here: it stays on screen until
+            // the re-collect above succeeds (collect clears it) or
+            // fails again (catch re-sets it) — clearing it up front
+            // flashed the empty state and hid a still-broken load.
+            _uiState.update { it.copy(isRefreshing = true, storage = readStorage()) }
             // Lane 5 offline truth: a READY file deleted outside the
             // app must stop painting "Downloaded" with a dead tap.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1326,14 +1340,32 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    /** Pause every moving/queued download; each row keeps its own pause path. */
+    /**
+     * Pause every moving/queued download. One background pass, not one
+     * durable disk commit per row on the main thread: device rows go
+     * through the repository's single-commit batch (each row keeps its
+     * own pause rule, preparing rows included), and keeps pause in the
+     * same pass instead of one main-thread launch each.
+     */
     fun pauseAll() {
         com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "pause-all")
         val state = _uiState.value
-        state.deviceDownloads.filter { it.canPause }.forEach { deviceDownloads.requestPause(it.id) }
-        state.items
+        val deviceIds = state.deviceDownloads.filter { it.canPause }.map { it.id }
+        val keepIds = state.items
             .filter { it.state == KeepState.DOWNLOADING || it.state == KeepState.QUEUED }
-            .forEach { pause(it) }
+            .map { it.id.toLongOrNull() }
+        if (deviceIds.isEmpty() && keepIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            deviceDownloads.requestPauseAll(deviceIds)
+            var failed = keepIds.any { it == null }
+            keepIds.filterNotNull().forEach { taskId ->
+                runCatching { cacheRepository.pause(taskId) }
+                    .onFailure { failed = true }
+            }
+            if (failed) {
+                _uiState.update { s -> s.copy(statusMessage = "Could not pause that download.") }
+            }
+        }
     }
 
     // --- public download service actions ---

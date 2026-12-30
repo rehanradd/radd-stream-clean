@@ -166,8 +166,8 @@ class BrowseViewModel @Inject constructor(
     /**
      * Feel-instant S6: the category grid as a Pager. The type never changes
      * for one Browse screen, so one Pager built at construction serves the
-     * whole visit (cached in this scope, so a rotation resumes the loaded
-     * pages instead of re-fetching them). The screen retries through the
+     * whole visit (the chain is cachedIn this scope below, so rotation
+     * and returning from Detail resume the loaded pages). The screen retries through the
      * PagingData (`retry()` / `refresh()`); there is no `load()` to call.
      * MX #7 — Kids Lock: the mode rides the Pager — flipping it rebuilds
      * the grid from page 1 with the filter on, exactly as Search does.
@@ -222,8 +222,13 @@ class BrowseViewModel @Inject constructor(
                 },
             ).flow
                 .map { data -> data.filter { browseTileVisible(it, kids, refused) } }
-                .cachedIn(viewModelScope)
         }
+        // cachedIn OUTSIDE flatMapLatest (same fix as Search): inside,
+        // returning from Detail re-collected a cold combine, built a
+        // brand-new Pager and the grid rebuilt from page 1. Outside,
+        // the last PagingData replays with its loaded pages, while a
+        // sort/kids/refused change still switches to a fresh Pager.
+        .cachedIn(viewModelScope)
 
     /**
      * How many posters the viewer has passed since last time. The grid's scroll index is the only

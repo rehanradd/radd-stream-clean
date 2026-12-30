@@ -152,6 +152,27 @@ class KidsFamilyOnlySurfacesTest {
         assertTrue(home.contains("selectHeroSection(panelRows"))
     }
 
+    @Test
+    fun `home language pool keeps family only in kids mode`() {
+        // Hindi/Urdu/Punjabi chip pools are fetched unfiltered; the
+        // pool rail + hero paint from visibleLanguagePools, never raw.
+        val pools = mapOf(
+            "urdu" to listOf(family, adult, unknown, weakOnly),
+            "hindi" to listOf(adult, unknown),
+        )
+        val kids = HomeUiState(kidsMode = true, languagePools = pools)
+        assertEquals(listOf(1), kids.visibleLanguagePools.getValue("urdu").map { it.id })
+        // Fetched but nothing kid-safe: key stays, pool reads empty.
+        assertTrue(kids.visibleLanguagePools.getValue("hindi").isEmpty())
+        // Normal mode paints the raw pool untouched (same instance).
+        val normal = HomeUiState(kidsMode = false, languagePools = pools)
+        assertTrue(normal.visibleLanguagePools === pools)
+        // No Home surface reads the raw pool (rail, hero, category art).
+        val home = mainSource("ui/screens/HomeScreen.kt")
+        assertFalse(home.contains("state.languagePools"))
+        assertTrue(home.contains("state.visibleLanguagePools[wire]"))
+    }
+
     // ── Detail ───────────────────────────────────────────────────────────
 
     @Test

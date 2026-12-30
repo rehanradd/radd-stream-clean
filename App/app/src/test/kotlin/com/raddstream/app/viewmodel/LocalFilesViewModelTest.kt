@@ -3,10 +3,12 @@ package com.raddstream.app.viewmodel
 import android.graphics.Bitmap
 import com.raddstream.app.data.local.LocalVideoFile
 import com.raddstream.app.data.local.LocalVideosDataSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -41,6 +43,8 @@ class LocalFilesViewModelTest {
         var failLoad: Boolean = false
         var thumbnailFailures: Set<String> = emptySet()
         var thumbnailRequests: List<String> = emptyList()
+        /** When set, every thumbnail load waits on it — a slow keyframe. */
+        var thumbnailGate: CompletableDeferred<Unit>? = null
 
         override suspend fun loadVideos(): List<LocalVideoFile> {
             if (failLoad) throw IllegalStateException("boom")
@@ -49,6 +53,7 @@ class LocalFilesViewModelTest {
 
         override suspend fun loadThumbnail(videoUri: String): Bitmap? {
             thumbnailRequests += videoUri
+            thumbnailGate?.await()
             if (videoUri in thumbnailFailures) throw IllegalStateException("no thumb")
             return Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         }
@@ -212,6 +217,33 @@ class LocalFilesViewModelTest {
             fake.thumbnailRequests.sorted(),
         )
         assertEquals(setOf("Download", "Movies"), state.thumbnails.keys)
+    }
+
+    // First paint must not wait on thumbnails: with every keyframe
+    // load still blocked, the folders are already published in their
+    // final order; thumbnails fill in afterwards.
+    @Test
+    fun `folders paint before thumbnails land`() = runTest(testDispatcher) {
+        fake.videos = listOf(
+            video("content://media/1", "Movies", 100L),
+            video("content://media/2", "Download", 300L),
+        )
+        fake.thumbnailGate = CompletableDeferred()
+
+        viewModel.onPermissionResult(true)
+        runCurrent()
+
+        val waiting = viewModel.uiState.value
+        assertFalse(waiting.isLoading)
+        assertEquals(listOf("Download", "Movies"), waiting.folders.map { it.path })
+        assertTrue(waiting.thumbnails.isEmpty())
+
+        fake.thumbnailGate?.complete(Unit)
+        advanceUntilIdle()
+
+        val landed = viewModel.uiState.value
+        assertEquals(listOf("Download", "Movies"), landed.folders.map { it.path })
+        assertEquals(setOf("Download", "Movies"), landed.thumbnails.keys)
     }
 
     @Test

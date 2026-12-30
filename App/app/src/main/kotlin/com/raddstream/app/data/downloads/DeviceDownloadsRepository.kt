@@ -722,6 +722,61 @@ data class DeviceDownloadEntity(
 }
 
 /**
+ * One Pause-all pass over the ledger, computed in a single sweep so the
+ * caller persists it with ONE durable commit. [updated] is the whole
+ * ledger after the pass; [servicePauseIds] are the queued/moving rows
+ * whose service job must also be told to stop; [preparingIds] are the
+ * still-preparing rows stamped USER so their tap pipeline refuses
+ * adoption (no service job exists for them yet). Rows not named, and
+ * named rows in any other state, pass through untouched — exactly the
+ * per-row [DeviceDownloadsRepository.requestPause] rules, batched.
+ * [changed] is false when nothing moved, so a double tap writes nothing.
+ */
+internal data class PauseAllBatch(
+    val updated: List<DeviceDownloadEntity>,
+    val servicePauseIds: List<String>,
+    val preparingIds: List<String>,
+    val changed: Boolean,
+)
+
+internal fun pauseAllBatch(
+    rows: List<DeviceDownloadEntity>,
+    ids: Collection<String>,
+): PauseAllBatch {
+    val wanted = ids.toSet()
+    val servicePauseIds = mutableListOf<String>()
+    val preparingIds = mutableListOf<String>()
+    val updated = rows.map { row ->
+        when {
+            row.id !in wanted -> row
+            row.state == DeviceDownloadState.PAUSED &&
+                row.pauseKind == DeviceDownloadPauseKind.PREPARING -> {
+                preparingIds += row.id
+                row.copy(
+                    state = DeviceDownloadState.PAUSED,
+                    pauseKind = DeviceDownloadPauseKind.USER,
+                )
+            }
+            row.state == DeviceDownloadState.QUEUED ||
+                row.state == DeviceDownloadState.DOWNLOADING -> {
+                servicePauseIds += row.id
+                row.copy(
+                    state = DeviceDownloadState.PAUSED,
+                    pauseKind = DeviceDownloadPauseKind.USER,
+                )
+            }
+            else -> row
+        }
+    }
+    return PauseAllBatch(
+        updated = updated,
+        servicePauseIds = servicePauseIds,
+        preparingIds = preparingIds,
+        changed = servicePauseIds.isNotEmpty() || preparingIds.isNotEmpty(),
+    )
+}
+
+/**
  * Public, user-visible downloads written to `Movies/RaddStream/` by [DownloadService].
  * Kept separate from the in-app cache engine: these bytes survive the app and play in
  * any video player.
@@ -2099,6 +2154,35 @@ class DeviceDownloadsRepository @Inject constructor(
         // (button or swipe) — the cause is the user, not a death.
         update(id) { it.copy(state = DeviceDownloadState.PAUSED, pauseKind = DeviceDownloadPauseKind.USER) }
         DownloadService.pause(context, id)
+    }
+
+    /**
+     * Pause-all for the named rows in ONE durable commit. The old path
+     * called [requestPause] per row from the main thread, and each call
+     * re-serialised the whole ledger and `commit()`ed it to disk — N
+     * blocking disk writes for one tap. [DownloadService.pauseAll] does
+     * not cover this: its handler only targets queued/moving rows, so a
+     * still-preparing row (which offers Pause) would keep preparing.
+     * Here every row keeps its exact [requestPause] rule (see
+     * [pauseAllBatch]), the ledger is stamped once, and only then is
+     * each moving row's service job told to stop, as before. Callers
+     * run this off the main thread; the stamp still lands before any
+     * Resume tap can exist, because a row only offers Resume once it
+     * reads PAUSED.
+     */
+    @Synchronized
+    fun requestPauseAll(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val batch = pauseAllBatch(load(), ids)
+        if (!batch.changed) return
+        if (batch.preparingIds.isNotEmpty()) {
+            synchronized(preparingInFlight) {
+                preparingInFlight.removeAll(batch.preparingIds.toSet())
+            }
+        }
+        persist(batch.updated, durable = true)
+        emit(batch.updated)
+        batch.servicePauseIds.forEach { DownloadService.pause(context, it) }
     }
 
     /**

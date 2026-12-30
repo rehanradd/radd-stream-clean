@@ -29,6 +29,55 @@ class Lane9bDownloadsTest {
         assertEquals(emptyList<String>(), DownloadConcurrency.pauseAllIds(emptyList()))
     }
 
+    // Pause-all batch: one sweep stamps every named pausable row with
+    // the same rule the per-row requestPause applied — queued/moving
+    // rows also need their service job stopped, a still-preparing row
+    // is stamped USER with no service job, and every other row (named
+    // or not) passes through untouched. The repository persists this
+    // with a single durable commit instead of one commit per row.
+    @Test
+    fun pauseAllBatchStampsEveryPausableRowInOneSweep() {
+        fun row(
+            id: String,
+            state: DeviceDownloadState,
+            pauseKind: String? = null,
+        ) = DeviceDownloadEntity(id = id, state = state, pauseKind = pauseKind)
+        val rows = listOf(
+            row("moving", DeviceDownloadState.DOWNLOADING),
+            row("queued", DeviceDownloadState.QUEUED),
+            row("preparing", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.PREPARING),
+            row("ready", DeviceDownloadState.READY),
+            row("already-paused", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER),
+            row("unnamed", DeviceDownloadState.DOWNLOADING),
+        )
+
+        val batch = pauseAllBatch(
+            rows,
+            listOf("moving", "queued", "preparing", "ready", "already-paused", "gone"),
+        )
+
+        assertTrue(batch.changed)
+        assertEquals(listOf("moving", "queued"), batch.servicePauseIds)
+        assertEquals(listOf("preparing"), batch.preparingIds)
+        val byId = batch.updated.associateBy { it.id }
+        for (id in listOf("moving", "queued", "preparing")) {
+            assertEquals(DeviceDownloadState.PAUSED, byId.getValue(id).state)
+            assertEquals(DeviceDownloadPauseKind.USER, byId.getValue(id).pauseKind)
+        }
+        // Untouched rows are the very same rows, order preserved.
+        assertEquals(rows.map { it.id }, batch.updated.map { it.id })
+        assertTrue(byId.getValue("ready") === rows[3])
+        assertTrue(byId.getValue("already-paused") === rows[4])
+        assertTrue(byId.getValue("unnamed") === rows[5])
+
+        // A second tap over already-paused rows changes nothing, so
+        // the repository writes no commit at all.
+        val again = pauseAllBatch(batch.updated, listOf("moving", "queued", "preparing"))
+        assertFalse(again.changed)
+        assertEquals(emptyList<String>(), again.servicePauseIds)
+        assertEquals(emptyList<String>(), again.preparingIds)
+    }
+
     @Test
     fun aggregateSpeedEtaSumsRatesAndRemaining() {
         val (speed, eta) = DownloadConcurrency.aggregateSpeedEta(

@@ -47,6 +47,9 @@ class LocalFilesViewModel @Inject constructor(
 
     fun onPermissionResult(granted: Boolean) {
         if (granted) load() else {
+            // A scan still landing thumbnails must not resurrect the
+            // folders over the denied state.
+            loadJob?.cancel()
             _uiState.value = LocalFilesUiState(isLoading = false, needsPermission = true)
         }
     }
@@ -82,24 +85,54 @@ class LocalFilesViewModel @Inject constructor(
             result
                 .onSuccess { videos ->
                     val folders = groupVideosIntoFolders(videos)
-                    val thumbnails = mutableMapOf<String, Bitmap>()
-                    for (folder in folders) {
-                        val uri = folder.newestVideoUri ?: continue
-                        runCatching { dataSource.loadThumbnail(uri) }
-                            .getOrNull()
-                            ?.let { thumbnails[folder.path] = it }
-                    }
                     val keptSelection = previousSelection
                         ?.takeIf { path -> folders.any { it.path == path } }
-                    // A scan cancelled while loading thumbnails (which
-                    // runCatching cannot interrupt) must not write.
                     if (!isActive) return@onSuccess
+                    // Paint the folders NOW, in their final order: the
+                    // old path held the whole list behind every folder's
+                    // thumbnail load, one after another, so first paint
+                    // waited on the slowest keyframe. Thumbnails the
+                    // viewer already saw stay up during a refresh; a
+                    // folder still waiting keeps its dark tile, exactly
+                    // as a failed thumbnail always painted.
                     _uiState.value = LocalFilesUiState(
                         isLoading = false,
                         folders = folders,
                         selectedFolderPath = keptSelection,
-                        thumbnails = thumbnails,
+                        thumbnails = previous.thumbnails.filterKeys { path ->
+                            folders.any { it.path == path }
+                        },
                     )
+                    // Then fill thumbnails in folder order, publishing
+                    // each as it lands. A copy() per thumbnail keeps
+                    // whatever selection the viewer made meanwhile.
+                    for (folder in folders) {
+                        val uri = folder.newestVideoUri ?: continue
+                        if (!isActive) return@onSuccess
+                        val thumbnail = try {
+                            dataSource.loadThumbnail(uri)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (!isActive) return@onSuccess
+                        val current = _uiState.value
+                        // Only paint into the list this scan published:
+                        // a newer scan (or a permission denial) owns
+                        // the state now and must not be overwritten.
+                        if (current.folders.none { it.path == folder.path }) continue
+                        _uiState.value = current.copy(
+                            thumbnails = if (thumbnail != null) {
+                                current.thumbnails + (folder.path to thumbnail)
+                            } else {
+                                // No keyframe: the dark tile, and no
+                                // stale thumbnail from an older newest
+                                // video left standing.
+                                current.thumbnails - folder.path
+                            },
+                        )
+                    }
                 }
                 .onFailure {
                     // A failed RE-scan keeps the last good list; only a

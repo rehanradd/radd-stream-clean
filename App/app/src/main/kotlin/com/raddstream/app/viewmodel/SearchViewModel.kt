@@ -973,8 +973,9 @@ class SearchViewModel @Inject constructor(
      * loop. The screen collects this with `collectAsLazyPagingItems()` and
      * pages it with the S5 skeletons as placeholders; the ViewModel only
      * owns the search that built it and the totals the first page reports.
-     * Each params value builds its own Pager (cached in this scope, so a
-     * rotation resumes the loaded pages instead of re-fetching them).
+     * Each params value builds its own Pager; the whole chain is
+     * cachedIn this scope (below), so rotation and returning from
+     * Detail resume the loaded pages instead of re-fetching page 1.
      */
     val pagingData: Flow<PagingData<Post>> = combine(
         searchParams.filterNotNull(),
@@ -1064,8 +1065,14 @@ class SearchViewModel @Inject constructor(
                 // screen. The server already hides flagged rows on fresh
                 // reads, so this is the second layer — the genre rule.
                 .map { data -> if (kids) data.filter { KidsLock.isKidAppropriate(it) } else data }
-                .cachedIn(viewModelScope)
         }
+        // cachedIn OUTSIDE flatMapLatest: inside, returning from Detail
+        // re-collected a cold combine, built a brand-new Pager and the
+        // list rebuilt from page 1. Outside, the last PagingData (with
+        // its loaded pages) replays to the returning screen, while a
+        // query/filter/kids change still switches to a fresh Pager via
+        // flatMapLatest above.
+        .cachedIn(viewModelScope)
 
     /**
      * Session 158 (S5): what the identical-search skip reads — whether the

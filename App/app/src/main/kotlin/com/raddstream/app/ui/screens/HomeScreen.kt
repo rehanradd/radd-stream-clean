@@ -250,6 +250,18 @@ internal fun heroItemsExcludingContinueWatching(
 }
 
 /**
+ * Header language tab tapped on another screen: NavGraph's headerTab
+ * writes the choice to the `home_filter` prefs and returns to the
+ * retained Home, whose rememberSaveable filterName restores the OLD
+ * chip (its initializer never re-runs), so the tap was silently
+ * ignored. On each entry to Home the stored choice wins over the
+ * retained one; a missing/invalid stored value keeps the retained
+ * chip (nothing was chosen elsewhere). Pure.
+ */
+internal fun homeFilterNameOnReturn(retainedName: String, storedName: String?): String =
+    storedName?.takeIf { name -> HomeFilter.entries.any { it.name == name } } ?: retainedName
+
+/**
  * APK4634 Urdu truth: a named-language chip (Hindi/Urdu/Punjabi) must
  * headline that language's own server pool, never generic-rail titles
  * that merely match the predicate (the Urdu hero stayed Dual/EN-Sub
@@ -1074,6 +1086,16 @@ internal fun HomeContent(
     var filterName by rememberSaveable {
         mutableStateOf(filterPrefs.getString("language_filter", HomeFilter.All.name) ?: HomeFilter.All.name)
     }
+    // Header tab from another screen writes the pref then returns to
+    // this retained Home; the saveable above restores the old chip, so
+    // re-read the pref on entry and honour the new choice. Runs once
+    // per entry — chip taps on Home itself write both, so they agree.
+    LaunchedEffect(Unit) {
+        filterName = homeFilterNameOnReturn(
+            retainedName = filterName,
+            storedName = filterPrefs.getString("language_filter", null),
+        )
+    }
     val filter = HomeFilter.entries.firstOrNull { it.name == filterName } ?: HomeFilter.All
     // P2-12 (audit B-43): the rails' entered set — the My List pattern
     // (MyListScreen, round 6 §4), copied exactly: the set lives here,
@@ -1197,7 +1219,7 @@ internal fun HomeContent(
     // keeps "No Urdu here yet" from painting over a live fetch.
     val languageWire = com.raddstream.app.viewmodel.homeLanguageWireValue(filter)
     val languagePoolSection = languageWire?.let { wire ->
-        val pool = state.languagePools[wire]
+        val pool = state.visibleLanguagePools[wire]
         val loading = wire in state.languagePoolLoading
         if (pool == null && !loading) null else HomeSection(
             key = "language:$wire",
@@ -1732,7 +1754,7 @@ internal fun HomeContent(
                 // same way. Hero art is only a last-resort tail so a
                 // tiny catalog still paints a card.
                 pool = displayRows.flatMap { it.items } +
-                    state.languagePools.values.flatten().filterNot { post ->
+                    state.visibleLanguagePools.values.flatten().filterNot { post ->
                         UserWords.workKey(post.workRef, post.displayTitle, post.year) in nearbyKeys ||
                             UserWords.titleYearKey(post.displayTitle, post.year) in nearbyKeys
                     } + displayHeroItems,
@@ -1959,7 +1981,7 @@ internal fun HomeContent(
                 BrowseSection(
                     facets = facets,
                     pool = displayHeroItems + panelRows.flatMap { it.items } +
-                        state.languagePools.values.flatten(),
+                        state.visibleLanguagePools.values.flatten(),
                     onRankingClick = onRankingClick,
                     onCollectionsClick = onCollectionsClick,
                     onFacetSelected = onFacetSelected,
