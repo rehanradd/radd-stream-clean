@@ -7550,7 +7550,7 @@ class PlayerViewModel @Inject constructor(
         // path previously staged none and loads went raw.
         result.bundle.renditions.forEach { rendition ->
             val handle = rendition.streamId?.takeIf { it.isNotBlank() }
-            val headers = rendition.playback.httpHeaders
+            val headers = rendition.headers
             if (handle != null && headers.isNotEmpty()) {
                 store.stageHeaders(handle, headers)
             }
