@@ -216,6 +216,18 @@ internal fun tickerClockMs(
     if (firstFrameRendered) liveMs.coerceAtLeast(0L)
     else ownStartPositionMs.coerceAtLeast(0L)
 
+/**
+ * Start-clock publish quantum (30 Dec 2026): the start elapsed
+ * clocks are read only at whole-second thresholds (hint /
+ * actions / give-up stages, the notice's elapsed line), so
+ * publishing the raw 200 ms ticker value recomposed the whole
+ * player chrome 5x/s while starting for a number nobody paints
+ * finer than a second. Floor to 1 s, like the request clock
+ * already did; deadline decisions keep using the raw elapsed.
+ */
+internal fun quantizedStartElapsedMs(elapsedMs: Long): Long =
+    elapsedMs.coerceAtLeast(0L) / 1_000L * 1_000L
+
 /** No-frame-advancing watchdog window: picture absent this long while the clock runs is a failure, not a start. */
 internal const val NO_FRAME_ADVANCING_AFTER_MS: Long = 4_000L
 

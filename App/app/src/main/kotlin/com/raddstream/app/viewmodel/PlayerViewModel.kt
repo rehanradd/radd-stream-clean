@@ -187,7 +187,9 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadedLocalPolicy
 import com.raddstream.app.data.downloads.DownloadedLocalQuery
 import com.raddstream.app.data.downloads.DownloadedLocalResolver
+import com.raddstream.app.data.downloads.PreloadDownloadCover
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
+import com.raddstream.app.data.downloads.preloadDownloadCover
 import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.TitleSyncPrefs
 import com.raddstream.app.data.local.TitleSyncPrefsDao
@@ -2316,8 +2318,9 @@ class PlayerViewModel @Inject constructor(
                             // holds a URL) says. Zero until a load is
                             // requested, and zero again after a first frame.
                             startRequestElapsedMs = loadRequestedAtMs?.let { requestedAt ->
-                                (SystemClock.elapsedRealtime() - requestedAt)
-                                    .coerceAtLeast(0) / 1_000L * 1_000L
+                                quantizedStartElapsedMs(
+                                    SystemClock.elapsedRealtime() - requestedAt,
+                                )
                             } ?: 0,
                             // MX #4: the Skip button follows the playhead —
                             // the segment whose window holds this position,
@@ -2569,7 +2572,11 @@ class PlayerViewModel @Inject constructor(
                         } else {
                             _ui.update {
                                 it.copy(
-                                    startElapsedMs = elapsed,
+                                    // Quantized to 1 s: raw ms changed
+                                    // every 200 ms tick and recomposed
+                                    // the whole chrome while starting.
+                                    // Give-up below still reads raw.
+                                    startElapsedMs = quantizedStartElapsedMs(elapsed),
                                     deadlineGiveUp = elapsed >= StartDeadline.GIVE_UP_AFTER_MS && it.activeRendition?.playback?.streamId != "local" && !isLocalPlaybackUri(it.activeRendition?.playback?.playUrl.orEmpty()),
                                     // 3902: timeout settles tracks as
                                     // unavailable, not Checking forever.
@@ -7706,9 +7713,19 @@ class PlayerViewModel @Inject constructor(
                 return@launch
             }
             nextEpisodeHandle = prepared.handle
-            store.stageNextPreload(
-                prepared.handle, prepared.title, generation = prepared.generation,
-            )
+            // Already-downloaded successor (30 Dec 2026): staging
+            // it would make the service re-seed ~8 MiB the phone
+            // already holds. An in-flight download still stages —
+            // the service guard defers while it moves and seeds
+            // only if it fails.
+            if (preloadDownloadCover(
+                    deviceDownloads.downloads.value, prepared.handle,
+                ) != PreloadDownloadCover.READY
+            ) {
+                store.stageNextPreload(
+                    prepared.handle, prepared.title, generation = prepared.generation,
+                )
+            }
             preparedNextEpisode = prepared
             episodeCachePostId = postId
             // Never downgrade: a rich played entry (plan+minted) beats a poor lookup.
@@ -8011,6 +8028,22 @@ class PlayerViewModel @Inject constructor(
 
     private fun prefetchNextEpisodeHead(handle: String) {
         bingePrefetchJob?.cancel()
+        // Already-downloaded / downloading successor (30 Dec
+        // 2026): no probe, no seed — the bytes are already here
+        // or already moving. READY is done for good; in-flight
+        // defers with cooldown so a failed download still gets
+        // its seed on the retry tick.
+        when (preloadDownloadCover(deviceDownloads.downloads.value, handle)) {
+            PreloadDownloadCover.READY -> {
+                bingePlanner.markSuccess(handle)
+                return
+            }
+            PreloadDownloadCover.IN_FLIGHT -> {
+                bingePlanner.release(handle, SystemClock.elapsedRealtime())
+                return
+            }
+            PreloadDownloadCover.NONE -> Unit
+        }
         bingePrefetchJob = viewModelScope.launch {
             val probe = probeHandle(handle)
             // A redirector that refuses this handle by name is not a hiccup: the successor is
@@ -8071,6 +8104,20 @@ class PlayerViewModel @Inject constructor(
                 ) {
                     bingePlanner.release(handle, SystemClock.elapsedRealtime())
                     return@launch
+                }
+                // Re-check cover at byte time: a download of this
+                // handle may have started (or landed) while the
+                // probe ran — seeding now would duplicate it.
+                when (preloadDownloadCover(deviceDownloads.downloads.value, handle)) {
+                    PreloadDownloadCover.READY -> {
+                        bingePlanner.markSuccess(handle)
+                        return@launch
+                    }
+                    PreloadDownloadCover.IN_FLIGHT -> {
+                        bingePlanner.release(handle, SystemClock.elapsedRealtime())
+                        return@launch
+                    }
+                    PreloadDownloadCover.NONE -> Unit
                 }
                 // Lane 8: service may already be seeding this head.
                 if (!store.claimNextPreload(handle)) {

@@ -1621,7 +1621,26 @@ class DetailViewModel @Inject constructor(
         observeFavorite()
         observeEntitlement()
         observeDownloads()
+        // Deleted-file truth (30 Dec 2026): reconcile READY rows
+        // on Detail open, not only when the Downloads tab opens —
+        // a file deleted outside the app kept painting
+        // "Downloaded" here with a dead local tap. Off the main
+        // thread; corrections land through observeDownloads.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { deviceDownloads.reconcileReadyFiles() }
+        }
     }
+
+    /**
+     * Local-play tap guard: true when [uri]'s saved file is
+     * provably gone (its row is corrected to FAILED), so the tap
+     * falls through to the online/download path instead of
+     * opening a dead file. Covers a deletion after this page
+     * opened, which the open-time reconcile cannot see.
+     */
+    private fun downloadedFileMissing(uri: String): Boolean =
+        runCatching { deviceDownloads.reconcileReadyLocalUri(uri) }
+            .getOrDefault(false)
 
     /**
      * Which episodes are already on this device: READY downloads only,
@@ -3049,7 +3068,9 @@ class DetailViewModel @Inject constructor(
         // Downloaded means local, always: a complete download plays
         // its file offline before any resume/ladder/online resolve.
         // downloadedUri already scopes series to the next episode.
-        state.downloadedUri?.let { uri ->
+        // A provably deleted file is not downloaded any more: the
+        // tap falls through to the online paths below.
+        state.downloadedUri?.takeUnless { downloadedFileMissing(it) }?.let { uri ->
             cancelWarmForLocalPlay()
             val next = state.layout?.takeIf { it.isSeriesLike }
                 ?.let { primaryScope(it, state) }
@@ -3697,7 +3718,9 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(downloadPending = true) }
             return
         }
-        val uri = state.downloadedUri
+        // A provably deleted file falls through to the download
+        // sheet below — re-download, never a dead local tap.
+        val uri = state.downloadedUri?.takeUnless { downloadedFileMissing(it) }
         if (uri != null) {
             cancelWarmForLocalPlay()
             // Reverse reuse (8 Dec 2026): the Download button's local play carries
@@ -8439,7 +8462,7 @@ class DetailViewModel @Inject constructor(
             handles = listOf(effective.streamId) + effective.backupHandles,
             band = effective.band,
         )
-        if (localUri != null) {
+        if (localUri != null && !downloadedFileMissing(localUri)) {
             if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local")) return
             cancelWarmForLocalPlay()
             endPlayResolve()
@@ -8911,7 +8934,7 @@ class DetailViewModel @Inject constructor(
             handles = print.links.map { it.streamId },
             band = print.resolution.wire,
         )
-        if (localUri != null) {
+        if (localUri != null && !downloadedFileMissing(localUri)) {
             if (dropStaleEpisodeResolve(
                     resolveToken, print.season, print.episodeFrom, "playPrint-local",
                 )

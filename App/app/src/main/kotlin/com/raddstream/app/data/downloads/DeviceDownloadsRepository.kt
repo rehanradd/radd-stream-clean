@@ -40,6 +40,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -2622,6 +2623,9 @@ class DeviceDownloadsRepository @Inject constructor(
         return restored.title
     }
 
+    /** One full READY reconcile at a time; see [reconcileReadyFiles]. */
+    private val readyReconcileRunning = AtomicBoolean(false)
+
     /**
      * Lane 5 offline-play truth: a READY row whose file was deleted
      * outside the app (file manager, storage cleanup) used to keep
@@ -2632,33 +2636,69 @@ class DeviceDownloadsRepository @Inject constructor(
      * Retry re-downloads the same copy. An unprovable URI (unknown
      * scheme, permission refusal) is trusted, never condemned.
      * Returns how many rows were corrected. Call off the main thread.
+     * Detail (30 Dec 2026) reconciles on open too, not only the
+     * Downloads tab — a deleted file must stop painting
+     * "Downloaded" on the title page. Concurrent calls collapse
+     * into the one already running; its corrections reach every
+     * collector through the downloads flow either way.
      */
     internal fun reconcileReadyFiles(): Int {
-        runCatching { migrateLegacyMergedHlsDownloads() }
-        var corrected = 0
-        for (entry in load().filter { it.state == DeviceDownloadState.READY }) {
-            val exists = readyFileExists(entry.localUri)
-                ?.let { it && packageFilesComplete(entry) }
-            if (!readyFileMissing(entry.state, entry.localUri, exists)) continue
-            clearSegmentJournal(entry.id)
-            clearHlsFileCheckpoint(entry.id)
-            update(entry.id) {
-                if (it.state != DeviceDownloadState.READY) it else it.copy(
-                    state = DeviceDownloadState.FAILED,
-                    bytesDownloaded = 0L,
-                    reusedBytes = 0L,
-                    localUri = null,
-                    sidecarUris = emptyList(),
-                    attempts = 0,
-                    bytesAtLastAttempt = 0L,
-                    error = "The saved file is missing on this phone.",
-                    errorKind = DeviceDownloadErrorKind.FILE_MISSING,
-                    pauseKind = null,
-                )
+        if (!readyReconcileRunning.compareAndSet(false, true)) return 0
+        try {
+            runCatching { migrateLegacyMergedHlsDownloads() }
+            var corrected = 0
+            for (entry in load().filter { it.state == DeviceDownloadState.READY }) {
+                if (reconcileReadyEntry(entry)) corrected++
             }
-            corrected++
+            return corrected
+        } finally {
+            readyReconcileRunning.set(false)
         }
-        return corrected
+    }
+
+    /**
+     * One READY row's reconcile: true when its file is provably
+     * gone and the row was corrected to FAILED (see
+     * [reconcileReadyFiles] for the correction shape).
+     */
+    private fun reconcileReadyEntry(entry: DeviceDownloadEntity): Boolean {
+        val exists = readyFileExists(entry.localUri)
+            ?.let { it && packageFilesComplete(entry) }
+        if (!readyFileMissing(entry.state, entry.localUri, exists)) return false
+        clearSegmentJournal(entry.id)
+        clearHlsFileCheckpoint(entry.id)
+        update(entry.id) {
+            if (it.state != DeviceDownloadState.READY) it else it.copy(
+                state = DeviceDownloadState.FAILED,
+                bytesDownloaded = 0L,
+                reusedBytes = 0L,
+                localUri = null,
+                sidecarUris = emptyList(),
+                attempts = 0,
+                bytesAtLastAttempt = 0L,
+                error = "The saved file is missing on this phone.",
+                errorKind = DeviceDownloadErrorKind.FILE_MISSING,
+                pauseKind = null,
+            )
+        }
+        return true
+    }
+
+    /**
+     * Local-play tap guard (30 Dec 2026): prove the one file a
+     * "Downloaded" tap is about to play still exists, correcting
+     * its row to FAILED when it is provably gone — the tap then
+     * falls through to the online/download path instead of
+     * opening a dead file. True only when provably missing; an
+     * existing or unprovable URI, or no READY row naming it,
+     * answers false and the local play proceeds as before.
+     */
+    internal fun reconcileReadyLocalUri(localUri: String): Boolean {
+        val clean = localUri.trim().takeIf { it.isNotEmpty() } ?: return false
+        val entry = load().firstOrNull {
+            it.state == DeviceDownloadState.READY && it.localUri == clean
+        } ?: return false
+        return reconcileReadyEntry(entry)
     }
 
     /** True/false when provable, null when the URI cannot be judged. */
@@ -4446,6 +4486,51 @@ internal fun readyFileMissing(
     if (state != DeviceDownloadState.READY) return false
     if (localUri.isNullOrBlank()) return true
     return exists == false
+}
+
+/** How a device download already covers a next-episode preload seed. */
+internal enum class PreloadDownloadCover { NONE, IN_FLIGHT, READY }
+
+/**
+ * Next-episode preload vs downloads (30 Dec 2026): seeding the
+ * head of an episode whose same handle is already downloaded
+ * re-fetches ~8 MiB the phone already holds, and seeding while
+ * that handle is downloading fetches the same bytes twice.
+ * READY (with a local file to play) covers for good; QUEUED /
+ * DOWNLOADING / still-preparing covers only until the download
+ * lands or fails, so the caller defers and re-checks instead of
+ * latching. A paused, failed or partial row covers nothing —
+ * the seed is the only head that episode will get. Pure.
+ */
+internal fun preloadDownloadCover(
+    rows: List<DeviceDownload>,
+    handle: String,
+): PreloadDownloadCover {
+    val clean = handle.trim().takeIf { it.isNotEmpty() }
+        ?: return PreloadDownloadCover.NONE
+    var inFlight = false
+    for (row in rows) {
+        if (row.handle.trim() != clean) continue
+        when (row.state) {
+            DeviceDownloadState.READY ->
+                if (!row.localUri.isNullOrBlank()) {
+                    return PreloadDownloadCover.READY
+                }
+            DeviceDownloadState.QUEUED,
+            DeviceDownloadState.DOWNLOADING -> inFlight = true
+            DeviceDownloadState.PAUSED ->
+                if (row.pauseKind == DeviceDownloadPauseKind.PREPARING) {
+                    inFlight = true
+                }
+            DeviceDownloadState.FAILED,
+            DeviceDownloadState.PARTIAL -> Unit
+        }
+    }
+    return if (inFlight) {
+        PreloadDownloadCover.IN_FLIGHT
+    } else {
+        PreloadDownloadCover.NONE
+    }
 }
 
 /** Lane 5: the stall verdict, one definition for row + notification. Pure. */

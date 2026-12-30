@@ -44,7 +44,9 @@ import com.raddstream.app.data.PlaybackBeacons
 import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.PlaybackBufferingGate
+import com.raddstream.app.data.downloads.PreloadDownloadCover
 import com.raddstream.app.data.downloads.SharedDownloadGate
+import com.raddstream.app.data.downloads.preloadDownloadCover
 import com.raddstream.app.data.probe.ProbePlaybackGate
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.MediaDownloadCache
@@ -192,6 +194,22 @@ class PlaybackService : MediaSessionService() {
             classifyOfflineSidecars(labels, uris)
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * Whether a device download already covers the next-episode
+     * preload [handle] (READY / in-flight), from the ledger
+     * itself. A failed lookup answers NONE — the seed proceeds
+     * exactly as it did before this guard existed.
+     */
+    private fun nextPreloadDownloadCover(handle: String): PreloadDownloadCover =
+        runCatching {
+            val repo = EntryPointAccessors.fromApplication(
+                applicationContext,
+                DeviceDownloadsEntryPoint::class.java,
+            ).deviceDownloadsRepository()
+            preloadDownloadCover(repo.downloads.value, handle)
+        }.getOrDefault(PreloadDownloadCover.NONE)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CrashRecorder.coroutineExceptionHandler("playback-service"))
     private var failover: FailoverStateMachine? = null
 
@@ -2433,6 +2451,18 @@ class PlaybackService : MediaSessionService() {
         if (bufferedAheadMs < 15_000L && duration - position > 20_000L) return
         val url = streamUrlForHandle(active.playback.playUrl, handle, replaceQuality = true) ?: return
         val engine = CacheEngineHolder.engine ?: return
+        // Already-downloaded / downloading successor (30 Dec
+        // 2026): never re-seed bytes the phone holds or is
+        // fetching. READY latches done; in-flight just waits —
+        // a later tick seeds only if that download failed.
+        when (nextPreloadDownloadCover(handle)) {
+            PreloadDownloadCover.READY -> {
+                servicePreloadedHandles.add(handle)
+                return
+            }
+            PreloadDownloadCover.IN_FLIGHT -> return
+            PreloadDownloadCover.NONE -> Unit
+        }
         // Lane 8: VM may already be seeding this head — never twice.
         if (!store.claimNextPreload(handle)) return
         servicePreloadedHandles.add(handle)
