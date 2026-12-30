@@ -362,6 +362,7 @@ internal fun DecoderSheet(state: PlayerUiState, vm: PlayerViewModel) {
 /** MX Playing Queue: episodes in this file, else current + next episode. */
 @Composable
 internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
+    LaunchedEffect(state.currentSeason) { vm.loadSeasonPlaylist() }
     PlayerSheet(onDismiss = { vm.hideQueueSheet() }) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
@@ -419,6 +420,22 @@ internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     selected = true,
                     thumbUrl = state.posterUrl,
                 ) { vm.hideQueueSheet() }
+                // Playlist: every episode of this season, tap plays it.
+                if (state.seasonEpisodeCount > 0) {
+                    for (ep in 1..state.seasonEpisodeCount) {
+                        if (ep == state.currentEpisode) continue
+                        SheetRow(
+                            label = queueEpisodeLabel(
+                                prefix = "Episode $ep",
+                                seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
+                                title = null,
+                            ),
+                        ) {
+                            vm.hideQueueSheet()
+                            vm.requestEpisode(ep)
+                        }
+                    }
+                }
                 when (queueNextUi(
                     isSeriesScope = state.isSeriesScope,
                     currentSeason = state.currentSeason,

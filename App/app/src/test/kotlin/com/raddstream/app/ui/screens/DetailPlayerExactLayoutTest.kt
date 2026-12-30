@@ -16,8 +16,8 @@ class DetailPlayerExactLayoutTest {
 
     @Test fun topRightChromeCcSettingsShareDots() {
         val s = src()
-        assertTrue(s.contains("detail-player-top-right"))
-        assertTrue(s.contains("detail-player-settings"))
+        assertFalse(s.contains("detail-player-top-right")) // portrait top-right removed
+        assertFalse(s.contains("detail-player-settings"))
         assertFalse(s.contains("detail-player-share"))
         assertFalse(s.contains("detail-player-more"))
         assertFalse(s.contains("ic_player_more"))

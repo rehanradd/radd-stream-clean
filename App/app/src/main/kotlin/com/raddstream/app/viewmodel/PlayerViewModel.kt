@@ -5135,6 +5135,32 @@ class PlayerViewModel @Inject constructor(
         _ui.update { it.copy(queueSheetVisible = false) }
     }
 
+    /** Playlist: load every episode of the current season from guide. */
+    fun loadSeasonPlaylist() {
+        val season = _ui.value.currentSeason
+        val postId = store.bundle.value?.target?.id?.takeIf { it > 0 }
+            ?: store.currentSyncScope()?.postId?.takeIf { it > 0 } ?: return
+        if (season <= 0) return
+        viewModelScope.launch {
+            val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull() ?: return@launch
+            val count = detail.episodeGuide.firstOrNull { it.season == season }?.episodeCount ?: 0
+            if (count > 0) _ui.update { it.copy(seasonEpisodeCount = count) }
+        }
+    }
+
+    fun requestEpisode(episode: Int) {
+        val season = _ui.value.currentSeason
+        if (season <= 0 || episode <= 0 || episode == _ui.value.currentEpisode) return
+        val token = ++episodeResolveToken
+        val postId = store.bundle.value?.target?.id?.takeIf { it > 0 }
+            ?: store.currentSyncScope()?.postId?.takeIf { it > 0 }
+        viewModelScope.launch {
+            if (!openNextEpisode(season, episode, postId, startOverrideMs = 0L, exactOnly = true, resolveToken = token)) {
+                _events.emit(PlayerEvent.Message("Episode $episode unavailable"))
+            }
+        }
+    }
+
     private fun beginBundle(
         bundle: PlaybackBundle,
         title: String,

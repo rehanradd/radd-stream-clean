@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -1244,8 +1245,9 @@ internal fun HorizontalPlayerControls(
                 },
             )
         })
+        // Portrait correction: controls always show; only centre play hides.
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = true,
             enter = controlsEnter,
             exit = controlsExit,
             modifier = Modifier.fillMaxSize(),
@@ -1254,7 +1256,7 @@ internal fun HorizontalPlayerControls(
             if (showBack) IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
                 Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
             }
-            IconButton(
+            if (controlsVisible || !actuallyPlaying) IconButton(
                 onClick = {
                     if (horizontalTapKeepsPlayIntent(centreIcon)) {
                         userRequested = true; activityTick++

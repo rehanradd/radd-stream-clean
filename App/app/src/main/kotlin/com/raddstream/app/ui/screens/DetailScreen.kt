@@ -4663,78 +4663,6 @@ internal fun detailDurationLabel(positionMs: Long, durationMs: Long): String =
     detailInlineTimeLabel(positionMs) + " / " +
         if (durationMs > 0L) detailInlineTimeLabel(durationMs) else "--:--"
 
-/**
- * Exact layout top-right chrome (screenshot 26 Dec): CC + settings
- * on the first row, share + vertical dots under them at the right
- * edge. One fullscreen only (bottom-right), no cast/autoplay/cross.
- */
-@Composable
-private fun DetailPlayerTopRightChrome(
-    subtitlesOn: Boolean,
-    onCc: () -> Unit,
-    onSettings: () -> Unit,
-    showCc: Boolean = true,
-    ccEnabled: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.testTag("detail-player-top-right"),
-        horizontalAlignment = Alignment.End,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          if (showCc) {
-            IconButton(
-                onClick = onCc,
-                enabled = ccEnabled,
-                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
-                    .testTag("detail-inline-cc")
-                    .semantics {
-                        contentDescription =
-                            if (subtitlesOn) "Subtitles on" else "Subtitles off"
-                    },
-            ) {
-                Text(
-                    "CC",
-                    color = when {
-                        !ccEnabled -> Color.White.copy(alpha = 0.35f)
-                        subtitlesOn -> MaterialTheme.colorScheme.primary
-                        else -> Color.White
-                    },
-                    fontSize = brandSp(11),
-                    lineHeight = brandSp(12),
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .border(
-                            RaddTokens.Border.Hairline,
-                            when {
-                                !ccEnabled -> Color.White.copy(alpha = 0.35f)
-                                subtitlesOn -> MaterialTheme.colorScheme.primary
-                                else -> Color.White
-                            },
-                            RoundedCornerShape(4.dp), // token-exempt: approved CC box
-                        )
-                        .padding(horizontal = 4.dp, vertical = 2.dp), // token-exempt: approved CC box
-                )
-            }
-          }
-            IconButton(
-                onClick = onSettings,
-                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
-                    .testTag("detail-player-settings")
-                    .semantics { contentDescription = "Player settings" },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_tab_settings),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
-                )
-            }
-        }
-    }
-}
-
-
 /** Silent-failure truth for the horizontal one-player. Pure. */
 internal fun detailPlayerErrorMessage(
     state: com.raddstream.app.player.PlayerUiState,
@@ -5359,7 +5287,7 @@ private fun DetailInlineTitlePlayer(
             }
           }
         }
-        if (inlineControlsVisible) Row(
+        Row( // portrait: bottom controls always show, only centre hides
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: 48dp row + 6dp bottom, one baseline
                 .testTag("detail-player-bottom-row"),

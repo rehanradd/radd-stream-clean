@@ -63,7 +63,7 @@ class CinemaChromeTest {
     @Test
     fun brightnessRidesTheRightEdge() {
         val spec = edgeIndicatorSpec(Hud.Brightness(0.4f))
-        assertEquals(EdgeSide.RIGHT, spec?.side)
+        assertEquals(EdgeSide.LEFT, spec?.side) // opposite gesture
         assertEquals(EdgeKind.BRIGHTNESS, spec?.kind)
         assertEquals(0.4f, spec?.fraction ?: -1f, 0.001f)
     }
@@ -71,7 +71,7 @@ class CinemaChromeTest {
     @Test
     fun volumeRidesTheLeftEdge() {
         val spec = edgeIndicatorSpec(Hud.Volume(0.6f))
-        assertEquals(EdgeSide.LEFT, spec?.side)
+        assertEquals(EdgeSide.RIGHT, spec?.side)
         assertEquals(EdgeKind.VOLUME, spec?.kind)
         assertEquals(0.3f, spec?.fraction ?: -1f, 0.001f) // 200% scale: 60% is 30% of track
     }

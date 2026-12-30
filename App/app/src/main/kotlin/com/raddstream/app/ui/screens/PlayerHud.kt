@@ -214,8 +214,8 @@ internal data class EdgeIndicatorSpec(
 )
 
 internal fun edgeIndicatorSpec(hud: Hud): EdgeIndicatorSpec? = when (hud) {
-    is Hud.Brightness -> EdgeIndicatorSpec(EdgeSide.RIGHT, hud.value.coerceIn(0f, 1f), EdgeKind.BRIGHTNESS)
-    is Hud.Volume -> EdgeIndicatorSpec(EdgeSide.LEFT, (hud.value / 2f).coerceIn(0f, 1f), EdgeKind.VOLUME)
+    is Hud.Brightness -> EdgeIndicatorSpec(EdgeSide.LEFT, // opposite gesture side hud.value.coerceIn(0f, 1f), EdgeKind.BRIGHTNESS)
+    is Hud.Volume -> EdgeIndicatorSpec(EdgeSide.RIGHT, // opposite gesture side (hud.value / 2f).coerceIn(0f, 1f), EdgeKind.VOLUME)
     is Hud.Subtitle -> null
 }
 
