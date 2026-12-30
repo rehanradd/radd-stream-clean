@@ -359,7 +359,13 @@ internal fun PlayerScreenContent(
     // 3729 PiP close vs expand: remembered across the mode callback,
     // decided by lifecycle (ON_STOP = closed, ON_RESUME = expanded).
     val wasInPipState = remember { mutableStateOf(false) }
+    // Real PiP exit = this effect's own true->false edge. The
+    // ON_RESUME observer below can clear wasInPipState before this
+    // effect runs, which used to swallow the expand re-assert.
+    val prevInPipState = remember { mutableStateOf(false) }
     LaunchedEffect(inPipState) {
+        val exitedPip = prevInPipState.value && !inPipState
+        prevInPipState.value = inPipState
         if (inPipState) {
             wasInPipState.value = true
             // 3714: auto-enter with a sheet up left its flag set; the
@@ -383,7 +389,19 @@ internal fun PlayerScreenContent(
             // that stale/default value flipped horizontal players
             // to landscape on Play. Only a real PiP exit
             // re-asserts; first composition needs no second write.
-            if (wasInPip) orientationReassert++
+            if (wasInPip || exitedPip) {
+                orientationReassert++
+                // PiP expand (30 Dec 2026 device finding: expand did
+                // not restore fullscreen landscape): the first
+                // re-assert can land mid-transition, while the
+                // activity still reports PiP, and be spent without
+                // writing. A second, settled re-assert after the
+                // exit transition guarantees the landscape write
+                // lands before MainActivity's portrait config write
+                // can cement portrait over the player.
+                delay(450L)
+                orientationReassert++
+            }
         }
     }
     // 3677: PiP play/pause-only RemoteAction lands here.
@@ -732,10 +750,13 @@ internal fun PlayerScreenContent(
             )
         }
     }
-    LaunchedEffect(state.fullscreen, state.startPhase, blockingCardVisible) {
+    // inPipState is a key so PiP expand re-runs immersive: bars
+    // shown for the PiP window otherwise stayed shown over the
+    // restored landscape player (landscape, but not fullscreen).
+    LaunchedEffect(state.fullscreen, state.startPhase, blockingCardVisible, inPipState) {
         val window = activity?.window ?: return@LaunchedEffect
         val insets = WindowInsetsControllerCompat(window, window.decorView)
-        if (state.fullscreen) { // b3753 immersive from entry, incl. error card (mockup: no status bar)
+        if (state.fullscreen && !inPipState) { // b3753 immersive from entry, incl. error card (mockup: no status bar)
             insets.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insets.hide(WindowInsetsCompat.Type.systemBars())
@@ -810,8 +831,21 @@ internal fun PlayerScreenContent(
     // expand re-runs the writer and restores the shape's
     // orientation instead of whatever PiP left behind.
     LaunchedEffect(desiredOrientation, orientationReassert, inPipState) {
-        val activityInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        // Expand transition: PipModeState can flip before the
+        // activity flag clears. Returning here spent the key change
+        // with no write and no retry, leaving expand in portrait.
+        // While only the activity flag still reads PiP, wait for it
+        // to clear (bounded) instead of abandoning the write. A
+        // real PiP stay (inPipState true) still writes nothing.
+        var activityInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             activity?.isInPictureInPictureMode == true
+        var waits = 0
+        while (!inPipState && activityInPip && waits < 10) {
+            delay(200L)
+            waits++
+            activityInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                activity?.isInPictureInPictureMode == true
+        }
         if (!PlayerAuditPolicy.pipOrientationWriteAllowed(inPipState, activityInPip)) {
             return@LaunchedEffect
         }

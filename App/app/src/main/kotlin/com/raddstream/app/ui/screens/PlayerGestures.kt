@@ -250,7 +250,13 @@ internal fun GestureOverlay(
                     }
                 }
             }
-            // Lane A — taps: single → controls, double → ±10s ripple / play-pause, long → boost
+            // Lane A — taps: single → controls, double → ±10s ripple / play-pause, long → boost.
+            // Zones read this lane's live layout size, never the
+            // remembered pane size: after the movable player expands
+            // portrait→landscape the remembered width can lag the
+            // rotation, shrinking the left third so a left double-tap
+            // read as centre (play/pause) while the right side still
+            // seeked. size is the plane the finger actually touched.
             .pointerInput(horizontal) {
                 if (horizontal) return@pointerInput
                 detectTapGestures(
@@ -269,7 +275,7 @@ internal fun GestureOverlay(
                         }
                         if (!latestControlsVisible &&
                             !isInBottomChromeZone(
-                                offset.y, latestPaneSize.height.toFloat(), bottomChromePx,
+                                offset.y, size.height.toFloat(), bottomChromePx,
                             ) &&
                             GestureMapper.onSingleTap(latestSettings) == TapCommand.ToggleControls
                         ) {
@@ -291,7 +297,7 @@ internal fun GestureOverlay(
                             0f
                         }
                         val inBottomChrome = isInBottomChromeZone(
-                            offset.y, latestPaneSize.height.toFloat(), bottomChromePx,
+                            offset.y, size.height.toFloat(), bottomChromePx,
                         )
                         val justRewound = System.nanoTime() - twoFingerStamp[0] < TWO_FINGER_TAP_GUARD_NS
                         if (!inBottomChrome && !justRewound &&
@@ -311,12 +317,12 @@ internal fun GestureOverlay(
                             0f
                         }
                         val inBottomChrome = isInBottomChromeZone(
-                            offset.y, latestPaneSize.height.toFloat(), bottomChromePx,
+                            offset.y, size.height.toFloat(), bottomChromePx,
                         )
                         when (val cmd = if (inBottomChrome) {
                             TapCommand.None
                         } else {
-                            GestureMapper.onDoubleTap(offset.x, latestPaneSize.width.toFloat().coerceAtLeast(1f), latestSettings)
+                            GestureMapper.onDoubleTap(offset.x, size.width.toFloat().coerceAtLeast(1f), latestSettings)
                         }) {
                             is TapCommand.SeekWithRipple -> {
                                 // PL-13 + honest boundary: the
@@ -349,8 +355,8 @@ internal fun GestureOverlay(
                         } else {
                             0f
                         }
-                        if (!isInBottomChromeZone(offset.y, latestPaneSize.height.toFloat(), bottomChromePx) &&
-                            GestureMapper.onLongPress(offset.x, latestPaneSize.width.toFloat().coerceAtLeast(1f), latestSettings)
+                        if (!isInBottomChromeZone(offset.y, size.height.toFloat(), bottomChromePx) &&
+                            GestureMapper.onLongPress(offset.x, size.width.toFloat().coerceAtLeast(1f), latestSettings)
                         ) {
                             latestOnBoostStart()
                         }

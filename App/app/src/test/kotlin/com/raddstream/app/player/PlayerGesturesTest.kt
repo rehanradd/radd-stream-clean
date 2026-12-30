@@ -59,6 +59,22 @@ class PlayerGesturesTest {
     }
 
     @Test
+    fun `landscape left double tap rewinds ten seconds`() {
+        // Device finding 30 Dec 2026: left double-tap in landscape
+        // did not rewind. A tap at a quarter of a landscape pane is
+        // LEFT and seeks the full -10s step, never centre play/pause.
+        val landscapeWidth = 2400f
+        assertEquals(
+            TapCommand.SeekWithRipple(-10_000L, ScreenZone.LEFT),
+            GestureMapper.onDoubleTap(landscapeWidth / 4f, landscapeWidth, base),
+        )
+        assertEquals(
+            TapCommand.SeekWithRipple(10_000L, ScreenZone.RIGHT),
+            GestureMapper.onDoubleTap(landscapeWidth * 3f / 4f, landscapeWidth, base),
+        )
+    }
+
+    @Test
     fun `a centre double tap can fall back to controls, and lock wins over both`() {
         val noCenterPlay = GestureSettings(doubleTapCenterPlays = false)
         assertEquals(TapCommand.ToggleControls, GestureMapper.onDoubleTap(width / 2f, width, noCenterPlay))
