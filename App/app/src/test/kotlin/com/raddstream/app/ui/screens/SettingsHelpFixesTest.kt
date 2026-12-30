@@ -106,7 +106,7 @@ class SettingsHelpFixesTest {
     @Test
     fun `debug harness needs a debug build and the version tap`() {
         // Limrun 3472: the shipped APK is a debug build, so DEBUG alone
-        // left Resolve/Press/Diagnostics visible in production.
+        // left the debug rows visible in production.
         assertFalse(showDebugHarness(debugBuild = true, buildDetailsShown = false))
         assertFalse(showDebugHarness(debugBuild = false, buildDetailsShown = true))
         assertFalse(showDebugHarness(debugBuild = false, buildDetailsShown = false))

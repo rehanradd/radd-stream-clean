@@ -80,7 +80,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.raddstream.app.BuildConfig
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.RemoteFeatures
@@ -93,8 +92,6 @@ import com.raddstream.app.network.models.openAudioEffective
 import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.player.DeviceDownloadsEntryPoint
 import com.raddstream.app.player.PlayerSessionStore
-import com.raddstream.app.resolve.PressTestScreen
-import com.raddstream.app.resolve.ResolveTestScreen
 import com.raddstream.app.ui.components.CardAudioPreference
 import com.raddstream.app.ui.components.KidsForgotPinDialog
 import com.raddstream.app.ui.components.LocalCardAudioPreference
@@ -1920,8 +1917,6 @@ fun RaddStreamNavGraph(
                     onOpenHelp = { navController.navigate(Screen.Help.route) { launchSingleTop = true } },
                     onOpenLanguages = { navController.navigate(Screen.Languages.route) { launchSingleTop = true } },
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
-                    onOpenResolveTest = { navController.navigate(Screen.ResolveTest.route) { launchSingleTop = true } },
-                    onOpenPressTest = { navController.navigate(Screen.PressTest.route) { launchSingleTop = true } },
                     onOpenDiagnostics = {
                         if (DiagnosticsBus.isEnabled()) {
                             Unit
@@ -1934,21 +1929,8 @@ fun RaddStreamNavGraph(
                 }
             }
 
-            // Debug-only field-test harness (plan §8): the entry exists only
-            // in DEBUG builds, so the screen is unreachable in release.
-            if (BuildConfig.DEBUG) {
-                composable(Screen.ResolveTest.route) {
-                    ResolveTestScreen(
-                        onBackClick = safePopBackStack,
-                        onOpenPressTest = { navController.navigate(Screen.PressTest.route) { launchSingleTop = true } },
-                    )
-                }
-                composable(Screen.PressTest.route) {
-                    PressTestScreen(
-                        onBackClick = safePopBackStack,
-                    )
-                }
-            }
+            // Sample field-test harness deleted 30 Dec 2026 (zero-sample
+            // rule): no Resolve/Press routes in any build.
             // Owner 28 Dec 2026: diagnostics destination removed with
             // the debug script runner; no destination registered.
 

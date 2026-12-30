@@ -88,7 +88,6 @@ class BrandCopyGuardTest {
         val strings = File(repoRoot, "App/app/src/main/res/values/strings.xml")
         val offenders = strings.readLines().filter { line ->
             line.contains("<string") && banned.containsMatchIn(line) &&
-                !line.contains("press_test_") && !line.contains("resolve_test_") &&
                 !line.contains("actor_tmdb_attribution")
         }
         assertEquals("internal words in user strings: $offenders", emptyList<String>(), offenders)

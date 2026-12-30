@@ -420,10 +420,6 @@ fun SettingsScreen(
     onOpenHelp: () -> Unit = {},
     onOpenLanguages: () -> Unit = {},
     onOpenWatchHistory: () -> Unit = {},
-    /** Debug-only harness entry; the NavGraph only navigates here in DEBUG. */
-    onOpenResolveTest: () -> Unit = {},
-    /** Debug-only harness entry for the press test; same DEBUG-only reachability. */
-    onOpenPressTest: () -> Unit = {},
     /** Debug-only diagnostics screen entry (APP-13); same DEBUG-only reachability. */
     onOpenDiagnostics: () -> Unit = {},
     /** True only when the diagnostics implementation is enabled (review B-2). */
@@ -547,8 +543,6 @@ fun SettingsScreen(
         onOpenHelp = { DiagnosticsBus.recordScreenAction("settings", "help-tap"); onOpenHelp() },
         onOpenLanguages = { DiagnosticsBus.recordScreenAction("settings", "languages-tap"); onOpenLanguages() },
         onOpenWatchHistory = { DiagnosticsBus.recordScreenAction("settings", "history-tap"); onOpenWatchHistory() },
-        onOpenResolveTest = onOpenResolveTest,
-        onOpenPressTest = onOpenPressTest,
         onOpenDiagnostics = { DiagnosticsBus.recordScreenAction("settings", "diagnostics-tap"); onOpenDiagnostics() },
         showDiagnostics = showDiagnostics,
         scrollToContact = scrollToContact,
@@ -581,8 +575,6 @@ internal fun SettingsContent(
     onOpenHelp: () -> Unit,
     onOpenLanguages: () -> Unit,
     onOpenWatchHistory: () -> Unit,
-    onOpenResolveTest: () -> Unit,
-    onOpenPressTest: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     showDiagnostics: Boolean,
     scrollToContact: Boolean,
@@ -2173,20 +2165,6 @@ internal fun SettingsContent(
                                                 DebugForceFail.toggleForceFailBest()
                                         },
                                     )
-                                    SettingsNavRow(
-                                        title = "Resolve test",
-                                        subtitle = null,
-                                        iconRes = R.drawable.ic_action_check,
-                                        actionLabel = "Resolve test",
-                                        onClick = onOpenResolveTest,
-                                    )
-                                    SettingsNavRow(
-                                        title = "Press test",
-                                        subtitle = null,
-                                        iconRes = R.drawable.ic_action_sliders,
-                                        actionLabel = "Press test",
-                                        onClick = onOpenPressTest,
-                                    )
                                     if (showDiagnostics) {
                                         SettingsNavRow(
                                             title = "Diagnostics",
@@ -3094,10 +3072,11 @@ internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
 }
 
 /**
- * Limrun 3472: the debug harness (Resolve/Press/Diagnostics) shows
- * only in a debug build AND after the version-line tap. The shipped
- * APK is a debug build, so DEBUG alone was production-visible.
- * Pure, so the gate is pinned without a composition.
+ * Limrun 3472: the remaining debug rows (force-fail/Diagnostics)
+ * show only in a debug build AND after the version-line tap. The
+ * shipped APK is a debug build, so DEBUG alone was
+ * production-visible. Pure, so the gate is pinned without a
+ * composition. (Resolve/Press sample harness deleted 30 Dec 2026.)
  */
 internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): Boolean =
     // Developer rows never in user view, even after version taps.

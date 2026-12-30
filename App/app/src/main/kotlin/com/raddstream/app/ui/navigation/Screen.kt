@@ -114,23 +114,8 @@ sealed class Screen(val route: String) {
         /** [ARG_SCROLL_TO] value that lands on the Kids Lock card (ST-5). */
         const val SCROLL_TO_KIDS_LOCK = "kids_lock"
     }
-    /**
-     * The debug-only field-test harness (plan §8). It exists in every build
-     * as a route, but no NavGraph entry and no Settings row exist unless
-     * DEBUG — in release it is unreachable.
-     */
-    object ResolveTest : Screen("resolve_test")
-    /**
-     * The G-10 press/download test: the second screen of the debug-only
-     * field-test harness. Same DEBUG-only reachability as [ResolveTest].
-     */
-    object PressTest : Screen("press_test")
-    /**
-     * The debug-only diagnostics screen (APP-13): live event timeline,
-     * problems view, device + session info, export/share. Same DEBUG-only
-     * reachability as [ResolveTest] — the route exists in every build, but
-     * no NavGraph entry and no Settings row exist unless DEBUG.
-     */
+    // Resolve/Press sample-harness routes deleted 30 Dec 2026
+    // (zero-sample rule): no sample route exists in any build.
     object Help : Screen("help")
     object Languages : Screen("languages")
     object WatchHistory : Screen("watch_history")

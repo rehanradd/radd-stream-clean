@@ -94,8 +94,6 @@ class SettingsRound2Test {
                         onOpenHelp = {},
                         onOpenLanguages = {},
                         onOpenWatchHistory = {},
-                        onOpenResolveTest = {},
-                        onOpenPressTest = {},
                         onOpenDiagnostics = {},
                         showDiagnostics = false,
                         scrollToContact = false,

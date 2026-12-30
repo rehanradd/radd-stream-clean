@@ -1,7 +1,6 @@
 package com.raddstream.app
 
 import com.raddstream.app.images.ArtUrlPolicy
-import com.raddstream.app.resolve.MiniJson
 import com.raddstream.app.viewmodel.LiveTvCache
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,17 +17,6 @@ class CrashScanSafety20261229Test {
                 "raddstream.duckdns.org",
             ),
         )
-    }
-
-    @Test
-    fun `deeply nested json is bad json not stack overflow`() {
-        assertNull(MiniJson.parse("[".repeat(5000)))
-        assertNull(MiniJson.parse("{\"a\":".repeat(5000)))
-    }
-
-    @Test
-    fun `huge json input refuses`() {
-        assertNull(MiniJson.parse("[" + "1,".repeat(1_100_000) + "1]"))
     }
 
     @Test

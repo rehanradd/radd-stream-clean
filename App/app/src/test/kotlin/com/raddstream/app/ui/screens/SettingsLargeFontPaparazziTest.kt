@@ -59,8 +59,6 @@ class SettingsLargeFontPaparazziTest {
                             onOpenHelp = {},
                             onOpenLanguages = {},
                             onOpenWatchHistory = {},
-                            onOpenResolveTest = {},
-                            onOpenPressTest = {},
                             onOpenDiagnostics = {},
                             showDiagnostics = false,
                             scrollToContact = false,
