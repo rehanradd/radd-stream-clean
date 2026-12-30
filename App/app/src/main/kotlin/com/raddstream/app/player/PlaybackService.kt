@@ -1881,7 +1881,13 @@ class PlaybackService : MediaSessionService() {
         fromBand: String?,
         rawSummary: String,
     ): Boolean {
-        val plan = bundle.recipePlan ?: store.peekRecipePlan(handle) ?: return false
+        // Prefer the latest staged plan over the original bundle plan so a
+        // lower-band rescue (e.g. 720p -> 360p) is never overwritten by the
+        // initial 720p plan on the next failure.
+        val plan = store.peekRecipePlan(handle) ?: bundle.recipePlan ?: return false
+        val triedBands = refusedBandsByHandle.getOrPut(handle) { mutableSetOf() }
+        fromBand?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { triedBands += it }
+        plan.band?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { triedBands += it }
         val triedRecipeIds = triedRecipeIdsByHandle.getOrPut(handle) { mutableSetOf() }
         val currentRecipeId = plan.remintRecipe()?.recipeId
         currentRecipeId?.let { triedRecipeIds += it }
@@ -1889,7 +1895,12 @@ class PlaybackService : MediaSessionService() {
         if (next == null) {
             // Every same-band host failed: re-mint the same recipes
             // at their next lower proven tier before any error card.
-            val rescue = plan.lowerBandRescue(fromBand) ?: return false
+            // Guard against rescue loops (e.g. vidraft 720p <-> 360p):
+            // each lower band may be rescued at most once per handle.
+            val rescue = plan.lowerBandRescue(fromBand ?: plan.band) ?: return false
+            val rescueBand = rescue.band?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                ?: return false
+            if (triedBands.size >= 8 || !triedBands.add(rescueBand)) return false
             val rescueId = rescue.remintRecipe()?.recipeId ?: return false
             store.appendFailover(listOf(FailoverRecord(
                 active.rank, active.releaseId, active.displayLabel(),
@@ -1900,6 +1911,7 @@ class PlaybackService : MediaSessionService() {
             val rescuePlan = rescue.copy(
                 mintedRecipeId = rescueId, recommendedRecipeId = rescueId,
             )
+            store.stageRecipePlan(handle, rescuePlan)
             store.updateRecipePlan(rescuePlan)
             store.clearGaveUp()
             store.requestRecipeRemint(rescuePlan, index, lastKnownPositionMs)
