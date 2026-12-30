@@ -460,7 +460,24 @@ fun DetailScreen(
     // media; otherwise the existing poster + centre Play paints
     // (same look as before first Play) and Play reloads this title.
     val ownsSharedMediaHolder = playerViewModel?.ownsSharedMedia?.collectAsState()
+    // Play was requested from THIS Detail entry. The surface gate
+    // below must self-heal: playerStarted is keyed on detailPostKey
+    // and can reset on an identity flip after the nav event was
+    // consumed, leaving audio playing behind the poster forever
+    // (Limrun/Revyl 31 Dec 2026, firstFrameMs=-1).
+    var playRequestedHere by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    LaunchedEffect(ownsSharedMediaHolder?.value, playRequestedHere) {
+        if (ownsSharedMediaHolder?.value == true && playRequestedHere && !playerStarted) {
+            playerStarted = true
+        }
+    }
     val showPlayerSurface = playerStarted && ownsSharedMediaHolder?.value == true
+    LaunchedEffect(showPlayerSurface, playerStarted, ownsSharedMediaHolder?.value) {
+        android.util.Log.i(
+            "RaddSurface",
+            "playerStarted=$playerStarted ownsMedia=${ownsSharedMediaHolder?.value} show=$showPlayerSurface",
+        )
+    }
     val latestShowPlayerSurface by rememberUpdatedState(showPlayerSurface)
     DisposableEffect(playerViewModel) { onDispose { if (latestShowPlayerSurface) playerViewModel?.pauseForPipClose() } }
     // Deferred player: the nav-event collector below is keyed on the
@@ -475,17 +492,21 @@ fun DetailScreen(
     fun executePlayerEvent(event: DetailNavigationEvent, vm: PlayerViewModel) {
         when (event) {
             is DetailNavigationEvent.PlayStream -> {
+                // Mount the surface BEFORE media loads so PlayerView
+                // attaches and the first frame has somewhere to go.
+                playRequestedHere = true
+                playerStarted = true
                 vm.applyDetailAudioPick(event.audioLanguage)
                 vm.startStreamHandle(
                     event.streamId, event.title,
                     startOverrideMs = event.startMs.takeIf { it > 0L },
                 )
-                playerStarted = true
                 playerExpanded = consumeFullscreenIntent()
             }
             is DetailNavigationEvent.PlayLocal -> {
-                vm.startLocalUri(event.uri, event.title, event.startMs)
+                playRequestedHere = true
                 playerStarted = true
+                vm.startLocalUri(event.uri, event.title, event.startMs)
                 playerExpanded = consumeFullscreenIntent()
             }
             else -> Unit
