@@ -2337,7 +2337,16 @@ class DetailViewModel @Inject constructor(
             // here is a dead first Play tap (filesunny, 31 Dec 2026).
             withTimeoutOrNull(5_000L) { resumeIdentityPurge?.ensure() }
             val rows = runCatching { watchHistoryDao.findWork(workRef) }.getOrNull()
-            if (!resumeLookupStillCurrent(resumePostId, _uiState.value.post?.id)) return@launch
+            if (!resumeLookupStillCurrent(resumePostId, _uiState.value.post?.id)) {
+                // Stale lookup must not leave a queued Play tap dead:
+                // resumeLoaded stays the gate, so open it for the
+                // current title (play without resume beats no play).
+                if (_uiState.value.post != null && !_uiState.value.resumeLoaded) {
+                    _uiState.update { it.copy(resumeLoaded = true) }
+                    publishPrimaryActions()
+                }
+                return@launch
+            }
             if (rows == null) {
                 _uiState.update { it.copy(resumeLoaded = true) }
                 publishPrimaryActions()
