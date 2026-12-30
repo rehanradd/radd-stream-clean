@@ -54,9 +54,17 @@ class ResumeKeyGuardTest {
             "beginBundle must offer from scoped resumeByTarget",
             block("private fun beginBundle").any { "resumeByTarget[" in it },
         )
+        // 31 Dec 2026: the seed body moved into ...Inner behind a
+        // total-timeout wrapper (first-tap no-start cap); the guard
+        // follows the body, and pins the wrapper delegating to it.
+        assertTrue(
+            "the seed wrapper must cap and delegate to the inner seed path",
+            block("private suspend fun seedResumeFromStoredPositions(")
+                .any { "seedResumeFromStoredPositionsInner(" in it },
+        )
         assertTrue(
             "the seed path must consult and write the same handle key",
-            block("private suspend fun seedResumeFromStoredPositions")
+            block("private suspend fun seedResumeFromStoredPositionsInner")
                 .count { "resumeByTarget[" in it } >= 2,
         )
     }
