@@ -41,7 +41,7 @@ class DetailPlayerCore20261230Test {
         ).first { it.exists() }
         val detail = File(root, "DetailScreen.kt").readText()
         val chrome = File(root, "PlayerChrome.kt").readText()
-        assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 100.dp"))
+        assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 86.dp"))
         assertEquals(2, detail.split("width(PLAYER_TIME_SEAT_WIDTH)").size - 1)
         assertTrue(chrome.contains("width(PLAYER_TIME_SEAT_WIDTH)"))
     }
