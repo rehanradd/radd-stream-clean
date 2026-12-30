@@ -2256,6 +2256,12 @@ fun RaddStreamNavGraph(
                 } else {
                     null
                 }
+                // Stable slot identity for Detail: inserting the
+                // deferred ViewModel above on first Play must not
+                // shift Detail's position-based saveable keys and
+                // reset its held Play event / started flags
+                // (filesunny be1440b first-tap no-start).
+                androidx.compose.runtime.key(backStackEntry.id) {
                 DetailScreen(
                     // Home fix (Nov 2026): direct play — the rail tile's
                     // play button opens Detail with autoplay, so the tap
@@ -2361,6 +2367,7 @@ fun RaddStreamNavGraph(
                     playerViewModel = detailPlayerViewModel,
                     onPlayerViewModelNeeded = { playerRequested = true },
                 )
+                }
             }
 
             /**

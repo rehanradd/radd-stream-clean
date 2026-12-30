@@ -469,16 +469,27 @@ fun DetailScreen(
     // exists for reset the flag with the same key, so the heal
     // could never fire (earnvids 31 Dec 2026). One Detail entry
     // is one title; stacked entries keep separate saved state.
-    var playRequestedHere by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(ownsSharedMediaHolder?.value, playRequestedHere) {
-        if (ownsSharedMediaHolder?.value == true && playRequestedHere && !playerStarted) {
+    // Explicit saveable key: the deferred-ViewModel insertion in
+    // NavGraph shifts position-based saveable keys, which reset
+    // this flag (and the held event below) on the first Play tap
+    // (filesunny be1440b, 31 Dec 2026).
+    var playRequestedHere by rememberSaveable(key = "detailPlayRequestedHere") {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(ownsSharedMediaHolder?.value, playRequestedHere, playerStarted) {
+        if (ownsSharedMediaHolder?.value == true && !playerStarted) {
             playerStarted = true
         }
     }
-    // Ownership is truth: playerStarted can reset on identity
-    // flip while media plays behind poster. playRequestedHere
-    // keeps stacked bystander Detail from showing surface.
-    val showPlayerSurface = playRequestedHere && ownsSharedMediaHolder?.value == true
+    // Ownership alone is truth: claimMedia fires only from
+    // startStreamHandle/startLocalUri through THIS entry's
+    // ViewModel, so a stacked bystander (different or null
+    // ViewModel) reads owns=false and keeps its poster. Any
+    // composition flag in this gate can reset on identity flip /
+    // slot shift while media loads behind the poster — that was
+    // be1440b: playerStarted=false ownsMedia=true show=false,
+    // decoder running, no surface, no first frame.
+    val showPlayerSurface = ownsSharedMediaHolder?.value == true
     LaunchedEffect(showPlayerSurface, playerStarted, ownsSharedMediaHolder?.value) {
         android.util.Log.i(
             "RaddSurface",
@@ -499,6 +510,7 @@ fun DetailScreen(
     // winner crowned, ViewModel created, player never started,
     // centre Play back with no error (earnvids 31 Dec 2026).
     var pendingPlayerEvent by rememberSaveable(
+        key = "detailPendingPlayerEvent",
         stateSaver = listSaver<DetailNavigationEvent?, Any>(
             save = { event ->
                 when (event) {

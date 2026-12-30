@@ -87,7 +87,24 @@ class DetailDeferredPlayerTest {
         // entry above played showed that other title's video under
         // this title's chrome until Play. Poster + Play instead.
         assertTrue(detail.contains("playerViewModel?.ownsSharedMedia?.collectAsState()"))
-        assertTrue(detail.contains("val showPlayerSurface = playerStarted && ownsSharedMediaHolder?.value == true"))
+        // be1440b (31 Dec 2026): composition flags in the gate
+        // reset on identity flip / deferred-VM slot shift while
+        // media loaded behind the poster (playerStarted=false
+        // ownsMedia=true show=false, decoder running, no frame).
+        // Ownership alone is truth: claimMedia only fires from a
+        // load through this entry's ViewModel (asserted below).
+        assertTrue(detail.contains("val showPlayerSurface = ownsSharedMediaHolder?.value == true"))
+        assertFalse(detail.contains("val showPlayerSurface = playerStarted &&"))
+        assertFalse(detail.contains("val showPlayerSurface = playRequestedHere &&"))
+        // Held event + heal flag survive the deferred-VM slot
+        // shift via explicit saveable keys, and Detail's slot
+        // identity is pinned in NavGraph.
+        assertTrue(detail.contains("key = \"detailPendingPlayerEvent\""))
+        assertTrue(detail.contains("key = \"detailPlayRequestedHere\""))
+        assertTrue(detail.contains(
+            "LaunchedEffect(ownsSharedMediaHolder?.value, playRequestedHere, playerStarted)"))
+        val nav = source("ui/navigation/NavGraph.kt")
+        assertTrue(nav.contains("androidx.compose.runtime.key(backStackEntry.id)"))
         // Both root hero call sites pass the gated flag (the
         // DetailContent pass-through below them already carries it).
         assertEquals(2, detail.split("playerStarted = showPlayerSurface,").size - 1)
