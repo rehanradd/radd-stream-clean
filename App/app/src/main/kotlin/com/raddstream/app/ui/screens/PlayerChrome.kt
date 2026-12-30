@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AspectMode
@@ -1113,7 +1114,7 @@ internal fun horizontalActuallyPlaying(
 /** Horizontal chrome hide: 5s (2.5s hid mid-reach for fullscreen/seek). */
 internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
 /** One time seat every Detail/horizontal bottom row: seekbar never shrinks on play. */
-internal val PLAYER_TIME_SEAT_WIDTH = 128.dp
+internal val PLAYER_TIME_SEAT_WIDTH = 100.dp // Revyl portrait: 128 pushed thumb to mid-screen
 
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
@@ -1174,6 +1175,9 @@ internal fun HorizontalPlayerControls(
         userRequested = userRequested,
         autoHideElapsed = autoHideElapsed,
     )
+    val controlsVisibleNow by rememberUpdatedState(controlsVisible)
+    val centreIconNow by rememberUpdatedState(centreIcon)
+    val stateNow by rememberUpdatedState(state)
     // Same alpha-only fade as the landscape chrome (seats never
     // move), so show/hide and the horizontal<->landscape skin
     // change feel like one player, not two.
@@ -1183,7 +1187,7 @@ internal fun HorizontalPlayerControls(
     val centreFadeMs = if (reduceMotion) 30 else 160
     Box(Modifier.fillMaxSize().testTag("horizontal-player-controls")
         .onSizeChanged { paneWidthPx = it.width }) {
-        Box(Modifier.fillMaxSize().pointerInput(controlsVisible, actuallyPlaying, centreIcon, paneWidthPx) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { // stable: key changes restarted detector mid-tap
             detectTapGestures(
                 onDoubleTap = { offset ->
                     // Centre double-tap = fullscreen (locked rule);
@@ -1201,12 +1205,12 @@ internal fun HorizontalPlayerControls(
                         // semicircle total is what can actually move.
                         seek(
                             honestSeekDeltaMs(
-                                positionMs = state.displayPositionMs,
-                                durationMs = state.displayDurationMs,
+                                positionMs = stateNow.displayPositionMs,
+                                durationMs = stateNow.displayDurationMs,
                                 deltaMs = if (zone == com.raddstream.app.player.ScreenZone.LEFT) {
-                                    -state.seekStepMs
+                                    -stateNow.seekStepMs
                                 } else {
-                                    state.seekStepMs
+                                    stateNow.seekStepMs
                                 },
                             ),
                             zone,
@@ -1229,7 +1233,7 @@ internal fun HorizontalPlayerControls(
                     // Controls only, never play/pause (centre seat
                     // owns that): show when hidden/paused/loading,
                     // hide when playing with the chrome up.
-                    when (horizontalSurfaceTapAction(centreIcon, controlsVisible)) {
+                    when (horizontalSurfaceTapAction(centreIconNow, controlsVisibleNow)) {
                         HorizontalSurfaceTapAction.SHOW_CONTROLS -> {
                             userRequested = true; activityTick++
                         }
@@ -1293,7 +1297,7 @@ internal fun HorizontalPlayerControls(
             ) {
                 Text(
                     text = seekbarLabelPositionMs(state.displayPositionMs, scrubPreviewMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
-                    color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     // Exact seat (landscape rule): widthIn(min=96)
                     // grew past 96 for 1:02:03 / 2:03:04 and when

@@ -372,7 +372,7 @@ fun HeroCarousel(
     val prefetchContext = LocalContext.current
     LaunchedEffect(pagerState.currentPage, slides.size) {
         if (slides.size < 2) return@LaunchedEffect
-        val next = (1..2).mapNotNull { offset ->
+        val next = (1..1).mapNotNull // RAM: one hero ahead, not two { offset ->
             slides.getOrNull((pagerState.currentPage + offset) % slides.size)
         }
         if (next.isNotEmpty()) prefetchHeroArt(prefetchContext, next)

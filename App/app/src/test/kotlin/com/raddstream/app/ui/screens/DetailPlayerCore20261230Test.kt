@@ -1,6 +1,9 @@
 package com.raddstream.app.ui.screens
 
+import com.raddstream.app.player.AspectMode
+import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.QualityOption
+import com.raddstream.app.player.voiceWithoutVideoFreeze
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +25,15 @@ class DetailPlayerCore20261230Test {
     }
 
     @Test
+    fun savedStretchNeverRestoresAndFreezeDetected() {
+        assertEquals(AspectMode.FIT, PlayerAuditPolicy.restoredAspect(AspectMode.FILL))
+        assertEquals(AspectMode.FIT, PlayerAuditPolicy.restoredAspect(AspectMode.ZOOM))
+        assertEquals(AspectMode.FIXED_WIDTH, PlayerAuditPolicy.restoredAspect(AspectMode.FIXED_WIDTH))
+        assertTrue(voiceWithoutVideoFreeze(true, true, 1_000L, 5_500L))
+        assertTrue(!voiceWithoutVideoFreeze(true, false, 1_000L, 9_000L))
+    }
+
+    @Test
     fun oneTimeSeatEveryBottomRow() {
         val root = listOf(
             File("src/main/kotlin/com/raddstream/app/ui/screens"),
@@ -29,7 +41,7 @@ class DetailPlayerCore20261230Test {
         ).first { it.exists() }
         val detail = File(root, "DetailScreen.kt").readText()
         val chrome = File(root, "PlayerChrome.kt").readText()
-        assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 128.dp"))
+        assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 100.dp"))
         assertEquals(2, detail.split("width(PLAYER_TIME_SEAT_WIDTH)").size - 1)
         assertTrue(chrome.contains("width(PLAYER_TIME_SEAT_WIDTH)"))
     }

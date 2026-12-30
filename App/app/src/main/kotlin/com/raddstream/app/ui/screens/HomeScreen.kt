@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -2064,7 +2065,14 @@ internal fun HomeContent(
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .zIndex(2f) // hero pager must never intercept search/header taps
                 .fillMaxWidth()
+                // Shield: consume header-area taps (children like the
+                // search pill still win) so hero below never opens.
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                ) { }
                 .background(
                     if (chromeScrolled) {
                         // Opaque charcoal once scrolled: rail text

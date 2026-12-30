@@ -4924,6 +4924,8 @@ private fun DetailInlineTitlePlayer(
     var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableIntStateOf(0) }
+    val lastInlineFrameAtMs = remember(identityKey, preview.releaseId) { longArrayOf(0L) }
+    val inlineFreezeRetries = remember(identityKey, preview.releaseId) { intArrayOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
     val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, started) {
@@ -5002,6 +5004,7 @@ private fun DetailInlineTitlePlayer(
                 playbackState = Player.STATE_IDLE
             }
         }
+        player.setVideoFrameMetadataListener { _, _, _, _ -> lastInlineFrameAtMs[0] = android.os.SystemClock.elapsedRealtime() }
         player.addListener(listener)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -5070,14 +5073,36 @@ private fun DetailInlineTitlePlayer(
     LaunchedEffect(player) {
         if (player == null) return@LaunchedEffect
         while (true) {
-            delay(200L) // same ticker cadence as PlayerViewModel
-            positionMs = detailInlineClockPositionMs(
+            delay(500L) // FPS/RAM: 200ms writes recomposed Detail 5x/s
+            val nextPos = detailInlineClockPositionMs(
                 currentPositionMs = player.currentPosition,
                 firstFrameRendered = firstFrameRendered,
                 previousPositionMs = positionMs,
             )
-            durationMs = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
-            bufferedMs = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
+            if (kotlin.math.abs(nextPos - positionMs) >= 250L) positionMs = nextPos
+            val nextDur = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
+            if (nextDur != durationMs) durationMs = nextDur
+            val nextBuf = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
+            if (kotlin.math.abs(nextBuf - bufferedMs) >= 1000L) bufferedMs = nextBuf
+            // GoT freeze: voice/clock runs, no video frame 4s -> one
+            // in-place reload at live position, then honest error.
+            if (com.raddstream.app.player.voiceWithoutVideoFreeze(
+                    firstFrameRendered, player.isPlaying, lastInlineFrameAtMs[0],
+                    android.os.SystemClock.elapsedRealtime(),
+                )
+            ) {
+                lastInlineFrameAtMs[0] = android.os.SystemClock.elapsedRealtime()
+                if (inlineFreezeRetries[0] < 1) {
+                    inlineFreezeRetries[0]++
+                    positionMs = player.currentPosition.coerceAtLeast(0L)
+                    firstFrameRendered = false
+                    retryTick++
+                } else {
+                    inlineError = true
+                    playing = false
+                    player.playWhenReady = false
+                }
+            }
             if (!userStarted && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false
@@ -5174,7 +5199,7 @@ private fun DetailInlineTitlePlayer(
         // Surface tap: start/pause INLINE only, never fullscreen.
         Box(
             modifier = Modifier.fillMaxSize()
-                .pointerInput(firstFrameRendered, centreLoading, inlineError, inlineControlsVisible) {
+                .pointerInput(identityKey) { // stable: key flips restarted detector mid-tap, controls never showed
                     detectTapGestures(
                         // Double-tap always transfers, even
                         // loading/no-frame/error (28 Dec 2026).
@@ -5345,7 +5370,7 @@ private fun DetailInlineTitlePlayer(
                     seekbarDisplayPositionMs(draggingTargetMs ?: positionMs, durationMs),
                     durationMs,
                 ),
-                color = Color.White, style = MaterialTheme.typography.labelMedium,
+                color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12),
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH).testTag("detail-inline-time"),
             )

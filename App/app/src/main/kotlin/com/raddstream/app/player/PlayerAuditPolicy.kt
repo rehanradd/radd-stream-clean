@@ -772,10 +772,12 @@ object PlayerAuditPolicy {
      * that the viewer and the new-title FIT reset own the aspect.
      */
     fun shouldApplySavedAspect(hasBundle: Boolean, alreadyApplied: Boolean): Boolean =
-        // Saved global preference honoured once per player, even if
-        // a bundle raced ahead of the DataStore read; later
-        // emissions never stomp a live viewer change.
         !alreadyApplied
+
+    /** Revyl stretch: a saved Stretch/Crop from one title must not
+     *  distort the next title; only non-distorting modes restore. */
+    fun restoredAspect(mode: AspectMode): AspectMode =
+        if (mode == AspectMode.FILL || mode == AspectMode.ZOOM) AspectMode.FIT else mode
 
     /**
      * Lane B pillarbox: Fill width is the new-title default, so a

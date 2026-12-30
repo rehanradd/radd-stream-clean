@@ -1005,7 +1005,7 @@ class PlayerViewModel @Inject constructor(
                     )
                 ) return@collect
                 savedAspectApplied = true
-                _ui.update { it.copy(aspect = mode) }
+                _ui.update { it.copy(aspect = PlayerAuditPolicy.restoredAspect(mode)) }
             }
         }
         // MX #7 — Kids Lock: the mode, collected not sampled, so a parent
