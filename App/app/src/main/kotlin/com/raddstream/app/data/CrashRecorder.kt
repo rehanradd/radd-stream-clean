@@ -10,7 +10,10 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 
@@ -55,6 +58,68 @@ object CrashRecorder {
 
     private val breadcrumbs = ConcurrentLinkedQueue<String>()
     private val breadcrumbFileLock = Any()
+
+    /**
+     * Breadcrumb file IO runs here, never on the caller's thread
+     * (30 Dec 2026): recordAction breadcrumbs every tap/state action,
+     * often on the main thread, and each one used to appendText (plus
+     * mkdirs/length) synchronously. One daemon thread keeps file
+     * order = call order; the queue is bounded so a stalled disk
+     * drops file lines instead of growing memory — the in-memory
+     * ring (what the crash file prints) is updated synchronously
+     * before enqueue, so a crash right after an action still
+     * carries it. Reads/clears enqueue behind pending writes and
+     * wait, so they never race a queued append back into existence.
+     */
+    private val ioExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(256),
+        { runnable ->
+            Thread(runnable, "crash-breadcrumb-io").apply { isDaemon = true }
+        },
+        // Full queue drops the OLDEST queued line, never the new
+        // one: the trail keeps its newest end, and a read/clear
+        // submitted behind a flood still runs and completes.
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
+
+    /** Run [block] on the IO thread after queued writes; wait for it. */
+    private fun <T> onIoThreadAndWait(block: () -> T): T? {
+        if (Thread.currentThread().name == "crash-breadcrumb-io") {
+            return runCatching { block() }.getOrNull()
+        }
+        return runCatching {
+            ioExecutor.submit(java.util.concurrent.Callable { block() })
+                .get(5, TimeUnit.SECONDS)
+        }.getOrNull()
+    }
+
+    // Sanitizer patterns, compiled once (30 Dec 2026): breadcrumb()
+    // runs per action, and compiling ~10 regexes per call was pure
+    // caller-thread waste. Regex is immutable/thread-safe.
+    private val jwtRegex = Regex("""eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+""")
+    private val urlRegex =
+        Regex("""https?://(?:[^@\s/]+@)?([A-Za-z0-9.\-]+)(?::\d+)?(?:/[^\s)]*)?""")
+    private val hostPathRegex =
+        Regex("""\b((?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,})(?::\d+)?/[^\s)]*""")
+    private val emailRegex = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
+    private val bearerRegex = Regex("""(?i)\bbearer\s+[^\s,;]+""")
+    private val secretKvRegex = Regex(
+        """(?i)(?<![A-Za-z0-9_\-])"?(access[_\-]?token|refresh[_\-]?token|id[_\-]?token|""" +
+            """api[_\-]?key|x-amz-signature|x-amz-credential|authorization|password|passwd|""" +
+            """secret|cookie|session|token|handle|stream_id|device_id|install_id|signature|""" +
+            """sig|auth|jwt|credential|private[_\-]?key|key|code)"?\s*[:=]\s*"?[^\s",;}\]]+""",
+    )
+    private val pathRegex = Regex("""/(?:data|storage|sdcard|home|Users)/[^\s)]+""")
+    private val ipRegex = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b""")
+    private val hexTokenRegex = Regex("""\b[0-9a-fA-F]{24,}\b""")
+    private val longTokenRegex = Regex("""\b[A-Za-z0-9_\-]{40,}\b""")
+    private val whitespaceRegex = Regex("""\s+""")
+
+    // SimpleDateFormat is not thread-safe; one per thread, reused.
+    private val timeStampFormat = ThreadLocal.withInitial {
+        SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    }
 
     @Volatile
     private var appContext: Context? = null
@@ -177,36 +242,22 @@ object CrashRecorder {
         var s = raw
         // JWT first: its dot-separated segments can each be short enough
         // to slip under the long-token rule below.
-        s = s.replace(Regex("""eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"""), "[token]")
+        s = s.replace(jwtRegex, "[token]")
         // URLs keep scheme+host only — userinfo, port, path and query
         // (signed-URL secrets live there) never reach the trail.
-        s = s.replace(
-            Regex("""https?://(?:[^@\s/]+@)?([A-Za-z0-9.\-]+)(?::\d+)?(?:/[^\s)]*)?"""),
-            "https://$1/[redacted]",
-        )
+        s = s.replace(urlRegex, "https://$1/[redacted]")
         // Scheme-less host/path (cdn.example.com/a/b?sig=...) is a URL too.
-        s = s.replace(
-            Regex("""\b((?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,})(?::\d+)?/[^\s)]*"""),
-            "$1/[redacted]",
-        )
-        s = s.replace(Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"""), "[email]")
-        s = s.replace(Regex("""(?i)\bbearer\s+[^\s,;]+"""), "bearer=[redacted]")
+        s = s.replace(hostPathRegex, "$1/[redacted]")
+        s = s.replace(emailRegex, "[email]")
+        s = s.replace(bearerRegex, "bearer=[redacted]")
         // key=value / "key":"value" secrets, incl. signed-URL params.
         // Lookbehind keeps version_code=3996 / screen=player readable.
-        s = s.replace(
-            Regex(
-                """(?i)(?<![A-Za-z0-9_\-])"?(access[_\-]?token|refresh[_\-]?token|id[_\-]?token|""" +
-                    """api[_\-]?key|x-amz-signature|x-amz-credential|authorization|password|passwd|""" +
-                    """secret|cookie|session|token|handle|stream_id|device_id|install_id|signature|""" +
-                    """sig|auth|jwt|credential|private[_\-]?key|key|code)"?\s*[:=]\s*"?[^\s",;}\]]+""",
-            ),
-            "$1=[redacted]",
-        )
-        s = s.replace(Regex("""/(?:data|storage|sdcard|home|Users)/[^\s)]+"""), "[path]")
-        s = s.replace(Regex("""\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"""), "[ip]")
-        s = s.replace(Regex("""\b[0-9a-fA-F]{24,}\b"""), "[token]")
-        s = s.replace(Regex("""\b[A-Za-z0-9_\-]{40,}\b"""), "[token]")
-        return s.replace(Regex("""\s+"""), " ").trim().take(240)
+        s = s.replace(secretKvRegex, "$1=[redacted]")
+        s = s.replace(pathRegex, "[path]")
+        s = s.replace(ipRegex, "[ip]")
+        s = s.replace(hexTokenRegex, "[token]")
+        s = s.replace(longTokenRegex, "[token]")
+        return s.replace(whitespaceRegex, " ").trim().take(240)
     }
 
     fun breadcrumb(message: String) {
@@ -219,17 +270,24 @@ object CrashRecorder {
         breadcrumbs.add(line)
         while (breadcrumbs.size > MAX_BREADCRUMBS) breadcrumbs.poll()
         val context = appContext ?: return
+        // File append off the caller thread (see ioExecutor). The
+        // ring above is already updated, so ordering for the crash
+        // file never depends on this queue draining.
         runCatching {
-            val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
-            val file = File(dir, BREADCRUMB_FILE)
-            synchronized(breadcrumbFileLock) {
-                if (file.exists() && file.length() > MAX_BREADCRUMB_FILE_BYTES) {
-                    // Trim, don't grow without bound: keep the last 50 lines
-                    // plus this one, so the file stays a trail, not a log.
-                    val kept = file.readLines().takeLast(MAX_BREADCRUMBS)
-                    file.writeText((kept + line).joinToString("\n") + "\n")
-                } else {
-                    file.appendText(line + "\n")
+            ioExecutor.execute {
+                runCatching {
+                    val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+                    val file = File(dir, BREADCRUMB_FILE)
+                    synchronized(breadcrumbFileLock) {
+                        if (file.exists() && file.length() > MAX_BREADCRUMB_FILE_BYTES) {
+                            // Trim, don't grow without bound: keep the last 50 lines
+                            // plus this one, so the file stays a trail, not a log.
+                            val kept = file.readLines().takeLast(MAX_BREADCRUMBS)
+                            file.writeText((kept + line).joinToString("\n") + "\n")
+                        } else {
+                            file.appendText(line + "\n")
+                        }
+                    }
                 }
             }
         }
@@ -319,24 +377,33 @@ object CrashRecorder {
     }.getOrNull()
 
     /** The durable breadcrumb trail, or null when nothing was ever recorded. */
-    fun readBreadcrumbs(context: Context): String? = runCatching {
-        File(File(context.filesDir, DIR_NAME), BREADCRUMB_FILE)
-            .takeIf { it.isFile }
-            ?.readText()
-            ?.takeIf { it.isNotBlank() }
-    }.getOrNull()
+    fun readBreadcrumbs(context: Context): String? = onIoThreadAndWait {
+        // Behind queued appends, so a just-recorded line is in the
+        // trail this returns instead of racing the writer.
+        runCatching {
+            File(File(context.filesDir, DIR_NAME), BREADCRUMB_FILE)
+                .takeIf { it.isFile }
+                ?.readText()
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
 
     /** Delete every crash report and the breadcrumb trail. Best-effort. */
     fun clearReports(context: Context) {
-        runCatching {
-            val dir = File(context.filesDir, DIR_NAME)
-            if (dir.isDirectory) dir.listFiles()?.forEach { runCatching { it.delete() } }
-            breadcrumbs.clear()
-            // Dedupe memory must go with the ring, or re-adding the
-            // same line within 2s of a clear silently vanishes.
-            lastBreadcrumb = ""
-            lastBreadcrumbMs = 0L
+        // Delete on the IO thread, behind queued appends, and wait:
+        // a queued append landing after a synchronous delete would
+        // resurrect breadcrumbs.txt the clear just removed.
+        onIoThreadAndWait {
+            runCatching {
+                val dir = File(context.filesDir, DIR_NAME)
+                if (dir.isDirectory) dir.listFiles()?.forEach { runCatching { it.delete() } }
+            }
         }
+        breadcrumbs.clear()
+        // Dedupe memory must go with the ring, or re-adding the
+        // same line within 2s of a clear silently vanishes.
+        lastBreadcrumb = ""
+        lastBreadcrumbMs = 0L
     }
 
     /**
@@ -350,10 +417,15 @@ object CrashRecorder {
      * deleted every report queued up to that moment. Best-effort.
      */
     fun clearQueuedReports(context: Context) {
-        runCatching {
-            val dir = File(context.filesDir, DIR_NAME)
-            if (dir.isDirectory) {
-                dir.listFiles()?.forEach { runCatching { it.delete() } }
+        // Same queue discipline as clearReports: delete behind
+        // queued appends so consent decline cannot be undone by a
+        // breadcrumb write that was already in flight.
+        onIoThreadAndWait {
+            runCatching {
+                val dir = File(context.filesDir, DIR_NAME)
+                if (dir.isDirectory) {
+                    dir.listFiles()?.forEach { runCatching { it.delete() } }
+                }
             }
         }
     }
@@ -367,6 +439,5 @@ object CrashRecorder {
         }
     }
 
-    private fun timeStamp(): String =
-        SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+    private fun timeStamp(): String = timeStampFormat.get().format(Date())
 }

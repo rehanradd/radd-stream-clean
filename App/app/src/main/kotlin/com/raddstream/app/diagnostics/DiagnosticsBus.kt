@@ -196,13 +196,18 @@ object DiagnosticsBus {
         emptyBody, detail, door, recipeHost,
     )
 
+    // Compiled once: recordNavigation runs per navigation and used
+    // to compile both patterns on the caller thread every time.
+    private val routeIdRegex = Regex("/[0-9]+(?=/|$)")
+    private val routeArgRegex = Regex("\\{[^}]+\\}")
+
     fun recordNavigation(route: String?) {
         runCatching {
             // Route template only: strip query AND argument values
             // (ids/titles) so the trail names the screen, not content.
             val clean = (route?.substringBefore('?') ?: "none")
-                .replace(Regex("/[0-9]+(?=/|$)"), "/{id}")
-                .replace(Regex("\\{[^}]+\\}"), "{arg}")
+                .replace(routeIdRegex, "/{id}")
+                .replace(routeArgRegex, "{arg}")
             CrashRecorder.noteScreen(clean)
             CrashRecorder.breadcrumb("screen " + clean.take(120))
         }

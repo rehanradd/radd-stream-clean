@@ -113,6 +113,26 @@ class CrashRecorderTest {
     }
 
     @Test
+    fun `queued breadcrumb writes land in order and clear cannot be undone by the queue`() {
+        // Breadcrumb file IO is async (30 Dec 2026): readBreadcrumbs
+        // must wait behind queued appends, and clearReports must
+        // delete behind them too — otherwise a queued append would
+        // resurrect breadcrumbs.txt after the clear.
+        CrashRecorder.install(context)
+        repeat(30) { index -> CrashRecorder.breadcrumb("action: step-$index") }
+
+        val trail = CrashRecorder.readBreadcrumbs(context)!!
+        assertTrue(trail.contains("action: step-0"))
+        assertTrue(trail.contains("action: step-29"))
+        assertTrue(
+            trail.indexOf("step-0") < trail.indexOf("step-29"),
+        )
+
+        CrashRecorder.clearReports(context)
+        assertNull(CrashRecorder.readBreadcrumbs(context))
+    }
+
+    @Test
     fun `only the newest 10 crash files are kept`() {
         repeat(12) { index ->
             CrashRecorder.writeCrashReport(context, Thread("main"), RuntimeException("boom-$index"))
