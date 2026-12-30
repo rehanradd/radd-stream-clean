@@ -117,8 +117,10 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.player.MidPlayStallWatchdog
 import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.voiceWithoutVideoFreeze
 import com.raddstream.app.player.preloadLoadControl
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
@@ -1704,6 +1706,108 @@ internal fun liveInlineLoadTimedOut(
 ): Boolean = !firstFrameRendered && !hasError &&
     elapsedMs >= LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS
 
+/** What the inline player does when a mid-play stall is proven. */
+internal enum class LiveInlineStallAction { NONE, RELOAD, ERROR }
+
+/** Stall checks ride a 1 s tick; thresholds are the main player's. */
+internal const val LIVE_INLINE_STALL_TICK_MS: Long = 1_000L
+
+/**
+ * Mid-play stall exit for the inline Live TV player. The
+ * first-frame timeout above only bounds the start: a channel that
+ * rendered once and then froze — playhead stuck behind the
+ * rebuffer spinner, or voice playing over a frozen frame — spun
+ * forever with no error and no Retry. This reuses the main
+ * player's stall policy ([MidPlayStallWatchdog]: no playhead
+ * advance for its timeout while playing/buffering, plus
+ * [voiceWithoutVideoFreeze] when video is expected) with a live
+ * exit: the first proven stall reloads the same channel once
+ * (a live manifest reload is the usual recovery), a second stall
+ * without a sustained healthy stretch between them is the honest
+ * error + Retry the start timeout already shows. Paused time
+ * never spends the budget, audio-only channels never voice-freeze,
+ * and nothing fires before the first frame or over an error.
+ * Pure: the caller feeds the clock and player truth each tick.
+ */
+internal class LiveInlineStallPolicy {
+    private val watchdog = MidPlayStallWatchdog()
+    private var reloadUsed: Boolean = false
+    private var healthySinceMs: Long = -1L
+    private var lastPositionMs: Long = -1L
+
+    /** New channel or a viewer Retry: a fresh stall episode. */
+    fun reset() {
+        watchdog.resetSession()
+        reloadUsed = false
+        healthySinceMs = -1L
+        lastPositionMs = -1L
+    }
+
+    fun onTick(
+        nowMs: Long,
+        positionMs: Long,
+        playWhenReady: Boolean,
+        isPlaying: Boolean,
+        firstFrameRendered: Boolean,
+        hasError: Boolean,
+        videoExpected: Boolean,
+        lastFrameAtMs: Long,
+    ): LiveInlineStallAction {
+        if (!firstFrameRendered || hasError) {
+            healthySinceMs = -1L
+            return LiveInlineStallAction.NONE
+        }
+        if (!playWhenReady) {
+            // The viewer paused: not a stall, and paused wall-clock
+            // must not spend the budget on resume.
+            watchdog.notePaused(nowMs)
+            healthySinceMs = -1L
+            lastPositionMs = positionMs
+            return LiveInlineStallAction.NONE
+        }
+        watchdog.noteResumed(nowMs)
+        val advanced = lastPositionMs >= 0L && positionMs > lastPositionMs
+        watchdog.noteProgress(positionMs, nowMs)
+        lastPositionMs = positionMs
+        val voiceFreeze = voiceWithoutVideoFreeze(
+            firstFrameRendered, isPlaying, lastFrameAtMs, nowMs,
+            videoExpected = videoExpected,
+        )
+        if (voiceFreeze || watchdog.isStalled(nowMs)) {
+            // Restart the clock so the reload's own start (bounded
+            // by the first-frame timeout) cannot re-fire this stall.
+            watchdog.resetProgress()
+            healthySinceMs = -1L
+            lastPositionMs = -1L
+            return if (!reloadUsed) {
+                reloadUsed = true
+                LiveInlineStallAction.RELOAD
+            } else {
+                LiveInlineStallAction.ERROR
+            }
+        }
+        // Sustained healthy playback — playhead advancing with a
+        // fresh frame (or no video expected) for a full stall
+        // window — proves the reload recovered, so a later,
+        // separate stall earns its own reload. A brief recovery
+        // then the same freeze is still the same episode.
+        val frameFresh = !videoExpected ||
+            (lastFrameAtMs > 0L && nowMs - lastFrameAtMs < 4_000L)
+        if (isPlaying && advanced && frameFresh) {
+            if (healthySinceMs < 0L) {
+                healthySinceMs = nowMs
+            } else if (
+                nowMs - healthySinceMs >= MidPlayStallWatchdog.STALL_TIMEOUT_MS
+            ) {
+                reloadUsed = false
+            }
+        } else {
+            healthySinceMs = -1L
+        }
+        return LiveInlineStallAction.NONE
+    }
+}
+
 /**
  * APK4673 crop fix: the surface itself is sized to the video's own
  * aspect inside the mockup 16:9 frame — 4:3 pillarboxes, wider than
@@ -1773,6 +1877,11 @@ internal fun LiveTvInlinePlayer(
     var videoAspect by remember { mutableStateOf<Float?>(null) }
     var retryTick by remember { mutableStateOf(0) }
     var livePlaying by remember { mutableStateOf(true) }
+    // Mid-play stall exit: policy + last rendered-frame clock.
+    // The clock is a plain array, not state — frames land many
+    // times a second and must never recompose the screen.
+    val stallPolicy = remember { LiveInlineStallPolicy() }
+    val lastInlineFrameAtMs = remember { longArrayOf(0L) }
     val playerState = remember { mutableStateOf<ExoPlayer?>(null) }
     val playerViewState = remember { mutableStateOf<PlayerView?>(null) }
     var player by playerState
@@ -1882,6 +1991,12 @@ internal fun LiveTvInlinePlayer(
             }
         }
         current.addListener(listener)
+        // Rendered-frame clock for the stall policy's
+        // voice-without-video check (same listener the main
+        // player and Detail inline use).
+        current.setVideoFrameMetadataListener { _, _, _, _ ->
+            lastInlineFrameAtMs[0] = android.os.SystemClock.elapsedRealtime()
+        }
         onDispose { current.removeListener(listener) }
     }
     // Channel switch: stop the old channel at once (its audio/frame
@@ -1894,6 +2009,11 @@ internal fun LiveTvInlinePlayer(
         firstFrameRendered = false
         playbackState = Player.STATE_IDLE
         videoAspect = null
+        // A new channel is a fresh stall episode: it earns its
+        // own one reload, and the old channel's frame clock and
+        // stall budget never carry over.
+        stallPolicy.reset()
+        lastInlineFrameAtMs[0] = 0L
         player?.stop()
     }
     LaunchedEffect(player, url, retryTick) {
@@ -1902,6 +2022,10 @@ internal fun LiveTvInlinePlayer(
             // Every load (switch, retry, new url) re-arms the
             // loader + timeout until THIS load renders a frame.
             firstFrameRendered = false
+            // No frame of THIS load has rendered yet: a stale
+            // clock from the previous load must not voice-freeze
+            // the new one the moment its first frame lands.
+            lastInlineFrameAtMs[0] = 0L
             playbackState = Player.STATE_BUFFERING
             player?.setMediaItem(
                 PlaybackMediaItemFactory.liveHlsItem(url),
@@ -1924,6 +2048,66 @@ internal fun LiveTvInlinePlayer(
         ) {
             hasError = true
             player?.stop()
+        }
+    }
+    // Mid-play stall exit: after the first frame, a frozen
+    // playhead or voice over a frozen frame reloads the channel
+    // once, then shows error + Retry — never an endless spinner.
+    // Not keyed on retryTick: the reload it triggers must not
+    // restart (or reset) the policy that ordered it.
+    LaunchedEffect(player, channel.id, url, resolveFailed) {
+        if (player == null || url == null || resolveFailed) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(LIVE_INLINE_STALL_TICK_MS)
+            val current = player ?: break
+            if (current.playbackState != Player.STATE_READY &&
+                current.playbackState != Player.STATE_BUFFERING
+            ) continue
+            val groups = current.currentTracks.groups
+            val videoExpected = !liveInlineKnownAudioOnly(
+                trackGroupCount = groups.size,
+                hasVideoGroup = groups.any { group ->
+                    group.type == C.TRACK_TYPE_VIDEO
+                },
+            )
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            // Audio-only: no frame will render, so keep the clock
+            // fresh instead of reading it as a freeze.
+            if (!videoExpected) lastInlineFrameAtMs[0] = nowMs
+            when (
+                stallPolicy.onTick(
+                    nowMs = nowMs,
+                    positionMs = current.currentPosition.coerceAtLeast(0L),
+                    playWhenReady = current.playWhenReady,
+                    isPlaying = current.isPlaying,
+                    firstFrameRendered = firstFrameRendered,
+                    hasError = hasError,
+                    videoExpected = videoExpected,
+                    lastFrameAtMs = lastInlineFrameAtMs[0],
+                )
+            ) {
+                LiveInlineStallAction.RELOAD -> {
+                    // Log-safe line only (no channel URL/name).
+                    runCatching {
+                        android.util.Log.w(
+                            "RaddPlayer", "live inline stall reload",
+                        )
+                    }
+                    retryTick++
+                }
+                LiveInlineStallAction.ERROR -> {
+                    runCatching {
+                        android.util.Log.w(
+                            "RaddPlayer", "live inline stall error",
+                        )
+                    }
+                    hasError = true
+                    current.stop()
+                }
+                LiveInlineStallAction.NONE -> Unit
+            }
         }
     }
     val showError = hasError || resolveFailed
@@ -2074,6 +2258,9 @@ internal fun LiveTvInlinePlayer(
                                 // Retry re-resolves the channel,
                                 // not just the same dead url; with
                                 // no url at all it is the only door.
+                                // A viewer Retry is a fresh stall
+                                // episode with its own one reload.
+                                stallPolicy.reset()
                                 retryTick++
                                 onRetry()
                             },
