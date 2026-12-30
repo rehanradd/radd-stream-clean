@@ -5,6 +5,7 @@ import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.ladderPlayUsesPrintPath
 import com.raddstream.app.player.recipe.mintedBand
 import com.raddstream.app.player.recipe.shouldMintBeforeStream
+import com.raddstream.app.player.recipe.shouldLoadStreamDoorAfterMintFail
 import com.raddstream.app.player.recipe.shouldRemintSameRecipeOn403or409
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,47 @@ class Filesunny403HardeningTest {
             shouldMintBeforeStream(
                 plan(tried = listOf("fs1")),
                 hasDirectUrl = false, isLiveManifest = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `mint all-fail on non-empty plan never loads legacy stream door`() {
+        // Skip-409: backend 409s /api/v1/stream for recipe
+        // copies, so all-fail (incl. every recipe tried) is an
+        // honest give-up, never that load.
+        assertFalse(
+            shouldLoadStreamDoorAfterMintFail(
+                plan(), hasDirectUrl = false, isLiveManifest = false,
+            ),
+        )
+        assertFalse(
+            shouldLoadStreamDoorAfterMintFail(
+                plan(tried = listOf("fs1", "alt1")),
+                hasDirectUrl = false, isLiveManifest = false,
+            ),
+        )
+        // Legacy door only where minting was never required:
+        // no plan, empty plan, direct URL, live manifest.
+        assertTrue(
+            shouldLoadStreamDoorAfterMintFail(
+                null, hasDirectUrl = false, isLiveManifest = false,
+            ),
+        )
+        assertTrue(
+            shouldLoadStreamDoorAfterMintFail(
+                RecipePlan(recipes = emptyList()),
+                hasDirectUrl = false, isLiveManifest = false,
+            ),
+        )
+        assertTrue(
+            shouldLoadStreamDoorAfterMintFail(
+                plan(), hasDirectUrl = true, isLiveManifest = false,
+            ),
+        )
+        assertTrue(
+            shouldLoadStreamDoorAfterMintFail(
+                plan(), hasDirectUrl = false, isLiveManifest = true,
             ),
         )
     }

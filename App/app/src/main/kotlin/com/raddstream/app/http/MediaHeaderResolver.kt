@@ -111,6 +111,42 @@ object MediaHeaderResolver {
         }
     }
 
+    /**
+     * HLS download legs: this download's own identity only.
+     *
+     * [registered] must come from
+     * [UrlHeaderRegistry.resolveForDownload] for this download id
+     * — never the shared registry, whose scored same-host guess
+     * can lend a parallel download's/player's Referer/Cookie to
+     * this copy's variant/segment/key legs. A non-empty bound map
+     * is corrected, then gated against the playlist exactly like
+     * the active identity: Cookie/Authorization ride only a
+     * same-host, non-downgraded leg (or the exact playlist URL
+     * itself), so even a bound map can never un-gate Batch E on
+     * a cross-host leg. With no bound map (cross-host leg, empty
+     * row headers) the playlist's own headers answer, gated the
+     * same way; empty playlist headers stay empty.
+     */
+    fun resolveForDownload(
+        uri: String,
+        playlistUrl: String,
+        playlistHeaders: Map<String, String>,
+        registered: Map<String, String>,
+    ): Map<String, String> {
+        if (registered.isNotEmpty()) {
+            return HttpHeaders.forTarget(
+                HttpHeaders.correctedMediaHeaders(registered, uri),
+                playlistUrl, uri,
+                registeredExact = uri == playlistUrl,
+            )
+        }
+        if (playlistHeaders.isEmpty()) return emptyMap()
+        return HttpHeaders.forTarget(
+            HttpHeaders.correctedMediaHeaders(playlistHeaders, playlistUrl),
+            playlistUrl, uri,
+        )
+    }
+
     private fun hostOf(url: String): String? =
         runCatching { java.net.URI(url).host }.getOrNull()
             ?.lowercase()?.removeSuffix(".")

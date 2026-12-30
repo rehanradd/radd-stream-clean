@@ -111,6 +111,7 @@ class MintWarmStoreTest {
         exactRecipeId: String? = null,
         refreshAfterSeconds: Long? = null,
         refreshBeforeExpirySeconds: Long? = null,
+        explicitBand: String? = null,
     ): Boolean = mintWarmJoinReusable(
         entryReleaseId, entryBand, printReleaseId, planBand,
         winnerRecipeId, planRecipeIds, mintedAtMs, mintTtlSeconds, nowMs,
@@ -118,6 +119,7 @@ class MintWarmStoreTest {
         inlineTransfer = inlineTransfer, exactRecipeId = exactRecipeId,
         refreshAfterSeconds = refreshAfterSeconds,
         refreshBeforeExpirySeconds = refreshBeforeExpirySeconds,
+        explicitBand = explicitBand,
     )
 
     @Test
@@ -186,6 +188,41 @@ class MintWarmStoreTest {
         assertTrue(reusable(
             entryBand = MintWarmStore.AUTO_RACE_BAND,
             winnerBand = "1080p", autoMaxHeight = null,
+        ))
+    }
+
+    @Test
+    fun `explicit pick joins only same category warm winner`() {
+        // Explicit 720p joining the Detail-open Auto warm: the
+        // auto entry is band-exempt and no Auto ceiling is
+        // passed, so the winner's own band must gate the join.
+        assertFalse(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            planBand = "720p", winnerBand = "1080p",
+            autoMaxHeight = null, explicitBand = "720p",
+        ))
+        // Same category (692p is the 720p category) joins, as
+        // does an unknown winner band; a named entry at another
+        // band never joins even if its winner would match.
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            planBand = "720p", winnerBand = "692p",
+            explicitBand = "720p",
+        ))
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            planBand = "720p", winnerBand = null,
+            explicitBand = "720p",
+        ))
+        assertFalse(reusable(
+            entryBand = "1080p", planBand = "720p",
+            winnerBand = "720p", explicitBand = "720p",
+        ))
+        // No explicit pick: Auto/manual join is unchanged.
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            planBand = "720p", winnerBand = "1080p",
+            explicitBand = null,
         ))
     }
 

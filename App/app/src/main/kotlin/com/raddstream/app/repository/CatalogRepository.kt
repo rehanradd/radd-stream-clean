@@ -1897,7 +1897,15 @@ open class CatalogRepository @Inject constructor(
                             reportEndpoint = response.reportEndpoint,
                             recommendedRecipeId = response.recommendedRecipeId,
                             releaseId = response.releaseId,
-                            band = response.tiers.firstOrNull()?.band ?: response.auto?.band,
+                            // Explicit-band stamp: the requested quality
+                            // is the plan band. The top tier is catalog
+                            // truth, not the pick — stamping it made an
+                            // explicit 720p bundle race/crown 1080p
+                            // under a 720p label. No quality asked
+                            // (Auto/no-band) keeps the old fallback.
+                            band = quality?.takeIf { it.isNotBlank() }
+                                ?: response.tiers.firstOrNull()?.band
+                                ?: response.auto?.band,
                             protocol = response.protocol,
                             hasMoreRecipes = response.hasMoreRecipes,
                             totalRecipes = response.totalRecipes,

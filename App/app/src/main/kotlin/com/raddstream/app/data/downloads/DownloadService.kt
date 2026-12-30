@@ -1491,6 +1491,13 @@ class DownloadService : Service() {
             // url is recipe:// placeholder. No server redirector/proxy.
             var playlistUrl = entry.url
             var playlistHeaders = entry.httpHeaders
+            // Variant choice must follow the mint, not the stale
+            // pre-mint row snapshot: a step-down winner stamps
+            // the row with its proven band, and the downloader
+            // picking by entry.band would fetch a taller variant
+            // than the label/size claim (or refuse a master when
+            // the row band is null but the mint proved a tier).
+            var downloadBand = entry.band
             // Lane 6: identity the checkpoint bytes must belong to;
             // the mint winner replaces the row's name when it lands.
             var checkpointIdentity = hlsCheckpointIdentity(
@@ -1539,14 +1546,23 @@ class DownloadService : Service() {
                         checkpointIdentity = hlsCheckpointIdentity(
                             winner.copyId, winner.recipeId, entry.handle,
                         )
+                        val mintedBand = actualMintedDownloadBand(
+                            winner, entry.band ?: recipePlan.band,
+                        )
+                        downloadBand = mintedBand ?: entry.band
                         repo.updateRecipeMint(
                             id, playlistUrl, playlistHeaders, winner.host,
                             copyId = winner.copyId, recipeId = winner.recipeId,
                             sizeBytes = mintSize?.bytes,
                             sizeExact = mintSize?.exact == true,
-                            mintedBand = actualMintedDownloadBand(
-                                winner, entry.band ?: recipePlan.band,
-                            ),
+                            mintedBand = mintedBand,
+                        )
+                        // Id-bind the mint like the progressive
+                        // path: the unbound registry is
+                        // last-writer-wins when two HLS downloads
+                        // mint the same playlist URL.
+                        UrlHeaderRegistry.shared.registerForDownload(
+                            id, playlistUrl, playlistHeaders,
                         )
                     }
                     is RecipeRunner.MintAttempt.AllFailed -> {
@@ -1623,16 +1639,26 @@ class DownloadService : Service() {
                 )
                 return@withContext
             }
+            // Id-bind the row identity too (direct rows and
+            // recursive drives that bypass download()): every
+            // leg below resolves through this id only.
+            UrlHeaderRegistry.shared.registerForDownload(
+                id, playlistUrl, playlistHeaders,
+            )
             val downloader = HlsFileDownloader(
                 OkHttpHlsFileFetcher(id),
-                // Per-leg identity like the player: cross-host
-                // segment/key legs must not receive playlist
-                // Cookie/Authorization unchanged.
+                // Per-leg identity, own download only: the
+                // id-bound map first, gated playlist identity
+                // second, never the shared registry's same-host
+                // guess. Cross-host segment/key legs keep
+                // Referer/UA/Origin and drop Cookie/Authorization.
                 HlsFileHeadersProvider { url ->
-                    com.raddstream.app.http.MediaHeaderResolver.resolve(
-                        url, playlistUrl, "hls", playlistHeaders,
-                        com.raddstream.app.http.UrlHeaderRegistry.shared,
-                    )
+                    com.raddstream.app.http.MediaHeaderResolver
+                        .resolveForDownload(
+                            url, playlistUrl, playlistHeaders,
+                            registered = UrlHeaderRegistry.shared
+                                .resolveForDownload(id, url),
+                        )
                 },
                 segmentWindow = DownloadConcurrency.hlsWindowPerTitle(parallelLimit),
                 availableBytes = {
@@ -1657,7 +1683,7 @@ class DownloadService : Service() {
                 playlistUrl = playlistUrl,
                 sink = sink,
                 resume = storedCheckpoint,
-                band = entry.band,
+                band = downloadBand,
                 initialEstimatedTotalBytes = entry.bytesTotal.takeIf { it > written },
                 sidecarStem = entry.fileName.substringBeforeLast('.', entry.fileName),
                 selectedAudioLanguage = entry.selectedAudioLanguage,

@@ -286,6 +286,7 @@ internal fun mintWarmJoinReusable(
     planProtocol: String? = null,
     winnerCopyId: Long? = null,
     planCopyIds: Collection<Long?>? = null,
+    explicitBand: String? = null,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
     // Batch C scope: a pack print warmed for one episode must
@@ -357,6 +358,22 @@ internal fun mintWarmJoinReusable(
         entryBand != MintWarmStore.AUTO_RACE_BAND &&
         !QualityCategory.sameCategory(entryBand, planBand)
     ) return false
+    // Explicit pick: join only when the band matches or is
+    // unnamed. An AUTO_RACE_BAND entry is exempt from the entry
+    // check above, and an explicit pick passes no Auto ceiling,
+    // so without this the Detail-open Auto warm's 1080p winner
+    // crowned under a 720p-explicit label. The winner's own band
+    // decides for an auto entry; an unknown winner band still
+    // joins (unknown quality must play, never relabelled here).
+    if (!exactCopy && explicitBand != null) {
+        if (entryBand != null &&
+            entryBand != MintWarmStore.AUTO_RACE_BAND &&
+            !QualityCategory.sameCategory(entryBand, explicitBand)
+        ) return false
+        if (winnerBand != null &&
+            !QualityCategory.sameCategory(winnerBand, explicitBand)
+        ) return false
+    }
     if (winnerRecipeId.isNullOrBlank() || winnerRecipeId !in planRecipeIds) return false
     // APK4673 fullscreen transfer: the inline player is already
     // playing THIS mint, so the 90s warm-fresh window must not

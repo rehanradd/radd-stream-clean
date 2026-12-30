@@ -120,6 +120,7 @@ import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.shouldMintBeforeStream
+import com.raddstream.app.player.recipe.shouldLoadStreamDoorAfterMintFail
 import com.raddstream.app.player.recipe.mintedBand
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.RecipeWaveOutcome
@@ -3108,18 +3109,45 @@ class PlayerViewModel @Inject constructor(
             // Filesunny 403 hardening: a staged recipe plan mints
             // on THIS device before any legacy /api/v1/stream load
             // (server-minted, IP-bound — filesunny answers it 403
-            // while the device-minted winner plays). Stream below
-            // is last resort: mint all-failed falls through to it.
+            // while the device-minted winner plays). Skip-409:
+            // mint all-fail on a non-empty plan gives up honestly
+            // here — the stream door below is only for no-plan /
+            // direct / live handles, never a recipe copy (the
+            // backend 409s it). Staged plan stays staged, so
+            // Retry / auto-wave re-races recipes, not the dead door.
             val stagedPlan = store.peekRecipePlan(streamId)
+            val isLiveManifest = store.peekManifestMime(streamId) != null ||
+                store.isLiveChannel(streamId)
             if (shouldMintBeforeStream(
                     stagedPlan, hasDirectUrl = false,
-                    isLiveManifest = store.peekManifestMime(streamId) != null ||
-                        store.isLiveChannel(streamId),
-                ) && mintStagedPlanBeforeStream(
-                    streamId, stagedPlan!!, title,
-                    startOverrideMs, isQualitySwitch, loadToken,
+                    isLiveManifest = isLiveManifest,
                 )
-            ) return@launch
+            ) {
+                if (mintStagedPlanBeforeStream(
+                        streamId, stagedPlan!!, title,
+                        startOverrideMs, isQualitySwitch, loadToken,
+                    )
+                ) return@launch
+                // Superseded while minting: the newer load owns
+                // the screen; never give up over it.
+                if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
+                if (!shouldLoadStreamDoorAfterMintFail(
+                        stagedPlan, hasDirectUrl = false,
+                        isLiveManifest = isLiveManifest,
+                    )
+                ) {
+                    Log.i(
+                        "RaddPlayer",
+                        "mintAllFail giveUp recipes=" + stagedPlan!!.recipes.size +
+                            " tried=" + (stagedPlan.triedRecipeIds?.size ?: 0),
+                    )
+                    store.markGaveUp(
+                        "Couldn't play this. Please try again.",
+                        HandoffWhy.NO_CANDIDATE_LEFT,
+                    )
+                    return@launch
+                }
+            }
             if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
             val vipPass = syncAccountRepository.currentVipPass()
             val baseUrl = apiProvider.currentBaseUrl()
@@ -3558,8 +3586,10 @@ class PlayerViewModel @Inject constructor(
      * Filesunny 403: mint the staged plan on-device and begin the
      * minted copy directly. The winner recipe (mintedRecipeId)
      * goes first at its minted band; otherwise the recommended
-     * recipe heads the race. False = all-failed / superseded —
-     * caller falls through to the stream URL as last resort.
+     * recipe heads the race. False = all-failed (caller gives
+     * up honestly; the legacy stream door 409s recipe copies).
+     * True also covers superseded-after-mint, so the caller
+     * never loads or gives up over a newer load.
      * Staged scope/ladder/coverage/tracks/segments/failover carry
      * to the direct key so identity survives the swap.
      */

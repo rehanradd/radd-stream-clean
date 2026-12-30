@@ -7661,6 +7661,7 @@ class DetailViewModel @Inject constructor(
         plan: RecipePlan,
         inlineTransfer: Boolean = false,
         exactRecipeId: String? = null,
+        explicitBand: String? = null,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
         val wantedScopeKey = detailMintScopeKey(print)
         val holder = prewarmMint ?: MintWarmStore.peek(
@@ -7693,6 +7694,14 @@ class DetailViewModel @Inject constructor(
         if (exactRecipeId == null && holder.band != null && plan.band != null &&
             holder.band != MintWarmStore.AUTO_RACE_BAND &&
             !sameBand(holder.band, plan.band)) return null
+        // Explicit pick joins only a matching/unnamed band: a
+        // named non-auto holder at another band never joins, and
+        // an auto holder's winner is same-category gated in
+        // mintWarmJoinReusable below (explicitBand).
+        if (exactRecipeId == null && explicitBand != null &&
+            holder.band != null &&
+            holder.band != MintWarmStore.AUTO_RACE_BAND &&
+            !sameBand(holder.band, explicitBand)) return null
         // No pre-await freshness read: an adopted in-flight race has
         // no mintedAt yet, and the holder snapshot never updates.
         // The post-await policy below reads the mint's own timestamp.
@@ -7764,6 +7773,7 @@ class DetailViewModel @Inject constructor(
                 planProtocol = plan.protocol,
                 winnerCopyId = minted.recipe.copyId,
                 planCopyIds = plan.recipes.map { it.copyId },
+                explicitBand = explicitBand,
             )) {
             MintWarmStore.recordJoin(hit = false)
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
@@ -8386,6 +8396,7 @@ class DetailViewModel @Inject constructor(
                 planProtocol = plan.protocol,
                 winnerCopyId = minted.recipe.copyId,
                 planCopyIds = plan.recipes.map { it.copyId },
+                explicitBand = pendingExplicitPlayBand,
             )
         ) return false
         if (preresolvedReleaseId != best.releaseId) return false
@@ -9543,10 +9554,22 @@ class DetailViewModel @Inject constructor(
         pendingManualRecipePlan = null
         val autoPlan = pendingAutoRecipePlan
         pendingAutoRecipePlan = null
+        // Explicit-band stamp: capture the pick BEFORE
+        // stageBundleLadder consumes it for ladder labelling
+        // (not cleared here — staging still owns that), and stamp
+        // it on the merged plan before any join/race. mergedWith
+        // keeps the bundle's metadata, so an explicit 720p pick
+        // otherwise raced the bundle's top-tier 1080p band and
+        // could join/crown the Auto warm winner under 720p.
+        val explicitBand = pendingExplicitPlayBand
         // 3872: mergedWith keeps first metadata — re-point at the
         // manual pick so it, not rank 1, is the recommended host.
         val plan = (result.recipePlan()?.mergedWith(manualPlan)?.mergedWith(autoPlan)
             ?: manualPlan?.mergedWith(autoPlan) ?: autoPlan).withSubtitlePreference()
+            ?.let { merged ->
+                if (explicitBand != null) merged.copy(band = explicitBand)
+                else merged
+            }
             ?.let { merged ->
                 manualPlan?.recommendedRecipeId
                     ?.takeIf { id -> merged.recipeById(id) != null }
@@ -9585,7 +9608,10 @@ class DetailViewModel @Inject constructor(
                 racePlan.recipes.any { it.recipeId == id }
             }
             val joined = if (manualStartId == null) {
-                joinDetailMintRace(print, racePlan, inlineTransfer, exactRecipeId)
+                joinDetailMintRace(
+                    print, racePlan, inlineTransfer, exactRecipeId,
+                    explicitBand = explicitBand,
+                )
             } else null
             val attemptRunner = joined?.second ?: runner
             // Wave recipes: wave 1 all-failed mint is NOT the end —

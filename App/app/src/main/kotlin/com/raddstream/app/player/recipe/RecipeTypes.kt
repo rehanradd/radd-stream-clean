@@ -322,6 +322,23 @@ fun shouldMintBeforeStream(
     !hasDirectUrl && !isLiveManifest && shouldRaceRecipePlan(plan)
 
 /**
+ * Skip-409 (31 Dec 2026): after a mint-all-fail on a non-empty
+ * staged plan the legacy `/api/v1/stream` door must NOT load —
+ * the backend refuses it 409 recipe_mint_required for recipe
+ * copies, so that load is a guaranteed-dead attempt that only
+ * burns the start watchdog and a re-mint cycle before the
+ * honest give-up. The stream door stays only where minting was
+ * never required: no/empty plan, a direct URL already staged,
+ * or a live manifest.
+ */
+fun shouldLoadStreamDoorAfterMintFail(
+    plan: RecipePlan?,
+    hasDirectUrl: Boolean,
+    isLiveManifest: Boolean,
+): Boolean =
+    !shouldMintBeforeStream(plan, hasDirectUrl, isLiveManifest)
+
+/**
  * One same-recipe re-mint on a pre-first-frame HTTP 403, or
  * 409 recipe_mint_required (backend now refuses a stale staged
  * stream URL that way; Revyl reproof: beacon http=409,
