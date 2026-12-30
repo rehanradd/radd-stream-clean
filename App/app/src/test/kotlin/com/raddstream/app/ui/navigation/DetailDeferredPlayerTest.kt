@@ -1,0 +1,81 @@
+package com.raddstream.app.ui.navigation
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Stacked-Detail player fight: every Detail entry used to create a
+ * live PlayerViewModel on entry (controller bind, 200 ms ticker,
+ * sleep timer, collectors), and stacked entries kept driving the one
+ * shared player under the top screen.
+ *
+ * The fix has two halves, pinned here because composing the graph
+ * needs Hilt: (1) NavGraph creates Detail's PlayerViewModel only
+ * after a Play event asks for it, and Detail holds that event until
+ * the ViewModel lands; (2) PlayerViewModel side effects on the
+ * shared player are gated on PlayerOwnership, so a stacked bystander
+ * cannot tick, sleep-pause, auto-advance or write tracks.
+ */
+class DetailDeferredPlayerTest {
+
+    private fun repoFile(relativePath: String): File {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            if (File(dir, "brand.properties").isFile) return File(dir, relativePath)
+            dir = dir.parentFile
+        }
+        error("brand.properties not found above ${File("").absolutePath}")
+    }
+
+    private fun source(relativePath: String): String =
+        repoFile("App/app/src/main/kotlin/com/raddstream/app/$relativePath").readText()
+
+    @Test
+    fun `detail player viewmodel is created only after play asks`() {
+        val nav = source("ui/navigation/NavGraph.kt")
+        assertFalse(
+            "Detail must not create a PlayerViewModel unconditionally on entry",
+            nav.contains("playerViewModel = hiltViewModel(backStackEntry)"),
+        )
+        assertTrue(nav.contains("var playerRequested by rememberSaveable"))
+        assertTrue(nav.contains("if (playerRequested)"))
+        assertTrue(nav.contains("hiltViewModel<PlayerViewModel>(backStackEntry)"))
+        assertTrue(nav.contains("onPlayerViewModelNeeded = { playerRequested = true }"))
+    }
+
+    @Test
+    fun `detail holds the play event until the deferred viewmodel lands`() {
+        val detail = source("ui/screens/DetailScreen.kt")
+        assertTrue(detail.contains("pendingPlayerEvent = event"))
+        assertTrue(detail.contains("LaunchedEffect(playerViewModel, pendingPlayerEvent)"))
+        assertTrue(detail.contains("executePlayerEvent(event, vm)"))
+        // Hero centre Play must keep the playPrimary path before the
+        // ViewModel exists, not fall into the inline-preview path.
+        assertTrue(detail.contains("if (playerAvailable)"))
+    }
+
+    @Test
+    fun `bystander viewmodel cannot drive the shared player`() {
+        val vm = source("viewmodel/PlayerViewModel.kt")
+        // Ticker (clock, sleep, stall, autoplay, resume) is owner-only.
+        assertTrue(vm.contains("if (!isActiveOwner()) {\n                    lastSleepTick"))
+        // Shared-player helper writes are owner-only.
+        for (helper in listOf(
+            "private fun publishTrackIntent() {\n        if (!isActiveOwner()) return",
+            "private fun applyPreferredAudioTrack() {\n        if (!isActiveOwner()) return",
+            "private fun applyPreferredSubtitleTrack() {\n        if (!isActiveOwner()) return",
+            "private fun prepareBingePrefetch(bundle: PlaybackBundle) {\n        if (!isActiveOwner()) return",
+        )) {
+            assertTrue("missing owner guard: $helper", vm.contains(helper))
+        }
+        // A cleared bystander must not stop the owner's playback.
+        assertTrue(vm.contains("PlayerOwnership.release(ownerId)"))
+        // Returning to a screen re-claims ownership.
+        val detail = source("ui/screens/DetailScreen.kt")
+        assertTrue(detail.contains("playerViewModel?.claimPlayerOwnership()"))
+        val player = source("ui/screens/PlayerScreen.kt")
+        assertTrue(player.contains("LaunchedEffect(vm) { vm.claimPlayerOwnership() }"))
+    }
+}

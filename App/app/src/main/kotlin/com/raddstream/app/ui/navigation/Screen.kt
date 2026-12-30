@@ -243,9 +243,19 @@ sealed class Screen(val route: String) {
             "player/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}" +
                 if (audio.isBlank()) "" else "?audio=${encodeRouteArg(audio)}"
 
-        fun decodeStreamId(encoded: String): String = decodeRouteArg(encoded)
+        /**
+         * Navigation already percent-decodes a path argument once
+         * (NavType.StringType Uri.decodes it) before the destination
+         * reads it — exactly as [PlayerLocal.decode] documents. A
+         * second decode here mangled real text: a title/handle with
+         * a literal '+' came back as a space (URLDecoder is form
+         * decoding), and a literal "%20"/"%25" in the title was
+         * decoded again into a space/'%'. The argument Navigation
+         * hands over IS the original text; pass it through.
+         */
+        fun decodeStreamId(navigationArgument: String): String = navigationArgument
 
-        fun decodeTitle(encoded: String): String = decodeRouteArg(encoded)
+        fun decodeTitle(navigationArgument: String): String = navigationArgument
     }
 
     /**
@@ -264,9 +274,12 @@ sealed class Screen(val route: String) {
         fun createRoute(streamId: String, title: String): String =
             "embed/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}"
 
-        fun decodeStreamId(encoded: String): String = decodeRouteArg(encoded)
+        // Same single-decode rule as [Player]: Navigation decoded
+        // the path argument once already; decoding again turned a
+        // literal '+' into a space and "%20" into a space.
+        fun decodeStreamId(navigationArgument: String): String = navigationArgument
 
-        fun decodeTitle(encoded: String): String = decodeRouteArg(encoded)
+        fun decodeTitle(navigationArgument: String): String = navigationArgument
     }
 
     /**

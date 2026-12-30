@@ -852,7 +852,13 @@ class DeviceDownloadsRepository @Inject constructor(
     private val _downloads = MutableStateFlow<List<DeviceDownload>>(emptyList())
     val downloads: StateFlow<List<DeviceDownload>> = _downloads.asStateFlow()
 
-    private var persistedAt = HashMap<String, Long>()
+    // Progress-tick cost guards (30 Dec 2026, see
+    // DownloadProgressPerf): ONE shared ledger-flush throttle for
+    // every download (a flush is a whole-ledger snapshot, so it
+    // already carries all rows), and a per-row decode cache so a
+    // tick never re-parses every row's plan/metadata JSON.
+    private val progressFlushThrottle = ProgressFlushThrottle(PROGRESS_FLUSH_MS)
+    private val rowDecodeCache = DownloadRowDecodeCache()
 
     // 1-23 ROOT CAUSE (Dec 2026), kept as a warning: these three maps
     // MUST stay above any code that can emit the ledger through
@@ -3038,10 +3044,12 @@ class DeviceDownloadsRepository @Inject constructor(
         generation: Long? = null,
     ) {
         if (!isCurrentGeneration(id, generation)) return
+        // One row lookup per tick, shared by every derivation below.
+        val row = entity(id)
         // Monotonic ledger: a stale/in-flight recount never
         // regresses the row (see durableDownloadedBytes).
         val effectiveDownloaded = durableDownloadedBytes(
-            entity(id)?.bytesDownloaded ?: 0L, downloaded,
+            row?.bytesDownloaded ?: 0L, downloaded,
         )
         // Rolling speed over the last five progress ticks (~250 ms apart):
         // the Downloads row and the notification read the same rate, and a
@@ -3053,7 +3061,7 @@ class DeviceDownloadsRepository @Inject constructor(
         while (samples.size > 2 && samples.first().second < cutoff) samples.removeFirst()
         val speed = DownloadSpeed.estimateBytesPerSec(samples.toList())
         // 3872: ETA denominator = frozen painted total, never raw tick.
-        val frozenTotal = entity(id)?.let {
+        val frozenTotal = row?.let {
             frozenDownloadTotal(
                 it.bytesTotal, total, effectiveDownloaded, it.totalFrozen,
                 reportedExact = totalExact || !it.hlsFile,
@@ -3077,9 +3085,15 @@ class DeviceDownloadsRepository @Inject constructor(
             lastBytesChange[id] = effectiveDownloaded to nowMs
         }
         markRunning(id, effectiveDownloaded, total, totalExact, generation)
-        val now = System.currentTimeMillis()
-        if (now - (persistedAt[id] ?: 0L) >= PROGRESS_FLUSH_MS) {
-            persistedAt[id] = now
+        // Shared flush throttle (30 Dec 2026): this used to be
+        // per-download, so N moving downloads each re-serialized
+        // and re-wrote the WHOLE ledger about once a second. One
+        // flush is a whole-ledger snapshot carrying every row's
+        // latest progress, so one per interval total keeps the
+        // same ~1 s staleness bound for every row. Pause /
+        // complete / fail never ride this throttle — they persist
+        // durably through update() before the UI hears about them.
+        if (progressFlushThrottle.tryAcquire(SystemClock.elapsedRealtime())) {
             persist(currentEntities())
         }
     }
@@ -3447,7 +3461,6 @@ class DeviceDownloadsRepository @Inject constructor(
                 errorKind = null,
             )
         }
-        persistedAt.remove(id)
     }
 
     /** Smart downloader: record how many bytes of this row came from watched cache bytes. */
@@ -3511,7 +3524,6 @@ class DeviceDownloadsRepository @Inject constructor(
         bumpDriveGeneration(id)
         UrlHeaderRegistry.shared.removeDownload(id)
         val remaining = load().filterNot { it.id == id }
-        persistedAt.remove(id)
         dropLiveRate(id)
         clearSegmentJournal(id)
         clearHlsFileCheckpoint(id)
@@ -4029,6 +4041,8 @@ class DeviceDownloadsRepository @Inject constructor(
             }
 
     private fun emit(entries: List<DeviceDownloadEntity>) {
+        // The decode cache must not outgrow the ledger it serves.
+        rowDecodeCache.retain(entries.map { it.id }.toSet())
         _downloads.value = entries
             .sortedByDescending { it.enqueuedAt }
             .map { it.toUi() }
@@ -4039,10 +4053,20 @@ class DeviceDownloadsRepository @Inject constructor(
         // the pointer band (1080p label, 480p file). The winning
         // recipe in the persisted plan proves the saved band; paint
         // that. No winner/no proof = stored label, untouched.
-        val winner = RecipePlanCodec.decode(recipePlanJson)?.let { plan ->
-            plan.recipes.firstOrNull { it.recipeId != null && it.recipeId == recipeId }
+        // Cached per row (30 Dec 2026): a progress tick repaints
+        // every row, and re-parsing every row's plan + metadata
+        // JSON on each ~250 ms tick was the tick's biggest cost.
+        // The cache answers until a decode input actually changes,
+        // so the painted band/metadata are identical either way.
+        val (actualBand, metadata) = rowDecodeCache.decode(
+            id, recipePlanJson, recipeId, band, printLabel, metadataJson,
+        ) {
+            val winner = RecipePlanCodec.decode(recipePlanJson)?.let { plan ->
+                plan.recipes.firstOrNull { it.recipeId != null && it.recipeId == recipeId }
+            }
+            winner?.let { actualMintedDownloadBand(it, band ?: printLabel) } to
+                DownloadMetadataSnapshotCodec.decode(metadataJson)
         }
-        val actualBand = winner?.let { actualMintedDownloadBand(it, band ?: printLabel) }
         return DeviceDownload(
         id = id,
         title = title.ifBlank { "Video" },
@@ -4108,7 +4132,7 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId = recipeId,
         exactTotalBytes = exactTotalBytes,
         renameWarning = renameWarning,
-        metadata = DownloadMetadataSnapshotCodec.decode(metadataJson),
+        metadata = metadata,
         coverageJson = coverageJson,
         )
     }

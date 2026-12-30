@@ -103,6 +103,7 @@ import com.raddstream.app.ui.theme.RaddMockupBottomBarHairline
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
+import com.raddstream.app.viewmodel.PlayerViewModel
 import com.raddstream.app.viewmodel.PosterPrefetchViewModel
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
@@ -2237,6 +2238,20 @@ fun RaddStreamNavGraph(
                     androidx.navigation.navDeepLink { uriPattern = Brand.deepLinkUri("detail/{postId}") },
                 ),
             ) { backStackEntry ->
+                // Deferred player: browsing this Detail creates NO
+                // PlayerViewModel. Every Detail entry used to create
+                // a live one (controller bind, 200 ms ticker, sleep
+                // timer, ~25 collectors), and stacked Details fought
+                // over the one shared player. The ViewModel is
+                // created only when a Play event asks for it;
+                // rememberSaveable keeps that across return/process
+                // death once playback has started here.
+                var playerRequested by rememberSaveable { mutableStateOf(false) }
+                val detailPlayerViewModel = if (playerRequested) {
+                    hiltViewModel<PlayerViewModel>(backStackEntry)
+                } else {
+                    null
+                }
                 DetailScreen(
                     // Home fix (Nov 2026): direct play — the rail tile's
                     // play button opens Detail with autoplay, so the tap
@@ -2339,7 +2354,8 @@ fun RaddStreamNavGraph(
                     // the hero carries the same poster key as its source.
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
-                    playerViewModel = hiltViewModel(backStackEntry),
+                    playerViewModel = detailPlayerViewModel,
+                    onPlayerViewModelNeeded = { playerRequested = true },
                 )
             }
 
@@ -2474,10 +2490,15 @@ fun RaddStreamNavGraph(
                     androidx.navigation.navDeepLink { uriPattern = Brand.deepLinkUri("stream/{streamId}/{title}") },
                 ),
             ) { backStackEntry ->
-                val encodedHandle = backStackEntry.arguments?.getString(Screen.Player.ARG_STREAM_ID) ?: ""
-                val encodedTitle = backStackEntry.arguments?.getString(Screen.Player.ARG_TITLE) ?: ""
-                val streamId = Screen.Player.decodeStreamId(encodedHandle)
-                val title = Screen.Player.decodeTitle(encodedTitle)
+                // Navigation percent-decoded these path arguments
+                // once already; decodeStreamId/decodeTitle pass them
+                // through (a second decode mangled '+' and "%20").
+                val streamId = Screen.Player.decodeStreamId(
+                    backStackEntry.arguments?.getString(Screen.Player.ARG_STREAM_ID) ?: "",
+                )
+                val title = Screen.Player.decodeTitle(
+                    backStackEntry.arguments?.getString(Screen.Player.ARG_TITLE) ?: "",
+                )
                 val detailAudio = backStackEntry.arguments
                     ?.getString(Screen.Player.ARG_AUDIO).orEmpty()
                 // Kids Lock: the player destination also matches the

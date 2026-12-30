@@ -275,6 +275,9 @@ internal fun PlayerScreenContent(
     embeddedHorizontal: Boolean = false,
     onHorizontalChange: ((Boolean) -> Unit)? = null,
 ) {
+    // This player surface is on screen: its ViewModel owns the
+    // shared player (a stacked Detail's ViewModel is a bystander).
+    LaunchedEffect(vm) { vm.claimPlayerOwnership() }
     var horizontalState by remember(startHorizontal) { mutableStateOf(startHorizontal) }
     val horizontal = externalHorizontal ?: horizontalState
     val latestHorizontal by rememberUpdatedState(horizontal)

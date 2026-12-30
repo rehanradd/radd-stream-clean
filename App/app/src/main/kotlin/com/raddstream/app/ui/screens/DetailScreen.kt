@@ -328,6 +328,16 @@ fun DetailScreen(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     playerViewModel: PlayerViewModel? = null,
+    /**
+     * Deferred player (stacked-Detail fix): non-null when the caller
+     * will create [playerViewModel] on demand. Browsing a Detail must
+     * not create a live PlayerViewModel (controller bind, ticker,
+     * collectors) — only a Play event asks for one, via this callback,
+     * and the event is held until the ViewModel lands. Null keeps the
+     * old behaviour: no ViewModel means play routes to the player
+     * screen (previews/tests).
+     */
+    onPlayerViewModelNeeded: (() -> Unit)? = null,
     onPlayerNextEpisode: (String?, Int?, Int, Int) -> Unit = { _, _, _, _ -> },
     onPlayerOpenPost: (Int) -> Unit = {},
     onPlayerActorClick: (String) -> Unit = {},
@@ -443,6 +453,44 @@ fun DetailScreen(
     // the player 5x/s. Only small slot composables read the holder.
     val playerStateHolder = playerViewModel?.uiState?.collectAsState()
     DisposableEffect(playerViewModel) { onDispose { if (playerStarted) playerViewModel?.pauseForPipClose() } }
+    // Deferred player: the nav-event collector below is keyed on the
+    // event flow only, so it must read the CURRENT ViewModel, not the
+    // null it was first composed with.
+    val latestPlayerViewModel by rememberUpdatedState(playerViewModel)
+    val latestPlayerViewModelNeeded by rememberUpdatedState(onPlayerViewModelNeeded)
+    var pendingPlayerEvent by remember(detailPostKey) { mutableStateOf<DetailNavigationEvent?>(null) }
+    // Top screen owns the shared player: returning to this Detail
+    // (its ViewModel may have been a stacked bystander) claims it.
+    LaunchedEffect(playerViewModel) { playerViewModel?.claimPlayerOwnership() }
+    fun executePlayerEvent(event: DetailNavigationEvent, vm: PlayerViewModel) {
+        when (event) {
+            is DetailNavigationEvent.PlayStream -> {
+                vm.applyDetailAudioPick(event.audioLanguage)
+                vm.startStreamHandle(
+                    event.streamId, event.title,
+                    startOverrideMs = event.startMs.takeIf { it > 0L },
+                )
+                playerStarted = true
+                playerExpanded = consumeFullscreenIntent()
+            }
+            is DetailNavigationEvent.PlayLocal -> {
+                vm.startLocalUri(event.uri, event.title, event.startMs)
+                playerStarted = true
+                playerExpanded = consumeFullscreenIntent()
+            }
+            else -> Unit
+        }
+    }
+    // The held Play event runs the moment the deferred ViewModel
+    // lands; latest tap wins if Play was pressed again meanwhile.
+    LaunchedEffect(playerViewModel, pendingPlayerEvent) {
+        val vm = playerViewModel
+        val event = pendingPlayerEvent
+        if (vm != null && event != null) {
+            pendingPlayerEvent = null
+            executePlayerEvent(event, vm)
+        }
+    }
     // One player, shape only (27 Dec 2026, YouTube rule): the SAME
     // PlayerScreenContent — same PlayerView surface, controller,
     // clock, seekbar and locked chrome — moves between the Detail
@@ -650,13 +698,15 @@ fun DetailScreen(
                     // the "Starting…" guard ends here — coming back from a
                     // failed player must never leave Play stuck on it.
                     viewModel.clearPlayStarting()
-                    if (playerViewModel != null) {
-                        playerViewModel.applyDetailAudioPick(event.audioLanguage)
-                        playerViewModel.startStreamHandle(event.streamId, event.title, startOverrideMs = event.startMs.takeIf { it > 0L })
-                        playerStarted = true
-                        playerExpanded = consumeFullscreenIntent()
-                    } else {
-                        onPlayStream(event.streamId, event.title, event.audioLanguage)
+                    val vm = latestPlayerViewModel
+                    val requestPlayer = latestPlayerViewModelNeeded
+                    when {
+                        vm != null -> executePlayerEvent(event, vm)
+                        requestPlayer != null -> {
+                            pendingPlayerEvent = event
+                            requestPlayer()
+                        }
+                        else -> onPlayStream(event.streamId, event.title, event.audioLanguage)
                     }
                 }
                 is DetailNavigationEvent.OpenProviderPage -> {
@@ -664,11 +714,18 @@ fun DetailScreen(
                     onOpenProviderPage(event.streamId, event.title)
                 }
                 is DetailNavigationEvent.OpenExternal -> openInExternalPlayer(context, event.playUrl)
-                is DetailNavigationEvent.PlayLocal -> if (playerViewModel != null) {
-                        playerViewModel.startLocalUri(event.uri, event.title, event.startMs)
-                        playerStarted = true
-                        playerExpanded = consumeFullscreenIntent()
-                    } else onPlayLocal(event.uri, event.title, event.startMs)
+                is DetailNavigationEvent.PlayLocal -> {
+                    val vm = latestPlayerViewModel
+                    val requestPlayer = latestPlayerViewModelNeeded
+                    when {
+                        vm != null -> executePlayerEvent(event, vm)
+                        requestPlayer != null -> {
+                            pendingPlayerEvent = event
+                            requestPlayer()
+                        }
+                        else -> onPlayLocal(event.uri, event.title, event.startMs)
+                    }
+                }
                 is DetailNavigationEvent.OpenDownloads -> onOpenDownloads()
                 is DetailNavigationEvent.DownloadNeedsPermission ->
                     downloadWithStoragePermission { viewModel.retryLastDownload() }
@@ -839,6 +896,7 @@ fun DetailScreen(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     playerViewModel = playerViewModel,
+                    playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
                     playerStarted = playerStarted,
                     playerExpanded = playerExpanded,
                     playerStateHolder = playerStateHolder,
@@ -1150,6 +1208,7 @@ fun DetailScreen(
                     }
                 },
                 playerViewModel = playerViewModel,
+                playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
                 playerStarted = playerStarted,
                 playerExpanded = playerExpanded,
                 playerStateHolder = playerStateHolder,
@@ -1911,6 +1970,8 @@ internal fun DetailContent(
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
     onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
     playerViewModel: PlayerViewModel? = null,
+    /** True when a player exists OR will be created on Play (deferred). */
+    playerAvailable: Boolean = playerViewModel != null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
     playerStateHolder: androidx.compose.runtime.State<com.raddstream.app.player.PlayerUiState>? = null,
@@ -2223,6 +2284,7 @@ internal fun DetailContent(
                     inlinePaused = playStarting || hasDownloadProgress,
                     onFullscreenInline = onFullscreenInline,
                     playerViewModel = playerViewModel,
+                    playerAvailable = playerAvailable,
                     playerStarted = playerStarted,
                     playerExpanded = playerExpanded,
                     playerStateHolder = playerStateHolder,
@@ -3990,6 +4052,8 @@ private fun DetailHeroSection(
     selectedSeasonNumber: Int? = null,
     selectedEpisodeNumber: Int? = null,
     playerViewModel: PlayerViewModel? = null,
+    /** True when a player exists OR will be created on Play (deferred). */
+    playerAvailable: Boolean = playerViewModel != null,
     playerStarted: Boolean = false,
     playerExpanded: Boolean = false,
     playerStateHolder: androidx.compose.runtime.State<com.raddstream.app.player.PlayerUiState>? = null,
@@ -4290,7 +4354,7 @@ private fun DetailHeroSection(
                     onClick = {
                         if (!heroLoading && heroPlayEnabled) {
                             tapLoading = true
-                            if (playerViewModel != null) {
+                            if (playerAvailable) {
                                 onPlayIntent(false, selectedSeasonNumber, selectedEpisodeNumber)
                                 onPlayPrimary()
                             } else if (inline != null && !inlineFailed && inlineMatchesSelection) {

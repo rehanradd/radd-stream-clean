@@ -280,6 +280,26 @@ class PlayerViewModel @Inject constructor(
     private val store: PlayerSessionStore = PlayerSessionStore.Instance
 
     /**
+     * Stacked-Detail ownership (see [PlayerOwnership]): this
+     * ViewModel may drive the one shared player only while it is the
+     * claimed owner. A stacked Detail's ViewModel stays alive under
+     * the top screen; without this gate its ticker, sleep timer,
+     * collectors and listener kept fighting the title on screen.
+     */
+    private val ownerId: Int = PlayerOwnership.newOwnerId()
+
+    private fun isActiveOwner(): Boolean = PlayerOwnership.isActive(ownerId)
+
+    /**
+     * This ViewModel's screen is the top screen again (returning to a
+     * stacked Detail, or the standalone player over a Detail): it
+     * owns the shared player from here. Idempotent.
+     */
+    fun claimPlayerOwnership() {
+        PlayerOwnership.claim(ownerId)
+    }
+
+    /**
      * G7 — SEAM: the headers subtitle fetches send. Default: the active
      * rendition's PlaybackInfo.httpHeaders — the same source #1 uses, and
      * the ONLY source (see [SubtitleHeaderProvider]). #1 has merged, so
@@ -799,6 +819,9 @@ class PlayerViewModel @Inject constructor(
     private var customSubtitleFromBundle: Boolean = false
 
     init {
+        // Created because its screen is on top / a play is starting:
+        // it owns the shared player until another screen claims it.
+        claimPlayerOwnership()
         // Drop pre-identity-gate resume clocks before any seed read.
         viewModelScope.launch { resumeIdentityPurge?.ensure() }
         connectController()
@@ -840,7 +863,9 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.dataSaver.collect { enabled ->
                 dataSaver = enabled
-                com.raddstream.app.player.PlayerSessionStore.Instance.stageDataSaver(enabled)
+                if (isActiveOwner()) {
+                    com.raddstream.app.player.PlayerSessionStore.Instance.stageDataSaver(enabled)
+                }
                 _ui.update { it.copy(dataSaver = enabled) }
                 armQualityChoices()
             }
@@ -960,7 +985,9 @@ class PlayerViewModel @Inject constructor(
             settingsRepository.decoderMode.collect { name ->
                 if (persistedDecoderApplied) return@collect
                 persistedDecoderApplied = true
-                store.setDecoderMode(DecoderMode.fromPersistedName(name))
+                if (isActiveOwner()) {
+                    store.setDecoderMode(DecoderMode.fromPersistedName(name))
+                }
             }
         }
         // The stored subtitle look. Nothing is written back: the sync offset belongs to this
@@ -1004,9 +1031,9 @@ class PlayerViewModel @Inject constructor(
         // 3892 remembered choices across restart/next title.
         viewModelScope.launch {
             settingsRepository.playbackSpeed.collect { speed ->
-                store.setPlaybackSpeed(speed)
+                if (isActiveOwner()) store.setPlaybackSpeed(speed)
                 _ui.update { it.copy(speed = speed) }
-                controller?.let { c ->
+                if (isActiveOwner()) controller?.let { c ->
                     if (c.playbackParameters.speed != speed) {
                         c.playbackParameters = PlaybackParameters(speed)
                     }
@@ -1068,7 +1095,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 // Audit F2: arm-before-connect missed the outgoing
                 // pause; apply it now, before publishing isPlaying.
-                if (shouldPauseOutgoingOnConnect(
+                if (isActiveOwner() && shouldPauseOutgoingOnConnect(
                         awaitingNewItem, tickerGateArmedForLoad,
                         c.currentMediaItem?.mediaId, tickerGateBundleFresh,
                         bundleMediaIds(),
@@ -1078,7 +1105,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 // The service is a process singleton and may still hold a previous screen's
                 // sync; a fresh ViewModel starts at 0, so publish that before playback starts.
-                store.subtitleOffsetMs = _ui.value.subtitle.delayMs
+                if (isActiveOwner()) store.subtitleOffsetMs = _ui.value.subtitle.delayMs
                 c.addListener(playerListener)
                 // Batch3: seed tracks on re-entry; service singleton may not re-report.
                 runCatching { playerListener.onTracksChanged(c.currentTracks) }
@@ -1109,7 +1136,9 @@ class PlayerViewModel @Inject constructor(
                 // sheet never shows a speed the player is not using.
                 val savedSpeed = store.playbackSpeed.value
                 _ui.update { it.copy(speed = savedSpeed) }
-                if (c.playbackParameters.speed != savedSpeed) c.playbackParameters = PlaybackParameters(savedSpeed)
+                if (isActiveOwner() && c.playbackParameters.speed != savedSpeed) {
+                    c.playbackParameters = PlaybackParameters(savedSpeed)
+                }
                 _ui.update { it.copy(connected = true) }
                 startTicker()
             } catch (t: Throwable) {
@@ -1200,7 +1229,7 @@ class PlayerViewModel @Inject constructor(
             noFrameWatchdogFires = 0
             // The frame is the proof: only now may the staged recipe
             // `played` report leave the phone (mint alone never does).
-            reportRecipePlayedAfterFrame()
+            if (isActiveOwner()) reportRecipePlayedAfterFrame()
             manualQualityStepDownJob?.cancel(); manualQualityStepDownJob = null; manualQualityStepDownBand = null
             // A rendered frame is the only honest "this copy works":
             // the auto-wave round budget re-arms here, never on
@@ -1310,7 +1339,7 @@ class PlayerViewModel @Inject constructor(
             // below; start-success arms and notice clears wait for
             // the rendered first frame (onRenderedFirstFrame) or
             // the ticker's provenStart audio-only exception.
-            if (playbackState == Player.STATE_READY) {
+            if (playbackState == Player.STATE_READY && isActiveOwner()) {
                 sawReadyThisLoad = true
                 // 5059: banked pre-frame seek applies at READY,
                 // before the picture settles at the wrong place.
@@ -1320,7 +1349,7 @@ class PlayerViewModel @Inject constructor(
             if (playbackState == Player.STATE_ENDED) {
                 seekTimingArm = null
             }
-            if (playbackState == Player.STATE_ENDED && sawReadyThisLoad) {
+            if (playbackState == Player.STATE_ENDED && sawReadyThisLoad && isActiveOwner()) {
                 rememberResume()
                 handleSleepEndOfVideo()
                 maybeAutoDeleteWatchedEpisode()
@@ -1526,7 +1555,9 @@ class PlayerViewModel @Inject constructor(
                 // offsets land here, before the first frame the viewer
                 // judges. A rung switch is the same bundle, so the guard
                 // inside applySavedSyncPrefs keeps it from re-reading.
-                applySavedSyncPrefs(b?.target?.workKey?.takeIf { it.isNotBlank() })
+                if (isActiveOwner()) {
+                    applySavedSyncPrefs(b?.target?.workKey?.takeIf { it.isNotBlank() })
+                }
                 // A1: a new bundle is a new title — a manual pin from the
                 // last one must not leak into it. A pack retarget is the
                 // same file/renditions with a new episode: manual quality
@@ -1555,7 +1586,7 @@ class PlayerViewModel @Inject constructor(
                     if (b != null) hideAllSheets()
                     bingePlanner.reset()
                     nextEpisodeHandle = null
-                    store.stageNextPreload(null)
+                    if (isActiveOwner()) store.stageNextPreload(null)
                     preparedNextEpisode = null
                     _ui.update { it.copy(hasNextEpisode = null) }
                     publishNextEpisode()
@@ -1581,7 +1612,7 @@ class PlayerViewModel @Inject constructor(
                     if (b != null && (_ui.value.audioOnly || _ui.value.stereoOnly)) {
                         _ui.update { trackModesResetForNewEpisode(it) }
                         publishTrackIntent()
-                        controller?.let { c ->
+                        if (isActiveOwner()) controller?.let { c ->
                             c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
                                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                                 .setMaxAudioChannelCount(Integer.MAX_VALUE)
@@ -1659,7 +1690,7 @@ class PlayerViewModel @Inject constructor(
                         _events.emit(PlayerEvent.Message(
                             ManualQualityFallbackPolicy.slowMessage(previousBand, band)))
                     }
-                    armManualQualityStepDown(band)
+                    if (isActiveOwner()) armManualQualityStepDown(band)
                 }
             }
         }
@@ -1704,7 +1735,7 @@ class PlayerViewModel @Inject constructor(
                 // which is the proof that reopens the gate.
                 // 3902: give-up settles track inventory as unavailable
                 // (known-empty), so audio/CC sheets stop Checking.
-                val willAutoWave = pair != null &&
+                val willAutoWave = isActiveOwner() && pair != null &&
                     DownloadedLocalPolicy.autoWaveAllowed(isDownloadedLocalNow()) &&
                     store.currentSyncScope()?.postId?.let { it > 0 } == true &&
                     autoWaveJob?.isActive != true &&
@@ -1759,7 +1790,7 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             store.nextEpisode.collect { action ->
-                if (action != null) handleCrossEpisodeAction(action)
+                if (action != null && isActiveOwner()) handleCrossEpisodeAction(action)
             }
         }
         // Hybrid recipe engine (10 Dec 2026): the service asks for a
@@ -1769,7 +1800,9 @@ class PlayerViewModel @Inject constructor(
         // the load re-fires at the saved position. A failed re-mint hands
         // off honestly instead of looping on a dead address.
         viewModelScope.launch {
-            store.recipeRemintRequests.collect { request -> handleRecipeRemint(request) }
+            store.recipeRemintRequests.collect { request ->
+                if (isActiveOwner()) handleRecipeRemint(request)
+            }
         }
     }
 
@@ -2010,6 +2043,17 @@ class PlayerViewModel @Inject constructor(
         var lastSleepTick = System.currentTimeMillis()
         tickerJob = viewModelScope.launch {
             while (true) {
+                // Stacked-Detail bystander: another screen owns the
+                // shared player. No clock publish, sleep countdown,
+                // stall recovery, autoplay or resume write from here
+                // until this screen claims ownership again. The sleep
+                // baseline resets so the countdown does not jump by
+                // the whole time spent stacked.
+                if (!isActiveOwner()) {
+                    lastSleepTick = System.currentTimeMillis()
+                    delay(500)
+                    continue
+                }
                 val c = controller
                 if (c != null && c.isConnected) {
                     val now = System.currentTimeMillis()
@@ -2927,6 +2971,7 @@ class PlayerViewModel @Inject constructor(
      * came from a scraper, and never one that names where the file lives.
      */
     fun startStreamHandle(streamId: String, title: String, startOverrideMs: Long? = null, isQualitySwitch: Boolean = false) {
+        claimPlayerOwnership()
         // Lane P3: latest-wins load token + own-start seed BEFORE
         // any await. A slower seed for an older tap must never
         // begin over this one; the clock paints this load's own
@@ -3180,6 +3225,7 @@ class PlayerViewModel @Inject constructor(
         startMs: Long? = null,
         explicitStartOver: Boolean = false,
     ) {
+        claimPlayerOwnership()
         val clean = uri.trim()
         if (clean.isEmpty()) return
         _ui.update { it.copy(isDownloadedLocal = true) }
@@ -3852,6 +3898,7 @@ class PlayerViewModel @Inject constructor(
      * restart, position and audio track are preserved by Media3.
      */
     private fun expandQualityRungsFromTracks(tracks: Tracks) {
+        if (!isActiveOwner()) return
         val plan = ladderPlan ?: return
         val activeId = _ui.value.activeRendition?.playback?.streamId ?: return
         if (activeId == "local") return
@@ -3970,6 +4017,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun armQualityChoices() {
+        if (!isActiveOwner()) return
         // A quality switch is staging toward another rung: re-arming
         // from the still-active rung would overwrite the optimistic
         // sheet state and the manual pin mid-stage. The commit (or a
@@ -4614,6 +4662,7 @@ class PlayerViewModel @Inject constructor(
      * the label moves with selectQualityBand at once.
      */
     private fun armManualQualityStepDown(band: String?) {
+        if (!isActiveOwner()) return
         if (band.isNullOrBlank()) return
         if (manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
         manualQualityStepDownJob?.cancel()
@@ -4643,6 +4692,7 @@ class PlayerViewModel @Inject constructor(
                 )
             ) return@launch
             lower ?: return@launch
+            if (!isActiveOwner()) return@launch
             manualQualityStepDownBand = null
             // No toast yet: the mint may land a band lower than the
             // planned step. Commit speaks once, naming the actual
@@ -4667,6 +4717,9 @@ class PlayerViewModel @Inject constructor(
         stepDownFromBand: String? = null,
         unavailableFromBand: String? = null,
     ) {
+        // Staged under a screen that has since been stacked under
+        // another title: never commit over the owner's playback.
+        if (!isActiveOwner()) return
         if (_ui.value.pendingQualityBand != null) {
             _ui.update { it.copy(pendingQualityBand = null) }
         }
@@ -6493,6 +6546,7 @@ class PlayerViewModel @Inject constructor(
 
     /** Commit a staged seek, re-checking the gates that may have moved while staging. */
     private fun commitSeek(targetMs: Long) {
+        if (!isActiveOwner()) return
         val c = controller ?: return
         val s = _ui.value
         if (s.locked || s.isLive || stagedLiveChannel || c.playbackState == Player.STATE_ENDED) return
@@ -6711,6 +6765,7 @@ class PlayerViewModel @Inject constructor(
      * from [AudioBoostUi.honestSummary] and not from the requested number.
      */
     private fun applyPlayerVolume() {
+        if (!isActiveOwner()) return
         val state = _ui.value
         val fade = if (state.sleep.mode == SleepMode.COUNTDOWN) {
             SleepTimer.volumeFactorFor(state.sleep.remainingMs, state.sleep.fadeMs)
@@ -6729,6 +6784,7 @@ class PlayerViewModel @Inject constructor(
      * equalizer state. The service collects this and applies it live.
      */
     private fun pushAudioEnhancement(dspGain: Float) {
+        if (!isActiveOwner()) return
         store.setAudioEnhancement(AudioEnhancementSettings(dspGain, _ui.value.eqState))
     }
 
@@ -7650,6 +7706,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun prepareBingePrefetch(bundle: PlaybackBundle) {
+        if (!isActiveOwner()) return
         // Lane C2: panel prewarm_next_enabled gates this prewarming
         // (its name), never a manual Prev/Next tap. With prewarm
         // off, hasNext stays unknown and Next still shows tappable;
@@ -9221,6 +9278,7 @@ class PlayerViewModel @Inject constructor(
      * owns the choice: a null band clears any stale pin.
      */
     private fun applyManualVideoConstraint() {
+        if (!isActiveOwner()) return
         val c = controller ?: return
         // 3856: a refused-band step-down pin must survive tracks
         // reports even under Auto — clearing it re-pinned refused.
@@ -9343,6 +9401,7 @@ class PlayerViewModel @Inject constructor(
      * overlay also silences native text. Safe with no controller.
      */
     private fun publishTrackIntent() {
+        if (!isActiveOwner()) return
         val state = _ui.value
         val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
             ?.takeIf { it.isNotBlank() }
@@ -9373,6 +9432,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun applyPreferredAudioTrack() {
+        if (!isActiveOwner()) return
         val state = _ui.value
         // B2 (player-universality): hand the standing preference to
         // Media3 itself, so a rebuilt item starts on the right track
@@ -9524,6 +9584,7 @@ class PlayerViewModel @Inject constructor(
      * off": it disables the text renderer, which also quietens a native external file.
      */
     private fun applyPreferredSubtitleTrack() {
+        if (!isActiveOwner()) return
         val c = controller ?: return
         val state = _ui.value
         // D4 (player universality): the stored subtitle language never reached Media3 —
@@ -9676,6 +9737,7 @@ class PlayerViewModel @Inject constructor(
         val previousOptions = _ui.value.bundleSubtitleTracks
         val options = bundleSubtitleOptions(rendition.tracks)
         _ui.update { it.copy(bundleSubtitleTracks = options) }
+        if (!isActiveOwner()) return
         val state = _ui.value
         val bundleKey = bingeBundleKey(bundle).orEmpty()
         val effectiveSubtitle = manualSubtitleLanguage ?: state.preferredSubtitleLanguage
@@ -10989,6 +11051,7 @@ class PlayerViewModel @Inject constructor(
      * [KeepUiState.Unavailable] is the state this screen already renders as "no keep here".
      */
     fun refreshKeepState() {
+        if (!isActiveOwner()) return
         keepJob?.cancel()
         latestSnapshot = null
         // Player review D3: keepRequested is the user-tap flag the old time-row
@@ -11146,8 +11209,11 @@ class PlayerViewModel @Inject constructor(
         // playing after Back to the Live TV grid. Stop the session player
         // first (after rememberResume, so the position is banked before
         // the stop resets it), then release the controller.
-        runCatching { controller?.pause() }
-        runCatching { controller?.stop() }
+        if (isActiveOwner()) {
+            runCatching { controller?.pause() }
+            runCatching { controller?.stop() }
+        }
+        PlayerOwnership.release(ownerId)
         _player.value = null
         controller?.removeListener(playerListener)
         controller?.release()
