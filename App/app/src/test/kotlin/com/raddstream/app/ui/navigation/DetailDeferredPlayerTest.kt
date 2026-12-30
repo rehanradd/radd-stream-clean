@@ -51,6 +51,12 @@ class DetailDeferredPlayerTest {
         val detail = source("ui/screens/DetailScreen.kt")
         assertTrue(detail.contains("pendingPlayerEvent = event"))
         assertTrue(detail.contains("LaunchedEffect(playerViewModel, pendingPlayerEvent)"))
+        // Earnvids 31 Dec 2026: the held crowned event and the
+        // surface-heal flag must not reset with detailPostKey —
+        // that identity flip dropped the winner silently.
+        assertFalse(detail.contains("var pendingPlayerEvent by remember(detailPostKey)"))
+        assertFalse(detail.contains("var playRequestedHere by rememberSaveable(detailPostKey)"))
+        assertTrue(detail.contains("var pendingPlayerEvent by rememberSaveable("))
         assertTrue(detail.contains("executePlayerEvent(event, vm)"))
         // Hero centre Play must keep the playPrimary path before the
         // ViewModel exists, not fall into the inline-preview path.

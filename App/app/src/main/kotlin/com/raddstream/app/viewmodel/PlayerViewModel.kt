@@ -3057,7 +3057,12 @@ class PlayerViewModel @Inject constructor(
             // nicety, and five seconds without an answer means playing from
             // the start instead of waiting on a row.
             seedResumeFromStoredPositions(streamId, startOverrideMs, syncTimeoutMs = 5_000)
-            if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
+            if (!loadTokenIsLatest(loadToken, latestLoadToken)) {
+                // Never silent: a crowned winner dropped here
+                // looked exactly like a host no-start on device.
+                Log.i("RaddPlayer", "startStreamHandle dropped stale load token")
+                return@launch
+            }
             val scope = store.peekWorkRef(streamId)
             val currentBundle = _ui.value.bundle
             // A failed attempt never skips: Play again on the same

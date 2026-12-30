@@ -465,7 +465,11 @@ fun DetailScreen(
     // and can reset on an identity flip after the nav event was
     // consumed, leaving audio playing behind the poster forever
     // (Limrun/Revyl 31 Dec 2026, firstFrameMs=-1).
-    var playRequestedHere by rememberSaveable(detailPostKey) { mutableStateOf(false) }
+    // NOT keyed on detailPostKey: the identity flip this heal
+    // exists for reset the flag with the same key, so the heal
+    // could never fire (earnvids 31 Dec 2026). One Detail entry
+    // is one title; stacked entries keep separate saved state.
+    var playRequestedHere by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ownsSharedMediaHolder?.value, playRequestedHere) {
         if (ownsSharedMediaHolder?.value == true && playRequestedHere && !playerStarted) {
             playerStarted = true
@@ -485,7 +489,42 @@ fun DetailScreen(
     // null it was first composed with.
     val latestPlayerViewModel by rememberUpdatedState(playerViewModel)
     val latestPlayerViewModelNeeded by rememberUpdatedState(onPlayerViewModelNeeded)
-    var pendingPlayerEvent by remember(detailPostKey) { mutableStateOf<DetailNavigationEvent?>(null) }
+    // Saveable and NOT keyed on detailPostKey: a crowned Play
+    // event held here while the deferred ViewModel is created
+    // must survive an identity flip / composition recreation.
+    // Plain remember(detailPostKey) dropped it silently —
+    // winner crowned, ViewModel created, player never started,
+    // centre Play back with no error (earnvids 31 Dec 2026).
+    var pendingPlayerEvent by rememberSaveable(
+        stateSaver = listSaver<DetailNavigationEvent?, Any>(
+            save = { event ->
+                when (event) {
+                    is DetailNavigationEvent.PlayStream -> listOf(
+                        "stream", event.streamId, event.title,
+                        event.audioLanguage ?: "", event.startMs,
+                    )
+                    is DetailNavigationEvent.PlayLocal -> listOf(
+                        "local", event.uri, event.title, "", event.startMs,
+                    )
+                    else -> emptyList()
+                }
+            },
+            restore = { saved ->
+                if (saved.size < 5) null else when (saved[0] as String) {
+                    "stream" -> DetailNavigationEvent.PlayStream(
+                        saved[1] as String, saved[2] as String,
+                        (saved[3] as String).takeIf { it.isNotBlank() },
+                        saved[4] as Long,
+                    )
+                    "local" -> DetailNavigationEvent.PlayLocal(
+                        saved[1] as String, saved[2] as String,
+                        saved[4] as Long,
+                    )
+                    else -> null
+                }
+            },
+        ),
+    ) { mutableStateOf<DetailNavigationEvent?>(null) }
     // Top screen owns the shared player: returning to this Detail
     // (its ViewModel may have been a stacked bystander) claims it.
     LaunchedEffect(playerViewModel) { playerViewModel?.claimPlayerOwnership() }
@@ -754,7 +793,9 @@ fun DetailScreen(
                     when {
                         vm != null -> executePlayerEvent(event, vm)
                         requestPlayer != null -> {
+                            playRequestedHere = true
                             pendingPlayerEvent = event
+                            android.util.Log.i("RaddSurface", "pending play event held for deferred player")
                             requestPlayer()
                         }
                         else -> onPlayStream(event.streamId, event.title, event.audioLanguage)
@@ -771,7 +812,9 @@ fun DetailScreen(
                     when {
                         vm != null -> executePlayerEvent(event, vm)
                         requestPlayer != null -> {
+                            playRequestedHere = true
                             pendingPlayerEvent = event
+                            android.util.Log.i("RaddSurface", "pending play event held for deferred player")
                             requestPlayer()
                         }
                         else -> onPlayLocal(event.uri, event.title, event.startMs)
