@@ -53,7 +53,7 @@ class PlayerSmoothHorizontal20261229Test {
         val chrome = source("src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt")
         val horizontal = chrome.substringAfter("internal fun HorizontalPlayerControls(")
         assertTrue(horizontal.contains("AnimatedVisibility("))
-        assertTrue(horizontal.contains("visible = true") // portrait controls always, centre hides)
+        assertTrue(horizontal.contains("visible = true"))
         assertFalse(horizontal.contains("scaleIn("))
         assertFalse(horizontal.contains("scaleOut("))
     }
