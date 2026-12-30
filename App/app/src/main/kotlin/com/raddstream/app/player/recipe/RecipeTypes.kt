@@ -264,6 +264,12 @@ data class MintedRecipe(
      *  0/1 = no provider fallback exists; >=2 = excluding the
      *  bound group can still reach an untried provider. */
     val optionalGroupCount: Int = 0,
+    /** Split A/V: recipe extract bound a separate audio stream
+     *  (audio_url alias) beside file_url. Null = muxed/none.
+     *  Never logged/persisted, same lifetime as fileUrl. */
+    val audioUrl: String? = null,
+    /** Recipe extract bound a subtitle file (subtitle_url alias). */
+    val subtitleUrl: String? = null,
 ) {
     /** The one mint lifetime every door reads: earliest of the
      *  server refresh points and mint TTL, capped, with a

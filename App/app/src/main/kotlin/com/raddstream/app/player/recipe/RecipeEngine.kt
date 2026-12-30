@@ -1220,6 +1220,15 @@ class RecipeEngine(
         // corrected Referer/Origin map before the first
         // probe/media fetch and re-registers it there.
         UrlHeaderRegistry.shared.register(fileUrl, outputHeaders)
+        // Split A/V auto-catch: audio_url/subtitle_url binds were
+        // dropped here, so a video-only file_url played silent
+        // and extracted subtitles never reached the player.
+        val audioUrl = selectSidecarUrl(outputs, lastUrl, AUDIO_URL_ALIASES)
+            ?.takeIf { it != fileUrl }
+        val subtitleUrl = selectSidecarUrl(outputs, lastUrl, SUBTITLE_URL_ALIASES)
+            ?.takeIf { it != fileUrl }
+        audioUrl?.let { UrlHeaderRegistry.shared.register(it, outputHeaders) }
+        subtitleUrl?.let { UrlHeaderRegistry.shared.register(it, outputHeaders) }
         return RecipeOutcome.Minted(
             MintedRecipe(
                 recipe = recipe,
@@ -1229,6 +1238,8 @@ class RecipeEngine(
                 mintedAtElapsedMs = System.nanoTime() / 1_000_000L,
                 boundOptionalGroup = boundOptionalGroup,
                 optionalGroupCount = optionalGroupCount,
+                audioUrl = audioUrl,
+                subtitleUrl = subtitleUrl,
                 // Honest minted band: seed truth above the wanted
                 // category labels as its own category, so warm
                 // join / locked Auto / pill never call a 1080 file
@@ -2099,6 +2110,20 @@ class RecipeEngine(
         return null
     }
 
+    /** First http(s) URL bound under a sidecar alias, normalised
+     *  against the last bridge page like file_url. */
+    private fun selectSidecarUrl(
+        outputs: Map<String, StepOutput>, lastUrl: String?, aliases: Set<String>,
+    ): String? {
+        for (alias in aliases) {
+            val raw = outputs[alias]?.body?.trim().orEmpty()
+            if (raw.isEmpty()) continue
+            val normalized = normalizeUrl(unescapeExtracted(raw), lastUrl)
+            if (normalized != null && isHttpUrl(normalized)) return normalized
+        }
+        return null
+    }
+
     private fun isMediaUrl(url: String): Boolean {
         val path = url.substringBefore('?').substringBefore('#').lowercase()
         return MEDIA_SUFFIXES.any { path.endsWith(it) }
@@ -2547,6 +2572,13 @@ class RecipeEngine(
             "file_url", "fileUrl", "stream_url", "video_url", "final_url",
             "play_url", "media_url", "hls_url", "url", "link", "src",
             "stream", "video", "hls", "file",
+        )
+        val AUDIO_URL_ALIASES: Set<String> = setOf(
+            "audio_url", "audioUrl", "audio_stream", "audio_link", "audio_src",
+        )
+        val SUBTITLE_URL_ALIASES: Set<String> = setOf(
+            "subtitle_url", "subtitleUrl", "sub_url", "caption_url",
+            "captions_url", "srt_url", "vtt_url",
         )
         val SEED_NAMES: Set<String> = setOf(
             "band", "quality", "resolution", "tier", "quality_label",

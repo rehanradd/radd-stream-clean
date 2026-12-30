@@ -77,7 +77,19 @@ class OfflineSidecarMediaSourceFactory(
             sidecarsForUri(uri)
                 .filter { it.kind == OfflineSidecarKind.AUDIO }
         }
-        if (audioSidecars.isEmpty()) return videoSource
+        // Online split A/V: tag = separate audio stream URL minted
+        // beside the video. Merge it like an offline sidecar.
+        val onlineAudio = (mediaItem.localConfiguration?.tag as? String)
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        if (audioSidecars.isEmpty() && onlineAudio == null) return videoSource
+        if (onlineAudio != null && audioSidecars.isEmpty()) {
+            if (sidecarsDroppedFor(uri)) return videoSource
+            val audioSource = delegate.createMediaSource(
+                MediaItem.Builder().setUri(onlineAudio)
+                    .setMediaId("online-separate-audio").build(),
+            )
+            return MergingMediaSource(true, audioSource, videoSource)
+        }
         val audioSources = audioSidecars.map { sidecar ->
             baseFactory.createMediaSource(PlaybackMediaItemFactory.sidecarAudioItem(sidecar))
         }

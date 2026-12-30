@@ -137,6 +137,9 @@ data class PlaybackInfo(
     val backupStreamIds: List<String> = emptyList(),
     /** 3849: host label for display (per-host verdicts), when the server sends one. */
     @SerializedName("host") val host: String? = null,
+    /** Split A/V minted on device: separate audio stream to merge
+     *  beside playUrl. Local mint state only, never wire/persisted. */
+    @Transient val separateAudioUrl: String? = null,
 ) {
     fun playabilityOrUnknown(): Playability = Playability.fromWire(playabilityWire)
     /**

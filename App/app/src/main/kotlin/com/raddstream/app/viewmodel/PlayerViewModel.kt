@@ -3713,7 +3713,15 @@ class PlayerViewModel @Inject constructor(
         // old copy's SRT over a fallback print is wrong timing/
         // language, and an empty list honestly means this copy has
         // no external subtitles (embedded still report via Media3).
-        val mintedSubtitles = recipeSubtitleTracks(minted.recipe)
+        val mintedSubtitles = recipeSubtitleTracks(minted.recipe).let { tracks ->
+            val extracted = minted.subtitleUrl
+            if (extracted.isNullOrBlank() || tracks.any { it.url == extracted }) tracks
+            else tracks + SubtitleTrackInfo(
+                url = extracted,
+                format = extracted.substringBefore('?').substringAfterLast('.', "")
+                    .lowercase().takeIf { it in setOf("srt", "vtt", "ass", "ssa", "ttml") },
+            )
+        }
         val fresh = current.copy(
             tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
@@ -11915,6 +11923,7 @@ internal fun mintedPlaybackInfo(
     drm = null,
     backupStreamIds = emptyList(),
     host = minted.recipe.host,
+    separateAudioUrl = minted.audioUrl,
 )
 
 // Subtitle async identity (29 Dec 2026): a fetch may land

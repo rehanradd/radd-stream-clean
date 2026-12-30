@@ -83,6 +83,10 @@ object PlaybackMediaItemFactory {
             )
         }
 
+        // Split A/V: tag carries the separate audio URL so the
+        // media-source factory merges it on every load path.
+        rendition.playback.separateAudioUrl?.takeIf { it.isNotBlank() }
+            ?.let { builder.setTag(it) }
         rendition.playback.drm?.let { drm ->
             val system = drm["system"]?.lowercase()
             val licenseUrl = drm["license_url"]
