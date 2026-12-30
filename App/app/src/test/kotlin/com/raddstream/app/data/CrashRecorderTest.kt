@@ -119,13 +119,17 @@ class CrashRecorderTest {
         // delete behind them too — otherwise a queued append would
         // resurrect breadcrumbs.txt after the clear.
         CrashRecorder.install(context)
-        repeat(30) { index -> CrashRecorder.breadcrumb("action: step-$index") }
+        // Start from a proven-empty trail: a backed-up queue from a
+        // parallel test must not leave old lines that trim step-0 away.
+        CrashRecorder.clearReports(context)
+        assertNull(CrashRecorder.readBreadcrumbs(context))
+        repeat(5) { index -> CrashRecorder.breadcrumb("action: step-$index") }
 
         val trail = CrashRecorder.readBreadcrumbs(context)!!
         assertTrue(trail.contains("action: step-0"))
-        assertTrue(trail.contains("action: step-29"))
+        assertTrue(trail.contains("action: step-4"))
         assertTrue(
-            trail.indexOf("step-0") < trail.indexOf("step-29"),
+            trail.indexOf("step-0") < trail.indexOf("step-4"),
         )
 
         CrashRecorder.clearReports(context)
