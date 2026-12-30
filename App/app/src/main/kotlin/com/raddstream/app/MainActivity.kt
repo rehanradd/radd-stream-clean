@@ -96,6 +96,10 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val TEST_CRASH_EXTRA = "radd_test_crash"
+    }
+
     @Inject
     lateinit var serverSettingsRepository: ServerSettingsRepository
 
@@ -206,6 +210,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        maybeTestCrash(intent)
         takeLocalVideoFrom(intent)
         takeDeepLinkFrom(intent)
         enableEdgeToEdge()
@@ -547,8 +552,19 @@ class MainActivity : ComponentActivity() {
         // manager while the app is alive arrives here instead of starting another activity — and
         // without this the second file a viewer opens would silently stay the first one on screen.
         setIntent(intent)
+        maybeTestCrash(intent)
         takeLocalVideoFrom(intent)
         takeDeepLinkFrom(intent)
+    }
+
+    // Crash-report E2E proof trigger: hidden intent extra, no UI.
+    // Only adb/device-shell access can fire it; normal users never
+    // see it. Consent gate still applies to the upload.
+    private fun maybeTestCrash(source: Intent?) {
+        if (source?.getBooleanExtra(TEST_CRASH_EXTRA, false) == true) {
+            com.raddstream.app.data.CrashRecorder.breadcrumb("test-crash: triggered via intent")
+            throw IllegalStateException("Radd test crash (E2E proof)")
+        }
     }
 
     /**
