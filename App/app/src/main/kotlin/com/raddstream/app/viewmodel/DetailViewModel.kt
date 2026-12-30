@@ -1575,7 +1575,12 @@ class DetailViewModel @Inject constructor(
     // Buffer 1: a Play event emitted before the Detail collector
     // is active must not park forever (winner crowned, no player,
     // earnvids 31 Dec 2026). Latest event wins in the collector.
-    private val _navEvents = MutableSharedFlow<DetailNavigationEvent>(extraBufferCapacity = 1)
+    // Latest tap wins: oldest buffered event drops instead of
+    // parking emit forever and bricking playStarting.
+    private val _navEvents = MutableSharedFlow<DetailNavigationEvent>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
     val navEvents: SharedFlow<DetailNavigationEvent> = _navEvents.asSharedFlow()
 
     // Detail-crash NPE (2026-11-28, Revyl trace): Kotlin runs property

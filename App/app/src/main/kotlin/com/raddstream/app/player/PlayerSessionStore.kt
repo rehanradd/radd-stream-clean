@@ -631,7 +631,8 @@ class PlayerSessionStore(
         val Instance: PlayerSessionStore by lazy { PlayerSessionStore() }
 
         /** A handful of open titles is all the staging a back-navigation ever needs. */
-        const val MAX_STAGED_FAILOVERS = 24
+        // 24 self-evicted active identity on many-rung titles.
+        const val MAX_STAGED_FAILOVERS = 192
 
         /** A minted copy that shows no frame inside this window never played. */
         const val PENDING_PLAYED_TTL_MS: Long = 10 * 60 * 1000L
