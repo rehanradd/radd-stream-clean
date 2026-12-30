@@ -1,0 +1,153 @@
+# START HERE — Radd Stream (read this first, 60 seconds)
+
+Updated 30 Dec 2026 · main `3d13432` (code `2e4e59d`) · CI 5/5 green · APK published, interim debug-signed
+
+## Read order
+1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
+2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,605).
+3. `BACKEND_MAP.md` — backend logic + every backend file (1,077) + held dirty list.
+4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
+5. `index.json` — same index machine-readable for agents/scripts.
+
+Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/`. Hashes must match (see Update protocol).
+
+## 60-second project truth
+- Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
+- Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
+- Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app **4/18**; backend rotation **18/18 is NOT host proof**.
+- **NO SAMPLE** mode/logic/title ever. Real catalog only.
+
+## Top rules (full 13 in APP_MAP)
+1. GitHub `main` only. Push automatically, never print token/secrets.
+2. No UI/design change except flaws user names. Player look locked; landscape seats locked, buffering never moves buttons.
+3. Portrait controls stay after Play (only big centre play hides); hide only fullscreen landscape; tap shows instantly. Duplicate arrow: keep portrait, hide landscape. Seekbar fit, must not shrink. Playlist = ALL episodes of season. Detail download = one minimal pill, no circle.
+4. Never duplicate existing feature under new name — grep map + code first. New ideas: tell user only.
+5. Exact real screenshots only as proof, never generated. Fix bugs before spending Revyl minutes; close sessions without asking.
+6. Backend: dry-run default, `--apply` only after SQLite backup; never plain-copy WAL DB; RETIRED/.bak never run; `/host-testing` public stays 404; risky dirty held, no apply/delete without user scope+backup. No Gradle on VMs — CI is compile proof. Neither VM idle.
+7. Cast removed — never silently restore. Missing CC/one language alone is not a bug.
+8. Never claim an AI model ran without concrete proof (Inferway Qwen4: approved, 20M tokens exp 27 Jan 2027, **no access path yet, did not run**).
+9. English always, short PKT status, flaws first; detail ask = full simple detail.
+
+## Where things live
+| Thing | Place |
+|---|---|
+| App code | `App/app/src/main/kotlin/com/raddstream/app/` (below: `APP/`) |
+| App tests | `App/app/src/test/kotlin/com/raddstream/app/` |
+| Backend | Frankfurt `ubuntu@130.61.40.202:~/radd-stream-backend` (API :18082, Admin :18080) |
+| Mumbai VM | `ubuntu@92.4.95.252` heavy work, scp not rsync |
+| APK | https://code-radd.ccwu.cc/download/radd-stream.apk (+ versioned `radd-stream-<sha>-arm64.apk`), local `~/workspace/apk/` |
+| Device proof | Revyl Pixel 7, account rehanrad@gmail.com (1,200 free min) |
+| Crash reports | backend `POST /api/v2/crash-report`, admin `/admin/crash-reports` |
+
+## Current proved / owed (30 Dec 2026)
+**Device-proved:** fullscreen landscape, seek, portrait controls stay, speed feedback, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only + exit, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
+**Owed:** host matrix 4/18→18/18, crash end-to-end, tablet/foldable, download offline re-proof latest build, volume/brightness feedback visual proof, all-screens proof, 32-bit APK, real release keystore, seekbar ≥1h shrink decision (user), Limrun Gmail (user), backend dirty/disk decision (user).
+
+## Exact commands
+```bash
+# CI status (5 jobs: build test lint Paparazzi release-arm64)
+gh run list --repo rehanradd/radd-stream-clean --branch main --limit 3
+gh run watch <run-id> --repo rehanradd/radd-stream-clean --exit-status
+# APK check
+curl -sI https://code-radd.ccwu.cc/download/radd-stream.apk | head -3
+sha256sum ~/workspace/apk/radd-stream-<sha>-arm64.apk
+# Backend checks (on Frankfurt)
+curl -s http://127.0.0.1:18082/health
+python3 -m py_compile api/catalog_api.py   # before any restart
+python3 tools/test_api_smoke.py           # 23 checks
+curl -s -o /dev/null -w '%{http_code}\n' https://code-radd.ccwu.cc/host-testing  # must be 404
+# Find feature fast
+grep -ri "<keyword>" ~/workspace/project-map/START_HERE.md   # synonyms table below
+git -C <app-clone> ls-files | grep -i <name>
+```
+Device: upload APK to Revyl (app.revyl.ai), Pixel 7 session, real catalog title, exact screenshots, stop session after. Fix known bugs first — do not burn minutes rediscovering.
+
+## Bug → first file (symptom → owning file → test)
+Paths relative `APP/` unless backend noted.
+| Symptom (simple words) | First file(s) | Test |
+|---|---|---|
+| Voice plays, black screen / freeze start | `player/StartDeadline.kt`, `player/PlaybackService.kt`, `player/recipe/RecipeRunner.kt` | `BatchDDownloadLocalWatchdog20261229Test`, Player*Test |
+| Fullscreen won't open / seek dead / controls blocked | `ui/screens/PlayerScreen.kt`, `PlayerGestures.kt`, `PlayerControls.kt` (gesture plane must stay below skin) | Paparazzi goldens, device |
+| Portrait controls disappear | `ui/screens/PlayerChrome.kt`, `PlayerScreen.kt` | device proof |
+| Seekbar shrinks / thumb wrong | `PlayerControls.kt`, `player/SeekTiming.kt` | `B3849SeekTest` |
+| Double-tap wrong side / no +10 label | `PlayerGestures.kt`, `ui/screens/PlayerHud.kt` | device |
+| Speed long-press wrong | `PlayerGestures.kt`, `PlayerHud.kt` | device |
+| Volume/brightness feedback wrong side | `PlayerGestures.kt`, `PlayerHud.kt` (gesture vol LEFT/bright RIGHT, feedback opposite) | device visual owed |
+| Wrong audio/subtitle, check row lies | `player/AudioTrackMatcher.kt`, `player/LanguageDefaults.kt`, `ui/screens/PlayerSheets.kt`, `viewmodel/PlayerViewModel.kt` | `AudioTrackMatcherTest`, `B3849AudioSubtitleTest` |
+| Episode switch: wrong position/language/selector | `viewmodel/PlayerViewModel.kt`, `player/EpisodeProgression.kt`, `ui/screens/DetailScreen.kt` | `EpisodeSwitchAutoWaveScope20261230Test` |
+| Episode won't load, Retry screen | `player/recipe/RecipeRunner.kt`, `RecipeWave.kt`, `player/RenditionFailover.kt` | Recipe*Test, device |
+| Playlist missing episodes | `ui/screens/PlayerSheets.kt`, `player/EpisodeGuideNextPolicy.kt` | device |
+| PiP / Sound-only broken, exit dead | `player/PipModeState.kt`, `player/PlaybackService.kt`, `PlayerChrome.kt` | device |
+| Detail wrong title / stacked back jumps home | `ui/navigation/NavGraph.kt`, `viewmodel/DetailViewModel.kt`, `viewmodel/PlayerOwnership.kt` | `DetailDeferredPlayerTest` |
+| Detail slow / redraw under player | `viewmodel/DetailViewModel.kt`, `DetailPreResolve.kt`, `repository/DetailMemoryCache.kt` | `DetailMemoryCacheTest` |
+| Download stuck / restart zero / wrong tracks | `data/downloads/DownloadService.kt`, `SegmentedDownload.kt`, `HlsFileDownloader.kt`, `DeviceDownloadsRepository.kt` | Download*Test, `Apk4634DownloadEstimateTest` |
+| Downloaded plays online / wrong episode offline | `data/downloads/DownloadedLocalResolver.kt`, `player/OfflineSidecars.kt` | `DetailLocalPlayTest` |
+| Home slow / images reload / skeleton return | `viewmodel/HomeViewModel.kt`, `ui/components/CatalogImage.kt`, `images/PosterUrlPolicy.kt` | `CatalogImageCacheKeyTest`, `BundledHomeSeedTest` |
+| Poster blurry / too big download | `images/PosterUrlPolicy.kt`, `images/ImageSizing.kt` (hero w780 cards w342 detail w500 still w342) | CatalogImage*Test |
+| Search old results / slow | `viewmodel/SearchViewModel.kt`, `data/local/CatalogFtsDao.kt` | `Apk4740SearchDetailTest` |
+| Live TV black / voice only / exit dead | `ui/screens/LiveTvScreen.kt`, `viewmodel/LiveTvViewModel.kt` | `Apk4740HomeLiveProfileTest`, device |
+| Kids lock leak / PIN wrong | `viewmodel/KidsLock.kt`, `KidsLockViewModel.kt`, `AdultPolicy.kt` | `AuditKidsUiTest` |
+| Settings toggle lies / auto-scroll | `ui/screens/SettingsScreen.kt`, `viewmodel/SettingsViewModel.kt` | Settings*Test |
+| Crash, no report received | `data/CrashRecorder.kt`, `data/CrashReporting.kt`, `data/CrashReportUploader.kt` | `CrashCompleteness20261230Test`, `CrashRecorderTest` |
+| Quality wrong / remembered quality lost | `player/QualityLadder.kt`, `player/AutoDefaultQuality.kt`, `player/DeviceTier.kt` | `AutoDefaultQualityTest`, QualityLadder*Test |
+| Host plays some, 403 others | `http/MediaHeaderResolver.kt`, `http/HeaderAwareHttpDataSource.kt`; backend `api/catalog_api.py` host_truth | ApiProvider*Test |
+| Backend host on/off wrong, counts wrong | backend `admin/panel/admin_v2/host_control.py`, DB `hosts` table (live truth, never docs) | backend `tests/`, smoke |
+| Backend API wrong tiers/proof fields | backend `api/catalog_api.py`, app `network/models/V2Wire.kt` | `tools/test_api_smoke.py` |
+
+## Feature → file index (grep synonyms)
+| Feature | Keywords / synonyms | File(s) |
+|---|---|---|
+| Sound-only | background audio, listen, screen off, audio only | `player/PlaybackService.kt`, `PipModeState.kt` |
+| PiP | picture in picture, floating, mini player | `player/PipModeState.kt`, `PlayerScreen.kt` |
+| Playlist | episodes list, all episodes, episode picker | `PlayerSheets.kt`, `EpisodeGuideNextPolicy.kt` |
+| Speed | long press, 1.5x, fast forward hold | `PlayerGestures.kt`, `PlayerHud.kt` |
+| Aspect | fill, crop, stretch, zoom, fit | `player/PlayerAuditPolicy.kt`, `PlayerScreen.kt` |
+| Tracks | audio language, subtitles, CC, Hindi, dub | `AudioTrackMatcher.kt`, `LanguageDefaults.kt`, `player/subtitle/`, `BundleSubtitles.kt` |
+| Quality | resolution, 720p, Auto, band, ladder | `QualityLadder.kt`, `AutoDefaultQuality.kt`, `DeviceTier.kt` |
+| Mint | recipe, link resolve, host race, waves | `player/recipe/RecipeRunner.kt`, `RecipeEngine.kt`, `RecipeWave.kt` |
+| Failover | host switch, backup copy, expired link | `RenditionFailover.kt`, `PlayerViewModel.kt` |
+| Preload | warm, prewarm, next episode intro, buffer ahead | `DetailPreResolve.kt`, `MintWarmStarter.kt`, `player/BingePreloader.kt` |
+| Download | save offline, pill, pause resume | `data/downloads/*`, `viewmodel/DownloadsViewModel.kt` |
+| Keep/cache | ahead cache, smart download (separate from download!) | `data/cache/*` |
+| Local files | offline play, downloaded, sidecars | `DownloadedLocalResolver.kt`, `OfflineSidecars.kt`, `LocalFilesScreen.kt` |
+| Resume | continue watching, position, history | `ResumeSeed.kt`, `LocalResumeRepository.kt`, `WatchHistoryScreen.kt` |
+| Images | poster, hero, thumbnail, cache size | `images/PosterUrlPolicy.kt`, `ui/components/CatalogImage.kt`, `ui/components/PosterPrefetch.kt` |
+| Home | rails, hero carousel, sections | `HomeViewModel.kt`, `HomeScreen.kt`, backend `api/home_section_reader.py` |
+| Search | find, FTS, suggest | `SearchViewModel.kt`, `CatalogFtsDao.kt` |
+| Live TV | channels, Jalwa | `LiveTvViewModel.kt`, `LiveTvScreen.kt` |
+| Kids | PIN, lock, adult filter | `KidsLock.kt`, `AdultPolicy.kt` |
+| Crash | report, breadcrumb, ANR, FATAL | `CrashRecorder.kt`, `CrashReporting.kt`, backend `/admin/crash-reports` |
+| Hosts | proven, conditional, enable, registry | backend `hosts` DB table, `host_control.py`, `ranking/` |
+| Ads/VIP | premium, rewarded | `player/AdCadence.kt`, `VipViewModel.kt`, backend `api/ads_policy.py` |
+| Share | LAN share | `share/LanShare*.kt` |
+| Update | in-app update, version | `update/InAppUpdate.kt` |
+
+## Proof matrix
+| Case | Proof level | Status | Evidence |
+|---|---|---|---|
+| Fullscreen landscape + seek | device play | PASS | 30 Dec Revyl Pixel 7 |
+| Portrait controls stay | device | PASS | 30 Dec |
+| Speed feedback | device | PASS | 30 Dec |
+| All-episodes playlist | device | PASS | 30 Dec |
+| Hindi kept episode switch | device play | PASS | 30 Dec |
+| PiP / Sound-only + exit | device | PASS | 30 Dec |
+| Stacked Detail back one level | device | PASS | 30 Dec |
+| Live TV fullscreen exit | device play | PASS | 30 Dec |
+| Track pick + next episode plays | device play | PASS | 30 Dec (E1→E2) |
+| Episode selector sync | device | PASS | 30 Dec |
+| Portrait surface no tiling | device | PASS | 30 Dec |
+| CI build/test/lint/Paparazzi/release | CI | PASS 5/5 | 30 Dec run 52743841473 |
+| Backend host rotation 18/18 | backend answer | PASS (not host proof) | 29-30 Dec |
+| Host-by-host in-app | device play+download | 4/18 OWED | old count |
+| Download offline local play latest | download offline | OWED re-proof | — |
+| Crash report end-to-end no duplicate | device+backend | OWED | — |
+| Volume/brightness feedback sides | device visual | OWED | — |
+| Tablet/foldable layout | device | OWED | — |
+| All screens 3-4 titles | device | OWED | — |
+| Release keystore / 32-bit APK | release | OWED (owner) | — |
+
+## Update protocol (every milestone, no exception)
+1. Update `START_HERE.md` truth/proved/owed + relevant map sections + `index.json` counts/date. New file/feature/guard → add to map inventory + feature index.
+2. Copy same 5 files to all 4 places: local `~/workspace/project-map/`, GitHub `docs/project-map/` (main only, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/` (scp, explicit SSH key).
+3. Verify: `sha256sum` all 5 files in all 4 places — identical. Report commit + CI + hashes. A map updated in one place only = not done.

@@ -1,0 +1,481 @@
+{
+ "project": "Radd Stream",
+ "updated": "2026-12-30",
+ "main_head": "3d13432",
+ "code_head": "2e4e59d",
+ "ci": "5/5 green",
+ "read_order": [
+  "START_HERE.md",
+  "APP_MAP.md",
+  "BACKEND_MAP.md",
+  "VISUAL_MAP.md",
+  "index.json"
+ ],
+ "locations": {
+  "local": "~/workspace/project-map/",
+  "github": "docs/project-map/",
+  "frankfurt": "ubuntu@130.61.40.202:~/project-map/",
+  "mumbai": "ubuntu@92.4.95.252:~/project-map/"
+ },
+ "counts": {
+  "app_tracked_files": 1605,
+  "backend_tracked_files": 1077,
+  "host_proof_in_app": "4/18",
+  "backend_rotation": "18/18 (not host proof)",
+  "rating_target": "90+",
+  "rating_reported": "~85 on 2026-12-29, not reached"
+ },
+ "identity_chain": [
+  "Detail",
+  "Ladder",
+  "Mint",
+  "Play/Download",
+  "Local",
+  "Resume"
+ ],
+ "rules": [
+  "main branch only",
+  "no sample ever, real catalog only",
+  "proof levels never merge",
+  "no UI change except user-named flaws",
+  "player look/seats locked",
+  "portrait controls stay, hide only fullscreen landscape",
+  "never duplicate existing feature",
+  "exact real screenshots only",
+  "backend dry-run default, backup before apply, never plain-copy WAL",
+  "/host-testing public 404",
+  "cast removed, never restore silently",
+  "never claim AI model ran without proof",
+  "update maps in all 4 places after every milestone, hash check"
+ ],
+ "features": [
+  {
+   "feature": "sound-only",
+   "keywords": [
+    "background audio",
+    "listen",
+    "screen off",
+    "audio only"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/PlaybackService.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt"
+   ]
+  },
+  {
+   "feature": "pip",
+   "keywords": [
+    "picture in picture",
+    "floating",
+    "mini player"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
+   ]
+  },
+  {
+   "feature": "playlist",
+   "keywords": [
+    "episodes list",
+    "all episodes",
+    "episode picker"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/EpisodeGuideNextPolicy.kt"
+   ]
+  },
+  {
+   "feature": "speed",
+   "keywords": [
+    "long press",
+    "1.5x"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerGestures.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerHud.kt"
+   ]
+  },
+  {
+   "feature": "aspect",
+   "keywords": [
+    "fill",
+    "crop",
+    "stretch",
+    "zoom",
+    "fit"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/PlayerAuditPolicy.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
+   ]
+  },
+  {
+   "feature": "tracks",
+   "keywords": [
+    "audio language",
+    "subtitles",
+    "cc",
+    "hindi",
+    "dub"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/AudioTrackMatcher.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/LanguageDefaults.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/BundleSubtitles.kt"
+   ]
+  },
+  {
+   "feature": "quality",
+   "keywords": [
+    "resolution",
+    "720p",
+    "auto",
+    "band",
+    "ladder"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/QualityLadder.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/AutoDefaultQuality.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/DeviceTier.kt"
+   ]
+  },
+  {
+   "feature": "mint",
+   "keywords": [
+    "recipe",
+    "link resolve",
+    "host race",
+    "waves"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeRunner.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeEngine.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeWave.kt"
+   ]
+  },
+  {
+   "feature": "failover",
+   "keywords": [
+    "host switch",
+    "backup copy",
+    "expired link"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/player/RenditionFailover.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt"
+   ]
+  },
+  {
+   "feature": "preload",
+   "keywords": [
+    "warm",
+    "prewarm",
+    "next episode intro"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailPreResolve.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/MintWarmStarter.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/BingePreloader.kt"
+   ]
+  },
+  {
+   "feature": "download",
+   "keywords": [
+    "save offline",
+    "pill",
+    "pause",
+    "resume download"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadService.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/SegmentedDownload.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/HlsFileDownloader.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DownloadsViewModel.kt"
+   ]
+  },
+  {
+   "feature": "local-files",
+   "keywords": [
+    "offline play",
+    "downloaded",
+    "sidecars"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadedLocalResolver.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/player/OfflineSidecars.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LocalFilesScreen.kt"
+   ]
+  },
+  {
+   "feature": "resume",
+   "keywords": [
+    "continue watching",
+    "position",
+    "history"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/ResumeSeed.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/LocalResumeRepository.kt"
+   ]
+  },
+  {
+   "feature": "images",
+   "keywords": [
+    "poster",
+    "hero",
+    "thumbnail",
+    "w780",
+    "w342",
+    "w500"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/images/PosterUrlPolicy.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/images/ImageSizing.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/components/CatalogImage.kt"
+   ]
+  },
+  {
+   "feature": "home",
+   "keywords": [
+    "rails",
+    "hero carousel",
+    "sections"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/HomeViewModel.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt",
+    "api/home_section_reader.py"
+   ]
+  },
+  {
+   "feature": "search",
+   "keywords": [
+    "find",
+    "fts",
+    "suggest"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SearchViewModel.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/local/CatalogFtsDao.kt"
+   ]
+  },
+  {
+   "feature": "live-tv",
+   "keywords": [
+    "channels"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/LiveTvViewModel.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt"
+   ]
+  },
+  {
+   "feature": "kids",
+   "keywords": [
+    "pin",
+    "lock",
+    "adult filter"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/KidsLock.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/AdultPolicy.kt"
+   ]
+  },
+  {
+   "feature": "crash",
+   "keywords": [
+    "report",
+    "breadcrumb",
+    "anr",
+    "fatal"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/data/CrashRecorder.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/CrashReporting.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/data/CrashReportUploader.kt"
+   ]
+  },
+  {
+   "feature": "detail",
+   "keywords": [
+    "title page",
+    "stacked",
+    "more like this"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt"
+   ]
+  },
+  {
+   "feature": "settings",
+   "keywords": [
+    "toggle",
+    "auto-scroll"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SettingsScreen.kt",
+    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SettingsViewModel.kt"
+   ]
+  },
+  {
+   "feature": "hosts",
+   "keywords": [
+    "proven",
+    "conditional",
+    "enable",
+    "registry"
+   ],
+   "files": [
+    "api/catalog_api.py",
+    "admin/panel/admin_v2/host_control.py"
+   ]
+  },
+  {
+   "feature": "share",
+   "keywords": [
+    "lan share"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/share/LanShareServer.kt"
+   ]
+  },
+  {
+   "feature": "update",
+   "keywords": [
+    "in-app update",
+    "version"
+   ],
+   "files": [
+    "App/app/src/main/kotlin/com/raddstream/app/update/InAppUpdate.kt"
+   ]
+  }
+ ],
+ "proof": [
+  {
+   "case": "fullscreen landscape + seek",
+   "level": "device play",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "portrait controls stay",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "speed feedback",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "all-episodes playlist",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "hindi kept episode switch",
+   "level": "device play",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "pip/sound-only + exit",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "stacked detail back one level",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "live tv fullscreen exit",
+   "level": "device play",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "track pick + next episode plays",
+   "level": "device play",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "episode selector sync",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "portrait surface no tiling",
+   "level": "device",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "ci 5/5",
+   "level": "ci",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "backend host rotation 18/18",
+   "level": "backend answer (not host proof)",
+   "status": "PASS",
+   "date": "2026-12-30"
+  },
+  {
+   "case": "host-by-host in-app 4/18",
+   "level": "device play+download",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "download offline latest build",
+   "level": "download offline",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "crash end-to-end no duplicate",
+   "level": "device+backend",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "volume/brightness feedback sides",
+   "level": "device visual",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "tablet/foldable",
+   "level": "device",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "release keystore + 32-bit apk",
+   "level": "release",
+   "status": "OWED owner",
+   "date": null
+  }
+ ],
+ "commands": {
+  "ci": "gh run list --repo rehanradd/radd-stream-clean --branch main --limit 3",
+  "apk": "curl -sI https://code-radd.ccwu.cc/download/radd-stream.apk",
+  "backend_health": "curl -s http://127.0.0.1:18082/health (Frankfurt)",
+  "backend_smoke": "python3 tools/test_api_smoke.py",
+  "host_testing_must_404": "curl -s -o /dev/null -w '%{http_code}' https://code-radd.ccwu.cc/host-testing"
+ },
+ "update_protocol": "After every milestone: update START_HERE + maps + index.json, copy 5 files to local/GitHub docs/project-map/Frankfurt/Mumbai, sha256 identical all places, report commit+CI+hashes."
+}

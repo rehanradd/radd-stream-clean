@@ -1,5 +1,7 @@
 # BACKEND MAP — radd-stream-backend (Frankfurt)
 
+> **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
+
 ## INDEX (one instant look)
 Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1081 tracked files) at bottom · 18 proven ON + 5 conditional, backend 18/18 != phone proof (4/18), /host-testing 404, dirty held.
 
@@ -353,3 +355,6 @@ Purpose per folder below; feature-owning files also explained in map body above.
 ?? tools/live_validate_batch.py
 ?? ui_tree.sh
 ```
+
+## Update protocol
+After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.

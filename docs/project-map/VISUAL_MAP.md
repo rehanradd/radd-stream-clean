@@ -1,5 +1,7 @@
 # RADD STREAM — VISUAL MAP (one look = exact place)
 
+> **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
+
 ## INDEX (one instant look)
 Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth 4/18 vs backend 18/18 · FULL RULES · File counts: app 1605 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
@@ -254,3 +256,6 @@ flowchart LR
 
 ## Every file (counts + where)
 App 1605 tracked files listed exhaustively in APP_MAP.md; backend 1081 tracked files in BACKEND_MAP.md. No file omitted in those inventories.
+
+## Update protocol
+After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.

@@ -1,5 +1,7 @@
 # Radd Stream App Map
 
+> **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
+
 ## INDEX (one instant look)
 State 30 Dec 2026 main 2e4e59d CI 5/5 · Core flow Detail->ladder->mint->play->download->local->resume · Headers/HTTP · Cache/keep · Home/Search/Live · Startup · Other features · Guards · FULL RULES · EVERY FILE inventory (1605 tracked files) at bottom · Still owed: host proof 4/18, crash e2e, tablet/foldable, keystore, seekbar decision, Limrun Gmail.
 
@@ -422,3 +424,6 @@ Purpose per folder below; feature-owning files also explained in map body above.
 
 ### `scripts/` (1)
 `publish_lock.sh`
+
+## Update protocol
+After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.
