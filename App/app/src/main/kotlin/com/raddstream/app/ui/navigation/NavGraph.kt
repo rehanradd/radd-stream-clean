@@ -266,6 +266,38 @@ internal fun shouldPopPlayerBack(currentRoute: String?): Boolean =
 internal fun kidsPlayerEntryAllowed(previousRoute: String?): Boolean =
     previousRoute == Screen.Detail.route || previousRoute == Screen.DetailSeason.route
 
+/**
+ * The two adult doors the Kids Home header shows (Downloads, Profile).
+ * Both routes are denied by [kidsRouteAllowed], so navigating straight
+ * to them in kids mode was popped back to Home by the route gate — the
+ * taps looked dead. In kids mode a tap must raise the existing exit-PIN
+ * gate first and only proceed once the PIN has turned kids mode off;
+ * outside kids mode the tap opens the door directly, as before. Pure,
+ * so the routing is unit-pinned.
+ */
+internal enum class KidsHeaderDoor(val route: String) {
+    Downloads(Screen.Downloads.route),
+    Profile(Screen.Profile.route),
+}
+
+/** What a Home header door tap does: PIN gate first, or open directly. */
+internal sealed interface KidsHeaderTap {
+    data class PinGate(val door: KidsHeaderDoor) : KidsHeaderTap
+    data class Open(val door: KidsHeaderDoor) : KidsHeaderTap
+}
+
+internal fun kidsHeaderTap(kidsMode: Boolean, door: KidsHeaderDoor): KidsHeaderTap =
+    if (kidsMode) KidsHeaderTap.PinGate(door) else KidsHeaderTap.Open(door)
+
+/**
+ * The door waiting behind the exit-PIN gate may open only once kids
+ * mode is actually off (correct PIN). While kids mode is still on —
+ * wrong PIN, or the gate still up — nothing proceeds; cancelling the
+ * gate clears the pending door, so a later plain exit opens nothing.
+ */
+internal fun kidsPendingDoor(pending: KidsHeaderDoor?, kidsMode: Boolean): KidsHeaderDoor? =
+    if (kidsMode) null else pending
+
 /** P0-3: the player destinations — fade-through, never slide. */
 private val playerRoutes: Set<String> = setOf(
     Screen.Player.route,
@@ -1076,6 +1108,18 @@ fun RaddStreamNavGraph(
     }
     // The exit-PIN dialog, raised by the Home banner. Null means no dialog.
     var exitPinRequested by remember { mutableStateOf(false) }
+    // The header door (Downloads/Profile) waiting behind that same gate:
+    // set by a kids-mode header tap, cleared on cancel or plain banner
+    // exit, and opened below only once the PIN has turned kids mode off
+    // (navigating earlier would be popped back by the route gate above).
+    var pendingKidsDoor by remember { mutableStateOf<KidsHeaderDoor?>(null) }
+    LaunchedEffect(kidsMode, pendingKidsDoor) {
+        val door = kidsPendingDoor(pendingKidsDoor, kidsMode)
+        if (door != null) {
+            pendingKidsDoor = null
+            navController.navigateToTabRoot(door.route)
+        }
+    }
 
     // Panel safe-rule outcomes, actually handled (23 Dec 2026):
     // toast shows once per distinct text, open_screen opens that tab
@@ -1638,14 +1682,35 @@ fun RaddStreamNavGraph(
                         }
                     },
                     onDownloadsClick = {
-                        // 3694: Downloads tab root, never a push (above).
-                        navController.navigateToTabRoot(Screen.Downloads.route)
+                        // Kids header door: PIN gate first (the route gate
+                        // would pop a direct navigate straight back Home,
+                        // which read as a dead tap); the pending door
+                        // opens once the PIN turns kids mode off.
+                        when (val tap = kidsHeaderTap(kidsMode, KidsHeaderDoor.Downloads)) {
+                            is KidsHeaderTap.PinGate -> {
+                                pendingKidsDoor = tap.door
+                                exitPinRequested = true
+                            }
+                            // 3694: Downloads tab root, never a push (above).
+                            is KidsHeaderTap.Open ->
+                                navController.navigateToTabRoot(Screen.Downloads.route)
+                        }
                     },
                     onRankingClick = { navController.navigate(Screen.Ranking.route) { launchSingleTop = true } },
                     onCollectionsClick = { navController.navigate(Screen.Collection.route) { launchSingleTop = true } },
                     // NV-1 (Dec 2026): the Home My List strip's "See all".
                     onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
-                    onProfileClick = { navController.navigateToTabRoot(Screen.Profile.route) },
+                    onProfileClick = {
+                        // Kids header door: same PIN gate as Downloads.
+                        when (val tap = kidsHeaderTap(kidsMode, KidsHeaderDoor.Profile)) {
+                            is KidsHeaderTap.PinGate -> {
+                                pendingKidsDoor = tap.door
+                                exitPinRequested = true
+                            }
+                            is KidsHeaderTap.Open ->
+                                navController.navigateToTabRoot(Screen.Profile.route)
+                        }
+                    },
                     onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // S4(c): the fatal error's "Open Settings" action.
                     onOpenSettingsClick = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
@@ -1656,7 +1721,8 @@ fun RaddStreamNavGraph(
                     // dialog below; the mode itself rides the ViewModels.
                     kidsMode = kidsMode,
                     scrollToTopTick = homeScrollToTopTick,
-                    onExitKidsMode = { exitPinRequested = true },
+                    // Plain banner exit opens no door afterwards.
+                    onExitKidsMode = { pendingKidsDoor = null; exitPinRequested = true },
                     // Round 6 motion infra: the shared-transition scopes —
                     // Home's posters animate into Detail's hero on this key.
                     sharedTransitionScope = sharedTransitionScope,
@@ -2601,17 +2667,21 @@ fun RaddStreamNavGraph(
         }
         }
 
-        // MX #7 — Kids Lock: the exit PIN, raised by the Home banner. It
-        // sits above the NavHost, so it opens wherever the banner is, and
-        // dismissing it leaves kids mode exactly where it was.
+        // MX #7 — Kids Lock: the exit PIN, raised by the Home banner or
+        // a kids header door (Downloads/Profile). It sits above the
+        // NavHost, so it opens wherever the banner is, and dismissing it
+        // leaves kids mode exactly where it was.
         if (exitPinRequested) {
             KidsPinGateDialog(
                 title = "Enter PIN",
                 subtitle = "Kids Mode is on — enter the PIN to exit.",
                 viewModel = kidsLockViewModel,
                 verify = { pin -> kidsLockViewModel.exitKidsMode(pin) },
+                // Success: kids mode flips off and any pending header
+                // door opens from the effect above. Cancel: the door
+                // is forgotten and kids mode stays exactly as it was.
                 onSuccess = { exitPinRequested = false },
-                onDismiss = { exitPinRequested = false },
+                onDismiss = { exitPinRequested = false; pendingKidsDoor = null },
             )
         }
     }

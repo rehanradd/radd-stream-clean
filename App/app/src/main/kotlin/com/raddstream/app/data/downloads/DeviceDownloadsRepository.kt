@@ -59,6 +59,28 @@ import kotlinx.coroutines.withContext
 enum class DeviceDownloadState { QUEUED, DOWNLOADING, PAUSED, READY, FAILED, PARTIAL }
 
 /**
+ * What one [DeviceDownloadsRepository.autoResumeInterrupted] pass did.
+ * Android 15 refuses a dataSync foreground-service start from a
+ * BOOT_COMPLETED receiver (and any background start can be refused),
+ * so "rows recovered to QUEUED" and "service actually started" are
+ * different facts: a caller that cannot tell them apart silently
+ * drops the resume. [waitingForForeground] is that gap — the rows
+ * stay QUEUED in the persisted ledger (the durable resume flag) and
+ * the caller owes the viewer a tap-to-resume notification; the next
+ * app foreground also retries through the same pass.
+ */
+internal data class AutoResumeOutcome(
+    val nextQueuedId: String? = null,
+    val nextQueuedTitle: String? = null,
+    val queuedCount: Int = 0,
+    val serviceStarted: Boolean = false,
+    val ledgerFailed: Boolean = false,
+) {
+    val waitingForForeground: Boolean
+        get() = nextQueuedId != null && !serviceStarted
+}
+
+/**
  * Stable failure kinds for device downloads (Phase 4, Downloads #5). The
  * kind is what the row's viewer sentence is mapped from; the stored
  * free-text `error` is a diagnostic only and is never displayed. One
@@ -908,9 +930,8 @@ class DeviceDownloadsRepository @Inject constructor(
      */
     suspend fun autoResumeInterruptedOn(
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ) {
+    ): AutoResumeOutcome =
         withContext(dispatcher) { autoResumeInterrupted() }
-    }
 
     /**
      * Resumes any downloads that are queued or were interrupted mid-flight.
@@ -927,15 +948,27 @@ class DeviceDownloadsRepository @Inject constructor(
      *
      * Callers must already be off the main thread (the Application
      * deferred step goes through [autoResumeInterruptedOn];
-     * BootReceiver and DownloadService call this from IO scopes).
+     * BootDownloadResumeWorker and DownloadService call this from
+     * IO scopes).
      * A corrupt ledger must never crash the caller: a failure
      * starts from an empty ledger (the poisoned JSON is overwritten
      * by the next persist) and leaves a breadcrumb, as the old
      * init-block guard did.
+     *
+     * Returns what actually happened ([AutoResumeOutcome]): the
+     * service start is REFUSED from the background on Android 12+
+     * (and always for a dataSync service from BOOT_COMPLETED on
+     * Android 15), and that refusal used to be swallowed here, so
+     * a boot resume looked done while nothing ever downloaded.
+     * The recovered QUEUED rows are persisted before the start is
+     * attempted, so a refused start loses nothing — the caller
+     * posts the tap-to-resume notification and the next app
+     * foreground retries this same pass.
      */
     @Synchronized
-    fun autoResumeInterrupted() {
+    fun autoResumeInterrupted(): AutoResumeOutcome {
         var loadedCount: Int? = null
+        var outcome = AutoResumeOutcome()
         runCatching {
             // Legacy merged HLS files wrap into local packages
             // before the ledger emits, so Detail/Downloads local
@@ -976,7 +1009,20 @@ class DeviceDownloadsRepository @Inject constructor(
             }
             val next = entries.firstOrNull { it.state == DeviceDownloadState.QUEUED }
             if (next != null) {
-                runCatching { DownloadService.start(context, next.id) }
+                // The start's own verdict, not assumed: false is the
+                // Android 12+/15 background refusal, and the caller
+                // (boot worker / fallback) must surface it instead
+                // of this pass silently dropping the resume.
+                val started = runCatching { DownloadService.start(context, next.id) }
+                    .getOrDefault(false)
+                outcome = AutoResumeOutcome(
+                    nextQueuedId = next.id,
+                    nextQueuedTitle = next.title,
+                    queuedCount = entries.count {
+                        it.state == DeviceDownloadState.QUEUED
+                    },
+                    serviceStarted = started,
+                )
             }
         }.onFailure {
             // Caught + recover, never crash: even the breadcrumb
@@ -986,10 +1032,12 @@ class DeviceDownloadsRepository @Inject constructor(
             startupRecoveryPendingIds = emptySet()
             memory = emptyList()
             _downloads.value = emptyList()
+            outcome = AutoResumeOutcome(ledgerFailed = true)
         }
         loadedCount?.let {
             runCatching { CrashRecorder.breadcrumb("downloads: ledger loaded, $it rows") }
         }
+        return outcome
     }
 
     /** In-app downloads use app-private storage: no storage permission. */

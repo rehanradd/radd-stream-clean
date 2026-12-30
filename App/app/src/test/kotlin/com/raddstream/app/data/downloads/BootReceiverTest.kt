@@ -1,12 +1,16 @@
 package com.raddstream.app.data.downloads
 
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.NetworkType
+import androidx.work.OutOfQuotaPolicy
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.local.AppDatabase
 import com.raddstream.app.network.ApiProvider
@@ -327,6 +331,23 @@ class BootReceiverOffMainThreadTest {
     }
 
     @Test
+    fun `autoResumeInterrupted reports the queued rows and the started service`() {
+        // Android 15 boot fix: the pass must report whether the
+        // service actually started, so a refused background start
+        // can never again look like a finished resume. Robolectric
+        // accepts the foreground-service start, so started=true.
+        writeLedgerJson("[${row("dl-1", "DOWNLOADING")},${row("q-1", "QUEUED")}]")
+
+        val outcome = buildRepo().autoResumeInterrupted()
+
+        assertEquals("dl-1", outcome.nextQueuedId)
+        assertEquals(2, outcome.queuedCount)
+        assertTrue(outcome.serviceStarted)
+        assertFalse(outcome.waitingForForeground)
+        assertFalse(outcome.ledgerFailed)
+    }
+
+    @Test
     fun `non-boot broadcast never touches the repo`() {
         val repoProvider = BlockingRepoProvider(::buildRepo, CountDownLatch(1), CountDownLatch(1))
         val receiver = BootReceiver()
@@ -336,5 +357,122 @@ class BootReceiverOffMainThreadTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(0, repoProvider.getCalls)
+    }
+}
+
+/**
+ * Android 15 boot-resume fix: a dataSync foreground service may not
+ * start from BOOT_COMPLETED (targetSdk 35), so the resume runs as
+ * expedited WorkManager work that recovers the rows, attempts the
+ * start where the platform allows, and posts a tap-to-resume
+ * notification where it refuses — never a silent drop. These tests
+ * pin the decision, the request shape, and the notification.
+ */
+@RunWith(RobolectricTestRunner::class)
+class BootDownloadResumeWorkerTest {
+
+    @Test
+    fun `refused start notifies tap-to-resume instead of retrying or dropping`() {
+        val waiting = AutoResumeOutcome(
+            nextQueuedId = "dl-1", queuedCount = 2, serviceStarted = false,
+        )
+        assertTrue(waiting.waitingForForeground)
+        assertEquals(
+            BootResumeDecision.NOTIFY_WAITING, bootResumeDecision(waiting, 0),
+        )
+        // Even past the retry budget: a refused start is surfaced,
+        // never silently given up on.
+        assertEquals(
+            BootResumeDecision.NOTIFY_WAITING, bootResumeDecision(waiting, 99),
+        )
+    }
+
+    @Test
+    fun `started service and empty queue are done`() {
+        assertEquals(
+            BootResumeDecision.DONE,
+            bootResumeDecision(
+                AutoResumeOutcome(
+                    nextQueuedId = "dl-1", queuedCount = 1, serviceStarted = true,
+                ),
+                0,
+            ),
+        )
+        assertEquals(
+            BootResumeDecision.DONE, bootResumeDecision(AutoResumeOutcome(), 0),
+        )
+    }
+
+    @Test
+    fun `ledger failure retries bounded then stops`() {
+        val failed = AutoResumeOutcome(ledgerFailed = true)
+        assertEquals(BootResumeDecision.RETRY, bootResumeDecision(failed, 0))
+        assertEquals(BootResumeDecision.RETRY, bootResumeDecision(null, 0))
+        assertEquals(
+            BootResumeDecision.DONE,
+            bootResumeDecision(failed, BootDownloadResumeWorker.MAX_ATTEMPTS),
+        )
+        assertEquals(
+            BootResumeDecision.DONE,
+            bootResumeDecision(null, BootDownloadResumeWorker.MAX_ATTEMPTS),
+        )
+    }
+
+    @Test
+    fun `resume request is expedited with non-expedited fallback on any network`() {
+        val request = BootDownloadResumeWorker.request()
+        assertTrue("resume work must be expedited", request.workSpec.expedited)
+        assertEquals(
+            OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST,
+            request.workSpec.outOfQuotaPolicy,
+        )
+        assertEquals(
+            NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType,
+        )
+    }
+
+    @Test
+    fun `waiting text names the count`() {
+        assertEquals(
+            "Tap to resume your download", DownloadService.resumeWaitingText(1),
+        )
+        assertEquals(
+            "Tap to resume 3 downloads", DownloadService.resumeWaitingText(3),
+        )
+    }
+
+    @Test
+    fun `waiting notification posts with a tap intent and cancels cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as NotificationManager
+
+        assertTrue(DownloadService.notifyResumeWaiting(context, "dl-1", 2))
+
+        val posted = shadowOf(manager).allNotifications.filter {
+            it.extras.getString(Notification.EXTRA_TITLE) == "Downloads waiting"
+        }
+        assertEquals(1, posted.size)
+        assertNotNull(
+            "tap must carry the resume intent", posted[0].contentIntent,
+        )
+        assertEquals(
+            "Tap to resume 2 downloads",
+            posted[0].extras.getString(Notification.EXTRA_TEXT),
+        )
+
+        DownloadService.cancelResumeWaiting(context)
+        assertTrue(
+            shadowOf(manager).allNotifications.none {
+                it.extras.getString(Notification.EXTRA_TITLE) ==
+                    "Downloads waiting"
+            },
+        )
+    }
+
+    @Test
+    fun `waiting notification refuses a blank id`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertFalse(DownloadService.notifyResumeWaiting(context, "", 1))
     }
 }

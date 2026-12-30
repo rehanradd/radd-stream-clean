@@ -347,17 +347,7 @@ class DownloadService : Service() {
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Video downloads",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Progress for downloads in the app."
-                setShowBadge(false)
-            }
-            notifications.createNotificationChannel(channel)
-        }
+        ensureDownloadChannel(this)
     }
 
     /**
@@ -4839,7 +4829,128 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_ID, id)
-            return startSafely(context, intent)
+            val started = startSafely(context, intent)
+            if (!started) {
+                // Android 15: a dataSync foreground service may not
+                // start from BOOT_COMPLETED, and a background Wi-Fi
+                // wake is refused the same way. The row stays QUEUED
+                // in the persisted ledger; hand the resume to the
+                // expedited boot worker instead of dropping it here.
+                // Unique-work KEEP makes this loop-safe: when the
+                // worker itself is the caller, its own unfinished
+                // unique work absorbs this enqueue, and the worker
+                // posts the tap-to-resume notification. A started
+                // service also clears any stale waiting notice.
+                BootDownloadResumeWorker.enqueue(context)
+            } else {
+                cancelResumeWaiting(context)
+            }
+            return started
+        }
+
+        /** Tap-to-resume notice; separate id so it survives the foreground notice. */
+        internal const val RESUME_WAITING_NOTIFICATION_ID = 7105
+
+        /** Expedited-work foreground notice on Android < 12 (WorkManager owns it). */
+        internal const val RESUME_WORKER_NOTIFICATION_ID = 7106
+
+        /** The one downloads channel, created by whoever notifies first. */
+        internal fun ensureDownloadChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager ?: return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Video downloads",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Progress for downloads in the app."
+                setShowBadge(false)
+            }
+            runCatching { manager.createNotificationChannel(channel) }
+        }
+
+        /** Pure, so a unit test pins the singular/plural wording. */
+        internal fun resumeWaitingText(queuedCount: Int): String =
+            if (queuedCount <= 1) {
+                "Tap to resume your download"
+            } else {
+                "Tap to resume $queuedCount downloads"
+            }
+
+        private fun resumeWaitingIntent(context: Context, id: String): PendingIntent {
+            val intent = Intent(context, DownloadService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_ID, id)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    context, (ACTION_START + id).hashCode(), intent, flags,
+                )
+            } else {
+                PendingIntent.getService(
+                    context, (ACTION_START + id).hashCode(), intent, flags,
+                )
+            }
+        }
+
+        /**
+         * The platform refused the background start (Android 15 boot
+         * / background Wi-Fi wake): say so where the viewer can act.
+         * Tapping the notice (or its Resume action) is a user action
+         * on a notification, which IS allowed to start the service,
+         * and ACTION_START pumps every QUEUED row behind [nextId].
+         * Same channel/icon/look as every other download notice.
+         * Returns false when notifications are off — the QUEUED
+         * ledger rows still resume on the next app foreground.
+         */
+        fun notifyResumeWaiting(context: Context, nextId: String, queuedCount: Int): Boolean {
+            if (nextId.isBlank()) return false
+            return runCatching {
+                ensureDownloadChannel(context)
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as? NotificationManager ?: return false
+                if (!manager.areNotificationsEnabled()) return false
+                val tap = resumeWaitingIntent(context, nextId)
+                val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle("Downloads waiting")
+                    .setContentText(resumeWaitingText(queuedCount))
+                    .setOnlyAlertOnce(true)
+                    .setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setContentIntent(tap)
+                    .addAction(0, "Resume", tap)
+                    .build()
+                manager.notify(RESUME_WAITING_NOTIFICATION_ID, notification)
+                true
+            }.onFailure {
+                CrashRecorder.recordCaught("download-resume-waiting", it)
+            }.getOrDefault(false)
+        }
+
+        /** A start that landed makes the waiting notice a lie — clear it. */
+        fun cancelResumeWaiting(context: Context) {
+            runCatching {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as? NotificationManager)?.cancel(RESUME_WAITING_NOTIFICATION_ID)
+            }
+        }
+
+        /**
+         * The notice WorkManager shows while expedited resume work
+         * runs as a foreground service on Android < 12; without
+         * `getForegroundInfo()` that path crashes. Same channel/look.
+         */
+        internal fun resumeWorkerNotification(context: Context): Notification {
+            ensureDownloadChannel(context)
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Downloads")
+                .setContentText("Resuming downloads")
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .build()
         }
 
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
