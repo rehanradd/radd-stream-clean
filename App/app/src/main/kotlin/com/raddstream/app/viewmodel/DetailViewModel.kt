@@ -2791,7 +2791,10 @@ class DetailViewModel @Inject constructor(
      * Exact-scope READY resolver: work/post identity + exact
      * season/episode + band/audio compat. Title-only answers only
      * when work identity is unknown and one candidate survives;
-     * ambiguity is a miss (online), never the wrong file.
+     * title-only ambiguity is a miss (online), never the wrong
+     * file, while known-identity copies differing only in
+     * band/audio (Auto) pick one deterministically, so two
+     * downloaded copies still play offline.
      */
     private fun downloadedLocalForScope(
         season: Int?,

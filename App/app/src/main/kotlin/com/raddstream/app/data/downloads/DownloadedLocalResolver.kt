@@ -8,9 +8,15 @@ import com.raddstream.app.player.CoverageCodec
  * A downloaded file is local truth only for the work/episode it was
  * saved for. Title text alone is the weakest identity: it may answer
  * only when the caller knows no work identity and exactly one READY
- * candidate survives episode/band/audio filtering. Ambiguity is a
- * miss, never firstOrNull — playing the wrong file is worse than
- * resolving online.
+ * candidate survives episode/band/audio filtering — title-only
+ * ambiguity is a miss, never firstOrNull, because playing the wrong
+ * work is worse than resolving online.
+ *
+ * Known-identity ambiguity is different: every surviving candidate
+ * is already proven the same work and episode, so two downloaded
+ * copies that differ only in band/audio (the Auto-quality case)
+ * must not send Play back online to fail offline. Those resolve to
+ * one deterministic pick ([pickAmong]), independent of row order.
  */
 data class DownloadedLocalQuery(
     val postId: Int = 0,
@@ -43,7 +49,7 @@ object DownloadedLocalResolver {
             .filter { episodeCompatible(it, query) }
             .filter { identityCompatible(it, query, allowUnknownRow = true) }
             .filter { bandAudioCompatible(it, query) }
-        if (handleMatches.isNotEmpty()) return singleDistinctUri(handleMatches)
+        if (handleMatches.isNotEmpty()) return pickAmong(handleMatches, query)
 
         val candidates = ready
             .filter { episodeCompatible(it, query) }
@@ -58,14 +64,83 @@ object DownloadedLocalResolver {
                 }
             }
         // Title-only needs exactly one candidate; known-identity
-        // ambiguity (two bands/audio unknown) is also a miss.
-        return singleDistinctUri(candidates)
+        // copies differing only in band/audio pick deterministically.
+        return pickAmong(candidates, query)
     }
 
-    private fun singleDistinctUri(rows: List<DeviceDownload>): DeviceDownload? {
-        val distinct = rows.distinctBy { it.localUri }
-        return distinct.singleOrNull()
+    /**
+     * One file from [rows], or null when picking would be a guess.
+     * A single distinct URI always answers. Several URIs answer
+     * only with known work identity — every row already passed
+     * episode + band/audio filtering for that work, so the choice
+     * is between copies of the same title/episode, never between
+     * works — and the pick is ranked, never row-order dependent:
+     * exact identity over an unknown-identity handle row, a
+     * single-episode file over a pack covering the episode, an
+     * exact band/audio match over an unknown-band/audio row, then
+     * (Auto) the highest band, more audio languages, the larger
+     * file, the newest download, and finally the URI itself so
+     * equal copies still resolve the same way every time.
+     */
+    private fun pickAmong(
+        rows: List<DeviceDownload>,
+        query: DownloadedLocalQuery,
+    ): DeviceDownload? {
+        if (rows.isEmpty()) return null
+        val rank = rankComparator(query)
+        // Best row per URI first: duplicate rows for one file may
+        // carry different metadata/sidecars, and which one answers
+        // must not depend on list order either.
+        val perUri = rows.groupBy { it.localUri }
+            .values.map { sameFile -> sameFile.maxWithOrNull(rank)!! }
+        if (perUri.size == 1) return perUri.single()
+        if (!query.hasWorkIdentity) return null
+        return perUri.maxWithOrNull(rank)
     }
+
+    /** Greater = preferred; see [pickAmong] for the ranking. */
+    private fun rankComparator(
+        query: DownloadedLocalQuery,
+    ): Comparator<DeviceDownload> {
+        val queryBand = query.band?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("auto", ignoreCase = true)
+        }
+        val queryAudio = query.audio?.trim()?.takeIf { it.isNotEmpty() }
+        return compareBy<DeviceDownload> {
+            if (identityMatches(it, query)) 1 else 0
+        }.thenBy {
+            // A pack needs offset calibration to land on the
+            // episode; an exact single file is the better truth.
+            if (CoverageCodec.decode(it.coverageJson) == null) 1 else 0
+        }.thenBy { row ->
+            val band = rowBand(row)
+            if (queryBand != null && band != null &&
+                sameBand(band, queryBand)
+            ) 1 else 0
+        }.thenBy { row ->
+            if (queryAudio != null && rowAudio(row).any {
+                    it.equals(queryAudio, ignoreCase = true)
+                }
+            ) 1 else 0
+        }.thenBy { row -> rowBand(row)?.let { bandHeight(it) } ?: -1 }
+            .thenBy { row -> rowAudio(row).size }
+            .thenBy { maxOf(it.bytesTotal, it.bytesDownloaded) }
+            .thenBy { it.enqueuedAt }
+            // Final tie-break: smallest URI wins, so the comparator
+            // ranks it greatest.
+            .thenByDescending { it.localUri.orEmpty() }
+    }
+
+    private fun rowBand(row: DeviceDownload): String? =
+        row.band?.trim()?.takeIf { it.isNotEmpty() }
+            ?: row.metadata?.qualityBand?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun rowAudio(row: DeviceDownload): List<String> =
+        row.metadata?.audioLanguages.orEmpty()
+            .map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun bandHeight(band: String): Int? =
+        Regex("(\\d{3,4})").find(band)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun identityMatches(row: DeviceDownload, query: DownloadedLocalQuery): Boolean {
         val scope = row.scope.normalized()
@@ -111,8 +186,8 @@ object DownloadedLocalResolver {
         }
         // Packed file: coverage range is the episode truth. A pack
         // saved for E1 answers E3 inside its range; outside the
-        // range, or a season conflict, is a miss. Ambiguity with
-        // another matching row stays a miss in singleDistinctUri.
+        // range, or a season conflict, is a miss. Against another
+        // matching row it ranks below an exact single file.
         val coverage = CoverageCodec.decode(row.coverageJson)
         if (coverage != null) {
             if (scope.season > 0 && scope.season != season &&
@@ -142,26 +217,22 @@ object DownloadedLocalResolver {
             it.isNotEmpty() && !it.equals("auto", ignoreCase = true)
         }
         if (queryBand != null) {
-            val rowBand = row.band?.trim()?.takeIf { it.isNotEmpty() }
-                ?: row.metadata?.qualityBand?.trim()?.takeIf { it.isNotEmpty() }
-            if (rowBand != null && !sameBand(rowBand, queryBand)) return false
+            val band = rowBand(row)
+            if (band != null && !sameBand(band, queryBand)) return false
         }
         val queryAudio = query.audio?.trim()?.takeIf { it.isNotEmpty() }
         if (queryAudio != null) {
-            val rowAudio = row.metadata?.audioLanguages.orEmpty()
-                .map { it.trim() }.filter { it.isNotEmpty() }
-            if (rowAudio.isNotEmpty() &&
-                rowAudio.none { it.equals(queryAudio, ignoreCase = true) }
+            val audio = rowAudio(row)
+            if (audio.isNotEmpty() &&
+                audio.none { it.equals(queryAudio, ignoreCase = true) }
             ) return false
         }
         return true
     }
 
     private fun sameBand(a: String, b: String): Boolean {
-        fun height(band: String): Int? =
-            Regex("(\\d{3,4})").find(band)?.groupValues?.get(1)?.toIntOrNull()
-        val ha = height(a)
-        val hb = height(b)
+        val ha = bandHeight(a)
+        val hb = bandHeight(b)
         return if (ha != null && hb != null) ha == hb
         else a.trim().equals(b.trim(), ignoreCase = true)
     }

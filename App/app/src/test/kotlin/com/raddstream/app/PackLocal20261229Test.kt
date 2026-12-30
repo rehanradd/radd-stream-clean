@@ -75,7 +75,7 @@ class PackLocal20261229Test {
     }
 
     @Test
-    fun resolverPackRangeHitOutsideMissAmbiguityMiss() {
+    fun resolverPackRangeHitOutsideMissSingleWinsOverPack() {
         assertEquals(
             "1",
             DownloadedLocalResolver.resolve(listOf(row()), query())?.id,
@@ -90,12 +90,21 @@ class PackLocal20261229Test {
                 listOf(row()), query(season = 2),
             ),
         )
-        // Pack + single-episode row for E3: ambiguity is a miss.
+        // Pack + single-episode row for E3: same proven work/
+        // episode, so the exact single file wins deterministically
+        // (no pack offset calibration) instead of going online.
         val single = row(id = "2", coverageJson = null, episode = 3)
-        assertNull(
+        assertEquals(
+            "2",
             DownloadedLocalResolver.resolve(
                 listOf(row(), single), query(),
-            ),
+            )?.id,
+        )
+        assertEquals(
+            "2",
+            DownloadedLocalResolver.resolve(
+                listOf(single, row()), query(),
+            )?.id,
         )
         // Movie query never answered by a pack row.
         assertNull(

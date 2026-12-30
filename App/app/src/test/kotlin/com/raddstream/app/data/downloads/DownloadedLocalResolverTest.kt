@@ -81,13 +81,95 @@ class DownloadedLocalResolverTest {
     }
 
     @Test
-    fun knownIdentityAmbiguityIsMissBandNarrows() {
+    fun knownIdentityTwoCopiesAutoPicksHighestBandBandNarrows() {
         val a = row(id = "a", band = "720p")
         val b = row(id = "b", band = "1080p", uri = "content://downloads/b")
-        assertNull(DownloadedLocalResolver.resolve(listOf(a, b), query()))
+        // Auto (no band): both copies are the same proven work/
+        // episode, so Play resolves offline to the highest band
+        // instead of going online and failing — either row order.
+        assertEquals(
+            "b",
+            DownloadedLocalResolver.resolve(listOf(a, b), query())?.id,
+        )
+        assertEquals(
+            "b",
+            DownloadedLocalResolver.resolve(listOf(b, a), query())?.id,
+        )
+        assertEquals(
+            "b",
+            DownloadedLocalResolver.resolve(
+                listOf(a, b), query(band = "auto"),
+            )?.id,
+        )
+        // An explicit band still narrows to that copy.
         assertEquals(
             "b",
             DownloadedLocalResolver.resolve(listOf(a, b), query(band = "1080p"))?.id,
+        )
+        assertEquals(
+            "a",
+            DownloadedLocalResolver.resolve(listOf(a, b), query(band = "720p"))?.id,
+        )
+    }
+
+    @Test
+    fun knownIdentityAudioAmbiguityPicksDeterministically() {
+        // Same band, different audio, no audio asked: the copy
+        // carrying more languages wins, either row order; equal
+        // copies fall to the smallest URI, never list position.
+        val hindi = row(id = "h", audio = listOf("Hindi"))
+        val dual = row(
+            id = "d", uri = "content://downloads/d",
+            audio = listOf("Hindi", "English"),
+        )
+        assertEquals(
+            "d",
+            DownloadedLocalResolver.resolve(listOf(hindi, dual), query())?.id,
+        )
+        assertEquals(
+            "d",
+            DownloadedLocalResolver.resolve(listOf(dual, hindi), query())?.id,
+        )
+        // Asked audio beats an unknown-audio row of the same band.
+        val unknown = row(id = "u", uri = "content://downloads/aaa", audio = emptyList())
+        assertEquals(
+            "h",
+            DownloadedLocalResolver.resolve(
+                listOf(unknown, hindi), query(audio = "Hindi"),
+            )?.id,
+        )
+        val twin = row(id = "t", uri = "content://downloads/zzz")
+        assertEquals(
+            "h",
+            DownloadedLocalResolver.resolve(listOf(twin, hindi), query())?.id,
+        )
+        assertEquals(
+            "h",
+            DownloadedLocalResolver.resolve(listOf(hindi, twin), query())?.id,
+        )
+    }
+
+    @Test
+    fun handleAmbiguityKnownIdentityPicksTitleOnlyMisses() {
+        // Detail passes every print handle: two downloaded copies
+        // both handle-match. Known identity picks the highest
+        // band; without work identity the same pair stays a miss.
+        val a = row(id = "a", band = "720p", handle = "h1")
+        val b = row(
+            id = "b", band = "1080p",
+            uri = "content://downloads/b", handle = "h2",
+        )
+        assertEquals(
+            "b",
+            DownloadedLocalResolver.resolve(
+                listOf(a, b), query(handles = listOf("h1", "h2")),
+            )?.id,
+        )
+        assertNull(
+            DownloadedLocalResolver.resolve(
+                listOf(a, b),
+                query(postId = 0, handles = listOf("h1", "h2")),
+            ),
         )
     }
 
