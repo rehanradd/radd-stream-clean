@@ -530,8 +530,14 @@ class RecipeEngine(
         transport: RecipeTransport,
         band: String? = null,
         exactBand: Boolean = false,
+        // Optional-provider groups already probe-exhausted by the
+        // caller (videst chain): their steps never run, so the
+        // next untried provider binds instead of the dead one
+        // re-binding on every re-mint. Empty = first mint.
+        skipOptionalGroups: Set<Int> = emptySet(),
     ): RecipeOutcome {
-        val first = mintOnce(recipe, transport, band)
+        val first = mintOnce(recipe, transport, band,
+            skipOptionalGroups = skipOptionalGroups)
         if (first is RecipeOutcome.Minted) return first
         val failure = (first as RecipeOutcome.Failed).failure
         // No-rendition seed retry (todayfiles/filesunny/streamhg/
@@ -546,25 +552,51 @@ class RecipeEngine(
         // tiers are 540/720/1080, so 540p must be in the seed list
         // (it was cut by take(3) before). Tier-absent can also be
         // a plain 400/422, not only 403/404/410.
-        // Exact band (manual pick / Auto race candidate): never
-        // seed-retry another tier and serve it under this band's
-        // label. This copy fails honestly; fallback moves on.
-        if (exactBand) return first
+        // Exact band (manual pick / Auto race candidate / re-mint)
+        // with PROVEN band truth: never seed-retry another tier
+        // and serve it under this band's label. This copy fails
+        // honestly; fallback moves on. A seed-only copy is the
+        // opposite case: the band was a guess (tiers body is
+        // fetched, never parsed), so a 403/404 on the guess may
+        // retry other tiers at/below the wanted height, relabelled
+        // honestly by forcedSeedBand. Gating that retry on
+        // exactBand alone killed it on every real caller (Auto
+        // race, default, re-mint all pass exactBand=true).
+        if (exactBand && hasProvenBandTruth(recipe)) return first
         val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
             failure.httpStatus in setOf(400, 403, 404, 410, 422)) ||
             failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
         if (!retryable || !referencesBandVar(recipe) || hasProvenBandTruth(recipe)) {
             return first
         }
+        // Tiers gone: no band seed revives a dead tiers step, so
+        // do not re-walk the whole bridge once per alt tier.
+        // (Only fires where the tiers output is actually read —
+        // gd shape; an unread tiers step's failure is skipped
+        // upstream and never reaches this gate.)
+        if (failure.httpStatus == 404 && failedStepIsTiers(recipe, failure)) {
+            return first
+        }
         val primary = mintBandFor(recipe, band) ?: "720p"
-        for (alt in listOf("720p", "540p", "480p", "1080p", "360p")
-            .filter { it != primary }.take(4)) {
+        val wantedH = com.raddstream.app.data.QualityCategory.heightOf(band)
+            ?: primary.removeSuffix("p").toIntOrNull() ?: 720
+        // At/below wanted first (nearest below first); above-band
+        // only as a last resort on unbanded mints, never under an
+        // exact-band label.
+        val alts = listOf(720, 540, 480, 1080, 360)
+            .filter { "${it}p" != primary }
+            .filter { !exactBand || it <= wantedH }
+            .sortedWith(compareBy({ it > wantedH },
+                { if (it > wantedH) it else -it }))
+            .map { "${it}p" }
+        for (alt in alts.take(4)) {
             // Force the alt seed: mintBandFor falls back to the
             // recipe's own band, and a stream-only seed recipe
             // carries band="720p", so passing alt as the wanted
             // band re-asked 720p on every retry and the 540p/1080p
             // tiers were never tried (CI241 Lane10 x2).
-            val outcome = mintOnce(recipe, transport, alt, forcedSeedBand = alt)
+            val outcome = mintOnce(recipe, transport, alt, forcedSeedBand = alt,
+                skipOptionalGroups = skipOptionalGroups)
             if (outcome is RecipeOutcome.Minted) return outcome
         }
         return first
@@ -583,6 +615,19 @@ class RecipeEngine(
                 }
             }
         }
+    }
+
+    /** True when [failure] died on the step binding `out="tiers"`.
+     *  failedStep indexes the dispatch-expanded step list mintOnce
+     *  ran, so expand the same way before looking it up. */
+    private fun failedStepIsTiers(
+        recipe: WireRecipe,
+        failure: RecipeFailure,
+    ): Boolean {
+        if (failure.failedStep < 1) return false
+        val steps = expandDispatch(recipe.normalized().steps)
+        return steps.getOrNull(failure.failedStep - 1)
+            ?.out?.trim() == "tiers"
     }
 
     /**
@@ -618,6 +663,7 @@ class RecipeEngine(
         transport: RecipeTransport,
         band: String?,
         forcedSeedBand: String? = null,
+        skipOptionalGroups: Set<Int> = emptySet(),
     ): RecipeOutcome {
         // Gson can hand back null lists/maps/elements despite
         // Kotlin types; deep-normalise once (incl. quality-option
@@ -655,18 +701,51 @@ class RecipeEngine(
         seedOutputs(recipe, band, outputs, forcedSeedBand)
         val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
         val needed = neededOutputs(recipe)
-        val hasOptionalFileUrlChain = recipe.steps.count {
-            it.optional == true && it.out?.trim() in FILE_URL_ALIASES
-        } >= 2
+        // Optional-provider groups (videst expanded triples): a
+        // group is the run of optional steps ending in the
+        // optional step that binds a file_url alias
+        // (get api<N> -> decode plain<N> -> extract file_url).
+        // Grouping by that terminator needs no wire field and no
+        // api<N> name shape. An optional run a non-optional step
+        // interrupts before any file_url bind is not a provider
+        // group and is never skipped or counted.
+        val stepOptionalGroup = arrayOfNulls<Int>(recipe.steps.size)
+        var optionalGroupCount = 0
+        run {
+            val pending = ArrayList<Int>()
+            for ((i, step) in recipe.steps.withIndex()) {
+                if (step.optional != true) {
+                    pending.clear()
+                    continue
+                }
+                pending += i
+                if (step.out?.trim() in FILE_URL_ALIASES) {
+                    for (j in pending) stepOptionalGroup[j] = optionalGroupCount
+                    optionalGroupCount++
+                    pending.clear()
+                }
+            }
+        }
+        val hasOptionalFileUrlChain = optionalGroupCount >= 2
         var lastOut: String? = null
         var lastUrl: String? = null
         var delayBudgetMs = 0L
+        // Provenance of the currently bound file_url: which
+        // optional group bound it (null = non-optional/seed/none).
+        // Updated on every non-blank alias bind, so the last
+        // binder wins exactly as outputs["file_url"] does; the
+        // empty bind of a failed optional step never claims it.
+        var currentStepGroup: Int? = null
+        var boundOptionalGroup: Int? = null
 
         fun bind(out: String, value: String, hdrs: Map<String, List<String>> = emptyMap(),
                  status: Int = 0, url: String? = null) {
             val output = StepOutput(value, hdrs, status, url)
             outputs[out] = output
-            if (out in FILE_URL_ALIASES) outputs["file_url"] = output
+            if (out in FILE_URL_ALIASES) {
+                outputs["file_url"] = output
+                if (value.isNotBlank()) boundOptionalGroup = currentStepGroup
+            }
             lastOut = out
         }
         fun isNeeded(out: String): Boolean =
@@ -675,11 +754,24 @@ class RecipeEngine(
         for ((index, step) in recipe.steps.withIndex()) {
             val stepNo = index + 1
             val type = canonicalStepType(step)
+            val stepGroup = stepOptionalGroup[index]
+            currentStepGroup = stepGroup
+            // Probe-exhausted provider (its bound URL already
+            // 403/410'd at the runner probe): skip its whole
+            // triple so an untried provider binds. Checked before
+            // the first-bind skip below; without this the same
+            // first provider re-binds on every re-mint and
+            // providers 2/3 are never tried.
+            if (stepGroup != null && stepGroup in skipOptionalGroups) {
+                continue
+            }
             // Multi-provider optional fallback chain (e.g. videst
             // expanded get/decode/extract triples): first provider
             // that binds a valid file_url wins; skip remaining
             // optional providers so they neither burn budget nor
             // overwrite a working URL with a dead fallback URL.
+            // "Wins" is provisional: the runner probe validates it
+            // and excludes this group on 403/410 (see above).
             if (hasOptionalFileUrlChain && step.optional == true &&
                 outputs["file_url"]?.body?.trim()?.startsWith("http", true) == true
             ) {
@@ -829,11 +921,39 @@ class RecipeEngine(
                                 )
                             }
                         }
+                        // Step-token placeholders (X-VB-Token: ${'$'}{vb})
+                        // bind from prior extracts into a transient
+                        // map only — never back into the step, so no
+                        // live token persists or reaches final media.
+                        // Unbound/blank/over-cap fails this step
+                        // (names only in detail); the literal
+                        // placeholder is never sent and the token
+                        // header is never silently dropped.
+                        val boundStepHeaders = if (failure == null) {
+                            bindStepTokenHeaders(
+                                step.headers,
+                                outputs.mapValues { it.value.body },
+                            )
+                        } else {
+                            emptyMap()
+                        }
+                        if (failure == null && boundStepHeaders == null) {
+                            failure = RecipeFailure(
+                                RecipeErrorClass.EXTRACT_FAILED, stepNo,
+                                detail = "unresolved_header " +
+                                    step.headers.keys
+                                        .filter {
+                                            WireRecipe.isSecretHeaderName(it)
+                                        }
+                                        .joinToString(","),
+                            )
+                        }
                         if (failure == null) {
                             val stepHeaders = defaultStepHeaders(
                                 base = headers + HttpHeaders.sanitize(
                                     sanitizeRecipeHeaders(
-                                        step.headers, stepScoped = true,
+                                        boundStepHeaders.orEmpty(),
+                                        stepScoped = true,
                                     )),
                                 url = url, method = method, lastUrl = lastUrl,
                             )
@@ -971,7 +1091,14 @@ class RecipeEngine(
                             if (out in FILE_URL_ALIASES) {
                                 cleaned = normalizeUrl(cleaned, lastUrl) ?: cleaned
                             }
-                            bind(out, cleaned, url = lastUrl)
+                            // gd shape: extract tier from the tiers
+                            // body binds the FIRST listed tier. On a
+                            // seed retry the forced alt seed must
+                            // survive that extract, else every retry
+                            // re-mints t=<first-tier> identically.
+                            if (!(forcedSeedBand != null && out == "tier")) {
+                                bind(out, cleaned, url = lastUrl)
+                            }
                         }
                     }
                 }
@@ -1098,6 +1225,8 @@ class RecipeEngine(
                 headers = outputHeaders,
                 mintedAtMs = clock(),
                 mintedAtElapsedMs = System.nanoTime() / 1_000_000L,
+                boundOptionalGroup = boundOptionalGroup,
+                optionalGroupCount = optionalGroupCount,
                 // Honest minted band: seed truth above the wanted
                 // category labels as its own category, so warm
                 // join / locked Auto / pill never call a 1080 file
@@ -1311,9 +1440,18 @@ class RecipeEngine(
         }
     }
 
-    private fun decodeBase64Bytes(input: String): ByteArray? {
-        val alphabet =
+    private fun decodeBase64Bytes(
+        input: String,
+        urlSafe: Boolean = true,
+    ): ByteArray? {
+        // urlSafe=false is the STANDARD alphabet (+/): seal_v2 `b`
+        // is standard base64 and must never go through the b64url
+        // alphabet, which would silently reject/corrupt + and /.
+        val alphabet = if (urlSafe) {
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        } else {
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        }
         val clean = input.trimEnd('=')
         if (clean.isEmpty() || clean.any { it !in alphabet }) return null
         if (clean.length % 4 == 1) return null
@@ -1552,6 +1690,15 @@ class RecipeEngine(
                 }
             }
         }
+        // Patch-key extract (seal_v2 patch list): a miss is a miss.
+        // Scavenging a generic media URL from the patch list could
+        // bind a poster/trailer/other patch value as the stream, so
+        // fail this copy instead of guessing. The suffix-blind
+        // pattern above is what lets a disguised .js/.jpg/.html
+        // HLS URL bind; protocol, not suffix, decides the reader.
+        if (cleanPattern != null &&
+            ("m3u8_url" in cleanPattern || "video_url" in cleanPattern)
+        ) return null
         // Pattern missing/bad/found nothing: a media URL sitting in
         // the page is the stream in the overwhelmingly common shape.
         GENERIC_MEDIA_URL.find(source)?.value?.let { return it }
@@ -1577,6 +1724,9 @@ class RecipeEngine(
             kind == "aes_gcm_v2_sha256_keymat"
         ) return decodeAesGcm(kind, step, source)
         if (kind == "fillu_v1") return decodeFilluV1(source)
+        if (kind == "seal_v2_sha256_xor") {
+            return decodeSealV2Sha256Xor(step, source)
+        }
         if (kind != null) {
             return when (kind) {
                 "none" -> source.trim().takeIf { it.isNotEmpty() }
@@ -1648,6 +1798,181 @@ class RecipeEngine(
         val decoded = String(data, Charsets.UTF_8)
         if (decoded.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
         return decoded.takeIf { it.none { c -> c.code == 0xFFFD } }
+    }
+
+    /**
+     * seal_v2_sha256_xor: sealed patch-list envelope, NOT AES-GCM
+     * (no IV, no tag, no Cipher). Input is the bare envelope
+     * {"v":2,"s":16hex,"c":64hex,"m":bound,"b":std-base64} or a
+     * page carrying it under a `k` key (window.__PA_PLAY__.k /
+     * {"k":{...}}), so the decode step can read page.body directly
+     * with no fragile envelope-extract step. keymat rides the wire
+     * (rotatable server-side, never hard-coded here). Nonce n is
+     * the first in [0,m) with SHA-256(UTF8(s + decimal(n))) ==
+     * hex(c) — no separator; key is SHA-256(UTF8("$s:$n:$keymat"));
+     * plaintext is ciphertext XOR SHA-256(key || BE32(j))
+     * keystream blocks. `b` is STANDARD base64 (+/=), lenient
+     * padding repair only. `m` is hard-capped
+     * ([WireRecipe.MAX_SEAL_V2_NONCE_BOUND]): a hostile envelope
+     * cannot turn the nonce search into an unbounded hang. There
+     * is no auth tag, so a wrong keymat yields garbage — caught
+     * fail-closed: the plaintext must strict-UTF-8-decode to a
+     * JSON patch list (non-empty array of arrays) or the copy
+     * fails; a guessed URL is never minted.
+     */
+    private fun decodeSealV2Sha256Xor(
+        step: com.raddstream.app.network.models.WireRecipeStep,
+        source: String,
+    ): String? {
+        val keymat = step.keymat?.takeIf { it.isNotBlank() } ?: return null
+        if (source.isEmpty() ||
+            source.length > WireRecipe.MAX_PACKER_INPUT_CHARS
+        ) return null
+        val env = sealV2Envelope(source) ?: return null
+        fun str(key: String): String? = env.get(key)
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+        fun int(key: String): Int? {
+            val prim = env.get(key)
+                ?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
+                ?: return null
+            if (!prim.isNumber) return null
+            val value = prim.asDouble
+            if (value % 1.0 != 0.0 || value < Int.MIN_VALUE ||
+                value > Int.MAX_VALUE
+            ) return null
+            return value.toInt()
+        }
+        if (int("v") != 2) return null
+        // s is hashed verbatim (case preserved); c compares as bytes.
+        val s = str("s") ?: return null
+        val c = str("c") ?: return null
+        val b = str("b")?.trim().orEmpty()
+        // m absent = the observed bound; present must be integral.
+        val m = if (env.has("m")) {
+            int("m") ?: return null
+        } else {
+            WireRecipe.MAX_SEAL_V2_NONCE_BOUND
+        }
+        if (!s.matches(SEAL_V2_SALT) || !c.matches(SEAL_V2_TARGET)) {
+            return null
+        }
+        if (m !in 1..WireRecipe.MAX_SEAL_V2_NONCE_BOUND) return null
+        if (b.isEmpty() || b.length > WireRecipe.MAX_DECODE_INPUT_CHARS ||
+            b.takeLastWhile { it == '=' }.length > 2 ||
+            '=' in b.trimEnd('=')
+        ) return null
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val target = ByteArray(32) { i ->
+            c.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        val salt = s.toByteArray(Charsets.UTF_8)
+        val probe = ByteArray(salt.size + 6)
+        salt.copyInto(probe)
+        var nonce = -1
+        for (n in 0 until m) {
+            var len = salt.size
+            if (n == 0) {
+                probe[len++] = '0'.code.toByte()
+            } else {
+                var div = 1
+                while (n / div >= 10) div *= 10
+                while (div > 0) {
+                    probe[len++] = ('0'.code + (n / div) % 10).toByte()
+                    div /= 10
+                }
+            }
+            md.update(probe, 0, len)
+            if (md.digest().contentEquals(target)) {
+                nonce = n
+                break
+            }
+        }
+        if (nonce < 0) return null
+        val key = md.digest("$s:$nonce:$keymat".toByteArray(Charsets.UTF_8))
+        val ct = decodeBase64Bytes(b, urlSafe = false) ?: return null
+        if (ct.isEmpty() || ct.size > WireRecipe.MAX_DECODE_OUTPUT_CHARS) {
+            return null
+        }
+        val pt = ByteArray(ct.size)
+        var off = 0
+        while (off < ct.size) {
+            val j = off / 32
+            md.update(key)
+            md.update(
+                byteArrayOf(
+                    (j ushr 24).toByte(), (j ushr 16).toByte(),
+                    (j ushr 8).toByte(), j.toByte(),
+                ),
+            )
+            val ks = md.digest()
+            val take = minOf(32, ct.size - off)
+            for (t in 0 until take) {
+                pt[off + t] = (ct[off + t].toInt() xor ks[t].toInt()).toByte()
+            }
+            off += take
+        }
+        val text = try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(
+                    java.nio.charset.CodingErrorAction.REPORT,
+                )
+                .onUnmappableCharacter(
+                    java.nio.charset.CodingErrorAction.REPORT,
+                )
+                .decode(java.nio.ByteBuffer.wrap(pt)).toString()
+        } catch (_: Exception) {
+            return null
+        }
+        if (text.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
+        if (text.any {
+                (it.code < 0x20 && it != '\n' && it != '\t' && it != '\r') ||
+                    it.code == 0x7f || it.code == 0xFFFD
+            }
+        ) return null
+        val patches = try {
+            com.google.gson.JsonParser.parseString(text)
+                .takeIf { it.isJsonArray }?.asJsonArray
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        if (patches.size() == 0 || patches.any { !it.isJsonArray }) {
+            return null
+        }
+        return text
+    }
+
+    /** Bare seal envelope, or the first `k`-keyed envelope object
+     *  in a page. The first envelope-shaped candidate wins and is
+     *  then validated strictly by the caller — a bad one fails the
+     *  copy instead of scanning on for a luckier guess. */
+    private fun sealV2Envelope(
+        source: String,
+    ): com.google.gson.JsonObject? {
+        fun parse(text: String): com.google.gson.JsonObject? {
+            if (text.length > WireRecipe.MAX_DECODE_INPUT_CHARS) return null
+            return try {
+                com.google.gson.JsonParser.parseString(text)
+                    .takeIf { it.isJsonObject }?.asJsonObject
+            } catch (_: Exception) {
+                null
+            }
+        }
+        fun isEnvelope(obj: com.google.gson.JsonObject?): Boolean =
+            obj != null && obj.has("v") && obj.has("s") &&
+                obj.has("c") && obj.has("b")
+        val trimmed = source.trim()
+        if (trimmed.startsWith("{")) {
+            parse(trimmed)?.let { if (isEnvelope(it)) return it }
+            // {"k":{...}} wrapper: fall through to the k scan.
+        }
+        var examined = 0
+        for (match in SEAL_V2_K_ENVELOPE.findAll(source)) {
+            if (++examined > 64) return null
+            val obj = parse(match.groupValues[1]) ?: continue
+            if (isEnvelope(obj)) return obj
+        }
+        return null
     }
 
     private fun decodeHex(source: String): String? {
@@ -1757,6 +2082,12 @@ class RecipeEngine(
         mediaOutputs.lastOrNull()?.let { return it }
         for ((name, output) in outputs.entries.reversed()) {
             if (name in SEED_NAMES) continue
+            // A JSON patch-list output (seal_v2 plain) is
+            // structured data: its stream URL must bind via the
+            // patch-key extract, never by scavenging the first
+            // media URL in the list (poster/trailer/other patch
+            // values would mint as the stream).
+            if (output.body.trimStart().startsWith("[[")) continue
             val found = GENERIC_MEDIA_URL.find(output.body)?.value
                 ?: GENERIC_PROTOCOL_RELATIVE_MEDIA.find(output.body)?.value
                 ?: continue
@@ -1838,6 +2169,9 @@ class RecipeEngine(
         diagnosticsHost: String? = null,
     ): StepResult {
         var currentUrl = url
+        // Mutable per-hop base: a cross-origin redirect must not
+        // carry this step's token/Origin identity to the new host.
+        var hopBase = headers
         var currentMethod = method
         var currentFields = fields
         var currentJsonBody = jsonBody
@@ -1860,12 +2194,12 @@ class RecipeEngine(
             // cookies live only in the in-memory session jar, never
             // in minted headers (those persist to disk for downloads).
             val hopHeaders = if (
-                headers.keys.none { it.equals("Cookie", ignoreCase = true) }
+                hopBase.keys.none { it.equals("Cookie", ignoreCase = true) }
             ) {
                 CookieSessionStore.shared.cookiesFor(currentUrl)
-                    ?.let { headers + ("Cookie" to it) } ?: headers
+                    ?.let { hopBase + ("Cookie" to it) } ?: hopBase
             } else {
-                headers
+                hopBase
             }
             val response = try {
                 transport.fetch(
@@ -1956,6 +2290,24 @@ class RecipeEngine(
                         currentFields = null
                         currentJsonBody = null
                         currentRawBody = null
+                    }
+                    // Cross-origin hop (scheme/host/port change,
+                    // https->http downgrade included): strip
+                    // secret-named headers (the bound step token)
+                    // and Origin, and reduce Referer to the prior
+                    // origin. Same-origin hops keep full identity;
+                    // the cookie jar already re-scopes per hop host.
+                    if (originOf(resolved) != originOf(currentUrl)) {
+                        hopBase = hopBase.filterKeys { name ->
+                            !WireRecipe.isSecretHeaderName(name) &&
+                                !name.equals("Origin", ignoreCase = true)
+                        }.mapValues { (name, value) ->
+                            if (name.equals("Referer", ignoreCase = true)) {
+                                originOf(currentUrl)?.plus("/") ?: value
+                            } else {
+                                value
+                            }
+                        }
                     }
                     currentUrl = resolved
                     hops++
@@ -2200,6 +2552,14 @@ class RecipeEngine(
             "time", "now", "timestamp_ms", "random", "rand", "nonce",
             "attempt", "referer", "referrer", "origin", "host", "domain",
             "copy_id", "link_id", "recipe_id", "version",
+        )
+        /** seal_v2_sha256_xor envelope shapes: 16-hex salt,
+         *  64-hex nonce target, flat `k`-keyed envelope object
+         *  (fields are hex/base64, so no braces inside `b`). */
+        val SEAL_V2_SALT: Regex = Regex("[0-9a-fA-F]{16}")
+        val SEAL_V2_TARGET: Regex = Regex("[0-9a-fA-F]{64}")
+        val SEAL_V2_K_ENVELOPE: Regex = Regex(
+            """(?:"k"|'k'|\bk)\s*[:=]\s*(\{[^{}]*\})""",
         )
         val GENERIC_MEDIA_URL: Regex = Regex(
             """https?://[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",

@@ -114,6 +114,152 @@ class Lane10StreamOnlyFallbackTest {
     }
 
     @Test
+    fun `seed copy retries below wanted on exact band`() = runBlocking {
+        // Auto/manual/re-mint all pass exactBand=true; a seed guess
+        // that 404s must still try tiers at/below wanted.
+        val transport = Fake { req ->
+            if (req.url.contains("t=540p")) {
+                RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v540.mp4",
+                )
+            } else {
+                RecipeHttpResponse(404, emptyMap(), "no tier")
+            }
+        }
+        val minted = (RecipeEngine().mint(
+            seedRecipe("filesunny"), transport,
+            band = "720p", exactBand = true,
+        ) as RecipeOutcome.Minted).minted
+        assertEquals("540p", minted.band)
+        assertTrue(transport.asked.any { it.contains("t=540p") })
+    }
+
+    @Test
+    fun `proven copy never retries on exact band`() = runBlocking {
+        val proven = seedRecipe("todayfiles").copy(
+            bandTruth = "manifest_proven",
+            qualityOptions = listOf(
+                WireQualityOption(band = "720p", exactHeight = 720),
+            ),
+        )
+        val transport = Fake {
+            RecipeHttpResponse(404, emptyMap(), "gone")
+        }
+        val outcome = RecipeEngine().mint(
+            proven, transport, band = "720p", exactBand = true,
+        )
+        assertTrue(outcome is RecipeOutcome.Failed)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `seed exact band never retries above wanted`() = runBlocking {
+        // Only a 720p tier exists; manual 480p must fail honestly,
+        // never ask for (or serve) an above-band tier.
+        val transport = Fake { req ->
+            if (req.url.contains("t=720p")) {
+                RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v720.mp4",
+                )
+            } else {
+                RecipeHttpResponse(404, emptyMap(), "no tier")
+            }
+        }
+        val outcome = RecipeEngine().mint(
+            seedRecipe("filesunny"), transport,
+            band = "480p", exactBand = true,
+        )
+        assertTrue(outcome is RecipeOutcome.Failed)
+        assertTrue(transport.asked.none { it.contains("t=720p") })
+        assertTrue(transport.asked.none { it.contains("t=540p") })
+        assertTrue(transport.asked.none { it.contains("t=1080p") })
+    }
+
+    @Test
+    fun `unbanded seed retry tries below before above`() = runBlocking {
+        val transport = Fake { req ->
+            when {
+                req.url.contains("t=360p") -> RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v360.mp4",
+                )
+                req.url.contains("t=1080p") -> RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v1080.mp4",
+                )
+                else -> RecipeHttpResponse(404, emptyMap(), "no tier")
+            }
+        }
+        val minted = (RecipeEngine().mint(
+            seedRecipe("todayfiles"), transport, band = "720p",
+        ) as RecipeOutcome.Minted).minted
+        assertEquals("360p", minted.band)
+        assertTrue(transport.asked.none { it.contains("t=1080p") })
+    }
+
+    private fun tiersRecipe(host: String) = seedRecipe(host).copy(
+        steps = listOf(
+            WireRecipeStep(
+                type = "get",
+                url = "https://example.invalid/tiers?s=abc",
+                out = "tiers",
+            ),
+            WireRecipeStep(
+                type = "extract", from = "tiers.body",
+                pattern = "\"file\"\\s*:\\s*\"([^\"]+)\"", out = "tier",
+            ),
+            WireRecipeStep(
+                type = "get",
+                url = "https://example.invalid/dl?t=\${tier}",
+                out = "page",
+            ),
+            WireRecipeStep(
+                type = "extract", from = "page.body",
+                pattern = "(https://[^\" ]+\\.mp4)", out = "file_url",
+            ),
+        ),
+    )
+
+    @Test
+    fun `tiers 404 fails fast without seed retry storm`() = runBlocking {
+        val transport = Fake {
+            RecipeHttpResponse(404, emptyMap(), "gone")
+        }
+        val outcome = RecipeEngine().mint(
+            tiersRecipe("gd_mirror"), transport, band = "720p",
+        )
+        assertTrue(outcome is RecipeOutcome.Failed)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `forced seed tier survives tiers extract on retry`() = runBlocking {
+        // gd shape: tiers lists 1080p first, that mint 403s; the
+        // 540p retry must ask t=540p, not re-ask the first tier.
+        val transport = Fake { req ->
+            when {
+                req.url.contains("/tiers") -> RecipeHttpResponse(
+                    200, emptyMap(),
+                    "[{\"file\":\"1080p\"},{\"file\":\"540p\"}]",
+                )
+                req.url.contains("t=540p") -> RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v540.mp4",
+                )
+                else -> RecipeHttpResponse(403, emptyMap(), "no")
+            }
+        }
+        val minted = (RecipeEngine().mint(
+            tiersRecipe("gd_mirror"), transport,
+            band = "720p", exactBand = true,
+        ) as RecipeOutcome.Minted).minted
+        assertEquals("540p", minted.band)
+        assertTrue(transport.asked.any { it.contains("t=540p") })
+    }
+
+    @Test
     fun `wire parses seed truth fields`() {
         val json = """
             {"recipe_id":"r1","recipe_version":1,"host":"mxdrop",

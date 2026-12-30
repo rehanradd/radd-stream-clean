@@ -599,7 +599,7 @@ data class WireRecipe(
                     if (enc !in ALLOWED_ENCODINGS &&
                         enc !in setOf(
                             "b64url_nopad", "aes_gcm_b64url_iv12", "fillu_v1",
-                            "aes_gcm_v2_sha256_keymat",
+                            "aes_gcm_v2_sha256_keymat", "seal_v2_sha256_xor",
                         )
                     ) {
                         return "step $n: encoding not allowed ${s.encoding}"
@@ -610,10 +610,11 @@ data class WireRecipe(
                             hex.any { it.digitToIntOrNull(16) == null }
                         ) return "step $n: aes_gcm_b64url_iv12 without valid key_hex"
                     }
-                    if (enc == "aes_gcm_v2_sha256_keymat" &&
+                    if ((enc == "aes_gcm_v2_sha256_keymat" ||
+                            enc == "seal_v2_sha256_xor") &&
                         s.keymat.isNullOrBlank()
                     ) {
-                        return "step $n: aes_gcm_v2_sha256_keymat without keymat"
+                        return "step $n: $enc without keymat"
                     }
                 }
                 "delay" -> {
@@ -734,6 +735,10 @@ data class WireRecipe(
         const val MAX_DECODE_INPUT_CHARS: Int = 8192
         const val MAX_DECODE_OUTPUT_CHARS: Int = 8192
 
+        /** seal_v2_sha256_xor nonce-search bound (`m`): hard cap,
+         *  never an unbounded search on a hostile envelope. */
+        const val MAX_SEAL_V2_NONCE_BOUND: Int = 150_000
+
         /** Packer unpack caps: embed page in, config text out. Work
          * budget (count x payload) bounds substitution scanning. */
         const val MAX_PACKER_INPUT_CHARS: Int = 2 * 1024 * 1024
@@ -805,6 +810,7 @@ data class WireRecipe(
                 "aes_gcm_b64url_iv12" -> "aes_gcm_b64url_iv12"
                 "aes_gcm_v2_sha256_keymat" -> "aes_gcm_v2_sha256_keymat"
                 "fillu_v1" -> "fillu_v1"
+                "seal_v2_sha256_xor" -> "seal_v2_sha256_xor"
                 "url", "percent", "urldecode", "url_decode", "uri",
                 "uri_decode", "percent_decode" -> "url"
                 "packer", "packed", "p_a_c_k_e_r" -> "packer"
@@ -921,6 +927,25 @@ data class WireRecipe(
             }
             return Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)
         }
+        /**
+         * Whole-value step-token placeholder, e.g. `X-VB-Token: ${'$'}{vb}`.
+         * The ONLY header template the engine substitutes: step-scoped,
+         * `x-*-token` name (hard secrets stay refused by
+         * [isAllowedHeader]), entire trimmed value is one `${'$'}{var}`
+         * with a lowercase var name (mirrors the server framing regex).
+         * Partial templates (`Bearer ${'$'}{vb}`, `${'$'}{vb}-x`), recipe/output
+         * maps and non-token names never qualify. Returns the var name.
+         */
+        val STEP_TOKEN_PLACEHOLDER: Regex =
+            Regex("""\\$\\{([a-z][a-z0-9_]{0,31})\\}""")
+
+        fun stepTokenVar(name: String, value: String): String? {
+            if (!isSecretHeaderName(name)) return null
+            if (!isAllowedHeader(name, stepScoped = true)) return null
+            return STEP_TOKEN_PLACEHOLDER.matchEntire(value.trim())
+                ?.groupValues?.get(1)
+        }
+
         fun headerMapReason(
             map: Map<String,String>,
             allowContentType: Boolean = true,
@@ -935,10 +960,16 @@ data class WireRecipe(
                 if (!isAllowedHeader(lower, stepScoped)) return "header not allowed $name"
                 if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
                 if (value.any { it.code < 0x20 || it.code == 0x7f }) return "header value has control chars $name"
-                // Header values are never ${'$'}{var}-substituted: a template
-                // here would send a literal placeholder, or (if that ever
-                // changed) leak a step token to the final media request.
-                if ("\${" in value) return "header value must not be a template $name"
+                // Header values are never ${'$'}{var}-substituted, with one
+                // exact exception: a step-scoped x-*-token header whose
+                // whole value is ${'$'}{var} (vidbolt X-VB-Token: ${'$'}{vb}).
+                // The engine binds it from a prior extract into a
+                // transient map for that step only, or fails the step;
+                // recipe/output maps and partial templates stay refused,
+                // so a placeholder can never ride to final media.
+                if ("\${" in value &&
+                    !(stepScoped && stepTokenVar(name, value) != null)
+                ) return "header value must not be a template $name"
             }
             return null
         }

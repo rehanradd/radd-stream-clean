@@ -1160,6 +1160,12 @@ class RecipeRunner(
                 var result: MintedRecipe? = null
                 var attempt = 0
                 var refreshedExpired = false
+                // Optional-provider groups whose bound URL already
+                // failed the probe (403/410) in THIS walk. Each
+                // re-mint excludes them all, so fallback advances
+                // provider by provider and terminates when every
+                // group is exhausted — never re-binding a dead one.
+                val exhaustedGroups = mutableSetOf<Int>()
                 while (result == null) {
                     attempt++
                     val mintNo = DetailApiCount.mintAttempts.incrementAndGet()
@@ -1172,7 +1178,9 @@ class RecipeRunner(
                     }
                     val startedAt = clockMs()
                     var retry = false
-                    when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
+                    when (val outcome = engine.mint(recipe, transport, band = band,
+                        exactBand = exactBand,
+                        skipOptionalGroups = exhaustedGroups.toSet())) {
                         is RecipeOutcome.Minted -> {
                             // Corrected Referer/Origin BEFORE the
                             // first probe/media fetch (28 Dec 2026):
@@ -1208,13 +1216,31 @@ class RecipeRunner(
                                 lastFailure = probeFailure
                                 reporter?.reportFailed(plan, recipe, probeFailure,
                                     clockMs() - startedAt)
-                                // Expired minted URL (403/410 at probe):
-                                // re-mint ONCE for a fresh URL, then skip
-                                // this copy. 404/429 skip at once.
-                                if (!refreshedExpired &&
-                                    probeFailure.httpStatus in setOf(403, 410)) {
-                                    refreshedExpired = true
-                                    retry = true
+                                // Dead minted URL (403/410 at probe).
+                                // Optional-provider chain (videst):
+                                // the URL is that provider's, not the
+                                // copy's — exclude the bound group and
+                                // re-mint so the next provider is
+                                // probe-validated, until every group
+                                // is exhausted. No chain / unknown
+                                // provenance: re-mint ONCE for a fresh
+                                // URL (expiry), then skip this copy.
+                                // 404/429 skip at once either way.
+                                if (probeFailure.httpStatus in setOf(403, 410)) {
+                                    val bound = corrected.boundOptionalGroup
+                                    if (bound != null &&
+                                        corrected.optionalGroupCount >= 2
+                                    ) {
+                                        // add()==false would mean the
+                                        // engine re-bound an excluded
+                                        // group; never loop on it.
+                                        retry = exhaustedGroups.add(bound) &&
+                                            exhaustedGroups.size <
+                                                corrected.optionalGroupCount
+                                    } else if (!refreshedExpired) {
+                                        refreshedExpired = true
+                                        retry = true
+                                    }
                                 }
                             }
                         }
@@ -1229,8 +1255,14 @@ class RecipeRunner(
                         }
                     }
                     if (result == null && !retry) break
-                    if (retry && attempt >= maxAttempts && !refreshedExpired) break
-                    if (attempt > maxAttempts + 1) break
+                    // Attempt budget: maxAttempts for transient
+                    // retries, plus one extra mint per probe-
+                    // exhausted provider group, plus the one legacy
+                    // expiry refresh. Each exclusion is new (set
+                    // add), so the walk always terminates.
+                    val attemptCap = maxAttempts + exhaustedGroups.size +
+                        if (refreshedExpired) 1 else 0
+                    if (attempt >= attemptCap) break
                 }
                 finishedBeforeDeadline = true
                 result

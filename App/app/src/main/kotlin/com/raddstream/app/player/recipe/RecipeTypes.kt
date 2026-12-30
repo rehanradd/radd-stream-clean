@@ -50,9 +50,56 @@ fun sanitizeRecipeHeaders(
         // stepScoped=true is the one step's own header map only
         // (bridge token); recipe/output maps stay strict.
         WireRecipe.isAllowedHeader(name, stepScoped) &&
-            "\${" !in value &&
+            // Whole-value step-token placeholder survives sanitize
+            // only step-scoped (engine binds it transiently before
+            // transport, or fails the step); every other template,
+            // and every recipe/output template, still drops.
+            ("\${" !in value ||
+                (stepScoped && WireRecipe.stepTokenVar(name, value) != null)) &&
+            value.length <= WireRecipe.MAX_HEADER_VALUE_CHARS &&
             value.none { it.code < 0x20 || it.code == 0x7f }
     }
+
+/**
+ * Bind whole-value step-token placeholders (`X-VB-Token: ${'$'}{vb}`)
+ * from already-bound outputs into a TRANSIENT copy of [headers].
+ * The recipe/step maps are never mutated, so a live token can never
+ * reach persisted plan JSON, recipe/output headers, the player or
+ * the downloader. Returns null when a placeholder is unbound, blank,
+ * over [WireRecipe.MAX_HEADER_VALUE_CHARS], or carries control
+ * chars — the caller fails that step; a literal placeholder or a
+ * silently dropped token header is never sent. Non-placeholder
+ * values pass through untouched for [sanitizeRecipeHeaders].
+ */
+fun bindStepTokenHeaders(
+    headers: Map<String, String>,
+    bound: Map<String, String>,
+): Map<String, String>? {
+    val out = LinkedHashMap<String, String>(headers.size)
+    for ((name, value) in headers.orEmpty()) {
+        if (name == null || value == null) continue
+        val varName = WireRecipe.stepTokenVar(name, value)
+        if (varName == null) {
+            // A template that is not the exact step-token shape must
+            // not ride along hoping sanitize drops it silently when
+            // it names a secret: fail the step instead. Ordinary
+            // non-secret templates keep the old drop-in-sanitize path.
+            if ("\${" in value && WireRecipe.isSecretHeaderName(name)) {
+                return null
+            }
+            out[name] = value
+            continue
+        }
+        val resolved = bound[varName]?.trim()
+        if (resolved.isNullOrEmpty() ||
+            resolved.length > WireRecipe.MAX_HEADER_VALUE_CHARS ||
+            "\${" in resolved ||
+            resolved.any { it.code < 0x20 || it.code == 0x7f }
+        ) return null
+        out[name] = resolved
+    }
+    return out
+}
 
 /** The error classes a failure report may carry (spec §3). */
 enum class RecipeErrorClass(val wire: String) {
@@ -205,6 +252,18 @@ data class MintedRecipe(
      *  stamp: age survives wall-clock rollback. 0 = unstamped
      *  (old payloads and tests), wall age then decides. */
     val mintedAtElapsedMs: Long = 0L,
+    /** Optional-provider group (0-based, step order) whose step
+     *  bound this file_url, when the recipe carries an optional
+     *  get/decode/extract chain (videst shape). Null when a
+     *  non-optional step bound it or provenance is unknown
+     *  (old payloads/tests). The runner excludes exactly this
+     *  group on a probe 403/410 instead of re-minting the same
+     *  provider and burning the fallback providers untried. */
+    val boundOptionalGroup: Int? = null,
+    /** How many optional file_url groups the recipe carries.
+     *  0/1 = no provider fallback exists; >=2 = excluding the
+     *  bound group can still reach an untried provider. */
+    val optionalGroupCount: Int = 0,
 ) {
     /** The one mint lifetime every door reads: earliest of the
      *  server refresh points and mint TTL, capped, with a
