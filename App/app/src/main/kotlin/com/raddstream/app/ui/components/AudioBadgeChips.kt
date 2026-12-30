@@ -325,8 +325,8 @@ fun AudioBadgeChipRow(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
-                .clip(RaddTokens.Shape.Chip) // badge radius 8, jade glass
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                .clip(RaddTokens.Shape.Chip) // badge radius 8, dark glass
+                .background(Color.Black.copy(alpha = 0.58f))
                 .border(
                     RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),

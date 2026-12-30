@@ -2105,7 +2105,11 @@ internal fun HomeContent(
                         // scrim here: double gradient darkened art
                         // and broke the exact values (26 Dec).
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Transparent),
+                        listOf(
+                            Color.Black.copy(alpha = 0.62f),
+                            Color.Black.copy(alpha = 0.34f),
+                            Color.Transparent,
+                        )
                         )
                     },
                 )
@@ -2279,10 +2283,10 @@ internal fun HomeHeader(
                 // Rehan 17:56: very light smoke only around header
                 // search — translucent dark, hairline, no heavy blur.
                 .clip(RaddTokens.Shape.SearchGlass)
-                .background(Color.Black.copy(alpha = 0.16f))
+                .background(Color.Black.copy(alpha = 0.42f))
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
                     RaddTokens.Shape.SearchGlass,
                 )
                 .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
@@ -2297,7 +2301,7 @@ internal fun HomeHeader(
             )
             // Best target: rotating title hint white left (truncates
             // before the Search word), jade Search bold right.
-            val hints = rotatingTitles.ifEmpty { listOf("Search movies and shows") }
+            val hints = rotatingTitles.ifEmpty { listOf("Search movies, shows") }
             var hintIndex by remember(hints) { mutableStateOf(0) }
             val reduceMotion = rememberReduceMotion()
             LaunchedEffect(hints, reduceMotion) {

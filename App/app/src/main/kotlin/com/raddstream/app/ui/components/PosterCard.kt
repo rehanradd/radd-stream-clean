@@ -1029,7 +1029,7 @@ fun PosterCard(
                                 ).dp,
                             )
                             .clip(RaddTokens.Shape.Pill)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f))
                             .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
                             .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                             .clearAndSetSemantics { },
