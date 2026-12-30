@@ -3070,6 +3070,10 @@ class PlayerViewModel @Inject constructor(
             // reached mint-before-stream; the staged URL then 409s.
             // No first frame + a mintable staged plan = do not skip.
             val mintableStagedPlan = store.peekRecipePlan(streamId)
+            Log.i("RaddPlayer", "startStreamHandle plan=" + (mintableStagedPlan != null) +
+                " direct=" + (store.peekDirectUrl(streamId) != null) +
+                " firstFrame=" + _ui.value.firstFrameRendered +
+                " tried=" + (mintableStagedPlan?.triedRecipeIds?.size ?: -1))
             val needsMintBeforeStream = !_ui.value.firstFrameRendered &&
                 shouldMintBeforeStream(
                     mintableStagedPlan, hasDirectUrl = false,
