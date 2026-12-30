@@ -2278,9 +2278,31 @@ class RecipeEngine(
          * streamwish, vidhide, lplaygo, vkspeed, iqsmart,
          * theneozen, mxdrop) with one generic step.
          */
-        internal fun unpackPackedPage(html: String): String? {
+        internal fun unpackPackedPage(html: String): String? =
+            unpackPackedPage(html, multiBlock = true)
+
+        private fun unpackPackedPage(html: String, multiBlock: Boolean): String? {
             if (html.isEmpty() || html.length > WireRecipe.MAX_PACKER_INPUT_CHARS) {
                 return null
+            }
+            // Multi-block: decoy/ad first block must not kill copy.
+            // Try each head, first unpack carrying media wins.
+            val heads = PACKER_HEAD.findAll(html).take(8).toList()
+            if (multiBlock && heads.size > 1) {
+                var fallback: String? = null
+                for (head in heads) {
+                    val unpacked = unpackPackedPage(
+                        html.substring(head.range.first), multiBlock = false,
+                    )
+                        ?: continue
+                    if (fallback == null) fallback = unpacked
+                    if (unpacked.contains("m3u8") || unpacked.contains("wurl") ||
+                        unpacked.contains("file:") || unpacked.contains(".mp4")
+                    ) {
+                        return unpacked
+                    }
+                }
+                return fallback
             }
             // Locate eval(function(p,a,c,k,e,d){...}('payload',radix,
             // count,'k1|k2'.split('|')...)) by manual scan — a regex
