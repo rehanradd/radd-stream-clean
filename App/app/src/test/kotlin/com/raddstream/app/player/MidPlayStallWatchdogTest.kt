@@ -133,6 +133,74 @@ class MidPlayStallWatchdogTest {
         assertTrue(subject.isStalled(1_002_000L))
     }
 
+    @Test
+    fun `voice without video freezes only when video is expected`() {
+        // Video expected, frame clock stale 4 s while playing: freeze.
+        assertTrue(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 5_000L,
+            ),
+        )
+        // Audio-only (video disabled by the viewer, or no video
+        // group): no frame will ever render, so the same stale
+        // clock is the chosen mode working — never a freeze, at
+        // any age. This is the flaw that killed audio-only ~4 s in.
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 5_000L,
+                videoExpected = false,
+            ),
+        )
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 3_600_000L,
+                videoExpected = false,
+            ),
+        )
+        // The gates around it are unchanged.
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = false, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 9_000L,
+            ),
+        )
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = false,
+                lastFrameAtMs = 1_000L, nowMs = 9_000L,
+            ),
+        )
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 0L, nowMs = 9_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `service gates voice freeze on known audio only`() {
+        // Source pin (same style as other lane tests): the service
+        // must feed the freeze check the knownAudioOnly truth and
+        // refresh the frame clock while audio-only, so re-enabling
+        // video gets the full freeze window.
+        val root = listOf(
+            java.io.File("src/main/kotlin/com/raddstream/app/player"),
+            java.io.File("App/app/src/main/kotlin/com/raddstream/app/player"),
+        ).first { it.exists() }
+        val src = java.io.File(root, "PlaybackService.kt").readText()
+        assertTrue(src.contains("videoExpected = videoExpected"))
+        assertTrue(src.contains("if (!videoExpected) lastVideoFrameAtMs = nowMs"))
+        assertTrue(
+            src.contains(
+                "disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)",
+            ),
+        )
+    }
+
     // ── the machine side: a stall hops, never retries the same address ──
 
     private fun rung(

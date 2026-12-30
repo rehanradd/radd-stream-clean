@@ -175,12 +175,23 @@ class MidPlayStallWatchdog(
     }
 }
 
-/** Voice-without-video: audio clock advances, no video frame renders. Pure. */
+/**
+ * Voice-without-video: audio clock advances, no video frame renders.
+ * Pure. [videoExpected] is false only for known audio-only playback
+ * ([StartDeadline.knownAudioOnly]: no video group at all, or the
+ * viewer disabled video for audio-only mode) — no frame will ever
+ * render there, so a stale frame clock is the chosen mode working,
+ * not a freeze, and must never fail the copy over. A video group
+ * with no selected track (unsupported/failed video) still expects
+ * video, so it still freezes here. The playhead stall watchdog
+ * above is separate and still guards audio-only playback.
+ */
 internal fun voiceWithoutVideoFreeze(
     firstFrameSeen: Boolean,
     playing: Boolean,
     lastFrameAtMs: Long,
     nowMs: Long,
     thresholdMs: Long = 4_000L,
-): Boolean = firstFrameSeen && playing && lastFrameAtMs > 0L &&
-    nowMs - lastFrameAtMs >= thresholdMs
+    videoExpected: Boolean = true,
+): Boolean = videoExpected && firstFrameSeen && playing &&
+    lastFrameAtMs > 0L && nowMs - lastFrameAtMs >= thresholdMs

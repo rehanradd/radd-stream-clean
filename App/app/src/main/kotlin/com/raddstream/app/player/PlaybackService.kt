@@ -2575,8 +2575,28 @@ class PlaybackService : MediaSessionService() {
         if (midPlayWatchdog.consecutiveFailoverCount() == 0) {
             localStallReloadUsedFor = null
         }
+        // Audio-only (viewer disabled video, or the copy has no
+        // video group): no frame will ever render, so the stale
+        // frame clock must not read as voice-without-video and
+        // kill healthy audio ~4 s in. Same knownAudioOnly truth
+        // the READY start exception uses; a video group with no
+        // selected track still expects video and still freezes.
+        // Refreshing the clock while audio-only also gives a
+        // viewer who re-enables video the full freeze window to
+        // land a frame instead of an instant failover.
+        val trackGroups = exo.currentTracks.groups
+        val videoExpected = !StartDeadline.knownAudioOnly(
+            trackGroupCount = trackGroups.size,
+            hasVideoGroup = trackGroups.any { group ->
+                group.type == C.TRACK_TYPE_VIDEO
+            },
+            videoDisabledByUser = exo.trackSelectionParameters
+                .disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
+        )
+        if (!videoExpected) lastVideoFrameAtMs = nowMs
         val voiceFreeze = voiceWithoutVideoFreeze(
             firstFrameSeen, exo.isPlaying, lastVideoFrameAtMs, nowMs,
+            videoExpected = videoExpected,
         )
         if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = positionMs
