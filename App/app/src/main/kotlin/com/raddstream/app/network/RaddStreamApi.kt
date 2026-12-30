@@ -668,6 +668,20 @@ interface RaddStreamApi {
         @Body body: com.raddstream.app.network.models.CrashReportWire,
     ): Response<Unit>
 
+    /**
+     * POST /api/v2/host-debug/report — INTERNAL Host Debug upload.
+     * NOT crash route: crash body is structured/consent/dedupe shaped
+     * and cannot carry raw host log. Backend endpoint needed:
+     * validate run_id shape, cap report 512KiB, store latest N runs
+     * (file/DB) keyed run_id+received_at, admin/operator read only.
+     * Parent polls stored report from Frankfurt; app never accepts
+     * commands/code back, response is ack only.
+     */
+    @POST("api/v2/host-debug/report")
+    suspend fun reportHostDebug(
+        @Body body: com.raddstream.app.network.models.HostDebugReportWire,
+    ): Response<com.raddstream.app.network.models.HostDebugReportResponse>
+
     @POST("api/v2/playback/beacon")
     suspend fun reportPlaybackBeacons(
         @Header("X-Device-Token") deviceToken: String?,

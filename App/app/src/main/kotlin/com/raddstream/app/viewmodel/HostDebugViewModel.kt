@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.raddstream.app.diagnostics.HostDebugConfig
 import com.raddstream.app.diagnostics.HostDebugGate
 import com.raddstream.app.diagnostics.HostDebugRunner
+import com.raddstream.app.diagnostics.HostDebugUploader
 import com.raddstream.app.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,8 +26,14 @@ class HostDebugViewModel @Inject constructor(
     val log: StateFlow<String> = _log
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running
+    private val _uploadStatus = MutableStateFlow("")
+    val uploadStatus: StateFlow<String> = _uploadStatus
+    private var lastRunId: String = ""
+    private var lastStartedAtMs: Long = 0
+    private var lastConfigSummary: String = ""
+    private var lastUploadEnabled: Boolean = true
 
-    fun run(totalTitles: Int) {
+    fun run(totalTitles: Int, autoUploadConsent: Boolean = false) {
         if (_running.value) return
         if (!HostDebugGate.ENABLED) {
             _log.value = "Host Debug disabled (internal gate off)."
@@ -48,21 +55,72 @@ class HostDebugViewModel @Inject constructor(
                     probeDepth = remote.probeDepth ?: "deep",
                     playProbe = remote.playProbe,
                     downloadBytes = remote.downloadBytes,
+                    uploadEnabled = remote.uploadEnabled,
+                    autoUploadDefault = remote.autoUploadDefault,
                 ).sanitized()
                 if (!config.enabled) {
                     _log.value += "Host Debug disabled by backend config.\n"
                     return@launch
                 }
+                lastRunId = HostDebugUploader.newRunId()
+                lastStartedAtMs = System.currentTimeMillis()
+                lastConfigSummary = config.summary()
+                lastUploadEnabled = config.uploadEnabled
+                _uploadStatus.value = "run_id=$lastRunId"
                 val report = HostDebugRunner(
                     catalog, config, deviceLine(),
                 ).run(totalTitles) { line ->
                     _log.value += line + "\n"
                 }
-                _log.value = "network=${networkType()}\n" + report
+                _log.value = "run_id=$lastRunId network=${networkType()}\n" + report
+                if (autoUploadConsent) upload()
             } catch (e: Exception) {
                 _log.value += "RUN FAILED ${e.javaClass.simpleName}: ${e.message}\n"
             } finally {
                 _running.value = false
+            }
+        }
+    }
+
+    /** User-tapped upload (or auto-upload consent ticked before Run). */
+    fun upload() {
+        if (_running.value) return
+        if (!HostDebugGate.ENABLED || !lastUploadEnabled) {
+            _uploadStatus.value = "upload disabled (gate/backend)"
+            return
+        }
+        if (lastRunId.isBlank()) {
+            _uploadStatus.value = "run first, then upload"
+            return
+        }
+        _uploadStatus.value = "uploading run_id=$lastRunId ..."
+        viewModelScope.launch {
+            try {
+                val pkg = runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                }.getOrNull()
+                val code = catalog.uploadHostDebugReport(
+                    HostDebugUploader.wire(
+                        runId = lastRunId,
+                        startedAtMs = lastStartedAtMs,
+                        appVersion = pkg?.versionName ?: "unknown",
+                        versionCode = pkg?.longVersionCode?.toInt() ?: 0,
+                        androidSdk = android.os.Build.VERSION.SDK_INT,
+                        device = deviceLine(),
+                        network = networkType(),
+                        configSummary = lastConfigSummary,
+                        report = _log.value,
+                    ),
+                )
+                _uploadStatus.value = if (code in 200..299) {
+                    "uploaded run_id=$lastRunId http=$code"
+                } else {
+                    "upload failed run_id=$lastRunId http=$code " +
+                        "(backend endpoint missing? use Send report)"
+                }
+            } catch (e: Exception) {
+                _uploadStatus.value =
+                    "upload failed run_id=$lastRunId ${e.javaClass.simpleName}"
             }
         }
     }

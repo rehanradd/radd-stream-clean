@@ -23,6 +23,8 @@ data class HostDebugConfig(
     val probeDepth: String = "deep",
     val playProbe: Boolean = true,
     val downloadBytes: Int = 65_536,
+    val uploadEnabled: Boolean = true,
+    val autoUploadDefault: Boolean = false,
 ) {
     fun sanitized(): HostDebugConfig = copy(
         titleCount = titleCount.coerceIn(1, 200),
@@ -41,7 +43,8 @@ data class HostDebugConfig(
     fun summary(): String =
         "enabled=$enabled titles=$titleCount hostFilter=$hostFilter " +
             "headerVariant=$headerVariant timeoutMs=$timeoutMs " +
-            "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes"
+            "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
+            "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault"
 }
 
 /** Header variant transform for debug A/B. Names/values stay in-app;

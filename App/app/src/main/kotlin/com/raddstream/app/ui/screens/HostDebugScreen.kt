@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,8 @@ fun HostDebugScreen(
 ) {
     val log by viewModel.log.collectAsState()
     val running by viewModel.running.collectAsState()
+    val uploadStatus by viewModel.uploadStatus.collectAsState()
+    var autoUpload by remember { mutableStateOf(false) }
     var count by remember { mutableStateOf("100") }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -43,9 +46,20 @@ fun HostDebugScreen(
                 label = { Text("Titles") }, modifier = Modifier.padding(horizontal = 8.dp),
             )
             Button(
-                onClick = { viewModel.run(count.toIntOrNull() ?: 100) },
+                onClick = { viewModel.run(count.toIntOrNull() ?: 100, autoUpload) },
                 enabled = !running,
             ) { Text(if (running) "Running…" else "Run") }
+        }
+        Row {
+            Checkbox(checked = autoUpload, onCheckedChange = { autoUpload = it })
+            Text("Auto-upload report to backend after Run (consent)")
+        }
+        Row {
+            Button(
+                onClick = { viewModel.upload() },
+                enabled = !running,
+            ) { Text("Upload to backend") }
+            Text(uploadStatus, modifier = Modifier.padding(horizontal = 8.dp))
         }
         Button(
             onClick = {

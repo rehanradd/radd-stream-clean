@@ -241,6 +241,33 @@ data class CrashReportWire(
     @SerializedName("breadcrumbs") val breadcrumbs: List<String>,
 )
 
+/**
+ * Body of POST api/v2/host-debug/report — INTERNAL testing only.
+ * User taps Run, then Upload (or consents auto-upload on debug page).
+ * Report text is pre-sanitized in-app: header/cookie NAMES only, file
+ * host+extension only, never signed URLs, tokens, or cookie values.
+ * Backend stores by run_id for operator polling from Frankfurt;
+ * no SSH into phone, no remote code execution.
+ */
+data class HostDebugReportWire(
+    @SerializedName("run_id") val runId: String,
+    @SerializedName("started_at_ms") val startedAtMs: Long,
+    @SerializedName("app_version") val appVersion: String,
+    @SerializedName("version_code") val versionCode: Int,
+    @SerializedName("android_sdk") val androidSdk: Int,
+    @SerializedName("device") val device: String,
+    @SerializedName("network") val network: String,
+    @SerializedName("config_summary") val configSummary: String,
+    @SerializedName("report") val report: String,
+    @SerializedName("truncated") val truncated: Boolean,
+)
+
+data class HostDebugReportResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("run_id") val runId: String? = null,
+    @SerializedName("stored_bytes") val storedBytes: Int = 0,
+)
+
 data class PlaybackBeaconBatch(
     @SerializedName("playback_beacon")
     val playbackBeacon: List<PlaybackBeacon>,

@@ -1219,4 +1219,8 @@ data class HostDebugRemoteConfig(
     @SerializedName("probe_depth") val probeDepth: String = "deep",
     @SerializedName("play_probe") val playProbe: Boolean = true,
     @SerializedName("download_bytes") val downloadBytes: Int = 65_536,
+    /** Backend may allow upload; user consent in page still required. */
+    @SerializedName("upload_enabled") val uploadEnabled: Boolean = true,
+    /** Suggest auto-upload; page checkbox starts from this, user can untick. */
+    @SerializedName("auto_upload_default") val autoUploadDefault: Boolean = false,
 )

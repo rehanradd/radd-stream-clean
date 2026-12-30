@@ -2220,6 +2220,11 @@ open class CatalogRepository @Inject constructor(
         getRemoteConfigConditional(null).config
             ?: throw java.io.IOException("remote-config empty body")
 
+    /** INTERNAL Host Debug upload; returns HTTP code, ack only. */
+    suspend fun uploadHostDebugReport(
+        body: com.raddstream.app.network.models.HostDebugReportWire,
+    ): Int = apiProvider.current().reportHostDebug(body).code()
+
     /** One conditional poll: 304 = keep last good, zero body bytes. */
     suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
         val resp = apiProvider.current().getRemoteConfig(3, etag)
