@@ -193,7 +193,9 @@ class MainActivity : ComponentActivity() {
             !PlayerAuditPolicy.pipExpandConfigWriteSuppressed(
                 android.os.SystemClock.elapsedRealtime(), pipExitAtMs,
             ) &&
-            requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+            requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE &&
+            requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE &&
+            requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE) {
             requestedOrientation = if (newConfig.smallestScreenWidthDp >= 600) {
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             } else {

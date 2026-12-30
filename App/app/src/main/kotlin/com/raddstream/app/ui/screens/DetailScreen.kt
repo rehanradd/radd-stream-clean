@@ -628,6 +628,26 @@ fun DetailScreen(
     LaunchedEffect(Unit) { viewModel.onDetailVisible() }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // Leaving DetailScreen while the movable player was expanded in
+    // landscape skips PlayerScreen's own onDispose portrait reset
+    // (guarded for horizontal->landscape remount). Restore portrait
+    // (or UNSPECIFIED on tablets) on true Detail exit unless in PiP.
+    DisposableEffect(context) {
+        onDispose {
+            val activity = context.findActivity() ?: return@onDispose
+            val inPip = com.raddstream.app.player.PipModeState.inPip.value ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                    activity.isInPictureInPictureMode)
+            if (!inPip && !activity.isChangingConfigurations) {
+                activity.requestedOrientation =
+                    if (activity.resources.configuration.smallestScreenWidthDp >= 600) {
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    } else {
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }
+            }
+        }
+    }
     // Home fix (Nov 2026): the direct-play trigger — one shot, when the
     // layout has loaded and Play is enabled. The layout is the gate: firing
     // before it loads would read as "no working link". Play disabled means

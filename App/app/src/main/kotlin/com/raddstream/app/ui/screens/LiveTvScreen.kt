@@ -2118,31 +2118,63 @@ internal fun LiveTvInlinePlayer(
     val activity = remember(context) { context.findActivity() }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     LaunchedEffect(fullscreen) {
-        activity?.requestedOrientation = if (fullscreen) {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else {
-            if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val inPip = com.raddstream.app.player.PipModeState.inPip.value ||
+            (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                activity?.isInPictureInPictureMode == true)
+        if (!inPip) {
+            activity?.requestedOrientation = if (fullscreen) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         }
         // Immersive fullscreen: system bars hide, swipe brings
         // them back for a moment; exit/Back restores them.
-        activity?.window?.let { window ->
-            val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
-            if (fullscreen) {
-                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        if (!inPip) {
+            activity?.window?.let { window ->
+                val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                if (fullscreen) {
+                    controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                    controller.systemBarsBehavior =
+                        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else {
+                    controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
+    val latestLiveFullscreen by rememberUpdatedState(fullscreen)
+    DisposableEffect(activity) {
+        val decor = activity?.window?.decorView
+        val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            val inPip = com.raddstream.app.player.PipModeState.inPip.value ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                    activity?.isInPictureInPictureMode == true)
+            if (hasFocus && latestLiveFullscreen && !inPip) {
+                val window = activity?.window ?: return@OnWindowFocusChangeListener
+                val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
                 controller.systemBarsBehavior =
                     androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
-                controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
+        }
+        decor?.viewTreeObserver?.addOnWindowFocusChangeListener(listener)
+        onDispose {
+            decor?.viewTreeObserver?.removeOnWindowFocusChangeListener(listener)
         }
     }
     DisposableEffect(Unit) {
         onDispose {
-            activity?.requestedOrientation =
-                if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            activity?.window?.let { window ->
-                androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
-                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val inPip = com.raddstream.app.player.PipModeState.inPip.value ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                    activity?.isInPictureInPictureMode == true)
+            if (!inPip) {
+                activity?.requestedOrientation =
+                    if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                activity?.window?.let { window ->
+                    androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
     }

@@ -283,6 +283,10 @@ internal fun PlayerScreenContent(
     val latestHorizontal by rememberUpdatedState(horizontal)
     val latestExternalHorizontal by rememberUpdatedState(externalHorizontal)
     fun setHorizontal(value: Boolean) {
+        // Align VM synchronously so orientationManual clears before
+        // desiredOrientation recomposes — avoids a first-frame stale
+        // PORTRAIT write when expanding from manual rotate.
+        vm.setOrientation(PlayerOrientationPolicy.forShape(value))
         horizontalState = value
         onHorizontalChange?.invoke(value)
     }
@@ -872,7 +876,12 @@ internal fun PlayerScreenContent(
         }
         activity?.requestedOrientation = when (desiredOrientation) {
             PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            PlayerOrientation.PORTRAIT ->
+                if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
         }
         DiagnosticsBus.recordPlayerTransition(
             shape = if (horizontal) "horizontal" else "landscape",
