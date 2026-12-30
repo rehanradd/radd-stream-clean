@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
@@ -275,7 +276,11 @@ internal fun EdgeFeedbackLine(hud: Hud) {
         // Physical edges, never CenterStart/CenterEnd: the gesture halves are
         // physical x, so in an RTL locale start/end would paint the readout
         // under the gesturing finger — the exact thing the owner rule forbids.
-        contentAlignment = if (spec.side == EdgeSide.LEFT) Alignment.CenterLeft else Alignment.CenterRight,
+        contentAlignment = if (spec.side == EdgeSide.LEFT) {
+            androidx.compose.ui.BiasAlignment(-1f, 0f)
+        } else {
+            androidx.compose.ui.BiasAlignment(1f, 0f)
+        },
     ) {
         val trackHeight = if (maxHeight < 300.dp) 56.dp else 96.dp
         Column(
