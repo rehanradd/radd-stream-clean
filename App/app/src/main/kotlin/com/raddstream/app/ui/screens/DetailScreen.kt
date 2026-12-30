@@ -169,6 +169,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil3.ImageLoader
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -4361,7 +4362,7 @@ private fun DetailHeroSection(
                 // Before play: ONE bottom row, one centre line —
                 // time / seek / fullscreen same baseline (26 Dec).
                 Row(
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f)
                         .fillMaxWidth()
                         .height(54.dp) // token-exempt: 48dp row + 6dp bottom
                         .padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: one-line bottom baseline
@@ -4396,7 +4397,7 @@ private fun DetailHeroSection(
                         lineHeight = brandSp(12),
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH).testTag("detail-before-play-time"),
+                        modifier = Modifier.width(playerTimeSeatWidth(posterClockDurationMs)).testTag("detail-before-play-time"),
                     )
                     BoxWithConstraints(
                         Modifier.weight(1f).height(48.dp)
@@ -4855,6 +4856,9 @@ private fun DetailInlineTitlePlayer(
     var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableIntStateOf(0) }
     val lastInlineFrameAtMs = remember(identityKey, preview.releaseId) { longArrayOf(0L) }
+    // Seek hold: ticker must not paint the pre-seek clock back
+    // over the target while the decoder lands (seek read as no-seek).
+    val inlineSeekHold = remember(identityKey, preview.releaseId) { longArrayOf(-1L, 0L) }
     val inlineFreezeRetries = remember(identityKey, preview.releaseId) { intArrayOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
@@ -5009,7 +5013,13 @@ private fun DetailInlineTitlePlayer(
                 firstFrameRendered = firstFrameRendered,
                 previousPositionMs = positionMs,
             )
-            if (kotlin.math.abs(nextPos - positionMs) >= 250L) positionMs = nextPos
+            val seekHeld = inlineSeekHold[0] >= 0L &&
+                android.os.SystemClock.elapsedRealtime() - inlineSeekHold[1] < 2_500L &&
+                kotlin.math.abs(nextPos - inlineSeekHold[0]) > 2_000L
+            if (!seekHeld && kotlin.math.abs(nextPos - positionMs) >= 250L) positionMs = nextPos
+            if (inlineSeekHold[0] >= 0L && kotlin.math.abs(nextPos - inlineSeekHold[0]) <= 2_000L) {
+                inlineSeekHold[0] = -1L
+            }
             val nextDur = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
             if (nextDur != durationMs) durationMs = nextDur
             val nextBuf = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
@@ -5215,9 +5225,9 @@ private fun DetailInlineTitlePlayer(
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { // token-exempt: centre disc seat
                         if (loading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Page)
+                                modifier = Modifier.size(36.dp) // token-exempt: centre ring seat
                                     .testTag(if (nextLoading) "detail-next-loading" else "detail-play-loading"),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = Color.White,
                                 strokeWidth = RaddTokens.Spinner.StrokeLarge,
                             )
                         } else {
@@ -5290,7 +5300,7 @@ private fun DetailInlineTitlePlayer(
           }
         }
         Row( // portrait: bottom controls always show, only centre hides
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f).fillMaxWidth()
                 .height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp) // token-exempt: 48dp row + 6dp bottom, one baseline
                 .testTag("detail-player-bottom-row"),
             verticalAlignment = Alignment.CenterVertically,
@@ -5302,7 +5312,7 @@ private fun DetailInlineTitlePlayer(
                 ),
                 color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12),
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH).testTag("detail-inline-time"),
+                modifier = Modifier.width(playerTimeSeatWidth(durationMs)).testTag("detail-inline-time"),
             )
             val seekPlayerNow by rememberUpdatedState(player)
             val seekDurationNow by rememberUpdatedState(durationMs)
@@ -5343,6 +5353,8 @@ private fun DetailInlineTitlePlayer(
                                 draggingTargetMs = null
                                 if (released) {
                                     seekPlayerNow?.seekTo(latestTarget)
+                                    inlineSeekHold[0] = latestTarget
+                                    inlineSeekHold[1] = android.os.SystemClock.elapsedRealtime()
                                     positionMs = latestTarget
                                     userStarted = true
                                 }

@@ -3583,7 +3583,10 @@ class DetailViewModel @Inject constructor(
         val layout = _uiState.value.layout
         var scope: Pair<Int, Int>? = null
         val base = if (layout?.isSeriesLike == true) {
-            val next = primaryScope(layout, _uiState.value)
+            val next = _uiState.value.inlinePreview?.let { preview ->
+                val s = preview.season; val e = preview.episode
+                if (s != null && e != null) s to e else null
+            } ?: primaryScope(layout, _uiState.value)
             val episode = next?.let { ladderForEpisode(it.first, it.second) }
             if (next != null && episode != null && !episode.isEmpty) {
                 scope = next
@@ -3633,7 +3636,10 @@ class DetailViewModel @Inject constructor(
         var season: Int? = null
         var episode: Int? = null
         if (layout?.isSeriesLike == true) {
-            primaryScope(layout, state)?.let { (s, e) ->
+            (state.inlinePreview?.let { preview ->
+                val s = preview.season; val e = preview.episode
+                if (s != null && e != null) s to e else null
+            } ?: primaryScope(layout, state))?.let { (s, e) ->
                 season = s
                 episode = e
             }
@@ -7035,7 +7041,14 @@ class DetailViewModel @Inject constructor(
         // actually played last visit, when it is still in this layout
         // and can play now. Otherwise the best print the caller may
         // actually play, as before.
-        val scope = primaryScope(_uiState.value.layout, _uiState.value)
+        // Episode switch: scope is the tapped episode, not the
+        // primary/resume episode — otherwise Ep2 warmed Ep1's
+        // scope and a known different-language print played under
+        // the Hindi chip (Revyl: Ep1 Hindi -> Ep2 Japanese).
+        val scope = printOverride?.let { print ->
+            val s = print.season; val e = print.episodeFrom
+            if (s != null && e != null) s to e else null
+        } ?: primaryScope(_uiState.value.layout, _uiState.value)
         // Scope by the audio the dropdown actually names, not only
         // an explicit/card pick: with no pick the label still names
         // the effective audio (region/card/proven-first), and an
@@ -7044,7 +7057,8 @@ class DetailViewModel @Inject constructor(
         val warmAudio = requestedOpenAudio ?: effectiveDetailAudioPick()
         val scopedIds = scopedDetailPrints(_uiState.value.layout, scope, warmAudio)
             .map { it.releaseId }.toSet()
-        val best = printOverride ?: preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
+        val best = printOverride?.takeIf { it.releaseId in scopedIds }
+            ?: preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
             ?.takeIf { it.releaseId in scopedIds }
             ?: bestScopedPlayablePrintOf(
                 _uiState.value.layout, scope, warmAudio, premiumAccess, freeQualityCap,

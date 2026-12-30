@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AspectMode
@@ -1114,7 +1115,13 @@ internal fun horizontalActuallyPlaying(
 /** Horizontal chrome hide: 5s (2.5s hid mid-reach for fullscreen/seek). */
 internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
 /** One time seat every Detail/horizontal bottom row: seekbar never shrinks on play. */
-internal val PLAYER_TIME_SEAT_WIDTH = 86.dp // fit widest h:mm:ss / h:mm:ss at 11sp, no dead gap before track
+internal val PLAYER_TIME_SEAT_WIDTH = 86.dp // widest h:mm:ss / h:mm:ss at 11sp
+/** Seat fits the label actually shown: short titles get a longer
+ * track and the thumb never overlaps the time (Revyl 30 Dec:
+ * 0:32 / 23:33 thumb sat on the label in an 86dp seat). Same
+ * duration = same seat in every state, so play never shrinks it. */
+internal fun playerTimeSeatWidth(durationMs: Long): androidx.compose.ui.unit.Dp =
+    if (durationMs >= 3_600_000L) PLAYER_TIME_SEAT_WIDTH else 64.dp
 
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
@@ -1293,7 +1300,7 @@ internal fun HorizontalPlayerControls(
                 }
             }
             Row(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f).fillMaxWidth().height(54.dp).padding(start = 12.dp, end = 4.dp, bottom = 6.dp).testTag("horizontal-player-bottom-row"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1305,7 +1312,7 @@ internal fun HorizontalPlayerControls(
                     // the duration landed after buffering, shifting
                     // the scrubber under the finger. 128dp holds
                     // the widest h:mm:ss / h:mm:ss label.
-                    modifier = Modifier.width(PLAYER_TIME_SEAT_WIDTH),
+                    modifier = Modifier.width(playerTimeSeatWidth(state.displayDurationMs)),
                 )
                 Scrubber(
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp),

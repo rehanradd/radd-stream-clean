@@ -42,7 +42,10 @@ class DetailPlayerCore20261230Test {
         val detail = File(root, "DetailScreen.kt").readText()
         val chrome = File(root, "PlayerChrome.kt").readText()
         assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 86.dp"))
-        assertEquals(2, detail.split("width(PLAYER_TIME_SEAT_WIDTH)").size - 1)
-        assertTrue(chrome.contains("width(PLAYER_TIME_SEAT_WIDTH)"))
+        assertEquals(2, detail.split("width(playerTimeSeatWidth(").size - 1)
+        assertTrue(chrome.contains("width(playerTimeSeatWidth("))
+        // Short label = shorter seat, longer track, no thumb overlap.
+        assertEquals(64f, playerTimeSeatWidth(23 * 60_000L).value, 0.01f)
+        assertEquals(86f, playerTimeSeatWidth(3_600_000L).value, 0.01f)
     }
 }
