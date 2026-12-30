@@ -1,5 +1,8 @@
 # Radd Stream App Map
-Updated 30 Dec 2026. Repo rehanradd/radd-stream-clean, main only. App root `App/app/src/main/kotlin/com/raddstream/app/` (442 kt, ~198k lines), tests `App/app/src/test/` (790 kt). No UI changes rule. Read this before searching blindly; grep existing name first, never duplicate feature under new name.
+
+## INDEX (one instant look)
+State 30 Dec 2026 main 2e4e59d CI 5/5 · Core flow Detail->ladder->mint->play->download->local->resume · Headers/HTTP · Cache/keep · Home/Search/Live · Startup · Other features · Guards · FULL RULES · EVERY FILE inventory (1605 tracked files) at bottom · Still owed: host proof 4/18, crash e2e, tablet/foldable, keystore, seekbar decision, Limrun Gmail.
+
 
 ## Core flow (identity chain)
 Detail -> ladder -> mint -> play -> download -> local -> resume. One copy identity must survive: scope(work/post+season+episode), band/exact height, copy/link/recipe id, protocol/MIME/container, audio/subtitle truth, expiry/range/size/coverage, playable vs download-only. Unknown stays unknown, never synthesize progressive/HLS.
@@ -89,3 +92,333 @@ CI green proof latest main; Limrun device proof per host play+download; pack off
 - AI models: Inferway 5M Qwen4 tokens x4 accounts (20M, expires 27 Jan 2027), user approved use — BUT no access path from Muse yet (no connector/API key found 30 Dec), Qwen4 did NOT run; never claim model ran without proof. Connect Inferway API first.
 - Still owed: in-app host-by-host matrix old 4/18 (backend 18/18 is NOT host proof), crash end-to-end (consent->crash->relaunch->one report->no duplicate), tablet/foldable proof, download offline re-proof latest build, volume/brightness feedback visual proof, all-screens 3-4 titles proof, 32-bit APK, real release keystore, seekbar >=1h decision, Limrun Gmail. Rating target 90+, not reached/proved (~85 reported 29 Dec).
 - Maps now saved: local ~/workspace/project-map/, GitHub docs/project-map/, Frankfurt ~/project-map/, Mumbai ~/project-map/ (30 Dec).
+
+## FULL RULES (every rule, one place — 30 Dec 2026)
+1. Only GitHub `main` branch. Push automatically (Frankfurt token/gh), never ask, never print token/secrets.
+2. NO SAMPLE mode/logic/title ever. Real catalog only. Never present sample/backend proof as host proof. Label every count with proof level (backend answer / device play / download offline).
+3. No UI/design changes except flaws user names. Current player look stays; MX redesign rejected (only speed feedback + all-episodes playlist kept). Responsive landscape/tablet/foldable authorized.
+4. Player: portrait controls stay after Play (only big centre play hides); controls hide only fullscreen landscape; tap shows instantly. Landscape seats locked, buffering never moves buttons. Duplicate arrow: keep portrait, hide landscape only. Seekbar fit, must not shrink (≥1h shrink 32dp = user decision owed). One action=one feedback, one function=one button. Aspect one centre word. Double-tap side semicircle +10/+20/+40 honest boundary. Long-press speed feedback MX-like. Loader until first picture. Checked audio/subtitle row = actual track, instant pending, revert on failure. Hindi audio + English subtitles default where exist. Playlist = ALL episodes of season. Volume/brightness feedback opposite gesture hand (gesture volume LEFT, brightness RIGHT). Detail download one minimal pill, no circle/ring.
+5. Lightness: stop Detail redraw under player; instant feedback first, revert on failure; cached/compressed/preloaded images exact size (hero w780, cards w342, detail w500, still w342), no reload/skeleton on return; cached played data, silent refresh expired link only if needed; remembered quality nearest fallback + RAM default (2GB 480/720 cap, 4GB 720, 6GB+ 720/1080, user choice wins); Detail preload behind poster (movie link + first ≤2min; series Ep1); episode-card tap plays directly; next-episode intro preload ≤2min; no auto-scroll default (toggle); feels like real app not website. Min Android 7 (minSdk 24).
+6. Never duplicate existing app/backend feature under another name. Search map + grep first. New improvement ideas: tell user only, build only when user says. Approved plan only for big logic change (debate, examples, finalise, then implement).
+7. Work automatically, fast, parallel fix+test loops, decide routine yourself. Ask only owner-only: money/cards, 2SV, physical taps, new Gmail/account, keystore, delete scope, seekbar look decision. Short PKT status, flaws first, English always. Detail/root-cause ask = full simple detail, never short trick.
+8. Proof: exact real screenshots only, never fake/generated. Fix known/hidden bugs before spending Revyl minutes. Revyl rehanrad@gmail.com use automatically, close sessions without asking. Cloud browser only, never user mobile browser. Saved Gmail login use without asking (except new Revyl/Limrun accounts). Skip provider whose login fails, close browser.
+9. Backend: dry-run default writers, --apply only after SQLite backup; never plain-copy WAL DB; RETIRED/.bak exit 64 never run; secrets never committed/printed; host truth from live DB, counts stale; exact height only proven, claimed labelled; /host-testing public = 404 keep; risky dirty ~34 lines held, no apply/delete without user scope+backup; restart only after py_compile+proof; no Gradle/Android SDK on VMs, CI is compile proof; neither VM idle (keep-busy, Oracle reclaim).
+10. Cast removed 28 Dec, never silently restore. Missing CC/one language alone is not a bug. Kotlin comment trap: never slash-star sequence in comments.
+11. AI models: use connected APIs (DeepSeek/Qwen/MiniMax etc) for coding lanes, split work, show which model did what. Inferway Qwen4 20M tokens exp 27 Jan 2027 approved but NO access path yet — never claim a model ran without concrete proof.
+12. Before destructive/irreversible delete: confirm exact scope + backup proof first. Rating target 90+, ~85 reported 29 Dec, not reached.
+13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
+
+## EVERY APP FILE — exhaustive inventory (1605 files, generated 30 Dec 2026, no file omitted)
+Purpose per folder below; feature-owning files also explained in map body above. Regenerate: app `git ls-files`, backend `git ls-files` on Frankfurt.
+
+### `(root)/` (3)
+`.gitignore`, `AGENTS.md`, `brand.properties`
+
+### `.github/` (1)
+`dependabot.yml`
+
+### `.github/workflows/` (4)
+`android-ci.yml`, `paparazzi.yml`, `release-split.yml`, `size-measure.yml`
+
+### `App/` (7)
+`.gitignore`, `build.gradle.kts`, `debug.keystore`, `gradle.properties`, `gradlew`, `gradlew.bat`, `settings.gradle.kts`
+
+### `App/.agents/skills/limrun-android-emulator/` (1)
+`SKILL.md`
+
+### `App/.agents/skills/limrun-android-emulator/references/` (2)
+`device.md`, `network.md`
+
+### `App/.agents/skills/limrun-gradle/` (1)
+`SKILL.md`
+
+### `App/.agents/skills/limrun-gradle/references/` (2)
+`network.md`, `snapshots.md`
+
+### `App/.claude/skills/limrun-android-emulator/` (1)
+`SKILL.md`
+
+### `App/.claude/skills/limrun-android-emulator/references/` (2)
+`device.md`, `network.md`
+
+### `App/.claude/skills/limrun-gradle/` (1)
+`SKILL.md`
+
+### `App/.claude/skills/limrun-gradle/references/` (2)
+`network.md`, `snapshots.md`
+
+### `App/app/` (2)
+`build.gradle.kts`, `proguard-rules.pro`
+
+### `App/app/src/androidTest/assets/` (5)
+`codec-ac3.mkv`, `codec-dts.mkv`, `codec-eac3.mkv`, `codec-mlp.mkv`, `codec-truehd.mkv`
+
+### `App/app/src/androidTest/kotlin/com/raddstream/app/player/` (1)
+`FfmpegDecodersTest.kt`
+
+### `App/app/src/debug/` (1)
+`AndroidManifest.xml`
+
+### `App/app/src/debug/res/xml/` (1)
+`network_security_config.xml`
+
+### `App/app/src/main/` (1)
+`AndroidManifest.xml`
+
+### `App/app/src/main/assets/` (1)
+`bundled_home.json`
+
+### `App/app/src/main/assets/bundled_posters/` (38)
+`b148.webp`, `b3165.webp`, `b3507.webp`, `b3831.webp`, `b3907.webp`, `b6340.webp`, `p107752.webp`, `p107795.webp`, `p121.webp`, `p148.webp`, `p262.webp`, `p2623.webp`, `p275.webp`, `p2811.webp`, `p2972.webp`, `p3022.webp`, `p3165.webp`, `p3171.webp`, `p3285.webp`, `p3507.webp`, `p3680.webp`, `p3831.webp`, `p3907.webp`, `p4246.webp`, `p4271.webp`, `p4316.webp`, `p4543.webp`, `p46841.webp`, `p48722.webp`, `p6133.webp`, `p6248.webp`, `p6340.webp`, `p66724.webp`, `p7032.webp`, `p7325.webp`, `p8007.webp`, `p8374.webp`, `p8667.webp`
+
+### `App/app/src/main/kotlin/com/raddstream/app/` (3)
+`DeferredStartup.kt`, `MainActivity.kt`, `RaddStreamApplication.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/brand/` (1)
+`Brand.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/` (29)
+`AdViewerState.kt`, `AppDesignTokens.kt`, `CacheGeneration.kt`, `CodecPackInstaller.kt`, `ConfigSafety.kt`, `CrashRecorder.kt`, `CrashReportUploader.kt`, `CrashReporting.kt`, `DataStoreSafety.kt`, `DataUsageTracker.kt`, `DeviceIdentity.kt`, `FirebaseConsent.kt`, `FollowedPeopleStore.kt`, `HelperPack.kt`, `LocalResumeRepository.kt`, `PanelControlPolicy.kt`, `PlaybackBeacon.kt`, `PreferredPrintStore.kt`, `QualityCategory.kt`, `RegionChoices.kt`, `RemoteConfigWatcher.kt`, `RemoteFeatures.kt`, `ResumeIdentityPurge.kt`, `ScriptEngine.kt`, `ServerSettingsRepository.kt`, `SyncKeyCrypto.kt`, `Telemetry.kt`, `UsageCounters.kt`, `UserRegion.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/cache/` (41)
+`AheadFetcher.kt`, `ByteInterval.kt`, `ByteRangeManifestDao.kt`, `ByteRangeManifestEntity.kt`, `CacheCoordinator.kt`, `CacheEngineRunner.kt`, `CacheFileDao.kt`, `CacheFileEntity.kt`, `CacheSeeds.kt`, `CacheStateMachine.kt`, `CacheSweepWorker.kt`, `CacheSweeper.kt`, `CacheTaskDao.kt`, `CacheTaskEntity.kt`, `ConnectivityProbe.kt`, `CoverageMapping.kt`, `EvictionPlanner.kt`, `HandoffAccounting.kt`, `HlsAheadBuffer.kt`, `HlsKeepDownloader.kt`, `HlsPlaylist.kt`, `IntervalLedger.kt`, `KeepIdentity.kt`, `KeepTtlHolder.kt`, `LocalMediaProxy.kt`, `Media3HlsDownloadService.kt`, `MediaDownloadCache.kt`, `MegaApi.kt`, `MegaCrypto.kt`, `MegaDecryptProxy.kt`, `MegaProxyHolder.kt`, `OfflineCacheEngine.kt`, `RangeByteFetcher.kt`, `ResumeToken.kt`, `RoomCacheSweepStore.kt`, `SchedulerPolicy.kt`, `SmartDownloadAdoption.kt`, `SourceIdentity.kt`, `StorageGate.kt`, `TransferRateTracker.kt`, `TtlPolicy.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/downloads/` (20)
+`BootDownloadResumeWorker.kt`, `BootReceiver.kt`, `DeviceDownloadsRepository.kt`, `DownloadBandTruth.kt`, `DownloadConcurrency.kt`, `DownloadMetadataSnapshot.kt`, `DownloadProgressPerf.kt`, `DownloadScope.kt`, `DownloadService.kt`, `DownloadSpeed.kt`, `DownloadedLocalResolver.kt`, `HlsFileDownloader.kt`, `HlsFilePlaylist.kt`, `HlsLocalPackage.kt`, `PartFile.kt`, `PlaybackYield.kt`, `SegmentedDownload.kt`, `SmartDownloadPolicy.kt`, `SmartDownloadsPlanner.kt`, `SmartDownloadsRunner.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/follow/` (3)
+`FollowSeriesCatalog.kt`, `FollowSeriesWorker.kt`, `NewEpisodeCheck.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/local/` (27)
+`AdCadence.kt`, `ApiResponseCacheDao.kt`, `ApiResponseCacheEntity.kt`, `AppDatabase.kt`, `CatalogCardEntity.kt`, `CatalogFtsDao.kt`, `CatalogFtsEntity.kt`, `CatalogIndexChecksum.kt`, `DownloadsForYou.kt`, `DownloadsForYouDao.kt`, `FavoriteDao.kt`, `FavoritePost.kt`, `FollowedSeries.kt`, `FollowedSeriesDao.kt`, `LiveTvFavourite.kt`, `LiveTvFavouriteDao.kt`, `LocalFilesRepository.kt`, `LocalLibrary.kt`, `LocalVideoFiles.kt`, `LocalVideosDataSource.kt`, `SyncedProgress.kt`, `TitleFeedback.kt`, `TitleFeedbackDao.kt`, `TitleSyncPrefs.kt`, `TitleSyncPrefsDao.kt`, `UnavailableWork.kt`, `WatchHistory.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/data/probe/` (8)
+`DeviceTokenStore.kt`, `ProbeConfig.kt`, `ProbeCoordinator.kt`, `ProbeEngine.kt`, `ProbeEnvironment.kt`, `ProbeOutcome.kt`, `ProbePlaybackGate.kt`, `ProbeStore.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/di/` (9)
+`AdModule.kt`, `CacheModule.kt`, `CacheScope.kt`, `CatalogPreloadModule.kt`, `DatabaseModule.kt`, `FollowSeriesModule.kt`, `ImageLoaderModule.kt`, `LocalVideosModule.kt`, `ProbeModule.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/diagnostics/` (4)
+`Diagnostics.kt`, `DiagnosticsBus.kt`, `DiagnosticsEvent.kt`, `NoOpDiagnostics.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/http/` (7)
+`CookieSessionStore.kt`, `HeaderAwareHttpDataSource.kt`, `HttpHeaders.kt`, `MediaHeaderResolver.kt`, `MediaHttpDataSource.kt`, `OkHttpHeaders.kt`, `SessionCookieJar.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/images/` (5)
+`ArtUrlPolicy.kt`, `ImageSizing.kt`, `ImageSizingHolder.kt`, `PosterUrlPolicy.kt`, `WsrvFallbackInterceptor.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/network/` (9)
+`ApiOutcome.kt`, `ApiProvider.kt`, `ClientErrors.kt`, `DiagnosticsTimingInterceptor.kt`, `DynamicServerDiscovery.kt`, `HttpCache.kt`, `PanelKnobs.kt`, `RaddGson.kt`, `RaddStreamApi.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/network/models/` (22)
+`AccountWire.kt`, `CastNames.kt`, `CatalogEnums.kt`, `CatalogIndexWire.kt`, `CatalogV2.kt`, `ContactWire.kt`, `EndpointGaps.kt`, `LinkClassification.kt`, `LiveTvWire.kt`, `Models.kt`, `PrewarmBatchWire.kt`, `ProbeApiModels.kt`, `QualityLadder.kt`, `RecipeWire.kt`, `ReleaseLabelParsing.kt`, `SeasonCards.kt`, `SuggestWire.kt`, `V1CatalogMapper.kt`, `V2CatalogWire.kt`, `V2Wire.kt`, `VipRemoteConfig.kt`, `WireText.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/player/` (76)
+`AbRepeat.kt`, `AdCadence.kt`, `AdCadenceGovernor.kt`, `AdSlotPolicy.kt`, `AdaptiveQuality.kt`, `AppForegroundState.kt`, `AudioBoost.kt`, `AudioTrackMatcher.kt`, `AutoDefaultQuality.kt`, `BingePreloader.kt`, `BundleSubtitles.kt`, `CacheAffordance.kt`, `CacheContract.kt`, `CcAudioLabelPolicy.kt`, `ConditionalEmbed.kt`, `DataSaver.kt`, `DataUsageTransferListener.kt`, `DecoderMode.kt`, `DeviceTier.kt`, `DirectVideoUrl.kt`, `DownloadAdTriggers.kt`, `EpisodeGuideNextPolicy.kt`, `EpisodeLinkCache.kt`, `EpisodeOffsets.kt`, `EpisodeProgression.kt`, `FfmpegSupport.kt`, `FirstFrameStats.kt`, `FlowNeverStopPolicy.kt`, `InManifestVariant.kt`, `LanguageDefaults.kt`, `LegFailurePolicy.kt`, `LinkKindClassifier.kt`, `LoaderTruth.kt`, `ManualQualityFallbackPolicy.kt`, `MediaSegments.kt`, `MidPlayStallWatchdog.kt`, `NativePlaybackSafety.kt`, `OfflineSidecarMediaSourceFactory.kt`, `OfflineSidecars.kt`, `PipModeState.kt`, `PlayBundle.kt`, `PlayRaceLabelTruth.kt`, `PlaybackBeaconRecorder.kt`, `PlaybackCache.kt`, `PlaybackErrorClass.kt`, `PlaybackMediaItemFactory.kt`, `PlaybackService.kt`, `PlayerAuditPolicy.kt`, `PlayerBuffering.kt`, `PlayerDefaults.kt`, `PlayerExtractors.kt`, `PlayerGestures.kt`, `PlayerGlass.kt`, `PlayerOrientationPolicy.kt`, `PlayerPolicyBridge.kt`, `PlayerPreferenceRules.kt`, `PlayerSessionStore.kt`, `PlayerStatusWord.kt`, `PlayerUiState.kt`, `PostPlayPreviews.kt`, `QualityDefaultResolver.kt`, `QualityLadder.kt`, `RaddRenderersFactory.kt`, `RedirectorLoadErrorPolicy.kt`, `RenditionFailover.kt`, `ResumeGuard.kt`, `ResumeIdentity.kt`, `RewardedAdProvider.kt`, `ScrubSprites.kt`, `SeekTiming.kt`, `SleepTimer.kt`, `SoftwareMediaCodecSelector.kt`, `StagedSwitchPolicy.kt`, `StartDeadline.kt`, `SubtitleHeaderProvider.kt`, `V2PlayCoverage.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/player/audio/` (5)
+`AudioEnhancementSettings.kt`, `DelayAudioProcessor.kt`, `EnhancementAudioProcessor.kt`, `EqBiquad.kt`, `EqualizerSettings.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/player/recipe/` (13)
+`AutoRacePolicy.kt`, `DebugForceFail.kt`, `GiantsPreloadPolicy.kt`, `MintWarmStore.kt`, `PredictivePrewarmPolicy.kt`, `PrewarmBatch.kt`, `RecipeEngine.kt`, `RecipePlanCodec.kt`, `RecipeReporter.kt`, `RecipeRunner.kt`, `RecipeTypes.kt`, `RecipeWave.kt`, `WeightedPermitGate.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/player/subtitle/` (3)
+`AssParser.kt`, `OverlayCues.kt`, `SubtitleParsers.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/player/subtitles/` (2)
+`SubtitleOffsetPipeline.kt`, `SubtitleOffsetSheet.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/repository/` (11)
+`ApiResponseCache.kt`, `CacheRepository.kt`, `CatalogPagingSource.kt`, `CatalogRepository.kt`, `DetailMemoryCache.kt`, `FavoritesRepository.kt`, `FollowedSeriesRepository.kt`, `LiveTvDeadChannelsRepository.kt`, `LiveTvFavouritesRepository.kt`, `RecipePlanCache.kt`, `TitleFeedbackRepository.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/share/` (5)
+`LanShareProtocol.kt`, `LanShareRunner.kt`, `LanShareServer.kt`, `LanShareStatus.kt`, `ShareCatalog.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/sync/` (3)
+`DeviceTrial.kt`, `SyncAccountRepository.kt`, `SyncContract.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/ui/components/` (22)
+`AdCard.kt`, `AudioBadgeChips.kt`, `AuroraBackground.kt`, `CastRow.kt`, `CatalogImage.kt`, `CommonUi.kt`, `ContinueWatchingRow.kt`, `DownloadQualitySelectorCard.kt`, `HeroCarousel.kt`, `KidsForgotPinDialog.kt`, `MediaBadges.kt`, `NotificationPermission.kt`, `PinPadDialog.kt`, `PosterCard.kt`, `PosterPrefetch.kt`, `PremiumLockUi.kt`, `QualityRungCard.kt`, `ScrollingChipRow.kt`, `ShinyArt.kt`, `TrailerHero.kt`, `UserWords.kt`, `WelcomePoster.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/ui/layout/` (2)
+`CardGeometry.kt`, `ResponsiveLayout.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/ui/navigation/` (8)
+`BroadcastTargeting.kt`, `DeepLinks.kt`, `FutureSections.kt`, `LocalVideoOpen.kt`, `NavGraph.kt`, `PanelTabs.kt`, `Screen.kt`, `StartupRouting.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/ui/screens/` (39)
+`ActorScreen.kt`, `AnalyticsConsentDialog.kt`, `BrowseScreen.kt`, `DashboardScreen.kt`, `DeadLinkScreen.kt`, `DetailScreen.kt`, `DisclaimerDialog.kt`, `DownloadsScreen.kt`, `EmbedWebViewScreen.kt`, `FutureSectionScreens.kt`, `HelpScreen.kt`, `HomeScreen.kt`, `LanguagesScreen.kt`, `LiveTvScreen.kt`, `LocalFilesScreen.kt`, `MaintenanceScreen.kt`, `MissingScreens.kt`, `MyListScreen.kt`, `PlayerCards.kt`, `PlayerChrome.kt`, `PlayerControls.kt`, `PlayerDialogs.kt`, `PlayerGestures.kt`, `PlayerHud.kt`, `PlayerNotices.kt`, `PlayerScreen.kt`, `PlayerScreenUtils.kt`, `PlayerSheet.kt`, `PlayerSheets.kt`, `PlayerSubtitles.kt`, `ProfileScreen.kt`, `RegionSelectionScreen.kt`, `SearchFieldState.kt`, `SearchScreen.kt`, `SeasonScreen.kt`, `SettingsScreen.kt`, `SetupScreen.kt`, `VipUpgradeScreen.kt`, `WatchHistoryScreen.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/ui/theme/` (9)
+`ArtworkAccent.kt`, `Color.kt`, `Motion.kt`, `PressFeedback.kt`, `RaddMark.kt`, `RaddTokens.kt`, `Theme.kt`, `ThemeResolution.kt`, `Type.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/update/` (1)
+`InAppUpdate.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/viewmodel/` (42)
+`AccountViewModel.kt`, `ActorViewModel.kt`, `AdFreeReader.kt`, `AdultPolicy.kt`, `BrowseViewModel.kt`, `BundledHomeSeed.kt`, `ContinueWatchingTile.kt`, `DetailPreResolve.kt`, `DetailViewModel.kt`, `DownloadsViewModel.kt`, `EmbedWebViewModel.kt`, `ForYou.kt`, `HelpViewModel.kt`, `HomeCache.kt`, `HomeViewModel.kt`, `KidsLock.kt`, `KidsLockViewModel.kt`, `LanguageDisplayNames.kt`, `LanguagesViewModel.kt`, `LiveTvCache.kt`, `LiveTvViewModel.kt`, `LocalFilesViewModel.kt`, `MintWarmStarter.kt`, `MyListViewModel.kt`, `PlayerLoadIdentity.kt`, `PlayerOwnership.kt`, `PlayerViewModel.kt`, `PosterPrefetchViewModel.kt`, `PreviewSeedGate.kt`, `RegionViewModel.kt`, `ReleaseLayoutBuilder.kt`, `ResumeReopen.kt`, `ResumeSeed.kt`, `SearchViewModel.kt`, `SettingsViewModel.kt`, `SetupViewModel.kt`, `SyncStatus.kt`, `TwoButtonDetail.kt`, `VipQualityGate.kt`, `VipViewModel.kt`, `WatchHistoryRow.kt`, `WatchHistoryViewModel.kt`
+
+### `App/app/src/main/kotlin/com/raddstream/app/work/` (7)
+`CatalogIndexSync.kt`, `CatalogIndexSyncWorker.kt`, `CatalogPreload.kt`, `CatalogPreloadCatalog.kt`, `CatalogWarmWorker.kt`, `CodecPackWorker.kt`, `ProbeWorker.kt`
+
+### `App/app/src/main/res/drawable/` (108)
+`hero_fallback.xml`, `ic_action_add.xml`, `ic_action_arrow_left.xml`, `ic_action_award.xml`, `ic_action_backspace.xml`, `ic_action_bar_chart.xml`, `ic_action_calendar.xml`, `ic_action_check.xml`, `ic_action_check_filled.xml`, `ic_action_chevron_right.xml`, `ic_action_close.xml`, `ic_action_close_filled.xml`, `ic_action_cloud_off.xml`, `ic_action_contact_support.xml`, `ic_action_copy.xml`, `ic_action_credit_card.xml`, `ic_action_dashboard.xml`, `ic_action_download.xml`, `ic_action_download_filled.xml`, `ic_action_error_outline.xml`, `ic_action_favorite_border.xml`, `ic_action_favorite_filled.xml`, `ic_action_film.xml`, `ic_action_flag.xml`, `ic_action_folder.xml`, `ic_action_globe.xml`, `ic_action_grid.xml`, `ic_action_help_outline.xml`, `ic_action_history.xml`, `ic_action_info.xml`, `ic_action_keyboard_arrow_down.xml`, `ic_action_keyboard_arrow_up.xml`, `ic_action_lock.xml`, `ic_action_mail.xml`, `ic_action_mic.xml`, `ic_action_notifications.xml`, `ic_action_open_in_new.xml`, `ic_action_refresh.xml`, `ic_action_remove.xml`, `ic_action_search.xml`, `ic_action_share.xml`, `ic_action_share_filled.xml`, `ic_action_shuffle.xml`, `ic_action_sliders.xml`, `ic_action_sort.xml`, `ic_action_star.xml`, `ic_action_star_filled.xml`, `ic_action_sun.xml`, `ic_action_thumb_down.xml`, `ic_action_thumb_up.xml`, `ic_action_timer.xml`, `ic_action_tv.xml`, `ic_action_update.xml`, `ic_action_user.xml`, `ic_action_user_filled.xml`, `ic_action_visibility.xml`, `ic_action_warning.xml`, `ic_action_wifi_off.xml`, `ic_disclaimer_shield.xml`, `ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `ic_logo_mark.xml`, `ic_player_aspect_crop.xml`, `ic_player_aspect_fill_height.xml`, `ic_player_aspect_fill_width.xml`, `ic_player_aspect_fit.xml`, `ic_player_aspect_stretch.xml`, `ic_player_audiotrack.xml`, `ic_player_back.xml`, `ic_player_back_filled.xml`, `ic_player_bedtime.xml`, `ic_player_brightness_medium.xml`, `ic_player_fast_forward.xml`, `ic_player_forward_10.xml`, `ic_player_fullscreen.xml`, `ic_player_fullscreen_exit.xml`, `ic_player_local_movies.xml`, `ic_player_lock.xml`, `ic_player_lock_open.xml`, `ic_player_more.xml`, `ic_player_music_note.xml`, `ic_player_pause.xml`, `ic_player_pip.xml`, `ic_player_play.xml`, `ic_player_play_filled.xml`, `ic_player_quality.xml`, `ic_player_replay_10.xml`, `ic_player_skip_next.xml`, `ic_player_skip_previous.xml`, `ic_player_subtitles.xml`, `ic_player_switch_source.xml`, `ic_player_volume.xml`, `ic_player_volume_muted.xml`, `ic_player_volume_up.xml`, `ic_region_desi.xml`, `ic_region_east_asian.xml`, `ic_region_international.xml`, `ic_tab_home.xml`, `ic_tab_home_filled.xml`, `ic_tab_live_tv.xml`, `ic_tab_live_tv_filled.xml`, `ic_tab_my_list.xml`, `ic_tab_search.xml`, `ic_tab_search_filled.xml`, `ic_tab_settings.xml`, `ic_tab_settings_filled.xml`, `launch_background.xml`
+
+### `App/app/src/main/res/drawable-nodpi/` (3)
+`region_bg_desi.webp`, `region_bg_east_asian.webp`, `region_bg_international.webp`
+
+### `App/app/src/main/res/drawable-v23/` (1)
+`launch_background.xml`
+
+### `App/app/src/main/res/font/` (2)
+`inter_variable.ttf`, `outfit_variable.ttf`
+
+### `App/app/src/main/res/mipmap-anydpi-v26/` (2)
+`ic_launcher.xml`, `ic_launcher_round.xml`
+
+### `App/app/src/main/res/mipmap-hdpi/` (2)
+`ic_launcher.png`, `ic_launcher_round.png`
+
+### `App/app/src/main/res/mipmap-mdpi/` (2)
+`ic_launcher.png`, `ic_launcher_round.png`
+
+### `App/app/src/main/res/mipmap-xhdpi/` (2)
+`ic_launcher.png`, `ic_launcher_round.png`
+
+### `App/app/src/main/res/mipmap-xxhdpi/` (2)
+`ic_launcher.png`, `ic_launcher_round.png`
+
+### `App/app/src/main/res/mipmap-xxxhdpi/` (2)
+`ic_launcher.png`, `ic_launcher_round.png`
+
+### `App/app/src/main/res/values/` (3)
+`colors.xml`, `strings.xml`, `themes.xml`
+
+### `App/app/src/main/res/values-v23/` (1)
+`themes.xml`
+
+### `App/app/src/main/res/values-v27/` (1)
+`themes.xml`
+
+### `App/app/src/main/res/values-v31/` (1)
+`themes.xml`
+
+### `App/app/src/test/kotlin/com/raddstream/app/` (19)
+`BatchBSafeApp20261229Test.kt`, `BatchDDownloadLocalWatchdog20261229Test.kt`, `ConditionalLane20261229Test.kt`, `CrashSafetyScan20261229Test.kt`, `CrashScanEveryScreen20261229Test.kt`, `CrashScanSafety20261229Test.kt`, `DeferredStartupTest.kt`, `Flaws456Fix20261230Test.kt`, `LaneBDownloadPreload20261230Test.kt`, `P2Batch20261229Test.kt`, `PackLocal20261229Test.kt`, `PerfNextBatchTest.kt`, `RaddStreamApplicationTest.kt`, `RemainingRisks20261229Test.kt`, `RevylFlaws20261229Test.kt`, `ScanFix20261229Test.kt`, `SmallLane20261229Test.kt`, `UiCandidates20261229Test.kt`, `ZeroSampleHarnessTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/brand/` (4)
+`BrandCopyGuardTest.kt`, `BrandDriftTest.kt`, `CleartextFallbackTest.kt`, `TlsPinsTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/` (34)
+`AnalyticsConsentPersistenceTest.kt`, `AppDatabaseCorruptionTest.kt`, `CacheGenerationTest.kt`, `CodecPackInstallTest.kt`, `ConfigCodecSafetyTest.kt`, `CrashAtomicWrite20261230Test.kt`, `CrashBreadcrumb20261229Test.kt`, `CrashCompleteness20261230Test.kt`, `CrashRecorderTest.kt`, `CrashReportingTest.kt`, `DataUsageTrackerTest.kt`, `FirebaseConsentTest.kt`, `HelperPackTest.kt`, `KidsModeDistinctTest.kt`, `LocalResumeRepositoryTest.kt`, `PanelControlPolicyTest.kt`, `PanelRenderPolicyTest.kt`, `PlaybackBeaconTest.kt`, `PreferredPrintStoreTest.kt`, `QualityCategoryTest.kt`, `RegionChoicesTest.kt`, `RemoteConfigWatcherDiscoveryTest.kt`, `RemoteConfigWatcherLastConfigTest.kt`, `RemoteFeaturesTest.kt`, `ResumeIdentityPurgeTest.kt`, `ScriptRunnerTest.kt`, `ScriptSafetyTest.kt`, `SearchRecentsTest.kt`, `ServerSettingsCorruptionTest.kt`, `SubtitleStylePersistenceTest.kt`, `SyncKeyCryptoTest.kt`, `TelemetryCrashHandlerTest.kt`, `TelemetryCrashTraceTest.kt`, `TrailerAdPremiumPolicyTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/cache/` (26)
+`AheadFetcherFinalizeTest.kt`, `BatchERangeProxyTest.kt`, `CacheEntityEnumToleranceTest.kt`, `CacheStateMachineTest.kt`, `CacheSweepWorkerTest.kt`, `CacheSweeperTest.kt`, `CoverageMappingTest.kt`, `EvictionPlannerTest.kt`, `HandoffAccountingTest.kt`, `HlsAheadBufferTest.kt`, `HlsKeepDownloadStateTest.kt`, `HlsPlaylistTest.kt`, `IntervalLedgerTest.kt`, `LocalMediaProxyTest.kt`, `MegaApiTest.kt`, `MegaCryptoTest.kt`, `MegaDecryptProxyTest.kt`, `MegaProxyHolderTest.kt`, `OfflineCacheWiringTest.kt`, `ResumeTokenTest.kt`, `SchedulerPolicyTest.kt`, `ServeFileSelectionTest.kt`, `SmartDownloadAdoptionTest.kt`, `SourceIdentityTest.kt`, `TransferRateTrackerTest.kt`, `TtlPolicyTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/downloads/` (48)
+`Apk4643DownloadEstimateTest.kt`, `Apk4673DownloadFinishingTest.kt`, `BootReceiverTest.kt`, `Chunk3906Test.kt`, `CrossProtocolConvert3941Test.kt`, `DeviceDownloadLedgerHardeningTest.kt`, `DeviceDownloadRefreshTest.kt`, `DeviceDownloadSpaceTest.kt`, `DirectDownloadDoorTest.kt`, `DownloadApproxLinkExpiredHlsRefusedTest.kt`, `DownloadCompletionGateTest.kt`, `DownloadF2F3Test.kt`, `DownloadFirstFetchRetryTest.kt`, `DownloadFix3956Test.kt`, `DownloadMegaBatch20261218Test.kt`, `DownloadMetadataSnapshotTest.kt`, `DownloadNotificationTextTest.kt`, `DownloadPauseDuplicateRaceTest.kt`, `DownloadProgressPerfTest.kt`, `DownloadResumeSwitchTest.kt`, `DownloadSameCopyMegaBatchTest.kt`, `DownloadScopeTest.kt`, `DownloadSizeBandGuide20261224Test.kt`, `DownloadSpeedMaxTest.kt`, `DownloadSpeedTest.kt`, `DownloadUnknownSizeCompletionTest.kt`, `DownloadValidatorGenerationTest.kt`, `DownloadedLocalResolverTest.kt`, `HlsFileDownloaderTest.kt`, `HlsFilePlaylistTest.kt`, `HlsLocalPackageTest.kt`, `Lane3902DownloadsTest.kt`, `Lane3DownloadsDeepTest.kt`, `Lane3SharedGateTest.kt`, `Lane5DownloadsTest.kt`, `Lane6DownloadsTest.kt`, `Lane8bDownloadZeroReuseTest.kt`, `Lane9bDownloadsTest.kt`, `Lane9cDownloadsTest.kt`, `LaneC3864DownloadsTest.kt`, `LimrunDownloadsRegressionTest.kt`, `PhaseCDownloadTest.kt`, `PlaybackYieldTest.kt`, `SegmentedDownloadTest.kt`, `SmartDownloadCopyTest.kt`, `SmartDownloadPolicyTest.kt`, `SmartDownloadsPlannerTest.kt`, `WireGaps20261229Test.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/follow/` (2)
+`FollowSeriesWorkerTest.kt`, `NewEpisodeCheckTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/local/` (10)
+`AdCadenceRowsTest.kt`, `AppDatabaseMigrationTest.kt`, `CatalogFtsDaoTest.kt`, `CatalogIndexChecksumTest.kt`, `DownloadsForYouDaoTest.kt`, `FollowedSeriesDaoTest.kt`, `FtsPrefixQueryTest.kt`, `LocalLibraryTest.kt`, `LocalVideoFilesTest.kt`, `WatchHistoryMergeTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/data/probe/` (3)
+`ProbeConfigTest.kt`, `ProbeCoordinatorBatchingTest.kt`, `ProbeOutcomeClassifierTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/di/` (1)
+`ImageLoaderModuleTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/http/` (6)
+`BatchEHeaderStripTest.kt`, `CookieSessionStoreTest.kt`, `HeaderAwareHttpDataSourceTest.kt`, `HeaderDownloadBindingTest.kt`, `HeaderRegistryLaneTest.kt`, `HttpHeadersTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/images/` (4)
+`ArtUrlPolicyTest.kt`, `ImageSizingPolicyTest.kt`, `PosterUrlPolicyTest.kt`, `WsrvFallbackInterceptorTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/network/` (16)
+`ApiProviderBaseUrlTest.kt`, `ApiProviderCleartextAuthTest.kt`, `ApiProviderSessionFallbackTest.kt`, `ApiProviderTest.kt`, `ApiProviderTimeoutTest.kt`, `ClientErrorsTest.kt`, `ContractGoldenTest.kt`, `DynamicServerDiscoveryTest.kt`, `HttpCacheTest.kt`, `ModelsTest.kt`, `PanelKnobsTest.kt`, `PanelMirrorExactLookTest.kt`, `PanelMirrorNewLookTest.kt`, `PersonResponseTest.kt`, `ProvenanceWireTest.kt`, `TrailerHeroConfigTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/network/models/` (22)
+`AnimeWireTest.kt`, `CastNamesTest.kt`, `ContractProofFields20261229Test.kt`, `DisplayTitleProvenanceTest.kt`, `DisplayYearLabelTest.kt`, `DownloadPrepareWireTest.kt`, `FacetsWireTest.kt`, `FileTruthWireTest.kt`, `GoldenVectors.kt`, `IsNewReleaseYearTest.kt`, `LadderWireTest.kt`, `ManifestProtocolTest.kt`, `ProgressUsageWireTest.kt`, `ProviderPageLinksTest.kt`, `RecipeWireTest.kt`, `SuggestWireTest.kt`, `V1CatalogMapperSeasonsTest.kt`, `V2DetailRegressionTest.kt`, `V2PlayWireTest.kt`, `VipRemoteConfigTest.kt`, `WireTextTest.kt`, `WorkTypeLabelTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/player/` (149)
+`AbRepeatTest.kt`, `AdCadenceGovernorTest.kt`, `AdCadenceLimitsTest.kt`, `AdCadenceTest.kt`, `AdSlotPolicyTest.kt`, `AdaptiveQualityTest.kt`, `AdsPremiumStructureTest.kt`, `Apk4740PlayerTelemetryTest.kt`, `AppForegroundStateTest.kt`, `AudioBoostCeilingTest.kt`, `AudioBoostTest.kt`, `AudioTrackMatcherTest.kt`, `AutoCeilingCast4411Test.kt`, `AutoDefaultQualityTest.kt`, `AutoFirstTap4423Test.kt`, `AutoLadderBundleTest.kt`, `AutoplayCountdownTest.kt`, `B3634PlayerLaneCTest.kt`, `B3677PlayerTest.kt`, `B3685PlayerTest.kt`, `B3694PlayerTest.kt`, `B3714PlayerTest.kt`, `B3718PlayerTest.kt`, `B3718RegPlayerTest.kt`, `B3729PlayerTest.kt`, `B3745SmoothCacheTest.kt`, `B3797PlayerTest.kt`, `B3849AudioSubtitleTest.kt`, `B3849HostNameTest.kt`, `B3849SeekTest.kt`, `B3856BandFallbackTest.kt`, `B3864RecipeFallbackTest.kt`, `B3872PlayerFallbackTest.kt`, `B3902PlayerTest.kt`, `BatchACopyTruth20261229Test.kt`, `BingePreloaderTest.kt`, `CacheAffordanceTest.kt`, `CcAudioLabelPolicy3902Test.kt`, `CinemaSwitchTest.kt`, `DashLadderProtocol20261229Test.kt`, `DataSaverTest.kt`, `DecoderModeFallbackTest.kt`, `DecoderModeTest.kt`, `DeviceFlaws20261229Test.kt`, `DiagnosticClassification20261227Test.kt`, `DirectVideoUrlTest.kt`, `DownloadAdTriggersTest.kt`, `EpisodeSwitchAutoWaveScope20261230Test.kt`, `FailoverHumanMessageTest.kt`, `FallbackWatchdogCacheLaneTest.kt`, `FfmpegSoftwareRetryTest.kt`, `FirstFramePlayedReportTest.kt`, `FirstFrameSpeedLaneBTest.kt`, `FirstFrameStatsTest.kt`, `FlowNeverStopPolicyTest.kt`, `HeaderProtocolContainerCodec20261227Test.kt`, `HlsTracksLegLaneTest.kt`, `InManifestVariantTest.kt`, `InitialQualityThreadingTest.kt`, `KeepStatusTextTest.kt`, `LadderStagingHandlesTest.kt`, `LandscapeGlitch20261229Test.kt`, `Lane10DevLogicTest.kt`, `Lane3SubtitlesProofTest.kt`, `Lane4AudioProofTest.kt`, `Lane8NextPrevPreloadTest.kt`, `Lane8bHevcFallbackTest.kt`, `Lane9CentreClearTest.kt`, `LaneBStreamBlackTest.kt`, `LaneC2NextPrevMoreTest.kt`, `LaneCFinalFlowTest.kt`, `LanguageDefaultsTest.kt`, `LightCacheTierTest.kt`, `LiveTvHlsDeclareTest.kt`, `LoaderTruthTest.kt`, `Loop100MegaPlayerCoreTest.kt`, `ManualQualityFallbackPolicyTest.kt`, `ManualStepDownWiringTest.kt`, `MediaSegmentsTest.kt`, `MidPlayStallWatchdogTest.kt`, `MidPlaybackReportTest.kt`, `MultiSubtitlePickerTest.kt`, `NativePlaybackSafetyTest.kt`, `OfflineDownloadP0Test.kt`, `OfflineLocalPlay20261229Test.kt`, `OfflineSidecarLocalFactoryTest.kt`, `OfflineSidecars3941Test.kt`, `PlayFallbackP0Test.kt`, `PlaybackBeaconRecorderTest.kt`, `PlaybackCacheTest.kt`, `PlaybackRenditionLabelTest.kt`, `PlaybackServiceAutoRamCapTest.kt`, `PlayerAspectIconTest.kt`, `PlayerAuditPolicyTest.kt`, `PlayerBufferingTest.kt`, `PlayerDeepAudit20261229Test.kt`, `PlayerDefaultsTest.kt`, `PlayerDisplayTitleTest.kt`, `PlayerErrorFallbackQuality20261227Test.kt`, `PlayerExtractorsTest.kt`, `PlayerGesturesTest.kt`, `PlayerGlassTest.kt`, `PlayerIdentityBatch20261229Test.kt`, `PlayerOrientationPolicyTest.kt`, `PlayerPlainWordsTest.kt`, `PlayerPolicyBridgeTest.kt`, `PlayerPreferenceRulesTest.kt`, `PlayerRemaining20261230Test.kt`, `PlayerSessionStoreAutoBandTest.kt`, `PlayerSessionStoreDirectUrlTest.kt`, `PlayerSessionStoreGenerationTest.kt`, `PlayerSessionStoreSettledBannerTest.kt`, `PlayerSessionStoreStartErrorTest.kt`, `PlayerStatusWordTest.kt`, `PlayerUiStateAutoWaveTest.kt`, `PostPlayPreviewsTest.kt`, `ProtocolAlias20261227Test.kt`, `QualityCostLabelTest.kt`, `QualityLadderTest.kt`, `QualitySheetLimrunTest.kt`, `RamSeekQualityFixTest.kt`, `ReMintFailoverTest.kt`, `RecipeHlsSampleTest.kt`, `RedirectorLoadErrorPolicyTest.kt`, `RenditionFailoverStartTest.kt`, `ResumeGuardTest.kt`, `ResumeIdentityTest.kt`, `RungTitleSanitizerTest.kt`, `ScrubSpritesTest.kt`, `SeekProxyUrlTest.kt`, `SeekTimingSourcePinTest.kt`, `SeekTimingTest.kt`, `SilentFailoverCauseChainTest.kt`, `SilentFailoverTest.kt`, `SleepTimerTest.kt`, `SoftwareMediaCodecSelectorTest.kt`, `StagedSwitchPolicyTest.kt`, `StartDeadlineTest.kt`, `StartPhaseTest.kt`, `StepsUrdu4673Test.kt`, `StrangerTimeoutFallbackTest.kt`, `SubtitleGesturesTest.kt`, `SubtitleSelection4647Test.kt`, `SubtitleTrackPolicyTest.kt`, `SubtitleTruth4643Test.kt`, `TeamAShippudenNextWaveTest.kt`, `TeamBPlayRaceLabelTruthTest.kt`, `TeamCNextStepDownTest.kt`, `UniversalSourceTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/player/audio/` (5)
+`AudioSinkChainTest.kt`, `DelayAudioProcessorTest.kt`, `EnhancementAudioProcessorTest.kt`, `EqBiquadTest.kt`, `EqualizerSettingsTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/player/recipe/` (32)
+`AutoRaceTest.kt`, `BatchCMintExpiryResumeTest.kt`, `DetailApiCountTest.kt`, `FilluV1Parity20261225Test.kt`, `FirstFrameIdentity20261224Test.kt`, `GiantsPreloadPolicyTest.kt`, `HlsProbeNoRange20261224Test.kt`, `Lane10StreamOnlyFallbackTest.kt`, `Lane10bProofStaleFallbackTest.kt`, `MintBand20261218Test.kt`, `MintFailureKind20261227Test.kt`, `MintWarmStoreTest.kt`, `MintedRecipeRefreshTest.kt`, `PackerUnpack20261218Test.kt`, `PredictivePrewarmPolicyTest.kt`, `PredictiveQueueFollowTest.kt`, `PrewarmBatchTest.kt`, `RecipeEngineTest.kt`, `RecipeExtended3864Test.kt`, `RecipePlanCodecTest.kt`, `RecipePlanTest.kt`, `RecipeReaderAudit20261224Test.kt`, `RecipeReporterTest.kt`, `RecipeRobustnessTest.kt`, `RecipeRunnerTest.kt`, `RecipeWaveTest.kt`, `RecipeWireShapes20261224Test.kt`, `SameCopyLanguage3941Test.kt`, `Stranger4414Test.kt`, `UniversalRecipeFrameTest.kt`, `WeightedPermitGateTest.kt`, `WifiRacePolicyTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/player/subtitle/` (4)
+`AssParserTest.kt`, `HeavyRootCauseCueTest.kt`, `SubtitleLineJumpTest.kt`, `SubtitleParsersTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/player/subtitles/` (3)
+`AudioOffsetTest.kt`, `SubtitleOffsetPipelineTest.kt`, `SubtitleOffsetTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/repository/` (17)
+`ApiResponseCacheTest.kt`, `CatalogDetailMemoryCacheTest.kt`, `CatalogDetailProviderFailureTest.kt`, `CatalogFtsIndexTest.kt`, `CatalogListCacheTest.kt`, `CatalogPagingSourceTest.kt`, `CatalogPostCacheTest.kt`, `DetailMemoryCacheTest.kt`, `HistoryRevalidationTest.kt`, `LiveFillRepositoryTest.kt`, `LiveTvDeadChannelsTest.kt`, `LiveTvFavouritesRepositoryTest.kt`, `LiveTvPagingTest.kt`, `PrepareSameCopy20261227Test.kt`, `RecipePlanCacheTest.kt`, `Slim3ConfigPinTest.kt`, `V2DetailRepositoryTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/share/` (4)
+`LanShareFuzzTest.kt`, `LanShareGateTest.kt`, `LanShareProtocolTest.kt`, `ShareCatalogTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/sync/` (3)
+`NewPhoneProgressPullTest.kt`, `OnboardHonestyTest.kt`, `SyncContractTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/tooling/` (21)
+`AdCadenceGuardTest.kt`, `AdViewerThreadingGuardTest.kt`, `AdultListingGuardTest.kt`, `BrandCleanupTest.kt`, `CatalogGridRuleTest.kt`, `CommentBalanceTest.kt`, `DeadCodeGuardTest.kt`, `DetailTouchTargetTest.kt`, `DevCleanupSettingsCopyTest.kt`, `FavoritesSchemaGuardTest.kt`, `HouseIconsGuardTest.kt`, `KeystorePreflightGuardTest.kt`, `LocalVideoIntentCensusTest.kt`, `PhoneCredentialGuardTest.kt`, `ProviderPageScreenTest.kt`, `ResumeKeyGuardTest.kt`, `SettingsTouchTargetTest.kt`, `SimpleWordsBatch2Test.kt`, `SimpleWordsBatch3Test.kt`, `SkeletonParityTest.kt`, `StatsHonestyTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/` (31)
+`B3729UiTest.kt`, `CinemaChromeTest.kt`, `DesignRulesDec25Test.kt`, `DetailInlinePreviewTest.kt`, `DownloadsPaparazziTest.kt`, `HeroCarouselTest.kt`, `MovieBoxDownloadsProfileNavTest.kt`, `PaparazziPreviewTest.kt`, `PlayFromTimeTest.kt`, `PlayerBackExitTest.kt`, `PlayerCastDuplicateTest.kt`, `PlayerChromeCopyTest.kt`, `PlayerControlSemanticsTest.kt`, `PlayerDuplicateButtonsTest.kt`, `PlayerExactMockupTest.kt`, `PlayerFlexibleControlsTest.kt`, `PlayerHudLiveRegionTest.kt`, `PlayerIconSystemTest.kt`, `PlayerLandscapePaparazziTest.kt`, `PlayerLaunchFixesTest.kt`, `PlayerMockupTest.kt`, `PlayerMotionSchemeTest.kt`, `PlayerPolishFixesTest.kt`, `PlayerReviewFixesTest.kt`, `PlayerRound2Test.kt`, `ScreenSnapshotTest.kt`, `ScreensDesignRulesTest.kt`, `SearchLargeFontPaparazziTest.kt`, `ShinyAssetsTest.kt`, `ShinyMockupButtonsTest.kt`, `SubtitlePillSheetTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/components/` (34)
+`AudioBadgeChipsTest.kt`, `CardLanguageBadgeTest.kt`, `CastPhotoUrlTest.kt`, `CatalogImageCacheKeyTest.kt`, `CatalogImageErrorTapTest.kt`, `CatalogImageFallbackTest.kt`, `CatalogImageLoadingDeadlineTest.kt`, `CatalogImageLoadingTest.kt`, `CatalogImageRetryTest.kt`, `ChannelMonogramTest.kt`, `DelayedVisibilityTest.kt`, `DetailShimmerExactTest.kt`, `DownloadQualitySelectorCardTest.kt`, `HeroArtPrefetchTest.kt`, `HeroDirectPlayTest.kt`, `HeroFallbackFrameTest.kt`, `HeroIndicatorTest.kt`, `Lane4DetailCastCacheTest.kt`, `LanguagePosterSharedKeyTest.kt`, `MediaBadgesTest.kt`, `MediaRailAutoAdvanceTest.kt`, `PosterCardMetaTest.kt`, `PosterCardNoNewBadgeTest.kt`, `PosterCardPressPrefetchTest.kt`, `PosterCardProvenanceTest.kt`, `PosterCardRemoveWithRatingTest.kt`, `PosterCardSearchGridTest.kt`, `PosterCardTitleCleanupTest.kt`, `PosterPrefetchTest.kt`, `QualityRungCardTest.kt`, `ScrollingChipRowTest.kt`, `SeeAllButtonTest.kt`, `SkeletonPlaceholderTest.kt`, `UserWordsTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/layout/` (16)
+`BorderStrokeRatchetTest.kt`, `CardGeometryTest.kt`, `DialogTabletCapRatchetTest.kt`, `ElevationRatchetTest.kt`, `HomeIconSystemTest.kt`, `HomeRailCardWidthTest.kt`, `HomeSpacingTokenTest.kt`, `IconSizeRatchetTest.kt`, `Lane9PosterStyleTest.kt`, `LinearBarThicknessRatchetTest.kt`, `PosterFirstGeometryTest.kt`, `RadiusTokenRatchetTest.kt`, `ResponsiveLayoutTest.kt`, `SkeletonDividerRatchetTest.kt`, `SpinnerSizeRatchetTest.kt`, `TokenDriftRatchetTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/navigation/` (22)
+`ActorRouteTest.kt`, `BottomNavLargeFontPaparazziTest.kt`, `BottomNavTouchTargetTest.kt`, `BroadcastTargetingTest.kt`, `DeepLinksTest.kt`, `DetailDeferredPlayerTest.kt`, `DoubleTapNavTest.kt`, `EmbedRouteTest.kt`, `FutureSectionsTest.kt`, `KidsHeaderPinGateTest.kt`, `LiveTvRouteTest.kt`, `LocalVideoOpenTest.kt`, `LockedChrome3777Test.kt`, `MegabatchFlawsTest.kt`, `NavTabHomeTest.kt`, `NetworkRouteTest.kt`, `PanelTabsTest.kt`, `PlayerHomeNavigationTest.kt`, `PlayerLocalRouteTest.kt`, `PlayerRouteTest.kt`, `SearchFocusRouteTest.kt`, `StartupRoutingTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/screens/` (169)
+`AccountLabelFieldTest.kt`, `ActorLargeFontPaparazziTest.kt`, `ActorMovieBoxDesignTest.kt`, `ActorPaparazziTest.kt`, `Apk4634DetailHomeTest.kt`, `Apk4740CrashExitTest.kt`, `Apk4740HomeLiveProfileTest.kt`, `Apk4740SearchDetailTest.kt`, `Apk4757FlawsTest.kt`, `Apk4776AppPatchTest.kt`, `AudioTruthLaneCTest.kt`, `BrowseFacetChipsTest.kt`, `BrowseLoadMoreSkeletonTest.kt`, `BrowseSortRowTest.kt`, `Build5056Fixes20261228Test.kt`, `Build5059CheckerTest.kt`, `Build5059ClockGuardTest.kt`, `ContinueWatchingPlaceholderTest.kt`, `DashboardMyListTest.kt`, `DashboardPaywallTest.kt`, `DashboardStatsTest.kt`, `Design1756Test.kt`, `DesignReject20261224Test.kt`, `DetailAudioLineTest.kt`, `DetailBackdropCastDropdownLaneTest.kt`, `DetailCamWarningTest.kt`, `DetailContentPaddingTest.kt`, `DetailDownloadPillTest.kt`, `DetailDownloadsPremiumTest.kt`, `DetailHeroCast3902Test.kt`, `DetailHeroPlayTest.kt`, `DetailInlinePlayerTest.kt`, `DetailLane4LeftoversTest.kt`, `DetailLargeFontPaparazziTest.kt`, `DetailMetaPartsTest.kt`, `DetailMoreCastLaneTest.kt`, `DetailPaywallTest.kt`, `DetailPlayLoaderTest.kt`, `DetailPlayerCore20261230Test.kt`, `DetailPlayerExactLayoutTest.kt`, `DetailPrimaryActionsLayoutTest.kt`, `DetailQualityCardNoteTest.kt`, `DetailQualitySelectorTest.kt`, `DetailRedesignTest.kt`, `DetailReportDialogTest.kt`, `DetailUtilityRowTest.kt`, `DeviceFlaws20261230Test.kt`, `DialogsMockupTest.kt`, `DisabledButtonContrastTest.kt`, `DisclaimerDialogTest.kt`, `DownloadRowLabelTest.kt`, `DownloadsMetadataF4Test.kt`, `DownloadsMockupTest.kt`, `DownloadsPasteLink20261227Test.kt`, `DownloadsRetryConsistencyTest.kt`, `DownloadsSimpleRowTest.kt`, `DownloadsStateLabelTest.kt`, `DownloadsSummaryLabelTest.kt`, `EpisodeQuickChipsTest.kt`, `EpisodeThumbFallbackTest.kt`, `FlowMockupTest.kt`, `FullscreenGreySeriesGeneric20261227Test.kt`, `GamblingProfileBackLaneTest.kt`, `HomeAuditFixesTest.kt`, `HomeHeaderTabReturnTest.kt`, `HomeHeaderTest.kt`, `HomeMyListStripSeeAllTest.kt`, `HomePosterProfileLane5Test.kt`, `HomeSectionMarginsTest.kt`, `HomeV4ExactTest.kt`, `HorizontalFullscreenSeek20261230Test.kt`, `Lane6HomeDetailSwipeTest.kt`, `Lane8bLightJadeContrastTest.kt`, `LaneAHomeSectionsTest.kt`, `LaneASplashHeroCrownTest.kt`, `LaneBPlayerNavLiveDownloadTest.kt`, `LaneC2DetailOrderTest.kt`, `LaneC3834Test.kt`, `LaneC4510UiTest.kt`, `LaneCAccountDownloadsNavTest.kt`, `LaneD4625Test.kt`, `LaneDScreensTest.kt`, `LaneHomeFlaws2Test.kt`, `LaneResponsive2Test.kt`, `LaneSheetsHomeTest.kt`, `LanguageFlaws2Test.kt`, `LanguageRuleTrackSwitchTest.kt`, `LaunchFixes3472Test.kt`, `LiveLogoSearchCastLaneTest.kt`, `LiveSearchHomeFamilyTest.kt`, `LiveTvBackButtonTest.kt`, `LiveTvCategoryOrderTest.kt`, `LiveTvChannelCardTest.kt`, `LiveTvFavouritesTest.kt`, `LiveTvInlinePlayerTest.kt`, `LiveTvLargeFontPaparazziTest.kt`, `LiveTvMockupTest.kt`, `LiveTvPaparazziTest.kt`, `LiveTvSearchQueryTest.kt`, `LiveTvSwipeTabsTest.kt`, `Loop100NonPlayerUiTest.kt`, `MegaBatchTruthTest.kt`, `MissingScreensTest.kt`, `MovieBoxSearchFilterExactTest.kt`, `MyListBackButtonTest.kt`, `MyListEmptyContentTest.kt`, `MyListLargeFontPaparazziTest.kt`, `MyListMockupScreenTest.kt`, `NestedScrollCrashTest.kt`, `NewTitleClockIdentity20261227Test.kt`, `OnboardingFirstRunGuardTest.kt`, `OnboardingPanelPaintTest.kt`, `PlayerFailureActionsTest.kt`, `PlayerHorizontalEndedTest.kt`, `PlayerNoticeContrastTest.kt`, `PlayerP1Hunt20261230Test.kt`, `PlayerPauseSliderTruth20261230Test.kt`, `PlayerSmoothHorizontal20261229Test.kt`, `PrintCardSpokenLabelTest.kt`, `ProfileHomeCategoriesLaneTest.kt`, `ProfileLargeFontPaparazziTest.kt`, `ProfilePaparazziTest.kt`, `ProfilePaywallTest.kt`, `ProfileSettingsAuditDec23Test.kt`, `QualityCardsHonestExtrasTest.kt`, `SavedFilterRowTest.kt`, `SearchAuditFixesTest.kt`, `SearchCardWidthTest.kt`, `SearchCountAndKpopTest.kt`, `SearchDiscoveryTest.kt`, `SearchExitKeyboardTest.kt`, `SearchFastTyping3856Test.kt`, `SearchFieldHintTest.kt`, `SearchFieldMicTest.kt`, `SearchFilterRailTest.kt`, `SearchFilterSaveTest.kt`, `SearchFilterSheetTest.kt`, `SearchLane5Test.kt`, `SearchLaneB20261225Test.kt`, `SearchLiveBatch4849Test.kt`, `SearchLiveRegionTest.kt`, `SearchLoadedKeyTest.kt`, `SearchMotionTest.kt`, `SearchNoResultsTest.kt`, `SearchPagingTest.kt`, `SearchResultRowTest.kt`, `SearchTypingCollapse3834Test.kt`, `SeasonScreenTest.kt`, `SeasonTilesTest.kt`, `SeekbarOwnClock20261227Test.kt`, `SettingsAuditFixesTest.kt`, `SettingsFixesDec2026Test.kt`, `SettingsHelpFixesTest.kt`, `SettingsLargeFontPaparazziTest.kt`, `SettingsMockupTest.kt`, `SettingsReviewFixesTest.kt`, `SettingsRound2Test.kt`, `SettingsRound3Test.kt`, `SlowBlankFutureLaneTest.kt`, `SortOptionRowTest.kt`, `SubScreensMockupTest.kt`, `SubtitleSheetPaparazziTest.kt`, `SwitchRowTest.kt`, `SynopsisWordBoundaryTest.kt`, `TextContrastTest.kt`, `UltraSfdslResponsiveTest.kt`, `VidestRootPrevention20261228Test.kt`, `VipComingSoonTest.kt`, `WatchHistoryLoadingTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/ui/theme/` (5)
+`ArtworkAccentTest.kt`, `RaddTokensTest.kt`, `ThemeResolutionTest.kt`, `TypeScaleTest.kt`, `VisualFamilyTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/viewmodel/` (126)
+`AdultPolicyTest.kt`, `AppUpdateTest.kt`, `AuditInstant26Test.kt`, `AuditKidsUiTest.kt`, `B3634LaneBTest.kt`, `BrowseRefusedFilterTest.kt`, `BrowseTitleTest.kt`, `Build3685UiTest.kt`, `BundledHomeSeedTest.kt`, `CatalogHelpersTest.kt`, `ContinueWatchingTileTest.kt`, `DetailCrashGuardTest.kt`, `DetailDeadEndReasonTest.kt`, `DetailInlineDurationTest.kt`, `DetailInstantPlayTest.kt`, `DetailKeepRoutingTest.kt`, `DetailLiveFillTest.kt`, `DetailLocalPlayTest.kt`, `DetailPerfScopeCTest.kt`, `DetailPlayProgressTest.kt`, `DetailRebuildDedupe20261230Test.kt`, `DetailResumeTest.kt`, `DetailRetryPolicyTest.kt`, `DetailSeasonKeepPlanTest.kt`, `DetailSeasonTileTest.kt`, `DetailSimilarTitlesTest.kt`, `DetailWarmTest.kt`, `DownloadBandTruth20261229Test.kt`, `DownloadBandTruthLaneBTest.kt`, `DownloadSameCopyLane5Test.kt`, `DownloadSizeTruthDedupe20261230Test.kt`, `DownloadsBadgePredicateTest.kt`, `DownloadsForYouSectionTest.kt`, `DownloadsRulesTest.kt`, `EpisodeSwitchTrackModeAndSubtitleClockTest.kt`, `Fix3956UiTest.kt`, `ForYouTest.kt`, `FormatTimeTest.kt`, `HeroSelectionTest.kt`, `HomeCacheTest.kt`, `HomeFilterTest.kt`, `HomeMoodTest.kt`, `HomeMyListStripTest.kt`, `HomeRailFailureTest.kt`, `HomeRouteDecisionsTest.kt`, `HomeRowsTest.kt`, `HomeSectionLoadTokenTest.kt`, `HomeSectionTest.kt`, `KeepPlaybackTest.kt`, `KidsFamilyOnlySurfacesTest.kt`, `KidsLockTest.kt`, `KidsModeStateTest.kt`, `KidsRecoveryFlowTest.kt`, `LaneA3834Test.kt`, `LaneB3864Test.kt`, `LaneB3872DownloadsTest.kt`, `LaneC3856DownloadsTest.kt`, `LaneC3856MetadataTest.kt`, `LaneC3872Test.kt`, `LaneD3864DownloadServersTest.kt`, `LaneEHomeSearch4625Test.kt`, `LanePPlayerGaps5085Test.kt`, `LanguageDisplayNamesTest.kt`, `LanguagesStateTest.kt`, `LiveTvCacheTest.kt`, `LiveTvRealPayloadTest.kt`, `LiveTvSearchTest.kt`, `LiveTvWireGuardTest.kt`, `LocalFilesViewModelTest.kt`, `MostSourcesRailTest.kt`, `MyListFilterTest.kt`, `MyListMockupTest.kt`, `MyListSortTest.kt`, `MyListUndoStackTest.kt`, `OptimisticDetailTest.kt`, `PagedGridDedupTest.kt`, `PagingCacheDownloadsRetryGuardTest.kt`, `PanelFeedMergeTest.kt`, `PlayerExitTest.kt`, `PlayerLocalQualityTest.kt`, `PlayerLocalResumeTest.kt`, `PlayerOwnershipTest.kt`, `PlayerViewModelErrorMessageTest.kt`, `PoisonFableRetryGuardTest.kt`, `PreResolveTest.kt`, `PreferredSubtitleLanguageTest.kt`, `PremiumLockSheetStateTest.kt`, `PrepareScopeAuditTest.kt`, `PreviewSeedGateTest.kt`, `PrintDownloadClassification20261227Test.kt`, `ProfileSettingsMyListLogicTest.kt`, `RegionPreferenceTest.kt`, `ReleaseLayoutBuilderTest.kt`, `ResumeReopenTest.kt`, `ResumeSeedTest.kt`, `RewardedVipPassTest.kt`, `SavedSearchFilterTest.kt`, `SearchCrashGuardTest.kt`, `SearchDedupTest.kt`, `SearchDiscoveryLoadingTest.kt`, `SearchFilterStateTest.kt`, `SearchGroupingTest.kt`, `SearchLanguageFilterTest.kt`, `SearchLocalResolveTest.kt`, `SearchLocalSuggestTest.kt`, `SearchResubmitDedupTest.kt`, `SearchSortPolicyTest.kt`, `SeasonPlaylist20261230Test.kt`, `SeasonSearchCardsTest.kt`, `SettingsMembershipTest.kt`, `SurprisePickTest.kt`, `SwipeTabsMetadataTest.kt`, `SyncStatusTest.kt`, `TeamBDownloadQualityChoiceTest.kt`, `TeamCMismatchPlayDetailTest.kt`, `TrackPreferencePersistenceTest.kt`, `TrialNoteTest.kt`, `TwoButtonDetailTest.kt`, `Ui3960Test.kt`, `Ui3963Test.kt`, `UiFlow4503Test.kt`, `VidraftRootPrevention20261228Test.kt`, `VipQualityGateTest.kt`, `VipSubmissionTest.kt`, `VipTidTest.kt`, `WatchHistoryRowTest.kt`
+
+### `App/app/src/test/kotlin/com/raddstream/app/work/` (3)
+`CatalogIndexSyncWorkerTest.kt`, `CatalogPreloadTest.kt`, `CatalogWarmWorkerTest.kt`
+
+### `App/app/src/test/resources/` (3)
+`junit-platform.properties`, `live-tv-channels-759.json`, `universal-recipe-frame-20261224.json`
+
+### `App/app/src/test/resources/v2detail/` (2)
+`work-7681-scarpetta.json`, `work-9048-penguin.json`
+
+### `App/app/src/test/snapshots/images/` (97)
+`com.raddstream.app.ui.navigation_BottomNavLargeFontPaparazziTest_bottomNavLargeFont.png`, `com.raddstream.app.ui.screens_ActorLargeFontPaparazziTest_actorFoundLargeFont.png`, `com.raddstream.app.ui.screens_ActorLargeFontPaparazziTest_castRowLargeFont.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_actorFound.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_actorNotFound.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_actorPersonLoading.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_actorUnavailable.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_actorWorksLoading.png`, `com.raddstream.app.ui.screens_ActorPaparazziTest_castRow.png`, `com.raddstream.app.ui.screens_DetailLargeFontPaparazziTest_detailEpisodeRowLargeFont.png`, `com.raddstream.app.ui.screens_DetailLargeFontPaparazziTest_detailLargeFont.png`, `com.raddstream.app.ui.screens_DetailLargeFontPaparazziTest_detailSeasonEpisodesLargeFont.png`, `com.raddstream.app.ui.screens_LiveTvLargeFontPaparazziTest_liveTvPopulatedLargeFont.png`, `com.raddstream.app.ui.screens_LiveTvPaparazziTest_liveTvEmpty.png`, `com.raddstream.app.ui.screens_LiveTvPaparazziTest_liveTvFiltered.png`, `com.raddstream.app.ui.screens_LiveTvPaparazziTest_liveTvInlineLoading.png`, `com.raddstream.app.ui.screens_LiveTvPaparazziTest_liveTvPopulated.png`, `com.raddstream.app.ui.screens_MyListLargeFontPaparazziTest_myListPopulatedLargeFont.png`, `com.raddstream.app.ui.screens_ProfileLargeFontPaparazziTest_profileSignedInLargeFont.png`, `com.raddstream.app.ui.screens_ProfilePaparazziTest_profilePremiumGateOff.png`, `com.raddstream.app.ui.screens_ProfilePaparazziTest_profileSignedIn.png`, `com.raddstream.app.ui.screens_ProfilePaparazziTest_profileSignedOut.png`, `com.raddstream.app.ui.screens_SettingsLargeFontPaparazziTest_settingsLargeFont.png`, `com.raddstream.app.ui.screens_SubtitleSheetPaparazziTest_subtitlePillSheetRows.png`, `com.raddstream.app.ui.screens_SubtitleSheetPaparazziTest_subtitleSheetSectionOrderOffUnderSubtitles.png`, `com.raddstream.app.ui_DownloadsPaparazziLargeFontTest_downloadsDownloadingDeviceRowLargeFont.png`, `com.raddstream.app.ui_DownloadsPaparazziLargeFontTest_downloadsGatedKeepRowLargeFont.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsCompletedDeviceRow.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsDownloadingDeviceRowWithBytes.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsFailedDeviceRowLinkExpired.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsFailedKeepRowWithRemove.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsGatedKeepRow.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsPausedDeviceRowWithBytesSaved.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsQueuedDeviceRow.png`, `com.raddstream.app.ui_DownloadsPaparazziTest_downloadsStalledDeviceRow.png`, `com.raddstream.app.ui_PaparazziPreviewTest_chipRowEndState.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailEpisodeRow.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovie.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieError.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieHeroActions.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieHeroActionsResolving.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieQualityPicked.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieQualitySelector.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailMovieResolving.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailSeasonEpisodes.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailSeasonTiles.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailSeries.png`, `com.raddstream.app.ui_PaparazziPreviewTest_detailSeriesQualitySelector.png`, `com.raddstream.app.ui_PaparazziPreviewTest_filterChipStates.png`, `com.raddstream.app.ui_PaparazziPreviewTest_homeEmpty.png`, `com.raddstream.app.ui_PaparazziPreviewTest_homeError.png`, `com.raddstream.app.ui_PaparazziPreviewTest_homeLoaded.png`, `com.raddstream.app.ui_PaparazziPreviewTest_homeLoading.png`, `com.raddstream.app.ui_PaparazziPreviewTest_homeMyListStrip.png`, `com.raddstream.app.ui_PaparazziPreviewTest_myListEmptyState.png`, `com.raddstream.app.ui_PaparazziPreviewTest_myListFilteredEmpty.png`, `com.raddstream.app.ui_PaparazziPreviewTest_myListPopulated.png`, `com.raddstream.app.ui_PaparazziPreviewTest_myListRailsError.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerBottomPausedTransport.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerCenterBuffering.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerCenterStuckBuffer.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerEdgeFeedbackBrightness.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerEdgeFeedbackVolume.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerErrorCard.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerGhost.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBar.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBarBuffering.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBarLive.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBarSleepCountdown.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBarSleepEndOfVideo.png`, `com.raddstream.app.ui_PaparazziPreviewTest_playerTopBarTwoLine.png`, `com.raddstream.app.ui_PaparazziPreviewTest_posterCardLanguageBadgeScenarios.png`, `com.raddstream.app.ui_PaparazziPreviewTest_posterCardRailRow.png`, `com.raddstream.app.ui_PaparazziPreviewTest_posterCardRankedNewReleaseShowsRankOnly.png`, `com.raddstream.app.ui_PaparazziPreviewTest_posterCardSeasonPillOnceOnPoster.png`, `com.raddstream.app.ui_PaparazziPreviewTest_posterCardSingleRankedWithProgress.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchDiscovery.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchEmpty.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchEmptyFiltered.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchError.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchFilterRail.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchFilterSheet.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchLoading.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchNoResultsTrending.png`, `com.raddstream.app.ui_PaparazziPreviewTest_searchResults.png`, `com.raddstream.app.ui_PaparazziPreviewTest_settingsChipRow.png`, `com.raddstream.app.ui_PaparazziPreviewTest_settingsScreen.png`, `com.raddstream.app.ui_PaparazziPreviewTest_settingsScreenLoadError.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomLive.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomNextEpisodeSpeed.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomPackQueue.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomPaused.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomPausedDuplicateCast.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomPlaying.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerBottomSingleRung.png`, `com.raddstream.app.ui_PlayerLandscapePaparazziTest_playerTopBarBufferingLandscape.png`, `com.raddstream.app.ui_SearchLargeFontPaparazziTest_searchResultsLargeFont.png`
+
+### `App/baselineprofile/` (1)
+`build.gradle.kts`
+
+### `App/baselineprofile/src/main/java/com/raddstream/app/baselineprofile/` (1)
+`BaselineProfileGenerator.kt`
+
+### `App/gradle/` (1)
+`libs.versions.toml`
+
+### `App/gradle/wrapper/` (2)
+`gradle-wrapper.jar`, `gradle-wrapper.properties`
+
+### `docs/` (10)
+`APP_CODE_UI_UX_AUDIT_20261226.md`, `DEEP_AUDIT_PLAYER_DOWNLOAD_FAST_20261226.md`, `HOST_PLAY_AUDIT_20261227.md`, `MEGABATCH_FLAWS_20261220_1751.md`, `MEGABATCH_PROOF_20261220.md`, `ads-premium.md`, `codec-pack-size.md`, `helper-pack-design.md`, `publish-single-publisher.md`, `script-helper-safety.md`
+
+### `docs/project-map/` (3)
+`APP_MAP.md`, `BACKEND_MAP.md`, `VISUAL_MAP.md`
+
+### `scripts/` (1)
+`publish_lock.sh`

@@ -1,5 +1,8 @@
 # RADD STREAM — VISUAL MAP (one look = exact place)
 
+## INDEX (one instant look)
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth 4/18 vs backend 18/18 · FULL RULES · File counts: app 1605 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+
 Updated 30 Dec 2026. Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
@@ -233,3 +236,21 @@ flowchart LR
 - Revyl rehanrad@gmail.com 1,200 free min use automatically, close sessions freely. Limrun Gmail owed. Real release keystore owed (APK debug-signed). Inferway Qwen4 20M tokens but no access path yet — never claim it ran.
 - Still owed: host matrix 4/18->18/18, crash end-to-end, tablet/foldable, offline download re-proof, all-screens proof, 32-bit APK, backend dirty/disk decision.
 - Maps saved 4 places 30 Dec: local, GitHub docs/project-map/, Frankfurt, Mumbai.
+
+## FULL RULES (every rule, one place — 30 Dec 2026)
+1. Only GitHub `main` branch. Push automatically (Frankfurt token/gh), never ask, never print token/secrets.
+2. NO SAMPLE mode/logic/title ever. Real catalog only. Never present sample/backend proof as host proof. Label every count with proof level (backend answer / device play / download offline).
+3. No UI/design changes except flaws user names. Current player look stays; MX redesign rejected (only speed feedback + all-episodes playlist kept). Responsive landscape/tablet/foldable authorized.
+4. Player: portrait controls stay after Play (only big centre play hides); controls hide only fullscreen landscape; tap shows instantly. Landscape seats locked, buffering never moves buttons. Duplicate arrow: keep portrait, hide landscape only. Seekbar fit, must not shrink (≥1h shrink 32dp = user decision owed). One action=one feedback, one function=one button. Aspect one centre word. Double-tap side semicircle +10/+20/+40 honest boundary. Long-press speed feedback MX-like. Loader until first picture. Checked audio/subtitle row = actual track, instant pending, revert on failure. Hindi audio + English subtitles default where exist. Playlist = ALL episodes of season. Volume/brightness feedback opposite gesture hand (gesture volume LEFT, brightness RIGHT). Detail download one minimal pill, no circle/ring.
+5. Lightness: stop Detail redraw under player; instant feedback first, revert on failure; cached/compressed/preloaded images exact size (hero w780, cards w342, detail w500, still w342), no reload/skeleton on return; cached played data, silent refresh expired link only if needed; remembered quality nearest fallback + RAM default (2GB 480/720 cap, 4GB 720, 6GB+ 720/1080, user choice wins); Detail preload behind poster (movie link + first ≤2min; series Ep1); episode-card tap plays directly; next-episode intro preload ≤2min; no auto-scroll default (toggle); feels like real app not website. Min Android 7 (minSdk 24).
+6. Never duplicate existing app/backend feature under another name. Search map + grep first. New improvement ideas: tell user only, build only when user says. Approved plan only for big logic change (debate, examples, finalise, then implement).
+7. Work automatically, fast, parallel fix+test loops, decide routine yourself. Ask only owner-only: money/cards, 2SV, physical taps, new Gmail/account, keystore, delete scope, seekbar look decision. Short PKT status, flaws first, English always. Detail/root-cause ask = full simple detail, never short trick.
+8. Proof: exact real screenshots only, never fake/generated. Fix known/hidden bugs before spending Revyl minutes. Revyl rehanrad@gmail.com use automatically, close sessions without asking. Cloud browser only, never user mobile browser. Saved Gmail login use without asking (except new Revyl/Limrun accounts). Skip provider whose login fails, close browser.
+9. Backend: dry-run default writers, --apply only after SQLite backup; never plain-copy WAL DB; RETIRED/.bak exit 64 never run; secrets never committed/printed; host truth from live DB, counts stale; exact height only proven, claimed labelled; /host-testing public = 404 keep; risky dirty ~34 lines held, no apply/delete without user scope+backup; restart only after py_compile+proof; no Gradle/Android SDK on VMs, CI is compile proof; neither VM idle (keep-busy, Oracle reclaim).
+10. Cast removed 28 Dec, never silently restore. Missing CC/one language alone is not a bug. Kotlin comment trap: never slash-star sequence in comments.
+11. AI models: use connected APIs (DeepSeek/Qwen/MiniMax etc) for coding lanes, split work, show which model did what. Inferway Qwen4 20M tokens exp 27 Jan 2027 approved but NO access path yet — never claim a model ran without concrete proof.
+12. Before destructive/irreversible delete: confirm exact scope + backup proof first. Rating target 90+, ~85 reported 29 Dec, not reached.
+13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
+
+## Every file (counts + where)
+App 1605 tracked files listed exhaustively in APP_MAP.md; backend 1081 tracked files in BACKEND_MAP.md. No file omitted in those inventories.
