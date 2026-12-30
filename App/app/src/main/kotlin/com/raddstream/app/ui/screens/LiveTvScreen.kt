@@ -2143,7 +2143,7 @@ internal fun LiveTvInlinePlayer(
             }
         }
     }
-    val latestLiveFullscreen by rememberUpdatedState(fullscreen)
+    val latestLiveFullscreen by androidx.compose.runtime.rememberUpdatedState(fullscreen)
     DisposableEffect(activity) {
         val decor = activity?.window?.decorView
         val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
