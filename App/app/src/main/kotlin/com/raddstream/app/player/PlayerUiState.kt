@@ -277,8 +277,8 @@ data class PlayerUiState(
     val nextEpisodePosterUrl: String? = null,
     /** Known successor state: true = exists, false = lookup proved none, null = not known yet. */
     val hasNextEpisode: Boolean? = null,
-    /** Playlist: all episodes in current season (guide count). */
-    val seasonEpisodeCount: Int = 0,
+    /** Playlist: every episode number in current season, in order. */
+    val seasonEpisodes: List<Int> = emptyList(),
     /**
      * The autoplay-next countdown, in seconds — null when no countdown is
      * running. Session 123 (PL-1): an episode no longer advances the instant

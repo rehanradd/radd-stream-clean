@@ -64,8 +64,10 @@ class Build5059ClockGuardTest {
         assertTrue(vm.contains("identityChanged = identityChanged"))
         assertTrue(vm.contains("guardAfterFirstFrame("))
         assertTrue(service.contains("firstFrameRendered = firstFrameSeen"))
-        // Fullscreen: double-tap unconditional, loading door open.
-        assertTrue(detail.contains("onDoubleTap = { transferToFullscreen() }"))
+        // Fullscreen: centre double-tap transfers (loading door open);
+        // side double-tap seeks with ripple (30 Dec 2026).
+        assertTrue(detail.contains("zone == com.raddstream.app.player.ScreenZone.CENTER || !firstFrameRendered"))
+        assertTrue(detail.contains("inlineRipple = com.raddstream.app.player.RippleState("))
         assertTrue(
             detail.contains(
                 "fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled,",

@@ -1009,9 +1009,9 @@ data class SeasonArtwork(
  */
 data class EpisodeGuideEntry(
     val season: Int = 0,
-    val episodeCount: Int = 0,
-    val enumeratedEpisodeCount: Int = 0,
-    val packOnly: Boolean = false,
+    @SerializedName("episode_count") val episodeCount: Int = 0,
+    @SerializedName("enumerated_episode_count") val enumeratedEpisodeCount: Int = 0,
+    @SerializedName("pack_only") val packOnly: Boolean = false,
     // Team A APK4480: v1 detail guide is per-episode rows, not
     // totals. These fields name the exact unit + successor the
     // server proved; without them Next guessed from option_groups

@@ -52,9 +52,9 @@ class PreResolveTest {
     }
 
     @Test
-    fun `inline resume progress needs a positive position and known duration`() {
+    fun `inline resume progress banks unknown duration but never the end`() {
         assertFalse(inlineResumeProgressValid(positionMs = 0L, durationMs = 90_000L))
-        assertFalse(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 0L))
+        assertTrue(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 0L))
         assertTrue(inlineResumeProgressValid(positionMs = 1_000L, durationMs = 90_000L))
         // End/shared clock never banks as resume.
         assertFalse(inlineResumeProgressValid(positionMs = 90_000L, durationMs = 90_000L))

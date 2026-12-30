@@ -359,44 +359,53 @@ internal fun DecoderSheet(state: PlayerUiState, vm: PlayerViewModel) {
     }
 }
 
-/** MX Playing Queue: episodes in this file, else current + next episode. */
+/** MX Playing Queue: ALL season episodes in order, current selected in place. */
 @Composable
 internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
-    LaunchedEffect(state.currentSeason) { vm.loadSeasonPlaylist() }
+    LaunchedEffect(state.currentSeason, state.currentEpisode) { vm.loadSeasonPlaylist() }
     PlayerSheet(onDismiss = { vm.hideQueueSheet() }) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
         ) {
-            val episodes = state.activeRendition?.coverage?.episodes.orEmpty()
+            val coverage = state.activeRendition?.coverage?.episodes.orEmpty()
+            val coverageByNumber = coverage.associateBy { it.number }
+            // Season list union this file's episodes: a pack/range file
+            // never hides the rest of the season (30 Dec 2026).
+            val seasonEpisodes = (state.seasonEpisodes + coverage.map { it.number })
+                .filter { it > 0 }.distinct().sorted()
+            val currentEpisode = state.currentEpisode.takeIf { it > 0 }
+                ?: state.activeRendition?.coverage?.ordinal ?: 0
             SheetTitle(
-                if (episodes.isNotEmpty()) {
-                    stringResource(R.string.player_now_playing_count, episodes.size)
+                if (seasonEpisodes.isNotEmpty()) {
+                    stringResource(R.string.player_now_playing_count, seasonEpisodes.size)
                 } else {
                     stringResource(R.string.player_now_playing)
                 },
                 onDismiss = { vm.hideQueueSheet() },
             )
-            if (episodes.isNotEmpty()) {
-                episodes.forEach { ep ->
+            if (seasonEpisodes.isNotEmpty()) {
+                seasonEpisodes.forEach { ep ->
+                    val inFile = coverageByNumber[ep]
                     SheetRow(
-                        label = stringResource(R.string.player_episode_label, ep.number),
-                        selected = ep.number == state.activeRendition?.coverage?.ordinal,
-                        enabled = ep.offsetSeconds != null,
-                        // 3834 Lane C: same poster on every episode row
-                        // read as duplicate icons; only Now Playing
-                        // carries the thumb.
-                        thumbUrl = if (ep.number == state.activeRendition?.coverage?.ordinal) {
-                            state.posterUrl
-                        } else {
-                            null
-                        },
+                        label = queueEpisodeLabel(
+                            prefix = stringResource(R.string.player_episode_label, ep),
+                            seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
+                            title = if (ep == currentEpisode) state.pendingTitle else null,
+                        ),
+                        selected = ep == currentEpisode,
+                        thumbUrl = if (ep == currentEpisode) state.posterUrl else null,
                     ) {
-                        ep.offsetSeconds?.let { vm.seekTo(it * 1000L, immediate = true) }
                         vm.hideQueueSheet()
+                        when {
+                            ep == currentEpisode -> Unit
+                            inFile?.offsetSeconds != null ->
+                                vm.seekTo(inFile.offsetSeconds * 1000L, immediate = true)
+                            else -> vm.requestEpisode(ep)
+                        }
                     }
                 }
-                val shufflePool = episodes.filter {
-                    it.offsetSeconds != null && it.number != state.activeRendition?.coverage?.ordinal
+                val shufflePool = coverage.filter {
+                    it.offsetSeconds != null && it.number != currentEpisode
                 }
                 if (shufflePool.isNotEmpty()) {
                     SheetRow(label = stringResource(R.string.player_shuffle)) {
@@ -405,10 +414,8 @@ internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     }
                 }
             } else {
-                // 3902: Now/Next rows always name S/E when known, and
-                // the Next row exists in every series state — ready,
-                // checking, or proven none — never silently absent
-                // while the lookup is still running.
+                // No season list known yet: Now/Next rows always name
+                // S/E when known, Next exists in every series state.
                 SheetRow(
                     label = queueEpisodeLabel(
                         prefix = stringResource(R.string.player_queue_now),
@@ -420,22 +427,6 @@ internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     selected = true,
                     thumbUrl = state.posterUrl,
                 ) { vm.hideQueueSheet() }
-                // Playlist: every episode of this season, tap plays it.
-                if (state.seasonEpisodeCount > 0) {
-                    for (ep in 1..state.seasonEpisodeCount) {
-                        if (ep == state.currentEpisode) continue
-                        SheetRow(
-                            label = queueEpisodeLabel(
-                                prefix = stringResource(R.string.player_episode_label, ep),
-                                seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
-                                title = null,
-                            ),
-                        ) {
-                            vm.hideQueueSheet()
-                            vm.requestEpisode(ep)
-                        }
-                    }
-                }
                 when (queueNextUi(
                     isSeriesScope = state.isSeriesScope,
                     currentSeason = state.currentSeason,

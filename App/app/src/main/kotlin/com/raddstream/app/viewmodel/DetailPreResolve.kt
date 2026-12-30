@@ -125,7 +125,10 @@ internal fun inlineResumeProgressValid(positionMs: Long, durationMs: Long): Bool
     // end (or past it) is a finished/shared clock, never this
     // title's resume — banking it made fullscreen land at end and
     // auto-advance episode. 10s tail = credits/end, restart own.
-    positionMs > 0L && durationMs > 0L && positionMs < durationMs - 10_000L
+    // Unknown duration (preview probe silent) still banks: dropping
+    // it reset fullscreen to 0:00 (30 Dec 2026). Known duration keeps
+    // the end guard above.
+    positionMs > 0L && (durationMs <= 0L || positionMs < durationMs - 10_000L)
 
 /** Completed Detail bundle dedupe window, aligned with the
  *  repository recipe-plan cache: sequential asks for the same

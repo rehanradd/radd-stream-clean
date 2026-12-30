@@ -1061,22 +1061,16 @@ internal fun PlayerScreenContent(
             // Horizontal controls own fullscreen/seek taps: above
             // the gesture plane composed after this skin, whose
             // drag lane ate bottom-row taps on device (30 Dec).
-            modifier = Modifier.fillMaxSize().zIndex(2f)
-                // Exiting skin: no touch, no semantics — action
-                // layers above own the screen during crossfade.
-                .then(
-                    if (horizontal) Modifier else Modifier
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(
-                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial,
-                                    ).changes.forEach { it.consume() }
-                                }
-                            }
-                        }
-                        .clearAndSetSemantics { },
-                ),
+            // Only the live horizontal skin sizes/z-orders above the
+            // gesture plane. AnimatedVisibility's modifier box stays
+            // composed after exit: fillMaxSize+zIndex+consume-all here
+            // ate every landscape tap (double-tap seek/feedback dead,
+            // 30 Dec 2026). Exiting skin keeps semantics cleared only.
+            modifier = if (horizontal) {
+                Modifier.fillMaxSize().zIndex(2f)
+            } else {
+                Modifier.clearAndSetSemantics { }
+            },
         ) {
             HorizontalPlayerControls(
                 state = state,

@@ -1148,6 +1148,9 @@ sealed class DetailNavigationEvent {
         val streamId: String,
         val title: String,
         val audioLanguage: String? = null,
+        /** Inline->fullscreen transfer position, explicit (30 Dec 2026):
+         *  0 = no explicit start, resume lookup owns it. */
+        val startMs: Long = 0L,
     ) : DetailNavigationEvent()
 
     /** The one hand-off this app makes, and it carries OUR OWN address. */
@@ -2968,6 +2971,9 @@ class DetailViewModel @Inject constructor(
             (it.season ?: 0) to (it.episodeFrom ?: 0)
         } ?: primaryScope(layout, state) ?: (0 to 0)
         val hasConfirmedProgress = inlineResumeProgressValid(positionMs, durationMs)
+        // Explicit carry: fullscreen starts HERE, not at whatever a
+        // resume re-read finds (scope/duration gates reset it to 0).
+        pendingTransferStartMs = positionMs.coerceAtLeast(0L)
         // Invalid (end/shared) transfer position must not overwrite
         // this title's own resume in UI state either.
         if (hasConfirmedProgress) {
@@ -6608,6 +6614,15 @@ class DetailViewModel @Inject constructor(
      */
     private var pendingInlineTransfer: InlineTransferPin? = null
 
+    /** Explicit inline transfer position for the next PlayStream emit. */
+    private var pendingTransferStartMs: Long = 0L
+
+    private fun consumeTransferStartMs(): Long {
+        val start = pendingTransferStartMs
+        pendingTransferStartMs = 0L
+        return start
+    }
+
     /** Subtitle language in force at download tap, for HLS sidecars. */
     private fun selectedSubtitlePick(): String? =
         LanguageDefaults.effectiveSubtitleLanguage(storedSubtitleLanguage, userRegion)
@@ -8474,7 +8489,7 @@ class DetailViewModel @Inject constructor(
                 _navEvents.emit(
                     DetailNavigationEvent.PlayLocal(
                         localUri, title,
-                        localPlayStartMs(_uiState.value.resume, season, episode),
+                        maxOf(consumeTransferStartMs(), localPlayStartMs(_uiState.value.resume, season, episode)),
                     ),
                 )
             }
@@ -8599,7 +8614,7 @@ class DetailViewModel @Inject constructor(
             if (external && effective.playUrl != null) {
                 _navEvents.emit(DetailNavigationEvent.OpenExternal(effective.streamId, effective.playUrl))
             } else if (effective.playsHere) {
-                _navEvents.emit(DetailNavigationEvent.PlayStream(effective.streamId, title, effectiveDetailAudioPick()))
+                _navEvents.emit(DetailNavigationEvent.PlayStream(effective.streamId, title, effectiveDetailAudioPick(), consumeTransferStartMs()))
             } else {
                 // Not a failure and not a silent no-op: the rung can be downloaded, and
                 // saying so is the honest answer to a tap on a picture we cannot stream here.
@@ -8953,7 +8968,7 @@ class DetailViewModel @Inject constructor(
                 _navEvents.emit(
                     DetailNavigationEvent.PlayLocal(
                         localUri, title,
-                        localPlayStartMs(_uiState.value.resume, print.season, print.episodeFrom),
+                        maxOf(consumeTransferStartMs(), localPlayStartMs(_uiState.value.resume, print.season, print.episodeFrom)),
                     ),
                 )
             }
@@ -9280,7 +9295,7 @@ class DetailViewModel @Inject constructor(
         )
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, minted.fileUrl))
-            else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title, effectiveDetailAudioPick()))
+            else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title, effectiveDetailAudioPick(), consumeTransferStartMs()))
         }
         return true
     }
@@ -9612,7 +9627,7 @@ class DetailViewModel @Inject constructor(
                 return@launch
             }
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(link.streamId, playUrl))
-            else _navEvents.emit(DetailNavigationEvent.PlayStream(link.streamId, title, effectiveDetailAudioPick()))
+            else _navEvents.emit(DetailNavigationEvent.PlayStream(link.streamId, title, effectiveDetailAudioPick(), consumeTransferStartMs()))
         }
     }
 

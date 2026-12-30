@@ -148,6 +148,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -651,7 +652,7 @@ fun DetailScreen(
                     viewModel.clearPlayStarting()
                     if (playerViewModel != null) {
                         playerViewModel.applyDetailAudioPick(event.audioLanguage)
-                        playerViewModel.startStreamHandle(event.streamId, event.title)
+                        playerViewModel.startStreamHandle(event.streamId, event.title, startOverrideMs = event.startMs.takeIf { it > 0L })
                         playerStarted = true
                         playerExpanded = consumeFullscreenIntent()
                     } else {
@@ -4767,6 +4768,7 @@ private fun DetailOnePlayerSurface(
                 if (playerViewModel.seekBy(deltaMs)) playerViewModel.showRipple(zone, deltaMs)
             },
         )
+        DoubleTapRipple(state)
         if (errorMessage != null && visual == DetailHorizontalPlayVisual.ERROR) {
             Column(
                 Modifier.align(Alignment.Center)
@@ -4859,6 +4861,18 @@ private fun DetailInlineTitlePlayer(
     // Seek hold: ticker must not paint the pre-seek clock back
     // over the target while the decoder lands (seek read as no-seek).
     val inlineSeekHold = remember(identityKey, preview.releaseId) { longArrayOf(-1L, 0L) }
+    // Double-tap seek feedback (30 Dec 2026): same semicircle ripple
+    // as fullscreen; left rewinds, right forwards, centre fullscreen.
+    var inlineRipple by remember(identityKey, preview.releaseId) {
+        mutableStateOf<com.raddstream.app.player.RippleState?>(null)
+    }
+    var inlinePaneWidthPx by remember(identityKey, preview.releaseId) { mutableStateOf(0) }
+    LaunchedEffect(inlineRipple?.nonce) {
+        if (inlineRipple != null) {
+            delay(900L)
+            inlineRipple = null
+        }
+    }
     val inlineFreezeRetries = remember(identityKey, preview.releaseId) { intArrayOf(0) }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
@@ -5067,11 +5081,13 @@ private fun DetailInlineTitlePlayer(
             playing = false
             player?.playWhenReady = false
             // Read position/duration BEFORE stop: stop resets both.
-            val livePos = if (firstFrameRendered) {
-                player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
-            } else {
-                positionMs.coerceAtLeast(0L)
-            }
+            // Live clock wins whenever it has moved, frame flag or
+            // not: the state clock only ticks after first frame, so
+            // a transfer during buffering banked the stale seed (0).
+            val livePos = maxOf(
+                player?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                positionMs.coerceAtLeast(0L),
+            )
             val liveDur = detailInlineClockDurationMs(player?.duration ?: 0L, previewNow.durationMs, firstFrameRendered)
             // Native safety: stop the inline decoder before the
             // fullscreen service player starts its own. Two live
@@ -5104,6 +5120,7 @@ private fun DetailInlineTitlePlayer(
     // Buffering shows through the one centre loader above.
     Box(
         Modifier.fillMaxSize()
+            .onSizeChanged { inlinePaneWidthPx = it.width }
             .testTag("detail-inline-title-player")
             .semantics { contentDescription = "$title preview playing inline" },
         contentAlignment = Alignment.Center,
@@ -5141,9 +5158,47 @@ private fun DetailInlineTitlePlayer(
             modifier = Modifier.fillMaxSize()
                 .pointerInput(identityKey) { // stable: key flips restarted detector mid-tap, controls never showed
                     detectTapGestures(
-                        // Double-tap always transfers, even
-                        // loading/no-frame/error (28 Dec 2026).
-                        onDoubleTap = { transferToFullscreen() },
+                        // Double-tap: left rewind / right forward
+                        // with ripple feedback, centre transfers to
+                        // fullscreen (30 Dec 2026; before, every
+                        // double-tap transferred and side taps read
+                        // as forward-only with no feedback).
+                        onDoubleTap = { offset ->
+                            val width = inlinePaneWidthPx.toFloat().coerceAtLeast(1f)
+                            val zone = com.raddstream.app.player.tapZone(offset.x, width)
+                            if (zone == com.raddstream.app.player.ScreenZone.CENTER || !firstFrameRendered) {
+                                transferToFullscreen()
+                            } else {
+                                val step = if (zone == com.raddstream.app.player.ScreenZone.LEFT) {
+                                    -10_000L
+                                } else {
+                                    10_000L
+                                }
+                                val honest = com.raddstream.app.player.honestSeekDeltaMs(
+                                    positionMs, durationMs, step,
+                                )
+                                val target = (positionMs + honest).coerceAtLeast(0L)
+                                if (honest != 0L) {
+                                    player?.seekTo(target)
+                                    inlineSeekHold[0] = target
+                                    inlineSeekHold[1] = android.os.SystemClock.elapsedRealtime()
+                                    positionMs = target
+                                }
+                                val previous = inlineRipple
+                                val accumulated = if (previous != null && previous.zone == zone &&
+                                    (previous.deltaMs >= 0) == (honest >= 0) &&
+                                    System.nanoTime() - previous.nonce < 900_000_000L
+                                ) {
+                                    previous.deltaMs + honest
+                                } else {
+                                    honest
+                                }
+                                inlineRipple = com.raddstream.app.player.RippleState(
+                                    zone, accumulated, System.nanoTime(),
+                                )
+                                controlsRequested = true
+                            }
+                        },
                         onTap = { if (playing && !inlineControlsVisible) {
                             controlsRequested = true
                         } else if (firstFrameRendered && !centreLoading && !inlineError) {
@@ -5185,6 +5240,9 @@ private fun DetailInlineTitlePlayer(
         ) {
             // Centre stays clear: buffering rides beside the title.
         }
+        DoubleTapRipple(
+            com.raddstream.app.player.PlayerUiState(ripple = inlineRipple),
+        )
         // One loader only: the centre Loading. No second pill.
         // Exact player layout (screenshot 26 Dec): top-right
         // CC/settings/share/dots, centre -10/play/+10/next,

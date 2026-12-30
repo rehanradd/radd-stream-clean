@@ -5144,14 +5144,20 @@ class PlayerViewModel @Inject constructor(
 
     /** Playlist: load every episode of the current season from guide. */
     fun loadSeasonPlaylist() {
-        val season = _ui.value.currentSeason
+        val season = _ui.value.currentSeason.takeIf { it > 0 }
+            ?: store.bundle.value?.target?.season?.takeIf { it > 0 }
+            ?: store.currentSyncScope()?.season?.takeIf { it > 0 } ?: return
         val postId = store.bundle.value?.target?.id?.takeIf { it > 0 }
-            ?: store.currentSyncScope()?.postId?.takeIf { it > 0 } ?: return
-        if (season <= 0) return
+            ?: store.currentSyncScope()?.postId?.takeIf { it > 0 }
+            ?: episodeCachePostId.takeIf { it > 0 } ?: return
         viewModelScope.launch {
             val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull() ?: return@launch
-            val count = detail.episodeGuide.firstOrNull { it.season == season }?.episodeCount ?: 0
-            if (count > 0) _ui.update { it.copy(seasonEpisodeCount = count) }
+            val episodes = seasonEpisodesFrom(detail, season)
+            // Stale guard: a slow load for a left title/season never
+            // paints its list over the playing one.
+            if (_ui.value.currentSeason == season) {
+                _ui.update { it.copy(seasonEpisodes = episodes) }
+            }
         }
     }
 
@@ -11336,4 +11342,34 @@ internal fun localScopeForDownloadRow(
         localOnly = row.localOnly || staged?.localOnly == true ||
             row.workRef == null,
     )
+}
+
+// Playlist derivation (30 Dec 2026): v1 detail guide is per-episode
+// rows (episodeCount stays 0), v2 guide is season totals. Union every
+// enumerated source — guide rows, option groups, releases — so the
+// fullscreen list shows ALL season episodes incl. absolute numbering
+// (S2 = E53..); totals only fill 1..count when nothing enumerates. Pure.
+internal fun seasonEpisodesFrom(
+    detail: com.raddstream.app.network.models.PostDetail,
+    season: Int,
+): List<Int> {
+    if (season <= 0) return emptyList()
+    val enumerated = sortedSetOf<Int>()
+    detail.episodeGuide.filter { it.season == season && it.episode > 0 }
+        .forEach { enumerated += it.episode }
+    detail.optionGroups.forEach { group ->
+        val groupSeason = group.season?.filter { it.isDigit() }?.toIntOrNull()
+        val groupEpisode = group.episode?.filter { it.isDigit() }?.toIntOrNull()
+        if (groupSeason == season && groupEpisode != null && groupEpisode > 0) {
+            enumerated += groupEpisode
+        }
+    }
+    detail.releases.forEach { release ->
+        val ep = release.episodeNumber
+        if (release.seasonNumber == season && ep != null && ep > 0) enumerated += ep
+    }
+    if (enumerated.isNotEmpty()) return enumerated.toList()
+    val total = detail.episodeGuide.filter { it.season == season }
+        .maxOfOrNull { maxOf(it.episodeCount, it.enumeratedEpisodeCount) } ?: 0
+    return if (total > 0) (1..total).toList() else emptyList()
 }
