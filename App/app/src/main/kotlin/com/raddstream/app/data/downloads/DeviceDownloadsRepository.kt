@@ -69,7 +69,7 @@ enum class DeviceDownloadState { QUEUED, DOWNLOADING, PAUSED, READY, FAILED, PAR
  * the caller owes the viewer a tap-to-resume notification; the next
  * app foreground also retries through the same pass.
  */
-internal data class AutoResumeOutcome(
+data class AutoResumeOutcome(
     val nextQueuedId: String? = null,
     val nextQueuedTitle: String? = null,
     val queuedCount: Int = 0,
