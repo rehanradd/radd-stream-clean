@@ -3423,7 +3423,7 @@ class DetailViewModel @Inject constructor(
         val manifestPrint = if (playable.any { isManifestOption(it) }) {
             episodePlayPrint(
                 _uiState.value.layout, season, episode,
-                _uiState.value.selectedAudioLanguage,
+                effectiveDetailAudioPick(),
             )
         } else {
             null
