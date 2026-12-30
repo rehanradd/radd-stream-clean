@@ -123,6 +123,14 @@ jobs:
           path: App/app/build/outputs/apk/release/*arm64*.apk
           if-no-files-found: error
           compression-level: 0
+      # 32-bit split: same assembleRelease already emits armeabi-v7a;
+      # upload it too so old 32-bit phones get a real-signed APK.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app-release-armeabi-v7a-apk
+          path: App/app/build/outputs/apk/release/*armeabi-v7a*.apk
+          if-no-files-found: error
+          compression-level: 0
       - uses: actions/upload-artifact@v5
         with:
           name: app-release-mapping

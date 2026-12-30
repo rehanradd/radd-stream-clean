@@ -209,9 +209,9 @@ internal object CinemaChrome {
 }
 
 /** Which screen edge a gesture readout rides. Volume is the LEFT half's
- *  gesture, brightness the RIGHT half's — the indicator sits on the same
- *  side as the finger. Boost has no edge readout: its one seat is the
- *  top slider (BoostBadge). */
+ *  gesture, brightness the RIGHT half's — the indicator sits on the opposite
+ *  side from the finger, so the hand never hides it (owner rule).
+ *  Boost has no edge readout: its one seat is the top slider (BoostBadge). */
 internal enum class EdgeSide { LEFT, RIGHT }
 
 internal enum class EdgeKind { BRIGHTNESS, VOLUME }
