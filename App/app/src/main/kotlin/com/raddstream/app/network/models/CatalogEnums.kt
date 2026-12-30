@@ -244,7 +244,9 @@ enum class HdrFormat(val wire: String, val label: String) {
 
 /** Print axis — container. */
 enum class Container(val wire: String) {
-    MKV("mkv"), MP4("mp4"), AVI("avi"), MOV("mov"), TS("ts"), M4A("m4a"), UNKNOWN("unknown");
+    MKV("mkv"), MP4("mp4"), AVI("avi"), MOV("mov"), TS("ts"), M4A("m4a"),
+    WEBM("webm"), FLV("flv"), WMV("wmv"), MPG("mpg"), THREE_GP("3gp"),
+    UNKNOWN("unknown");
 
     companion object {
         fun fromWire(raw: String?): Container {
@@ -260,6 +262,11 @@ enum class Container(val wire: String) {
                 "mov", "quicktime", "video/quicktime" -> MOV
                 "ts", "m2ts", "mpegts", "video/mp2t" -> TS
                 "m4a", "audio/mp4", "audio/x-m4a" -> M4A
+                "webm", "video/webm" -> WEBM
+                "flv", "video/x-flv" -> FLV
+                "wmv", "asf", "video/x-ms-wmv", "video/x-ms-asf" -> WMV
+                "mpg", "mpeg", "video/mpeg" -> MPG
+                "3gp", "3gpp", "video/3gpp" -> THREE_GP
                 else -> UNKNOWN
             }
         }

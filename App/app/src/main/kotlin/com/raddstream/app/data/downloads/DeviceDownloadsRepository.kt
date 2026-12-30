@@ -4185,6 +4185,12 @@ class DeviceDownloadsRepository @Inject constructor(
                 "matroska" in mime -> "video/x-matroska"
                 "webm" in mime -> "video/webm"
                 "x-msvideo" in mime -> "video/x-msvideo"
+                "quicktime" in mime -> "video/quicktime"
+                mime == "video/mpeg" -> "video/mpeg"
+                "3gpp" in mime -> "video/3gpp"
+                "x-flv" in mime -> "video/x-flv"
+                "x-ms-wmv" in mime || "x-ms-asf" in mime -> "video/x-ms-wmv"
+                mime == "video/ogg" -> "video/ogg"
                 else -> "video/mp4"
             }
         }
@@ -4207,6 +4213,13 @@ class DeviceDownloadsRepository @Inject constructor(
         "video/x-matroska" -> "mkv"
         "video/webm" -> "webm"
         "video/x-msvideo" -> "avi"
+        "video/quicktime" -> "mov"
+        "video/mp2t" -> "ts"
+        "video/mpeg" -> "mpg"
+        "video/3gpp" -> "3gp"
+        "video/x-flv" -> "flv"
+        "video/x-ms-wmv" -> "wmv"
+        "video/ogg" -> "ogv"
         else -> "mp4"
     }
 

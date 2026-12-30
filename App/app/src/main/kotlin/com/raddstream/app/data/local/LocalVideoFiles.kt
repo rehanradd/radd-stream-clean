@@ -31,9 +31,16 @@ data class LocalVideoFile(
 const val LOCAL_VIDEO_UNTITLED = "Local video"
 
 /** Containers the plan promises: .mp4, .mkv, .webm. */
-val LOCAL_VIDEO_MIMES = setOf("video/mp4", "video/x-matroska", "video/webm")
+val LOCAL_VIDEO_MIMES = setOf(
+    "video/mp4", "video/x-matroska", "video/webm", "video/quicktime",
+    "video/x-msvideo", "video/mp2t", "video/mpeg", "video/3gpp",
+    "video/x-flv", "video/x-ms-wmv", "video/ogg",
+)
 
-private val LOCAL_VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm")
+private val LOCAL_VIDEO_EXTENSIONS = setOf(
+    "mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "mts",
+    "mpg", "mpeg", "3gp", "flv", "wmv", "ogv",
+)
 
 /**
  * A display name out of whatever the provider stored. The extension comes

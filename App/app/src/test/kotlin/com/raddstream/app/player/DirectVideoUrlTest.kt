@@ -134,4 +134,19 @@ class DirectVideoUrlTest {
             directVideoMime("https://cdn.example.com/stream/master.m3u8"),
         )
     }
+
+    @Test
+    fun everyContainerSuffixIsDirectVideo() {
+        for (ext in listOf("mkv", "webm", "mov", "m4v", "avi", "ts", "m2ts",
+            "mpg", "3gp", "flv", "wmv", "ogv", "mpd")) {
+            assertTrue(
+                ext,
+                classifyPastedText("https://cdn.example.com/movies/hero.$ext")
+                    is PastedText.DirectVideo,
+            )
+        }
+        assertEquals("video/x-flv", directVideoMime("https://x.example/hero.flv"))
+        assertEquals("video/x-ms-wmv", directVideoMime("https://x.example/hero.wmv"))
+        assertEquals("progressive", directVideoProtocol("https://x.example/hero.3gp", null))
+    }
 }

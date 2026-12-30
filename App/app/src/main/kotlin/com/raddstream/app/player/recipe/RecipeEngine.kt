@@ -2536,9 +2536,12 @@ class RecipeEngine(
         val KNOWN_METHODS: Set<String> =
             setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         val KNOWN_CONTAINERS: Set<String> =
-            setOf("mp4", "mkv", "webm", "mov", "ts", "avi", "m3u8", "mpd")
+            setOf("mp4", "m4v", "mkv", "webm", "mov", "ts", "m2ts", "mts", "avi",
+                "mpg", "mpeg", "3gp", "flv", "wmv", "ogv", "m3u8", "mpd")
         val MEDIA_SUFFIXES: List<String> = listOf(
-            ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi",
+            ".m3u8", ".mpd", ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".ts",
+            ".m2ts", ".mts", ".avi", ".mpg", ".mpeg", ".3gp", ".flv", ".wmv",
+            ".ogv",
         )
         val FILE_URL_ALIASES: Set<String> = setOf(
             "file_url", "fileUrl", "stream_url", "video_url", "final_url",
@@ -2564,11 +2567,11 @@ class RecipeEngine(
             """(?:"k"|'k'|\bk)\s*[:=]\s*(\{[^{}]*\})""",
         )
         val GENERIC_MEDIA_URL: Regex = Regex(
-            """https?://[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
+            """https?://[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|m4v|mkv|webm|mov|ts|m2ts|mts|avi|mpg|mpeg|3gp|flv|wmv|ogv)(?:\?[^\s"'<>\\]*)?""",
             RegexOption.IGNORE_CASE,
         )
         val GENERIC_PROTOCOL_RELATIVE_MEDIA: Regex = Regex(
-            """(?<![A-Za-z0-9:])//[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
+            """(?<![A-Za-z0-9:])//[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|m4v|mkv|webm|mov|ts|m2ts|mts|avi|mpg|mpeg|3gp|flv|wmv|ogv)(?:\?[^\s"'<>\\]*)?""",
             RegexOption.IGNORE_CASE,
         )
 

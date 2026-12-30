@@ -59,12 +59,18 @@ fun localFolderDisplayName(folderPath: String): String {
  * library that only showed two folders was not a library.
  */
 fun localLibrarySelection(): Pair<String, Array<String>> {
-    val selection = "(mime_type IN (?, ?, ?) OR " +
-        "_display_name LIKE ? OR _display_name LIKE ? OR _display_name LIKE ?)"
-    val args = arrayOf(
-        "video/mp4", "video/x-matroska", "video/webm",
-        "%.mp4", "%.mkv", "%.webm",
+    val mimes = arrayOf(
+        "video/mp4", "video/x-matroska", "video/webm", "video/quicktime",
+        "video/x-msvideo", "video/mp2t", "video/mpeg", "video/3gpp",
+        "video/x-flv", "video/x-ms-wmv", "video/ogg",
     )
+    val extensions = arrayOf(
+        "mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "mts",
+        "mpg", "mpeg", "3gp", "flv", "wmv", "ogv",
+    )
+    val selection = "(mime_type IN (${mimes.joinToString { "?" }}) OR " +
+        extensions.joinToString(" OR ") { "_display_name LIKE ?" } + ")"
+    val args = mimes + extensions.map { "%.$it" }.toTypedArray()
     return selection to args
 }
 

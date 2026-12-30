@@ -47,8 +47,16 @@ fun classifyPastedText(raw: String): PastedText {
         return PastedText.YouTube
     }
     val path = uri.path?.lowercase() ?: return PastedText.NotAUrl
-    val isHls = path.endsWith(".m3u8")
-    if (!isHls && !path.endsWith(".mp4")) return PastedText.PageLink(url = text)
+    val isHls = path.endsWith(".m3u8") ||
+        path.endsWith("/master.txt") || path.endsWith("/playlist.txt")
+    val directSuffixes = listOf(
+        ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".ts",
+        ".m2ts", ".mts", ".mpg", ".mpeg", ".3gp", ".flv", ".wmv",
+        ".ogv", ".mpd",
+    )
+    if (!isHls && directSuffixes.none { path.endsWith(it) }) {
+        return PastedText.PageLink(url = text)
+    }
     return PastedText.DirectVideo(url = text, title = directVideoTitle(text), isHls = isHls)
 }
 
@@ -98,7 +106,11 @@ fun directVideoProtocol(url: String, declared: String?): String =
         "application/vnd.apple.mpegurl", "application/x-mpegurl" -> "hls"
         "dash", "mpd", "mpeg_dash", "dash_manifest",
         "application/dash+xml", "application/mpd" -> "dash"
-        "progressive", "file", "direct", "mp4", "mkv", "webm", "mov" -> "progressive"
+        "progressive", "file", "direct", "mp4", "m4v", "mkv", "webm", "mov",
+        "avi", "ts", "m2ts", "mts", "mpg", "mpeg", "3gp", "flv", "wmv", "ogv",
+        "video/mp4", "video/x-matroska", "video/webm", "video/quicktime",
+        "video/x-msvideo", "video/mp2t", "video/mpeg", "video/3gpp",
+        "video/x-flv", "video/x-ms-wmv", "video/ogg" -> "progressive"
         else -> when {
             directVideoIsHls(url) -> "hls"
             directVideoIsDash(url) -> "dash"
@@ -112,7 +124,8 @@ fun directVideoProtocol(url: String, declared: String?): String =
                 }
                 if (listOf(
                         ".mp4", ".m4v", ".mkv", ".webm", ".mov",
-                        ".avi", ".ts", ".m2ts",
+                        ".avi", ".ts", ".m2ts", ".mts", ".mpg", ".mpeg",
+                        ".3gp", ".flv", ".wmv", ".ogv",
                     ).any { path.endsWith(it) }
                 ) {
                     "progressive"
@@ -146,8 +159,14 @@ fun directVideoMime(url: String, declaredProtocol: String? = null): String =
                 path.endsWith(".mkv") -> "video/x-matroska"
                 path.endsWith(".webm") -> "video/webm"
                 path.endsWith(".mov") -> "video/quicktime"
-                path.endsWith(".ts") || path.endsWith(".m2ts") -> "video/mp2t"
+                path.endsWith(".ts") || path.endsWith(".m2ts") ||
+                    path.endsWith(".mts") -> "video/mp2t"
                 path.endsWith(".avi") -> "video/x-msvideo"
+                path.endsWith(".mpg") || path.endsWith(".mpeg") -> "video/mpeg"
+                path.endsWith(".3gp") -> "video/3gpp"
+                path.endsWith(".flv") -> "video/x-flv"
+                path.endsWith(".wmv") -> "video/x-ms-wmv"
+                path.endsWith(".ogv") -> "video/ogg"
                 else -> "video/mp4"
             }
         }

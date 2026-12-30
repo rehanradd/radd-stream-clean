@@ -4670,6 +4670,20 @@ class DownloadService : Service() {
                 head[0] == 'F'.code.toByte() && head[1] == 'L'.code.toByte() &&
                 head[2] == 'V'.code.toByte()
             ) return "flv" to "video/x-flv"
+            // ASF header GUID (WMV/WMA): 30 26 B2 75 8E 66 CF 11.
+            if (head.size >= 8 &&
+                head[0] == 0x30.toByte() && head[1] == 0x26.toByte() &&
+                head[2] == 0xB2.toByte() && head[3] == 0x75.toByte()
+            ) return "wmv" to "video/x-ms-wmv"
+            if (head.size >= 4 &&
+                head[0] == 'O'.code.toByte() && head[1] == 'g'.code.toByte() &&
+                head[2] == 'g'.code.toByte() && head[3] == 'S'.code.toByte()
+            ) return "ogv" to "video/ogg"
+            // MPEG program stream pack header 00 00 01 BA.
+            if (head.size >= 4 &&
+                head[0] == 0.toByte() && head[1] == 0.toByte() &&
+                head[2] == 1.toByte() && head[3] == 0xBA.toByte()
+            ) return "mpg" to "video/mpeg"
             return null
         }
 

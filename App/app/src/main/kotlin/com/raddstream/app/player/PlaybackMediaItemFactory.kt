@@ -202,6 +202,10 @@ object PlaybackMediaItemFactory {
             "wav" -> "audio/wav"
             "ts", "m2ts", "mts" -> "video/mp2t"
             "mka" -> "audio/x-matroska"
+            "ac3" -> "audio/ac3"
+            "eac3", "ec3" -> "audio/eac3"
+            "dts" -> "audio/vnd.dts"
+            "m4s", "cmfa", "cmfv" -> "video/mp4"
             else -> null
         }
 

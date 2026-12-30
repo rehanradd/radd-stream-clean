@@ -402,12 +402,19 @@ internal fun localPlaybackProtocolMime(
             "hls" to "application/x-mpegURL"
         path.endsWith(".mpd") || ".mpd?" in clean ->
             "dash" to "application/dash+xml"
-        path.endsWith(".ts") || path.endsWith(".m2ts") ->
+        path.endsWith(".ts") || path.endsWith(".m2ts") ||
+            path.endsWith(".mts") ->
             "progressive" to "video/mp2t"
         path.endsWith(".mkv") -> "progressive" to "video/x-matroska"
         path.endsWith(".webm") -> "progressive" to "video/webm"
         path.endsWith(".mov") -> "progressive" to "video/quicktime"
         path.endsWith(".avi") -> "progressive" to "video/x-msvideo"
+        path.endsWith(".mpg") || path.endsWith(".mpeg") ->
+            "progressive" to "video/mpeg"
+        path.endsWith(".3gp") -> "progressive" to "video/3gpp"
+        path.endsWith(".flv") -> "progressive" to "video/x-flv"
+        path.endsWith(".wmv") -> "progressive" to "video/x-ms-wmv"
+        path.endsWith(".ogv") -> "progressive" to "video/ogg"
         path.endsWith(".mp4") || path.endsWith(".m4v") ->
             "progressive" to "video/mp4"
         else -> if (rowMime != null) "progressive" to rowMime
