@@ -1781,6 +1781,8 @@ fun RaddStreamNavGraph(
                     },
                 ),
             ) { backStackEntry ->
+                // Navigation percent-decoded the name once already;
+                // Network.decode passes it through (see Screen.kt).
                 val networkName = Screen.Network.decode(
                     backStackEntry.arguments?.getString(Screen.Network.ARG_NAME).orEmpty(),
                 )
@@ -1921,6 +1923,8 @@ fun RaddStreamNavGraph(
                 ),
             ) { backStackEntry ->
                 LiveTvScreen(
+                    // Navigation percent-decoded the channel once
+                    // already; decodeChannel passes it through.
                     initialStreamId = backStackEntry.arguments
                         ?.getString(Screen.LiveTv.ARG_CHANNEL)
                         ?.let { Screen.LiveTv.decodeChannel(it) },

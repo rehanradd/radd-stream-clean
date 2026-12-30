@@ -345,6 +345,24 @@ internal fun PlayerScreenContent(
         } else onBackClick()
     }
     BackHandler { collapseBack() }
+    // Revyl 30 Dec 2026 (59234d7, sound-only landscape): the More
+    // sheet's "Exit fullscreen" row only flipped the system bars
+    // (vm.toggleFullscreen) and stayed landscape — a dead exit.
+    // Exiting fullscreen in the landscape shape collapses to the
+    // portrait/horizontal shape at the same position (same player,
+    // same clock), exactly where the top-left arrow lands; the
+    // bars-only toggle remains for entering fullscreen and for the
+    // horizontal shape. System Back above already collapses the
+    // same way; a sheet that is up still wins its own press first.
+    val exitFullscreen: () -> Unit = {
+        when (moreFullscreenRowAction(state.fullscreen, horizontal)) {
+            MoreFullscreenRowAction.COLLAPSE_TO_PORTRAIT -> {
+                setHorizontal(true)
+                onCollapseHorizontal?.invoke()
+            }
+            MoreFullscreenRowAction.TOGGLE_BARS -> vm.toggleFullscreen()
+        }
+    }
 
     var controlsVisible by remember { mutableStateOf(true) }
     // Hidden back/pill wait for chrome exit fade: one seat only.
@@ -1392,12 +1410,6 @@ internal fun PlayerScreenContent(
                         onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
                         onPreviousEpisode = { vm.requestPreviousEpisode() },
                         onNextEpisode = { vm.requestNextEpisode() },
-                        onToggleFullscreen = {
-                            // Detail one-player: fullscreen-exit collapses
-                            // to horizontal, same surface/clock (YouTube).
-                            if (externalHorizontal != null && !horizontal) collapseBack()
-                            else vm.toggleFullscreen()
-                        },
                     )
                 }
             }
@@ -1711,7 +1723,7 @@ internal fun PlayerScreenContent(
         if (!inPipState && state.qualitySheetVisible) QualitySheet(state, vm)
         // Lane C2: More (three-dots) is an explicit tap like audio/CC
         // (3872) — a blocking card must not swallow it.
-        if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm)
+        if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm, onExitFullscreen = exitFullscreen)
         if (!inPipState && !blockingCardVisible && state.eqSheetVisible) EqSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.decoderSheetVisible) DecoderSheet(state, vm)
         if (!inPipState && state.queueSheetVisible) QueueSheet(state, vm)
@@ -2133,6 +2145,26 @@ internal fun hiddenBackSeatVisible(
     inPip: Boolean,
     chromeVisible: Boolean,
 ): Boolean = !locked && !inPip && !chromeVisible
+
+/** What the More sheet's Fullscreen / Exit fullscreen row may do. Pure. */
+internal enum class MoreFullscreenRowAction { COLLAPSE_TO_PORTRAIT, TOGGLE_BARS }
+
+/**
+ * "Exit fullscreen" in the landscape shape must leave landscape
+ * (collapse to portrait/horizontal, same position) — flipping only
+ * the system bars read as a dead exit on device (30 Dec 2026,
+ * sound-only landscape). Entering fullscreen (bars shown) and the
+ * horizontal shape keep the bars-only toggle. Pure.
+ */
+internal fun moreFullscreenRowAction(
+    fullscreen: Boolean,
+    horizontal: Boolean,
+): MoreFullscreenRowAction =
+    if (fullscreen && !horizontal) {
+        MoreFullscreenRowAction.COLLAPSE_TO_PORTRAIT
+    } else {
+        MoreFullscreenRowAction.TOGGLE_BARS
+    }
 
 /**
  * Brightness after one drag delta. The 5% floor stops a full

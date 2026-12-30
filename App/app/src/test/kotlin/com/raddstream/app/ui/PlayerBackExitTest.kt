@@ -1,5 +1,7 @@
 package com.raddstream.app.ui
 
+import com.raddstream.app.ui.screens.MoreFullscreenRowAction
+import com.raddstream.app.ui.screens.moreFullscreenRowAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,6 +75,36 @@ class PlayerBackExitTest {
             "PlayerScreenContent must register BackHandler { collapseBack() } (landscape collapses to horizontal, horizontal exits) — " +
                 "without it, system Back during playback has no handler of its own",
             body.contains("BackHandler { collapseBack() }"),
+        )
+    }
+
+    @Test
+    fun `exit fullscreen in landscape collapses to portrait, never bars only`() {
+        // Revyl 30 Dec 2026 (59234d7, sound-only landscape): More >
+        // Exit fullscreen only flipped the system bars and stayed
+        // landscape. The row decision is pure: landscape + fullscreen
+        // collapses; entering fullscreen and the horizontal shape
+        // keep the bars-only toggle.
+        assertEquals(
+            MoreFullscreenRowAction.COLLAPSE_TO_PORTRAIT,
+            moreFullscreenRowAction(fullscreen = true, horizontal = false),
+        )
+        assertEquals(
+            MoreFullscreenRowAction.TOGGLE_BARS,
+            moreFullscreenRowAction(fullscreen = false, horizontal = false),
+        )
+        assertEquals(
+            MoreFullscreenRowAction.TOGGLE_BARS,
+            moreFullscreenRowAction(fullscreen = true, horizontal = true),
+        )
+        // Wiring: the sheet row calls the shape owner's exit, and
+        // the landscape bottom row carries no dead fullscreen
+        // callback that looks wired while rendering nothing.
+        assertTrue(source.contains("MoreSheet(state, vm, onExitFullscreen = exitFullscreen)"))
+        assertTrue(source.contains("onExitFullscreen()"))
+        assertFalse(
+            "BottomControls must not regain a dead onToggleFullscreen seat",
+            source.contains("onToggleFullscreen"),
         )
     }
 

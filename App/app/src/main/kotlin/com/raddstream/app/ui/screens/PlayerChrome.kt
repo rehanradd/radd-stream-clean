@@ -788,7 +788,11 @@ internal fun BottomControls(
     onTogglePlayPause: () -> Unit = {},
     onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
-    onToggleFullscreen: () -> Unit = {},
+    // No fullscreen-exit seat here by design (locked landscape
+    // seats; duplicate arrow stays hidden in landscape): exit is
+    // the top-left arrow, system Back, or More > Exit fullscreen.
+    // A former fullscreen callback param here was never rendered
+    // or invoked, so the exit looked wired while doing nothing.
     // Seekbar-drag target while the thumb is held; null at rest.
     // The time labels read it so thumb, label and scrub toast
     // name the same moment (they used to disagree mid-drag).

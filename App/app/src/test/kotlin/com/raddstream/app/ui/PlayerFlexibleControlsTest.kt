@@ -51,7 +51,13 @@ class PlayerFlexibleControlsTest {
         // CC + gear top; audio/PiP/quality inside gear.
         val row = bottomRow()
         assertTrue("seek bar missing", row.contains("Scrubber("))
-        assertTrue("fullscreen missing", row.contains("onToggleFullscreen"))
+        // No fullscreen-exit seat in the landscape row (locked
+        // seats, duplicate arrow hidden in landscape): exit is
+        // top-left arrow / system Back / More > Exit fullscreen.
+        // The old assertion only matched a never-invoked callback
+        // param name, so a dead exit passed as wired (30 Dec 2026).
+        assertFalse("dead fullscreen callback is back", row.contains("onToggleFullscreen"))
+        assertTrue("aspect seat missing", row.contains("AspectButton("))
         listOf(
             "showVolumeSlider",
             "onShowSubtitleSheet", "onShowMoreSheet",

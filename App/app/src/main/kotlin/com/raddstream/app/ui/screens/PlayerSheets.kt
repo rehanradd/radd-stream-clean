@@ -1530,7 +1530,15 @@ internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
+internal fun MoreSheet(
+    state: PlayerUiState,
+    vm: PlayerViewModel,
+    // Landscape "Exit fullscreen" collapses to portrait at the
+    // same position (PlayerScreenContent owns the shape); the
+    // default bars-only toggle is only a fallback for callers
+    // with no shape to collapse.
+    onExitFullscreen: () -> Unit = { vm.toggleFullscreen() },
+) {
     val moreContext = LocalContext.current
     val externalRefusal = stringResource(R.string.detail_sheet_no_working_link)
     PlayerSheet(onDismiss = { vm.hideMoreSheet() }) {
@@ -1709,7 +1717,7 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 ),
             ) {
                 vm.hideMoreSheet()
-                vm.toggleFullscreen()
+                onExitFullscreen()
             }
             // P0-10 (road to 100/100, audit B-16): the decoder switch lives
             // here now — the top bar no longer carries HW/SW text. It shows

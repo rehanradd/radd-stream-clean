@@ -86,7 +86,17 @@ sealed class Screen(val route: String) {
             if (streamId.isNullOrBlank()) PLAIN_ROUTE
             else "$PLAIN_ROUTE?$ARG_CHANNEL=${encodeRouteArg(streamId)}"
 
-        fun decodeChannel(encoded: String): String = decodeRouteArg(encoded)
+        /**
+         * Navigation already percent-decodes a query argument once
+         * before the destination reads it — the same single-decode
+         * rule [Player.decodeStreamId] documents for path arguments.
+         * A second decode here mangled a channel id carrying a
+         * literal '+' (form decoding turned it into a space) or a
+         * literal "%20"/"%25" (decoded again into a space/'%'), so
+         * Live TV looked up a channel that was never tapped. The
+         * argument Navigation hands over IS the original id.
+         */
+        fun decodeChannel(navigationArgument: String): String = navigationArgument
     }
     // Future sections (24 Dec 2026): structure now, content later.
     // Panel-flag + real-data gated (FutureSections); bottom bar untouched.
@@ -144,7 +154,13 @@ sealed class Screen(val route: String) {
     object Network : Screen("network/{name}") {
         const val ARG_NAME = "name"
         fun createRoute(name: String): String = "network/${encodeRouteArg(name)}"
-        fun decode(encoded: String): String = decodeRouteArg(encoded)
+
+        // Same single-decode rule as [Player]: Navigation decoded
+        // the path argument once already; decoding again turned a
+        // literal '+' in a network name into a space and a literal
+        // "%20"/"%25" into a space/'%', so the network page (and
+        // the Search facet it hands the name to) missed its titles.
+        fun decode(navigationArgument: String): String = navigationArgument
     }
     object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}&openSeason={openSeason}&openAudio={openAudio}") {
         const val ARG_POST_ID = "postId"

@@ -415,6 +415,17 @@ class LiveTvInlinePlayerTest {
         assertEquals("live_tv", Screen.LiveTv.createRoute("  "))
         val route = Screen.LiveTv.createRoute("stream/8?x")
         assertTrue(route.startsWith("live_tv?channel="))
-        assertEquals("stream/8?x", Screen.LiveTv.decodeChannel(route.substringAfter("channel=")))
+        // Navigation percent-decodes the query value once before the
+        // destination reads it; decodeChannel passes that through
+        // (a second decode mangled '+' and "%20" in channel ids).
+        assertEquals(
+            "stream/8?x",
+            Screen.LiveTv.decodeChannel(
+                java.net.URLDecoder.decode(
+                    route.substringAfter("channel="),
+                    java.nio.charset.StandardCharsets.UTF_8.name(),
+                ),
+            ),
+        )
     }
 }
