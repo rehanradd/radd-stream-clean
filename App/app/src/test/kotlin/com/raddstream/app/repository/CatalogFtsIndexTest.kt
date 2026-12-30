@@ -119,11 +119,14 @@ class CatalogFtsIndexTest {
         val gate = CompletableDeferred<Unit>()
         val insertBatches = AtomicInteger(0)
         val realDao = db.catalogFtsDao()
+        // Gate upsert, the entry the repository calls: delegation
+        // forwards the interface default straight to realDao, so
+        // overriding insertAll alone would never be reached.
         val gatedDao = object : CatalogFtsDao by realDao {
-            override suspend fun insertAll(entries: List<CatalogFtsEntity>) {
+            override suspend fun upsert(entries: List<CatalogFtsEntity>) {
                 insertBatches.incrementAndGet()
                 gate.await()
-                realDao.insertAll(entries)
+                realDao.upsert(entries)
             }
         }
         val repository = repository(

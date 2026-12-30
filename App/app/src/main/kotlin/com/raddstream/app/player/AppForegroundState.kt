@@ -42,10 +42,4 @@ object AppForegroundState {
         _foreground.value =
             startedCount.updateAndGet { (it - 1).coerceAtLeast(0) } > 0
     }
-
-    /** Tests only: back to the process-start truth. */
-    internal fun resetForTest() {
-        startedCount.set(0)
-        _foreground.value = false
-    }
 }

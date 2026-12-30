@@ -16,11 +16,20 @@ import org.junit.Test
  */
 class AppForegroundStateTest {
 
+    // Drain through the real writer: stops floor at zero, so
+    // stopping until background restores process-start truth
+    // without a test-only shim in production code.
+    private fun drainToBackground() {
+        while (AppForegroundState.foreground.value) {
+            AppForegroundState.onActivityStopped()
+        }
+    }
+
     @Before
-    fun setUp() = AppForegroundState.resetForTest()
+    fun setUp() = drainToBackground()
 
     @After
-    fun tearDown() = AppForegroundState.resetForTest()
+    fun tearDown() = drainToBackground()
 
     @Test
     fun `no started activity is background`() {
