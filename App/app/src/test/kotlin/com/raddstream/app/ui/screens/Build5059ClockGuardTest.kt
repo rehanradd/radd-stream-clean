@@ -52,7 +52,8 @@ class Build5059ClockGuardTest {
         // Display gate: firstFrameRendered only, no timing bypass.
         assertFalse(uiState.contains("firstFrameRendered || lastFirstFrameMs"))
         // Ticker freezes published clock at own start pre-frame.
-        assertTrue(vm.contains("positionMs = tickerClockMs("))
+        assertTrue(vm.contains("val displayClockMs = tickerClockMs("))
+        assertTrue(vm.contains("positionMs = chromeClockMs(displayClockMs)"))
         assertTrue(vm.contains("bufferedMs = tickerClockMs("))
         // Watchdog: debug row + retry wave, capped then give-up.
         assertTrue(vm.contains("summary = \"no-frame-advancing\""))

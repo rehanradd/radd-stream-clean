@@ -131,6 +131,76 @@ internal fun Context.ramTier(): RamTier {
 
 internal fun Context.isLowTierDevice(): Boolean = ramTier() == RamTier.LOW
 
+/**
+ * RAM cap on the Auto default start (30 Dec 2026): screen + network
+ * alone started a low-RAM device at 720p, heavy enough to freeze
+ * before the first frame. The ceiling is the existing tier policy
+ * ([DeviceTier.defaults] `autoQualityCeiling`: LOW 480p, MID/HIGH
+ * 720p), fitted to this ladder as the highest rung at or below it.
+ * The ceiling is hard, unlike the slow-network 480p soft target: a
+ * LOW ladder of 360p + 720p starts at 360p, never the heavy 720p
+ * the 3745 step-up seed would pick. When no rung sits at or below
+ * the ceiling the band stands — the only copy there is plays
+ * honestly labelled rather than naming a rung that does not exist.
+ * An unknown-height band also stands; nothing is guessed. Pure so a
+ * test can pin every branch.
+ */
+internal fun capAutoDefaultBandForRamTier(
+    band: String?,
+    tier: RamTier,
+    rungBands: List<String>,
+): String? {
+    if (band == null) return null
+    val ceiling = DeviceTier.defaults(tier).autoQualityCeiling
+    if (bandHeight(band) <= ceiling) return band
+    return rungBands
+        .filter { bandHeight(it) in 1..ceiling }
+        .maxByOrNull { bandHeight(it) }
+        ?: band
+}
+
+/**
+ * [capAutoDefaultBandForRamTier] with the arm gates: only Auto's own
+ * default seed is capped. A remembered/manual quality (`auto` false
+ * or an explicit/locked start) and a retryActive exact-copy reload
+ * stand exactly as chosen — the cap never overrules the viewer.
+ */
+internal fun autoArmSeedBandForRamTier(
+    band: String?,
+    auto: Boolean,
+    explicitOrLockedStart: Boolean,
+    retryActive: Boolean,
+    tier: RamTier,
+    rungBands: List<String>,
+): String? =
+    if (auto && !explicitOrLockedStart && !retryActive) {
+        capAutoDefaultBandForRamTier(band, tier, rungBands)
+    } else {
+        band
+    }
+
+/**
+ * The screen/network Auto default fitted to [rungBands], then held
+ * to the RAM-tier ceiling. Pure: the platform reads (smallest screen
+ * width, downstream estimate, [Context.ramTier]) live in the caller.
+ */
+internal fun bundleAutoDefaultBandFor(
+    rungBands: List<String>,
+    isTablet: Boolean,
+    isSlowNetwork: Boolean,
+    tier: RamTier,
+): String? {
+    if (rungBands.isEmpty()) return null
+    val fitted = AutoDefaultQuality.clampToLadder(
+        AutoDefaultQuality.autoDefaultBand(
+            isTablet = isTablet,
+            isSlowNetwork = isSlowNetwork,
+        ),
+        rungBands,
+    )
+    return capAutoDefaultBandForRamTier(fitted, tier, rungBands)
+}
+
 // Perf: the opportunistic preview seed must not compete with the
 // start it is seeding ahead of. It waits for a rendered first frame
 // plus a healthy buffer ahead, the same 15 s the next-episode
@@ -1056,7 +1126,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         store.setActiveIndex(start)
-        armAutoQuality(bundle, start)
+        armAutoQuality(bundle, start, request.retryActive)
         // A kept copy is always the better source, offline or not: no CDN, no redirect, and the
         // bytes are already on this device. Ask before touching the network, and never let a
         // local read failure block the remote one — the failover machine still holds the bundle's
@@ -1106,7 +1176,7 @@ class PlaybackService : MediaSessionService() {
             )
         } else {
             // Auto default (8 Dec 2026), part 3 of 3: the director already armed on the
-            // device/network-aware default, but the bundle still points at the rung the
+            // device/network/RAM-aware default, but the bundle still points at the rung the
             // server called best — open the default one instead, so playback starts at
             // the rung Auto chose and the step-up climbs from evidence. A local copy
             // above keeps precedence.
@@ -1124,7 +1194,7 @@ class PlaybackService : MediaSessionService() {
      * no ladder, already on the armed rung, or no address of ours on it.
      *
      * Parts 1 and 2 are the policy: `AutoQualityDirector.configure` arms Auto on
-     * the requested start band (the device/network-aware default), and
+     * the requested start band (the device/network/RAM-aware default), and
      * `AdaptiveQualitySwitcher.pickBand` holds that rung until samples prove
      * otherwise. This part is needed because `evaluateAutoQuality` re-syncs the
      * director to the rung actually playing (`markPlaying`) first — a
@@ -2115,39 +2185,59 @@ class PlaybackService : MediaSessionService() {
      * G5 (9 Dec 2026): "unarmed" no longer means "plays the server's best
      * rung unmodified". A deep link or an un-staged bundle has no staged
      * ladder, so the director arms on the ladder the bundle itself
-     * carries ([bundleLadderRungs]) and the device/network-aware auto
-     * default for it (phone 720p, tablet 1080p, slow link 480p) — the
-     * same default the ViewModel arms on when staging exists. A staged
-     * plan still wins exactly as before; this only fills the gap where
-     * there was no plan at all. The Data Saver cap is not applied here:
+     * carries ([bundleLadderRungs]) and the device/network/RAM-aware
+     * auto default for it (720p, slow link 480p, low-RAM capped at
+     * 480p) — the same default the ViewModel arms on when staging
+     * exists. A staged plan still wins exactly as before, except its
+     * Auto default seed is held to the same RAM ceiling below; this
+     * only fills the gap where there was no plan at all. The Data
+     * Saver cap is not applied here:
      * the service cannot read that setting (no DI — see
      * [ConnectivityProbe]), so a deep-linked play on mobile data starts
      * at the auto default, not the capped 480p; the staged path still
      * caps. A local file keeps its own path (its play URL is not our
      * redirector, so the start swap below refuses it).
      */
-    private fun armAutoQuality(bundle: PlaybackBundle, index: Int) {
+    private fun armAutoQuality(bundle: PlaybackBundle, index: Int, retryActive: Boolean) {
         val activeHandle = bundle.renditions.getOrNull(index)?.playback?.streamId
         val plan = store.peekAutoLadder(activeHandle)
         val rungs = plan?.rungs.orEmpty().ifEmpty { bundleLadderRungs(bundle) }
+        val rungBands = rungs.map { it.band }
         // 3777: a failover hop lands on a backup/other rung — AUTO must
         // survive with the LANDED band, not reset to the original start
         // band (label lied, director believed the wrong rung).
         val landedBand = ladderBandForHandle(rungs, activeHandle)
         val auto = plan?.auto ?: rungs.isNotEmpty()
+        val explicitOrLockedStart =
+            (plan?.explicitStart ?: false) || (plan?.lockedWinner ?: false)
+        // RAM cap (30 Dec 2026): the Auto default seed — staged plan
+        // start, bundle default, and the landed handle it would
+        // otherwise outrank it with (a staged 720p winner handle on a
+        // low-RAM device) — is held to the tier ceiling, so
+        // autoStartBundle swaps down before the first byte instead
+        // of freezing at 720p. Remembered/manual quality (auto off
+        // or explicit), a locked race winner, and a retryActive
+        // exact-copy reload are never capped.
+        val tier = ramTier()
+        val planStartBand = plan?.startBand
+            ?: bundleAutoDefaultBand(rungBands)
+            ?: bundle.renditions.getOrNull(index)?.print?.resolution?.trim()?.lowercase()
         // APK4423 root cause: landedBand (server 1080 winner handle)
         // outranked the capped plan, so the director armed 1080,
         // autoStartBundle never swapped, first tap painted/loaded
         // AUTO 1080P black. Auto arm truth caps the landed seed;
-        // failover <=720 and manual bands stand exact.
+        // failover <=720 and manual bands stand exact, subject to
+        // the RAM ceiling above on a fresh Auto load.
         val startBand = autoArmStartBand(
-            landedBand = landedBand,
-            planStartBand = plan?.startBand
-                ?: bundleAutoDefaultBand(rungs.map { it.band })
-                ?: bundle.renditions.getOrNull(index)?.print?.resolution?.trim()?.lowercase(),
+            landedBand = autoArmSeedBandForRamTier(
+                landedBand, auto, explicitOrLockedStart, retryActive, tier, rungBands,
+            ),
+            planStartBand = autoArmSeedBandForRamTier(
+                planStartBand, auto, explicitOrLockedStart, retryActive, tier, rungBands,
+            ),
             auto = auto,
-            explicitStart = (plan?.explicitStart ?: false) || (plan?.lockedWinner ?: false),
-            rungBands = rungs.map { it.band },
+            explicitStart = explicitOrLockedStart,
+            rungBands = rungBands,
         )
         lockedRetryUsedFor = null
         store.autoQuality.configure(rungs, startBand, auto)
@@ -2173,24 +2263,24 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * The device/network-aware auto default for these rungs, or null when
-     * there are none. The same policy the ViewModel arms on
-     * ([AutoDefaultQuality]) — phone 720p, tablet 1080p, slow link 480p —
-     * fitted to this ladder, so a tablet starts at the highest rung at or
-     * below 1080p and a ladder with only 1080p starts there (the only rung
-     * it has). The reads are the platform's own, through the same static
-     * doors the service already uses for the network class.
+     * The device/network/RAM-aware auto default for these rungs, or
+     * null when there are none. The same policy the ViewModel arms on
+     * ([AutoDefaultQuality]) — 720p, slow link 480p — fitted to this
+     * ladder and held to the RAM-tier ceiling ([bundleAutoDefaultBandFor]:
+     * low-RAM 480p, MID/HIGH 720p), so a ladder with only 1080p still
+     * starts there (the only rung it has). The reads are the
+     * platform's own, through the same static doors the service
+     * already uses for the network class.
      */
     private fun bundleAutoDefaultBand(rungBands: List<String>): String? {
         if (rungBands.isEmpty()) return null
         val smallestWidthDp = applicationContext.resources.configuration.smallestScreenWidthDp
         val downstreamKbps = ConnectivityProbe.downstreamBandwidthKbps(applicationContext)
-        return AutoDefaultQuality.clampToLadder(
-            AutoDefaultQuality.autoDefaultBand(
-                isTablet = AutoDefaultQuality.isTablet(smallestWidthDp),
-                isSlowNetwork = AutoDefaultQuality.isSlowNetwork(downstreamKbps),
-            ),
-            rungBands,
+        return bundleAutoDefaultBandFor(
+            rungBands = rungBands,
+            isTablet = AutoDefaultQuality.isTablet(smallestWidthDp),
+            isSlowNetwork = AutoDefaultQuality.isSlowNetwork(downstreamKbps),
+            tier = ramTier(),
         )
     }
 
@@ -2624,9 +2714,30 @@ class PlaybackService : MediaSessionService() {
                 .disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
         )
         if (!videoExpected) lastVideoFrameAtMs = nowMs
+        // Background gate: background / screen-off listening renders
+        // no frames by design, so the stale frame clock there is
+        // healthy audio, not a freeze. Feed the check the real
+        // truth — screen on from PowerManager (no manager = assume
+        // on, never silently disable the watchdog), and a surface
+        // on screen while an activity is started (PiP included —
+        // paused, not stopped) or PiP is active. Refreshing the
+        // clock while gated off, same as audio-only above, gives
+        // returning to the foreground the full freeze window to
+        // land a frame instead of an instant failover. Only the
+        // frame clock is gated: the playhead stall watchdog below
+        // stays ungated, so a playhead that truly stops in the
+        // background still fails over.
+        val screenOn = getSystemService(PowerManager::class.java)
+            ?.isInteractive ?: true
+        val surfaceVisible = PipModeState.inPip.value ||
+            AppForegroundState.foreground.value
+        if (!screenOn || !surfaceVisible) lastVideoFrameAtMs = nowMs
         val voiceFreeze = voiceWithoutVideoFreeze(
             firstFrameSeen, exo.isPlaying, lastVideoFrameAtMs, nowMs,
             videoExpected = videoExpected,
+            appForeground = surfaceVisible,
+            screenOn = screenOn,
+            videoSurfaceExpected = surfaceVisible,
         )
         if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = positionMs

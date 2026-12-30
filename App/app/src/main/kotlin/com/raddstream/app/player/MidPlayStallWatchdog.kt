@@ -185,6 +185,28 @@ class MidPlayStallWatchdog(
  * with no selected track (unsupported/failed video) still expects
  * video, so it still freezes here. The playhead stall watchdog
  * above is separate and still guards audio-only playback.
+ *
+ * BACKGROUND GATE: a stale frame clock is only a freeze when a frame
+ * should be rendering right now. Background / screen-off listening
+ * is a chosen mode too: the service keeps playing audio with no
+ * video surface attached (or the display off), so no frame renders
+ * by design and the frame clock goes stale while healthy audio
+ * plays. Firing there fails over / hands off healthy background
+ * playback seconds after the viewer leaves. So the caller must
+ * also prove [appForeground] (activity visible — picture-in-picture
+ * counts, its surface is on screen), [screenOn], and
+ * [videoSurfaceExpected] (a video surface is attached and should
+ * be presenting frames). Any one false closes the gate at any
+ * frame-clock age. The caller should refresh its frame clock while
+ * the gate is closed (as it already does for audio-only), so
+ * returning to the foreground gets the full threshold to land a
+ * frame instead of an instant failover on a clock that went stale
+ * while nobody was watching.
+ *
+ * This gate is only for the frame clock. The playhead stall
+ * watchdog above stays ungated: a playhead that truly stops
+ * advancing in the background is a real stall and must still
+ * fail over, or background audio would sit silent forever.
  */
 internal fun voiceWithoutVideoFreeze(
     firstFrameSeen: Boolean,
@@ -193,5 +215,9 @@ internal fun voiceWithoutVideoFreeze(
     nowMs: Long,
     thresholdMs: Long = 4_000L,
     videoExpected: Boolean = true,
-): Boolean = videoExpected && firstFrameSeen && playing &&
+    appForeground: Boolean = true,
+    screenOn: Boolean = true,
+    videoSurfaceExpected: Boolean = true,
+): Boolean = videoExpected && appForeground && screenOn &&
+    videoSurfaceExpected && firstFrameSeen && playing &&
     lastFrameAtMs > 0L && nowMs - lastFrameAtMs >= thresholdMs

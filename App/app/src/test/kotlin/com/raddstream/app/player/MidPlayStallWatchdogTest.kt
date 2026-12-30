@@ -182,6 +182,70 @@ class MidPlayStallWatchdogTest {
     }
 
     @Test
+    fun `voice freeze never fires in background screen off or without a surface`() {
+        // Background / screen-off listening: audio plays on with no
+        // surface presenting frames, so the frame clock goes stale
+        // by design. Each gate alone must close the freeze at any
+        // age — healthy background audio is never failed over.
+        val hourStale = 3_600_000L
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = hourStale,
+                appForeground = false,
+            ),
+        )
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = hourStale,
+                screenOn = false,
+            ),
+        )
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = hourStale,
+                videoSurfaceExpected = false,
+            ),
+        )
+        // All closed together (screen off in a pocket): same.
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = hourStale,
+                appForeground = false, screenOn = false,
+                videoSurfaceExpected = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `voice freeze still fires foreground screen on with a surface`() {
+        // The real freeze is unchanged: foreground (picture-in-
+        // picture counts — its surface is on screen), screen on,
+        // surface attached, video expected, frame clock stale 4 s
+        // while playing.
+        assertTrue(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 5_000L,
+                videoExpected = true, appForeground = true,
+                screenOn = true, videoSurfaceExpected = true,
+            ),
+        )
+        // And not before the threshold, gates open or not.
+        assertFalse(
+            voiceWithoutVideoFreeze(
+                firstFrameSeen = true, playing = true,
+                lastFrameAtMs = 1_000L, nowMs = 4_999L,
+                videoExpected = true, appForeground = true,
+                screenOn = true, videoSurfaceExpected = true,
+            ),
+        )
+    }
+
+    @Test
     fun `service gates voice freeze on known audio only`() {
         // Source pin (same style as other lane tests): the service
         // must feed the freeze check the knownAudioOnly truth and
@@ -197,6 +261,48 @@ class MidPlayStallWatchdogTest {
         assertTrue(
             src.contains(
                 "disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)",
+            ),
+        )
+    }
+
+    @Test
+    fun `service wires real foreground screen and surface truth into voice freeze`() {
+        // Source pin: the gate in voiceWithoutVideoFreeze is only
+        // as real as what the service feeds it — screen on from
+        // PowerManager, surface visible while PiP is active or an
+        // activity is started, and the frame clock refreshed while
+        // gated off so returning to the foreground gets the full
+        // freeze window instead of an instant failover.
+        val root = listOf(
+            java.io.File("src/main/kotlin/com/raddstream/app/player"),
+            java.io.File("App/app/src/main/kotlin/com/raddstream/app/player"),
+        ).first { it.exists() }
+        val src = java.io.File(root, "PlaybackService.kt").readText()
+        assertTrue(
+            src.contains(
+                "getSystemService(PowerManager::class.java)\n" +
+                    "            ?.isInteractive ?: true",
+            ),
+        )
+        assertTrue(
+            src.contains(
+                "val surfaceVisible = PipModeState.inPip.value ||\n" +
+                    "            AppForegroundState.foreground.value",
+            ),
+        )
+        assertTrue(
+            src.contains(
+                "if (!screenOn || !surfaceVisible) lastVideoFrameAtMs = nowMs",
+            ),
+        )
+        assertTrue(src.contains("appForeground = surfaceVisible"))
+        assertTrue(src.contains("screenOn = screenOn"))
+        assertTrue(src.contains("videoSurfaceExpected = surfaceVisible"))
+        // The playhead stall watchdog stays ungated: a playhead
+        // that truly stops in the background still fails over.
+        assertTrue(
+            src.contains(
+                "if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return",
             ),
         )
     }

@@ -36,6 +36,7 @@ import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.diagnostics.Diagnostics
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.images.ImageSizingHolder
+import com.raddstream.app.player.AppForegroundState
 import com.raddstream.app.share.LanShareRunner
 import com.raddstream.app.sync.SyncAccountRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -303,8 +304,15 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                 CrashRecorder.breadcrumb("screen-pause " + activity.javaClass.simpleName)
             }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
-            override fun onActivityStarted(a: android.app.Activity) = Unit
-            override fun onActivityStopped(a: android.app.Activity) = Unit
+            // Foreground truth for the player service's freeze
+            // gate: started includes picture-in-picture (paused,
+            // not stopped, surface on screen) and excludes
+            // background/screen-off (stopped). See
+            // AppForegroundState.
+            override fun onActivityStarted(a: android.app.Activity) =
+                AppForegroundState.onActivityStarted()
+            override fun onActivityStopped(a: android.app.Activity) =
+                AppForegroundState.onActivityStopped()
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
             override fun onActivityDestroyed(a: android.app.Activity) = Unit
         })

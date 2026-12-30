@@ -70,6 +70,13 @@ internal fun Flow<Preferences>.distinctBoolean(
 ): Flow<Boolean> = map { preferences -> preferences[key] ?: default }
     .distinctUntilChanged()
 
+// Perf (30 Dec 2026): the same rule for every settings flow the
+// Detail screen collects (qualityGateEnabled, freeQualityCap,
+// dataSaver, panelControl, userRegion, …) — each ends in
+// distinctUntilChanged(), so one unrelated DataStore edit no
+// longer re-emits the same value into ~5 Detail collectors and
+// rebuilds the whole page ~5x. Only a real change emits.
+
 private val Context.serverSettingsDataStore by preferencesDataStore(
     name = "radd_stream_settings",
     corruptionHandler = settingsCorruptionHandler,
@@ -203,7 +210,7 @@ class ServerSettingsRepository @Inject constructor(
             // Never chose: panel default_region is the default, user pick wins after.
             UserRegion.normalize(preferences[PANEL_DEFAULT_REGION_KEY] ?: preferences[USER_REGION_KEY])
         }
-    }
+    }.distinctUntilChanged()
 
     /**
      * Whether the viewer has actually been asked. [userRegion] always answers something
@@ -554,7 +561,7 @@ class ServerSettingsRepository @Inject constructor(
         // build, a hand-edited store) reads as Auto, never as a band the
         // player cannot honour.
         preferences[DEFAULT_QUALITY_KEY]?.takeIf { it in DEFAULT_QUALITY_BANDS } ?: "auto"
-    }
+    }.distinctUntilChanged()
 
     /**
      * True once the viewer has picked a default quality in Settings — any rung,
@@ -564,7 +571,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val defaultQualitySet: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences.contains(DEFAULT_QUALITY_KEY)
-    }
+    }.distinctUntilChanged()
 
     suspend fun saveDefaultQuality(band: String) {
         // 3892: category label only (540->480 etc), Auto explicit.
@@ -589,7 +596,7 @@ class ServerSettingsRepository @Inject constructor(
 
     val aspectMode: Flow<String?> = dataStore.safeData().map { preferences ->
         preferences[ASPECT_MODE_KEY]?.takeIf { it in ASPECT_MODES }
-    }
+    }.distinctUntilChanged()
 
     suspend fun saveAspectMode(mode: String) {
         if (mode !in ASPECT_MODES) return
@@ -653,7 +660,7 @@ class ServerSettingsRepository @Inject constructor(
     /** Operator switch for background downloads; on unless the server says otherwise. */
     val downloadsFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_DOWNLOADS_KEY] ?: true
-    }
+    }.distinctUntilChanged()
 
     /** Operator switch for LAN sharing; on unless the server says otherwise. */
     val sharingFeatureEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
@@ -703,7 +710,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val qualityGateEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[FEATURE_QUALITY_GATE_KEY] ?: false
-    }
+    }.distinctUntilChanged()
 
     /**
      * Operator switch for the three capped ad surfaces. Off unless the server says on, for the
@@ -821,7 +828,7 @@ class ServerSettingsRepository @Inject constructor(
                 ?.split(",")?.filter { it.isNotBlank() }?.associateWith { true } ?: emptyMap(),
             design = AppDesignTokens.decode(preferences[PANEL_DESIGN_KEY]),
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun savePanelControl(state: PanelControlState) {
         dataStore.edit { preferences ->
@@ -1192,7 +1199,7 @@ class ServerSettingsRepository @Inject constructor(
     val freeQualityCap: Flow<String> = dataStore.safeData().map { preferences ->
         (preferences[FREE_QUALITY_CAP_KEY] ?: "480p")
             .takeIf { it == "480p" || it == "720p" } ?: "480p"
-    }
+    }.distinctUntilChanged()
 
     /** Record one received free quality cap, from the same successful poll as [saveTheme]. */
     suspend fun saveFreeQualityCap(cap: String) {
@@ -1360,7 +1367,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val dataSaver: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[DATA_SAVER_KEY] ?: false
-    }
+    }.distinctUntilChanged()
 
     suspend fun saveDataSaver(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[DATA_SAVER_KEY] = enabled }
@@ -1374,7 +1381,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val wifiOnlyDownloads: Flow<Boolean> = dataStore.safeData().map { preferences ->
         preferences[WIFI_ONLY_DOWNLOADS_KEY] ?: true
-    }
+    }.distinctUntilChanged()
 
     suspend fun saveWifiOnlyDownloads(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[WIFI_ONLY_DOWNLOADS_KEY] = enabled }
@@ -1417,7 +1424,7 @@ class ServerSettingsRepository @Inject constructor(
      */
     val deferredDownloads: Flow<Set<String>> = dataStore.safeData().map { preferences ->
         preferences[DEFERRED_DOWNLOADS_KEY] ?: emptySet()
-    }
+    }.distinctUntilChanged()
 
     suspend fun deferDownload(id: String) {
         dataStore.edit { preferences ->
@@ -1550,7 +1557,7 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_SUBTITLE_DEFAULT_ON_KEY] == false -> SUBTITLE_OFF
             else -> preferences[PANEL_DEFAULT_SUBTITLE_KEY]?.takeIf { it.isNotBlank() }
         }
-    }
+    }.distinctUntilChanged()
 
     suspend fun savePreferredSubtitleLanguage(language: String?) {
         val clean = language?.trim()?.takeIf { it.isNotEmpty() }

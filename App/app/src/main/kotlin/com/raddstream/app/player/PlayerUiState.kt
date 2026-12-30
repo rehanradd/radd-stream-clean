@@ -974,3 +974,15 @@ internal fun seekResetForNewEpisode(state: PlayerUiState, ownStartMs: Long): Pla
         isEnded = false,
         playWhenReady = true,
     )
+
+/**
+ * Episode/title switch track-mode truth (30 Dec 2026): audio-only and
+ * stereo-only are picks for THIS episode only. Carried into the next
+ * episode, audio-only disables its video track before it starts —
+ * voice without video on a title the viewer never asked to hear only.
+ * A same-episode retry/quality reload never calls this, so the pick
+ * survives those. Pure.
+ */
+internal fun trackModesResetForNewEpisode(state: PlayerUiState): PlayerUiState =
+    if (!state.audioOnly && !state.stereoOnly) state
+    else state.copy(audioOnly = false, stereoOnly = false)

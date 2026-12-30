@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.local.AppDatabase
+import com.raddstream.app.data.local.CatalogFtsDao
+import com.raddstream.app.data.local.CatalogFtsEntity
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.RaddStreamApi
 import com.raddstream.app.network.models.Post
@@ -12,11 +14,14 @@ import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.network.models.PostDetailResponse
 import com.raddstream.app.network.models.PostsResponse
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -79,10 +84,14 @@ class CatalogFtsIndexTest {
         db.close()
     }
 
-    private fun repository(posts: List<Post>, detail: PostDetail?): CatalogRepository {
+    private fun repository(
+        posts: List<Post>,
+        detail: PostDetail?,
+        ftsDao: CatalogFtsDao = db.catalogFtsDao(),
+    ): CatalogRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = ServerSettingsRepository(context)
-        return CatalogRepository(FakeApiProvider(settings, posts, detail), settings, db.catalogFtsDao())
+        return CatalogRepository(FakeApiProvider(settings, posts, detail), settings, ftsDao)
     }
 
     @Test
@@ -95,9 +104,49 @@ class CatalogFtsIndexTest {
             detail = null,
         )
         repository.getPosts()
+        // Indexing is paint-first/async now; prune joins pending batches.
+        repository.pruneSearchIndex()
         val dao = db.catalogFtsDao()
         assertEquals(listOf("Jawan"), dao.search("jaw*", 10).map { it.title })
         assertEquals(listOf("Dune: Part Two"), dao.search("dune*", 10).map { it.title })
+    }
+
+    @Test
+    fun `list answer paints before indexing and indexes once`() = runBlocking {
+        // Gate the FTS write: the list must still answer (paint first),
+        // and the one answer must upsert exactly one batch — the old
+        // fetch-lambda + onResult pair indexed every miss twice, awaited.
+        val gate = CompletableDeferred<Unit>()
+        val insertBatches = AtomicInteger(0)
+        val realDao = db.catalogFtsDao()
+        val gatedDao = object : CatalogFtsDao by realDao {
+            override suspend fun insertAll(entries: List<CatalogFtsEntity>) {
+                insertBatches.incrementAndGet()
+                gate.await()
+                realDao.insertAll(entries)
+            }
+        }
+        val repository = repository(
+            posts = listOf(
+                Post(id = 101, title = "Jawan", cleanTitle = "Jawan", year = 2023, contentType = "movie"),
+            ),
+            detail = null,
+            ftsDao = gatedDao,
+        )
+        try {
+            val response = withTimeout(5_000) { repository.getPosts() }
+            assertEquals(listOf("Jawan"), response.results.map { it.title })
+            // Memory seed is synchronous: the optimistic header is ready.
+            assertEquals("Jawan", repository.cachedPost(101)?.title)
+        } finally {
+            gate.complete(Unit)
+        }
+        repository.pruneSearchIndex()
+        assertEquals(1, insertBatches.get())
+        assertEquals(
+            listOf("Jawan"),
+            db.catalogFtsDao().search("jaw*", 10).map { it.title },
+        )
     }
 
     @Test

@@ -335,6 +335,62 @@ class CatalogPagingSourceTest {
 
         assertEquals("id 50 was already served on page 1", posts(51..69), second.data)
         assertEquals(69, second.itemsBefore + second.data.size)
+        // The dropped duplicate will never load, so the tail and
+        // the reported total shrink by it: 120 served, 119 in this
+        // list, 69 loaded, 50 still to come — not 51 placeholders.
+        assertEquals(50, second.itemsAfter)
+    }
+
+    @Test
+    fun `dedupe drops shrink the reported total and loaded reaches it`() = runTest {
+        // Page 2 repeats id 50 (window shift): the count line must
+        // say 119, not 120, or loaded can never reach the total.
+        val metas = mutableListOf<CatalogPageMeta>()
+        val v1Answers = mutableListOf(
+            v1Page(1, 1..50, total = 120, totalPages = 3),
+            v1Page(2, 50..69, total = 120, totalPages = 3),
+        )
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ -> null },
+            loadV1 = { _, _ -> v1Answers.removeAt(0) },
+            onPageMeta = { metas += it },
+        )
+        val pager = TestPager(CATALOG_PAGING_CONFIG, source)
+
+        pager.refresh()
+        pager.append()
+
+        assertEquals(120, metas[0].totalEstimate)
+        assertEquals(50, metas[0].loadedCount)
+        assertEquals(119, metas[1].totalEstimate)
+        assertEquals(69, metas[1].loadedCount)
+    }
+
+    @Test
+    fun `duplicates inside the first v2 page shrink its total and tail`() = runTest {
+        val metas = mutableListOf<CatalogPageMeta>()
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ ->
+                V2BrowsePage(
+                    posts = posts(1..49) + post(49),
+                    nextCursor = "c2",
+                    hasMore = true,
+                    totalEstimate = 100,
+                    totalCapped = false,
+                    didYouMean = null,
+                )
+            },
+            loadV1 = { _, _ -> error("v1 must not be asked on a v2 list") },
+            onPageMeta = { metas += it },
+        )
+        val pager = TestPager(CATALOG_PAGING_CONFIG, source)
+
+        val first = pager.refresh() as PagingSource.LoadResult.Page
+
+        assertEquals(49, first.data.size)
+        assertEquals(99, metas.single().totalEstimate)
+        assertEquals(49, metas.single().loadedCount)
+        assertEquals("99 in list, 49 loaded", 50, first.itemsAfter)
     }
 
     @Test

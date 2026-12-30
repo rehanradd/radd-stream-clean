@@ -1305,6 +1305,57 @@ internal fun detailInstantPlayVisible(
     kidsBlocked: Boolean,
 ): Boolean = (hasOptimistic || hasPost) && !kidsBlocked
 
+/**
+ * Perf (30 Dec 2026): every input the Detail full rebuild
+ * (publishViewerContent — layout build, gating, ladder, primary
+ * actions, resume reload) actually reads, as one comparable
+ * snapshot. DataStore re-emits its whole map on ANY edit, so one
+ * unrelated settings write used to re-run that rebuild ~5x (one
+ * per settings collector) with identical inputs. The rebuild now
+ * runs only when the detail instance or one of these inputs
+ * really changed; a same-value tick is a no-op. Data Saver and
+ * the panel download default are NOT here: they only move the
+ * primary-action labels, so their collectors republish just
+ * those instead of rebuilding the page.
+ */
+internal data class ViewerContentInputs(
+    val serverVip: Boolean,
+    val qualityGateEnabled: Boolean,
+    val freeQualityCap: String,
+    val premiumAccess: Boolean,
+    val userRegion: String,
+    val loadFailure: ApiOutcome?,
+    val expandedBands: List<String>,
+)
+
+internal fun viewerContentRebuildNeeded(
+    lastDetail: Any?,
+    lastInputs: ViewerContentInputs?,
+    detail: Any,
+    inputs: ViewerContentInputs,
+): Boolean = lastDetail !== detail || lastInputs != inputs
+
+/**
+ * Perf (30 Dec 2026): the parts of a download-ledger tick the
+ * Detail page state actually paints — downloaded/downloading
+ * handles, local URIs, READY sidecars. A progress-only tick
+ * (bytes/percent moving, handles unchanged) must not copy
+ * uiState or recompute the primary actions; the live numbers
+ * already ride the separate progress flow. Only a snapshot
+ * change republishes.
+ */
+internal data class DownloadHandleSnapshot(
+    val downloadedHandles: Set<String>,
+    val downloadingHandles: Set<String>,
+    val downloadedLocalUris: Map<String, String>,
+    val readySidecars: Set<List<String>>,
+)
+
+internal fun downloadTickNeedsRepublish(
+    last: DownloadHandleSnapshot?,
+    next: DownloadHandleSnapshot,
+): Boolean = last != next
+
 @HiltViewModel
 class DetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -1618,6 +1669,15 @@ class DetailViewModel @Inject constructor(
     private var lastDownloadProgress: DetailDownloadProgress? = null
     private var lastDownloadProgressPublishMs: Long = 0L
 
+    // Perf (30 Dec 2026): dedupe memory for the two rebuild paths
+    // above — the last detail instance + inputs the full rebuild
+    // published, and the last download-handle snapshot the ledger
+    // collector republished. Above init like bannerHandles: the
+    // collectors' first emits land during init and read these.
+    private var lastPublishedViewerDetail: PostDetail? = null
+    private var lastPublishedViewerInputs: ViewerContentInputs? = null
+    private var lastDownloadHandleSnapshot: DownloadHandleSnapshot? = null
+
     init {
         // B5: opening any title is the first browse — the first-run Pick 3
         // card waits for it, so a viewer who came from Search or Similar
@@ -1665,47 +1725,71 @@ class DetailViewModel @Inject constructor(
                 // Spacious progress lane: the ledger snapshot the
                 // per-title progress publishes from.
                 latestDownloadRows = rows
-                // 3941 flaw 1: stage each READY row's audio/subtitle
-                // sidecars under its local URI, so every Detail local
-                // play path (Download button, rung, print) merges
-                // them instead of playing the video-only file mute.
-                rows.filter { row ->
-                    row.state == DeviceDownloadState.READY &&
-                        !row.localUri.isNullOrBlank() && row.sidecarUris.isNotEmpty()
-                }.forEach { row ->
-                    PlayerSessionStore.Instance.stageOfflineSidecars(
-                        row.localUri!!,
-                        classifyOfflineSidecars(row.sidecarLabels, row.sidecarUris),
-                    )
+                // Perf (30 Dec 2026): a progress-only tick (bytes
+                // moving, handles unchanged) republishes nothing —
+                // no uiState copy, no primary-action recompute, no
+                // sidecar re-stage. The banner/progress below still
+                // tick on their own flow. Only a real handle/local-
+                // URI/sidecar change takes the full path.
+                val snapshot = DownloadHandleSnapshot(
+                    downloadedHandles = rows
+                        .filter { row -> row.state == DeviceDownloadState.READY && row.handle.isNotBlank() }
+                        .map { it.handle }
+                        .toSet(),
+                    downloadingHandles = rows
+                        .filter { row ->
+                            (row.state == DeviceDownloadState.QUEUED ||
+                                row.state == DeviceDownloadState.DOWNLOADING) &&
+                                row.handle.isNotBlank()
+                        }
+                        .map { it.handle }
+                        .toSet(),
+                    // 2-button detail (Nov 2026): the local file per
+                    // downloaded handle, so "✓ Downloaded" plays it.
+                    downloadedLocalUris = rows
+                        .filter { row ->
+                            row.state == DeviceDownloadState.READY &&
+                                row.handle.isNotBlank() &&
+                                !row.localUri.isNullOrBlank()
+                        }
+                        .associate { it.handle to it.localUri!! },
+                    readySidecars = rows
+                        .filter { row ->
+                            row.state == DeviceDownloadState.READY &&
+                                !row.localUri.isNullOrBlank() && row.sidecarUris.isNotEmpty()
+                        }
+                        .map { row ->
+                            listOf(row.handle, row.localUri!!) +
+                                row.sidecarLabels + row.sidecarUris
+                        }
+                        .toSet(),
+                )
+                if (downloadTickNeedsRepublish(lastDownloadHandleSnapshot, snapshot)) {
+                    lastDownloadHandleSnapshot = snapshot
+                    // 3941 flaw 1: stage each READY row's audio/subtitle
+                    // sidecars under its local URI, so every Detail local
+                    // play path (Download button, rung, print) merges
+                    // them instead of playing the video-only file mute.
+                    rows.filter { row ->
+                        row.state == DeviceDownloadState.READY &&
+                            !row.localUri.isNullOrBlank() && row.sidecarUris.isNotEmpty()
+                    }.forEach { row ->
+                        PlayerSessionStore.Instance.stageOfflineSidecars(
+                            row.localUri!!,
+                            classifyOfflineSidecars(row.sidecarLabels, row.sidecarUris),
+                        )
+                    }
+                    _uiState.update {
+                        it.copy(
+                            downloadedHandles = snapshot.downloadedHandles,
+                            downloadingHandles = snapshot.downloadingHandles,
+                            downloadedLocalUris = snapshot.downloadedLocalUris,
+                        )
+                    }
+                    // The Download button flips to "✓ Downloaded" the moment
+                    // the file lands — its label is computed, not stored.
+                    publishPrimaryActions()
                 }
-                _uiState.update {
-                    it.copy(
-                        downloadedHandles = rows
-                            .filter { row -> row.state == DeviceDownloadState.READY && row.handle.isNotBlank() }
-                            .map { it.handle }
-                            .toSet(),
-                        downloadingHandles = rows
-                            .filter { row ->
-                                (row.state == DeviceDownloadState.QUEUED ||
-                                    row.state == DeviceDownloadState.DOWNLOADING) &&
-                                    row.handle.isNotBlank()
-                            }
-                            .map { it.handle }
-                            .toSet(),
-                        // 2-button detail (Nov 2026): the local file per
-                        // downloaded handle, so "✓ Downloaded" plays it.
-                        downloadedLocalUris = rows
-                            .filter { row ->
-                                row.state == DeviceDownloadState.READY &&
-                                    row.handle.isNotBlank() &&
-                                    !row.localUri.isNullOrBlank()
-                            }
-                            .associate { it.handle to it.localUri!! },
-                    )
-                }
-                // The Download button flips to "✓ Downloaded" the moment
-                // the file lands — its label is computed, not stored.
-                publishPrimaryActions()
                 // Frame-audit D1: the live banner rides the same
                 // collector — real bytes / percent / ETA while the
                 // download moves, "Downloaded ✓" when it lands.
@@ -1983,7 +2067,10 @@ class DetailViewModel @Inject constructor(
             settingsRepository.dataSaver.collect { enabled ->
                 dataSaver = enabled
                 com.raddstream.app.player.PlayerSessionStore.Instance.stageDataSaver(enabled)
-                publishViewerContent()
+                // Perf (30 Dec 2026): Data Saver moves only the
+                // primary-action labels (Auto band cap), never the
+                // layout/ladder — republish those, no full rebuild.
+                if (rawDetail != null) publishPrimaryActions()
             }
         }
         viewModelScope.launch {
@@ -2002,7 +2089,12 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
                 panelDownloadDefaultQuality = panel.downloadDefaultQuality
-                publishViewerContent()
+                // Perf (30 Dec 2026): the panel download default
+                // moves only the primary-action labels, never the
+                // layout/ladder — republish those, no full rebuild.
+                // (A panel region change still rebuilds via the
+                // userRegion collector below.)
+                if (rawDetail != null) publishPrimaryActions()
             }
         }
         viewModelScope.launch {
@@ -2100,6 +2192,29 @@ class DetailViewModel @Inject constructor(
         if (detail == null) {
             return
         }
+        // Perf (30 Dec 2026): same detail instance + same inputs
+        // as the last publish = the page already shows exactly
+        // this. Settings/entitlement ticks that changed nothing
+        // this rebuild reads must not re-run the layout build,
+        // gating, ladder, primary actions and resume reload.
+        val inputs = ViewerContentInputs(
+            serverVip = serverVip,
+            qualityGateEnabled = qualityGateEnabled,
+            freeQualityCap = freeQualityCap,
+            premiumAccess = premiumAccess,
+            userRegion = userRegion,
+            loadFailure = lastLoadFailure,
+            expandedBands = PlayerSessionStore.Instance
+                .peekExpandedBands(expandedScopeKey(null, null)),
+        )
+        if (!viewerContentRebuildNeeded(
+                lastPublishedViewerDetail, lastPublishedViewerInputs, detail, inputs,
+            )
+        ) {
+            return
+        }
+        lastPublishedViewerDetail = detail
+        lastPublishedViewerInputs = inputs
         val artwork = detail.backdropList.ifEmpty {
             listOfNotNull(detail.posterUrl?.takeIf(String::isNotBlank))
         }
@@ -5059,6 +5174,10 @@ class DetailViewModel @Inject constructor(
      */
     private fun blockDetail() {
         rawDetail = null
+        // The page no longer shows the last publish, so the
+        // rebuild dedupe must not skip the next real publish.
+        lastPublishedViewerDetail = null
+        lastPublishedViewerInputs = null
         _uiState.update {
             it.copy(
                 post = null,

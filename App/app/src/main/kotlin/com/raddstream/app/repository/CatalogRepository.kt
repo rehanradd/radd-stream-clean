@@ -12,6 +12,7 @@ import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.bearerHeader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
@@ -403,6 +404,10 @@ open class CatalogRepository @Inject constructor(
         // background refresh) — list callers seed the optimistic post
         // cache from it; cache hits previously skipped the fetch lambda
         // that seeded, so restored rows missed the optimistic header.
+        // It is the ONLY seeding door: fetch lambdas must not also
+        // cachePosts (that re-indexed every miss a second time, awaited
+        // before paint). List onResult is cachePostsInBackground —
+        // memory seed now, FTS upsert async, once per identical batch.
         onResult: suspend (T) -> Unit = {},
         fetch: suspend () -> T?,
     ): T? {
@@ -507,6 +512,12 @@ open class CatalogRepository @Inject constructor(
      * failure there must never fail the list that already answered.
      */
     suspend fun cachePosts(posts: List<Post>) {
+        seedPostCache(posts)
+        indexPosts(posts)
+    }
+
+    /** The in-memory half of [cachePosts]: map puts only, safe before paint. */
+    private fun seedPostCache(posts: List<Post>) {
         if (postCache.size > POST_CACHE_MAX) postCache.clear()
         if (workCache.size > POST_CACHE_MAX) workCache.clear()
         for (post in posts) {
@@ -514,8 +525,43 @@ open class CatalogRepository @Inject constructor(
             val wId = post.workId
             if (wId != null && wId > 0) workCache[wId] = post
         }
-        indexPosts(posts)
     }
+
+    /**
+     * Paint-first [cachePosts] for list answers: the memory seed lands
+     * synchronously (a tap on the just-painted row still finds its
+     * optimistic header), but the FTS upsert runs on [refreshScope] —
+     * the list no longer waits on a Room write before it can paint.
+     * An identical batch already indexing is not queued twice, so the
+     * coalesced callers sharing one answer index it once. Search
+     * correctness is unchanged: the same entries upsert, just after
+     * the answer instead of before it; [pruneSearchIndex] joins any
+     * pending batches before bounding the index.
+     */
+    fun cachePostsInBackground(posts: List<Post>) {
+        seedPostCache(posts)
+        val dao = catalogFtsDao ?: return
+        val entries = posts.mapNotNull { it.toCatalogFtsEntry() }
+            .distinctBy { it.title to it.year to it.type }
+        if (entries.isEmpty()) return
+        if (!indexingBatches.add(entries)) return
+        val job = refreshScope.launch {
+            try {
+                runCatching { dao.upsert(entries) }
+            } finally {
+                indexingBatches.remove(entries)
+            }
+        }
+        pendingIndexJobs.add(job)
+        job.invokeOnCompletion { pendingIndexJobs.remove(job) }
+    }
+
+    /** FTS batches currently indexing off the paint path, by content. */
+    private val indexingBatches =
+        ConcurrentHashMap.newKeySet<List<CatalogFtsEntity>>()
+
+    /** Live background index jobs, joined by [pruneSearchIndex]. */
+    private val pendingIndexJobs = ConcurrentHashMap.newKeySet<Job>()
 
     private suspend fun indexPosts(posts: List<Post>) {
         val dao = catalogFtsDao ?: return
@@ -595,8 +641,16 @@ open class CatalogRepository @Inject constructor(
         return stats
     }
 
-    /** Bound the on-device search index after a background sync run. */
+    /**
+     * Bound the on-device search index after a background sync run.
+     * Joins pending background index batches first, so a sync run's
+     * last pages are banked before the cap is enforced (and before
+     * the worker reports success) instead of landing after the prune.
+     */
     suspend fun pruneSearchIndex() {
+        while (pendingIndexJobs.isNotEmpty()) {
+            pendingIndexJobs.toList().forEach { it.join() }
+        }
         runCatching { catalogFtsDao?.pruneToCap() }
     }
 
@@ -714,7 +768,7 @@ open class CatalogRepository @Inject constructor(
             "list:v1", cacheServer(), query?.trim(), type, industry, network, genre,
             language, quality, sort, freeOnly, workRef, page, limit,
         )
-        return cachedFetchValue(key, ttlMs, PostsResponse::class.java, onResult = { cachePosts(it.results) }) {
+        return cachedFetchValue(key, ttlMs, PostsResponse::class.java, onResult = { cachePostsInBackground(it.results) }) {
             val response = apiProvider.current().getPosts(
                 query = query?.takeIf(String::isNotBlank),
                 type = type,
@@ -729,10 +783,6 @@ open class CatalogRepository @Inject constructor(
                 page = page,
                 limit = limit,
             )
-            // F9 (Batch B): every list page feeds the fallback cache, so a
-            // detail tap on one of these rows can still name its title when
-            // the detail call itself fails.
-            cachePosts(response.results)
             response
         }
     }
@@ -751,13 +801,12 @@ open class CatalogRepository @Inject constructor(
         // Fix 4: the "Most copies" rail is a browse answer (10 min) — a
         // revisit inside the window answers from the cache.
         val key = listCacheKey("trending:v1", cacheServer(), type, page, limit)
-        return cachedFetchValue(key, BROWSE_TTL_MS, PostsResponse::class.java, onResult = { cachePosts(it.results) }) {
+        return cachedFetchValue(key, BROWSE_TTL_MS, PostsResponse::class.java, onResult = { cachePostsInBackground(it.results) }) {
             val response = apiProvider.current().getTrending(
                 type = type,
                 page = page,
                 limit = limit,
             )
-            cachePosts(response.results)
             response
         }
     }
@@ -774,13 +823,12 @@ open class CatalogRepository @Inject constructor(
     ): PostsResponse {
         // Fix 4: the "Because you watch" rail is a browse answer (10 min).
         val key = listCacheKey("related:v1", cacheServer(), workId, page, limit)
-        return cachedFetchValue(key, BROWSE_TTL_MS, PostsResponse::class.java, onResult = { cachePosts(it.results) }) {
+        return cachedFetchValue(key, BROWSE_TTL_MS, PostsResponse::class.java, onResult = { cachePostsInBackground(it.results) }) {
             val response = apiProvider.current().getRelated(
                 workId = workId,
                 page = page,
                 limit = limit,
             )
-            cachePosts(response.results)
             response
         }
     }
@@ -1170,7 +1218,7 @@ open class CatalogRepository @Inject constructor(
         val key = listCacheKey(
             "browse:v4-slim1", cacheServer(), type, sort, limit, cursor, industries,
         )
-        return cachedFetch(key, BROWSE_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
+        return cachedFetch(key, BROWSE_TTL_MS, V2BrowsePage::class.java, onResult = { cachePostsInBackground(it.posts) }) {
             val response = try {
                 apiProvider.current().browseWorks(
                     type = type,
@@ -1195,8 +1243,6 @@ open class CatalogRepository @Inject constructor(
             if (!response.ok) return@cachedFetch null
             val artBaseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
             val posts = response.items.map { it.toPost(artBaseUrl) }
-            // F9 (Batch B): v2 browse pages feed the fallback cache too.
-            cachePosts(posts)
             V2BrowsePage(
                 posts = posts,
                 nextCursor = response.nextCursor,
@@ -1236,7 +1282,7 @@ open class CatalogRepository @Inject constructor(
             "search:v4-slim1", cacheServer(), query.trim(), sort, limit, cursor,
             type, genres, industries, network, qualities, languages,
         )
-        return cachedFetch(key, SEARCH_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
+        return cachedFetch(key, SEARCH_TTL_MS, V2BrowsePage::class.java, onResult = { cachePostsInBackground(it.posts) }) {
             val response = try {
                 apiProvider.current().searchWorks(
                     query = query, sort = sort, limit = limit, cursor = cursor, type = type,
@@ -1257,8 +1303,6 @@ open class CatalogRepository @Inject constructor(
             if (!response.ok) return@cachedFetch null
             val artBaseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
             val posts = response.items.map { it.toPost(artBaseUrl) }
-            // F9 (Batch B): v2 search pages feed the fallback cache too.
-            cachePosts(posts)
             V2BrowsePage(
                 posts = posts,
                 nextCursor = response.nextCursor,

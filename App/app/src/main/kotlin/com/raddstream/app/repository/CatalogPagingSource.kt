@@ -144,6 +144,21 @@ class CatalogPagingSource(
     private val keysByLoadKey = mutableMapOf<CatalogPageKey, Set<String>>()
 
     /**
+     * Rows dedupe dropped, per load key (30 Dec 2026): the server
+     * total counts every row it served, duplicates included, but a
+     * dropped duplicate will never load — reporting the raw total
+     * made itemsAfter (and the count line) claim rows that do not
+     * exist in this list: placeholders that never fill, a loaded
+     * count that never reaches the total. Per load key so a reload
+     * replaces its own count instead of double-counting.
+     */
+    private val droppedByLoadKey = mutableMapOf<CatalogPageKey, Int>()
+
+    /** The server total minus every duplicate dedupe has dropped. */
+    private fun adjustedTotal(total: Int?): Int? =
+        total?.minus(droppedByLoadKey.values.sum())?.coerceAtLeast(0)
+
+    /**
      * The key that loads the page before each nextKey this source has
      * handed out. A page's `prevKey` is the key for the page before it, and
      * a cursor is opaque — the only place that key exists is the load that
@@ -233,7 +248,7 @@ class CatalogPagingSource(
             onPageMeta?.invoke(
                 CatalogPageMeta(
                     isFirstPage = true,
-                    totalEstimate = v2.totalEstimate,
+                    totalEstimate = adjustedTotal(v2.totalEstimate),
                     totalCapped = v2.totalCapped,
                     // Answered-empty + DYM is a suggestion, not fuzzy rows.
                     isFuzzy = posts.isNotEmpty() && v2.didYouMean != null,
@@ -241,7 +256,7 @@ class CatalogPagingSource(
                     loadedCount = posts.size,
                 ),
             )
-            val itemsAfter = v2.totalEstimate
+            val itemsAfter = adjustedTotal(v2.totalEstimate)
                 ?.let { (it - posts.size).coerceAtLeast(0) }
                 ?: LoadResult.Page.COUNT_UNDEFINED
             val nextKey = v2NextKey(
@@ -267,7 +282,7 @@ class CatalogPagingSource(
         onPageMeta?.invoke(
             CatalogPageMeta(
                 isFirstPage = true,
-                totalEstimate = resp.total,
+                totalEstimate = adjustedTotal(resp.total),
                 totalCapped = false,
                 isFuzzy = resp.fuzzy,
                 // DYM truth (26 Dec 2026): v2 empty carries did_you_mean
@@ -281,7 +296,7 @@ class CatalogPagingSource(
                 loadedCount = posts.size,
             ),
         )
-        val itemsAfter = (resp.total - posts.size).coerceAtLeast(0)
+        val itemsAfter = ((adjustedTotal(resp.total) ?: resp.total) - posts.size).coerceAtLeast(0)
         val more = resp.results.isNotEmpty() && 1 < resp.totalPages
         val nextKey = if (more) CatalogPageKey.V1(2, posts.size, loadSize) else null
         return page(
@@ -309,14 +324,14 @@ class CatalogPagingSource(
         onPageMeta?.invoke(
             CatalogPageMeta(
                 isFirstPage = false,
-                totalEstimate = page.totalEstimate,
+                totalEstimate = adjustedTotal(page.totalEstimate),
                 totalCapped = page.totalCapped,
                 isFuzzy = page.didYouMean != null,
                 suggestion = page.didYouMean,
                 loadedCount = loadedCount,
             ),
         )
-        val itemsAfter = page.totalEstimate
+        val itemsAfter = adjustedTotal(page.totalEstimate)
             ?.let { (it - loadedCount).coerceAtLeast(0) }
             ?: LoadResult.Page.COUNT_UNDEFINED
         // A null cursor with hasMore true means the server withheld the
@@ -348,14 +363,14 @@ class CatalogPagingSource(
         onPageMeta?.invoke(
             CatalogPageMeta(
                 isFirstPage = false,
-                totalEstimate = resp.total,
+                totalEstimate = adjustedTotal(resp.total),
                 totalCapped = false,
                 isFuzzy = resp.fuzzy,
                 suggestion = resp.suggestion,
                 loadedCount = loadedCount,
             ),
         )
-        val itemsAfter = (resp.total - loadedCount).coerceAtLeast(0)
+        val itemsAfter = ((adjustedTotal(resp.total) ?: resp.total) - loadedCount).coerceAtLeast(0)
         val more = resp.results.isNotEmpty() && key.page < resp.totalPages
         val nextKey = if (more) CatalogPageKey.V1(key.page + 1, loadedCount, key.pageSize) else null
         return page(
@@ -401,6 +416,7 @@ class CatalogPagingSource(
         keysByLoadKey.remove(loadKey)?.let { seenKeys.removeAll(it) }
         val kept = dedupe(posts)
         keysByLoadKey[loadKey] = kept.map { keyOf(it) }.toSet()
+        droppedByLoadKey[loadKey] = posts.size - kept.size
         return kept
     }
 }

@@ -23,6 +23,9 @@ class LandscapeGlitch20261229Test {
 
     @Test fun tickerClockQuantized() {
         val s = src("src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt")
-        assertTrue(s.contains("/ 500L * 500L"))
+        // Chrome clock still quantized to 500 ms steps (now via
+        // chromeClockMs); the subtitle overlay reads the unfloored
+        // clock on its own flow instead.
+        assertTrue(s.contains("positionMs = chromeClockMs(displayClockMs)"))
     }
 }

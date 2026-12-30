@@ -228,6 +228,30 @@ internal fun tickerClockMs(
 internal fun quantizedStartElapsedMs(elapsedMs: Long): Long =
     elapsedMs.coerceAtLeast(0L) / 1_000L * 1_000L
 
+/**
+ * Chrome clock quantum (30 Dec 2026): the published position floors
+ * to 500 ms steps so the seekbar/chrome recompose at most 2x/s (the
+ * seekbar interpolates between steps). The subtitle overlay must
+ * NOT read this clock: a cue starting just after a step waited the
+ * floor remainder plus a ticker visit — ~700 ms late. The overlay
+ * reads [subtitleClockMs] (the same display position, unfloored,
+ * on its own flow so only the overlay subtree recomposes).
+ */
+internal fun chromeClockMs(displayMs: Long): Long =
+    displayMs.coerceAtLeast(0L) / 500L * 500L
+
+/** The overlay subtitle clock: the display position, never floored. */
+internal fun subtitleClockMs(displayMs: Long): Long = displayMs.coerceAtLeast(0L)
+
+/**
+ * Which clock the overlay paints from: its own unfloored clock once
+ * the ticker has published one, else the chrome position (the first
+ * frames after an overlay loads, before the next 200 ms tick, must
+ * not paint cues from 0 over a resumed scene).
+ */
+internal fun overlayClockMs(subtitleClockMs: Long, chromePositionMs: Long): Long =
+    if (subtitleClockMs > 0L) subtitleClockMs else chromePositionMs.coerceAtLeast(0L)
+
 /** No-frame-advancing watchdog window: picture absent this long while the clock runs is a failure, not a start. */
 internal const val NO_FRAME_ADVANCING_AFTER_MS: Long = 4_000L
 

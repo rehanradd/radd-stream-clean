@@ -32,6 +32,7 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.ResumeIdentityPurge
 import com.raddstream.app.player.AbRepeat
 import com.raddstream.app.player.seekResetForNewEpisode
+import com.raddstream.app.player.trackModesResetForNewEpisode
 import com.raddstream.app.player.ResumeIdentity
 import com.raddstream.app.player.SeekArm
 import com.raddstream.app.player.SeekPath
@@ -773,6 +774,17 @@ class PlayerViewModel @Inject constructor(
 
     private val _ui = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _ui.asStateFlow()
+
+    /**
+     * The overlay subtitle clock (30 Dec 2026): the ticker's display
+     * position UNfloored, on its own flow. uiState.positionMs floors
+     * to 500 ms steps for the chrome (see chromeClockMs); cues read
+     * from it landed ~700 ms late. Only the overlay collects this,
+     * so the 200 ms tick recomposes the cue pill, never the chrome.
+     * Published only while an overlay file is loaded.
+     */
+    private val _subtitleClockMs = MutableStateFlow(0L)
+    val subtitleClockMs: StateFlow<Long> = _subtitleClockMs.asStateFlow()
 
     private val _events = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<PlayerEvent> = _events.asSharedFlow()
@@ -1558,6 +1570,24 @@ class PlayerViewModel @Inject constructor(
                         kidsUnlockGranted = false
                         _ui.update { it.copy(locked = true) }
                         }
+                    // Audio-only/stereo-only never ride into a new
+                    // episode (voice without video). beginBundle
+                    // resets them before install; this covers a
+                    // bundle installed by any other door, where the
+                    // service may already have applied the old
+                    // intent — so the controller is re-enabled too,
+                    // not just the flags. Same-episode reloads keep
+                    // the key and never reach here.
+                    if (b != null && (_ui.value.audioOnly || _ui.value.stereoOnly)) {
+                        _ui.update { trackModesResetForNewEpisode(it) }
+                        publishTrackIntent()
+                        controller?.let { c ->
+                            c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                                .setMaxAudioChannelCount(Integer.MAX_VALUE)
+                                .build()
+                        }
+                    }
                 } else if (b != null) {
                     // 3902: same episode, new address (Poison 480p
                     // reload) — the prepared Next survives untouched.
@@ -2242,6 +2272,24 @@ class PlayerViewModel @Inject constructor(
                     val provenNoFrameStart =
                         c.playbackState == Player.STATE_READY &&
                             knownAudioOnlyNow
+                    // The one display position this tick: chrome gets
+                    // it floored to 500 ms steps (positionMs below),
+                    // the subtitle overlay gets it raw on its own
+                    // flow — cues read from the floored clock landed
+                    // ~700 ms late (floor remainder + ticker visit).
+                    val displayClockMs = tickerClockMs(
+                        _ui.value.firstFrameRendered || provenNoFrameStart,
+                        _ui.value.ownStartPositionMs,
+                        ResumeGuard.displayPositionMs(
+                            position, pendingSeekTargetMs,
+                            pendingSeekSinceMs, now,
+                            resumeGuardMs,
+                            c.playbackState == Player.STATE_READY,
+                        ),
+                    )
+                    if (customSubtitleFile != null) {
+                        _subtitleClockMs.value = subtitleClockMs(displayClockMs)
+                    }
                     _ui.update {
                         // 3669: some prints report duration unset while
                         // contentDuration knows it — take either before
@@ -2298,17 +2346,10 @@ class PlayerViewModel @Inject constructor(
                             // Glitch fix: publish clock at 500ms
                             // steps; seekbar interpolates between.
                             // Raw 200ms position recomposed whole
-                            // chrome 5x/s (CPU/FPS jank).
-                            positionMs = tickerClockMs(
-                                it.firstFrameRendered || provenNoFrameStart,
-                                it.ownStartPositionMs,
-                                ResumeGuard.displayPositionMs(
-                                    position, pendingSeekTargetMs,
-                                    pendingSeekSinceMs, now,
-                                    resumeGuardMs,
-                                    c.playbackState == Player.STATE_READY,
-                                ),
-                            ) / 500L * 500L,
+                            // chrome 5x/s (CPU/FPS jank). The
+                            // subtitle overlay reads the unfloored
+                            // displayClockMs on its own flow instead.
+                            positionMs = chromeClockMs(displayClockMs),
                             bufferedMs = tickerClockMs(
                                 it.firstFrameRendered || provenNoFrameStart,
                                 it.ownStartPositionMs,
@@ -5278,8 +5319,14 @@ class PlayerViewModel @Inject constructor(
             armTickerGateForNewItem()
             // Saved global aspect preference is honoured across
             // titles/episodes; only pan resets per scope.
+            // Audio-only/stereo-only are this-episode picks: carried
+            // into the next episode they disable its video before it
+            // starts (voice without video). Reset here, before
+            // installBundle, and re-publish the track intent so the
+            // service installs video-enabled on the new item.
+            _subtitleClockMs.value = bankedSeekForBundle ?: 0L
             _ui.update {
-                it.copy(
+                trackModesResetForNewEpisode(it).copy(
                     abRepeat = AbRepeat(),
                     videoPan = Offset.Zero, hasNextEpisode = null,
                     // Shared-position flaw: a new title/episode must
@@ -5297,6 +5344,7 @@ class PlayerViewModel @Inject constructor(
                     pendingSpeed = null,
                 )
             }
+            publishTrackIntent()
             lastAbLoopAtMs = null
             abRepeatScopeKey = scopeKey
             // PL-16: a new file starts at 0 — the old file's last played
@@ -10544,7 +10592,11 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
-        val virtual = _ui.value.positionMs - _ui.value.subtitle.delayMs
+        // The unfloored overlay clock, not the 500 ms chrome clock:
+        // a jump judged from the floored position can re-land on the
+        // line already showing.
+        val virtual = overlayClockMs(_subtitleClockMs.value, _ui.value.positionMs) -
+            _ui.value.subtitle.delayMs
         val target = if (next) SubtitleLineJump.nextStart(file.cueBoundaries(), virtual)
         else SubtitleLineJump.prevStart(file.cueBoundaries(), virtual)
         if (target == null) {

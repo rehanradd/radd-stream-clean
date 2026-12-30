@@ -30,6 +30,46 @@ internal const val SYNC_MAX_TITLES_PER_RUN: Int = 5_000
 internal const val SYNC_POSTER_WARM_MAX: Int = 100
 
 /**
+ * Legacy-loop cap on a metered connection (25 pages of [SYNC_PAGE_LIMIT]):
+ * enough trending titles to seed instant search on first install, without
+ * the full 250-request walk on mobile data. The overnight unmetered run
+ * banks the rest; the verified door above it is one manifest check plus a
+ * delta/snapshot only when the generation actually changed.
+ */
+internal const val SYNC_MAX_TITLES_METERED: Int = 500
+
+/** How much legacy paging one sync run may do. [maxTitles] 0 = skip it. */
+internal data class LegacySyncBudget(val maxTitles: Int, val posterWarmMax: Int)
+
+/**
+ * The legacy trending loop is only a fallback for a door that could not
+ * serve ([CatalogIndexSyncOutcome.KeptOld]: old server / failed check).
+ * When the door swapped or confirmed the local index current, FTS already
+ * holds the full verified catalog, so re-paging the top 5,000 titles
+ * (250 requests, every cold start, mobile data included) bought nothing.
+ * On metered data the fallback is capped and poster warming is skipped
+ * (100 posters ≈ 3–6 MB); unmetered keeps the full overnight budget.
+ * Pure, so the data-spend rule is pinned without a device.
+ */
+internal fun legacySyncBudget(
+    outcome: CatalogIndexSyncOutcome,
+    metered: Boolean,
+): LegacySyncBudget = when (outcome) {
+    CatalogIndexSyncOutcome.NoOp,
+    is CatalogIndexSyncOutcome.Swapped,
+    -> LegacySyncBudget(maxTitles = 0, posterWarmMax = 0)
+    is CatalogIndexSyncOutcome.KeptOld ->
+        if (metered) {
+            LegacySyncBudget(maxTitles = SYNC_MAX_TITLES_METERED, posterWarmMax = 0)
+        } else {
+            LegacySyncBudget(
+                maxTitles = SYNC_MAX_TITLES_PER_RUN,
+                posterWarmMax = SYNC_POSTER_WARM_MAX,
+            )
+        }
+}
+
+/**
  * The overnight window, shared by both preload workers: unmetered network
  * only (never mobile data), charging, idle, battery not low, storage not
  * low. The trade-off is stated, not hidden: a phone that is rarely

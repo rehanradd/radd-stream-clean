@@ -17,6 +17,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -222,7 +224,14 @@ internal fun NativeSubtitlePill(state: PlayerUiState, clearanceDp: Float = 72f) 
 @Composable
 internal fun SubtitleOverlay(state: PlayerUiState, vm: PlayerViewModel, clearanceDp: Float = 72f) {
     if (state.customSubtitleLoaded == null) return
-    val cues = vm.overlayCues(state.positionMs)
+    // The unfloored subtitle clock, not state.positionMs: the chrome
+    // clock floors to 500 ms steps and cues read from it landed
+    // ~700 ms late. Collecting this flow recomposes only the cue
+    // pill on each 200 ms tick, never the whole chrome.
+    val subtitleClockMs by vm.subtitleClockMs.collectAsState()
+    val cues = vm.overlayCues(
+        com.raddstream.app.viewmodel.overlayClockMs(subtitleClockMs, state.positionMs),
+    )
     if (cues.isEmpty()) return
     val s = state.subtitle
     BoxWithConstraints(Modifier.fillMaxSize()) {

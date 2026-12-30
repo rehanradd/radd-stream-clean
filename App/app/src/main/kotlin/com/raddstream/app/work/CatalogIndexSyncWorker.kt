@@ -8,9 +8,11 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
+import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.local.CatalogCardDao
 import com.raddstream.app.data.local.CatalogFtsDao
 import com.raddstream.app.data.local.CatalogFtsEntity
+import com.raddstream.app.data.local.CatalogIndexMetaEntity
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.prefetchPosterArt
@@ -33,8 +35,10 @@ import kotlinx.coroutines.ensureActive
  * their posters still downloaded on demand).
  *
  * The verified catalog-index door syncs Room v20 cards first
- * (checksum + atomic swap, old index kept on failure); this legacy loop
- * keeps the FTS index fresh until Search reads the cards.
+ * (checksum + atomic swap, old index kept on failure); the legacy loop
+ * runs only when that door could not serve, capped on metered data —
+ * see [legacySyncBudget]. When the door swapped or confirmed the index
+ * current, FTS is rebuilt/confirmed from the local cards with no paging.
  *
  * A failure never retries: the next day covers it — the same rule
  * [com.raddstream.app.data.cache.CacheSweepWorker] follows, because a
@@ -59,25 +63,48 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
             // Search reads catalog_cards, so offline search never regresses.
             val outcome = syncCatalogIndexDoor(apiProvider.get().current(), cardDaoProvider.get())
             android.util.Log.i("CatalogIndexSync", "outcome=$outcome")
-            if (outcome is CatalogIndexSyncOutcome.Swapped) {
-                // Search reads FTS: rebuild it from the verified cards
-                // so the full local index answers instantly offline.
-                runCatching {
-                    val cards = cardDaoProvider.get().allOrdered()
-                    ftsDaoProvider.get().replaceAll(
-                        cards.map {
-                            CatalogFtsEntity(it.title, it.year, it.type, it.posterUrl, it.popularity)
-                        },
-                    )
-                    android.util.Log.i("CatalogIndexSync", "ftsRebuilt=${cards.size}")
+            val metered = ConnectivityProbe.isMetered(applicationContext)
+            // Search reads FTS: rebuild it from the verified cards
+            // whenever the cards' generation is not the one FTS was
+            // last rebuilt from — a fresh swap, or an earlier rebuild
+            // that failed after the swap committed (the next run then
+            // answers NoOp and would otherwise leave FTS stale/empty
+            // forever). Local Room work only, no network.
+            runCatching {
+                val cardDao = cardDaoProvider.get()
+                val generation = cardDao.meta("generation")
+                if (!generation.isNullOrBlank() &&
+                    cardDao.meta("fts_generation") != generation
+                ) {
+                    val cards = cardDao.allOrdered()
+                    if (cards.isNotEmpty()) {
+                        ftsDaoProvider.get().replaceAll(
+                            cards.map {
+                                CatalogFtsEntity(it.title, it.year, it.type, it.posterUrl, it.popularity)
+                            },
+                        )
+                        cardDao.putMeta(CatalogIndexMetaEntity("fts_generation", generation))
+                        android.util.Log.i("CatalogIndexSync", "ftsRebuilt=${cards.size}")
+                    }
                 }
+            }
+            if (outcome is CatalogIndexSyncOutcome.Swapped && !metered) {
+                // 100 posters ≈ 3–6 MB: never on metered data.
                 runCatching { prefetchPosterArt(applicationContext, cardDaoProvider.get().topPosterUrls(100)) }
                     .onFailure {
                         com.raddstream.app.diagnostics.DiagnosticsBus
                             .recordBackground("catalog-index-posters", "error", it)
                     }
             }
-            syncCatalogIndex(catalog, prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) })
+            val budget = legacySyncBudget(outcome, metered)
+            if (budget.maxTitles > 0) {
+                syncCatalogIndex(
+                    catalog,
+                    maxTitles = budget.maxTitles,
+                    posterWarmMax = budget.posterWarmMax,
+                    prefetchPosters = { urls -> prefetchPosterArt(applicationContext, urls) },
+                )
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -103,7 +130,10 @@ class CatalogIndexSyncWorker @AssistedInject constructor(
          * Launch sync: any network (Wi-Fi or mobile data), battery and
          * storage not low. First install must not wait for overnight
          * charging — local search is a core fast feature. Manifest
-         * check is tiny; snapshot only when generation changed.
+         * check is tiny; snapshot only when generation changed. The
+         * legacy paging fallback is skipped when the door served and
+         * capped on metered data ([legacySyncBudget]), so a cold
+         * start on mobile data never walks 250 catalog pages.
          */
         fun launchRequest() = OneTimeWorkRequestBuilder<CatalogIndexSyncWorker>()
             .setConstraints(

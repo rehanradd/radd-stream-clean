@@ -68,6 +68,41 @@ class CatalogPreloadTest {
     }
 
     @Test
+    fun `legacy paging is skipped when the verified door served`() {
+        // Swapped/NoOp: FTS already holds the full verified catalog, so
+        // the 250-page legacy walk buys nothing — on any network.
+        for (metered in listOf(false, true)) {
+            assertEquals(
+                LegacySyncBudget(0, 0),
+                legacySyncBudget(CatalogIndexSyncOutcome.NoOp, metered),
+            )
+            assertEquals(
+                LegacySyncBudget(0, 0),
+                legacySyncBudget(
+                    CatalogIndexSyncOutcome.Swapped("gen", 5_000),
+                    metered,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `legacy paging fallback is capped on metered data`() {
+        val keptOld = CatalogIndexSyncOutcome.KeptOld("manifest")
+        // Metered: 25 pages seed instant search, no poster warming;
+        // the overnight unmetered run banks the full 5,000 + posters.
+        assertEquals(
+            LegacySyncBudget(SYNC_MAX_TITLES_METERED, 0),
+            legacySyncBudget(keptOld, metered = true),
+        )
+        assertEquals(25, SYNC_MAX_TITLES_METERED / SYNC_PAGE_LIMIT)
+        assertEquals(
+            LegacySyncBudget(SYNC_MAX_TITLES_PER_RUN, SYNC_POSTER_WARM_MAX),
+            legacySyncBudget(keptOld, metered = false),
+        )
+    }
+
+    @Test
     fun `sync request is daily in the overnight window`() {
         val request = CatalogIndexSyncWorker.request()
         assertEquals(TimeUnit.DAYS.toMillis(1), request.workSpec.intervalDuration)
