@@ -2078,6 +2078,7 @@ class PlaybackService : MediaSessionService() {
                 val active = bundle.renditions.getOrNull(decision.index) ?: return
                 val hopped = active.retargetedToBackup(
                     decision.playUrl, decision.streamId,
+                    headers = store.peekHeaders(decision.streamId),
                 )
                 // Batch D: the backup is the copy actually
                 // playing now — install it, or download-current,

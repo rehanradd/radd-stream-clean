@@ -58,13 +58,21 @@ object MediaHeaderResolver {
         registry: UrlHeaderRegistry,
     ): Map<String, String> {
         val registered = registry.resolve(uri)
-        if (registered.isNotEmpty()) return registered
+        // Every path gets media-header correction (Referer/Origin/
+        // Sec-Fetch fill, Referrer spelling) — non-minted copies
+        // previously went raw and hotlink-gated hosts 403'd.
+        if (registered.isNotEmpty()) {
+            return HttpHeaders.correctedMediaHeaders(registered, uri)
+        }
         if (activeHeaders.isEmpty()) return emptyMap()
         // Batch E: secrets are gated once, for every shape below.
         // Same host without a downgrade keeps them; a cross-host
         // or downgraded leg keeps identity only. The registry
         // branch above is the registered-leg exception.
-        val gated = HttpHeaders.forTarget(activeHeaders, activePlayUrl, uri)
+        val gated = HttpHeaders.forTarget(
+            HttpHeaders.correctedMediaHeaders(activeHeaders, activePlayUrl ?: uri),
+            activePlayUrl, uri,
+        )
         val playPath = activePlayUrl.orEmpty()
             .substringBefore('#').substringBefore('?').lowercase()
         // Alias spellings (m3u8/manifest/apple_hls/mpd) are the

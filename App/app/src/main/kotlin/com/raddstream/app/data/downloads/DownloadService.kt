@@ -177,7 +177,10 @@ internal fun downloadOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
 internal fun progressiveDownloadHeaders(
     persisted: Map<String, String>,
     registryHeaders: Map<String, String>,
-): Map<String, String> = persisted.ifEmpty { registryHeaders }
+): Map<String, String> =
+    // Persisted wins per-name; registry fills gaps a partial
+    // persisted map would otherwise shadow.
+    com.raddstream.app.http.HttpHeaders.merge(registryHeaders, persisted)
 
 /**
  * 7 Dec 2026 (flaky failed-load retry): the single connection's first
@@ -1622,7 +1625,15 @@ class DownloadService : Service() {
             }
             val downloader = HlsFileDownloader(
                 OkHttpHlsFileFetcher(id),
-                HlsFileHeadersProvider { playlistHeaders },
+                // Per-leg identity like the player: cross-host
+                // segment/key legs must not receive playlist
+                // Cookie/Authorization unchanged.
+                HlsFileHeadersProvider { url ->
+                    com.raddstream.app.http.MediaHeaderResolver.resolve(
+                        url, playlistUrl, "hls", playlistHeaders,
+                        com.raddstream.app.http.UrlHeaderRegistry.shared,
+                    )
+                },
                 segmentWindow = DownloadConcurrency.hlsWindowPerTitle(parallelLimit),
                 availableBytes = {
                     runCatching {

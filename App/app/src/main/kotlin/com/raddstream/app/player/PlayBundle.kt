@@ -295,6 +295,7 @@ internal fun PlaybackRendition.retargetedToRung(
 internal fun PlaybackRendition.retargetedToBackup(
     playUrl: String,
     streamId: String,
+    headers: Map<String, String> = emptyMap(),
 ): PlaybackRendition {
     val remaining = playback.backupStreamIds
         .dropWhile { it != streamId }.drop(1)
@@ -312,6 +313,9 @@ internal fun PlaybackRendition.retargetedToBackup(
             protocol = playback.resolvedProtocol(),
             mimeType = playback.resolvedMimeType(),
             backupStreamIds = remaining,
+            // Backup copy keeps its own staged identity; empty
+            // headers here sent it naked to hotlink-gated hosts.
+            httpHeaders = headers,
         ),
         tracks = TracksInfo(),
         coverage = Coverage(),
