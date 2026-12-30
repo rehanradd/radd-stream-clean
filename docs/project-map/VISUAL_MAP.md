@@ -1,0 +1,235 @@
+# RADD STREAM — VISUAL MAP (one look = exact place)
+
+Updated 30 Dec 2026. Simple words. No UI changes. Only `main` branch.
+App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
+**Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
+**Before new work:** search this map + grep name. Duplicate feature under new name = wrong.
+
+---
+
+## 1. Whole system picture
+
+```mermaid
+flowchart LR
+  USER[User phone] --> APP[App<br/>Home Search Detail Player Downloads]
+  APP -->|metadata tiers recipes proof<br/>NEVER video| API[Backend API<br/>catalog_api.py :18082]
+  API --> DB[(SQLite WAL<br/>titles links renditions<br/>recipes proof serving)]
+  ADMIN[Admin panel :18080<br/>host on/off prove] --> DB
+  CHECK[Checker / ranking<br/>prove promote] --> DB
+  APP -->|mint recipe on phone| HOST[Host CDN<br/>video pieces]
+  HOST -->|HLS / progressive pieces| APP
+  APP --> LOCAL[(Downloaded local file<br/>+ audio/subtitle sidecars)]
+  GH[GitHub main only] --> CI[CI build test lint paparazzi]
+  CI --> APK[APK artifact]
+  APK --> LIM[Limrun cloud Android<br/>radddevelopers@gmail.com]
+  FRA[Frankfurt VM<br/>backend push keep-busy] --> GH
+  MUM[Mumbai VM<br/>heavy test shard keep-busy] -.-> FRA
+```
+
+| Part | Job | Exact place | Proof |
+|---|---|---|---|
+| App | Play/download/local, fast feel | `App/app/src/main/kotlin/com/raddstream/app/` 442 files | CI + Limrun |
+| Backend API | Truth: tiers, proof, recipes, config | `api/catalog_api.py` 13,418 lines | smoke 23, health 200 |
+| Admin | Host gate, catalog edit, controls | `admin/panel/admin_v2/` | panel tests |
+| DB | Host/link/recipe truth | `db/data/*.db` WAL, never plain-copy | SQLite backup API only |
+| Host CDN | Real video pieces | outside, per-host | device play+download |
+| CI | Compile/test proof | GitHub Actions Android CI | 4 jobs green |
+| Limrun | Real device proof | cloud Android, auto-login email | per-host chart |
+
+---
+
+## 2. Identity chain — heart of everything
+
+```mermaid
+flowchart LR
+  D[1 DETAIL<br/>DetailViewModel] --> L[2 LADDER<br/>QualityLadder]
+  L --> M[3 MINT<br/>RecipeRunner race]
+  M --> P[4 PLAY<br/>PlayerViewModel<br/>PlaybackService]
+  M --> DL[5 DOWNLOAD<br/>DownloadService]
+  DL --> LO[6 LOCAL<br/>DownloadedLocalResolver]
+  P --> R[7 RESUME<br/>ResumeSeed latest-event]
+  LO --> R
+  R --> D
+```
+
+**Identity card carried every step:** scope (work/post + season + episode) · band/exact height · copy/link/recipe id · protocol/MIME/container · audio/subtitle truth · expiry/range/size/coverage · playable vs download-only.
+**Break rule:** any step drops/changes one field silently = wrong copy, wrong episode, black screen, wrong download. Fix place = that step, install-complete-or-clear.
+
+| Step | Main files | Logic | Tests look for | Common bug → fix place |
+|---|---|---|---|---|
+| 1 Detail | `viewmodel/DetailViewModel.kt`, `TwoButtonDetail.kt`, `ReleaseLayoutBuilder.kt`, `DetailPreResolve.kt`, `repository/CatalogRepository.kt` | Load title, prints, stage ladder, play/download doors, warm, local check first | Detail*, TwoButton* | Wrong title/season reuse → `NavGraph.kt` singleTop identity. Stale forever → `DetailMemoryCache.kt` cachedAt. Warm wrong language → `MintWarmStarter.kt` |
+| 2 Ladder | `player/QualityLadder.kt`, `network/models/V2Wire.kt`, `V2CatalogWire.kt`, `QualityCategory.kt`, `PlayerPolicyBridge.kt` | Tiers→rungs, protocol/MIME truth, dead never playable, backup compat | QualityLadder*, DashLadder*, AutoLadder* | DASH called HLS → `ladderProtocolFor`. Dead decrypt crowns → playable filter. Synthetic band relabel → TwoButtonDetail merge donors |
+| 3 Mint | `player/recipe/RecipeRunner.kt`, `RecipeEngine.kt`, `RecipeTypes.kt`, `RecipeWave.kt`, `MintWarmStore.kt`, `network/models/RecipeWire.kt` | Race copies, probe init+first segment, dead-only exclude, expiry margin | Recipe*, MintWarm* | Init live segment dead passes → probe both. Ready copy discarded → wave exclude. Timeout=dead → dead-only list. Play-only downloads → can_download gate |
+| 4 Play | `viewmodel/PlayerViewModel.kt`, `player/PlaybackService.kt`, `PlayBundle.kt`, `StartDeadline.kt`, `RenditionFailover.kt`, `MidPlayStallWatchdog.kt` | First frame watchdog, failover, retarget install-or-clear, subtitle generation, next/prev local-first | Player*, SilentFailover*, MidPlayback* | Voice no video → `StartDeadline.knownAudioOnly`. Black freeze → watchdog extension. Old copy facts retained → `retargetedToRung/Backup`. Subtitle resurrects → generation guard |
+| 5 Download | `data/downloads/DeviceDownloadsRepository.kt`, `DownloadService.kt`, `SegmentedDownload.kt`, `HlsFileDownloader.kt`, `HlsFilePlaylist.kt` | Same copy as play, validator/If-Range, generation, FGS, selected tracks, expiry remint | Download*, Segmented*, HlsFile* | Partial READY → approx gate. Bytes deleted → Failed keeps. Splice two files → validator. Pause race → generation+join |
+| 6 Local | `DownloadedLocalResolver.kt`, `OfflineSidecars.kt`, `DownloadsViewModel.kt`, keep: `data/cache/HlsKeepDownloader.kt` | Exact scope READY only, E1≠E10, ambiguity=miss, sidecars publish-kept | DownloadedLocalResolver*, OfflineSidecars* | Wrong episode → resolver scope. Online mint for local → warm cancel. Corrupt loop → no auto-wave local |
+| 7 Resume | `viewmodel/ResumeSeed.kt`, `data/LocalResumeRepository.kt`, `WatchHistory.kt`, `sync/SyncAccountRepository.kt`, `EpisodeOffsets.kt` | Latest event wins, rewind/restart tombstone, pack offset | ResumeSeed*, LocalResume* | Old bigger position wins → latest-event. Restart ignored → tombstone. Pack wrong scene → EpisodeOffsets caller (owed) |
+
+---
+
+## 3. Symptom → exact place (bug finder)
+
+| User sees | First check | File |
+|---|---|---|
+| Voice plays, black screen | Unsupported video called audio-only? Watchdog disarmed? | `player/StartDeadline.kt`, `PlaybackService.kt` |
+| Freeze at start, some titles | Probe segment? Ready copy discarded? Timeout dead? | `player/recipe/RecipeRunner.kt`, `RecipeWave.kt` |
+| Some hosts play, some 403 | Cookie/Auth lost cross-domain extensionless piece? Or stripped leak guard too strict, exact-register needed? | `http/MediaHeaderResolver.kt`, `HeaderAwareHttpDataSource.kt` |
+| Link expired mid-play | Remint budget, expiry advance next rank, report strike | `RenditionFailover.kt`, `PlayerViewModel.kt` |
+| Wrong quality/copy/language | Ladder merge, mint warm identity, retarget clear | `QualityLadder.kt`, `MintWarmStore.kt`, `PlayBundle.kt` |
+| Next episode skipped | Transient timeout treated missing? | `PlayerViewModel.kt` Missing vs Transient |
+| Download truncated READY | Approx total gate, exact/frozen only | `DownloadService.kt` finish gates |
+| Download restart from zero | Failed deletes bytes, validator, journal | `SegmentedDownload.kt`, `DownloadService.kt` |
+| Download wrong audio/subtitle | Selected tracks wiring, sidecar publish-kept | `HlsFilePlaylist.kt`, `DetailViewModel.kt` entry, `OfflineSidecars.kt` |
+| Downloaded plays online/wrong episode | Exact resolver, warm cancel, local flag | `DownloadedLocalResolver.kt`, `PlayerUiState.isDownloadedLocal` |
+| App hang / slow Home | Main-thread IO/Gson, memoization, poster tile | `HomeViewModel.kt`, `CatalogImage.kt`, `PosterPrefetch.kt` |
+| Search old posters | Settled key mismatch | `SearchViewModel.kt` SearchLoadedKey |
+| Live TV black voice | READY ≠ first frame | `ui/screens/LiveTvScreen.kt` |
+| Host disabled but app still shows | Cache max-stale gate-class, backend gate | `network/HttpCache.kt`, backend `catalog_api.py` host_truth |
+| CI compile cascade 96 errors | Nested block comment trap in comment text | search comment slash-star in changed file |
+| Backend count wrong | Stale docs vs DB live truth | DB `hosts` table, never docs |
+
+---
+
+## 4. Host play + download — why some work, some not
+
+```mermaid
+flowchart TD
+  A[Host copy] --> B{Shape known?<br/>HLS progressive DASH unknown}
+  B -->|DASH| C[Play yes<br/>Download NO gate]
+  B -->|HLS| D[Probe init + first segment]
+  B -->|Progressive| E[Probe range + validator]
+  B -->|Unknown| F[Stay unknown<br/>sniff/gate, never guess]
+  D --> G{Headers follow<br/>cross-domain piece?}
+  E --> G
+  G -->|403| H[Exact-register headers<br/>or next copy]
+  G -->|OK| I[First frame?]
+  I -->|No frame, audio| J[Watchdog failover<br/>not audio-only]
+  I -->|Frame| K[Play locked copy]
+  K --> DL[Download SAME copy<br/>selected audio/subtitle]
+  DL --> LO[Local file READY<br/>exact scope]
+```
+
+**Host truth 29 Dec:** 87 hosts · 18 proven enabled · 5 conditional · 64 disabled · titles playable 10,756 · downloadable 6,426 · backend proven ≠ device proof (device was 4/18).
+**Download-zero enabled:** vidrift, vidraft, vixsrc, videst, insertunit, mxdrop. **Conditional near-zero:** hubcloud, vidbolt.
+**Per-host proof (must, Limrun):** admin enable one → refresh → panel OFF really closes → 2–3 titles movie+series → Play first frame/seek/pause/resume own position → quality same copy → audio/subtitle truth → Download same copy pause/resume → airplane local Play → Next local. Mixed pass ≠ proven. Show host chart when new host proved.
+
+---
+
+## 5. App areas map
+
+```mermaid
+flowchart TB
+  subgraph FAST[Feel fast]
+    HOME[Home rails tokens<br/>cache IO off-main]
+    SEARCH[Search settled key<br/>FTS paging]
+    POSTER[Poster prefetch key<br/>= display key]
+    SPLASH[Splash overlay ungate<br/>seed gate first-frame]
+  end
+  subgraph SAFE[Safety]
+    HDR[Header strip cross-host<br/>exact-register escape]
+    RANGE[Range strict 206/416<br/>validator If-Range]
+    PROXY[Loopback proxy<br/>token bounded]
+    RECIPE[Recipe can_download<br/>proof gate]
+  end
+  subgraph STORE[Storage]
+    DEV[Device download ledger]
+    KEEP[Keep cache separate]
+    AHEAD[Ahead seed separate]
+  end
+```
+
+| Area | Files | Guard already exists — do not rebuild |
+|---|---|---|
+| Home/Search/Live | `HomeViewModel.kt`, `SearchViewModel.kt`, `LiveTvViewModel.kt`, `CatalogImage.kt`, `PosterPrefetch.kt` | Section tokens, settled key, lazy LiveTV, first-frame Live, prefetch key, derived chrome, cast cap4, detail progress isolated |
+| Headers/HTTP | `http/MediaHeaderResolver.kt`, `HeaderAwareHttpDataSource.kt`, `HttpHeaders.kt`, `OkHttpHeaders.kt`, `network/HttpCache.kt` | Extensionless leg headers, strip Cookie/Auth cross-host/downgrade, registry binding, no max-stale gate |
+| Cache/keep/ahead | `data/cache/*`, `repository/CacheRepository.kt` | Seed gate, strict range, proxy token, proven-HLS keep only. Keep ≠ device download |
+| Startup | `MainActivity.kt`, `RaddStreamApplication.kt`, `DeferredStartup.kt`, `NavGraph.kt` | Splash ungate no visual change, ledger/codec IO off-main, Detail identity singleTop |
+| Other existing | ads, audio, subtitles, kids, follow, probe/beacon, sync/VIP, share, update, images | Search map/grep first, never recreate |
+
+---
+
+## 6. Backend map
+
+```mermaid
+flowchart LR
+  APP[App] --> API[catalog_api.py<br/>13,418 lines :18082]
+  API --> TRUTH[host_truth serving_truth<br/>recipe_pool_allowed]
+  TRUTH --> DB[(SQLite WAL)]
+  PANEL[panel_http_server.py<br/>panel_business_logic.py :18080] --> DB
+  RANK[ranking prove promote<br/>dry-run gated] --> DB
+  SCRAPE[scraper capture ingest<br/>gated] --> DB
+  RECIPES[recipes checker<br/>templates dry-run] --> DB
+```
+
+| Backend part | Exact place | Rule |
+|---|---|---|
+| API routes/truth/mint/prepare | `api/catalog_api.py` only, symlinks never edit | py_compile before restart, smoke 23 |
+| Home reader | `api/home_section_reader.py` shared API+admin | Do not build second reader |
+| Admin host/catalog | `admin/panel/admin_v2/host_control.py`, `catalog_links_*`, `titles_editor*` | Body cap/timeout/IP pin/allowlist fail-closed, restart owed |
+| DB | `db/data/radd_new_sample.db`, `admin_v2.db`, `user_state.db` | WAL never plain-copy, backup API, migrations gated |
+| Hosts/recipes | `hosts/` docs only, `recipes/check_recipes.py`, templates | Dry-run default, apply after backup, retired exit 64 never run |
+| Ranking/scraper/tools | `ranking/`, `scraper/`, `tools/` | Check existing repair before new script |
+| Held risky | helper whitelist, public host-testing, debug ingest, ads half-removal, hubcloud material | Do not apply blindly |
+
+---
+
+## 7. Proof pipeline — how we know it works
+
+```mermaid
+flowchart LR
+  FIX[Fix + test] --> PUSH[Frankfurt token push<br/>main only, no asking]
+  PUSH --> CI{CI 4 jobs green?<br/>build test lint paparazzi}
+  CI -->|Red| LOG[Exact log e: / test name<br/>cloud browser signed-in]
+  LOG --> FIX
+  CI -->|Green| APK[APK artifact]
+  APK --> LIM[Limrun install<br/>Profile build verify]
+  LIM --> HOST[Per-host play+download<br/>airplane local]
+  HOST --> CHART[Host proved chart<br/>flaws first rating]
+```
+
+| Proof | Pass means | Fail action |
+|---|---|---|
+| CI | Compile + tests + lint + goldens | Exact log, fix root, push, recheck |
+| Backend | health 200, smoke 23, test shard pass, load safe | py_compile, relevant tests, restart only proven |
+| Limrun | First frame, seek, resume, download, local offline | Exact host/title/step flaw, fix that place |
+| VMs | Keep-busy timer, load Frankfurt ~2 Mumbai ~1 | Nice/quota, never disturb checker/API/admin |
+
+**Owed now:** CI green latest main · Limrun per-host proof · backend restart proven code · Frankfurt disk 89% cleanup · pack offset caller · badge labels.
+
+---
+
+## 8. Rules every AI follows
+
+1. Only main branch. Push Frankfurt token automatic. Cloud browser only, never mobile browser.
+2. No UI changes. New ideas tell user only, create only on user order.
+3. Map first, grep existing, never duplicate under new name.
+4. Unknown stays unknown. Exact height only proven. Claimed labelled claimed.
+5. Backend dry-run default, backup before DB write, secrets never printed/committed.
+6. Comment trap: never slash-star sequence inside Kotlin comments.
+7. Report flaws first, changed proof only, never claim device fixed from backend table.
+8. Update APP_MAP / BACKEND_MAP / VISUAL_MAP when file/feature/guard changes.
+
+---
+
+## Latest state — 29 Dec 2026 evening PKT
+
+- Rating ~85/100. Target 90+. CI 5/5 green (build/test/lint/paparazzi/release-arm64). Release arm64 ~22.3 MiB, interim debug-signed, real keystore owed.
+- Admin special page LIVE: `/admin/hosts-simple` "Hosts ON/OFF" — 18 proven ON, 5 conditional/testing ON (never label ready), one-host Play test + Play all hosts again. Also in sidebar nav.
+- **Sample logic REMOVED 29 Dec evening:** Radd Open Sample title/links/gates/Caddy handle deleted, search total 0. Real catalog only, 9832 titles, all 18 hosts ON, no isolation. Do NOT re-add sample titles/logic.
+- Host proof truth: backend 18/18 Play+Prepare answer PASS. Phone real-host proof NOT complete (old 4/18). Never call backend answer "playing proven".
+- Search fixed (backend v2 + app budget). Downloads delete dialog fixed. Seek/play-stuck fixes pushed, device retest owed.
+- Revyl free minutes first for device proof. Limrun new Gmail pending from user.
+- Always reply English. Cloud browser always, never mobile browser. Only main branch. Push via Frankfurt token, no asking.
+- Crash reports LIVE 29 Dec evening: always-on sanitized breadcrumbs every screen/action/player/download/search (release too), automatic queued upload next launch (JVM + native exit, consent-gated, offline retry) to POST /api/v2/crash-report, admin /admin/crash-reports list/detail/fix-status workflow. App 7483b3ef CI 5/5, backend b90c3e2 restarted health 9832.
+- Final sweep 29 Dec night PKT: native SIGSEGV fix (platform decoder first), crash-safety/UI/every-file scans, crash reports+admin, player one-loader minimal horizontal (landscape look unchanged) all on main `12767d3`, CI run `52558972854` 5/5 green, APK https://code-radd.ccwu.cc/download/radd-stream-12767d3-arm64.apk (23,377,795 B, sha256 b599c707...), canonical radd-stream.apk updated. Device retest still owed (Revyl 96 min, careful): play/seek/fullscreen FATAL=0 + crash-report upload. Remaining owner items: real keystore, Limrun Gmail, backup prune/disk 79%, useless-cleanup delete decision, in-app host proof.
+
+---
+
+## Update 30 Dec 2026 (main 2e4e59d, CI 5/5 green)
+- 6-hour loop done 13:51 PKT, job removed. Device PASS (Revyl Pixel 7, real catalog, exact screenshots): fullscreen landscape, seek, portrait controls stay, speed, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
+- Player look locked: current look stays, MX redesign rejected (only speed feedback + all-episodes playlist kept), landscape seats locked, duplicate arrow kept portrait / hidden landscape only, Detail download one minimal pill, volume/brightness feedback opposite hand (visual proof owed), seekbar >=1h shrinks 32dp (user decision owed).
+- Images exact: hero w780, cards w342, detail w500, still w342. No reload/skeleton on screen return is the rule.
+- NO SAMPLE ever. Real catalog only. Backend 18/18 answer proof is NOT phone host proof; in-app host proof old 4/18.
+- Revyl rehanrad@gmail.com 1,200 free min use automatically, close sessions freely. Limrun Gmail owed. Real release keystore owed (APK debug-signed). Inferway Qwen4 20M tokens but no access path yet — never claim it ran.
+- Still owed: host matrix 4/18->18/18, crash end-to-end, tablet/foldable, offline download re-proof, all-screens proof, 32-bit APK, backend dirty/disk decision.
+- Maps saved 4 places 30 Dec: local, GitHub docs/project-map/, Frankfurt, Mumbai.
