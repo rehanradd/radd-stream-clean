@@ -3417,7 +3417,18 @@ class DetailViewModel @Inject constructor(
             playLadder(picked, ladder = ladder, season = season, episode = episode, explicitPick = true)
             return
         }
-        if (playable.isEmpty() || playable.any { isManifestOption(it) }) {
+        // Manifest bypass only when a print actually exists for
+        // this episode/language; otherwise the ladder below is
+        // the honest path (Cells E2 false "nothing playable").
+        val manifestPrint = if (playable.any { isManifestOption(it) }) {
+            episodePlayPrint(
+                _uiState.value.layout, season, episode,
+                _uiState.value.selectedAudioLanguage,
+            )
+        } else {
+            null
+        }
+        if (playable.isEmpty() || manifestPrint != null) {
             beginPlayResolve()
             playEpisode(season, episode)
             return
