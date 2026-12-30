@@ -50,7 +50,7 @@ class PlayerPauseSliderTruth20261230Test {
         // toggle left in the horizontal chrome is the centre seat.
         val chrome = source("src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt")
         val horizontal = chrome.substringAfter("internal fun HorizontalPlayerControls(")
-        assertTrue(horizontal.contains("horizontalSurfaceTapAction(centreIcon, controlsVisible)"))
+        assertTrue(horizontal.contains("horizontalSurfaceTapAction(centreIconNow, controlsVisibleNow)"))
         assertEquals(1, horizontal.split("onTogglePlayPause()").size - 1)
     }
 

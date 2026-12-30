@@ -426,7 +426,7 @@ internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
                         if (ep == state.currentEpisode) continue
                         SheetRow(
                             label = queueEpisodeLabel(
-                                prefix = "Episode $ep",
+                                prefix = stringResource(R.string.player_episode_label, ep),
                                 seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
                                 title = null,
                             ),

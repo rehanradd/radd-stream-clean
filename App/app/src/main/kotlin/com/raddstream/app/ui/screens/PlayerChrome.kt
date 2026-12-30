@@ -78,7 +78,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AspectMode
@@ -1299,7 +1298,7 @@ internal fun HorizontalPlayerControls(
             ) {
                 Text(
                     text = seekbarLabelPositionMs(state.displayPositionMs, scrubPreviewMs, state.displayDurationMs).formatTime() + " / " + if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
-                    color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     // Exact seat (landscape rule): widthIn(min=96)
                     // grew past 96 for 1:02:03 / 2:03:04 and when
