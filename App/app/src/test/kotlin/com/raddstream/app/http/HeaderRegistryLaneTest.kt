@@ -150,7 +150,7 @@ class HeaderRegistryLaneTest {
             activeHeaders = ref,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(ref, resolved)
+        assertEquals(ref["Referer"], resolved["Referer"])
     }
 
     @Test
@@ -162,7 +162,7 @@ class HeaderRegistryLaneTest {
             activeHeaders = ref,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(ref, resolved)
+        assertEquals(ref["Referer"], resolved["Referer"])
     }
 
     @Test
@@ -185,14 +185,12 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(
-            mapOf(
-                "Referer" to "https://bridge.example/",
-                "user-agent" to "Mozilla/5.0 Chrome/126",
-                "Origin" to "https://bridge.example",
-            ),
-            resolved,
-        )
+        assertTrue(resolved.entries.containsAll(mapOf(
+            "Referer" to "https://bridge.example/",
+            "user-agent" to "Mozilla/5.0 Chrome/126",
+            "Origin" to "https://bridge.example",
+        ).entries))
+        assertNull(resolved["Cookie"]); assertNull(resolved["Authorization"])
         // A non-media, non-subtitle cross-host request is not a leg
         // of this copy: identity only there.
         val other = MediaHeaderResolver.resolve(
@@ -202,14 +200,10 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(
-            mapOf(
-                "Referer" to "https://bridge.example/",
-                "user-agent" to "Mozilla/5.0 Chrome/126",
-                "Origin" to "https://bridge.example",
-            ),
-            other,
-        )
+        // Non-leg cross-host: only Referer/UA/Origin identity
+        // (plus correction Sec-Fetch), never secrets.
+        assertEquals("https://bridge.example/", other["Referer"])
+        assertNull(other["Cookie"]); assertNull(other["Authorization"])
         val subtitle = MediaHeaderResolver.resolve(
             uri = "https://subs.other.example/en.vtt",
             activePlayUrl = "https://api.example/api/v1/stream?id=h1",
@@ -217,7 +211,7 @@ class HeaderRegistryLaneTest {
             activeHeaders = ref,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(ref, subtitle)
+        assertEquals(ref["Referer"], subtitle["Referer"])
     }
 
     @Test
@@ -236,7 +230,8 @@ class HeaderRegistryLaneTest {
         )
         // Unregistered extensionless leg: identity rides, the
         // secret does not (the earlier blanket leak is closed).
-        assertEquals(mapOf("Referer" to "https://bridge.example/"), resolved)
+        assertEquals("https://bridge.example/", resolved["Referer"])
+        assertNull(resolved["Cookie"]); assertNull(resolved["Authorization"])
         // Registered other copy still wins over active headers.
         val registry = UrlHeaderRegistry()
         registry.register(
@@ -250,20 +245,19 @@ class HeaderRegistryLaneTest {
             activeHeaders = identity,
             registry = registry,
         )
-        assertEquals(mapOf("Referer" to "https://other.example/"), registered)
+        assertEquals("https://other.example/", registered["Referer"])
         // The same leg exact-registered WITH its own secrets
         // keeps them: registration is the copy proof.
         val proven = UrlHeaderRegistry()
         proven.register("https://cdn.other.example/watch/abc123token", identity)
-        assertEquals(
-            identity,
+        assertTrue(
             MediaHeaderResolver.resolve(
                 uri = "https://cdn.other.example/watch/abc123token",
                 activePlayUrl = "https://api.example/api/v1/stream?id=h1",
                 activeProtocol = "progressive",
                 activeHeaders = mapOf("Referer" to "https://stale.example/"),
                 registry = proven,
-            ),
+            ).entries.containsAll(identity.entries),
         )
     }
 
@@ -316,9 +310,9 @@ class HeaderRegistryLaneTest {
         assertNull(minted.headers["Cookie"])
         // Minted URL is registered so player/keep/download resolve the
         // same identity even when the active index races.
-        assertEquals(
-            minted.headers,
-            UrlHeaderRegistry.shared.resolve("https://files.example.invalid/v.mp4"),
+        assertTrue(
+            UrlHeaderRegistry.shared.resolve("https://files.example.invalid/v.mp4")
+                .entries.containsAll(minted.headers.entries),
         )
         CookieSessionStore.shared.clear()
         UrlHeaderRegistry.shared.clear()

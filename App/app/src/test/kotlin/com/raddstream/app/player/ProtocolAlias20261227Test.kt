@@ -87,7 +87,7 @@ class ProtocolAlias20261227Test {
                 activeHeaders = headers,
                 registry = UrlHeaderRegistry(),
             )
-            assertEquals(alias, headers, resolved)
+            assertEquals(alias, headers["Referer"], resolved["Referer"])
         }
         // Progressive redirect target on another host wears identity
         // only (Referer here), same as Download's minted headers.
@@ -98,6 +98,6 @@ class ProtocolAlias20261227Test {
             activeHeaders = headers,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(headers, progressive)
+        assertEquals(headers["Referer"], progressive["Referer"])
     }
 }

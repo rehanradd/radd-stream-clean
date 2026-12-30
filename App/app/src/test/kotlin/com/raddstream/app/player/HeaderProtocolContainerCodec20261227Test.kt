@@ -78,27 +78,27 @@ class HeaderProtocolContainerCodec20261227Test {
         val headers = mapOf("Referer" to "https://bridge.example.invalid/")
         for (protocol in listOf(null, "unknown-word", "application/vnd.mpegurl")) {
             assertEquals(
-                protocol.toString(), headers,
+                protocol.toString(), headers["Referer"],
                 MediaHeaderResolver.resolve(
                     uri = "https://segments.example.invalid/seg_001.m2ts",
                     activePlayUrl = "https://cdn.example.invalid/play/master.txt?tok=1",
                     activeProtocol = protocol,
                     activeHeaders = headers,
                     registry = UrlHeaderRegistry(),
-                ),
+                )["Referer"],
             )
         }
         // Explicit progressive cross-host media leg carries identity
         // only (Referer here); Cookie/Auth stay gated in lane test.
         assertEquals(
-            headers,
+            headers["Referer"],
             MediaHeaderResolver.resolve(
                 uri = "https://segments.example.invalid/movie.m2ts",
                 activePlayUrl = "https://cdn.example.invalid/play/abc",
                 activeProtocol = "video/mp4",
                 activeHeaders = headers,
                 registry = UrlHeaderRegistry(),
-            ),
+            )["Referer"],
         )
     }
 

@@ -67,15 +67,17 @@ class DetailDeferredPlayerTest {
     fun `bystander viewmodel cannot drive the shared player`() {
         val vm = source("viewmodel/PlayerViewModel.kt")
         // Ticker (clock, sleep, stall, autoplay, resume) is owner-only.
-        assertTrue(vm.contains("if (!isActiveOwner()) {\n                    lastSleepTick"))
+        assertTrue(Regex("""if \(!isActiveOwner\(\)\) \{\s+lastSleepTick""").containsMatchIn(vm))
         // Shared-player helper writes are owner-only.
         for (helper in listOf(
-            "private fun publishTrackIntent() {\n        if (!isActiveOwner()) return",
-            "private fun applyPreferredAudioTrack() {\n        if (!isActiveOwner()) return",
-            "private fun applyPreferredSubtitleTrack() {\n        if (!isActiveOwner()) return",
-            "private fun prepareBingePrefetch(bundle: PlaybackBundle) {\n        if (!isActiveOwner()) return",
+            "publishTrackIntent", "applyPreferredAudioTrack",
+            "applyPreferredSubtitleTrack", "prepareBingePrefetch",
         )) {
-            assertTrue("missing owner guard: $helper", vm.contains(helper))
+            assertTrue(
+                "missing owner guard: $helper",
+                Regex("""private fun $helper\\([^)]*\\) \\{\\s+if \\(!isActiveOwner\\(\\)\\) return""")
+                    .containsMatchIn(vm),
+            )
         }
         // A cleared bystander must not stop the owner's playback.
         assertTrue(vm.contains("PlayerOwnership.release(ownerId)"))

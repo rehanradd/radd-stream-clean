@@ -45,7 +45,8 @@ class PlayerSessionStoreDirectUrlTest {
     fun oldestEntryEvictedPastTheCap() {
         val store = PlayerSessionStore()
         val first = store.stageDirectUrl("https://cdn.example.com/movies/first.mp4")
-        repeat(24) { i -> store.stageDirectUrl("https://cdn.example.com/movies/f$i.mp4") }
+        repeat(192) { i -> // cap 192
+             store.stageDirectUrl("https://cdn.example.com/movies/f$i.mp4") }
         assertNull(store.peekDirectUrl(first))
     }
 }

@@ -70,29 +70,31 @@ class BatchEHeaderStripTest {
             activeHeaders = identity,
             registry = UrlHeaderRegistry(),
         )
-        assertEquals(identityOnly, resolved)
+        // Correction adds Sec-Fetch shape; identity entries and
+        // secret stripping are the security contract.
+        assertTrue(resolved.entries.containsAll(identityOnly.entries))
+        assertNull(resolved["Cookie"]); assertNull(resolved["Authorization"])
         // Same-host segment keeps everything.
-        assertEquals(
-            identity,
+        assertTrue(
             MediaHeaderResolver.resolve(
                 uri = "https://cdn.example/seg.ts",
                 activePlayUrl = "https://cdn.example/master.m3u8",
                 activeProtocol = "hls",
                 activeHeaders = identity,
                 registry = UrlHeaderRegistry(),
-            ),
+            ).entries.containsAll(identity.entries),
         )
         // Same-host downgrade strips the secret only.
-        assertEquals(
-            identityOnly,
+        val downgraded =
             MediaHeaderResolver.resolve(
                 uri = "http://cdn.example/seg.ts",
                 activePlayUrl = "https://cdn.example/master.m3u8",
                 activeProtocol = "hls",
                 activeHeaders = identity,
                 registry = UrlHeaderRegistry(),
-            ),
-        )
+            )
+        assertTrue(downgraded.entries.containsAll(identityOnly.entries))
+        assertNull(downgraded["Cookie"]); assertNull(downgraded["Authorization"])
     }
 
     @Test
