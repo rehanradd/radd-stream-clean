@@ -65,8 +65,53 @@ class PlayerDefaultsTest {
     }
 
     @Test
-    fun `a default band missing from this ladder is ignored`() {
-        assertEquals("720p" to true, resolveStartBand("1080p", true, "2160p", rungs))
+    fun `a remembered band missing from this ladder falls to the nearest rung`() {
+        // Was: dropped back to Auto. The viewer's standing choice is
+        // honoured as closely as this title allows — 2160p remembered
+        // on a 1080p-topped ladder starts at 1080p, Auto still off.
+        assertEquals("1080p" to false, resolveStartBand("1080p", true, "2160p", rungs))
+        val decision = resolveStartBandDetailed("720p", true, "2160p", rungs)
+        assertEquals(StartBandDecision("1080p", false, StartBandSource.SETTINGS_DEFAULT), decision)
+    }
+
+    @Test
+    fun `nearest rung is the closest height, tie goes to the lower rung`() {
+        assertEquals("1080p", nearestBandOnLadder("2160p", rungs))
+        assertEquals("720p", nearestBandOnLadder("720p", rungs))
+        // 720 remembered, only 1080/480 offered: 480 is closer.
+        assertEquals("480p", nearestBandOnLadder("720p", listOf("1080p", "480p")))
+        // 900 is equidistant from 720 and 1080: start light.
+        assertEquals("720p", nearestBandOnLadder("900p", listOf("1080p", "720p")))
+        // Below every rung: the cheapest offered is nearest.
+        assertEquals("480p", nearestBandOnLadder("360p", rungs))
+        // Unrecognised target or empty ladder: never guessed at.
+        assertEquals(null, nearestBandOnLadder("unknown", rungs))
+        assertEquals(null, nearestBandOnLadder("720p", emptyList()))
+    }
+
+    @Test
+    fun `remembered quality below the ladder still starts nearest, not Auto`() {
+        assertEquals(
+            "720p" to false,
+            resolveStartBand(null, true, "480p", listOf("1080p", "720p")),
+        )
+        // An unrecognised remembered band is still ignored, not guessed.
+        assertEquals("720p" to true, resolveStartBand("1080p", true, "unknown", rungs))
+    }
+
+    @Test
+    fun `RAM tier caps the auto default band, never raises it`() {
+        // Low-RAM phone on a fast link: 720p base capped to 480p.
+        assertEquals("480p", ramTierAutoDefaultBand("720p", RamTier.LOW))
+        assertEquals("480p", ramTierAutoDefaultBand("1080p", RamTier.LOW))
+        // Slow link already at 480p stays; MID/HIGH keep the base.
+        assertEquals("480p", ramTierAutoDefaultBand("480p", RamTier.LOW))
+        assertEquals("720p", ramTierAutoDefaultBand("720p", RamTier.MID))
+        assertEquals("720p", ramTierAutoDefaultBand("720p", RamTier.HIGH))
+        // A base below the ceiling is never raised to it.
+        assertEquals("480p", ramTierAutoDefaultBand("480p", RamTier.HIGH))
+        // Unknown base passes through unchanged.
+        assertEquals("unknown", ramTierAutoDefaultBand("unknown", RamTier.LOW))
     }
 
     @Test
@@ -376,5 +421,120 @@ class PlayerDefaultsTest {
         // ever touched the file.
         assertTrue(MEDIA_READ_TIMEOUT_MS > 12_000)
         assertTrue(MEDIA_CONNECT_TIMEOUT_MS < MEDIA_READ_TIMEOUT_MS)
+    }
+
+    // ── Native track switch: save only on confirm, revert on failure ──
+
+    @Test
+    fun `track switch confirms only when the requested track actually plays`() {
+        // Requested row selected: confirmed (this is when it may save).
+        assertTrue(
+            trackSwitchConfirmed(
+                requestedId = "audio-hi", requestedLanguage = "hi",
+                actualId = "audio-hi", actualLanguage = "hi",
+                requestedStillListed = true, customOverlayLoaded = false,
+            ),
+        )
+        // Previous track still playing while the requested row is
+        // listed: NOT confirmed — the switch failed, save nothing.
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = "audio-hi", requestedLanguage = "hi",
+                actualId = "audio-en", actualLanguage = "en",
+                requestedStillListed = true, customOverlayLoaded = false,
+            ),
+        )
+        // Same language on a different row while the requested row is
+        // still listed is still the failed switch, not a confirm.
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = "audio-hi-51", requestedLanguage = "hi",
+                actualId = "audio-hi-stereo", actualLanguage = "hi",
+                requestedStillListed = true, customOverlayLoaded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `track switch confirms by language only after the file changed`() {
+        // Requested row gone (next episode) and the chosen language
+        // is playing there: confirmed, the choice carried over.
+        assertTrue(
+            trackSwitchConfirmed(
+                requestedId = "audio-hi", requestedLanguage = "hin",
+                actualId = "ep2-audio-hi", actualLanguage = "hi",
+                requestedStillListed = false, customOverlayLoaded = false,
+            ),
+        )
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = "audio-hi", requestedLanguage = "hi",
+                actualId = "ep2-audio-ja", actualLanguage = "ja",
+                requestedStillListed = false, customOverlayLoaded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `subtitles off confirms only when nothing native or overlay plays`() {
+        assertTrue(
+            trackSwitchConfirmed(
+                requestedId = null, requestedLanguage = "Off",
+                actualId = null, actualLanguage = null,
+                requestedStillListed = false, customOverlayLoaded = false,
+            ),
+        )
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = null, requestedLanguage = "Off",
+                actualId = "sub-en", actualLanguage = "en",
+                requestedStillListed = false, customOverlayLoaded = false,
+            ),
+        )
+        assertFalse(
+            trackSwitchConfirmed(
+                requestedId = null, requestedLanguage = "Off",
+                actualId = null, actualLanguage = null,
+                requestedStillListed = false, customOverlayLoaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `failed switch reverts only while it is still the pick in force`() {
+        // Failed Hindi pick still the manual language: revert it.
+        assertTrue(
+            trackSwitchStillCurrent(
+                currentSelectedId = "audio-en", currentManualLanguage = "hi",
+                requestedId = "audio-hi", requestedLanguage = "hi",
+            ),
+        )
+        // A newer pick superseded it: reverting would clobber that.
+        assertFalse(
+            trackSwitchStillCurrent(
+                currentSelectedId = "audio-ja", currentManualLanguage = "ja",
+                requestedId = "audio-hi", requestedLanguage = "hi",
+            ),
+        )
+        // Untagged pick set no language: the checked row decides.
+        assertTrue(
+            trackSwitchStillCurrent(
+                currentSelectedId = "audio-x", currentManualLanguage = "en",
+                requestedId = "audio-x", requestedLanguage = null,
+            ),
+        )
+        assertFalse(
+            trackSwitchStillCurrent(
+                currentSelectedId = "audio-en", currentManualLanguage = "en",
+                requestedId = "audio-x", requestedLanguage = null,
+            ),
+        )
+        // Off pick still in force.
+        assertTrue(
+            trackSwitchStillCurrent(
+                currentSelectedId = "sub-en", currentManualLanguage = "Off",
+                requestedId = null, requestedLanguage = "Off",
+            ),
+        )
     }
 }

@@ -543,7 +543,8 @@ class DownloadService : Service() {
                 synchronized(pumpLock) { queue.remove(id) }
                 repo.bumpDriveGeneration(id)
                 cancelActiveCalls(id)
-                synchronized(pumpLock) { activeJobs[id] }?.cancel()
+                val drive = synchronized(pumpLock) { activeJobs[id] }
+                drive?.cancel()
                 scope.launch {
                     val current = repo.entity(id) ?: return@launch
                     if (current.state == DeviceDownloadState.DOWNLOADING ||
@@ -553,7 +554,27 @@ class DownloadService : Service() {
                             id, current.bytesDownloaded,
                             DeviceDownloadPauseKind.STOPPED,
                         )
-                        repo.requestResume(id)
+                        // Join the cancelled drive while the row
+                        // still reads PAUSED, so its exact byte
+                        // stamp lands (pauseStampAllowsWrite)
+                        // before the resume re-queues the row and
+                        // the stale stamp is refused — without
+                        // this the ledger stayed shorter than the
+                        // file and the restart began from zero.
+                        if (drive != null) {
+                            withTimeoutOrNull(DRIVE_JOIN_TIMEOUT_MS) {
+                                drive.join()
+                            }
+                        }
+                        // A Pause tap during the join wins: the
+                        // row now carries the user's pause, and
+                        // this restart must not undo it.
+                        val afterJoin = repo.entity(id)
+                        if (afterJoin == null ||
+                            afterJoin.pauseKind != DeviceDownloadPauseKind.USER
+                        ) {
+                            repo.requestResume(id)
+                        }
                     }
                     finishIfIdle()
                 }

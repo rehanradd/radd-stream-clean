@@ -165,7 +165,13 @@ suspend fun raceRecipeWaves(
     // dead copies (timeout/ready copies stay eligible later).
     val racedIds = ArrayList<String>()
     while (attempt is RecipeRunner.MintAttempt.AllFailed) {
-        racedIds += plan.ordered().mapNotNull { it.recipeId }
+        // Only copies the attempt actually raced: an Auto race
+        // tries a candidate subset, and marking the whole plan
+        // raced dropped untried copies the server re-served in
+        // the next wave. Null (custom first attempt that did not
+        // name its set) keeps the old whole-plan marking.
+        racedIds += attempt.racedRecipeIds
+            ?: plan.ordered().mapNotNull { it.recipeId }
         val tried = RecipeWavePolicy.accumulateTried(
             plan.triedRecipeIds,
             RecipeWavePolicy.deadIds(attempt.failures),

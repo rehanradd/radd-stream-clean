@@ -28,10 +28,15 @@ class HlsAheadBufferTest {
 
     private val segmentBytes = ByteArray(1024) { (it % 251).toByte() }
 
-    private fun mediaPlaylist(segmentCount: Int, segmentUri: (Int) -> String): String {
+    private fun mediaPlaylist(
+        segmentCount: Int,
+        segmentDurationSeconds: Double = 6.0,
+        segmentUri: (Int) -> String,
+    ): String {
         val sb = StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n")
         for (i in 0 until segmentCount) {
-            sb.append("#EXTINF:6.0,\n").append(segmentUri(i)).append('\n')
+            sb.append("#EXTINF:").append(segmentDurationSeconds).append(",\n")
+                .append(segmentUri(i)).append('\n')
         }
         sb.append("#EXT-X-ENDLIST\n")
         return sb.toString()
@@ -140,6 +145,117 @@ class HlsAheadBufferTest {
         assertFalse(result.isComplete)
         assertEquals(21, result.coveredIndices.size)
         assertEquals(21, scripted.requestedUrls.count { it.endsWith(".ts") })
+    }
+
+    @Test
+    fun `intro duration cap stops 10 second segments at two minutes not 20 ahead`() = runBlocking {
+        // Next-episode intro preload: 20-ahead of 10 s segments is 210 s
+        // of video, past the approved up-to-2-minutes bound. The cap is
+        // by cumulative EXTINF duration: exactly 12 x 10 s = 120 s.
+        val manifestUrl = "https://radd.test/api/v1/stream?id=H"
+        val playlist = mediaPlaylist(50, segmentDurationSeconds = 10.0) { i ->
+            "https://cdn.example/seg$i.ts"
+        }
+        val scripted = ScriptedClient(mapOf(manifestUrl to playlist))
+
+        val result = buffer(scripted).run(
+            manifestUrl, newWorkDir(), startSegmentIndex = 0, aheadSegments = 20,
+            maxWindowDurationMs = com.raddstream.app.player.BingePreloader.INTRO_MAX_MS,
+        )
+
+        assertEquals(12, result.coveredIndices.size)
+        assertEquals(12, scripted.requestedUrls.count { it.endsWith(".ts") })
+        assertEquals(
+            120.0,
+            HlsPlaylist.coveredDuration(result.segments, result.coveredIndices),
+            0.001,
+        )
+    }
+
+    @Test
+    fun `intro duration cap counts fractional segment durations`() = runBlocking {
+        // 6.006 s segments: 19 fit (114.114 s), the 20th crosses 120 s.
+        val manifestUrl = "https://radd.test/api/v1/stream?id=H"
+        val playlist = mediaPlaylist(50, segmentDurationSeconds = 6.006) { i ->
+            "https://cdn.example/seg$i.ts"
+        }
+        val scripted = ScriptedClient(mapOf(manifestUrl to playlist))
+
+        val result = buffer(scripted).run(
+            manifestUrl, newWorkDir(), startSegmentIndex = 0, aheadSegments = 20,
+            maxWindowDurationMs = com.raddstream.app.player.BingePreloader.INTRO_MAX_MS,
+        )
+
+        assertEquals(19, result.coveredIndices.size)
+        assertTrue(
+            HlsPlaylist.coveredDuration(result.segments, result.coveredIndices) <= 120.0,
+        )
+    }
+
+    @Test
+    fun `intro duration cap never raises the segment count cap for short segments`() = runBlocking {
+        // 4 s segments reach only 84 s inside the existing 20-ahead
+        // window; the duration cap shrinks windows, never grows them.
+        val manifestUrl = "https://radd.test/api/v1/stream?id=H"
+        val playlist = mediaPlaylist(50, segmentDurationSeconds = 4.0) { i ->
+            "https://cdn.example/seg$i.ts"
+        }
+        val scripted = ScriptedClient(mapOf(manifestUrl to playlist))
+
+        val result = buffer(scripted).run(
+            manifestUrl, newWorkDir(), startSegmentIndex = 0, aheadSegments = 20,
+            maxWindowDurationMs = com.raddstream.app.player.BingePreloader.INTRO_MAX_MS,
+        )
+
+        assertEquals(21, result.coveredIndices.size)
+    }
+
+    @Test
+    fun `only a first seed pass carries the intro duration cap`() {
+        assertEquals(
+            com.raddstream.app.player.BingePreloader.INTRO_MAX_MS,
+            hlsWindowMaxDurationMs(FetchMode.AUTO_PREVIEW_FIRST_SEED),
+        )
+        assertNull(hlsWindowMaxDurationMs(FetchMode.AUTO_PREVIEW_AHEAD))
+        assertNull(hlsWindowMaxDurationMs(FetchMode.FULL_DOWNLOAD))
+    }
+
+    @Test
+    fun `duration capped count honours start index count cap and unknown durations`() {
+        val capMs = com.raddstream.app.player.BingePreloader.INTRO_MAX_MS
+        // Cumulative duration binds before the count cap.
+        assertEquals(
+            2,
+            durationCappedHlsSegmentCount(listOf(60.0, 60.0, 60.0), 0, 21, capMs),
+        )
+        // Durations are measured from the start segment, not segment 0.
+        assertEquals(
+            2,
+            durationCappedHlsSegmentCount(listOf(60.0, 60.0, 60.0, 60.0), 1, 21, capMs),
+        )
+        // The count cap still binds for short segments.
+        assertEquals(
+            3,
+            durationCappedHlsSegmentCount(List(50) { 4.0 }, 0, 3, capMs),
+        )
+        // One atomic segment longer than the cap is seeded alone, never
+        // followed by more; an unknown duration likewise ends the window.
+        assertEquals(
+            1,
+            durationCappedHlsSegmentCount(listOf(180.0, 10.0, 10.0), 0, 21, capMs),
+        )
+        assertEquals(
+            1,
+            durationCappedHlsSegmentCount(listOf(0.0, 10.0, 10.0), 0, 21, capMs),
+        )
+        assertEquals(
+            2,
+            durationCappedHlsSegmentCount(listOf(10.0, 10.0, 0.0, 10.0), 0, 21, capMs),
+        )
+        // Degenerate windows fetch nothing.
+        assertEquals(0, durationCappedHlsSegmentCount(listOf(10.0), 0, 0, capMs))
+        assertEquals(0, durationCappedHlsSegmentCount(listOf(10.0), 5, 21, capMs))
+        assertEquals(0, durationCappedHlsSegmentCount(listOf(10.0), 0, 21, 0L))
     }
 
     @Test

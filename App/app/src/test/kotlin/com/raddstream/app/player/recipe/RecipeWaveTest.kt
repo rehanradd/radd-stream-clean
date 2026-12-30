@@ -156,6 +156,37 @@ class RecipeWaveTest {
     }
 
     @Test
+    fun `untried plan copy re-served in next wave stays fresh`() = runBlocking {
+        // Auto subset raced a+b only; c was in the plan but never
+        // tried. Marking the whole plan raced dropped c when the
+        // server re-served it — it must stay fresh and play.
+        val excludes = ArrayList<List<String>>()
+        val outcome = raceRecipeWaves(
+            initialPlan = plan(listOf("a", "b", "c"), hasMore = true, total = 5),
+            runner = RecipeRunner(transport = FakeTransport(liveId = "c")),
+            firstAttempt = {
+                RecipeRunner.MintAttempt.AllFailed(
+                    failures = listOf("a", "b").map { id ->
+                        RecipeRunner.AttemptFailure(
+                            id,
+                            RecipeFailure(RecipeErrorClass.HTTP_STATUS, httpStatus = 403),
+                        )
+                    },
+                    racedRecipeIds = listOf("a", "b"),
+                )
+            },
+            fetchNextWave = { exclude ->
+                excludes += exclude
+                plan(listOf("c", "d"), hasMore = false, total = 5)
+            },
+        )
+        assertEquals(listOf(listOf("a", "b")), excludes)
+        val minted = (outcome.attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("c", minted.recipe.recipeId)
+        assertEquals(1, outcome.waveFetches)
+    }
+
+    @Test
     fun `wave3 accumulates wave1 and wave2 excludes`() = runBlocking {
         val excludes = ArrayList<List<String>>()
         val batches = listOf(

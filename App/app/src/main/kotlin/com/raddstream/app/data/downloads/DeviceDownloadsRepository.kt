@@ -488,13 +488,34 @@ internal fun attemptsAfterFailure(
  * healthy download to "Attempt 6 of 6" and then refuse it. Pure.
  */
 // Pause/resume generation guard, pure half: a drive captures the
-// generation when it starts; only a resume transition bumps it.
-// A late mark or journal save from the pre-pause drive therefore
-// lands while the row is still paused (its exact byte count is
-// the resume offset) but is refused once a resume has handed the
-// row to a new drive. Null is the legacy unguarded caller.
+// generation when it starts; pause, resume and remove transitions
+// bump it, so a dying drive's late marks are refused. Null is the
+// legacy unguarded caller.
 internal fun generationAllowsWrite(current: Long, captured: Long?): Boolean =
     captured == null || captured == current
+
+/**
+ * The one stale write a pause still needs: the pause handler bumps
+ * the generation first, then stamps PAUSED with the ledger's
+ * throttled byte count (up to a notify interval behind the file),
+ * and only the cancelled drive knows the exact count it wrote.
+ * Refusing its stamp left the ledger shorter than the file, so the
+ * resume exact-length gate restarted a single-connection download
+ * from zero. While the row still reads PAUSED (never a preparing
+ * row, whose pipeline owns it) the pre-pause drive's stamp lands;
+ * once a resume re-queues the row, the same stale stamp is refused
+ * and cannot touch the new drive. Pure.
+ */
+internal fun pauseStampAllowsWrite(
+    current: Long,
+    captured: Long?,
+    state: DeviceDownloadState?,
+    pauseKind: String?,
+): Boolean =
+    generationAllowsWrite(current, captured) ||
+        (captured != null && captured < current &&
+            state == DeviceDownloadState.PAUSED &&
+            pauseKind != DeviceDownloadPauseKind.PREPARING)
 
 internal fun attemptsForResume(state: DeviceDownloadState, attempts: Int): Int =
     if (state == DeviceDownloadState.FAILED || state == DeviceDownloadState.PARTIAL) {
@@ -1808,21 +1829,50 @@ class DeviceDownloadsRepository @Inject constructor(
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
-        // must never be overwritten by this stale snapshot.
-        val adopted = synchronized(this) {
-            val currentRow = load().firstOrNull { it.id == entry.id }
+        // must never be overwritten by this stale snapshot. The
+        // duplicate check re-runs here too, with the same arguments
+        // as the pre-resolve check: two concurrent enqueues both
+        // pass that first check before either adopts, and without
+        // this recheck both wrote a row for the same file (the
+        // direct door already rechecks under its lock).
+        val (adopted, racedDuplicate) = synchronized(this) {
+            val current = load()
+            val currentRow = current.firstOrNull { it.id == entry.id }
             if (preparing != null && (currentRow == null ||
                     currentRow.state != DeviceDownloadState.PAUSED ||
                     currentRow.pauseKind != DeviceDownloadPauseKind.PREPARING)
             ) {
                 // Paused/removed while resolving: never resurrect.
-                false
+                false to null
             } else {
-                val fresh = load().filterNot { it.id == entry.id } + entry
-                persist(fresh)
-                emit(fresh)
-                true
+                val duplicate = findDuplicateDownload(
+                    current.filterNot { it.id == entry.id },
+                    handle, title, fileName, backupHandles, scope, band,
+                    copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+                    recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
+                    selectedAudioLanguage = selectedAudioLanguage,
+                    selectedSubtitleLanguage = selectedSubtitleLanguage,
+                    protocol = downloadProtocolVerdict(protocol, recipePlan)
+                        .saverProtocol ?: protocol ?: "progressive",
+                    metadata = metadata,
+                )
+                if (duplicate != null) {
+                    false to duplicate
+                } else {
+                    val fresh = current.filterNot { it.id == entry.id } + entry
+                    persist(fresh)
+                    emit(fresh)
+                    true to null
+                }
             }
+        }
+        if (racedDuplicate != null) {
+            // The other tap won the race: land on its row exactly
+            // as the pre-resolve duplicate check would have.
+            if (preparing != null) removePreparingDownload(preparing.id)
+            return@withContext existingDownloadResult(
+                racedDuplicate, posterUrl, scope,
+            )
         }
         if (!adopted) {
             if (preparing != null) {
@@ -2139,21 +2189,49 @@ class DeviceDownloadsRepository @Inject constructor(
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
-        // must never be overwritten by this stale snapshot.
-        val adopted = synchronized(this) {
-            val currentRow = load().firstOrNull { it.id == entry.id }
+        // must never be overwritten by this stale snapshot. The
+        // duplicate check re-runs here too, with the same arguments
+        // as the pre-resolve check: two concurrent enqueues both
+        // pass that first check before either adopts, and without
+        // this recheck both wrote a row for the same file (the
+        // direct door already rechecks under its lock).
+        val (adopted, racedDuplicate) = synchronized(this) {
+            val current = load()
+            val currentRow = current.firstOrNull { it.id == entry.id }
             if (preparing != null && (currentRow == null ||
                     currentRow.state != DeviceDownloadState.PAUSED ||
                     currentRow.pauseKind != DeviceDownloadPauseKind.PREPARING)
             ) {
                 // Paused/removed while resolving: never resurrect.
-                false
+                false to null
             } else {
-                val fresh = load().filterNot { it.id == entry.id } + entry
-                persist(fresh)
-                emit(fresh)
-                true
+                val duplicate = findDuplicateDownload(
+                    current.filterNot { it.id == entry.id },
+                    handle, title, fileName, emptyList(), scope, band,
+                    copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+                    recipeId = recipeId ?: recipePlan?.pinnedRecipeId(),
+                    selectedAudioLanguage = selectedAudioLanguage,
+                    selectedSubtitleLanguage = selectedSubtitleLanguage,
+                    protocol = "hls",
+                    metadata = metadata,
+                )
+                if (duplicate != null) {
+                    false to duplicate
+                } else {
+                    val fresh = current.filterNot { it.id == entry.id } + entry
+                    persist(fresh)
+                    emit(fresh)
+                    true to null
+                }
             }
+        }
+        if (racedDuplicate != null) {
+            // The other tap won the race: land on its row exactly
+            // as the pre-resolve duplicate check would have.
+            if (preparing != null) removePreparingDownload(preparing.id)
+            return@withContext existingDownloadResult(
+                racedDuplicate, posterUrl, scope,
+            )
         }
         if (!adopted) {
             if (preparing != null) {
@@ -3031,7 +3109,16 @@ class DeviceDownloadsRepository @Inject constructor(
         pauseKind: String? = null,
         generation: Long? = null,
     ) {
-        if (!isCurrentGeneration(id, generation)) return
+        // Pause-stamp exception (see pauseStampAllowsWrite): the
+        // cancelled drive's exact byte count lands while the row
+        // is PAUSED, even though the pause handler already bumped
+        // its generation; every other stale stamp is refused.
+        val row = entity(id)
+        if (!pauseStampAllowsWrite(
+                driveGenerations[id] ?: 0L, generation,
+                row?.state, row?.pauseKind,
+            )
+        ) return
         dropLiveRate(id)
         update(id) {
             // A late cancellation catch must not un-finish or un-fail a row.

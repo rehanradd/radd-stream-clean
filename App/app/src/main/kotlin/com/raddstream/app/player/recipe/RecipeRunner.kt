@@ -166,8 +166,22 @@ class RecipeRunner(
         /** A recipe minted; the caller may start playback with it. */
         data class Minted(val minted: MintedRecipe) : MintAttempt()
 
-        /** Every recipe failed (or was stale); the failures are the detail. */
-        data class AllFailed(val failures: List<AttemptFailure>) : MintAttempt()
+        /**
+         * Every recipe this attempt raced failed (or was stale);
+         * the failures are the detail. [racedRecipeIds] names the
+         * copies actually raced — an Auto race only races its
+         * candidate subset, so wave bookkeeping must not mark the
+         * whole plan tried and drop untried copies it re-serves.
+         * Null = attempt did not name its raced set (custom first
+         * attempt); empty = raced, but no copy carried an id.
+         * [softDeadlineHit] = Auto race stopped slow-but-alive
+         * candidates for a wave fetch, not a true all-failed.
+         */
+        data class AllFailed(
+            val failures: List<AttemptFailure>,
+            val racedRecipeIds: List<String>? = null,
+            val softDeadlineHit: Boolean = false,
+        ) : MintAttempt()
     }
 
     /** One recipe's outcome inside a rank walk, for the UI/log. */
@@ -195,9 +209,33 @@ class RecipeRunner(
         speculative: Boolean = false,
     ): MintAttempt {
         val ordered = plan.ordered().filter { it.recipeId !in skipRecipeIds }
+        var plainRecipes = ordered
+        var priorFailure: MintAttempt.AllFailed? = null
         if (autoRace) {
-            raceAutoBands(plan, ordered, perRecipeTimeoutMs, autoMaxHeight, speculative)
-                ?.let { return it }
+            when (val auto = raceAutoBands(
+                plan, ordered, perRecipeTimeoutMs, autoMaxHeight, speculative,
+            )) {
+                is MintAttempt.Minted -> return auto
+                is MintAttempt.AllFailed -> {
+                    // Soft deadline defers to the wave fetch (more
+                    // copies exist server-side; untried plan copies
+                    // stay wave-eligible via racedRecipeIds). A true
+                    // all-failed candidate subset must not give up
+                    // while untried copies remain in this same plan
+                    // (lower truth tier, past the host cap / hedge
+                    // seat, language fallback): plain-race only
+                    // those, never re-race the failed candidates.
+                    if (auto.softDeadlineHit) return auto
+                    val racedIds = auto.racedRecipeIds.orEmpty().toSet()
+                    val untried = ordered.filter {
+                        it.recipeId.isNullOrBlank() || it.recipeId !in racedIds
+                    }
+                    if (untried.isEmpty()) return auto
+                    plainRecipes = untried
+                    priorFailure = auto
+                }
+                null -> Unit
+            }
             // No multi-band candidate set (single band / no band
             // truth): the plain host race below is already the
             // fastest honest start. APK4414: cap its band at the
@@ -211,17 +249,41 @@ class RecipeRunner(
             val planHeight = com.raddstream.app.data.QualityCategory
                 .heightOf(plan.band) ?: 0
             if (planHeight > ceiling) {
-                return mintInOrder(
-                    plan.copy(band = "${ceiling}p"), ordered, perRecipeTimeoutMs,
-                    raceLimit = PLAY_RACE_MAX_RECIPES,
-                    allowLanguageFallback = true,
+                return mergePriorFailure(
+                    priorFailure,
+                    mintInOrder(
+                        plan.copy(band = "${ceiling}p"), plainRecipes,
+                        perRecipeTimeoutMs,
+                        raceLimit = PLAY_RACE_MAX_RECIPES,
+                        allowLanguageFallback = true,
+                    ),
                 )
             }
         }
-        return mintInOrder(
-            plan, ordered, perRecipeTimeoutMs,
-            raceLimit = PLAY_RACE_MAX_RECIPES,
-            allowLanguageFallback = true,
+        return mergePriorFailure(
+            priorFailure,
+            mintInOrder(
+                plan, plainRecipes, perRecipeTimeoutMs,
+                raceLimit = PLAY_RACE_MAX_RECIPES,
+                allowLanguageFallback = true,
+            ),
+        )
+    }
+
+    /** Plain-race verdict after an Auto subset all-failed: a mint
+     *  stands alone; a second all-failed merges both failure sets
+     *  and raced ids so wave exclusion sees every dead copy. */
+    private fun mergePriorFailure(
+        prior: MintAttempt.AllFailed?,
+        attempt: MintAttempt,
+    ): MintAttempt {
+        if (prior == null || attempt is MintAttempt.Minted) return attempt
+        val failed = attempt as MintAttempt.AllFailed
+        return MintAttempt.AllFailed(
+            failures = prior.failures + failed.failures,
+            racedRecipeIds = (
+                prior.racedRecipeIds.orEmpty() + failed.racedRecipeIds.orEmpty()
+                ).distinct(),
         )
     }
 
@@ -231,8 +293,10 @@ class RecipeRunner(
      * window ([AutoRacePolicy.HIGHER_BAND_GRACE_MS]), highest band
      * ready inside it wins and locks, losers cancel at once.
      * Null = not a multi-band race, caller falls to the plain
-     * host race. AllFailed = every candidate truly failed; the
-     * caller wave-fetches more copies exactly as before.
+     * host race. AllFailed = every candidate truly failed (or the
+     * soft deadline stopped them); it names the raced candidate
+     * ids so the caller plain-races untried plan copies first,
+     * then wave-fetches more copies exactly as before.
      */
     private suspend fun raceAutoBands(
         plan: RecipePlan,
@@ -560,11 +624,20 @@ class RecipeRunner(
                                 AutoRacePolicy.SOFT_DEADLINE_MS + "ms",
                         ),
                     ),
+                    racedRecipeIds = candidates
+                        .mapNotNull { it.recipe.recipeId?.takeIf { id -> id.isNotBlank() } }
+                        .distinct(),
+                    softDeadlineHit = true,
                 )
             } else if (singleHeight) {
                 null
             } else {
-                MintAttempt.AllFailed(failures)
+                MintAttempt.AllFailed(
+                    failures,
+                    racedRecipeIds = candidates
+                        .mapNotNull { it.recipe.recipeId?.takeIf { id -> id.isNotBlank() } }
+                        .distinct(),
+                )
             }
         }
     }
@@ -646,6 +719,7 @@ class RecipeRunner(
             )
         }
         val failures = ArrayList<AttemptFailure>()
+        val racedIds = ArrayList<String>()
         for (wave in waves) {
             val pinned = wave.filter {
                 (!pinnedRecipeId.isNullOrBlank() && it.recipeId == pinnedRecipeId) ||
@@ -666,10 +740,13 @@ class RecipeRunner(
                 downloadGate = true,
             )) {
                 is MintAttempt.Minted -> return attempt
-                is MintAttempt.AllFailed -> failures += attempt.failures
+                is MintAttempt.AllFailed -> {
+                    failures += attempt.failures
+                    racedIds += attempt.racedRecipeIds.orEmpty()
+                }
             }
         }
-        return MintAttempt.AllFailed(failures)
+        return MintAttempt.AllFailed(failures, racedRecipeIds = racedIds.distinct())
     }
 
     /**
@@ -817,7 +894,12 @@ class RecipeRunner(
                 mintFailureDiagnosticLine(sorted.map { it.failure }),
             )
         }
-        return MintAttempt.AllFailed(sorted)
+        return MintAttempt.AllFailed(
+            sorted,
+            racedRecipeIds = activeRecipes
+                .mapNotNull { it.recipeId?.takeIf { id -> id.isNotBlank() } }
+                .distinct(),
+        )
     }
 
     /**

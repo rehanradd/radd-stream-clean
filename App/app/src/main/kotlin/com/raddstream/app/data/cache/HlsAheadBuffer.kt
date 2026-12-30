@@ -63,6 +63,11 @@ class HlsAheadBuffer(
      *   "look the manifest URL up in the in-memory header registry" (the
      *   keep/preview seed registered them there); a URL with nothing
      *   registered fetches exactly as before.
+     * @param maxWindowDurationMs intro/first-seed bound: when set, the
+     *   window additionally stops at this cumulative EXTINF duration
+     *   (see [durationCappedHlsSegmentCount]), so a segment-count window
+     *   of long segments cannot preload past it. Null (normal ahead
+     *   window, full download) keeps the count-only window.
      */
     suspend fun run(
         manifestUrl: String,
@@ -70,6 +75,7 @@ class HlsAheadBuffer(
         startSegmentIndex: Int,
         aheadSegments: Int,
         headers: Map<String, String> = emptyMap(),
+        maxWindowDurationMs: Long? = null,
     ): Result = withContext(Dispatchers.IO) {
         if (!workDir.exists()) workDir.mkdirs()
         val manifestHeaders = headers.ifEmpty { UrlHeaderRegistry.shared.resolve(manifestUrl) }
@@ -93,11 +99,24 @@ class HlsAheadBuffer(
         var lastError: String? = null
         // Overflow-safe: a full-download pass asks for Int.MAX_VALUE ahead, so the
         // addition must not wrap. The window is the rest of the playlist either way.
-        val upper = minOf(
+        var upper = minOf(
             segments.size - 1,
             (startSegmentIndex.toLong() + aheadSegments)
                 .coerceAtMost((segments.size - 1).toLong()).toInt(),
         )
+        if (maxWindowDurationMs != null) {
+            // Intro bound by real segment durations, not count alone:
+            // the count window above (start + ahead, inclusive) is the
+            // ceiling, the cumulative EXTINF cap can only shrink it.
+            val cappedCount = durationCappedHlsSegmentCount(
+                segmentDurationsSeconds = segments.map { it.durationSeconds },
+                startIndex = startSegmentIndex,
+                maxSegments = (aheadSegments.toLong() + 1L)
+                    .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                maxDurationMs = maxWindowDurationMs,
+            )
+            upper = minOf(upper, startSegmentIndex + cappedCount - 1)
+        }
         // 26 Dec instant play: 3-segment cycle — current + next2 are
         // fetched first in order, each with forced retry; a segment
         // that still fails stays remote in the local playlist (player

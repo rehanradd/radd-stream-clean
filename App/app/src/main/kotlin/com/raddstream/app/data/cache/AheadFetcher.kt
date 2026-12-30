@@ -2,6 +2,7 @@ package com.raddstream.app.data.cache
 
 import android.net.Uri
 import com.raddstream.app.http.UrlHeaderRegistry
+import com.raddstream.app.player.BingePreloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -44,6 +45,62 @@ internal fun firstSeedHlsSegments(capBytes: Long?, aheadSegments: Int): Int =
         capBytes <= 1024L * 1024 -> minOf(4, aheadSegments)
         else -> aheadSegments
     }
+
+/**
+ * The intro duration bound for one HLS pass, or null when the pass is not
+ * duration-capped. Only a first seed (the next-episode intro preload and
+ * the detail-open seed share this mode) is capped, at the approved
+ * up-to-2-minutes [BingePreloader.INTRO_MAX_MS]; a normal ahead window
+ * while watching and a full download keep their existing bounds.
+ */
+internal fun hlsWindowMaxDurationMs(mode: FetchMode): Long? =
+    if (mode == FetchMode.AUTO_PREVIEW_FIRST_SEED) BingePreloader.INTRO_MAX_MS else null
+
+/**
+ * How many HLS segments from [startIndex] a duration-capped window may
+ * fetch: at most [maxSegments] segments (the existing count cap) AND a
+ * cumulative EXTINF duration of at most [maxDurationMs] — segment count
+ * alone is not a duration bound (20 segments of 10 s is 200 s, past the
+ * 2-minute intro cap). Short segments never raise the count cap; this
+ * only ever shrinks the window.
+ *
+ * The first segment is always allowed: it is atomic (a partial segment
+ * cannot be seeded) and is what makes the next episode open instantly,
+ * so one segment longer than the cap is fetched alone rather than
+ * seeding nothing. An unknown duration (missing/unparsable EXTINF, read
+ * as 0) likewise ends the window after that segment instead of letting
+ * unmeasured segments accumulate past the cap.
+ */
+internal fun durationCappedHlsSegmentCount(
+    segmentDurationsSeconds: List<Double>,
+    startIndex: Int,
+    maxSegments: Int,
+    maxDurationMs: Long,
+): Int {
+    if (maxSegments <= 0 || maxDurationMs <= 0L) return 0
+    if (startIndex !in segmentDurationsSeconds.indices) return 0
+    val limit = minOf(
+        segmentDurationsSeconds.size - startIndex,
+        maxSegments,
+    )
+    var count = 0
+    var totalMs = 0.0
+    while (count < limit) {
+        val durationSeconds = segmentDurationsSeconds[startIndex + count]
+        if (count > 0) {
+            // Unknown duration cannot be proven inside the cap: stop.
+            if (!(durationSeconds > 0.0)) break
+            // Sub-millisecond tolerance for EXTINF decimal summation.
+            if (totalMs + durationSeconds * 1000.0 > maxDurationMs + 0.5) break
+        }
+        count++
+        if (durationSeconds > 0.0) totalMs += durationSeconds * 1000.0
+        // An unknown first duration leaves the total unmeasured, so the
+        // window is that one atomic segment and nothing after it.
+        if (!(durationSeconds > 0.0)) break
+    }
+    return count
+}
 
 enum class FetchMode {
     AUTO_PREVIEW_AHEAD,

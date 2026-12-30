@@ -156,7 +156,11 @@ import com.raddstream.app.player.maxVideoHeightForBand
 import com.raddstream.app.player.resolveStartBand
 import com.raddstream.app.player.resolveStartBandDetailed
 import com.raddstream.app.player.resolveStagedStart
+import com.raddstream.app.player.ramTier
+import com.raddstream.app.player.ramTierAutoDefaultBand
 import com.raddstream.app.player.shouldAutoAdvance
+import com.raddstream.app.player.trackSwitchConfirmed
+import com.raddstream.app.player.trackSwitchStillCurrent
 import com.raddstream.app.player.showInPlaybackNext
 import com.raddstream.app.player.subtitle.OverlayCue
 import com.raddstream.app.data.cache.MediaDownloadCache
@@ -3786,13 +3790,16 @@ class PlayerViewModel @Inject constructor(
     private fun autoDefaultBandFor(rungBands: List<String>): String? {
         val smallestWidthDp = appContext.resources.configuration.smallestScreenWidthDp
         val downstreamKbps = connectivityProbe.downstreamBandwidthKbps()
-        return AutoDefaultQuality.clampToLadder(
+        // RAM tier caps the Auto start too (LOW -> 480p): screen and
+        // link alone started a low-RAM phone at 720p it cannot hold.
+        val baseBand = ramTierAutoDefaultBand(
             AutoDefaultQuality.autoDefaultBand(
                 isTablet = AutoDefaultQuality.isTablet(smallestWidthDp),
                 isSlowNetwork = AutoDefaultQuality.isSlowNetwork(downstreamKbps),
             ),
-            rungBands,
+            appContext.ramTier(),
         )
+        return AutoDefaultQuality.clampToLadder(baseBand, rungBands)
     }
 
     /** Read the staged ladder for the address now playing, if this scope has one. */
@@ -9090,6 +9097,9 @@ class PlayerViewModel @Inject constructor(
      * not silence a bundle subtitle the viewer hand-picked.
      */
     fun selectSubtitleTrack(option: TrackUiOption?, persist: Boolean = true, announce: Boolean = false) {
+        // Snapshot BEFORE the overlay/manual state is cleared, so a
+        // native switch that never lands can revert to exactly this.
+        val previous = if (persist) trackSwitchSnapshot(C.TRACK_TYPE_TEXT) else null
         if (persist) {
             // The viewer's native/Off pick outranks any overlay
             // fetch still in flight for the previous choice.
@@ -9100,7 +9110,7 @@ class PlayerViewModel @Inject constructor(
             if (option == null) manualSubtitleLanguage = ServerSettingsRepository.SUBTITLE_OFF
             _ui.update { it.copy(customSubtitleLoaded = null) }
         }
-        selectTrack(C.TRACK_TYPE_TEXT, option, persist, announce)
+        selectTrack(C.TRACK_TYPE_TEXT, option, persist, announce, previous)
     }
 
     /**
@@ -9882,51 +9892,249 @@ class PlayerViewModel @Inject constructor(
         selectAudioTrack(option, announce = true)
     }
 
-    private var pendingAnnounceJob: Job? = null
+    /** What was playing before a viewer track pick, for revert. */
+    private data class TrackSwitchSnapshot(
+        val selectedId: String?,
+        val manualLanguage: String?,
+        val label: String?,
+        val customFile: OverlaySubtitleFile?,
+        val customFromBundle: Boolean,
+        val manualBundleFor: String?,
+        val customLoadedLabel: String?,
+    )
+
+    private fun trackSwitchSnapshot(trackType: Int): TrackSwitchSnapshot {
+        val state = _ui.value
+        return if (trackType == C.TRACK_TYPE_AUDIO) {
+            TrackSwitchSnapshot(
+                selectedId = state.selectedAudioId,
+                manualLanguage = manualAudioLanguage,
+                label = state.audioTracks.firstOrNull { it.selected }?.label,
+                customFile = null,
+                customFromBundle = false,
+                manualBundleFor = null,
+                customLoadedLabel = null,
+            )
+        } else {
+            TrackSwitchSnapshot(
+                selectedId = state.selectedSubtitleId,
+                manualLanguage = manualSubtitleLanguage,
+                label = state.customSubtitleLoaded
+                    ?: state.subtitleTracks.firstOrNull { it.selected }?.label
+                    ?: "off",
+                customFile = customSubtitleFile,
+                customFromBundle = customSubtitleFromBundle,
+                manualBundleFor = manualBundleSubtitleFor,
+                customLoadedLabel = state.customSubtitleLoaded,
+            )
+        }
+    }
+
+    /** Put a snapshot back without touching the controller. */
+    private fun restoreTrackSwitchSnapshot(trackType: Int, previous: TrackSwitchSnapshot) {
+        if (trackType == C.TRACK_TYPE_AUDIO) {
+            manualAudioLanguage = previous.manualLanguage
+        } else {
+            manualSubtitleLanguage = previous.manualLanguage
+            customSubtitleFile = previous.customFile
+            customSubtitleFromBundle = previous.customFromBundle
+            manualBundleSubtitleFor = previous.manualBundleFor
+            _ui.update {
+                it.copy(
+                    customSubtitleLoaded = previous.customLoadedLabel,
+                    selectedSubtitleId = previous.selectedId,
+                )
+            }
+        }
+    }
+
+    private var pendingTrackSwitchJob: Job? = null
+
+    private fun isTrackSwitchConfirmed(
+        trackType: Int,
+        option: TrackUiOption?,
+        language: String?,
+    ): Boolean {
+        val state = _ui.value
+        val tracks = if (trackType == C.TRACK_TYPE_AUDIO) state.audioTracks else state.subtitleTracks
+        val actual = tracks.firstOrNull { it.selected }
+        return trackSwitchConfirmed(
+            requestedId = option?.id,
+            requestedLanguage = language,
+            actualId = actual?.id,
+            actualLanguage = actual?.language,
+            requestedStillListed = option != null && tracks.any { it.id == option.id },
+            customOverlayLoaded = state.customSubtitleLoaded != null,
+        )
+    }
 
     /**
-     * Toast only what Media3 actually selected: poll the actual
-     * selection briefly; on timeout name the actual track instead
-     * of the requested one (a check/toast for a track that never
-     * landed is a lie the viewer hears).
+     * A viewer track pick is optimistic only until Media3 confirms
+     * it: the checkmark already moved in [selectTrack], the switch
+     * runs behind it, and the pick is saved to Settings ONLY once
+     * the requested track is actually selected. If it never lands,
+     * nothing was saved, the previous track/intent is restored, and
+     * the viewer is told — a saved preference for a track that never
+     * played used to poison every next episode. A newer pick cancels
+     * this job, so a superseded switch neither saves nor reverts.
      */
-    private fun announceTrackOnConfirm(trackType: Int, option: TrackUiOption?, message: String) {
-        pendingAnnounceJob?.cancel()
-        pendingAnnounceJob = viewModelScope.launch {
+    private fun confirmTrackSwitch(
+        trackType: Int,
+        option: TrackUiOption?,
+        language: String?,
+        previous: TrackSwitchSnapshot,
+        announce: Boolean,
+    ) {
+        pendingTrackSwitchJob?.cancel()
+        pendingTrackSwitchJob = viewModelScope.launch {
             repeat(12) {
-                val state = _ui.value
-                val actualId = if (trackType == C.TRACK_TYPE_AUDIO) {
-                    state.actualSelectedAudioId
-                } else {
-                    state.actualSelectedSubtitleId
-                }
-                val confirmed = if (option == null) {
-                    actualId == null && state.customSubtitleLoaded == null
-                } else {
-                    actualId == option.id
-                }
-                if (confirmed) {
-                    _events.emit(PlayerEvent.Message(message))
+                if (isTrackSwitchConfirmed(trackType, option, language)) {
+                    persistTrackPick(trackType, language)
+                    if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
                     return@launch
                 }
                 delay(250L)
             }
-            val state = _ui.value
-            val actual = if (trackType == C.TRACK_TYPE_AUDIO) {
-                state.audioTracks.firstOrNull { it.selected }
-            } else {
-                state.subtitleTracks.firstOrNull { it.selected }
+            if (isTrackSwitchConfirmed(trackType, option, language)) {
+                persistTrackPick(trackType, language)
+                if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
+                return@launch
             }
-            val actualMessage = when {
-                trackType == C.TRACK_TYPE_AUDIO -> "Sound: ${actual?.label ?: "Unknown"}"
-                actual == null -> "Subtitles off"
-                else -> "Subtitles: ${actual.label}"
-            }
-            _events.emit(PlayerEvent.Message(actualMessage))
+            revertFailedTrackSwitch(trackType, option, language, previous)
         }
     }
 
-    private fun selectTrack(trackType: Int, option: TrackUiOption?, persist: Boolean = true, announce: Boolean = false) {
+    private fun trackPickMessage(trackType: Int, option: TrackUiOption?): String = when {
+        trackType == C.TRACK_TYPE_AUDIO -> "Sound: ${option?.label ?: "Unknown"}"
+        option == null -> "Subtitles off"
+        else -> "Subtitles: ${option.label}"
+    }
+
+    /**
+     * Remember a CONFIRMED pick: the next episode (and the next
+     * visit) auto-applies this language. Turning subtitles off saves
+     * the literal Off, because saving nothing would let the region
+     * default come back and undo the viewer. An untagged pick
+     * (language null) saves nothing.
+     */
+    private fun persistTrackPick(trackType: Int, language: String?) {
+        if (language == null) return
+        viewModelScope.launch {
+            if (trackType == C.TRACK_TYPE_AUDIO) {
+                settingsRepository.savePreferredAudioLanguage(language)
+            } else {
+                settingsRepository.savePreferredSubtitleLanguage(language)
+            }
+        }
+    }
+
+    /**
+     * The switch never landed: restore the previous manual language
+     * first (so the next tracks report enforces the previous pick,
+     * not the failed one), reinstall the previous track/overlay/Off,
+     * republish intent, and say so. Skipped entirely when a newer
+     * choice has superseded the failed pick.
+     */
+    private suspend fun revertFailedTrackSwitch(
+        trackType: Int,
+        option: TrackUiOption?,
+        language: String?,
+        previous: TrackSwitchSnapshot,
+    ) {
+        val state = _ui.value
+        val stillCurrent = trackSwitchStillCurrent(
+            currentSelectedId = if (trackType == C.TRACK_TYPE_AUDIO) {
+                state.selectedAudioId
+            } else {
+                state.selectedSubtitleId
+            },
+            currentManualLanguage = if (trackType == C.TRACK_TYPE_AUDIO) {
+                manualAudioLanguage
+            } else {
+                manualSubtitleLanguage
+            },
+            requestedId = option?.id,
+            requestedLanguage = language,
+        )
+        if (!stillCurrent) return
+        if (trackType == C.TRACK_TYPE_AUDIO) {
+            manualAudioLanguage = previous.manualLanguage
+        } else {
+            manualSubtitleLanguage = previous.manualLanguage
+        }
+        when {
+            trackType == C.TRACK_TYPE_TEXT && previous.customFile != null -> {
+                customSubtitleFile = previous.customFile
+                customSubtitleFromBundle = previous.customFromBundle
+                manualBundleSubtitleFor = previous.manualBundleFor
+                // Silence native text again, then re-check the overlay row.
+                selectTrack(C.TRACK_TYPE_TEXT, null, persist = false)
+                _ui.update {
+                    it.copy(
+                        customSubtitleLoaded = previous.customLoadedLabel,
+                        selectedSubtitleId = previous.selectedId,
+                    )
+                }
+            }
+            previous.selectedId != null -> {
+                val tracks = if (trackType == C.TRACK_TYPE_AUDIO) {
+                    state.audioTracks
+                } else {
+                    state.subtitleTracks
+                }
+                val previousOption = tracks.firstOrNull { it.id == previous.selectedId }
+                if (previousOption != null) {
+                    selectTrack(trackType, previousOption, persist = false)
+                } else {
+                    controller?.let { c ->
+                        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(trackType)
+                            .build()
+                    }
+                    _ui.update {
+                        if (trackType == C.TRACK_TYPE_AUDIO) {
+                            it.copy(selectedAudioId = it.actualSelectedAudioId)
+                        } else {
+                            it.copy(selectedSubtitleId = it.actualSelectedSubtitleId)
+                        }
+                    }
+                }
+            }
+            trackType == C.TRACK_TYPE_TEXT -> selectTrack(C.TRACK_TYPE_TEXT, null, persist = false)
+            else -> {
+                controller?.let { c ->
+                    c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                        .build()
+                }
+                _ui.update { it.copy(selectedAudioId = it.actualSelectedAudioId) }
+            }
+        }
+        publishTrackIntent()
+        val backTo = previous.label ?: "the previous track"
+        _events.emit(
+            PlayerEvent.Message(
+                if (trackType == C.TRACK_TYPE_AUDIO) {
+                    "Couldn't switch sound — back to $backTo"
+                } else {
+                    "Couldn't switch subtitles — back to $backTo"
+                },
+            ),
+        )
+    }
+
+    private fun selectTrack(
+        trackType: Int,
+        option: TrackUiOption?,
+        persist: Boolean = true,
+        announce: Boolean = false,
+        previous: TrackSwitchSnapshot? = null,
+    ) {
+        // The state to revert to if this viewer pick never lands.
+        // Subtitle picks pass a snapshot taken before the overlay
+        // was cleared; other viewer picks snapshot here, before any
+        // optimistic change below.
+        val previousSnapshot = previous ?: if (persist) trackSwitchSnapshot(trackType) else null
         // Feedback first: checked row moves this frame; work follows.
         // An Off pick carries its own flag — null id alone reads as
         // "nothing pending" and the Off row never checked.
@@ -9939,11 +10147,14 @@ class PlayerViewModel @Inject constructor(
         }
         val c = controller ?: run {
             // No player to confirm against: the pending check must
-            // not outlive the tap that could not land.
+            // not outlive the tap that could not land, and a viewer
+            // pick reverts to the snapshot instead of half-applying
+            // (cleared overlay / Off intent with nothing playing it).
             if (announce) _ui.update {
                 if (trackType == C.TRACK_TYPE_AUDIO) it.copy(pendingAudioId = null)
                 else it.copy(pendingSubtitleId = null, pendingSubtitleOff = false)
             }
+            if (previousSnapshot != null) restoreTrackSwitchSnapshot(trackType, previousSnapshot)
             return
         }
         // B3634: never install an override Media3 cannot decode — it froze
@@ -10009,49 +10220,30 @@ class PlayerViewModel @Inject constructor(
             )
         }
         // PL-15: a policy re-application (persist = false) must never
-        // write back to Settings — only the viewer's own pick may. And a
-        // hand pick is remembered synchronously here, so the next tracks
-        // report enforces the pick while its DataStore save is still in
-        // flight (see [manualAudioLanguage]).
+        // write back to Settings — only the viewer's own pick may. A
+        // hand pick becomes the manual intent synchronously here, so
+        // the next tracks report enforces the pick while the switch
+        // is still landing (see [manualAudioLanguage]) — but it is
+        // NOT saved yet: [confirmTrackSwitch] saves only once Media3
+        // confirms the track, and reverts intent + selection with a
+        // message if the switch never lands.
         if (!persist) return
         val language = persistedLanguageFor(option)
+            ?: ServerSettingsRepository.SUBTITLE_OFF.takeIf {
+                trackType == C.TRACK_TYPE_TEXT && option == null
+            }
         if (trackType == C.TRACK_TYPE_AUDIO && language != null) manualAudioLanguage = language
         if (trackType == C.TRACK_TYPE_TEXT && language != null) manualSubtitleLanguage = language
-        if (trackType == C.TRACK_TYPE_TEXT && option == null) {
-            manualSubtitleLanguage = ServerSettingsRepository.SUBTITLE_OFF
-        }
         publishTrackIntent()
-        // PL-4 (player polish): a sheet pick says its name out loud; an
-        // auto-apply at load passes announce = false and stays silent, and
-        // the audio cycle keeps its own toast (see [cycleAudioTrack]).
-        // A policy re-application returns above, so it never announces.
-        if (announce) {
-            val message = when {
-                trackType == C.TRACK_TYPE_AUDIO ->
-                    "Sound: ${option?.label ?: "Unknown"}"
-                option == null -> "Subtitles off"
-                else -> "Subtitles: ${option.label}"
-            }
-            announceTrackOnConfirm(trackType, option, message)
-        }
-        // Remember the pick: the next episode (and the next visit) auto-applies this
-        // language, not the old Settings choice. The sync delay is deliberately never
-        // saved — it belongs to this viewing. Turning subtitles off is a pick too: it
-        // saves the literal "Off", because saving nothing would let the region default
-        // (English) come back on the next episode and undo the viewer in front of us.
-        if (language != null) {
-            viewModelScope.launch {
-                if (trackType == C.TRACK_TYPE_AUDIO) settingsRepository.savePreferredAudioLanguage(language)
-                else settingsRepository.savePreferredSubtitleLanguage(language)
-            }
-        } else if (trackType == C.TRACK_TYPE_TEXT && option == null) {
-            // Only an explicit Off pick saves Off. An untagged
-            // track pick (language blank, label English) must not
-            // turn subtitles off next episode.
-            viewModelScope.launch {
-                settingsRepository.savePreferredSubtitleLanguage(ServerSettingsRepository.SUBTITLE_OFF)
-            }
-        }
+        // previousSnapshot is non-null on every persist path (passed
+        // in for subtitles, captured above otherwise).
+        confirmTrackSwitch(
+            trackType = trackType,
+            option = option,
+            language = language,
+            previous = previousSnapshot ?: trackSwitchSnapshot(trackType),
+            announce = announce,
+        )
     }
 
     // ── Subtitles: settings + external files ─────────────────────────────────────

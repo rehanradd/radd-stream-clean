@@ -105,6 +105,99 @@ data class StartBandDecision(
 )
 
 /**
+ * The rung on [rungBands] nearest to [targetBand]: the exact category
+ * when this ladder carries it, else the rung whose height is closest
+ * to the target's (a tie goes to the lower rung — start light). Null
+ * when the target names no known height or the ladder has no rung
+ * with a known height: an unrecognised band is never guessed at.
+ * This is the remembered-quality fallback: a viewer who chose 1080p
+ * on a title that only offers 720p/480p starts at 720p, not back on
+ * Auto as if they had never chosen.
+ */
+fun nearestBandOnLadder(targetBand: String, rungBands: List<String>): String? {
+    rungBands.firstOrNull {
+        com.raddstream.app.data.QualityCategory.sameCategory(it, targetBand)
+    }?.let { return it }
+    val targetHeight = bandHeight(targetBand).takeIf { it > 0 } ?: return null
+    return rungBands
+        .map { it to bandHeight(it) }
+        .filter { it.second > 0 }
+        .minWithOrNull(
+            compareBy<Pair<String, Int>> { kotlin.math.abs(it.second - targetHeight) }
+                .thenBy { it.second },
+        )?.first
+}
+
+/**
+ * The Auto start band for this device: the screen/network default
+ * ([AutoDefaultQuality.autoDefaultBand] — phone/tablet 720p, slow
+ * link 480p) capped by the RAM tier's Auto ceiling
+ * ([DeviceTier.defaults]: LOW 480p, MID/HIGH 720p). A low-RAM phone
+ * therefore starts Auto at 480p even on a fast link instead of
+ * decoding 720p it cannot comfortably hold; the cap only ever lowers
+ * the base band, never raises it, and a base band with no known
+ * height passes through unchanged. The result still goes through
+ * [AutoDefaultQuality.clampToLadder] at the call site, so a ladder
+ * with no rung at the capped height fits by the existing clamp rule.
+ */
+fun ramTierAutoDefaultBand(baseBand: String, tier: RamTier): String {
+    val ceiling = DeviceTier.defaults(tier).autoQualityCeiling
+    val height = bandHeight(baseBand)
+    return if (height > ceiling) "${ceiling}p" else baseBand
+}
+
+/**
+ * Whether a native audio/subtitle switch the viewer just tapped has
+ * actually landed, judged only by what Media3 reports selected —
+ * never by the optimistic checkmark. An Off pick (null
+ * [requestedId]) is confirmed when nothing native is selected and no
+ * overlay subtitle is loaded. A track pick is confirmed when the
+ * requested row itself is selected; if the requested row is no
+ * longer listed at all (the file/episode changed under the confirm
+ * window) the same language actually playing also confirms, because
+ * the viewer's language choice is what carries across files. While
+ * the requested row is still listed, a different row of the same
+ * language playing is NOT a confirmation — that is the switch having
+ * failed onto the previous track.
+ */
+fun trackSwitchConfirmed(
+    requestedId: String?,
+    requestedLanguage: String?,
+    actualId: String?,
+    actualLanguage: String?,
+    requestedStillListed: Boolean,
+    customOverlayLoaded: Boolean,
+): Boolean = when {
+    requestedId == null -> actualId == null && !customOverlayLoaded
+    actualId == requestedId -> true
+    requestedStillListed -> false
+    else -> requestedLanguage != null && actualLanguage != null &&
+        AudioTrackMatcher.canonicalLanguageCode(requestedLanguage) ==
+        AudioTrackMatcher.canonicalLanguageCode(actualLanguage)
+}
+
+/**
+ * Whether a failed track switch may still be reverted: only while
+ * the failed pick is still the pick in force (its language is the
+ * manual language, or — for an untagged pick that set no language —
+ * its row is still the checked row). A newer pick, a Detail
+ * dropdown change, or any other intent change supersedes the failed
+ * switch, and reverting then would clobber the newer choice.
+ */
+fun trackSwitchStillCurrent(
+    currentSelectedId: String?,
+    currentManualLanguage: String?,
+    requestedId: String?,
+    requestedLanguage: String?,
+): Boolean = if (requestedLanguage != null) {
+    currentManualLanguage != null &&
+        AudioTrackMatcher.canonicalLanguageCode(currentManualLanguage) ==
+        AudioTrackMatcher.canonicalLanguageCode(requestedLanguage)
+} else {
+    currentSelectedId == requestedId
+}
+
+/**
  * The rung playback starts on, and whether Auto may still move it.
  *
  * Precedence, in order: (1) a rung the viewer tapped — a decision outranks
@@ -125,8 +218,10 @@ data class StartBandDecision(
  * climb from 480p once the network proves it can feed a higher rung;
  * (6) the cheapest rung on the ladder — never the server's best-first
  * order, which would start at the top rung the policy exists to avoid.
- * A default band that is not on this ladder is ignored rather than
- * guessed at, and "auto" (or blank) means no default at all — which is
+ * A remembered/default band that is not on this ladder falls to the
+ * NEAREST rung on it ([nearestBandOnLadder]) — the viewer's standing
+ * choice is honoured as closely as this title allows instead of being
+ * dropped back to Auto — and "auto" (or blank) means no default at all — which is
  * why [defaultBandSet] exists: a viewer who picked "Auto" in Settings
  * chose Auto, and must not be silently moved to 480p. Applying a fixed
  * default turns Auto off for this title: a fixed band is a decision, and
@@ -155,9 +250,13 @@ fun resolveStartBandDetailed(
     autoDefaultBand: String? = null,
     stagedExplicit: Boolean = true,
 ): StartBandDecision {
+    // Remembered quality: exact rung when this ladder has it, else
+    // the nearest rung — never dropped back to Auto (see
+    // [nearestBandOnLadder]). An unrecognised band still resolves to
+    // null there and is ignored.
     val default = defaultBand.trim().takeIf {
         it.isNotBlank() && !it.equals(LadderForScope.AUTO, ignoreCase = true)
-    }?.takeIf { rungBands.any { r -> com.raddstream.app.data.QualityCategory.sameCategory(r, it) } }
+    }?.let { nearestBandOnLadder(it, rungBands) }
     val autoDefault = autoDefaultBand?.trim()?.takeIf { it.isNotBlank() && rungBands.any { r -> com.raddstream.app.data.QualityCategory.sameCategory(r, it) } }
     val explicitTap = if (!stagedAuto && stagedExplicit) {
         stagedStartBand?.takeIf { rungBands.any { r -> com.raddstream.app.data.QualityCategory.sameCategory(r, it) } }

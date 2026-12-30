@@ -581,6 +581,11 @@ class CacheCoordinator(
                         firstSeedWindows[task.sourceKey], AHEAD_SEGMENTS)
                 else -> AHEAD_SEGMENTS
             },
+            // A first seed is an intro preload (next episode / detail
+            // open): cap it by cumulative segment duration too, so 20
+            // long segments cannot preload past the 2-minute bound.
+            // Normal ahead and full-download passes stay uncapped here.
+            maxWindowDurationMs = hlsWindowMaxDurationMs(mode),
         )
         return when {
             result.gated -> FetchOutcome.GATED

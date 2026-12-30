@@ -396,14 +396,18 @@ class AutoRaceTest {
     /** Bridge delay per recipe id; file name carries the band. */
     private class HostTransport(
         private val delayMs: Map<String, Long>,
+        private val failIds: Set<String> = emptySet(),
     ) : RecipeTransport {
+        val asked = ArrayList<String>()
         override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+            asked += request.url
             if (request.url.startsWith("https://files.example.invalid/")) {
                 return RecipeHttpResponse(206, emptyMap(), "x")
             }
             val id = request.url.substringAfter("bridge-").substringBefore("-")
             val band = request.url.substringAfterLast("-")
             delay(delayMs[id] ?: 0L)
+            if (id in failIds) return RecipeHttpResponse(403, emptyMap(), "no")
             return RecipeHttpResponse(
                 200, emptyMap(),
                 "<a href=\"https://files.example.invalid/movie-$band.mp4\">",
@@ -439,6 +443,49 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `auto all failed still tries untried host in same plan`() = runBlocking {
+        // Candidate cap + hedge seat race r1+r2+r3 only; r4 sits
+        // untried in the same plan. Their failure must not give
+        // up before r4 has had its turn.
+        val transport = HostTransport(emptyMap(), failIds = setOf("r1", "r2", "r3"))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("480p", "720p")),
+                recipe("r2", 2, listOf("480p", "720p")),
+                recipe("r3", 3, listOf("480p", "720p")),
+                recipe("r4", 4, listOf("480p", "720p")),
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("r4", minted.recipe.recipeId)
+        assertTrue(transport.asked.any { it.contains("bridge-r4-") })
+    }
+
+    @Test
+    fun `auto exhausted plan fails cleanly after untried host also fails`() = runBlocking {
+        val transport = HostTransport(
+            emptyMap(), failIds = setOf("r1", "r2", "r3", "r4"),
+        )
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("480p", "720p")),
+                recipe("r2", 2, listOf("480p", "720p")),
+                recipe("r3", 3, listOf("480p", "720p")),
+                recipe("r4", 4, listOf("480p", "720p")),
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val failed = attempt as RecipeRunner.MintAttempt.AllFailed
+        assertTrue(transport.asked.any { it.contains("bridge-r4-") })
+        assertEquals(
+            setOf("r1", "r2", "r3", "r4"),
+            failed.racedRecipeIds.orEmpty().toSet(),
+        )
+        assertTrue(failed.failures.any { it.recipeId == "r4" })
+    }
+
+    @Test
     fun `soft deadline answers AllFailed for wave fetch when more copies exist`() = runBlocking {
         val transport = HostTransport(mapOf("r1" to 5_000L, "r2" to 5_000L))
         val started = System.currentTimeMillis()
@@ -452,7 +499,9 @@ class AutoRaceTest {
             autoRace = true, autoMaxHeight = 720,
         )
         val elapsed = System.currentTimeMillis() - started
-        assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
+        val failed = attempt as RecipeRunner.MintAttempt.AllFailed
+        assertTrue(failed.softDeadlineHit)
+        assertEquals(setOf("r1", "r2"), failed.racedRecipeIds.orEmpty().toSet())
         assertTrue("deadline took $elapsed ms", elapsed < 3_000L)
     }
 
