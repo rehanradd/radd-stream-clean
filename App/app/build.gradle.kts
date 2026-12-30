@@ -687,6 +687,12 @@ fun brandNetworkPolicyXml(): String {
         appendLine("     global `cleartextTrafficPermitted` here and none in release: an exception is")
         appendLine("     always a named host, never a wildcard. -->")
         appendLine("<network-security-config>")
+        appendLine("    <base-config cleartextTrafficPermitted=\"false\">")
+        appendLine("        <trust-anchors>")
+        appendLine("            <certificates src=\"system\" />")
+        appendLine("            <certificates src=\"@raw/sectigo_public_server_authentication_root_r46\" />")
+        appendLine("        </trust-anchors>")
+        appendLine("    </base-config>")
         appendLine("    <domain-config cleartextTrafficPermitted=\"true\">")
         hosts.forEach { appendLine("        <domain includeSubdomains=\"false\">$it</domain>") }
         appendLine("    </domain-config>")

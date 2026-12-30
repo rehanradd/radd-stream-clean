@@ -7,5 +7,10 @@
      owner explicitly opts the shipped host in with
      `network.release_cleartext_for_default_host=true`. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sectigo_public_server_authentication_root_r46" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>
