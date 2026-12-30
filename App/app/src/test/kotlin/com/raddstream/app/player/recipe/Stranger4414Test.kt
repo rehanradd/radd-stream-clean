@@ -142,6 +142,85 @@ class Stranger4414Test {
         assertTrue(plan.carriedAcrossQualitySwitch("720p") != null)
     }
 
+    @Test fun `vidara hls exact options get no top band rescue`() {
+        // Proven variants [1040, 480] carry no 720: the 1080 top
+        // label must not rescue a manual/download 720 promise.
+        val vidara = recipe("v1", listOf("1080p", "480p")).copy(
+            protocol = "hls", band = "1080p",
+            qualityOptions = listOf(
+                WireQualityOption(band = "1080p", exactHeight = 1040),
+                WireQualityOption(band = "480p", exactHeight = 480),
+            ),
+        )
+        val plan = RecipePlan(listOf(vidara), band = "720p")
+        assertFalse(plan.coversBand(vidara, "720p"))
+        assertTrue(plan.coversBand(vidara, "1080p"))
+        assertTrue(plan.coversBand(vidara, "480p"))
+        // Unknown variants keep adapt-down: no options, 1080 HLS
+        // master still covers the Auto 540 rung (3884).
+        val unknown = vidara.copy(qualityOptions = emptyList())
+        assertTrue(plan.coversBand(unknown, "540p"))
+        assertTrue(plan.coversBand(unknown, "720p"))
+    }
+
+    @Test fun `exact band below label decides category both ways`() {
+        // band/mint say 1080, exact_band proves 720: covers 720,
+        // never 1080 (max() read this as 1080 before).
+        val exact720 = recipe("v2", listOf("1080p")).copy(
+            protocol = "hls",
+            qualityOptions = listOf(
+                WireQualityOption(
+                    band = "1080p", mintBand = "1080p", exactBand = "720p",
+                ),
+            ),
+        )
+        val plan = RecipePlan(listOf(exact720), band = "720p")
+        assertTrue(plan.coversBand(exact720, "720p"))
+        assertFalse(plan.coversBand(exact720, "1080p"))
+        // Category collapse: exact 800p is the 720p category,
+        // exact 576p the 480p category — labels do not lift them.
+        val exact800 = exact720.copy(
+            qualityOptions = listOf(
+                WireQualityOption(band = "1080p", exactBand = "800p"),
+            ),
+        )
+        assertTrue(plan.coversBand(exact800, "720p"))
+        assertFalse(plan.coversBand(exact800, "1080p"))
+        val exact576 = exact720.copy(
+            qualityOptions = listOf(
+                WireQualityOption(band = "720p", exactBand = "576p"),
+            ),
+        )
+        assertTrue(plan.coversBand(exact576, "480p"))
+        assertFalse(plan.coversBand(exact576, "720p"))
+        // Recipe-level exact caps the rescue top the same way,
+        // while adapt-down below the exact tier still races.
+        val recipeExact = recipe("v3", listOf("1080p")).copy(
+            protocol = "hls", band = "1080p", exactBand = "720p",
+            qualityOptions = emptyList(),
+        )
+        assertTrue(plan.coversBand(recipeExact, "720p"))
+        assertFalse(plan.coversBand(recipeExact, "1080p"))
+        assertTrue(plan.coversBand(recipeExact, "480p"))
+    }
+
+    @Test fun `manual mint seeds exact tier below mint label`() {
+        // Option truth is exact 720 under band/mint 1080: manual
+        // 720 seeds the exact 720 tier, not the 480 fallback the
+        // old max() truth (1080) forced, never the 1080 mint.
+        val vidara = recipe("v4", listOf("1080p", "480p")).copy(
+            protocol = "hls", band = "1080p", mintBand = "1080p",
+            qualityOptions = listOf(
+                WireQualityOption(
+                    band = "1080p", mintBand = "1080p", exactBand = "720p",
+                ),
+                WireQualityOption(band = "480p", exactHeight = 480),
+            ),
+        )
+        assertEquals("720p", mintBandFor(vidara, "720p"))
+        assertEquals("480p", mintBandFor(vidara, "480p"))
+    }
+
     @Test fun `manual mint seeds lower proven tier never above truth`() {
         val mislabeled = recipe("r1", listOf("720p", "540p")).copy(
             band = "1080p", mintBand = "1080p",

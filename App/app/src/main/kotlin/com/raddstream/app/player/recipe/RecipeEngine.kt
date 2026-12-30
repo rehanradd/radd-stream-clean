@@ -344,16 +344,20 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
         height <= 1800 -> 1800
         else -> 4320
     }
+    // Vidara exact-band (31 Dec 2026): a proven tier's truth height
+    // is exact-first, never max() — band/mint 1080p with
+    // exact_band 720p is a 720 tier, and treating it as 1080 hid
+    // the lower proven tier from seedAboveWanted below. Same order
+    // as coversBand truthCategory; the seed RETURN order further
+    // down stays mint-first (the token the host expects in the URL).
     fun provenTierHeights(): List<Int> =
         recipe.qualityOptions.orEmpty()
             .filter { it.seedOnly != true && it.qualityTruth != "seed_unproven" }
             .mapNotNull { opt ->
-                listOfNotNull(
-                    (opt.exactHeight ?: opt.height)?.takeIf { it > 0 },
-                    clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull(),
-                    clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull(),
-                    clean(opt.band)?.removeSuffix("p")?.toIntOrNull(),
-                ).maxOrNull()
+                (opt.exactHeight ?: opt.height)?.takeIf { it > 0 }
+                    ?: clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull()
+                    ?: clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull()
+                    ?: clean(opt.band)?.removeSuffix("p")?.toIntOrNull()
             } + recipe.bandMap.orEmpty().values.mapNotNull {
                 clean(it)?.removeSuffix("p")?.toIntOrNull()
             }
@@ -381,12 +385,10 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
             ?.takeIf { !seedAboveWanted(it) }?.let { return it }
         fun optionTruthHeight(
             opt: com.raddstream.app.network.models.WireQualityOption,
-        ): Int? = listOfNotNull(
-            (opt.exactHeight ?: opt.height)?.takeIf { it > 0 },
-            clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull(),
-            clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull(),
-            clean(opt.band)?.removeSuffix("p")?.toIntOrNull(),
-        ).maxOrNull()
+        ): Int? = (opt.exactHeight ?: opt.height)?.takeIf { it > 0 }
+            ?: clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull()
+            ?: clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull()
+            ?: clean(opt.band)?.removeSuffix("p")?.toIntOrNull()
         val matching = recipe.qualityOptions.orEmpty().filter { opt ->
             clean(opt.band) == wantedClean ||
                 clean(opt.qualityCategory) == wantedClean ||
@@ -434,8 +436,8 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
                 opt: com.raddstream.app.network.models.WireQualityOption,
             ): Int? =
                 (opt.exactHeight ?: opt.height)?.takeIf { it > 0 }
-                    ?: clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull()
                     ?: clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull()
+                    ?: clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull()
                     ?: clean(opt.band)?.removeSuffix("p")?.toIntOrNull()
             val ranked = proven.mapNotNull { opt ->
                 optionHeight(opt)?.let { opt to it }

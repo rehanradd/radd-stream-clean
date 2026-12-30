@@ -578,15 +578,21 @@ data class RecipePlan(
         // quality tap re-minting the same above-band file). It
         // covers its truth category instead; tier-2 fallback in
         // the runner still tries it when nothing honest plays.
+        // Vidara exact-band (31 Dec 2026): exact truth decides the
+        // category, in BOTH directions. max() ignored an exact tier
+        // BELOW the label (band=1080p, exact_band=720p read 1080),
+        // so a manual/download 1080 promise landed on the 720 file.
+        // Order: exact height, exact_band, mint/band_map seed, then
+        // the band label — the first proven truth wins, never the
+        // tallest word. Category collapse stays: exact 800p is the
+        // 720p category, exact 1040p the 1080p category.
         fun truthCategory(
             band: String?, mint: String?, exact: String?, height: Int?,
         ): String? = QualityCategory.labelForHeight(
-            listOfNotNull(
-                height?.takeIf { it > 0 },
-                QualityCategory.heightOf(mint),
-                QualityCategory.heightOf(exact),
-                QualityCategory.heightOf(band),
-            ).maxOrNull() ?: 0,
+            height?.takeIf { it > 0 }
+                ?: QualityCategory.heightOf(exact)
+                ?: QualityCategory.heightOf(mint)
+                ?: QualityCategory.heightOf(band) ?: 0,
         )
         val wantedCategory = QualityCategory.labelOf(wanted) ?: return true
         val options = recipe.qualityOptions.orEmpty().filterNotNull()
@@ -612,6 +618,23 @@ data class RecipePlan(
             ) return true
         }
         if (recipe.band == null && options.isEmpty()) return true
+        // Vidara exact-band: proven exact options are the variant
+        // truth — no HLS top-band rescue past them. Options
+        // [1080/exact1040, 480/exact480] carry no 720 variant, so
+        // coversBand(720) is false even though the master top is
+        // 1080; the tapped/downloaded variant would be 480. The
+        // runner tier-2 fallback still tries the copy, so nothing
+        // is skipped forever. Seed-only options are guesses, not
+        // proof (mintBandFor uses the same proven filter), and
+        // label-only options keep the adapt-down rescue below:
+        // unknown variant truth is not proven-absent (3884).
+        val exactProven = options.any { option ->
+            option.seedOnly != true &&
+                option.qualityTruth != "seed_unproven" &&
+                ((option.exactHeight ?: option.height)?.takeIf { it > 0 } != null ||
+                    QualityCategory.heightOf(option.exactBand) != null)
+        }
+        if (exactProven) return false
         // Unknown protocol with a proven band mismatch is not a
         // tier-1 cover (quality honesty / switch narrowing), but
         // the runner still tries it as forced tier-2 fallback when
@@ -620,9 +643,13 @@ data class RecipePlan(
         if (protocol == null || protocol == "progressive") return false
         // HLS/DASH master adapts DOWN inside itself, never up: a
         // 480p master cannot serve a 720p rung. Unknown heights
-        // (band words we cannot read) still race.
+        // (band words we cannot read) still race. A proven recipe
+        // exact_band caps the top: band=1080p with exact_band=720p
+        // adapts down from 720, it never rescues a 1080 promise.
         fun height(band: String?): Int = QualityCategory.heightOf(band) ?: 0
-        val top = height(recipe.band); val want = height(wanted)
+        val top = QualityCategory.heightOf(recipe.exactBand)
+            ?: height(recipe.band)
+        val want = height(wanted)
         if (top <= 0 || want <= 0) return true
         return top >= want
     }
