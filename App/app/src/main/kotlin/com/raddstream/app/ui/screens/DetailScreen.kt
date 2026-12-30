@@ -2155,6 +2155,61 @@ internal fun DetailContent(
     var episodeSwitchInFlight by remember(post.id, post.workRef) {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
+    // Selector sync: the playing episode changing inside the
+    // player (auto-next / playlist / cross-season next) moves
+    // the season dropdown + episode boxes to it. The episode
+    // half waits in pendingSelectorSync until the shown season
+    // matches, because selectedEpisodeState is keyed by season
+    // and a same-frame write would land in the old season's
+    // holder and be discarded on the swap.
+    var lastPlayingSeasonEpisode by remember(post.id, post.workRef) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    var pendingSelectorSync by remember(post.id, post.workRef) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    LaunchedEffect(
+        playingSeasonEpisode?.first, playingSeasonEpisode?.second,
+        playerStarted, isSeries, seasons.sumOf { it.episodes.size },
+    ) {
+        val playing = playingSeasonEpisode
+        val seasonEpisodes = seasons.associate { season ->
+            season.number to season.episodes.map { it.numberWithinSeason }
+        }
+        val target = if (isSeries) {
+            detailSelectorSyncTarget(
+                previousPlaying = lastPlayingSeasonEpisode,
+                playing = playing,
+                playerStarted = playerStarted,
+                seasonEpisodes = seasonEpisodes,
+            )
+        } else {
+            null
+        }
+        // Guide not landed yet for a valid playing episode: keep
+        // the previous marker so the sync retries when it does,
+        // instead of marking this episode already-synced.
+        val guideMissing = playerStarted && playing != null &&
+            playing.first > 0 && playing.second > 0 &&
+            seasonEpisodes[playing.first].let { numbers ->
+                numbers == null ||
+                    (numbers.isNotEmpty() && playing.second !in numbers)
+            }
+        if (!guideMissing) lastPlayingSeasonEpisode = playing
+        if (target != null) {
+            pendingSelectorSync = target
+            if (detailSelectedSeason?.number != target.first) {
+                onSelectEpisodeRowSeason(target.first)
+            }
+        }
+    }
+    LaunchedEffect(detailSelectedSeason?.number, pendingSelectorSync) {
+        val target = pendingSelectorSync
+        if (target != null && detailSelectedSeason?.number == target.first) {
+            selectedEpisodeState = target.second
+            pendingSelectorSync = null
+        }
+    }
     val detailScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(
         playStarting, playerStarted,
@@ -3633,6 +3688,33 @@ internal fun detailSelectedEpisode(
 }
 
 /**
+ * Selector follows the player (30 Dec 2026): when the playing
+ * episode CHANGES inside the player (auto-next, playlist tap,
+ * next-episode across a season), the Detail season dropdown +
+ * episode boxes must name that episode — returning to portrait
+ * showed the old pick while the new episode played. Only a
+ * change syncs: a chip tap while the old episode still plays
+ * is the viewer's newer intent and is never reverted by the
+ * still-playing episode. Unknown identity (0/0, movie) and an
+ * episode the guide does not list never move the selector.
+ * Pure.
+ */
+internal fun detailSelectorSyncTarget(
+    previousPlaying: Pair<Int, Int>?,
+    playing: Pair<Int, Int>?,
+    playerStarted: Boolean,
+    seasonEpisodes: Map<Int, List<Int>>,
+): Pair<Int, Int>? {
+    if (!playerStarted) return null
+    val target = playing ?: return null
+    if (target == previousPlaying) return null
+    if (target.first <= 0 || target.second <= 0) return null
+    val numbers = seasonEpisodes[target.first] ?: return null
+    if (numbers.isNotEmpty() && target.second !in numbers) return null
+    return target
+}
+
+/**
  * What an episode-box tap does. Pure.
  *
  * Poster state (nothing in the player, no Play resolve running):
@@ -4831,8 +4913,14 @@ private fun DetailOnePlayerSurface(
                 factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
                 update = {
                     if (it.player !== controller) it.player = controller
-                    if (it.resizeMode != state.aspect.resizeMode) {
-                        it.resizeMode = state.aspect.resizeMode
+                    // Portrait hero seat: forced-dimension modes
+                    // that would overflow/tile it fit whole here;
+                    // the fullscreen choice returns on expand.
+                    val seatMode = com.raddstream.app.player.PlayerAuditPolicy
+                        .portraitSurfaceAspectMode(state.aspect, state.videoAspectRatio)
+                        .resizeMode
+                    if (it.resizeMode != seatMode) {
+                        it.resizeMode = seatMode
                         it.requestLayout()
                     }
                 },
@@ -4942,6 +5030,11 @@ private fun DetailInlineTitlePlayer(
     // Loader stops on first rendered frame, not STATE_READY.
     var firstFrameRendered by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     var inlineError by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    // Source shape for the portrait-seat aspect policy: a saved
+    // forced-dimension mode must not overflow/tile this seat.
+    var inlineVideoAspect by remember(identityKey, preview.releaseId, preview.season, preview.episode) {
+        mutableStateOf<Float?>(null)
+    }
     var retryTick by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableIntStateOf(0) }
     val lastInlineFrameAtMs = remember(identityKey, preview.releaseId) { longArrayOf(0L) }
     // Seek hold: ticker must not paint the pre-seek clock back
@@ -4990,6 +5083,14 @@ private fun DetailInlineTitlePlayer(
     DisposableEffect(player, lifecycleOwner) {
         if (player == null) return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                com.raddstream.app.player.PlayerAuditPolicy.pipAspectRatio(
+                    videoSize.width, videoSize.height,
+                    videoSize.pixelWidthHeightRatio,
+                    videoSize.unappliedRotationDegrees,
+                )?.let { inlineVideoAspect = it }
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
                 com.raddstream.app.diagnostics.DiagnosticsBus.recordAction(
@@ -5227,7 +5328,9 @@ private fun DetailInlineTitlePlayer(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
-                        resizeMode = aspectMode.resizeMode
+                        resizeMode = com.raddstream.app.player.PlayerAuditPolicy
+                            .portraitSurfaceAspectMode(aspectMode, inlineVideoAspect)
+                            .resizeMode
                         setKeepContentOnPlayerReset(false) // previous title frame never leaks
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -5236,9 +5339,14 @@ private fun DetailInlineTitlePlayer(
                 },
                 update = {
                     if (it.player !== player) it.player = player
-                    // Saved aspect persists inline, live on change.
-                    if (it.resizeMode != aspectMode.resizeMode) {
-                        it.resizeMode = aspectMode.resizeMode
+                    // Saved aspect persists inline, live on change —
+                    // through the portrait-seat policy, so a forced
+                    // dimension never overflows/tiles this seat.
+                    val seatMode = com.raddstream.app.player.PlayerAuditPolicy
+                        .portraitSurfaceAspectMode(aspectMode, inlineVideoAspect)
+                        .resizeMode
+                    if (it.resizeMode != seatMode) {
+                        it.resizeMode = seatMode
                         it.requestLayout()
                     }
                 },

@@ -164,6 +164,37 @@ class EpisodeQuickChipsTest {
         )
     }
 
+    @Test fun selectorSyncsOnlyWhenPlayingEpisodeChanges() {
+        val guide = mapOf(1 to listOf(1, 2, 3), 2 to listOf(1, 2))
+        // Auto-next inside the player: selector follows.
+        assertEquals(
+            1 to 3,
+            detailSelectorSyncTarget(1 to 2, 1 to 3, true, guide),
+        )
+        // Cross-season next: season + episode both follow.
+        assertEquals(
+            2 to 1,
+            detailSelectorSyncTarget(1 to 3, 2 to 1, true, guide),
+        )
+        // First sight of a playing episode (return to Detail).
+        assertEquals(
+            1 to 2,
+            detailSelectorSyncTarget(null, 1 to 2, true, guide),
+        )
+        // Chip tap while old episode still plays: no revert —
+        // playing did not change, so no sync target.
+        assertEquals(
+            null,
+            detailSelectorSyncTarget(1 to 2, 1 to 2, true, guide),
+        )
+        // Not started / movie identity / guide-missing: never move.
+        assertEquals(null, detailSelectorSyncTarget(null, 1 to 2, false, guide))
+        assertEquals(null, detailSelectorSyncTarget(null, 0 to 0, true, guide))
+        assertEquals(null, detailSelectorSyncTarget(1 to 2, 1 to 9, true, guide))
+        assertEquals(null, detailSelectorSyncTarget(1 to 2, 3 to 1, true, guide))
+        assertEquals(null, detailSelectorSyncTarget(1 to 2, null, true, guide))
+    }
+
     @Test fun downloadFollowsExplicitEpisodePick() {
         // E2 selected: sheet target is E2, never primary S1E1.
         assertEquals(1 to 2, detailDownloadTarget(true, 1, 2))

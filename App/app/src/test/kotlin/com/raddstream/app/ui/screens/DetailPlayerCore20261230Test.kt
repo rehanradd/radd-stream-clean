@@ -34,6 +34,25 @@ class DetailPlayerCore20261230Test {
     }
 
     @Test
+    fun portraitSeatForcedDimensionNeverOverflows() {
+        val seat = PlayerAuditPolicy::portraitSurfaceAspectMode
+        // Fill width: widescreen honoured, narrow/portrait/unknown fit.
+        assertEquals(AspectMode.FIXED_WIDTH, seat(AspectMode.FIXED_WIDTH, 16f / 9f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_WIDTH, 9f / 16f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_WIDTH, 4f / 3f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_WIDTH, null))
+        // Fill height: no wider than the seat honoured, widescreen fits.
+        assertEquals(AspectMode.FIXED_HEIGHT, seat(AspectMode.FIXED_HEIGHT, 4f / 3f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_HEIGHT, 16f / 9f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_HEIGHT, 2.39f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIXED_HEIGHT, null))
+        // Crop/Stretch carried back from landscape never tile the seat.
+        assertEquals(AspectMode.FIT, seat(AspectMode.ZOOM, 16f / 9f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FILL, 16f / 9f))
+        assertEquals(AspectMode.FIT, seat(AspectMode.FIT, 16f / 9f))
+    }
+
+    @Test
     fun oneTimeSeatEveryBottomRow() {
         val root = listOf(
             File("src/main/kotlin/com/raddstream/app/ui/screens"),

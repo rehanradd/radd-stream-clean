@@ -1051,7 +1051,7 @@ internal fun PlayerScreenContent(
             // 3710/3714: keep fullscreen rect only; PiP-window bounds
             // broke expand, but the fullscreen layout Android makes
             // before the exit animation must refresh the hint.
-            PlayerSurface(vm, state, inPip = inPipState, subtitleClearanceDp = subtitleClearanceDp, onBounds = { bounds ->
+            PlayerSurface(vm, state, inPip = inPipState, portraitSurface = horizontal, subtitleClearanceDp = subtitleClearanceDp, onBounds = { bounds ->
                 val metrics = context.resources.displayMetrics
                 if (!inPipState || PlayerAuditPolicy.pipBoundsAreFullscreen(
                         bounds.width, bounds.height, metrics.widthPixels, metrics.heightPixels,
@@ -1855,6 +1855,9 @@ private fun PlayerSurface(
     vm: PlayerViewModel,
     state: PlayerUiState,
     inPip: Boolean = false,
+    // Horizontal shape = the portrait Detail hero seat: a
+    // forced-dimension aspect must not overflow/tile that seat.
+    portraitSurface: Boolean = false,
     subtitleClearanceDp: Float = 72f,
     // PL-10: the surface reports its own bounds so the PiP window can grow
     // out of the picture.
@@ -1938,9 +1941,15 @@ private fun PlayerSurface(
             // 3694 PiP clip: ZOOM/FILL/FIXED crop in the small
             // window; PiP always FITs the whole picture, the
             // viewer's aspect returns on expand.
-            val mode = com.raddstream.app.player.PlayerAuditPolicy
-                .effectiveAspectMode(state.aspect, state.videoAspectRatio, inPip)
-                .resizeMode
+            val mode = if (portraitSurface && !inPip) {
+                com.raddstream.app.player.PlayerAuditPolicy
+                    .portraitSurfaceAspectMode(state.aspect, state.videoAspectRatio)
+                    .resizeMode
+            } else {
+                com.raddstream.app.player.PlayerAuditPolicy
+                    .effectiveAspectMode(state.aspect, state.videoAspectRatio, inPip)
+                    .resizeMode
+            }
             if (view.resizeMode != mode) { view.resizeMode = mode; view.requestLayout() } // b3765 PiP expand stale surface
             // Diff-guard: styling every recompose churned the
             // SubtitleView; only restyle when inputs change.

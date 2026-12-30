@@ -800,6 +800,34 @@ object PlayerAuditPolicy {
     }
 
     /**
+     * Portrait Detail surface (30 Dec 2026): the hero box is a
+     * fixed wide seat (16:9.9) inside a portrait page, so a
+     * forced-dimension mode picked for fullscreen can overflow
+     * that seat — Fill width on a narrow/portrait source forces
+     * the surface far taller than the box, Fill height on a
+     * widescreen source forces it far wider, and Crop/Stretch
+     * carried back from landscape tile/crop the small surface
+     * instead of showing the picture. The portrait seat only
+     * honours a forced dimension that cannot overflow it
+     * (Fill width for a widescreen source, Fill height for a
+     * source no wider than the seat); everything else fits
+     * whole, exactly like PiP. The fullscreen choice itself is
+     * untouched and returns on expand. Pure.
+     */
+    fun portraitSurfaceAspectMode(
+        mode: AspectMode,
+        videoAspectRatio: Float?,
+    ): AspectMode = when {
+        mode == AspectMode.FIXED_WIDTH &&
+            videoAspectRatio != null && videoAspectRatio.isFinite() &&
+            videoAspectRatio >= 1.5f -> AspectMode.FIXED_WIDTH
+        mode == AspectMode.FIXED_HEIGHT &&
+            videoAspectRatio != null && videoAspectRatio.isFinite() &&
+            videoAspectRatio <= 16f / 9.9f -> AspectMode.FIXED_HEIGHT
+        else -> AspectMode.FIT
+    }
+
+    /**
      * Lane B: the Fit reset chip is only for crop/stretch modes.
      * Fill width is the opening default, so a chip over every title
      * would be clutter; the aspect button still cycles to Fit. Pure.
