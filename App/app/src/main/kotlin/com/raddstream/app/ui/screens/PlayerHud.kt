@@ -243,8 +243,8 @@ internal sealed interface SubtitleHudValue {
 
 /**
  * Gesture feedback as a slim line on the screen edge — never a card in the middle of the
- * picture. Volume rides the LEFT edge, brightness the RIGHT (the gesture halves, owner MX
- * mapping). MX order: the percentage on TOP, then the icon, then the track — the number is
+ * picture. Volume rides the RIGHT edge, brightness the LEFT — opposite the gesture hand
+ * (owner rule, see [edgeIndicatorSpec]). MX order: the percentage on TOP, then the icon, then the track — the number is
  * the first thing read, not a footnote under the bar. The lifetime lives in the caller's
  * `LaunchedEffect(hud)`, so this is paint only. The number is visual only
  * (`clearAndSetSemantics`): the icon's spoken label ("Volume 80%") already carries it.
@@ -272,7 +272,10 @@ internal fun EdgeFeedbackLine(hud: Hud) {
     }
     BoxWithConstraints(
         Modifier.fillMaxSize(),
-        contentAlignment = if (spec.side == EdgeSide.LEFT) Alignment.CenterStart else Alignment.CenterEnd,
+        // Physical edges, never CenterStart/CenterEnd: the gesture halves are
+        // physical x, so in an RTL locale start/end would paint the readout
+        // under the gesturing finger — the exact thing the owner rule forbids.
+        contentAlignment = if (spec.side == EdgeSide.LEFT) Alignment.CenterLeft else Alignment.CenterRight,
     ) {
         val trackHeight = if (maxHeight < 300.dp) 56.dp else 96.dp
         Column(

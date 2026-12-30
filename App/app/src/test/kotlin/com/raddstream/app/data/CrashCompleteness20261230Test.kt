@@ -138,6 +138,11 @@ class CrashCompleteness20261230Test {
     fun permanentHttpClassification() {
         assertTrue(CrashReportUploader.isPermanentHttp(400))
         assertTrue(CrashReportUploader.isPermanentHttp(413))
+        // Route missing/gated = backend flaw, keep queued, never drop.
+        assertFalse(CrashReportUploader.isPermanentHttp(401))
+        assertFalse(CrashReportUploader.isPermanentHttp(403))
+        assertFalse(CrashReportUploader.isPermanentHttp(404))
+        assertFalse(CrashReportUploader.isPermanentHttp(405))
         assertFalse(CrashReportUploader.isPermanentHttp(408))
         assertFalse(CrashReportUploader.isPermanentHttp(429))
         assertFalse(CrashReportUploader.isPermanentHttp(500))

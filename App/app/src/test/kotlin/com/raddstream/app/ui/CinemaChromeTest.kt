@@ -61,7 +61,7 @@ class CinemaChromeTest {
     // ── edge indicator ───────────────────────────────────────────────────────
 
     @Test
-    fun brightnessRidesTheRightEdge() {
+    fun brightnessRidesTheLeftEdgeOppositeGesture() {
         val spec = edgeIndicatorSpec(Hud.Brightness(0.4f))
         assertEquals(EdgeSide.LEFT, spec?.side) // opposite gesture
         assertEquals(EdgeKind.BRIGHTNESS, spec?.kind)
@@ -69,7 +69,7 @@ class CinemaChromeTest {
     }
 
     @Test
-    fun volumeRidesTheLeftEdge() {
+    fun volumeRidesTheRightEdgeOppositeGesture() {
         val spec = edgeIndicatorSpec(Hud.Volume(0.6f))
         assertEquals(EdgeSide.RIGHT, spec?.side)
         assertEquals(EdgeKind.VOLUME, spec?.kind)

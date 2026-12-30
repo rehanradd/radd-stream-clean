@@ -120,9 +120,17 @@ object CrashReportUploader {
         }
     }
 
-    /** 4xx the server will never accept on retry (408/429 are transient). */
+    /**
+     * 4xx this report will never be accepted with on retry: the payload
+     * itself is refused (400/413/422...). 408/429 are transient, and
+     * 401/403/404/405 say the ROUTE is missing or gated — a backend
+     * deploy/config flaw, not a poison report — so those stay queued
+     * for a later launch instead of being dropped and fingerprint-
+     * suppressed for 7 days (31 Dec 2026: deployed backend answered
+     * 404 on the crash route; dropping would destroy every report).
+     */
     internal fun isPermanentHttp(code: Int): Boolean =
-        code in 400..499 && code != 408 && code != 429
+        code in 400..499 && code !in setOf(401, 403, 404, 405, 408, 429)
 
     internal data class Pending(
         val key: String,
