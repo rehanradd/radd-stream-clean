@@ -105,8 +105,15 @@ jobs:
           echo "VERSION_NAME=${base}.${{ github.run_number }}+$(echo "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_ENV"
           echo "BUILD_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
           echo "Stamped VERSION_CODE=$((3996 + ${{ github.run_number }})) VERSION_NAME=${base}.${{ github.run_number }}+$(echo "${{ github.sha }}" | cut -c1-7)"
-      - name: build release arm64 split (minified)
+      - name: build release arm64 split (minified, real release signing)
         working-directory: App
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        # Gradle uses release signing when KEYSTORE_BASE64 is set;
+        # interim debug signing is only the no-secrets fallback.
         run: ./gradlew :app:assembleRelease -PabiSplits=true -PinterimDebugSigning=true --parallel --build-cache
       # Upload before the size gate so an oversize APK is still
       # downloadable for inspection when the gate turns the job red.
