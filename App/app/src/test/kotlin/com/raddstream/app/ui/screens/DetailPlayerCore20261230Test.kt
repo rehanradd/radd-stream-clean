@@ -63,8 +63,10 @@ class DetailPlayerCore20261230Test {
         assertTrue(chrome.contains("PLAYER_TIME_SEAT_WIDTH = 108.dp"))
         assertEquals(2, detail.split("width(playerTimeSeatWidth(").size - 1)
         assertTrue(chrome.contains("width(playerTimeSeatWidth("))
-        // Seat fits label: 64dp truncated "0:54 / 23:33" on device.
-        assertEquals(76f, playerTimeSeatWidth(23 * 60_000L).value, 0.01f)
+        // Owner decision 31 Dec 2026: always-wide seat, seekbar
+        // never shrinks at 1h.
+        assertEquals(108f, playerTimeSeatWidth(23 * 60_000L).value, 0.01f)
         assertEquals(108f, playerTimeSeatWidth(3_600_000L).value, 0.01f)
+        assertEquals(108f, playerTimeSeatWidth(0L).value, 0.01f)
     }
 }

@@ -1120,12 +1120,12 @@ internal fun horizontalActuallyPlaying(
 internal const val HORIZONTAL_CONTROLS_AUTO_HIDE_MS: Long = 5_000L
 /** One time seat every Detail/horizontal bottom row: seekbar never shrinks on play. */
 internal val PLAYER_TIME_SEAT_WIDTH = 108.dp // widest h:mm:ss / h:mm:ss at 11sp, no truncation
-/** Seat fits the label actually shown (Revyl 30 Dec: 64dp
- * truncated "0:54 / 23:33" to "0:54 / 23:...", 86dp truncates
- * h:mm:ss pairs). Same duration = same seat in every state,
- * so play never shrinks the track. */
+/** Owner decision 31 Dec 2026: always-wide seat. The seat is
+ * the widest h:mm:ss / h:mm:ss width for EVERY duration, so
+ * the seekbar length never jumps when a title crosses 1h
+ * (76dp under 1h shrank it ~32dp at/over 1h). */
 internal fun playerTimeSeatWidth(durationMs: Long): androidx.compose.ui.unit.Dp =
-    if (durationMs >= 3_600_000L) PLAYER_TIME_SEAT_WIDTH else 76.dp
+    PLAYER_TIME_SEAT_WIDTH
 
 /** Horizontal player exact mockup: back, centre white play, timer, seek, fullscreen only.
  * Minimal by design (29 Dec 2026): no feature rows here — landscape
