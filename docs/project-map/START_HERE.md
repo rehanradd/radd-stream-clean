@@ -1,11 +1,11 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 30 Dec 2026 · main `3d13432` (code `2e4e59d`) · CI 5/5 green · APK published, interim debug-signed
+Updated 31 Dec 2026 ~02:56 PKT · main `0673453` (maps last at `3d13432`/code `2e4e59d`) · CI 5/5 green on 0673453 to verify (rerun release job if needed) · real-signed APK publish in progress (keystore done)
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
-2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,605).
-3. `BACKEND_MAP.md` — backend logic + every backend file (1,077) + held dirty list.
+2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,609).
+3. `BACKEND_MAP.md` — backend logic + every backend file (1,081, 30 Dec inventory) + held dirty list.
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
@@ -21,7 +21,7 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 ## Top rules (full 13 in APP_MAP)
 1. GitHub `main` only. Push automatically, never print token/secrets.
 2. No UI/design change except flaws user names. Player look locked; landscape seats locked, buffering never moves buttons.
-3. Portrait controls stay after Play (only big centre play hides); hide only fullscreen landscape; tap shows instantly. Duplicate arrow: keep portrait, hide landscape. Seekbar fit, must not shrink. Playlist = ALL episodes of season. Detail download = one minimal pill, no circle.
+3. Portrait controls stay after Play (only big centre play hides); hide only fullscreen landscape; tap shows instantly. Duplicate arrow: keep portrait, hide landscape. Seekbar always-wide time seat 108dp, never shrinks (owner decision done 17c1853). Playlist = ALL episodes of season. Detail download = one minimal pill, no circle.
 4. Never duplicate existing feature under new name — grep map + code first. New ideas: tell user only.
 5. Exact real screenshots only as proof, never generated. Fix bugs before spending Revyl minutes; close sessions without asking.
 6. Backend: dry-run default, `--apply` only after SQLite backup; never plain-copy WAL DB; RETIRED/.bak never run; `/host-testing` public stays 404; risky dirty held, no apply/delete without user scope+backup. No Gradle on VMs — CI is compile proof. Neither VM idle.
@@ -36,13 +36,14 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 | App tests | `App/app/src/test/kotlin/com/raddstream/app/` |
 | Backend | Frankfurt `ubuntu@130.61.40.202:~/radd-stream-backend` (API :18082, Admin :18080) |
 | Mumbai VM | `ubuntu@92.4.95.252` heavy work, scp not rsync |
-| APK | https://code-radd.ccwu.cc/download/radd-stream.apk (+ versioned `radd-stream-<sha>-arm64.apk`), local `~/workspace/apk/` |
-| Device proof | Revyl Pixel 7, account rehanrad@gmail.com (1,200 free min) |
+| APK | https://code-radd.ccwu.cc/download/radd-stream.apk (+ versioned `radd-stream-<sha>-arm64.apk`; 32-bit armeabi-v7a real-signed CI artifact from 0673453), local `~/workspace/apk/`. Real release keystore done (Frankfurt, alias raddstream); debug-signed installs need one uninstall |
+| Device proof | Revyl Pixel 7 rehanrad@gmail.com (1,200 free min); Limrun asaanworks@gmail.com (2,000 credits, no plan, overage off) |
 | Crash reports | backend `POST /api/v2/crash-report`, admin `/admin/crash-reports` |
 
-## Current proved / owed (30 Dec 2026)
+## Current proved / owed (31 Dec 2026 ~02:56 PKT, main 0673453)
 **Device-proved:** fullscreen landscape, seek, portrait controls stay, speed feedback, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only + exit, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
-**Owed:** host matrix 4/18→18/18, crash end-to-end, tablet/foldable, download offline re-proof latest build, volume/brightness feedback visual proof, all-screens proof, 32-bit APK, real release keystore, seekbar ≥1h shrink decision (user), Limrun Gmail (user), backend dirty/disk decision (user).
+**Done since 30 Dec:** filesunny mint-before-stream/recipe-door fixes (bbf387a/ac52df8/e42b0fb) + backend catalog_api 9df8cf9 recipe mint-first live; always-wide seekbar 108dp (17c1853, owner decision); real release signing (892bae3, keystore done, KEY_PASSWORD=PKCS12 store password); 32-bit armeabi-v7a CI artifact (0673453); tablet sw>=600 (32f12c6); Sectigo root R46 (4dfd85f); remint-loop guard (be824f5); Home scrim/badges (50ee04a); diag (ae945d5); crash backend b90c3e2 live; Limrun asaanworks@gmail.com 2,000 credits.
+**Owed:** host matrix 18/18 strict in-app proof (still old 4/18; device lane running on 4461da0), Cells at Work CODE BLACK E2, offline download airplane-mode proof on new APK, crash end-to-end (no trigger yet), volume/brightness visual proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend risky dirty files held (safe parts only, with backup).
 
 ## Exact commands
 ```bash
@@ -91,6 +92,9 @@ Paths relative `APP/` unless backend noted.
 | Settings toggle lies / auto-scroll | `ui/screens/SettingsScreen.kt`, `viewmodel/SettingsViewModel.kt` | Settings*Test |
 | Crash, no report received | `data/CrashRecorder.kt`, `data/CrashReporting.kt`, `data/CrashReportUploader.kt` | `CrashCompleteness20261230Test`, `CrashRecorderTest` |
 | Quality wrong / remembered quality lost | `player/QualityLadder.kt`, `player/AutoDefaultQuality.kt`, `player/DeviceTier.kt` | `AutoDefaultQualityTest`, QualityLadder*Test |
+| Filesunny 403/409, recipe copy loads legacy stream door | `player/recipe/RecipeRunner.kt` mint-before-stream (bbf387a/ac52df8/e42b0fb); backend `api/catalog_api.py` 9df8cf9 mint-first | `Filesunny403HardeningTest`, device isolated proof owed |
+| TLS fail ZeroSSL CDN host | `res/raw/sectigo_public_server_authentication_root_r46.pem` (4dfd85f) | device |
+| Quality ping-pong 720p<->360p remint loop | lowerBandRescue guard (be824f5) | unit + device |
 | Host plays some, 403 others | `http/MediaHeaderResolver.kt`, `http/HeaderAwareHttpDataSource.kt`; backend `api/catalog_api.py` host_truth | ApiProvider*Test |
 | Backend host on/off wrong, counts wrong | backend `admin/panel/admin_v2/host_control.py`, DB `hosts` table (live truth, never docs) | backend `tests/`, smoke |
 | Backend API wrong tiers/proof fields | backend `api/catalog_api.py`, app `network/models/V2Wire.kt` | `tools/test_api_smoke.py` |
@@ -137,15 +141,19 @@ Paths relative `APP/` unless backend noted.
 | Track pick + next episode plays | device play | PASS | 30 Dec (E1→E2) |
 | Episode selector sync | device | PASS | 30 Dec |
 | Portrait surface no tiling | device | PASS | 30 Dec |
-| CI build/test/lint/Paparazzi/release | CI | PASS 5/5 | 30 Dec run 52743841473 |
+| CI build/test/lint/Paparazzi/release | CI | PASS 5/5 at 2e4e59d; 0673453 to verify | 30 Dec run 52743841473 |
 | Backend host rotation 18/18 | backend answer | PASS (not host proof) | 29-30 Dec |
-| Host-by-host in-app | device play+download | 4/18 OWED | old count |
-| Download offline local play latest | download offline | OWED re-proof | — |
-| Crash report end-to-end no duplicate | device+backend | OWED | — |
+| Host-by-host in-app | device play+download | 4/18 OWED | old count; device lane running on 4461da0 |
+| Filesunny isolated play+download | device play+download | OWED | fixes bbf387a/ac52df8/e42b0fb + backend 9df8cf9 |
+| Cells at Work CODE BLACK E2 | device play | OWED | episode failed to load on device |
+| 32-bit armeabi-v7a | device | OWED | CI artifact 0673453, no device proof yet |
+| Download offline local play latest | download offline | OWED airplane-mode re-proof on new APK | — |
+| Crash report end-to-end no duplicate | device+backend | OWED (no trigger yet) | backend b90c3e2 live |
 | Volume/brightness feedback sides | device visual | OWED | — |
-| Tablet/foldable layout | device | OWED | — |
+| Tablet/foldable layout | device | OWED | sw>=600 code 32f12c6, no device proof |
 | All screens 3-4 titles | device | OWED | — |
-| Release keystore / 32-bit APK | release | OWED (owner) | — |
+| Release keystore + real signing | release | DONE | 892bae3; keystore Frankfurt alias raddstream; one uninstall from debug-signed |
+| Seekbar always-wide 108dp | device visual/code | DONE (owner decision) | 17c1853, goldens 4461da0 |
 
 ## Update protocol (every milestone, no exception)
 1. Update `START_HERE.md` truth/proved/owed + relevant map sections + `index.json` counts/date. New file/feature/guard → add to map inventory + feature index.

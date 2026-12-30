@@ -3,9 +3,9 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth 4/18 vs backend 18/18 · FULL RULES · File counts: app 1605 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth 4/18 vs backend 18/18 · FULL RULES · File counts: app 1609 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
-Updated 30 Dec 2026. Simple words. No UI changes. Only `main` branch.
+Updated 31 Dec 2026 ~02:56 PKT, app main 0673453. Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
 **Before new work:** search this map + grep name. Duplicate feature under new name = wrong.
@@ -26,7 +26,7 @@ flowchart LR
   APP --> LOCAL[(Downloaded local file<br/>+ audio/subtitle sidecars)]
   GH[GitHub main only] --> CI[CI build test lint paparazzi]
   CI --> APK[APK artifact]
-  APK --> LIM[Limrun cloud Android<br/>radddevelopers@gmail.com]
+  APK --> LIM[Revyl rehanrad@gmail.com /<br/>Limrun asaanworks@gmail.com]
   FRA[Frankfurt VM<br/>backend push keep-busy] --> GH
   MUM[Mumbai VM<br/>heavy test shard keep-busy] -.-> FRA
 ```
@@ -39,7 +39,7 @@ flowchart LR
 | DB | Host/link/recipe truth | `db/data/*.db` WAL, never plain-copy | SQLite backup API only |
 | Host CDN | Real video pieces | outside, per-host | device play+download |
 | CI | Compile/test proof | GitHub Actions Android CI | 4 jobs green |
-| Limrun | Real device proof | cloud Android, auto-login email | per-host chart |
+| Revyl/Limrun | Real device proof | Revyl rehanrad@gmail.com 1,200 min; Limrun asaanworks@gmail.com 2,000 credits | per-host chart |
 
 ---
 
@@ -199,7 +199,7 @@ flowchart LR
 | Limrun | First frame, seek, resume, download, local offline | Exact host/title/step flaw, fix that place |
 | VMs | Keep-busy timer, load Frankfurt ~2 Mumbai ~1 | Nice/quota, never disturb checker/API/admin |
 
-**Owed now:** CI green latest main · Limrun per-host proof · backend restart proven code · Frankfurt disk 89% cleanup · pack offset caller · badge labels.
+**Owed now (31 Dec):** host matrix 18/18 strict in-app proof (still old 4/18; device lane running on 4461da0), Cells at Work CODE BLACK E2, offline download airplane-mode proof on new APK, crash end-to-end (no trigger yet), volume/brightness visual proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend risky dirty files held (safe parts only, with backup) · CI 5/5 green on 0673453 to verify.
 
 ---
 
@@ -239,15 +239,23 @@ flowchart LR
 - Still owed: host matrix 4/18->18/18, crash end-to-end, tablet/foldable, offline download re-proof, all-screens proof, 32-bit APK, backend dirty/disk decision.
 - Maps saved 4 places 30 Dec: local, GitHub docs/project-map/, Frankfurt, Mumbai.
 
-## FULL RULES (every rule, one place — 30 Dec 2026)
+## Update 31 Dec 2026 ~02:56 PKT (main 0673453)
+- Filesunny mint-before-stream/recipe-door fixes `bbf387a`/`ac52df8`/`e42b0fb` (recipe copies never load legacy stream door; 403/409 same-recipe remint) + backend catalog_api `9df8cf9` recipe mint-first live on Frankfurt. Isolated filesunny device play+download proof still owed.
+- Seekbar decided+done (owner): always-wide time seat 108dp every duration, never shrinks (`17c1853`, goldens `4461da0`). Real release signing done (`892bae3`, keystore Frankfurt alias raddstream, KEY_PASSWORD=PKCS12 store password; one uninstall from debug-signed). 32-bit armeabi-v7a real-signed CI artifact (`0673453`, device proof owed).
+- Tablet sw>=600 respected `32f12c6` (device proof owed); Sectigo root R46 bundled `4dfd85f`; 720p<->360p remint-loop guard `be824f5`; Home scrim/dark-glass badges `50ee04a`; play-start diag `ae945d5`. Crash backend `b90c3e2` live, e2e owed (no trigger).
+- Revyl rehanrad@gmail.com 1,200 free min; Limrun asaanworks@gmail.com 2,000 credits. Strict host proof still old 4/18 (device lane on 4461da0); backend 18/18 != host proof.
+- Still owed: host matrix 18/18 strict in-app proof (still old 4/18; device lane running on 4461da0), Cells at Work CODE BLACK E2, offline download airplane-mode proof on new APK, crash end-to-end (no trigger yet), volume/brightness visual proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend risky dirty files held (safe parts only, with backup).
+- App tracked files now 1609 (was 1605: +START_HERE.md, +index.json, +Sectigo pem, +Filesunny403HardeningTest.kt).
+
+## FULL RULES (every rule, one place — 31 Dec 2026)
 1. Only GitHub `main` branch. Push automatically (Frankfurt token/gh), never ask, never print token/secrets.
 2. NO SAMPLE mode/logic/title ever. Real catalog only. Never present sample/backend proof as host proof. Label every count with proof level (backend answer / device play / download offline).
 3. No UI/design changes except flaws user names. Current player look stays; MX redesign rejected (only speed feedback + all-episodes playlist kept). Responsive landscape/tablet/foldable authorized.
-4. Player: portrait controls stay after Play (only big centre play hides); controls hide only fullscreen landscape; tap shows instantly. Landscape seats locked, buffering never moves buttons. Duplicate arrow: keep portrait, hide landscape only. Seekbar fit, must not shrink (≥1h shrink 32dp = user decision owed). One action=one feedback, one function=one button. Aspect one centre word. Double-tap side semicircle +10/+20/+40 honest boundary. Long-press speed feedback MX-like. Loader until first picture. Checked audio/subtitle row = actual track, instant pending, revert on failure. Hindi audio + English subtitles default where exist. Playlist = ALL episodes of season. Volume/brightness feedback opposite gesture hand (gesture volume LEFT, brightness RIGHT). Detail download one minimal pill, no circle/ring.
+4. Player: portrait controls stay after Play (only big centre play hides); controls hide only fullscreen landscape; tap shows instantly. Landscape seats locked, buffering never moves buttons. Duplicate arrow: keep portrait, hide landscape only. Seekbar always-wide time seat 108dp every duration, never shrinks (owner decision, done 17c1853). One action=one feedback, one function=one button. Aspect one centre word. Double-tap side semicircle +10/+20/+40 honest boundary. Long-press speed feedback MX-like. Loader until first picture. Checked audio/subtitle row = actual track, instant pending, revert on failure. Hindi audio + English subtitles default where exist. Playlist = ALL episodes of season. Volume/brightness feedback opposite gesture hand (gesture volume LEFT, brightness RIGHT). Detail download one minimal pill, no circle/ring.
 5. Lightness: stop Detail redraw under player; instant feedback first, revert on failure; cached/compressed/preloaded images exact size (hero w780, cards w342, detail w500, still w342), no reload/skeleton on return; cached played data, silent refresh expired link only if needed; remembered quality nearest fallback + RAM default (2GB 480/720 cap, 4GB 720, 6GB+ 720/1080, user choice wins); Detail preload behind poster (movie link + first ≤2min; series Ep1); episode-card tap plays directly; next-episode intro preload ≤2min; no auto-scroll default (toggle); feels like real app not website. Min Android 7 (minSdk 24).
 6. Never duplicate existing app/backend feature under another name. Search map + grep first. New improvement ideas: tell user only, build only when user says. Approved plan only for big logic change (debate, examples, finalise, then implement).
-7. Work automatically, fast, parallel fix+test loops, decide routine yourself. Ask only owner-only: money/cards, 2SV, physical taps, new Gmail/account, keystore, delete scope, seekbar look decision. Short PKT status, flaws first, English always. Detail/root-cause ask = full simple detail, never short trick.
-8. Proof: exact real screenshots only, never fake/generated. Fix known/hidden bugs before spending Revyl minutes. Revyl rehanrad@gmail.com use automatically, close sessions without asking. Cloud browser only, never user mobile browser. Saved Gmail login use without asking (except new Revyl/Limrun accounts). Skip provider whose login fails, close browser.
+7. Work automatically, fast, parallel fix+test loops, decide routine yourself. Ask only owner-only: money/cards, 2SV, physical taps, new Gmail/account, delete scope. (Keystore + seekbar decision done 31 Dec, no longer owner-owed.) Short PKT status, flaws first, English always. Detail/root-cause ask = full simple detail, never short trick.
+8. Proof: exact real screenshots only, never fake/generated. Fix known/hidden bugs before spending Revyl minutes. Revyl rehanrad@gmail.com + Limrun asaanworks@gmail.com (2,000 credits) use automatically, close sessions without asking. Cloud browser only, never user mobile browser. Saved Gmail login use without asking (except new Revyl/Limrun accounts). Skip provider whose login fails, close browser.
 9. Backend: dry-run default writers, --apply only after SQLite backup; never plain-copy WAL DB; RETIRED/.bak exit 64 never run; secrets never committed/printed; host truth from live DB, counts stale; exact height only proven, claimed labelled; /host-testing public = 404 keep; risky dirty ~34 lines held, no apply/delete without user scope+backup; restart only after py_compile+proof; no Gradle/Android SDK on VMs, CI is compile proof; neither VM idle (keep-busy, Oracle reclaim).
 10. Cast removed 28 Dec, never silently restore. Missing CC/one language alone is not a bug. Kotlin comment trap: never slash-star sequence in comments.
 11. AI models: use connected APIs (DeepSeek/Qwen/MiniMax etc) for coding lanes, split work, show which model did what. Inferway Qwen4 20M tokens exp 27 Jan 2027 approved but NO access path yet — never claim a model ran without concrete proof.
@@ -255,7 +263,7 @@ flowchart LR
 13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
 
 ## Every file (counts + where)
-App 1605 tracked files listed exhaustively in APP_MAP.md; backend 1081 tracked files in BACKEND_MAP.md. No file omitted in those inventories.
+App 1609 tracked files listed exhaustively in APP_MAP.md (verified `git ls-files` 31 Dec 2026); backend 1081 tracked files in BACKEND_MAP.md (30 Dec inventory, not re-verified on Frankfurt this update). No file omitted in those inventories.
 
 ## Update protocol
 After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.

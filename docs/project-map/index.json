@@ -1,9 +1,9 @@
 {
  "project": "Radd Stream",
- "updated": "2026-12-30",
- "main_head": "3d13432",
- "code_head": "2e4e59d",
- "ci": "5/5 green",
+ "updated": "2026-12-31",
+ "main_head": "0673453",
+ "code_head": "0673453",
+ "ci": "5/5 green at 2e4e59d; 0673453 to verify (rerun release job if needed after KEY_PASSWORD fix)",
  "read_order": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -18,9 +18,9 @@
   "mumbai": "ubuntu@92.4.95.252:~/project-map/"
  },
  "counts": {
-  "app_tracked_files": 1605,
-  "backend_tracked_files": 1077,
-  "host_proof_in_app": "4/18",
+  "app_tracked_files": 1609,
+  "backend_tracked_files": 1081,
+  "host_proof_in_app": "4/18 (strict, old count; device lane running on 4461da0)",
   "backend_rotation": "18/18 (not host proof)",
   "rating_target": "90+",
   "rating_reported": "~85 on 2026-12-29, not reached"
@@ -38,7 +38,7 @@
   "no sample ever, real catalog only",
   "proof levels never merge",
   "no UI change except user-named flaws",
-  "player look/seats locked",
+  "player look/seats locked; seekbar always-wide time seat 108dp, never shrinks (owner decision done 17c1853)",
   "portrait controls stay, hide only fullscreen landscape",
   "never duplicate existing feature",
   "exact real screenshots only",
@@ -424,7 +424,7 @@
   {
    "case": "ci 5/5",
    "level": "ci",
-   "status": "PASS",
+   "status": "PASS at 2e4e59d; 0673453 to verify",
    "date": "2026-12-30"
   },
   {
@@ -434,19 +434,19 @@
    "date": "2026-12-30"
   },
   {
-   "case": "host-by-host in-app 4/18",
+   "case": "host-by-host in-app strict 4/18 (device lane on 4461da0)",
    "level": "device play+download",
    "status": "OWED",
    "date": null
   },
   {
-   "case": "download offline latest build",
+   "case": "download offline airplane-mode on new APK",
    "level": "download offline",
    "status": "OWED",
    "date": null
   },
   {
-   "case": "crash end-to-end no duplicate",
+   "case": "crash end-to-end no duplicate (no trigger yet)",
    "level": "device+backend",
    "status": "OWED",
    "date": null
@@ -458,15 +458,45 @@
    "date": null
   },
   {
-   "case": "tablet/foldable",
+   "case": "tablet/foldable device (sw>=600 code 32f12c6)",
    "level": "device",
    "status": "OWED",
    "date": null
   },
   {
-   "case": "release keystore + 32-bit apk",
+   "case": "release keystore + real signing",
    "level": "release",
-   "status": "OWED owner",
+   "status": "DONE 892bae3",
+   "date": "2026-12-31"
+  },
+  {
+   "case": "seekbar always-wide 108dp",
+   "level": "code+goldens",
+   "status": "DONE 17c1853/4461da0",
+   "date": "2026-12-31"
+  },
+  {
+   "case": "filesunny isolated play+download",
+   "level": "device play+download",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "cells at work code black e2",
+   "level": "device play",
+   "status": "OWED",
+   "date": null
+  },
+  {
+   "case": "32-bit armeabi-v7a device proof",
+   "level": "device",
+   "status": "OWED (CI artifact 0673453)",
+   "date": null
+  },
+  {
+   "case": "backend risky dirty files held",
+   "level": "backend",
+   "status": "HELD safe parts only with backup",
    "date": null
   }
  ],
@@ -477,5 +507,81 @@
   "backend_smoke": "python3 tools/test_api_smoke.py",
   "host_testing_must_404": "curl -s -o /dev/null -w '%{http_code}' https://code-radd.ccwu.cc/host-testing"
  },
- "update_protocol": "After every milestone: update START_HERE + maps + index.json, copy 5 files to local/GitHub docs/project-map/Frankfurt/Mumbai, sha256 identical all places, report commit+CI+hashes."
+ "update_protocol": "After every milestone: update START_HERE + maps + index.json, copy 5 files to local/GitHub docs/project-map/Frankfurt/Mumbai, sha256 identical all places, report commit+CI+hashes.",
+ "device_services": {
+  "revyl": "rehanrad@gmail.com, 1200 free min, resets Jan 29",
+  "limrun": "asaanworks@gmail.com, 2000 free trial credits, no plan, overage off (old radddevelopers@gmail.com no credits)"
+ },
+ "recent_commits": [
+  {
+   "sha": "0673453",
+   "what": "CI upload real-signed armeabi-v7a (32-bit) APK artifact; HUD comment fix"
+  },
+  {
+   "sha": "4461da0",
+   "what": "paparazzi re-record 3 goldens for always-wide time seat"
+  },
+  {
+   "sha": "892bae3",
+   "what": "CI sign release-arm64 with real release keystore secrets (KEY_PASSWORD=PKCS12 store password); keystore done Frankfurt alias raddstream; debug-signed installs need one uninstall"
+  },
+  {
+   "sha": "e42b0fb",
+   "what": "recipe copies never load legacy stream door (filesunny 409)"
+  },
+  {
+   "sha": "17c1853",
+   "what": "always-wide seekbar time seat 108dp every duration, never shrinks (owner decision, done)"
+  },
+  {
+   "sha": "ae945d5",
+   "what": "diag log staged plan/direct/firstFrame at play start"
+  },
+  {
+   "sha": "ac52df8",
+   "what": "do not skip mint-before-stream on preloaded staged bundle (filesunny 409)"
+  },
+  {
+   "sha": "bbf387a",
+   "what": "mint recipe before stream, 403/409 same-recipe remint, minted band, seed cap/key"
+  },
+  {
+   "sha": "2f0fdb2",
+   "what": "paparazzi re-record 23 goldens for Home scrim/dark-glass badges"
+  },
+  {
+   "sha": "50ee04a",
+   "what": "legible Home top-bar scrim/search pill and dark-glass poster badges"
+  },
+  {
+   "sha": "32f12c6",
+   "what": "sync orientation on shape change, restore portrait on Detail exit, respect tablet sw>=600, guard LiveTv PiP"
+  },
+  {
+   "sha": "4dfd85f",
+   "what": "bundle Sectigo Public Server Authentication Root R46 for ZeroSSL CDN hosts"
+  },
+  {
+   "sha": "be824f5",
+   "what": "guard lowerBandRescue against 720p<->360p infinite remint loop"
+  },
+  {
+   "sha": "9df8cf9",
+   "what": "backend catalog_api (Frankfurt): recipe mint-first live"
+  },
+  {
+   "sha": "b90c3e2",
+   "what": "backend crash reports live (POST /api/v2/crash-report, admin /admin/crash-reports); e2e owed, no trigger"
+  }
+ ],
+ "owed": [
+  "host matrix 18/18 strict in-app proof (old 4/18)",
+  "cells at work code black e2",
+  "offline download airplane-mode proof on new apk",
+  "crash end-to-end (no trigger yet)",
+  "volume/brightness visual proof",
+  "tablet/foldable device proof",
+  "32-bit armeabi-v7a device proof",
+  "backend risky dirty files held (safe parts only, with backup)"
+ ]
 }
