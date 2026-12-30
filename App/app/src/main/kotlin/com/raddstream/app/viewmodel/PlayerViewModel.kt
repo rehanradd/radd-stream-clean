@@ -3569,12 +3569,20 @@ class PlayerViewModel @Inject constructor(
         beginHostAttempt()
         val generation = CacheGeneration.current
         val runner = recipeRunner()
+        // Tried set covering every recipe (candidate fallback
+        // after an all-failed race): mint fresh. Excluding all
+        // would mint nothing and fall through to the legacy
+        // stream door, which backend 409s for recipe copies.
+        val orderedIds = plan.ordered().mapNotNull { it.recipeId }.toSet()
+        val triedIds = plan.triedRecipeIds.orEmpty().toSet()
+            .takeUnless { it.containsAll(orderedIds) && orderedIds.isNotEmpty() }
+            .orEmpty()
         val attempt = try {
             runner.mintFrom(
                 plan,
                 plan.mintedRecipeId?.takeIf { it.isNotBlank() }
                     ?: plan.recommendedRecipeId,
-                triedIds = plan.triedRecipeIds.orEmpty().toSet(),
+                triedIds = triedIds,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -4958,13 +4966,15 @@ class PlayerViewModel @Inject constructor(
         // sent a seek-back-then-switch retry forward again.
         bankSwitchPosition(rung.streamId, positionMs)
         if (!auto) armManualQualityStepDown(rung.band) else { manualQualityStepDownJob?.cancel(); manualQualityStepDownBand = null }
-        // Recipe direct key: startStreamHandle would reload the SAME
-        // minted URL (old band) under the new label — Stranger Things
-        // manual 720p kept loading the black 1080p file while the
-        // 720p download played. Re-mint the carried plan at the rung
-        // band; only a mint failure falls back to the handle path.
+        // Recipe rung: startStreamHandle would reload the SAME
+        // minted URL (old band, direct key) under the new label —
+        // Stranger Things manual 720p kept loading the black 1080p
+        // file while the 720p download played — or, for a catalog
+        // rung handle, load the legacy stream door, which backend
+        // 409s for recipe copies (filesunny). Either way re-mint
+        // the carried plan at the rung band; only a mint failure
+        // falls back to the handle path.
         val bandPlan = store.peekRecipePlan(rung.streamId)
-            ?.takeIf { store.peekDirectUrl(rung.streamId) != null }
             ?.let { it.forBand(rung.band) ?: it.carriedAcrossQualitySwitch(rung.band) }
         // Toast truth: with no mint, the rung band is what loads and
         // the toast may name it now. With a mint, the toast waits
@@ -5093,6 +5103,23 @@ class PlayerViewModel @Inject constructor(
         stagedKind = StagedKind.QUALITY
         stagedJob = viewModelScope.launch {
             try {
+                // Recipe rung with no direct URL: the staged loader
+                // would probe the legacy stream door, which backend
+                // 409s for recipe copies — staging can only fail
+                // slow. Commit at once; commit mints on-device.
+                val carriedPlan = _ui.value.bundle?.recipePlan
+                    ?: store.peekRecipePlan(active.playback.streamId.orEmpty())
+                    ?: store.peekRecipePlan(rung.streamId)
+                if (carriedPlan != null &&
+                    carriedPlan.recipes.isNotEmpty() &&
+                    store.peekDirectUrl(rung.streamId) == null
+                ) {
+                    clearStagedSwitch()
+                    if (controller?.playbackState != Player.STATE_ENDED) {
+                        commitQualitySwitch(plan, rung, auto, title, fromStepDown, stepDownFromBand, unavailableFromBand)
+                    }
+                    return@launch
+                }
                 val playUrl = withVipPass(
                     streamRedirectUrl(apiProvider.currentBaseUrl(), rung.streamId, rung.band),
                     syncAccountRepository.currentVipPass(),

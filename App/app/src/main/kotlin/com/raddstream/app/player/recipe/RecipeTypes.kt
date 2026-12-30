@@ -289,21 +289,20 @@ fun RecipePlan.mintedBand(): String? =
  * is server-minted and IP-bound, so a host like filesunny
  * answers it 403 while the device-minted winner plays. The
  * stream URL is last resort only: no plan, a direct URL already
- * staged, a live manifest, or a plan whose every recipe already
- * tried-and-failed this play (candidate fallback after an
- * all-failed race must not re-mint the dead set before stream).
+ * staged, or a live manifest. A plan whose every recipe was
+ * already tried still mints first (31 Dec 2026): the backend
+ * refuses the legacy stream door for recipe copies with
+ * 409 recipe_mint_required, so candidate fallback loading it
+ * is a known dead end, never a playable last resort. The mint
+ * caller clears the tried set when it covers every recipe, so
+ * this is one fresh on-device attempt, not a dead-set loop.
  */
 fun shouldMintBeforeStream(
     plan: RecipePlan?,
     hasDirectUrl: Boolean,
     isLiveManifest: Boolean,
-): Boolean {
-    if (hasDirectUrl || isLiveManifest || !shouldRaceRecipePlan(plan)) return false
-    val tried = plan!!.triedRecipeIds.orEmpty().toSet()
-    if (tried.isEmpty()) return true
-    val ids = plan.ordered().mapNotNull { it.recipeId }
-    return ids.isEmpty() || ids.any { it !in tried }
-}
+): Boolean =
+    !hasDirectUrl && !isLiveManifest && shouldRaceRecipePlan(plan)
 
 /**
  * One same-recipe re-mint on a pre-first-frame HTTP 403, or

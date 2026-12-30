@@ -9430,6 +9430,30 @@ class DetailViewModel @Inject constructor(
             _uiState.value.ladder
         }
         stageBundleLadder(scopeLadder, print, directKey = key, winnerBand = minted.band)
+        // Filesunny 409: plan staged only under the direct key left
+        // every other ladder rung handle plan-less; a quality hop
+        // onto one loaded the legacy stream door, which backend
+        // refuses for recipe copies. Stage each rung's own plan
+        // (else the winner plan carried to that band) under its
+        // handle + backups, never overwriting a staged plan.
+        val winnerPlan = plan.copy(
+            band = minted.band ?: plan.band,
+            mintedRecipeId = minted.recipe.recipeId,
+        )
+        scopeLadder.options.forEach { option ->
+            val rungPlan = option.recipePlan ?: winnerPlan.carriedAcrossQualitySwitch(option.band)
+            if (rungPlan != null) {
+                (listOf(option.streamId) + option.backupHandles)
+                    .filter { it.isNotBlank() && it != key }
+                    .forEach { handle ->
+                        if (PlayerSessionStore.Instance.peekRecipePlan(handle) == null) {
+                            PlayerSessionStore.Instance.stageRecipePlan(
+                                handle, rungPlan, generation = generation,
+                            )
+                        }
+                    }
+            }
+        }
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         // First-frame truth: the mint stages the `played` report
         // under the direct key; the player sends it only when a

@@ -40,6 +40,19 @@ class RedirectorLoadErrorPolicyTest {
     }
 
     @Test
+    fun `a 409 recipe mint required never retries the stream door`() {
+        // Retrying /api/v1/stream can never mint; fail fast so the
+        // remint/failover machine owns the next move.
+        assertEquals(C.TIME_UNSET, redirectorRetryDelayMs(409))
+        assertEquals(
+            C.TIME_UNSET,
+            terminalRedirectorDelayMs(409, "https://srv.example/api/v1/stream?id=9"),
+        )
+        // Upstream 409 keeps Media3 default handling.
+        assertNull(terminalRedirectorDelayMs(409, "https://host.example/file.mp4"))
+    }
+
+    @Test
     fun `a 429 rate limit never retries`() {
         assertEquals(C.TIME_UNSET, redirectorRetryDelayMs(429))
     }

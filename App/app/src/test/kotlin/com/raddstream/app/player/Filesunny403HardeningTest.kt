@@ -45,9 +45,10 @@ class Filesunny403HardeningTest {
         assertFalse(shouldMintBeforeStream(null, hasDirectUrl = false, isLiveManifest = false))
         assertFalse(shouldMintBeforeStream(plan(), hasDirectUrl = true, isLiveManifest = false))
         assertFalse(shouldMintBeforeStream(plan(), hasDirectUrl = false, isLiveManifest = true))
-        // Race all-failed (every recipe tried): candidate stream
-        // fallback must not re-mint the dead set first.
-        assertFalse(
+        // Race all-failed (every recipe tried): STILL mint first.
+        // Backend 409s the legacy stream door for recipe copies,
+        // so candidate fallback loading it can never play.
+        assertTrue(
             shouldMintBeforeStream(
                 plan(tried = listOf("fs1", "alt1")),
                 hasDirectUrl = false, isLiveManifest = false,

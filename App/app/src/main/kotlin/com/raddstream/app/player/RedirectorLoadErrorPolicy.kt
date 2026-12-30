@@ -10,7 +10,10 @@ import java.io.IOException
 /**
  * HTTP statuses our own redirector answers with a final word — a handle
  * that has no playable source (404/410), a rung the quality gate refused
- * (402), or a press the server's per-minute bucket refused (429). None of
+ * (402), a recipe copy the stream door refuses (409
+ * recipe_mint_required: retrying the same URL can never mint, the
+ * failover/remint machine owns the next move), or a press the
+ * server's per-minute bucket refused (429). None of
  * these heals by asking again at once: the 402 is the failover machine's
  * step-down, the 404/410 is its hop to another handle, and the 429 is a
  * "wait", not a "retry now". Media3's default policy retries the media
@@ -18,7 +21,7 @@ import java.io.IOException
  * presses the redirector ~1/sec until the bucket 429s the whole session
  * (Sauce Labs S5, 2026-11-13: 239x404 + 136x429 in the window).
  */
-internal val TERMINAL_REDIRECTOR_HTTP_STATUSES: Set<Int> = setOf(402, 403, 404, 410, 429)
+internal val TERMINAL_REDIRECTOR_HTTP_STATUSES: Set<Int> = setOf(402, 403, 404, 409, 410, 429)
 
 /**
  * The retry delay for a load error whose HTTP status is known, or null
