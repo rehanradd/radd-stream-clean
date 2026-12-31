@@ -49,6 +49,7 @@ import com.raddstream.app.player.seekSupersededLine
 import com.raddstream.app.player.seekTimeoutLine
 import com.raddstream.app.player.startAtRequestLine
 import com.raddstream.app.player.AspectMode
+import com.raddstream.app.player.NoRangeSeekPolicy
 import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.audio.AudioEnhancementSettings
 import com.raddstream.app.player.audio.EqPresets
@@ -2270,13 +2271,33 @@ class PlayerViewModel @Inject constructor(
                             seekHopCount = 0
                             directSeekReloadUsed = false
                         }
-                        val guardHop = resumeGuardMs > 0L &&
+                        // No-Range skip: a resume/seekReload prefix
+                        // download is not a failed landing. Arm on
+                        // first sight (initial resume never passed
+                        // through seekReload), then suppress recovery
+                        // while bytes advance inside the deadline.
+                        if (noRangeSkipDeadlineAtMs <= 0L &&
+                            resumeGuardMs > 0L && !live
+                        ) {
+                            armNoRangeSkip(
+                                targetMs = resumeGuardMs,
+                                active = _ui.value.activeRendition,
+                                durationMs = c.duration.takeIf { it > 0L }
+                                    ?: _ui.value.durationMs,
+                                measuredBytesPerSec = _ui.value.loaderSpeedBps,
+                            )
+                        }
+                        val skipProgressing = noRangeSkipProgressing(
+                            SystemClock.elapsedRealtime(),
+                        )
+                        val guardHop = !skipProgressing && resumeGuardMs > 0L &&
                             !_ui.value.firstFrameRendered &&
                             ResumeGuard.seekRecoveryDue(
                             resumeGuardMs, position, guardPendingSinceMs, now,
                             seekableNow, buffering = !readyNow,
                         )
-                        val scrubHop = !guardHop && pendingSeekSinceMs > 0L &&
+                        val scrubHop = !skipProgressing && !guardHop &&
+                            pendingSeekSinceMs > 0L &&
                             (directSeekRecoveryDue(
                                 pendingSeekTargetMs, position,
                                 pendingSeekSinceMs, pendingSeekDirectHangSinceMs,
@@ -2695,6 +2716,22 @@ class PlayerViewModel @Inject constructor(
                             reportLinkPlayedOnce(tapFrameMs)
                             reportRecipePlayedAfterFrame()
                         } else {
+                            // No-Range resume skip still downloading
+                            // its prefix: the give-up waits for the
+                            // scaled deadline instead of declaring a
+                            // progressing start dead at 90 s.
+                            val giveUpAfterMs = if (
+                                noRangeSkipProgressing(
+                                    SystemClock.elapsedRealtime(),
+                                )
+                            ) {
+                                maxOf(
+                                    StartDeadline.GIVE_UP_AFTER_MS,
+                                    noRangeSkipDeadlineAtMs - attemptAt,
+                                )
+                            } else {
+                                StartDeadline.GIVE_UP_AFTER_MS
+                            }
                             _ui.update {
                                 it.copy(
                                     // Quantized to 1 s: raw ms changed
@@ -2702,11 +2739,11 @@ class PlayerViewModel @Inject constructor(
                                     // the whole chrome while starting.
                                     // Give-up below still reads raw.
                                     startElapsedMs = quantizedStartElapsedMs(elapsed),
-                                    deadlineGiveUp = elapsed >= StartDeadline.GIVE_UP_AFTER_MS && it.activeRendition?.playback?.streamId != "local" && !isLocalPlaybackUri(it.activeRendition?.playback?.playUrl.orEmpty()),
+                                    deadlineGiveUp = elapsed >= giveUpAfterMs && it.activeRendition?.playback?.streamId != "local" && !isLocalPlaybackUri(it.activeRendition?.playback?.playUrl.orEmpty()),
                                     // 3902: timeout settles tracks as
                                     // unavailable, not Checking forever.
                                     tracksKnown = it.tracksKnown ||
-                                        elapsed >= StartDeadline.GIVE_UP_AFTER_MS,
+                                        elapsed >= giveUpAfterMs,
                                 )
                             }
                             // The link never produced a first frame before the
@@ -2714,7 +2751,7 @@ class PlayerViewModel @Inject constructor(
                             // This is the dead-link signal the server's link-health
                             // axis is built on — the give-up card the viewer sees is
                             // the same event, reported once, at the same moment.
-                            if (elapsed >= StartDeadline.GIVE_UP_AFTER_MS &&
+                            if (elapsed >= giveUpAfterMs &&
                                 failedReportAttemptAtMs != attemptAt
                             ) {
                                 failedReportAttemptAtMs = attemptAt
@@ -6439,6 +6476,69 @@ class PlayerViewModel @Inject constructor(
     /** Batch7: current load already rides seek proxy (Range guaranteed). */
     private var seekProxyActive = false
 
+    /**
+     * No-Range reopen-at-offset skip (NoRangeSeekPolicy): deadline
+     * (elapsedRealtime) for a seekReload/resume on a direct copy
+     * measured seekable=false, scaled by skip bytes/throughput.
+     * While it runs and transfer bytes advance, the ticker's
+     * guard/scrub recovery and the start give-up must not hop or
+     * give up mid-skip — the prefix download is progress. A
+     * byte-stall or deadline expiry restores today's recovery.
+     */
+    private var noRangeSkipDeadlineAtMs: Long = 0L
+    private var noRangeSkipStartedAtMs: Long = 0L
+    private var noRangeSkipDeadlineMs: Long = 0L
+    private var noRangeSkipLastAdvanceBytes: Long = 0L
+    private var noRangeSkipLastAdvanceAtMs: Long = 0L
+
+    private fun armNoRangeSkip(
+        targetMs: Long,
+        active: PlaybackRendition?,
+        durationMs: Long,
+        measuredBytesPerSec: Long?,
+    ) {
+        val rendition = active
+        if (rendition == null || rendition.playback.seekable != false ||
+            !isDirectProgressive(rendition) || targetMs <= 0L
+        ) {
+            noRangeSkipDeadlineAtMs = 0L
+            noRangeSkipDeadlineMs = 0L
+            return
+        }
+        val deadlineMs = NoRangeSeekPolicy.skipDeadlineMs(
+            sizeBytes = rendition.print.sizeBytes,
+            targetMs = targetMs,
+            durationMs = durationMs,
+            measuredBytesPerSec = measuredBytesPerSec ?: 0L,
+        )
+        val nowMs = SystemClock.elapsedRealtime()
+        // Never shrink a running skip's deadline on a re-arm.
+        if (nowMs + deadlineMs > noRangeSkipDeadlineAtMs) {
+            noRangeSkipStartedAtMs = nowMs
+            noRangeSkipDeadlineMs = deadlineMs
+            noRangeSkipDeadlineAtMs = nowMs + deadlineMs
+        }
+        noRangeSkipLastAdvanceBytes = store.loaderBytesTransferred.get()
+        noRangeSkipLastAdvanceAtMs = nowMs
+    }
+
+    /** True while the armed skip is inside its deadline and flowing. */
+    private fun noRangeSkipProgressing(nowMs: Long): Boolean {
+        if (noRangeSkipDeadlineAtMs <= 0L) return false
+        val bytesNow = store.loaderBytesTransferred.get()
+        if (bytesNow - noRangeSkipLastAdvanceBytes >=
+            NoRangeSeekPolicy.MIN_ADVANCE_BYTES
+        ) {
+            noRangeSkipLastAdvanceBytes = bytesNow
+            noRangeSkipLastAdvanceAtMs = nowMs
+        }
+        return NoRangeSeekPolicy.skipStillProgressing(
+            deadlineMs = noRangeSkipDeadlineMs,
+            elapsedMs = nowMs - noRangeSkipStartedAtMs,
+            msSinceByteAdvance = nowMs - noRangeSkipLastAdvanceAtMs,
+        )
+    }
+
     /** 3849: one proactive direct-copy seek reload per bundle (Bandaa). */
     private var directSeekReloadUsed = false
 
@@ -6524,6 +6624,18 @@ class PlayerViewModel @Inject constructor(
         // Bounded by the hop cap like manifests; proactive use once
         // per bundle, recovery may re-use the remaining hops.
         val direct = !manifest && !proxy
+        // Honest no-seek route: extractor proven unseekable after a
+        // frame, Range=false direct copy, no next print — a reload
+        // lands at 0 by construction, so recovery must not loop it.
+        // seekTo owns the viewer message/repaint; here just refuse.
+        if (direct && NoRangeSeekPolicy.honestNoSeekRoute(
+                rangeSupported = active.playback.seekable,
+                extractorSeekable = c.isCurrentMediaItemSeekable || seekableLatch,
+                firstFrameRendered = s.firstFrameRendered,
+                directProgressive = true,
+                hasNextPrint = s.nextPrintHandle != null,
+            )
+        ) return false
         // Every far direct seek may reload: the once-only gate sent
         // the second midpoint tap to a direct Range seek past the
         // buffered edge, which hosts hang on. The hop cap bounds a
@@ -6544,6 +6656,14 @@ class PlayerViewModel @Inject constructor(
         if (manifest || direct) seekHopCount++
         if (direct) directSeekReloadUsed = true
         if (bankDurable) bankSeekDurable(targetMs)
+        // Scale the recovery/give-up deadlines to the prefix this
+        // reopen must skip-read on a Range=false copy (no-op else).
+        armNoRangeSkip(
+            targetMs = targetMs,
+            active = active,
+            durationMs = c.duration.takeIf { it > 0L } ?: s.durationMs,
+            measuredBytesPerSec = s.loaderSpeedBps,
+        )
         stampSeekTimingPath(SeekPath.SEEK_RELOAD, targetMs)
         store.requestSeekReload(targetMs, playWhenReady = c.playWhenReady)
         return true
@@ -6638,6 +6758,38 @@ class PlayerViewModel @Inject constructor(
                 if (bankDurable) bankSeekDurable(targetMs)
                 stampSeekTimingPath(SeekPath.UNSEEKABLE_INBUFFER, targetMs)
                 c.seekTo(targetMs)
+                return true
+            }
+            // Honest no-seek route (sole proven-unseekable copy):
+            // no reload/hop loop to 0 — keep playing, bank the
+            // target durably, repaint the real position, say so.
+            if (NoRangeSeekPolicy.honestNoSeekRoute(
+                    rangeSupported = s.activeRendition?.playback?.seekable,
+                    extractorSeekable = false,
+                    firstFrameRendered = s.firstFrameRendered,
+                    directProgressive = isDirectProgressive(s.activeRendition),
+                    hasNextPrint = s.nextPrintHandle != null,
+                )
+            ) {
+                if (bankDurable) bankSeekDurable(targetMs)
+                pendingSeekTargetMs = 0L
+                pendingSeekSinceMs = 0L
+                pendingSeekDirectHangSinceMs = 0L
+                clearPreFrameSeek()
+                _ui.update {
+                    it.copy(
+                        positionMs = c.currentPosition.coerceAtLeast(0L),
+                        ownStartPositionMs = c.currentPosition.coerceAtLeast(0L),
+                        pendingSeekMs = 0L,
+                    )
+                }
+                viewModelScope.launch {
+                    _events.emit(
+                        PlayerEvent.Message(
+                            "This copy can't seek — playing from here",
+                        ),
+                    )
+                }
                 return true
             }
             if (seekReload(targetMs, bankDurable)) {

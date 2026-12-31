@@ -4,6 +4,8 @@ import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsEvent
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
+import com.raddstream.app.http.LegHostFallback
+import com.raddstream.app.http.LegHostRegistry
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.PlayRaceCrown
 import kotlinx.coroutines.CancellationException
@@ -1740,13 +1742,51 @@ class RecipeRunner(
         )
     }
 
+    /**
+     * One probe leg with the generic leg-host fallback (31 Dec
+     * 2026): a variant/audio/subtitle leg (or an absolute segment
+     * leg) can sit on an alias subdomain that does not resolve,
+     * while the same path+query answers on the master host.
+     * NETWORK failure only, https only, same registrable domain
+     * only, one retry (LegHostFallback). A swap that answers is
+     * recorded in the shared registry, so the player/keep opens
+     * that follow swap straight away instead of paying the dead
+     * DNS lookup again per leg.
+     */
+    private suspend fun probeLegWithFallback(
+        minted: MintedRecipe,
+        url: String,
+        range: Boolean,
+        what: String,
+        anchorUrl: String,
+    ): Pair<Pair<String, RecipeHttpResponse>?, RecipeFailure?> {
+        val (got, failure) = probeLeg(minted, url, range = range, what = what)
+        if (failure == null || failure.errorClass != RecipeErrorClass.NETWORK) {
+            return got to failure
+        }
+        val fallback = LegHostFallback.fallbackUrl(anchorUrl, url)
+            ?: return got to failure
+        val (retryGot, retryFailure) =
+            probeLeg(minted, fallback, range = range, what = what)
+        if (retryFailure != null) return got to failure
+        val status = retryGot!!.second.status
+        if (status in 200..299 || status == 416) {
+            LegHostRegistry.shared.noteLivePlaylist(anchorUrl, force = true)
+            LegHostRegistry.shared.noteSwap(url, fallback)
+        }
+        return retryGot to null
+    }
+
     /** Playlist leg + its first segment (+ EXT-X-MAP init). */
     private suspend fun probePlaylistLeg(
         minted: MintedRecipe,
         playlistUrl: String,
         what: String,
+        anchorUrl: String,
     ): RecipeFailure? {
-        val (got, failure) = probeLeg(minted, playlistUrl, range = false, what = what)
+        val (got, failure) = probeLegWithFallback(
+            minted, playlistUrl, range = false, what = what, anchorUrl = anchorUrl,
+        )
         if (failure != null) return failure
         val (finalUrl, resp) = got!!
         if (resp.status !in 200..299) {
@@ -1756,7 +1796,7 @@ class RecipeRunner(
             )
         }
         if (!resp.body.contains("#EXTM3U")) return null // direct media
-        return probeMediaPlaylist(minted, finalUrl, resp.body, what)
+        return probeMediaPlaylist(minted, finalUrl, resp.body, what, anchorUrl)
     }
 
     /** First segment + init segment of a media playlist.
@@ -1769,6 +1809,7 @@ class RecipeRunner(
         playlistUrl: String,
         body: String,
         what: String,
+        anchorUrl: String,
     ): RecipeFailure? = coroutineScope {
         // Content identity (APK4503 Stranger music 3:25): a VOD
         // playlist carries its own total duration in EXTINF sum.
@@ -1793,7 +1834,9 @@ class RecipeRunner(
                     RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "probe $what init malformed",
                 )
-            val (got, failure) = probeLeg(minted, initUrl, range = true, what = "$what init")
+            val (got, failure) = probeLegWithFallback(
+                minted, initUrl, range = true, what = "$what init", anchorUrl = anchorUrl,
+            )
             if (failure != null) return@async failure
             val status = got!!.second.status
             if (status != 200 && status != 206 && status != 416) {
@@ -1809,7 +1852,9 @@ class RecipeRunner(
                     RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "probe $what segment malformed",
                 )
-            val (got, failure) = probeLeg(minted, segUrl, range = true, what = "$what segment")
+            val (got, failure) = probeLegWithFallback(
+                minted, segUrl, range = true, what = "$what segment", anchorUrl = anchorUrl,
+            )
             if (failure != null) return@async failure
             val status = got!!.second.status
             // 416 = segment exists, Range past its end: ready.
@@ -1841,7 +1886,7 @@ class RecipeRunner(
     ): RecipeFailure? {
         val isMaster = masterBody.contains("#EXT-X-STREAM-INF")
         if (!isMaster) {
-            return probeMediaPlaylist(minted, masterUrl, masterBody, "media")
+            return probeMediaPlaylist(minted, masterUrl, masterBody, "media", masterUrl)
         }
         val variant = variantUriForBand(masterBody, minted.band)
             ?: lowestVariantUri(masterBody)
@@ -1878,13 +1923,13 @@ class RecipeRunner(
         // deterministic failure order: variant, audio, subtitle.
         return coroutineScope {
             val variantJob = async {
-                probePlaylistLeg(minted, variantUrl, "variant")
+                probePlaylistLeg(minted, variantUrl, "variant", masterUrl)
             }
             val audioJob = audioUrl?.let { url ->
-                async { probePlaylistLeg(minted, url, "audio") }
+                async { probePlaylistLeg(minted, url, "audio", masterUrl) }
             }
             val subtitleJob = subtitleUrl?.let { url ->
-                async { probePlaylistLeg(minted, url, "subtitle") }
+                async { probePlaylistLeg(minted, url, "subtitle", masterUrl) }
             }
             variantJob.await() ?: audioJob?.await() ?: subtitleJob?.await()
         }

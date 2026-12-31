@@ -349,6 +349,20 @@ class PlaybackService : MediaSessionService() {
      * every copy at 6-9 s. See [StartDeadline.isProgressing].
      */
     private val mediaBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /**
+     * No-Range reopen-at-offset skip in flight (NoRangeSeekPolicy):
+     * a direct progressive copy measured seekable=false loading at a
+     * start position > 0 must skip-read the whole prefix, so the
+     * start/rung/mid-play deadlines scale by skip bytes/throughput
+     * instead of hopping mid-skip. Deadline is elapsedRealtime;
+     * 0 = no skip. Extra time is spent only while bytes advance.
+     */
+    private var noRangeSkipDeadlineAtMs: Long = 0L
+    private var noRangeSkipStartedAtMs: Long = 0L
+    private var noRangeSkipDeadlineMs: Long = 0L
+    private var noRangeSkipLastAdvanceBytes: Long = 0L
+    private var noRangeSkipLastAdvanceAtMs: Long = 0L
     private val lastBytesDebugMs = java.util.concurrent.atomic.AtomicLong(0L)
     private val lastBytesDebugTotal = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -1384,6 +1398,46 @@ class PlaybackService : MediaSessionService() {
         } else {
             rendition
         }
+        // No-Range reopen-at-offset: wantSeekProxy was true but the
+        // proxy rewrite refused this foreign minted URL, so the load
+        // below reopens direct at the start position and Media3
+        // skip-reads the prefix. Arm the scaled deadline now (the
+        // start position itself is resolved below from the same
+        // pending/guard values); every other load clears it.
+        val noRangeStartMs = maxOf(pendingResumeMs ?: 0L, resumeGuardMs)
+        val noRangeSkipDeadlineMs = if (
+            wantSeekProxy && effectiveRendition === rendition &&
+            rendition.playback.seekable == false && noRangeStartMs > 0L
+        ) {
+            NoRangeSeekPolicy.skipDeadlineMs(
+                sizeBytes = rendition.print.sizeBytes,
+                targetMs = noRangeStartMs,
+                // Same title still loaded on a seek reload: its
+                // duration is the honest denominator. A fresh resume
+                // has none yet — policy returns the ceiling, spent
+                // only while bytes advance.
+                durationMs = exo.duration.takeIf { it > 0L } ?: 0L,
+                measuredBytesPerSec = lastMeterEstimateBps / 8L,
+            )
+        } else {
+            0L
+        }
+        if (noRangeSkipDeadlineMs > 0L) {
+            noRangeSkipStartedAtMs = SystemClock.elapsedRealtime()
+            this.noRangeSkipDeadlineMs = noRangeSkipDeadlineMs
+            noRangeSkipDeadlineAtMs =
+                noRangeSkipStartedAtMs + noRangeSkipDeadlineMs
+            noRangeSkipLastAdvanceBytes = mediaBytesTransferred.get()
+            noRangeSkipLastAdvanceAtMs = SystemClock.elapsedRealtime()
+            Log.d(
+                "PlaybackService",
+                "no-range reopen startMs=$noRangeStartMs " +
+                    "deadlineMs=$noRangeSkipDeadlineMs",
+            )
+        } else {
+            noRangeSkipDeadlineAtMs = 0L
+            this.noRangeSkipDeadlineMs = 0L
+        }
         val stagedExternals =
             PlaybackMediaItemFactory.externalsFromTracks(rendition.tracks) +
                 // 3941 flaw 1: downloaded subtitle sidecars ride the
@@ -1460,7 +1514,7 @@ class PlaybackService : MediaSessionService() {
         // The stall watchdog: a load that never errors and never renders
         // must fail over on its own at fifty seconds, not sit on the
         // "Warming the link" notice until the sixty-second card.
-        armStartWatchdog(bundle, rendition)
+        armStartWatchdog(bundle, rendition, noRangeSkipDeadlineMs)
     }
 
     /**
@@ -1586,7 +1640,11 @@ class PlaybackService : MediaSessionService() {
         return true
     }
 
-    private fun armStartWatchdog(bundle: PlaybackBundle, rendition: PlaybackRendition) {
+    private fun armStartWatchdog(
+        bundle: PlaybackBundle,
+        rendition: PlaybackRendition,
+        noRangeSkipDeadlineMs: Long = 0L,
+    ) {
         watchdogJob?.cancel()
         val generation = ++watchdogGeneration
         watchdogJob = scope.launch {
@@ -1595,6 +1653,7 @@ class PlaybackService : MediaSessionService() {
             // remaining playing time instead of an instant failover.
             var budget = PlayingTimeBudget(StartDeadline.START_WATCHDOG_MS)
             var extensionsUsed = 0
+            var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
             while (true) {
                 while (generation == watchdogGeneration && budget.remainingMs > 0L) {
@@ -1615,7 +1674,8 @@ class PlaybackService : MediaSessionService() {
                 // legs / restarting at 0 happens in seconds,
                 // not after ~60 s of extensions per stage.
                 val localUri = rendition.playback.playUrl
-                val extension = StartDeadline.localWatchdogExtensionMs(
+                elapsedBudgetMs += StartDeadline.START_WATCHDOG_MS
+                var extension = StartDeadline.localWatchdogExtensionMs(
                     isLocal = isLocalPlaybackUri(localUri),
                     recoveryStage = localStartRecoveryStage[localUri] ?: 0,
                     bufferedMs = exoNow.totalBufferedDuration,
@@ -1630,6 +1690,24 @@ class PlaybackService : MediaSessionService() {
                         exoNow.playbackState == Player.STATE_READY &&
                             exoNow.isPlaying,
                 )
+                // No-Range skip: the ordinary extension cap is spent
+                // but the prefix is still downloading inside its
+                // scaled deadline — grant another window. A
+                // byte-stalled skip gets nothing and hops as before.
+                if (extension <= 0L && noRangeSkipDeadlineMs > 0L &&
+                    !(exoNow.playbackState == Player.STATE_READY &&
+                        exoNow.isPlaying) &&
+                    NoRangeSeekPolicy.skipStillProgressing(
+                        deadlineMs = noRangeSkipDeadlineMs,
+                        elapsedMs = elapsedBudgetMs,
+                        msSinceByteAdvance = if (
+                            bytesNow - bytesAtWindowStart >=
+                            NoRangeSeekPolicy.MIN_ADVANCE_BYTES
+                        ) 0L else NoRangeSeekPolicy.BYTE_STALL_MS,
+                    )
+                ) {
+                    extension = StartDeadline.START_WATCHDOG_MS
+                }
                 if (extension <= 0L) break
                 extensionsUsed++
                 bytesAtWindowStart = bytesNow
@@ -1677,6 +1755,7 @@ class PlaybackService : MediaSessionService() {
         rungStallJob = scope.launch {
             var budget = PlayingTimeBudget(StartDeadline.PER_RUNG_STALL_MS)
             var extensionsUsed = 0
+            var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
             while (true) {
                 while (stallGeneration == rungStallGeneration && budget.remainingMs > 0L) {
@@ -1698,13 +1777,27 @@ class PlaybackService : MediaSessionService() {
                 // byte progress is abandoned exactly as before.
                 val bytesNow = mediaBytesTransferred.get()
                 val localUri = rendition.playback.playUrl
-                val extension = StartDeadline.localRungExtensionMs(
+                elapsedBudgetMs += StartDeadline.PER_RUNG_STALL_MS
+                var extension = StartDeadline.localRungExtensionMs(
                     isLocal = isLocalPlaybackUri(localUri),
                     recoveryStage = localStartRecoveryStage[localUri] ?: 0,
                     bufferedMs = exoNow.totalBufferedDuration,
                     bytesTransferredInWindow = bytesNow - bytesAtWindowStart,
                     extensionsUsed = extensionsUsed,
                 )
+                // No-Range skip twin of the watchdog grant above.
+                if (extension <= 0L && noRangeSkipDeadlineMs > 0L &&
+                    NoRangeSeekPolicy.skipStillProgressing(
+                        deadlineMs = noRangeSkipDeadlineMs,
+                        elapsedMs = elapsedBudgetMs,
+                        msSinceByteAdvance = if (
+                            bytesNow - bytesAtWindowStart >=
+                            NoRangeSeekPolicy.MIN_ADVANCE_BYTES
+                        ) 0L else NoRangeSeekPolicy.BYTE_STALL_MS,
+                    )
+                ) {
+                    extension = StartDeadline.PER_RUNG_STALL_MS
+                }
                 if (extension <= 0L) break
                 extensionsUsed++
                 bytesAtWindowStart = bytesNow
@@ -2765,6 +2858,33 @@ class PlaybackService : MediaSessionService() {
             screenOn = screenOn,
             videoSurfaceExpected = surfaceVisible,
         )
+        // No-Range skip in flight: the playhead reports the seek
+        // target and does not move while the prefix downloads, which
+        // the 12 s stall clock reads as a freeze. While bytes advance
+        // inside the scaled deadline this is progress, not a stall;
+        // a byte-stall or deadline expiry falls through to the
+        // ordinary failover below.
+        if (noRangeSkipDeadlineAtMs > 0L) {
+            val bytesNow = mediaBytesTransferred.get()
+            if (bytesNow - noRangeSkipLastAdvanceBytes >=
+                NoRangeSeekPolicy.MIN_ADVANCE_BYTES
+            ) {
+                noRangeSkipLastAdvanceBytes = bytesNow
+                noRangeSkipLastAdvanceAtMs = nowMs
+            }
+            if (NoRangeSeekPolicy.skipStillProgressing(
+                    deadlineMs = noRangeSkipDeadlineMs,
+                    elapsedMs = nowMs - noRangeSkipStartedAtMs,
+                    msSinceByteAdvance = nowMs - noRangeSkipLastAdvanceAtMs,
+                )
+            ) {
+                return
+            }
+            if (nowMs >= noRangeSkipDeadlineAtMs) {
+                noRangeSkipDeadlineAtMs = 0L
+                noRangeSkipDeadlineMs = 0L
+            }
+        }
         if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = positionMs
         // The clock restarts now, so the ticks between here and the hop's

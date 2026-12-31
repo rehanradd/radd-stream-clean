@@ -238,10 +238,11 @@ class HeaderAwareHttpDataSourceFactory(
     private val delegate: HttpDataSource.Factory,
     private val resolver: (Uri) -> Map<String, String>,
     private val cookieSession: CookieSessionStore = CookieSessionStore.shared,
+    private val legHosts: LegHostRegistry = LegHostRegistry.shared,
 ) : HttpDataSource.Factory {
 
     override fun createDataSource(): HttpDataSource =
-        HeaderAwareHttpDataSource(delegate.createDataSource(), resolver, cookieSession)
+        HeaderAwareHttpDataSource(delegate.createDataSource(), resolver, cookieSession, legHosts)
 
     override fun setDefaultRequestProperties(defaultRequestProperties: Map<String, String>): HttpDataSource.Factory {
         delegate.setDefaultRequestProperties(defaultRequestProperties)
@@ -254,6 +255,7 @@ class HeaderAwareHttpDataSource(
     private val delegate: HttpDataSource,
     private val resolver: (Uri) -> Map<String, String>,
     private val cookieSession: CookieSessionStore = CookieSessionStore.shared,
+    private val legHosts: LegHostRegistry = LegHostRegistry.shared,
 ) : HttpDataSource by delegate {
 
     /** Headers the last registered open on this instance resolved to (sticky for segments). */
@@ -308,9 +310,6 @@ class HeaderAwareHttpDataSource(
             )
             else -> emptyMap()
         }
-        for (name in lastSetNames) {
-            runCatching { delegate.clearRequestProperty(name) }
-        }
         // Header lane (24 Dec 2026): NO manual session-Cookie header.
         // A baked Cookie header suppresses OkHttp's CookieJar for the
         // whole redirect chain and rides cross-host to the wrong
@@ -318,14 +317,85 @@ class HeaderAwareHttpDataSource(
         // per hop, including the redirect target host, and harvests
         // Set-Cookie from intermediate 302s. An explicit per-link
         // Cookie in [effective] still rides as served.
-        val toApply = effective.toMutableMap()
-        val applied = mutableSetOf<String>()
-        for ((name, value) in toApply) {
-            runCatching { delegate.setRequestProperty(name, value) }
-            applied += name
+        fun applyHeaders(headers: Map<String, String>) {
+            for (name in lastSetNames) {
+                runCatching { delegate.clearRequestProperty(name) }
+            }
+            val applied = mutableSetOf<String>()
+            for ((name, value) in headers) {
+                runCatching { delegate.setRequestProperty(name, value) }
+                applied += name
+            }
+            lastSetNames = applied
         }
-        lastSetNames = applied
-        val length = delegate.open(dataSpec)
+        // Leg-host fallback (31 Dec 2026): a master can name
+        // variant/audio/subtitle legs on alias subdomains that do
+        // not resolve, while the same path+query answers on the
+        // master host. One retry with the host swapped, same
+        // registrable domain and https only (LegHostFallback);
+        // identity headers ride, secrets strip per the Batch E
+        // cross-host rule and the jar adds the swapped-to host's
+        // own cookies. Player and keep downloads share this
+        // factory, so both doors heal identically. A host already
+        // proven dead swaps straight away (segments of a rewritten
+        // variant still resolve against the dead leg host); if
+        // that swap fails DNS/connect, the original host gets its
+        // one retry and the swap is forgotten when it answers.
+        val originalUrl = dataSpec.uri.toString()
+        fun specFor(url: String): DataSpec =
+            dataSpec.buildUpon().setUri(Uri.parse(url)).build()
+        fun swappedHeaders(swapUrl: String): Map<String, String> =
+            HttpHeaders.forTarget(effective, originalUrl, swapUrl)
+        var openedUrl = originalUrl
+        val knownSwap = if (isLoopback) null else legHosts.knownSwapFor(originalUrl)
+        val length: Long
+        if (knownSwap != null) {
+            applyHeaders(swappedHeaders(knownSwap))
+            length = try {
+                delegate.open(specFor(knownSwap)).also { openedUrl = knownSwap }
+            } catch (e: Exception) {
+                if (!LegHostFallback.isDnsOrConnectFailure(e)) throw e
+                runCatching { delegate.close() }
+                applyHeaders(effective)
+                delegate.open(dataSpec).also {
+                    legHosts.forgetSwap(originalUrl)
+                }
+            }
+        } else {
+            applyHeaders(effective)
+            length = try {
+                delegate.open(dataSpec)
+            } catch (e: Exception) {
+                val fallback = if (!isLoopback &&
+                    LegHostFallback.isDnsOrConnectFailure(e)
+                ) {
+                    legHosts.fallbackFor(originalUrl)
+                } else {
+                    null
+                }
+                if (fallback == null) throw e
+                runCatching { delegate.close() }
+                applyHeaders(swappedHeaders(fallback))
+                try {
+                    delegate.open(specFor(fallback))
+                } catch (retryError: Exception) {
+                    // Both hosts unreachable: the original leg
+                    // failure is the honest verdict.
+                    e.addSuppressed(retryError)
+                    throw e
+                }.also {
+                    legHosts.noteSwap(originalUrl, fallback)
+                    openedUrl = fallback
+                }
+            }
+        }
+        // A playlist that answered names a live host for its
+        // registrable domain: the seat dead legs retry onto.
+        // FINAL url after redirects, not the manifest address
+        // that started the chain.
+        val finalUrl = runCatching { delegate.uri?.toString() }.getOrNull()
+            ?: openedUrl
+        if (!isLoopback) runCatching { legHosts.noteLivePlaylist(finalUrl) }
         runCatching {
             // Revyl 3407 (11 Dec 2026): HttpURLConnection stores the
             // status line under a NULL header key, so `it.key.equals`
@@ -337,10 +407,6 @@ class HeaderAwareHttpDataSource(
                 .firstOrNull { "set-cookie".equals(it.key, ignoreCase = true) }?.value
                 .orEmpty()
             if (setCookie.isNotEmpty()) {
-                // Store under the FINAL url after redirects, not the
-                // manifest address that started the chain.
-                val finalUrl = runCatching { delegate.uri?.toString() }.getOrNull()
-                    ?: dataSpec.uri.toString()
                 cookieSession.storeFromSetCookie(finalUrl, setCookie)
             }
         }

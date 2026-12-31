@@ -346,6 +346,12 @@ data class WireRecipe(
     val downloadableWire: Boolean? = null,
     @SerializedName("can_download_proven")
     val canDownloadProven: Boolean? = null,
+    // Pool truth: this copy is the ONLY (conditional) copy the
+    // server could serve for the title. It may still attempt a
+    // download as a flagged last resort (prepare door keeps it);
+    // absent/false never gets that exception.
+    @SerializedName("sole_conditional")
+    val soleConditional: Boolean? = null,
     // Serving/host gate truth + estimate range: absent is
     // unknown; explicit dead/disabled/conflict is fatal below.
     @SerializedName("link_status")
@@ -369,11 +375,22 @@ data class WireRecipe(
      * it never races ahead of a proven copy, and unknown old
      * payloads are not punished below conditional.
      */
-    // Batch B download gate: can_download=false (either spelling)
-    // never crowns a download; play is unchanged. Proof is a
-    // separate tier below, not folded into this hard verdict.
+    // Download-truth gate: wire can_download alone overclaims --
+    // the backend derived it from serving_allowed + host_proven
+    // and ignored the link's own can_download flag, so proven
+    // play-only copies (can_download_proven=false) were promised
+    // as downloads. An explicit can_download_proven=false now
+    // refuses the promise exactly like can_download=false;
+    // play is unchanged. Absent proof (legacy payload) stays
+    // unknown-eligible at tier 1, never a refusal by itself.
+    // Sole-conditional exception: when this is the only copy
+    // the server could serve, it stays attempt-eligible as a
+    // flagged tier-2 last resort (conditionalDownload), so
+    // tightening the promise never deletes the last door.
     fun downloadEligible(): Boolean =
-        canDownloadWire != false && downloadableWire != false
+        soleConditional == true ||
+            (canDownloadWire != false && downloadableWire != false &&
+                canDownloadProven != false)
 
     // Download-only proof tier: can_download_proven=false makes
     // the copy unproven for saving even when the link itself is

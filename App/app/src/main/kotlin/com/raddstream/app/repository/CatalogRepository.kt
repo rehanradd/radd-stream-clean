@@ -2054,6 +2054,13 @@ open class CatalogRepository @Inject constructor(
                         canDownloadProven = q.canDownloadProven
                             ?: response.canDownloadProven
                                 ?.takeIf { prepareTopLevelIsSameCopy(q, response) },
+                        // Sole-conditional is pool truth for this
+                        // copy only; dropping it here would close
+                        // the last-resort download door the gate
+                        // deliberately keeps open.
+                        soleConditional = q.soleConditional
+                            ?: response.soleConditional
+                                ?.takeIf { prepareTopLevelIsSameCopy(q, response) },
                     )
                 },
             )
