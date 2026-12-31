@@ -97,6 +97,17 @@ data class WireRecipeStep(
      * copy). Engine retries only transient failures, clamped 0..3.
      */
     val retries: Int? = null,
+    /**
+     * Set-step template (31 Dec 2026, todayfiles): the backend
+     * template/checker spelling for a set step value is the
+     * JSON key value, but the reader had no such field, so
+     * Gson dropped it and every mint died step=5
+     * invalid_recipe set_step_without_a_value while the
+     * checker (which reads value) marked the host proven.
+     * Generic: any host template may bind via value; the
+     * engine reads value first, then body/url/fields.
+     */
+    val value: String? = null,
 )
 
 /** One audio/subtitle track the server proved for a copy (18 Dec file truth).
@@ -650,7 +661,12 @@ data class WireRecipe(
                     if (count !in 8..64) return "step $n: nonce bytes out of range"
                     if (s.out.isNullOrBlank()) return "step $n: nonce without out"
                 }
-                "set", "noop" -> Unit
+                "set" -> {
+                    if ((s.value?.length ?: 0) > MAX_URL_CHARS) {
+                        return "step $n: set value too long"
+                    }
+                }
+                "noop" -> Unit
                 else -> return "step $n: unknown type ${s.type}"
             }
         }

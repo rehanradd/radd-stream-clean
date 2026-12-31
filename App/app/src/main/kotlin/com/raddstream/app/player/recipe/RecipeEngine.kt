@@ -699,7 +699,7 @@ class RecipeEngine(
     private fun referencesBandVar(recipe: WireRecipe): Boolean {
         val names = setOf("band", "quality", "height", "resolution", "tier", "quality_height")
         return recipe.steps.orEmpty().filterNotNull().any { step ->
-            listOfNotNull(step.url, step.body).any { template ->
+            listOfNotNull(step.url, step.body, step.value).any { template ->
                 VAR_PATTERN.findAll(template).any { m ->
                     (m.groupValues[1].ifEmpty { m.groupValues[3] }) in names
                 }
@@ -889,15 +889,21 @@ class RecipeEngine(
                     delayBudgetMs += allowed
                 }
                 "set" -> {
-                    val template = step.body ?: step.url
+                    // Backend template spelling is value
+                    // (todayfiles 31 Dec 2026: value dropped by
+                    // the wire reader + backend frame, mint died
+                    // invalid_recipe step=5, play fell to the
+                    // legacy door and 409d). Read every spelling.
+                    val template = step.value ?: step.body ?: step.url
                         ?: step.fields.orEmpty().values.firstOrNull()
                     val value = template?.let { substitute(it, outputs) }
-                    if (value.isNullOrBlank()) {
-                        failure = RecipeFailure(
-                            RecipeErrorClass.INVALID_RECIPE, stepNo,
-                            detail = "set step without a value",
-                        )
-                    } else bind(out, unescapeExtracted(value.trim()))
+                    if (!value.isNullOrBlank()) {
+                        bind(out, unescapeExtracted(value.trim()))
+                    }
+                    // Empty/unbound set step: skip, never kill the
+                    // mint. Another provider/step may still bind
+                    // file_url; if none does, the mint fails
+                    // honestly as no-file_url-bound below.
                 }
                 "nonce" -> {
                     val count = (step.bytes ?: 16).coerceIn(8, 64)
@@ -1426,13 +1432,13 @@ class RecipeEngine(
                 ?.replace("{{code}}", "\${${scope}_code}")
             step.platform?.let {
                 out += step.copy(
-                    type = "set", url = null, body = it,
+                    type = "set", url = null, body = it, value = null,
                     out = "${scope}_platform", childSteps = null,
                 )
             }
             step.code?.let {
                 out += step.copy(
-                    type = "set", url = null, body = it,
+                    type = "set", url = null, body = it, value = null,
                     out = "${scope}_code", childSteps = null,
                 )
             }
@@ -1440,6 +1446,7 @@ class RecipeEngine(
                 child.copy(
                     url = rename(child.url),
                     body = rename(child.body),
+                    value = rename(child.value),
                     platform = rename(child.platform),
                     code = rename(child.code),
                     fields = child.fields?.mapValues { rename(it.value) ?: it.value },
@@ -1608,6 +1615,7 @@ class RecipeEngine(
             !step.platform.isNullOrBlank() && !step.code.isNullOrBlank() ->
                 "dispatch"
             step.bytes != null && !step.encoding.isNullOrBlank() -> "nonce"
+            !step.value.isNullOrBlank() -> "set"
             !step.url.isNullOrBlank() -> {
                 val method = step.method?.trim()?.uppercase()
                 if (method in BODY_METHODS || !step.fields.isNullOrEmpty() ||
@@ -1644,7 +1652,7 @@ class RecipeEngine(
         for (step in recipe.steps) {
             if (canonicalStepType(step) !in knownTypes) continue
             for (template in listOfNotNull(
-                step.url, step.body, step.platform, step.code,
+                step.url, step.body, step.value, step.platform, step.code,
             ) + step.fields.orEmpty().values.filterNotNull()) {
                 for (m in VAR_PATTERN.findAll(template)) {
                     needed += m.groupValues[1].ifEmpty { m.groupValues[3] }
