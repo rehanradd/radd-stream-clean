@@ -87,11 +87,16 @@ class PlayerSessionStore(
      * a handle. Pure log, no behaviour change.
      */
     private fun logGenerationDrop(what: String) {
-        Log.i(
-            "PlayerSessionStore",
-            "generationDrop what=" + what +
-                " purging=" + CacheGeneration.purging.get(),
-        )
+        // runCatching: Log.i throws UnsatisfiedLinkError under
+        // Robolectric/unit tests (no native log) — a pure log
+        // must never break staging (same guard as MintWarmStore).
+        runCatching {
+            Log.i(
+                "PlayerSessionStore",
+                "generationDrop what=" + what +
+                    " purging=" + CacheGeneration.purging.get(),
+            )
+        }
     }
 
     /** True when [key] names a rendition/backup of the installed bundle. */
