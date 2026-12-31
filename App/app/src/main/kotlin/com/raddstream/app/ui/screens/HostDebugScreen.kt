@@ -3,8 +3,14 @@ package com.raddstream.app.ui.screens
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -38,19 +45,32 @@ fun HostDebugScreen(
     var autoUpload by remember { mutableStateOf(false) }
     var count by remember { mutableStateOf("100") }
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row {
+    // Edge-to-edge window: without the bar insets the header sat under the
+    // status bar, and the unweighted Titles field pushed Run offscreen.
+    Column(
+        Modifier.fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = onBackClick) { Text("Back") }
+            Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = count, onValueChange = { count = it.filter(Char::isDigit) },
-                label = { Text("Titles") }, modifier = Modifier.padding(horizontal = 8.dp),
+                label = { Text("Titles") }, modifier = Modifier.weight(1f),
+                singleLine = true,
             )
-            Button(
-                onClick = { viewModel.run(count.toIntOrNull() ?: 100, autoUpload) },
-                enabled = !running,
-            ) { Text(if (running) "Running…" else "Run") }
         }
-        Row {
+        Spacer(Modifier.height(12.dp))
+        // Run first and full width: it is the page's main action and must
+        // never be squeezed offscreen by the header row again.
+        Button(
+            onClick = { viewModel.run(count.toIntOrNull() ?: 100, autoUpload) },
+            enabled = !running,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (running) "Running…" else "Run") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = autoUpload, onCheckedChange = { autoUpload = it })
             Text("Auto-upload report to backend after Run (consent)")
         }
@@ -59,25 +79,30 @@ fun HostDebugScreen(
                 onClick = { viewModel.upload() },
                 enabled = !running,
             ) { Text("Upload to backend") }
-            Text(uploadStatus, modifier = Modifier.padding(horizontal = 8.dp))
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Radd Debug Report")
+                        putExtra(Intent.EXTRA_TEXT, log)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Send report"))
+                },
+                enabled = log.isNotBlank(),
+            ) { Text("Send report") }
         }
-        Button(
-            onClick = {
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Radd Debug Report")
-                    putExtra(Intent.EXTRA_TEXT, log)
-                }
-                context.startActivity(Intent.createChooser(intent, "Send report"))
-            },
-            enabled = log.isNotBlank(),
-            modifier = Modifier.padding(vertical = 8.dp),
-        ) { Text("Send report") }
-        SelectionContainer {
+        if (uploadStatus.isNotBlank()) {
+            Text(uploadStatus, modifier = Modifier.padding(vertical = 8.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        // Log takes the remaining space and scrolls inside it, so the
+        // controls above stay visible however long the report grows.
+        SelectionContainer(modifier = Modifier.weight(1f)) {
             Text(
                 log,
                 fontFamily = FontFamily.Monospace, fontSize = brandSp(11),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             )
         }
     }
