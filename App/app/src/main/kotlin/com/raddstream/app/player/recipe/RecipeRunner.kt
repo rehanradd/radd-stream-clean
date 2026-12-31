@@ -1241,7 +1241,10 @@ class RecipeRunner(
                                 // provenance: re-mint ONCE for a fresh
                                 // URL (expiry), then skip this copy.
                                 // 404/429 skip at once either way.
-                                if (probeFailure.httpStatus in setOf(403, 410)) {
+                                // 409: minted URL/session conflict —
+                                // fresh mint (new extract identity),
+                                // never re-press the same URL.
+                                if (probeFailure.httpStatus in setOf(403, 409, 410)) {
                                     val bound = corrected.boundOptionalGroup
                                     if (bound != null &&
                                         corrected.optionalGroupCount >= 2
@@ -1266,7 +1269,24 @@ class RecipeRunner(
                             // Retry only transient failures. 403/404/429,
                             // extract and invalid are deterministic for
                             // this copy: skip it, fallback is faster.
-                            retry = attempt < maxAttempts && isTransient(outcome.failure)
+                            // 409 is the exception: a stale nonce/
+                            // session/tier conflict can heal on ONE
+                            // fresh mint (step 1 re-extracts identity,
+                            // jar cookies refresh); a second 409 is
+                            // terminal for this copy. Shares the
+                            // refreshedExpired one-refresh budget, so
+                            // attemptCap below already bounds it.
+                            retry = attempt < maxAttempts &&
+                                isTransient(outcome.failure)
+                            if (!retry &&
+                                outcome.failure.errorClass ==
+                                    RecipeErrorClass.HTTP_STATUS &&
+                                outcome.failure.httpStatus == 409 &&
+                                !refreshedExpired
+                            ) {
+                                refreshedExpired = true
+                                retry = true
+                            }
                         }
                     }
                     if (result == null && !retry) break

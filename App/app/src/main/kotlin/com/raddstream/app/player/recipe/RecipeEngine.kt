@@ -602,8 +602,15 @@ class RecipeEngine(
         if (exactBand && hasProvenBandTruth(recipe) &&
             !tiersExtractRetry
         ) return first
+        // 409 joins the tier-absent set (31 Dec 2026, todayfiles/
+        // gd_mirror play-409 + download step-2 fail): a wrong-tier
+        // or stale-session mint answers 409 Conflict, and excluding
+        // it made the seed retry terminal on exactly the copies it
+        // exists for. Bounded by the alt list + tiers-step guard.
+        // Proven band truth still returns above (409 is HTTP, not
+        // the tiers extract_failed 934b6db retries on proven).
         val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
-            failure.httpStatus in setOf(400, 403, 404, 410, 422)) ||
+            failure.httpStatus in setOf(400, 403, 404, 409, 410, 422)) ||
             failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
         if (!retryable || !referencesBandVar(recipe) ||
             (hasProvenBandTruth(recipe) && !tiersExtractRetry)
@@ -615,7 +622,13 @@ class RecipeEngine(
         // (Only fires where the tiers output is actually read —
         // gd shape; an unread tiers step's failure is skipped
         // upstream and never reaches this gate.)
-        if (failure.httpStatus == 404 && failedStepIsTiers(recipe, failure)) {
+        // HTTP refusal on the tiers step itself (404/409/...):
+        // no alt seed revives it. EXTRACT_FAILED on tiers is
+        // excluded on purpose: 934b6db tiersExtractRetry earns
+        // that alt-tier walk, and broadening this guard to every
+        // failure class would silently kill it.
+        if (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
+            failedStepIsTiers(recipe, failure)) {
             return first
         }
         val primary = mintBandFor(recipe, band) ?: "720p"
@@ -2306,8 +2319,8 @@ class RecipeEngine(
             f.errorClass == RecipeErrorClass.TIMEOUT ||
             (f.errorClass == RecipeErrorClass.HTTP_STATUS &&
                 // 403 only reaches here when step retries hint set.
-                (f.httpStatus == 403 || f.httpStatus == 429 ||
-                    f.httpStatus in 500..599))
+                (f.httpStatus == 403 || f.httpStatus == 409 ||
+                    f.httpStatus == 429 || f.httpStatus in 500..599))
 
     private suspend fun runStepHttp(
         url: String,
@@ -2502,6 +2515,14 @@ class RecipeEngine(
                     RecipeFailure(
                         RecipeErrorClass.HTTP_STATUS, stepNo,
                         httpStatus = status,
+                        // Identity truth (names only): was Referer/
+                        // Origin/Cookie present on the refused step?
+                        // Timeout/network already carry this; an
+                        // HTTP refusal (409 step 2) carried none, so
+                        // diagnostics could not tell identity loss
+                        // from a dead copy.
+                        headerNames = hopHeaders.keys.toList() +
+                            "User-Agent",
                     ),
                 )
             }

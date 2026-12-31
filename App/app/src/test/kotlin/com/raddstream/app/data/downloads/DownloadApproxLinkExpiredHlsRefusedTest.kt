@@ -207,6 +207,7 @@ class DownloadApproxLinkExpiredHlsRefusedTest {
         assertTrue(DownloadService.isReMintableFailure(DownloadHttpException(410)))
         assertTrue(DownloadService.isReMintableFailure(DownloadHttpException(403)))
         assertTrue(DownloadService.isReMintableFailure(DownloadHttpException(416)))
+        assertTrue(DownloadService.isReMintableFailure(DownloadHttpException(409)))
         assertFalse(DownloadService.isReMintableFailure(DownloadHttpException(429)))
         assertFalse(DownloadService.isReMintableFailure(DownloadHttpException(500)))
     }
@@ -217,6 +218,7 @@ class DownloadApproxLinkExpiredHlsRefusedTest {
         assertFalse(DownloadService.sameUrlRetryAllowed(DownloadHttpException(404)))
         assertFalse(DownloadService.sameUrlRetryAllowed(DownloadHttpException(410)))
         assertFalse(DownloadService.sameUrlRetryAllowed(DownloadHttpException(416)))
+        assertFalse(DownloadService.sameUrlRetryAllowed(DownloadHttpException(409)))
         // Transient shapes may re-press the same URL.
         assertTrue(DownloadService.sameUrlRetryAllowed(DownloadHttpException(429)))
         assertTrue(DownloadService.sameUrlRetryAllowed(DownloadHttpException(503)))

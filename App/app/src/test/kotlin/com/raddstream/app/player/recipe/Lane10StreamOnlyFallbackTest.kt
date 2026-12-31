@@ -98,6 +98,40 @@ class Lane10StreamOnlyFallbackTest {
     }
 
     @Test
+    fun `seed copy retries other tier on 409 conflict`() = runBlocking {
+        // todayfiles/gd_mirror 31 Dec 2026: wrong-tier mint step
+        // answers 409; excluding it made seed retry terminal.
+        val transport = Fake { req ->
+            if (req.url.contains("t=540p")) {
+                RecipeHttpResponse(
+                    200, emptyMap(),
+                    "https://files.example.invalid/v540.mp4",
+                )
+            } else {
+                RecipeHttpResponse(409, emptyMap(), "conflict")
+            }
+        }
+        val minted = (RecipeEngine().mint(
+            seedRecipe("todayfiles"), transport,
+            band = "720p", exactBand = true,
+        ) as RecipeOutcome.Minted).minted
+        assertEquals("540p", minted.band)
+        assertTrue(transport.asked.any { it.contains("t=540p") })
+    }
+
+    @Test
+    fun `tiers 409 fails fast without seed retry storm`() = runBlocking {
+        val transport = Fake {
+            RecipeHttpResponse(409, emptyMap(), "conflict")
+        }
+        val outcome = RecipeEngine().mint(
+            tiersRecipe("gd_mirror"), transport, band = "720p",
+        )
+        assertTrue(outcome is RecipeOutcome.Failed)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
     fun `proven option copy never retries other tiers`() = runBlocking {
         val proven = seedRecipe("vsembed").copy(
             bandTruth = "manifest_proven",

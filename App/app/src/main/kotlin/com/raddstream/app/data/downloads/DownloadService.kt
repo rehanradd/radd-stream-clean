@@ -4304,8 +4304,11 @@ class DownloadService : Service() {
             // 416 joins when it is not completion proof (the catch
             // checks the Content-Range proof first): the Range the
             // dead URL refused may land on a fresh mint.
+            // 409 joins (31 Dec 2026): play re-mints same recipe on
+            // pre-frame 409; download re-pressed the same URL and
+            // never re-minted. Conflict = fresh mint, not same URL.
             is DownloadHttpException -> failure.code == 403 || failure.code == 404 ||
-                failure.code == 410 || failure.code == 416
+                failure.code == 409 || failure.code == 410 || failure.code == 416
             // A full disk is an IOException too, but no re-resolve can fix
             // it — the save would fail again on the same bytes.
             is IOException -> !isNoSpaceLeftOnDevice(failure)
@@ -4322,7 +4325,7 @@ class DownloadService : Service() {
          */
         internal fun sameUrlRetryAllowed(failure: Throwable): Boolean = when (failure) {
             is DownloadHttpException -> failure.code != 403 && failure.code != 404 &&
-                failure.code != 410 && failure.code != 416
+                failure.code != 409 && failure.code != 410 && failure.code != 416
             is IOException -> !isNoSpaceLeftOnDevice(failure)
             else -> false
         }
