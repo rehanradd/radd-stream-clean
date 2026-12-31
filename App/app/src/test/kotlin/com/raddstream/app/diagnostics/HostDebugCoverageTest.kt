@@ -31,6 +31,85 @@ class HostDebugCoverageTest {
         )
     }
 
+    @Test fun seedTargetExcludesEveryOtherExpectedHost() {
+        // Seed fetch for vidbolt: every other expected host is
+        // excluded so vidbolt ranks first; vidbolt itself never
+        // excluded, even if already in hand.
+        assertEquals(
+            listOf("earnvids", "filesunny", "streamhg"),
+            hostDebugExcludeHosts(
+                testedHosts = setOf("streamhg"),
+                hostsInHand = setOf("earnvids", "vidbolt"),
+                expected = listOf(
+                    "earnvids", "filesunny", "streamhg", "vidbolt",
+                ),
+                targetHost = "VidBolt",
+            ),
+        )
+        // No expected list (old backend): in-hand minus target.
+        assertEquals(
+            listOf("streamhg"),
+            hostDebugExcludeHosts(
+                emptySet(), setOf("StreamHG", "vidbolt"), emptyList(),
+                targetHost = "vidbolt",
+            ),
+        )
+    }
+
+    @Test fun missedReasonNamesSeedTruthBeforeCoverageCap() {
+        // 1537 flaw: seeds 3/3 no_recipe, report blamed budget.
+        assertEquals(
+            "seed_no_recipe_for_host",
+            hostDebugMissedReason(
+                seedSkip = null, seedNoRecipeCount = 3,
+                hasSeeds = true,
+                coverageStopReason = "coverage_budget_exhausted",
+            ),
+        )
+        assertEquals(
+            "seed_per_host_cap",
+            hostDebugMissedReason(
+                seedSkip = "seed_per_host_cap", seedNoRecipeCount = 2,
+                hasSeeds = true, coverageStopReason = "coverage_complete",
+            ),
+        )
+        assertEquals(
+            "no_seeds_configured",
+            hostDebugMissedReason(
+                seedSkip = null, seedNoRecipeCount = 0,
+                hasSeeds = false, coverageStopReason = "browse_exhausted",
+            ),
+        )
+        assertEquals(
+            "coverage_scan_cap",
+            hostDebugMissedReason(
+                seedSkip = null, seedNoRecipeCount = 0,
+                hasSeeds = true, coverageStopReason = "coverage_scan_cap",
+            ),
+        )
+    }
+
+    @Test fun configCapsReportTruncationNeverSilentSubset() {
+        val hosts = (1..200).map { "host$it" }
+        val seeds = (1..300).map {
+            HostDebugTitleSeed(host = "host1", workId = it.toLong(),
+                releaseId = 0)
+        }
+        val cfg = HostDebugConfig(
+            expectedHosts = hosts, hostTitles = seeds,
+        ).sanitized()
+        assertEquals(128, cfg.expectedHosts.size)
+        assertEquals(256, cfg.hostTitles.size)
+        assertTrue(cfg.expectedHostsTruncated)
+        assertTrue(cfg.hostTitlesTruncated)
+        val small = HostDebugConfig(
+            expectedHosts = listOf("a_host"),
+            hostTitles = seeds.take(3),
+        ).sanitized()
+        assertEquals(false, small.expectedHostsTruncated)
+        assertEquals(false, small.hostTitlesTruncated)
+    }
+
     @Test fun freshPerHostDropsWinnerCopiesAndSeenIds() {
         val winner = WireRecipe(recipeId = "s1", host = "streamhg", rank = 1)
         val fresh = hostDebugFreshPerHost(

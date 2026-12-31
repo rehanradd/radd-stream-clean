@@ -47,23 +47,18 @@ data class HostDebugConfig(
     val phase2PlanBudget: Int = 750,
     val scanTitleCap: Int = 2000,
     val maxRuntimeMs: Long = 3_600_000,
+    /** Set by [sanitized] when the backend list exceeded the
+     *  safety cap and entries were dropped: the report must say
+     *  coverage was truncated, never silently test a subset
+     *  and call it all-host (87 hosts x 3 seeds = 261 > 256). */
+    val expectedHostsTruncated: Boolean = false,
+    val hostTitlesTruncated: Boolean = false,
 ) {
-    fun sanitized(): HostDebugConfig = copy(
-        titleCount = titleCount.coerceIn(1, 200),
-        hostFilter = hostFilter.map { it.trim().lowercase() }
-            .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }.distinct().take(32),
-        headerVariant = headerVariant.lowercase().takeIf {
-            it in setOf("corrected", "exact", "bare", "referer-only")
-        } ?: "corrected",
-        timeoutMs = timeoutMs.coerceIn(3_000, 60_000),
-        probeDepth = probeDepth.lowercase().takeIf {
-            it in setOf("mint", "legs", "deep")
-        } ?: "deep",
-        downloadBytes = downloadBytes.coerceIn(0, 262_144),
-        expectedHosts = expectedHosts.map { it.trim().lowercase() }
+    fun sanitized(): HostDebugConfig {
+        val cleanHosts = expectedHosts.map { it.trim().lowercase() }
             .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }
-            .distinct().sorted().take(128),
-        hostTitles = hostTitles.map {
+            .distinct().sorted()
+        val cleanTitles = hostTitles.map {
             it.copy(
                 host = it.host.trim().lowercase(),
                 title = it.title.take(80),
@@ -71,20 +66,40 @@ data class HostDebugConfig(
         }.filter {
             it.host.matches(Regex("[a-z0-9_.-]{1,40}")) &&
                 (it.workId > 0 || it.releaseId > 0)
-        }.distinctBy { Triple(it.host, it.workId, it.releaseId) }.take(256),
-        seedPlanBudget = seedPlanBudget.coerceIn(100, 3000),
-        coveragePlanBudget = coveragePlanBudget.coerceIn(500, 20_000),
-        phase2PlanBudget = phase2PlanBudget.coerceIn(100, 3000),
-        scanTitleCap = scanTitleCap.coerceIn(100, 5000),
-        maxRuntimeMs = maxRuntimeMs.coerceIn(300_000, 7_200_000),
-    )
+        }.distinctBy { Triple(it.host, it.workId, it.releaseId) }
+        return copy(
+            titleCount = titleCount.coerceIn(1, 200),
+            hostFilter = hostFilter.map { it.trim().lowercase() }
+                .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }.distinct().take(32),
+            headerVariant = headerVariant.lowercase().takeIf {
+                it in setOf("corrected", "exact", "bare", "referer-only")
+            } ?: "corrected",
+            timeoutMs = timeoutMs.coerceIn(3_000, 60_000),
+            probeDepth = probeDepth.lowercase().takeIf {
+                it in setOf("mint", "legs", "deep")
+            } ?: "deep",
+            downloadBytes = downloadBytes.coerceIn(0, 262_144),
+            expectedHosts = cleanHosts.take(128),
+            hostTitles = cleanTitles.take(256),
+            expectedHostsTruncated = cleanHosts.size > 128,
+            hostTitlesTruncated = cleanTitles.size > 256,
+            seedPlanBudget = seedPlanBudget.coerceIn(100, 3000),
+            coveragePlanBudget = coveragePlanBudget.coerceIn(500, 20_000),
+            phase2PlanBudget = phase2PlanBudget.coerceIn(100, 3000),
+            scanTitleCap = scanTitleCap.coerceIn(100, 5000),
+            maxRuntimeMs = maxRuntimeMs.coerceIn(300_000, 7_200_000),
+        )
+    }
 
     fun summary(): String =
         "enabled=$enabled titles=$titleCount hostFilter=$hostFilter " +
             "headerVariant=$headerVariant timeoutMs=$timeoutMs " +
             "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
             "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault " +
-            "expectedHosts=${expectedHosts.size} hostTitles=${hostTitles.size} " +
+            "expectedHosts=${expectedHosts.size} " +
+            "expectedHostsTruncated=$expectedHostsTruncated " +
+            "hostTitles=${hostTitles.size} " +
+            "hostTitlesTruncated=$hostTitlesTruncated " +
             "seedPlanBudget=$seedPlanBudget coveragePlanBudget=$coveragePlanBudget " +
             "phase2PlanBudget=$phase2PlanBudget scanTitleCap=$scanTitleCap " +
             "maxRuntimeMs=$maxRuntimeMs"

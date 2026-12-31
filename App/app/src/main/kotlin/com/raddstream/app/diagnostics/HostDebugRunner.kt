@@ -145,6 +145,14 @@ class HostDebugRunner(
         var coverageScanned = 0
         var coverageStopReason = "browse_exhausted"
         val seedSkippedHosts = LinkedHashMap<String, String>()
+        // Seed truth per host for the missed line: how many of
+        // its seeds served no recipe for it, and whether it had
+        // seeds at all. Without this the missed reason blamed
+        // the coverage cap even when every seed honestly
+        // returned no_recipe_for_host (1537: 6 missed all had
+        // 3/3 seed no_recipe, report said budget only).
+        val seedNoRecipeHosts = LinkedHashMap<String, Int>()
+        val seedlessHosts = LinkedHashSet<String>()
         val recipeRelease = HashMap<String, Long>()
         val hostTestCount = HashMap<String, Int>()
         val testedWorkHosts = HashSet<Pair<Long, String>>()
@@ -291,6 +299,11 @@ class HostDebugRunner(
                             // never sent: exclude tested + in-hand hosts
                             // so /play must rank an untested host first
                             // instead of the same winner every title.
+                            // Targeted seed fetch excludes every OTHER
+                            // expected host too, so the seed host ranks
+                            // first (and the call is wave-2, where the
+                            // conditional tail may serve) instead of
+                            // burning seed waves on other hosts.
                             // If backend ignores it, wave walk below
                             // still reaches deeper copies; diag hosts=
                             // in the report proves which lever worked.
@@ -299,6 +312,7 @@ class HostDebugRunner(
                                     .filterValues { it >= MAX_TESTS_PER_HOST }
                                     .keys,
                                 hostsInHand(), expected,
+                                targetHost = targetHost,
                             ),
                         )
                     }.getOrNull() ?: break
@@ -437,7 +451,10 @@ class HostDebugRunner(
             for (host in expected) {
                 if (host in testedHosts) continue
                 val hostSeeds = seedsByHost[host].orEmpty()
-                if (hostSeeds.isEmpty()) continue
+                if (hostSeeds.isEmpty()) {
+                    seedlessHosts += host
+                    continue
+                }
                 // Seed partition/time exhausted: skip this host's
                 // seeds honestly and move on — coverage still
                 // gets its full reserved budget, run never aborts.
@@ -459,6 +476,7 @@ class HostDebugRunner(
                 for (seed in hostSeeds) {
                     if (host in testedHosts) break
                     if (seedUnit.exhausted) {
+                        seedSkippedHosts[host] = "seed_per_host_cap"
                         emit("HOST_SEED_SKIPPED host=$host " +
                             "reason=seed_per_host_cap " +
                             "seedCalls=${budget.seedCalls} " +
@@ -524,6 +542,8 @@ class HostDebugRunner(
                         val planHosts = plan?.recipes.orEmpty()
                             .map { (it.host ?: "unknown").lowercase() }
                             .distinct().sorted()
+                        seedNoRecipeHosts[host] =
+                            (seedNoRecipeHosts[host] ?: 0) + 1
                         emit("HOST_SEED host=$host work=${seed.workId} " +
                             "release=${seed.releaseId} " +
                             "result=no_recipe_for_host planHosts=$planHosts")
@@ -674,14 +694,27 @@ class HostDebugRunner(
         emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
         emit("HOSTS_MISSED=${missed.size} hosts=$missed")
         missed.forEach { host ->
-            // Both facts when they apply: seeds skipped for
-            // seed budget/time AND coverage also missed it.
+            // Seed truth first, coverage stop always named too:
+            // a host whose seeds all returned no_recipe must not
+            // read as a budget miss, and a budget miss must not
+            // hide that its seeds never served it either.
             val seedSkip = seedSkippedHosts[host]
+            val seedNoRecipe = seedNoRecipeHosts[host] ?: 0
+            val reason = hostDebugMissedReason(
+                seedSkip = seedSkip,
+                seedNoRecipeCount = seedNoRecipe,
+                hasSeeds = host !in seedlessHosts,
+                coverageStopReason = coverageStopReason,
+            )
             emit(
-                "HOST $host MISSED reason=" +
-                    (seedSkip ?: coverageStopReason) +
-                    (if (seedSkip != null) {
+                "HOST $host MISSED reason=" + reason +
+                    (if (reason != coverageStopReason) {
                         " coverageStopReason=$coverageStopReason"
+                    } else {
+                        ""
+                    }) +
+                    (if (seedNoRecipe > 0) {
+                        " seedNoRecipeSeeds=$seedNoRecipe"
                     } else {
                         ""
                     }) +
@@ -959,16 +992,47 @@ class HostDebugRunner(
 /** Hosts to exclude server-side on the next /play hunt call: every
  *  expected host already tested or already in hand for this title,
  *  so ranking must surface an untested host. Empty expected list
- *  (old backend) excludes only in-hand hosts. */
+ *  (old backend) excludes only in-hand hosts.
+ *
+ *  Targeted seed fetch ([targetHost] set): exclude every OTHER
+ *  expected host, so the seed host ranks first instead of seed
+ *  waves burning on other untested hosts the seed was never for.
+ *  The target itself is never excluded. Backend filters recipes
+ *  by host and treats any exclusion as wave-2, where conditional
+ *  hosts may serve — a conditional seed host can therefore be
+ *  served in the first seed batch. If a backend ignores
+ *  exclude_hosts, the wave walk still reaches deeper copies. */
 internal fun hostDebugExcludeHosts(
     testedHosts: Set<String>,
     hostsInHand: Set<String>,
     expected: List<String>,
+    targetHost: String? = null,
 ): List<String> {
+    val target = targetHost?.lowercase()
     val exclude = (testedHosts + hostsInHand)
         .map { it.lowercase() }.toSet()
-    return if (expected.isEmpty()) exclude.sorted()
-    else exclude.intersect(expected.toSet()).sorted()
+    val base = if (expected.isEmpty()) exclude
+    else exclude.intersect(expected.toSet())
+    val withTarget = if (target == null) base
+    else base + expected.map { it.lowercase() }.toSet()
+    return (withTarget - setOfNotNull(target)).sorted()
+}
+
+/** Missed-host reason truth, seed facts before coverage cap:
+ *  seed skip (budget/time/per-host cap) > every seed served no
+ *  recipe for this host > host had no seeds configured >
+ *  coverage stop reason. The coverage stop is still named on
+ *  the missed line whenever it is not the reason itself. */
+internal fun hostDebugMissedReason(
+    seedSkip: String?,
+    seedNoRecipeCount: Int,
+    hasSeeds: Boolean,
+    coverageStopReason: String,
+): String = when {
+    seedSkip != null -> seedSkip
+    seedNoRecipeCount > 0 -> "seed_no_recipe_for_host"
+    !hasSeeds -> "no_seeds_configured"
+    else -> coverageStopReason
 }
 
 /** Fresh recipes worth merging for coverage: not seen by identity,
