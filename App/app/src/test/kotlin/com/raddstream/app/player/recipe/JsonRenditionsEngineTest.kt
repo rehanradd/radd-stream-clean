@@ -43,7 +43,11 @@ class JsonRenditionsEngineTest {
 
     @Test
     fun `nasa space id encoded preview excluded subtitle sidecar`() {
-        val base = "https://images-assets.nasa.gov/video/" +
+        // Real manifest hrefs are plain http:// (31 Dec 2026
+        // device FAIL: release cleartext policy blocked the
+        // probe, checker had followed the redirect). The pick
+        // must upgrade to https, subtitle sidecar included.
+        val base = "http://images-assets.nasa.gov/video/" +
             "Artemis I Launches (Official NASA Recap)/" +
             "Artemis I Launches (Official NASA Recap)"
         val body = """{"collection":{"items":[
@@ -65,7 +69,9 @@ class JsonRenditionsEngineTest {
         assertTrue(minted.fileUrl.contains("~large.mp4"))
         assertTrue(" " !in minted.fileUrl)
         assertTrue(minted.fileUrl.contains("Artemis%20I%20Launches"))
+        assertTrue(minted.fileUrl.startsWith("https://"))
         assertTrue(minted.subtitleUrl?.endsWith(".vtt") == true)
+        assertTrue(minted.subtitleUrl?.startsWith("https://") == true)
     }
 
     @Test

@@ -2842,6 +2842,19 @@ class RecipeEngine(
                 rawUrl.startsWith("//")
             ) rawUrl else baseUrl?.let { resolveUrl(it, rawUrl) } ?: continue
             if (url.startsWith("//")) url = "https:$url"
+            // Plain-http rendition hrefs (31 Dec 2026 NASA device
+            // FAIL: manifest hrefs are http://, checker followed
+            // the http->https redirect and proved the host, but a
+            // release build's network-security config blocks
+            // cleartext to every media host, so the probe died
+            // class=network http=0 mintedOk=true before any byte).
+            // Upgrade the scheme like the protocol-relative case
+            // above; an http-only rendition is already unfetchable
+            // in release, and the checker mirrors this so its
+            // probe judges the exact URL the app will fetch.
+            if (url.startsWith("http://", true)) {
+                url = "https://" + url.substring(7)
+            }
             if (spec.encodeUrl == true) url = jrEncodeUrl(url)
             val ext = extOf(name).ifEmpty { extOf(url) }
             if (ext in subExts) {
