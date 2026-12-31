@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.HostDebugConfig
 import com.raddstream.app.diagnostics.HostDebugGate
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class HostDebugViewModel @Inject constructor(
     private val catalog: CatalogRepository,
+    private val settings: ServerSettingsRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val _log = MutableStateFlow("Host Debug ready. Tap Run.")
@@ -37,6 +39,12 @@ class HostDebugViewModel @Inject constructor(
     // loaded / fetch failed; checkbox keeps its current state).
     private val _autoUploadDefault = MutableStateFlow<Boolean?>(null)
     val autoUploadDefault: StateFlow<Boolean?> = _autoUploadDefault
+    // Internal page only: the exact id the operator registers
+    // in panel cfg_test_device_ids so host isolation can scope
+    // to this phone. Shown on screen, never put in the uploaded
+    // report log (explicit registration, no auto-trust).
+    private val _testDeviceLine = MutableStateFlow("Test device id: loading…")
+    val testDeviceLine: StateFlow<String> = _testDeviceLine
     private var lastRunId: String = ""
     private var lastStartedAtMs: Long = 0
     private var lastConfigSummary: String = ""
@@ -47,6 +55,17 @@ class HostDebugViewModel @Inject constructor(
             _autoUploadDefault.value = runCatching {
                 catalog.getRemoteConfig().hostDebug.autoUploadDefault
             }.getOrNull()
+        }
+        viewModelScope.launch {
+            _testDeviceLine.value = runCatching {
+                val id = settings.installKey()
+                val registered = settings.testDeviceRegistered()
+                "Test device id: $id\n" +
+                    "Register this exact id in panel " +
+                    "cfg_test_device_ids, then reopen the app. " +
+                    "Registered on this phone: " +
+                    if (registered) "yes" else "no"
+            }.getOrDefault("Test device id: unavailable")
         }
     }
 

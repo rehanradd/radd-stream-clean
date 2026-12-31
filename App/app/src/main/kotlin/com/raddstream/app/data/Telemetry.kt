@@ -65,6 +65,26 @@ object Telemetry {
     var installId: String? = null
         private set
 
+    /**
+     * Operator-registered test-device id (the stable install key
+     * shown on the internal Diagnostics page), or null for every
+     * real user. Non-null ONLY after the operator registers this
+     * exact id in panel cfg_test_device_ids and the signed config
+     * safety hashes confirm it (RemoteConfigWatcher), or after a
+     * cold start that persisted that confirmation. The API
+     * interceptor sends it as X-Device-Id so backend host
+     * isolation can scope to this phone only; real users send
+     * no such header and are never isolated.
+     */
+    @Volatile
+    var testDeviceId: String? = null
+        private set
+
+    fun applyTestDevice(registered: Boolean, installKey: String) {
+        testDeviceId = installKey.trim()
+            .takeIf { registered && it.isNotEmpty() }
+    }
+
     @Volatile
     var region: String? = null
         private set
@@ -144,6 +164,11 @@ object Telemetry {
      * digest, exactly as it did before this build existed.
      */
     suspend fun refresh(settings: ServerSettingsRepository) = refreshMutex.withLock {
+        // Test-device identity is independent of analytics
+        // consent: it exists only when the operator registered
+        // this phone, and it must be live from the first catalog
+        // request after a cold start, not only after a poll.
+        applyTestDevice(settings.testDeviceRegistered(), settings.installKey())
         val consent = settings.analyticsConsent.first()
         if (consent == true) {
             // Boundary first, gate second (see consentGrantedAtMs).

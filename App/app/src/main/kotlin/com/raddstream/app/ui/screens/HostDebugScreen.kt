@@ -44,6 +44,7 @@ fun HostDebugScreen(
     val log by viewModel.log.collectAsState()
     val running by viewModel.running.collectAsState()
     val uploadStatus by viewModel.uploadStatus.collectAsState()
+    val testDeviceLine by viewModel.testDeviceLine.collectAsState()
     val backendAutoUploadDefault by viewModel.autoUploadDefault.collectAsState()
     var autoUpload by remember { mutableStateOf(false) }
     var autoUploadTouched by remember { mutableStateOf(false) }
@@ -108,6 +109,15 @@ fun HostDebugScreen(
         }
         if (uploadStatus.isNotBlank()) {
             Text(uploadStatus, modifier = Modifier.padding(vertical = 8.dp))
+        }
+        // Internal Diagnostics only: selectable so the operator
+        // can copy the exact id into panel cfg_test_device_ids.
+        SelectionContainer {
+            Text(
+                testDeviceLine,
+                fontFamily = FontFamily.Monospace, fontSize = brandSp(11),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
         }
         Spacer(Modifier.height(8.dp))
         // Log takes the remaining space and scrolls inside it, so the

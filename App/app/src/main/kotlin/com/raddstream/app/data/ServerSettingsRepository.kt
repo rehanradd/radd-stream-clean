@@ -946,6 +946,23 @@ class ServerSettingsRepository @Inject constructor(
         return dataStore.safeData().first()[INSTALL_KEY] ?: fresh
     }
 
+    /**
+     * Persisted operator test-device registration for THIS
+     * install key, confirmed by the signed config safety hashes
+     * on the last config poll (RemoteConfigWatcher). Default
+     * false = real user: no X-Device-Id header is ever sent.
+     * Removing the id from panel cfg_test_device_ids clears
+     * this on the next poll.
+     */
+    suspend fun testDeviceRegistered(): Boolean =
+        dataStore.safeData().first()[TEST_DEVICE_REGISTERED_KEY] ?: false
+
+    suspend fun setTestDeviceRegistered(registered: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[TEST_DEVICE_REGISTERED_KEY] = registered
+        }
+    }
+
     suspend fun promotePendingDesign() {
         dataStore.edit { preferences ->
             val pending = preferences[PANEL_DESIGN_PENDING_KEY]
@@ -2121,6 +2138,8 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_DESIGN_PENDING_KEY = stringPreferencesKey("panel_app_design_pending")
         private val PANEL_DESIGN_BACKUP_KEY = stringPreferencesKey("panel_app_design_backup")
         private val INSTALL_KEY = stringPreferencesKey("config_install_key")
+        private val TEST_DEVICE_REGISTERED_KEY =
+            booleanPreferencesKey("test_device_registered")
         private val DESIGN_BOOT_VER_KEY = intPreferencesKey("panel_design_boot_ver")
         private val DESIGN_BOOT_COUNT_KEY = intPreferencesKey("panel_design_boot_count")
         private val DESIGN_STABLE_VER_KEY = intPreferencesKey("panel_design_stable_ver")

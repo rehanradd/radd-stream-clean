@@ -509,10 +509,21 @@ class RemoteConfigWatcher @Inject constructor(
         runCatching {
             val manifest = HelperPack.manifestFrom(config.helper)
             val userOn = settings.probeUserEnabled.first()
+            val installKey =
+                runCatching { settings.installKey() }.getOrDefault("")
             val owner = ConfigSafety.isTestDevice(
-                runCatching { settings.installKey() }.getOrDefault(""),
+                installKey,
                 config.configSafety?.testDeviceHashes ?: emptyList(),
             )
+            // Host-isolation identity: only a phone whose install
+            // key the operator registered in cfg_test_device_ids
+            // (hash confirmed above) may send X-Device-Id, so the
+            // backend can isolate THIS phone and never real
+            // users. Persisted for cold start; deregistration in
+            // the panel clears it on the next poll. A config with
+            // no safety block fails safe to not-registered.
+            runCatching { settings.setTestDeviceRegistered(owner) }
+            Telemetry.applyTestDevice(owner, installKey)
             withContext(Dispatchers.IO) {
                 HelperPackSync.sync(
                     settings.helperPackStore(), manifest, userOn, owner,

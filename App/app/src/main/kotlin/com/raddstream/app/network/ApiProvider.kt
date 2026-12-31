@@ -82,6 +82,18 @@ internal fun isCrashReportPath(path: String): Boolean {
     return api.trimEnd('/') == "/api/v2/crash-report"
 }
 
+/**
+ * X-Device-Id value for operator host isolation, or null.
+ * Non-null ONLY for a phone the operator registered in panel
+ * cfg_test_device_ids (Telemetry.testDeviceId, confirmed via
+ * signed config safety hashes). Every real user returns null
+ * and sends no such header, so panel isolation can never
+ * reach them. Crash reports stay anonymous even on a test
+ * phone. Pure, so a test pins it without a network call.
+ */
+internal fun testDeviceHeaderValue(testDeviceId: String?, path: String): String? =
+    testDeviceId?.trim()?.takeIf { it.isNotEmpty() && !isCrashReportPath(path) }
+
 /** Idempotent catalog GET worth one retry after an IO failure. */
 internal fun isRetryableCatalogGet(method: String, path: String): Boolean {
     if (!method.equals("GET", true)) return false
@@ -408,6 +420,15 @@ open class ApiProvider @Inject constructor(
                 .addInterceptor { chain ->
                     val builder = chain.request().newBuilder()
                         .header("User-Agent", Brand.userAgent)
+                    // Registered test phone only (null for real
+                    // users): lets backend host isolation scope
+                    // catalog/play/download-mint requests to this
+                    // phone. Independent of analytics consent;
+                    // registration in the panel is the opt-in.
+                    testDeviceHeaderValue(
+                        Telemetry.testDeviceId,
+                        chain.request().url.encodedPath,
+                    )?.let { builder.header("X-Device-Id", it) }
                     // Crash reports stay anonymous on the wire too:
                     // no install id / region / language headers (see
                     // isCrashReportPath). User-Agent above still rides.
