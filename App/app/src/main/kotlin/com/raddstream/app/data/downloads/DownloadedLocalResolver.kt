@@ -33,6 +33,28 @@ data class DownloadedLocalQuery(
         get() = postId > 0 || workId > 0L || !workRef.isNullOrBlank()
 }
 
+
+/**
+ * True only when [coverageJson] describes a file holding EPISODES
+ * (season pack / episode range / a multi-episode list or range).
+ * A `whole_work` stamp on a movie print is one file = the whole
+ * movie (Coverage.isPacked() already says so); Detail stamps it
+ * because CoverageType.isPacked includes WHOLE_WORK. Treating any
+ * coverageJson as an episode pack vetoed every such READY movie
+ * row: pill stayed plain "Download" at completion while
+ * Downloads said Ready offline (Morbius code5366, 31 Dec 2026,
+ * despite 7fbe726 session-handle fix — the row matched, then the
+ * coverage guard dropped it). Existing landed rows keep their
+ * stamp, so the guard, not only the stamp, must know this.
+ */
+fun coverageIsEpisodePack(coverageJson: String?): Boolean {
+    val coverage = CoverageCodec.decode(coverageJson) ?: return false
+    if (coverage.isPacked()) return true
+    if (coverage.episodes.size > 1) return true
+    return coverage.firstEpisode > 0 &&
+        coverage.lastEpisode > coverage.firstEpisode
+}
+
 object DownloadedLocalResolver {
 
     /**
@@ -214,7 +236,8 @@ object DownloadedLocalResolver {
         if (season == null || episode == null) {
             // Movie/title scope: a known episode file never answers,
             // and a packed episode file never answers a movie query.
-            if (CoverageCodec.decode(row.coverageJson) != null) return false
+            // A whole_work movie stamp is not an episode pack.
+            if (coverageIsEpisodePack(row.coverageJson)) return false
             return scope.episode <= 0
         }
         // Packed file: coverage range is the episode truth. A pack

@@ -6,6 +6,7 @@ import com.raddstream.app.data.cache.CachePriority
 import com.raddstream.app.data.cache.CacheTaskEntity
 import com.raddstream.app.data.cache.CacheTaskState
 import com.raddstream.app.data.downloads.DeviceDownload
+import com.raddstream.app.data.downloads.coverageIsEpisodePack
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
@@ -2791,8 +2792,11 @@ fun activeDownloadForTitle(
     // READY guard: a landed file answers only for its own scope —
     // the exact season/episode the button means, or a movie scope
     // with no episode file. Unknown row episode cannot prove a
-    // series scope, so it does not answer there. A packed file
-    // never answers a movie scope (the local resolver's rule).
+    // series scope, so it does not answer there. A packed EPISODE
+    // file never answers a movie scope (the local resolver's
+    // rule); a whole_work movie stamp is one file, not a pack —
+    // vetoing it left the pill plain "Download" over a Ready
+    // offline movie (Morbius code5366, 31 Dec 2026).
     fun readyAnswers(row: DeviceDownload): Boolean {
         if (row.state != DeviceDownloadState.READY) return true
         if (row.localUri.isNullOrBlank()) return false
@@ -2803,7 +2807,8 @@ fun activeDownloadForTitle(
             season != null && episode != null ->
                 have.season == season && have.episode == episode
             season != null -> have.season == season || have.season <= 0
-            else -> have.episode <= 0 && row.coverageJson.isNullOrBlank()
+            else -> have.episode <= 0 &&
+                !coverageIsEpisodePack(row.coverageJson)
         }
     }
     val matched = rows.filter {
