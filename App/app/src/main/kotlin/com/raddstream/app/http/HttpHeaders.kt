@@ -89,16 +89,54 @@ object HttpHeaders {
     }
 
     /**
+     * Backend removal contract (31 Dec 2026 vidbolt device 404):
+     * an empty-string value in a backend header map means REMOVE
+     * that header — never send it, never refill/invent it. The
+     * marker must survive merge/correction/registry/persistence
+     * (as `name to ""`) or a later layer re-invents the exact
+     * header the backend proved poisonous (atlas CDN: any
+     * Referer = 429, Origin-only = 206). Only the wire
+     * ([sanitize]) drops the marker itself.
+     */
+    fun removedNames(headers: Map<String, String>): Set<String> =
+        headers.entries
+            .filter { (name, value) ->
+                value.isBlank() && isValidName(name.trim())
+            }
+            .map { it.key.trim().lowercase() }
+            .toSet()
+
+    private fun isValidName(cleanName: String): Boolean =
+        cleanName.isNotEmpty() && cleanName.length <= 256 &&
+            cleanName.all { it in HEADER_TOKEN_CHARS } &&
+            cleanName.lowercase() !in FORBIDDEN_NAMES &&
+            !cleanName.lowercase().startsWith("if-")
+
+    /** Sanitised headers plus their removal markers, for storage/merge. */
+    fun withRemovals(headers: Map<String, String>): Map<String, String> =
+        merge(headers)
+
+    /**
      * Merge layers left to right; a later layer wins. Keys compare
      * case-insensitively (a later `referer` replaces an earlier `Referer`),
-     * and the winning entry keeps the later layer's casing.
+     * and the winning entry keeps the later layer's casing. A later
+     * empty value removes the earlier entry and keeps the removal
+     * marker, so no downstream default can refill it; a later
+     * non-empty value replaces an earlier marker.
      */
     fun merge(vararg layers: Map<String, String>): Map<String, String> {
         if (layers.isEmpty()) return emptyMap()
         val out = LinkedHashMap<String, String>()
         val seenLower = HashMap<String, String>()
         for (layer in layers) {
-            for ((name, value) in sanitize(layer)) {
+            for ((rawName, rawValue) in layer) {
+                val name = rawName.trim()
+                val value = rawValue.trim()
+                if (!isValidName(name)) continue
+                if (value.isNotEmpty() &&
+                    (value.length > 8192 ||
+                        value.any { (it < ' ' && it != '\t') || it == '\u007F' })
+                ) continue
                 val lower = name.lowercase()
                 val previous = seenLower[lower]
                 if (previous != null) out.remove(previous)
@@ -131,6 +169,7 @@ object HttpHeaders {
         headers: Map<String, String>,
         mediaUrl: String,
     ): Map<String, String> {
+        val removed = removedNames(headers)
         val out = LinkedHashMap(sanitize(headers))
         fun has(name: String) = out.keys.any { it.equals(name, true) }
         fun value(name: String) = out.entries
@@ -151,20 +190,35 @@ object HttpHeaders {
         }
         if (referrerKey != null) {
             val referrerValue = out.remove(referrerKey)
-            if (!has("Referer") && referrerValue != null) {
+            if ("referer" !in removed && !has("Referer") &&
+                referrerValue != null
+            ) {
                 out["Referer"] = referrerValue
             }
         }
-        if (!has("Referer")) {
+        if (!has("Referer") && "referer" !in removed) {
             originOf(mediaUrl)?.let { out["Referer"] = it + "/" }
         }
-        if (!has("Origin")) {
+        // A removed Referer also suppresses the derived Origin:
+        // with no page identity named, an Origin invented from
+        // the media host is a different client, not a correction.
+        if (!has("Origin") && "origin" !in removed &&
+            "referer" !in removed
+        ) {
             (originOf(value("Referer")) ?: originOf(mediaUrl))
                 ?.let { out["Origin"] = it }
         }
-        if (!has("Sec-Fetch-Dest")) out["Sec-Fetch-Dest"] = "video"
-        if (!has("Sec-Fetch-Mode")) out["Sec-Fetch-Mode"] = "no-cors"
-        if (!has("Sec-Fetch-Site")) {
+        // Removing any Sec-Fetch-* removes the family: the
+        // backend named the one it proved, the app must not
+        // invent the siblings around the hole.
+        val secFetchRemoved = removed.any { it.startsWith("sec-fetch-") }
+        if (!secFetchRemoved && !has("Sec-Fetch-Dest")) {
+            out["Sec-Fetch-Dest"] = "video"
+        }
+        if (!secFetchRemoved && !has("Sec-Fetch-Mode")) {
+            out["Sec-Fetch-Mode"] = "no-cors"
+        }
+        if (!secFetchRemoved && !has("Sec-Fetch-Site")) {
             val refHost = value("Referer")?.let {
                 runCatching { java.net.URI(it).host }.getOrNull()
             }
@@ -179,6 +233,16 @@ object HttpHeaders {
                 } else {
                     "cross-site"
                 }
+        }
+        // Keep the markers: player/download/registry must still
+        // know these names are removed, not merely absent.
+        for ((name, value) in headers) {
+            val clean = name.trim()
+            if (value.isBlank() && clean.lowercase() in removed &&
+                !has(clean)
+            ) {
+                out[clean] = ""
+            }
         }
         return out
     }
@@ -295,7 +359,9 @@ object HttpHeaders {
         if (headers.isEmpty()) return "{}"
         val sb = StringBuilder("{")
         var first = true
-        for ((name, value) in sanitize(headers)) {
+        // Removal markers persist too: a resumed download that
+        // forgot Referer was removed would re-invent it.
+        for ((name, value) in withRemovals(headers)) {
             if (!first) sb.append(',')
             first = false
             sb.append('"').append(escapeJson(name)).append("\":\"")

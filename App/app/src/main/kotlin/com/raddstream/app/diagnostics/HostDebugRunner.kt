@@ -631,7 +631,7 @@ class HostDebugRunner(
             conn.connectTimeout = cfg.timeoutMs.toInt()
             conn.readTimeout = cfg.timeoutMs.toInt()
             headers.forEach { (k, v) ->
-                if (!k.equals("Range", true)) {
+                if (v.isNotBlank() && !k.equals("Range", true)) {
                     conn.setRequestProperty(k, v)
                 }
             }
@@ -685,7 +685,9 @@ class HostDebugRunner(
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = cfg.timeoutMs.toInt()
                 conn.readTimeout = cfg.timeoutMs.toInt()
-                minted.headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                minted.headers.forEach { (k, v) ->
+                    if (v.isNotBlank()) conn.setRequestProperty(k, v)
+                }
                 conn.setRequestProperty(
                     "Range", "bytes=0-" + (cfg.downloadBytes - 1),
                 )

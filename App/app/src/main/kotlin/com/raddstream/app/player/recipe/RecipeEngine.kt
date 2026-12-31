@@ -793,7 +793,12 @@ class RecipeEngine(
         // the first fetched playlist (master) over a later variant.
         val outputs = LinkedHashMap<String, StepOutput>()
         seedOutputs(recipe, band, outputs, forcedSeedBand)
-        val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
+        // Keep empty-value removal markers in the base identity:
+        // sanitize() alone dropped them and every default below
+        // refilled the removed header (31 Dec vidbolt).
+        val headers = HttpHeaders.withRemovals(
+            sanitizeRecipeHeaders(recipe.headers),
+        )
         val needed = neededOutputs(recipe)
         // Optional-provider groups (videst expanded triples): a
         // group is the run of optional steps ending in the
@@ -1049,12 +1054,18 @@ class RecipeEngine(
                             )
                         }
                         if (failure == null) {
+                            // Merge, not `+`: a step header with an
+                            // empty value removes the base header
+                            // (probe step identity), it does not
+                            // vanish and leave the base in place.
                             val stepHeaders = defaultStepHeaders(
-                                base = headers + HttpHeaders.sanitize(
+                                base = HttpHeaders.merge(
+                                    headers,
                                     sanitizeRecipeHeaders(
                                         boundStepHeaders.orEmpty(),
                                         stepScoped = true,
-                                    )),
+                                    ),
+                                ),
                                 url = url, method = method, lastUrl = lastUrl,
                             )
                             // Pure probe fetch (24 Dec vixsrc/first
@@ -1288,17 +1299,27 @@ class RecipeEngine(
         // for the player only. Identity headers are not secrets; step
         // headers and x-* extras still never leak here.
         val outputHeaders = LinkedHashMap(
-            HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders))
-                .filterKeys { it.trim().lowercase() != "content-type" },
+            HttpHeaders.withRemovals(
+                sanitizeRecipeHeaders(recipe.outputHeaders),
+            ).filterKeys { it.trim().lowercase() != "content-type" },
         )
+        // Empty output value = backend removal: identity refill,
+        // Referer/Origin defaults and the Sec-Fetch transform
+        // must all honour it, and the marker rides to
+        // player/download so their correction cannot refill it.
+        val removedOutput = HttpHeaders.removedNames(outputHeaders)
         for ((name, value) in headers) {
-            if (name.trim().lowercase() in IDENTITY_HEADER_NAMES &&
+            if (value.isNotBlank() &&
+                name.trim().lowercase() in IDENTITY_HEADER_NAMES &&
+                name.trim().lowercase() !in removedOutput &&
                 headerValue(outputHeaders, name) == null
             ) {
                 outputHeaders[name] = value
             }
         }
-        if (headerValue(outputHeaders, "referer") == null) {
+        if ("referer" !in removedOutput &&
+            headerValue(outputHeaders, "referer") == null
+        ) {
             val referer = headerValue(headers, "referer")
                 ?: lastUrl?.let { originOf(it)?.plus("/") }
                 ?: originOf(fileUrl)?.plus("/")
@@ -1307,7 +1328,9 @@ class RecipeEngine(
         // Origin default (28 Dec 2026): browser media fetches carry
         // Origin beside Referer; mint bound with one and media sent
         // without the other read as a different client (403).
-        if (headerValue(outputHeaders, "origin") == null) {
+        if ("origin" !in removedOutput && "referer" !in removedOutput &&
+            headerValue(outputHeaders, "origin") == null
+        ) {
             val origin = headerValue(outputHeaders, "referer")
                 ?.let { originOf(it) } ?: originOf(fileUrl)
             if (origin != null) outputHeaders["Origin"] = origin
@@ -1317,12 +1340,13 @@ class RecipeEngine(
         // expect it, but verbatim iframe/document values are the
         // wrong fetch. Carry the browser media shape instead —
         // unless output_headers named Sec-Fetch explicitly.
-        val recipeSecFetch = headers.keys.any {
-            it.trim().lowercase().startsWith("sec-fetch-")
+        val recipeSecFetch = headers.entries.any { (name, value) ->
+            value.isNotBlank() &&
+                name.trim().lowercase().startsWith("sec-fetch-")
         }
         val outputSecFetch = outputHeaders.keys.any {
             it.trim().lowercase().startsWith("sec-fetch-")
-        }
+        } || removedOutput.any { it.startsWith("sec-fetch-") }
         if (recipeSecFetch && !outputSecFetch) {
             val refererHost = headerValue(outputHeaders, "referer")
                 ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
@@ -1800,16 +1824,23 @@ class RecipeEngine(
         method: String,
         lastUrl: String?,
     ): Map<String, String> {
-        val out = LinkedHashMap(base)
-        if (headerValue(out, "referer") == null) {
+        val removed = HttpHeaders.removedNames(base)
+        val out = LinkedHashMap(HttpHeaders.sanitize(base))
+        if ("referer" !in removed && headerValue(out, "referer") == null) {
             val referer = lastUrl ?: originOf(url)?.plus("/")
             if (referer != null) out["Referer"] = referer
         }
-        if (method in BODY_METHODS && headerValue(out, "origin") == null) {
+        if (method in BODY_METHODS && "origin" !in removed &&
+            "referer" !in removed && headerValue(out, "origin") == null
+        ) {
             originOf(url)?.let { out["Origin"] = it }
         }
-        if (headerValue(out, "accept") == null) out["Accept"] = "*/*"
-        if (headerValue(out, "accept-language") == null) {
+        if ("accept" !in removed && headerValue(out, "accept") == null) {
+            out["Accept"] = "*/*"
+        }
+        if ("accept-language" !in removed &&
+            headerValue(out, "accept-language") == null
+        ) {
             out["Accept-Language"] = "en-US,en;q=0.9"
         }
         return out

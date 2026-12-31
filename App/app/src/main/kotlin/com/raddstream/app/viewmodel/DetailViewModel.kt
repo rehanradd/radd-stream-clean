@@ -7642,7 +7642,11 @@ class DetailViewModel @Inject constructor(
             var dur = runCatching {
                 val r = android.media.MediaMetadataRetriever()
                 try {
-                    r.setDataSource(url, headers)
+                        r.setDataSource(
+                            url,
+                            com.raddstream.app.http.HttpHeaders
+                                .sanitize(headers),
+                        )
                     r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 } finally { runCatching { r.release() } }
             }.getOrDefault(0L)
@@ -7652,7 +7656,9 @@ class DetailViewModel @Inject constructor(
                     fun fetch(u: String): String {
                         val startedMs = android.os.SystemClock.elapsedRealtime()
                         val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
-                        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                        headers.forEach { (k, v) ->
+                            if (v.isNotBlank()) c.setRequestProperty(k, v)
+                        }
                         c.connectTimeout = 5000; c.readTimeout = 5000
                         try {
                             val code = c.responseCode
@@ -10038,10 +10044,15 @@ class DetailViewModel @Inject constructor(
                 }
             }
             // Host-bound headers: candidate headers win, recipe headers
-            // fill the gaps (Referer/Origin the candidate omitted).
+            // fill the gaps (Referer/Origin the candidate omitted) —
+            // except a header output_headers removed with an empty
+            // value: that removal wins over the page identity, or
+            // the staged identity re-invents it (31 Dec vidbolt).
             val mergedHeaders = com.raddstream.app.http.HttpHeaders.merge(
                 currentRecipe?.headers.orEmpty(),
                 winner.headers,
+                currentRecipe?.outputHeaders.orEmpty()
+                    .filterValues { it.isBlank() },
             )
             if (mergedHeaders.isNotEmpty()) {
                 PlayerSessionStore.Instance.stageHeaders(streamId, mergedHeaders)

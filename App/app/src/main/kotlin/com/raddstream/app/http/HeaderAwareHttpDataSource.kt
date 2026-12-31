@@ -44,7 +44,9 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
     // re-mint rebinds the same id to the fresh URL; the stale URL
     // entry for this id is replaced, never accumulated.
     fun registerForDownload(downloadId: String, url: String, headers: Map<String, String>) {
-        val clean = HttpHeaders.sanitize(headers)
+        // Removal markers are identity too: dropping them here
+        // let correction re-invent a backend-removed header.
+        val clean = HttpHeaders.withRemovals(headers)
         if (downloadId.isBlank() || url.isBlank() || clean.isEmpty() ||
             HttpHeaders.isLoopbackUrl(url)
         ) return
@@ -81,7 +83,7 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
         )
 
     fun register(url: String, headers: Map<String, String>) {
-        val clean = HttpHeaders.sanitize(headers)
+        val clean = HttpHeaders.withRemovals(headers)
         // G1: a per-link header never rides a loopback address — the
         // decrypting proxy's URL is this device, not a hoster, and the
         // headers were served for the upstream copy, not for it.

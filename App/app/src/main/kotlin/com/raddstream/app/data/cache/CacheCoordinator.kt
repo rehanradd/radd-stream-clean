@@ -794,7 +794,9 @@ class CacheCoordinator(
             )
             val request = okhttp3.Request.Builder().url(url)
                 .apply {
-                    effective.forEach { (k, v) -> header(k, v) }
+                    effective.forEach { (k, v) ->
+                        if (v.isNotBlank()) header(k, v)
+                    }
                     if (effective.keys.none { it.equals("User-Agent", true) }) {
                         header("User-Agent", com.raddstream.app.brand.Brand.userAgent)
                     }
