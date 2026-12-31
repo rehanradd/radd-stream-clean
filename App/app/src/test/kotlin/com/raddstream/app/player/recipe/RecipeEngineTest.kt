@@ -192,7 +192,11 @@ class RecipeEngineTest {
 
     @Test
     fun `unknown ops fail this copy before any fetch, never crash the title`() = runBlocking {
-        for (type in listOf("dispatch", "template", "json_pick", "header_pick", "cookie_pick")) {
+        // "template" is a set alias, not unknown: an empty set
+        // step is skipped since 31 Dec 2026 (todayfiles), so a
+        // sole empty template fails extract/no-file_url, pinned
+        // in TodayfilesSetValue20261231Test.
+        for (type in listOf("dispatch", "json_pick", "header_pick", "cookie_pick")) {
             val transport = FakeTransport(emptyMap())
             val outcome = RecipeEngine().mint(
                 recipe(listOf(WireRecipeStep(type = type, out = "file_url"))),
