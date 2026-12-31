@@ -1376,7 +1376,9 @@ class RecipeEngine(
         source: String,
     ): String? {
         val input = source.trim().trim('"', '\'')
-        if (input.isEmpty() || input.length > WireRecipe.MAX_DECODE_INPUT_CHARS) {
+        if (input.isEmpty() ||
+            input.length > WireRecipe.MAX_AES_DECODE_INPUT_CHARS
+        ) {
             return null
         }
         val key: ByteArray
@@ -1444,7 +1446,8 @@ class RecipeEngine(
                 ?.asString?.trim().orEmpty()
             val n = obj.get("n")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
                 ?.asString.orEmpty()
-            if (d.isEmpty() || d.length > WireRecipe.MAX_DECODE_INPUT_CHARS ||
+            if (d.isEmpty() ||
+                d.length > WireRecipe.MAX_AES_DECODE_INPUT_CHARS ||
                 n.isEmpty() || n.length > 512
             ) return null
             n to d
@@ -1736,6 +1739,21 @@ class RecipeEngine(
         if (kind == "aes_gcm_b64url_iv12" ||
             kind == "aes_gcm_v2_sha256_keymat"
         ) return decodeAesGcm(kind, step, source)
+        if (kind == "aes_gcm") {
+            // Plain label: key material names the shape. key_hex
+            // wins only when valid; otherwise keymat = v2 envelope.
+            // Neither = fail this copy, never guess a key.
+            val hex = step.keyHex?.trim().orEmpty()
+            val resolved = when {
+                hex.length in setOf(32, 48, 64) &&
+                    hex.all { it.digitToIntOrNull(16) != null } ->
+                    "aes_gcm_b64url_iv12"
+                !step.keymat.isNullOrBlank() ->
+                    "aes_gcm_v2_sha256_keymat"
+                else -> return null
+            }
+            return decodeAesGcm(resolved, step, source)
+        }
         if (kind == "fillu_v1") return decodeFilluV1(source)
         if (kind == "seal_v2_sha256_xor") {
             return decodeSealV2Sha256Xor(step, source)

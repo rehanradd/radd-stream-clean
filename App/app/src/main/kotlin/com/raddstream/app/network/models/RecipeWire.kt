@@ -599,6 +599,7 @@ data class WireRecipe(
                     if (enc !in ALLOWED_ENCODINGS &&
                         enc !in setOf(
                             "b64url_nopad", "aes_gcm_b64url_iv12", "fillu_v1",
+                            "aes_gcm",
                             "aes_gcm_v2_sha256_keymat", "seal_v2_sha256_xor",
                         )
                     ) {
@@ -615,6 +616,16 @@ data class WireRecipe(
                         s.keymat.isNullOrBlank()
                     ) {
                         return "step $n: $enc without keymat"
+                    }
+                    // Plain "aes_gcm" (31 Dec videst lane): shape is
+                    // resolved by the key material it carries —
+                    // key_hex = b64url iv12, keymat = v2 envelope.
+                    // Keyless plain aes_gcm is still invalid wire.
+                    if (enc == "aes_gcm" && s.keymat.isNullOrBlank()) {
+                        val hex = s.keyHex?.trim().orEmpty()
+                        if (hex.length !in setOf(32, 48, 64) ||
+                            hex.any { it.digitToIntOrNull(16) == null }
+                        ) return "step $n: aes_gcm without keymat/key_hex"
                     }
                 }
                 "delay" -> {
@@ -733,6 +744,16 @@ data class WireRecipe(
         const val MAX_FIELD_VALUE_CHARS: Int = 2048
         const val MAX_JSON_BODY_CHARS: Int = 4096
         const val MAX_DECODE_INPUT_CHARS: Int = 8192
+
+        /**
+         * AES-GCM envelope input cap (31 Dec videst parity): the
+         * checker/mobile prover put no 8K cap on the {d,n,v}
+         * envelope, and a multi-source plaintext legitimately
+         * exceeds it. GCM tag verification bounds the risk; the
+         * cap stays finite so a hostile body cannot force an
+         * unbounded decrypt.
+         */
+        const val MAX_AES_DECODE_INPUT_CHARS: Int = 65_536
         const val MAX_DECODE_OUTPUT_CHARS: Int = 8192
 
         /** seal_v2_sha256_xor nonce-search bound (`m`): hard cap,
@@ -807,6 +828,7 @@ data class WireRecipe(
                 "base64url", "base64_url", "b64url", "urlsafe_base64",
                 "base64_urlsafe", "b64url_nopad",
                 "base64url_nopad" -> "base64url"
+                "aes_gcm" -> "aes_gcm"
                 "aes_gcm_b64url_iv12" -> "aes_gcm_b64url_iv12"
                 "aes_gcm_v2_sha256_keymat" -> "aes_gcm_v2_sha256_keymat"
                 "fillu_v1" -> "fillu_v1"
