@@ -878,7 +878,7 @@ class RecipeEngine(
             }
             val out = step.out?.trim()?.takeIf { it.isNotEmpty() }
                 ?: when (type) {
-                    "extract", "decode", "set" ->
+                    "extract", "decode", "set", "json_renditions" ->
                         if (index == recipe.steps.lastIndex) "file_url" else "step$stepNo"
                     "get", "post" -> if (index == 0) "page" else "step$stepNo"
                     else -> "step$stepNo"
@@ -1232,6 +1232,64 @@ class RecipeEngine(
                                 bind(out, cleaned, url = lastUrl)
                             }
                         }
+                    }
+                }
+                "json_renditions" -> {
+                    val source = resolveSource(step.from, outputs, lastOut)
+                    val spec = step.jsonRenditions
+                    val picked = if (source == null || spec == null) null
+                    else jsonRenditionsPick(
+                        body = source, spec = spec,
+                        band = spec.preferBand?.let {
+                            substitute(it, outputs)
+                        }.orEmpty(),
+                        baseUrl = outputs[
+                            step.from?.trim()?.split('.')?.firstOrNull()
+                        ]?.url ?: lastUrl,
+                        substituteVar = { substitute(it, outputs) },
+                    )
+                    if (picked == null) {
+                        failure = sourceStatusFailure(
+                            step.from, outputs, lastOut, stepNo,
+                        ) ?: RecipeFailure(
+                            RecipeErrorClass.EXTRACT_FAILED, stepNo,
+                            detail = "json_renditions found nothing",
+                        )
+                    } else {
+                        bind(out, picked.first, url = lastUrl)
+                        spec.outRenditions?.trim()
+                            ?.takeIf { it.isNotEmpty() }?.let { name ->
+                                bind(name, picked.second.joinToString(
+                                    ",", "[", "]",
+                                ) { r ->
+                                    "{\"label\":" +
+                                        (r.label?.let { "\"$it\"" }
+                                            ?: "null") +
+                                        ",\"exact_height\":" +
+                                        (r.exactHeight?.toString()
+                                            ?: "null") +
+                                        ",\"claimed_height\":" +
+                                        (r.claimedHeight?.toString()
+                                            ?: "null") +
+                                        ",\"size_bytes\":" +
+                                        (r.sizeBytes?.toString()
+                                            ?: "null") + "}"
+                                })
+                            }
+                        spec.outSubtitles?.trim()
+                            ?.takeIf { it.isNotEmpty() }?.let { name ->
+                                bind(name, picked.third.joinToString(
+                                    ",", "[", "]",
+                                ) { "\"$it\"" })
+                            }
+                        picked.third.firstOrNull()?.let { sub ->
+                            if ("subtitle_url" !in outputs) {
+                                bind("subtitle_url", sub, url = lastUrl)
+                            }
+                        }
+                        // Re-bind file_url last so lastOut/file_url
+                        // provenance stays the pick, not a sidecar.
+                        bind(out, picked.first, url = lastUrl)
                     }
                 }
                 "decode" -> {
@@ -1672,6 +1730,7 @@ class RecipeEngine(
         // shape marked every step needed).
         val knownTypes = setOf(
             "get", "post", "extract", "decode", "set", "dispatch", "nonce",
+            "json_renditions",
         )
         for (step in recipe.steps) {
             if (canonicalStepType(step) !in knownTypes) continue
@@ -2630,6 +2689,252 @@ class RecipeEngine(
             substitute(param, outputs) != null
         }.mapNotNull { substitute(it, outputs) }
         return if (kept.isEmpty()) head else head + "?" + kept.joinToString("&")
+    }
+
+    // ---- json_renditions op (31 Dec 2026, unified NASA/IA/PeerTube) ----
+    // Mirror of checker jr_pick: same filter/rank/band rules, every
+    // field name/rank/pattern is backend template data. Exact height
+    // only from height_field; label/token heights stay claimed.
+    private data class JrRow(
+        val url: String, val name: String, val ext: String,
+        val token: String?, val label: String?,
+        val exactHeight: Int?, val claimedHeight: Int?,
+        val width: Int?, val sizeBytes: Long?, val format: String?,
+        val deprio: Int,
+    )
+
+    private fun jrGet(el: com.google.gson.JsonElement?,
+                      path: String?): com.google.gson.JsonElement? {
+        var cur = el ?: return null
+        for (part in path.orEmpty().split('.')) {
+            if (part.isEmpty()) continue
+            cur = when {
+                cur.isJsonObject -> cur.asJsonObject.get(part) ?: return null
+                cur.isJsonArray && part.toIntOrNull() != null -> {
+                    val i = part.toInt()
+                    if (i in 0 until cur.asJsonArray.size())
+                        cur.asJsonArray.get(i) else return null
+                }
+                else -> return null
+            }
+        }
+        return cur
+    }
+
+    private fun jrNum(el: com.google.gson.JsonElement?): Long? {
+        if (el == null || !el.isJsonPrimitive) return null
+        val p = el.asJsonPrimitive
+        return when {
+            p.isNumber -> runCatching { p.asLong }.getOrNull()
+            p.isString && p.asString.trim().matches(Regex("\\d{1,15}")) ->
+                p.asString.trim().toLongOrNull()
+            else -> null
+        }
+    }
+
+    private fun jrFirstNum(item: com.google.gson.JsonElement,
+                           paths: List<String>?): Long? {
+        for (path in paths.orEmpty()) {
+            jrNum(jrGet(item, path))?.let { return it }
+        }
+        return null
+    }
+
+    private fun jrEncodeUrl(url: String): String {
+        // Percent-encode spaces/control/non-ASCII after the authority;
+        // existing %XX preserved (never double-encoded).
+        val authEnd = url.indexOf('/', url.indexOf("://") + 3)
+        if (authEnd < 0) return url
+        val head = url.substring(0, authEnd)
+        val tail = url.substring(authEnd)
+        val sb = StringBuilder(head)
+        for (ch in tail) {
+            if (ch.code in 33..126 && ch != '"' && ch != '<' &&
+                ch != '>' && ch != '\\' && ch != '^' && ch != '`' &&
+                ch != '{' && ch != '|' && ch != '}'
+            ) sb.append(ch)
+            else for (b in ch.toString().toByteArray(Charsets.UTF_8))
+                sb.append("%%%02X".format(b.toInt() and 0xff))
+        }
+        return sb.toString()
+    }
+
+    /** Returns (pickUrl, rows, subtitleUrls) or null on honest miss. */
+    private fun jsonRenditionsPick(
+        body: String,
+        spec: com.raddstream.app.network.models.JsonRenditionsSpec,
+        band: String,
+        baseUrl: String?,
+        substituteVar: (String) -> String?,
+    ): Triple<String, List<JrRow>, List<String>>? {
+        val root = runCatching {
+            com.google.gson.JsonParser.parseString(body)
+        }.getOrNull() ?: return null
+        var items: com.google.gson.JsonArray? = null
+        for (path in spec.itemsPaths.orEmpty()) {
+            val got = if (path.isNullOrEmpty()) root else jrGet(root, path)
+            if (got != null && got.isJsonArray && got.asJsonArray.size() > 0) {
+                items = got.asJsonArray
+                break
+            }
+        }
+        val arr = items ?: return null  // honest miss (dead IA id)
+        if (arr.size() > 1024) return null
+        val exts = spec.extensions.orEmpty().filterNotNull()
+            .map { it.lowercase().removePrefix(".") }
+        if (exts.isEmpty()) return null
+        val subExts = spec.subtitleExtensions.orEmpty().filterNotNull()
+            .map { it.lowercase().removePrefix(".") }
+        val tokenRank = spec.tokenRank.orEmpty().filterNotNull()
+            .map { it.lowercase() }
+        val excludeTokens = spec.excludeTokens.orEmpty().filterNotNull()
+            .map { it.lowercase() }.toSet()
+        val fmtRank = spec.formatRank.orEmpty()
+            .mapKeys { it.key.lowercase() }
+        fun compileAll(patterns: List<String?>?): List<Regex> =
+            patterns.orEmpty().filterNotNull().mapNotNull {
+                runCatching { Regex(it, RegexOption.IGNORE_CASE) }
+                    .getOrNull()
+            }
+        val excl = compileAll(spec.excludePatterns)
+        val deprio = compileAll(spec.deprioritizePatterns)
+        val tokRe = spec.tokenPattern?.let {
+            runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull()
+        }
+        val hRe = spec.heightPattern?.let {
+            runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull()
+        }
+        val allowed = spec.allowedHosts.orEmpty().filterNotNull()
+            .mapNotNull { substituteVar(it)?.lowercase() }.toSet()
+        val rows = ArrayList<JrRow>()
+        val subtitles = ArrayList<String>()
+        fun extOf(name: String): String =
+            Regex("\\.([A-Za-z0-9]{2,8})(?:[?#].*)?$").find(name)
+                ?.groupValues?.get(1)?.lowercase().orEmpty()
+        for (rawItem in arr) {
+            val item = when {
+                rawItem.isJsonObject -> rawItem
+                rawItem.isJsonPrimitive && rawItem.asJsonPrimitive.isString ->
+                    com.google.gson.JsonObject().apply {
+                        addProperty("_url", rawItem.asString)
+                    }
+                else -> continue
+            }
+            var name = jrGet(item, spec.nameField)
+                ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            var rawUrl = ""
+            if (!spec.urlTemplate.isNullOrBlank()) {
+                if (name.isEmpty()) continue
+                val quoted = java.net.URLEncoder.encode(name, "UTF-8")
+                    .replace("+", "%20")
+                rawUrl = substituteVar(
+                    spec.urlTemplate.replace("{name}", quoted)) ?: continue
+            } else {
+                rawUrl = (jrGet(item, spec.urlField)
+                    ?: jrGet(item, "_url"))
+                    ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                if (name.isEmpty()) name = rawUrl.substringBefore('?')
+                    .substringAfterLast('/')
+            }
+            if (rawUrl.isBlank()) continue
+            var url = if (rawUrl.startsWith("http://", true) ||
+                rawUrl.startsWith("https://", true) ||
+                rawUrl.startsWith("//")
+            ) rawUrl else baseUrl?.let { resolveUrl(it, rawUrl) } ?: continue
+            if (url.startsWith("//")) url = "https:$url"
+            if (spec.encodeUrl == true) url = jrEncodeUrl(url)
+            val ext = extOf(name).ifEmpty { extOf(url) }
+            if (ext in subExts) {
+                subtitles += url
+                continue
+            }
+            if (ext !in exts) continue
+            val hay = "$name $url"
+            if (excl.any { it.containsMatchIn(hay) }) continue
+            val token = tokRe?.let {
+                it.find(name)?.groupValues?.getOrNull(1)
+                    ?: it.find(url)?.groupValues?.getOrNull(1)
+            }?.lowercase()
+            if (token != null && token in excludeTokens) continue
+            val exactH = jrFirstNum(item, spec.heightField)?.toInt()
+            if (exactH != null && exactH <= 0) continue  // audio-only
+            val label = jrGet(item, spec.labelField)
+                ?.takeIf { it.isJsonPrimitive }?.asString
+                ?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val claimedH = label?.let {
+                Regex("(\\d{3,4})p").matchEntire(it)
+                    ?.groupValues?.get(1)?.toIntOrNull()
+            } ?: hRe?.find(name)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            rows += JrRow(
+                url = url, name = name, ext = ext, token = token,
+                label = label, exactHeight = exactH,
+                claimedHeight = claimedH,
+                width = jrFirstNum(item, spec.widthField)?.toInt(),
+                sizeBytes = jrFirstNum(item, spec.sizeField),
+                format = jrGet(item, spec.formatField)
+                    ?.takeIf { it.isJsonPrimitive }?.asString,
+                deprio = if (deprio.any { it.containsMatchIn(hay) }) 1 else 0,
+            )
+        }
+        if (rows.isEmpty()) return null
+        if (rows.size > (spec.maxRenditions ?: 64).coerceIn(1, 64)) {
+            return null
+        }
+        val sorted = rows.sortedWith(compareBy(
+            { it.deprio },
+            { exts.indexOf(it.ext) },
+            { -(it.exactHeight ?: 0) },
+            { (it.token?.let { t -> tokenRank.indexOf(t) } ?: -1)
+                .let { i -> if (i < 0) tokenRank.size else i } },
+            { -(fmtRank[it.format?.lowercase()] ?: 0) },
+            { -(it.sizeBytes ?: 0L) },
+            { it.name },
+        ))
+        val bandClean = band.trim().lowercase()
+        val bandH = Regex("(\\d{3,4})p").matchEntire(bandClean)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        var pick: JrRow? = null
+        if (bandH != null) {
+            // 1. Label category exact (1080p label, 804 exact separate).
+            pick = sorted.firstOrNull { it.label == bandClean }
+            // 2. Claimed token cap (NASA 720p -> large, else below).
+            val capTok = spec.bandTokenCap?.get(bandClean)?.lowercase()
+            if (pick == null && capTok != null) {
+                pick = sorted.firstOrNull { it.token == capTok }
+                if (pick == null && capTok in tokenRank) {
+                    val ci = tokenRank.indexOf(capTok)
+                    pick = sorted.firstOrNull { r ->
+                        val t = r.token
+                        t != null && t in tokenRank &&
+                            tokenRank.indexOf(t) > ci
+                    } ?: sorted.first()
+                }
+            }
+            // 3. Exact height nearest at-or-below, else lowest above.
+            if (pick == null && sorted.any { it.exactHeight != null }) {
+                val withH = sorted.filter { it.exactHeight != null }
+                val under = withH.filter { it.exactHeight!! <= bandH }
+                val target = if (under.isNotEmpty())
+                    under.maxOf { it.exactHeight!! }
+                else withH.minOf { it.exactHeight!! }
+                pick = withH.first { it.exactHeight == target }
+            }
+            // 4. Claimed height, never relabelled exact.
+            if (pick == null && sorted.any { it.claimedHeight != null }) {
+                val withH = sorted.filter { it.claimedHeight != null }
+                val under = withH.filter { it.claimedHeight!! <= bandH }
+                val target = if (under.isNotEmpty())
+                    under.maxOf { it.claimedHeight!! }
+                else withH.minOf { it.claimedHeight!! }
+                pick = withH.first { it.claimedHeight == target }
+            }
+        }
+        val chosen = pick ?: sorted.first()
+        if (!isHttpUrl(chosen.url)) return null
+        val host = runCatching { java.net.URI(chosen.url).host }
+            .getOrNull()?.lowercase()
+        if (allowed.isNotEmpty() && host !in allowed) return null
+        return Triple(chosen.url, sorted, subtitles)
     }
 
     /**

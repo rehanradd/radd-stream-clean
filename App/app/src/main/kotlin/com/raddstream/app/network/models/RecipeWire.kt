@@ -108,6 +108,46 @@ data class WireRecipeStep(
      * engine reads value first, then body/url/fields.
      */
     val value: String? = null,
+    /** json_renditions spec (31 Dec 2026): nested allowlisted dict
+     *  the backend frame packs from flat template fields. */
+    @SerializedName("json_renditions")
+    val jsonRenditions: JsonRenditionsSpec? = null,
+)
+
+/** Generic JSON rendition picking spec: every field name, extension,
+ *  rank and pattern is backend template data; the app hardcodes no
+ *  host, domain, Referer or decoder. Exact height comes only from
+ *  [heightField]; label/token heights stay claimed/category. */
+data class JsonRenditionsSpec(
+    @SerializedName("items_paths") val itemsPaths: List<String?>? = null,
+    @SerializedName("url_field") val urlField: String? = null,
+    @SerializedName("url_template") val urlTemplate: String? = null,
+    @SerializedName("name_field") val nameField: String? = null,
+    @SerializedName("height_field") val heightField: List<String?>? = null,
+    @SerializedName("width_field") val widthField: List<String?>? = null,
+    @SerializedName("size_field") val sizeField: List<String?>? = null,
+    @SerializedName("format_field") val formatField: String? = null,
+    @SerializedName("label_field") val labelField: String? = null,
+    val extensions: List<String?>? = null,
+    @SerializedName("format_rank") val formatRank: Map<String, Int>? = null,
+    @SerializedName("token_pattern") val tokenPattern: String? = null,
+    @SerializedName("token_rank") val tokenRank: List<String?>? = null,
+    @SerializedName("exclude_patterns")
+    val excludePatterns: List<String?>? = null,
+    @SerializedName("deprioritize_patterns")
+    val deprioritizePatterns: List<String?>? = null,
+    @SerializedName("exclude_tokens") val excludeTokens: List<String?>? = null,
+    @SerializedName("height_pattern") val heightPattern: String? = null,
+    @SerializedName("prefer_band") val preferBand: String? = null,
+    @SerializedName("band_token_cap")
+    val bandTokenCap: Map<String, String>? = null,
+    @SerializedName("subtitle_extensions")
+    val subtitleExtensions: List<String?>? = null,
+    @SerializedName("encode_url") val encodeUrl: Boolean? = null,
+    @SerializedName("allowed_hosts") val allowedHosts: List<String?>? = null,
+    @SerializedName("max_renditions") val maxRenditions: Int? = null,
+    @SerializedName("out_renditions") val outRenditions: String? = null,
+    @SerializedName("out_subtitles") val outSubtitles: String? = null,
 )
 
 /** One audio/subtitle track the server proved for a copy (18 Dec file truth).
@@ -661,6 +701,40 @@ data class WireRecipe(
                     if (count !in 8..64) return "step $n: nonce bytes out of range"
                     if (s.out.isNullOrBlank()) return "step $n: nonce without out"
                 }
+                "json_renditions" -> {
+                    val spec = s.jsonRenditions
+                        ?: return "step $n: json_renditions without spec"
+                    if (s.from.isNullOrBlank() ||
+                        !isExtractSource(s.from)
+                    ) return "step $n: json_renditions bad from"
+                    if (s.out.isNullOrBlank()) {
+                        return "step $n: json_renditions without out"
+                    }
+                    val paths = spec.itemsPaths.orEmpty().filterNotNull()
+                    if (paths.isEmpty() || paths.size > 4) {
+                        return "step $n: json_renditions items_paths"
+                    }
+                    if (spec.urlField.isNullOrBlank() ==
+                        spec.urlTemplate.isNullOrBlank()
+                    ) return "step $n: json_renditions url source"
+                    if (spec.extensions.orEmpty().filterNotNull()
+                            .isEmpty()
+                    ) return "step $n: json_renditions extensions"
+                    for (pattern in listOfNotNull(
+                        spec.tokenPattern, spec.heightPattern,
+                    ) + spec.excludePatterns.orEmpty().filterNotNull() +
+                        spec.deprioritizePatterns.orEmpty().filterNotNull()
+                    ) {
+                        if (pattern.length > MAX_PATTERN_CHARS) {
+                            return "step $n: json_renditions pattern"
+                        }
+                        try {
+                            Regex(pattern)
+                        } catch (_: Exception) {
+                            return "step $n: json_renditions bad regex"
+                        }
+                    }
+                }
                 "set" -> {
                     if ((s.value?.length ?: 0) > MAX_URL_CHARS) {
                         return "step $n: set value too long"
@@ -787,7 +861,7 @@ data class WireRecipe(
 
         /** Step types the engine will ever execute (3864 allowlist). */
         val ALLOWED_STEP_TYPES: Set<String> =
-            setOf("get", "post", "extract", "decode", "delay")
+            setOf("get", "post", "extract", "decode", "delay", "json_renditions")
 
         /** Decode encodings the engine will ever run (3864 allowlist). */
         val ALLOWED_ENCODINGS: Set<String> = setOf("base64", "base64url", "url", "packer")
@@ -820,6 +894,7 @@ data class WireRecipe(
                 "dispatch", "child", "child_dispatch", "embed_dispatch",
                 "delegate" -> "dispatch"
                 "nonce", "random", "random_bytes" -> "nonce"
+                "json_renditions" -> "json_renditions"
                 else -> null
             }
 
