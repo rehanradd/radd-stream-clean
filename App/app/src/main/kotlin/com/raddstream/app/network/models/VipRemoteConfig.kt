@@ -1223,4 +1223,8 @@ data class HostDebugRemoteConfig(
     @SerializedName("upload_enabled") val uploadEnabled: Boolean = true,
     /** Suggest auto-upload; page checkbox starts from this, user can untick. */
     @SerializedName("auto_upload_default") val autoUploadDefault: Boolean = false,
+    /** EVERY enabled host in backend registry/templates. Debug run
+     *  must iterate this list explicitly; random titles alone can
+     *  miss a host. Empty on old backend = universe unknown. */
+    val hosts: List<String> = emptyList(),
 )

@@ -57,6 +57,7 @@ class HostDebugViewModel @Inject constructor(
                     downloadBytes = remote.downloadBytes,
                     uploadEnabled = remote.uploadEnabled,
                     autoUploadDefault = remote.autoUploadDefault,
+                    expectedHosts = remote.hosts ?: emptyList(),
                 ).sanitized()
                 if (!config.enabled) {
                     _log.value += "Host Debug disabled by backend config.\n"

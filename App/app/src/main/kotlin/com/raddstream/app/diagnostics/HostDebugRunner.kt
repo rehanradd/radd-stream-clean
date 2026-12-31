@@ -47,79 +47,145 @@ class HostDebugRunner(
         emit("startedMs=$started targetTitles=${totalTitles.coerceIn(1, 200)}")
         emit("config " + cfg.summary())
         emit(deviceLine)
-        // Random real titles: shuffle browse pages, dedupe.
+        // EVERY-host coverage (owner order 31 Dec 2026): backend
+        // host_debug.hosts is the universe (every enabled registry
+        // host). Random titles alone can miss a host, so phase 1
+        // iterates expected hosts explicitly: scan shuffled real
+        // titles until each expected host is found in a plan and
+        // tested once (stream+download), or the scan cap is hit.
+        // Phase 2 keeps random-title depth. Report ends with
+        // HOSTS_EXPECTED / SEEN / TESTED / MISSED, never silent.
+        val expected = cfg.expectedHosts.filter {
+            cfg.hostFilter.isEmpty() || it in cfg.hostFilter
+        }
+        if (expected.isEmpty()) {
+            emit("HOSTS_EXPECTED=UNKNOWN reason=backend_host_debug_hosts_empty")
+        } else {
+            emit("HOSTS_EXPECTED=${expected.size} hosts=$expected")
+        }
+        // Random real titles: shuffle browse pages, dedupe. Pool is
+        // larger than targetTitles so coverage can hunt rare hosts.
         val posts = LinkedHashMap<Int, String>()
         var cursor: String? = null
         var pages = 0
-        while (posts.size < totalTitles * 2 && pages < 8) {
+        val poolTarget = maxOf(totalTitles * 2, 400)
+        while (posts.size < poolTarget && pages < 20) {
             val page = catalog.browseWorksV2(limit = 50, cursor = cursor) ?: break
             page.posts.forEach { posts[it.id] = it.title }
             cursor = page.nextCursor ?: break
             pages++
         }
-        val titles = posts.entries.shuffled(Random(started)).take(totalTitles)
-        emit("titlesPicked=${titles.size} browsePages=$pages")
+        val pool = posts.entries.shuffled(Random(started))
+        emit("titlesPool=${pool.size} browsePages=$pages targetTitles=${totalTitles.coerceIn(1, 200)}")
         val perHost = LinkedHashMap<String, IntArray>() // pass, fail
+        val seenHosts = LinkedHashSet<String>()
+        val testedHosts = LinkedHashSet<String>()
+        val planCache = HashMap<Int, RecipePlan?>()
         var tested = 0
-        for ((postId, title) in titles) {
-            // Legacy release id = post id door Detail also uses.
-            val releaseIds = listOf(postId)
-            for (releaseId in releaseIds.take(2)) {
-                val t0 = System.currentTimeMillis()
-                val result = runCatching { catalog.playV2(releaseId) }.getOrNull()
-                val plan = result?.recipePlan()
-                if (plan == null || plan.recipes.isEmpty()) {
-                    emit("TITLE id=$postId release=$releaseId name=${title.take(60)} plan=NONE ms=${System.currentTimeMillis() - t0}")
-                    continue
-                }
-                // One recipe per host in this plan, isolated mint.
-                val byHost = plan.recipes.groupBy { it.host ?: "unknown" }
-                    .filterKeys {
-                        cfg.hostFilter.isEmpty() || it.lowercase() in cfg.hostFilter
-                    }
-                for ((host, recipes) in byHost) {
-                    tested++
-                    val recipe = recipes.first()
-                    emit(hostLine(host, title, postId, releaseId, recipe, plan))
-                    val single = plan.copy(recipes = listOf(recipe))
-                    synchronized(legLines) { legLines.clear() }
-                    val stream = runner.mintForPlay(
-                        single, perRecipeTimeoutMs = cfg.timeoutMs,
-                    )
-                    emit(mintLine("STREAM", host, stream, System.currentTimeMillis() - t0))
-                    if (cfg.probeDepth != "mint") {
-                        synchronized(legLines) { legLines.toList() }
-                            .forEach { emit("STREAM $it") }
-                    }
-                    if (cfg.probeDepth == "deep" &&
-                        stream is RecipeRunner.MintAttempt.Minted
-                    ) {
-                        if (cfg.playProbe) emit(playProbeLine(host, stream.minted))
-                        if (cfg.downloadBytes > 0) {
-                            emit(downloadBytesLine(host, stream.minted))
-                        }
-                    }
-                    synchronized(legLines) { legLines.clear() }
-                    val download = runner.mintForDownload(
-                        single, recipe.protocol,
-                        perRecipeTimeoutMs = cfg.timeoutMs,
-                    )
-                    emit(mintLine("DOWNLOAD", host, download, System.currentTimeMillis() - t0))
-                    if (cfg.probeDepth != "mint") {
-                        synchronized(legLines) { legLines.toList() }
-                            .forEach { emit("DOWNLOAD $it") }
-                    }
-                    if (cfg.probeDepth == "deep" && cfg.downloadBytes > 0 &&
-                        download is RecipeRunner.MintAttempt.Minted
-                    ) {
-                        emit(downloadBytesLine(host, download.minted))
-                    }
-                    val counts = perHost.getOrPut(host) { intArrayOf(0, 0) }
-                    if (stream is RecipeRunner.MintAttempt.Minted) counts[0]++ else counts[1]++
+        var scanned = 0
+
+        suspend fun testHost(
+            host: String, title: String, postId: Int,
+            plan: RecipePlan, recipe: WireRecipe, t0: Long,
+        ) {
+            tested++
+            testedHosts += host.lowercase()
+            emit(hostLine(host, title, postId, postId, recipe, plan))
+            val single = plan.copy(recipes = listOf(recipe))
+            synchronized(legLines) { legLines.clear() }
+            val stream = runner.mintForPlay(
+                single, perRecipeTimeoutMs = cfg.timeoutMs,
+            )
+            emit(mintLine("STREAM", host, stream, System.currentTimeMillis() - t0))
+            if (cfg.probeDepth != "mint") {
+                synchronized(legLines) { legLines.toList() }
+                    .forEach { emit("STREAM $it") }
+            }
+            if (cfg.probeDepth == "deep" &&
+                stream is RecipeRunner.MintAttempt.Minted
+            ) {
+                if (cfg.playProbe) emit(playProbeLine(host, stream.minted))
+                if (cfg.downloadBytes > 0) {
+                    emit(downloadBytesLine(host, stream.minted))
                 }
             }
+            synchronized(legLines) { legLines.clear() }
+            val download = runner.mintForDownload(
+                single, recipe.protocol,
+                perRecipeTimeoutMs = cfg.timeoutMs,
+            )
+            emit(mintLine("DOWNLOAD", host, download, System.currentTimeMillis() - t0))
+            if (cfg.probeDepth != "mint") {
+                synchronized(legLines) { legLines.toList() }
+                    .forEach { emit("DOWNLOAD $it") }
+            }
+            if (cfg.probeDepth == "deep" && cfg.downloadBytes > 0 &&
+                download is RecipeRunner.MintAttempt.Minted
+            ) {
+                emit(downloadBytesLine(host, download.minted))
+            }
+            val counts = perHost.getOrPut(host.lowercase()) { intArrayOf(0, 0) }
+            if (stream is RecipeRunner.MintAttempt.Minted) counts[0]++ else counts[1]++
         }
-        emit("SUMMARY testedHostTitles=$tested elapsedMs=${System.currentTimeMillis() - started}")
+
+        // Fetch (cached) plan for one title; record every host seen.
+        suspend fun planFor(postId: Int): RecipePlan? {
+            if (planCache.containsKey(postId)) return planCache[postId]
+            scanned++
+            val plan = runCatching { catalog.playV2(postId) }.getOrNull()
+                ?.recipePlan()?.takeIf { it.recipes.isNotEmpty() }
+            planCache[postId] = plan
+            plan?.recipes?.forEach { seenHosts += (it.host ?: "unknown").lowercase() }
+            return plan
+        }
+
+        // Phase 1: explicit every-host coverage.
+        if (expected.isNotEmpty()) {
+            val scanCap = minOf(pool.size, maxOf(totalTitles * 3, 300))
+            for ((postId, title) in pool) {
+                if (testedHosts.containsAll(expected)) break
+                if (scanned >= scanCap) break
+                val plan = planFor(postId) ?: continue
+                val byHost = plan.recipes.groupBy { (it.host ?: "unknown").lowercase() }
+                for (host in expected) {
+                    if (host in testedHosts) continue
+                    val recipe = byHost[host]?.firstOrNull() ?: continue
+                    emit("HOST_COVERAGE host=$host title=${title.take(60)} post=$postId")
+                    testHost(host, title, postId, plan, recipe, System.currentTimeMillis())
+                }
+            }
+            emit(
+                "HOST_COVERAGE_DONE tested=${expected.count { it in testedHosts }}" +
+                    "/${expected.size} scannedTitles=$scanned",
+            )
+        }
+        // Phase 2: random-title depth (all hosts in each plan).
+        for ((postId, title) in pool.take(totalTitles.coerceIn(1, 200))) {
+            val t0 = System.currentTimeMillis()
+            val plan = planFor(postId)
+            if (plan == null) {
+                emit("TITLE id=$postId name=${title.take(60)} plan=NONE ms=${System.currentTimeMillis() - t0}")
+                continue
+            }
+            val byHost = plan.recipes.groupBy { it.host ?: "unknown" }
+                .filterKeys {
+                    cfg.hostFilter.isEmpty() || it.lowercase() in cfg.hostFilter
+                }
+            for ((host, recipes) in byHost) {
+                testHost(host, title, postId, plan, recipes.first(), t0)
+            }
+        }
+        val missed = expected.filter { it !in testedHosts }
+        emit("SUMMARY testedHostTitles=$tested scannedTitles=$scanned elapsedMs=${System.currentTimeMillis() - started}")
+        emit("HOSTS_EXPECTED=${expected.size} hosts=$expected")
+        emit("HOSTS_SEEN=${seenHosts.size} hosts=${seenHosts.sorted()}")
+        emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
+        emit("HOSTS_MISSED=${missed.size} hosts=$missed")
+        missed.forEach {
+            emit("HOST $it MISSED reason=no_title_found_in_scan scannedTitles=$scanned")
+        }
+        val extra = testedHosts.filter { expected.isNotEmpty() && it !in expected }
+        if (extra.isNotEmpty()) emit("HOSTS_EXTRA=${extra.size} hosts=$extra")
         perHost.forEach { (host, c) -> emit("HOST $host streamPass=${c[0]} streamFail=${c[1]}") }
         return log.toString()
     }

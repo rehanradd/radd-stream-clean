@@ -25,6 +25,8 @@ data class HostDebugConfig(
     val downloadBytes: Int = 65_536,
     val uploadEnabled: Boolean = true,
     val autoUploadDefault: Boolean = false,
+    /** Backend host universe (every enabled registry host). */
+    val expectedHosts: List<String> = emptyList(),
 ) {
     fun sanitized(): HostDebugConfig = copy(
         titleCount = titleCount.coerceIn(1, 200),
@@ -38,13 +40,17 @@ data class HostDebugConfig(
             it in setOf("mint", "legs", "deep")
         } ?: "deep",
         downloadBytes = downloadBytes.coerceIn(0, 262_144),
+        expectedHosts = expectedHosts.map { it.trim().lowercase() }
+            .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }
+            .distinct().sorted().take(128),
     )
 
     fun summary(): String =
         "enabled=$enabled titles=$titleCount hostFilter=$hostFilter " +
             "headerVariant=$headerVariant timeoutMs=$timeoutMs " +
             "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
-            "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault"
+            "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault " +
+            "expectedHosts=${expectedHosts.size}"
 }
 
 /** Header variant transform for debug A/B. Names/values stay in-app;
