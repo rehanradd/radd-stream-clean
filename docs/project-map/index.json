@@ -1,9 +1,9 @@
 {
   "project": "Radd Stream",
-  "updated": "2026-12-31 ~19:10 PKT",
-  "main_head": "5917253",
-  "code_head": "5917253",
-  "ci": "code head 5917253 CI run 52976229231 completed/success; panel v57/code5388 0.1.0.1392+5917253 flipped ~19:07 PKT; diag-capture patch 548b919 (base 2eae4aa) NOT landed, overlaps 5917253 auto-upload hunks, manual merge+CI owed; maps docs-only commit on top, its CI owed; maps lane did not touch panel/device/isolation/backend",
+  "updated": "2026-12-31 ~21:10 PKT",
+  "main_head": "aff2987",
+  "code_head": "aff2987",
+  "ci": "Honest **160/300** (Imaggeo+CSIRO flipped proven/enabled ~20:43 PKT, +20; audit caveats on second titles/labels kept in history below, reproof owed). Panel **v61/code5399 `0.1.0.1403+aff2987`** published ~21:07 PKT (CI #1403 run 52994517165 completed/success, newest green; arm64 23,585,895B sha256 6fbcd9edee45dd029141f041e561ff7d27d83ba3d88fd5f669f47fc02b4eea68, v7a 22,339,233B sha256 e3a9332ed7c16423b3a55236ec07f6306a758da6b798e297fbdbcf2ea23e1c98, download-back MATCH arm64+v7a+latest+generic). Short-clip hosts **dareful/dareful_dl/freenaturestock REMOVED** ~20:52-20:57 PKT (backup-first, 3 hosts/11 titles/19 links deleted, visible titles unchanged 10,768, remote-config 0 mentions; catalog clean movies/seasons only). **No new/outside hosts** until user personally says add new host; existing-database hosts only. Backend restarted, health 200, /host-testing 404, maintenance OFF, Frankfurt disk 32%, backend git head fdad834 (backup-cap) on 693d671. DiagBus NoOp residual landed aff2987 (ProblemRingDiagnostics default) in v61, device rerun owed. Braflix Saved-local device proof owed. Maps synced 6 files hash-identical 4 places ~21:10 PKT (team4-maps-publish SUMMARY). Docs-only maps commit moves main past aff2987; its CI owed, panel stays newest code green v61.",
   "read_order": [
     "START_HERE.md",
     "APP_MAP.md",
@@ -20,10 +20,10 @@
   "counts": {
     "app_tracked_files": 1643,
     "backend_tracked_files": 1100,
-    "host_proof_in_app": "honest strict 140/300 = 120 DB distinct (12 upstreams, aliases never double-counted) + 20 proven outside USGS+NOAA kept; earnvids DISTINCT ruled ~19:01 PKT (1845-earnvids-alias, Mumbai alive 23/30 vs vidout 0/30, shared encode 6/10 noted) so 140 not 130; 0 points maps lane; user rule no new/outside hosts until user says, DB hosts only; seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0",
+    "host_proof_in_app": "honest 160/300 (Imaggeo+CSIRO flipped proven/enabled ~20:43 PKT; earnvids DISTINCT, aliases never double-counted; audit caveats second titles/labels, reproof owed); short-clip dareful/dareful_dl/freenaturestock removed; no new/outside hosts rule",
     "backend_rotation": "18/18 (not host proof)",
     "rating_target": "300 (30 hosts x10 strict play+download, raised ~15:45 PKT)",
-    "rating_reported": "140/300 honest strict (earnvids DISTINCT), 0 points claimed in maps lane",
+    "rating_reported": "honest 160/300, 0 points maps+publish lane",
     "app_tracked_files_note": "1648 last verified at 76f0f574; recount at a8d2297 owed on sync, not claimed"
   },
   "identity_chain": [
@@ -645,5 +645,7 @@
   "frankfurt_disk": "31% 60G/193G 134G avail at 18:24 PKT; Mumbai 54% 103G/193G 91G avail (backup-cap fix in 17:17 block)",
   "maps_sync_1822": "18:22 PKT 6 files synced local+GitHub docs/project-map+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, hashes host-matrix/1822-maps-sync/SUMMARY.md; head 60861bc CI green, panel v55/code5384 at brief, honest strict 120/300 (110 strictest)",
   "maps_sync_teamD_1827": "18:27 PKT honest 140/300 (120 DB distinct +20 USGS/NOAA kept, 130 strictest), code head 60861bc CI green, panel v56/code5385; 6 files local+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, GitHub push pending CI finish + approval (see host-matrix/teamD-maps/SUMMARY.md)",
-  "maps_sync_1905": "19:10 PKT 6 files synced local+GitHub docs/project-map+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, hashes host-matrix/1905-diag-maps/SUMMARY.md; head 5917253 CI green, panel v57/code5388, honest strict 140/300 earnvids-distinct"
+  "maps_sync_1905": "19:10 PKT 6 files synced local+GitHub docs/project-map+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, hashes host-matrix/1905-diag-maps/SUMMARY.md; head 5917253 CI green, panel v57/code5388, honest strict 140/300 earnvids-distinct",
+  "current_state_2050": "panel v60/code5398 7678da8 CI1402 green published; backend restart live 693d671; Braflix Saved-local fix in v60 device proof owed; maps synced 6 files 4 places hash-identical ~20:50 PKT (2050-maps-sync SUMMARY)",
+  "current_state_2110": "Honest **160/300** (Imaggeo+CSIRO flipped proven/enabled ~20:43 PKT, +20; audit caveats on second titles/labels kept in history below, reproof owed). Panel **v61/code5399 `0.1.0.1403+aff2987`** published ~21:07 PKT (CI #1403 run 52994517165 completed/success, newest green; arm64 23,585,895B sha256 6fbcd9edee45dd029141f041e561ff7d27d83ba3d88fd5f669f47fc02b4eea68, v7a 22,339,233B sha256 e3a9332ed7c16423b3a55236ec07f6306a758da6b798e297fbdbcf2ea23e1c98, download-back MATCH arm64+v7a+latest+generic). Short-clip hosts **dareful/dareful_dl/freenaturestock REMOVED** ~20:52-20:57 PKT (backup-first, 3 hosts/11 titles/19 links deleted, visible titles unchanged 10,768, remote-config 0 mentions; catalog clean movies/seasons only). **No new/outside hosts** until user personally says add new host; existing-database hosts only. Backend restarted, health 200, /host-testing 404, maintenance OFF, Frankfurt disk 32%, backend git head fdad834 (backup-cap) on 693d671. DiagBus NoOp residual landed aff2987 (ProblemRingDiagnostics default) in v61, device rerun owed. Braflix Saved-local device proof owed. Maps synced 6 files hash-identical 4 places ~21:10 PKT (team4-maps-publish SUMMARY). Docs-only maps commit moves main past aff2987; its CI owed, panel stays newest code green v61."
 }

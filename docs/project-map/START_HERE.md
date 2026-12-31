@@ -1,6 +1,6 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~19:10 PKT · main `5917253` CI run 52976229231 green · panel v57/code5388 0.1.0.1392+5917253 flipped ~19:07 · honest strict 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept, earnvids DISTINCT ruled ~19:01 (not 130, aliases never double-counted) · diag every-error capture patch 548b919 NOT landed (overlaps 5917253, manual merge owed) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted · Frankfurt disk 34%, Mumbai 54%
+Updated 31 Dec 2026 ~21:10 PKT · main `aff2987` CI #1403 run 52994517165 green · panel v61/code5399 0.1.0.1403+aff2987 published (download-back sha MATCH arm64+v7a) · honest **160/300** (Imaggeo+CSIRO flipped proven/enabled ~20:43; second-title/label audit caveats in history, reproof owed) · short-clip hosts dareful/dareful_dl/freenaturestock REMOVED (catalog clean, visible 10,768) · user rule: **no new/outside hosts until user personally says add**, database hosts only · backend restarted health 200 /host-testing 404 maintenance OFF head fdad834 · Braflix Saved-local + Diagnostics v61 device proof owed · earnvids DISTINCT, aliases never double-counted · Limrun credits exhausted · Frankfurt disk 32%
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
@@ -9,13 +9,13 @@ Updated 31 Dec 2026 ~19:10 PKT · main `5917253` CI run 52976229231 green · pan
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
-Same 6 files in 4 places, hash-identical after 19:10 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/1905-diag-maps/SUMMARY.md.
+Same 6 files in 4 places, hash-identical after ~21:10 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/team4-maps-publish/SUMMARY.md.
 
 ## 60-second project truth
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app honest **140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept** (130 strictest, earnvids ruling pending, aliases never double-counted; older 180/300 and DB-only 120/300 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app **honest 160/300** (earnvids DISTINCT ruled, aliases never double-counted; Imaggeo+CSIRO flipped ~20:43, audit caveats in history/reproof owed; older 140/180 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)
