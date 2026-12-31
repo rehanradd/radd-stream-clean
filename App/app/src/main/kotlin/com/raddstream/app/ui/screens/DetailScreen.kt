@@ -662,8 +662,9 @@ fun DetailScreen(
         return next?.first to next?.second
     }
     fun guardPremiumPrimary(
-        action: () -> Unit, localPlay: Boolean = true,
+        localPlay: Boolean = true,
         targetSeason: Int? = null, targetEpisode: Int? = null,
+        action: () -> Unit,
     ) {
         if (localPlay && state.downloadedUri != null) {
             action()
@@ -700,9 +701,9 @@ fun DetailScreen(
     // existing download (pause/resume/retry) or playing the landed
     // file is never gated — only starting a new save is.
     fun guardPremiumDownload(
-        action: () -> Unit,
         controllingExistingAllowed: Boolean = true,
         targetSeason: Int? = null,
+        action: () -> Unit,
     ) {
         val controllingExisting = controllingExistingAllowed &&
             (state.downloadedUri != null ||
@@ -1032,7 +1033,7 @@ fun DetailScreen(
                     // through playPrimary exactly like the Play button
                     // below (Team A) instead of dying until the layout
                     // lands. Kids-blocked / panel-off stay dead.
-                    onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
+                    onPlayPrimary = { guardPremiumPrimary(action = viewModel::playPrimary) },
                     // P0 future gate also on optimistic header:
                     // Coming soon never queues Play while loading.
                     playEnabled = detailHeroTapEnabled(
@@ -1079,7 +1080,7 @@ fun DetailScreen(
                         playLabel = "Play",
                         playEnabled = true,
                         playStarting = state.playPending,
-                        onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
+                        onPlayPrimary = { guardPremiumPrimary(action = viewModel::playPrimary) },
                         downloadLabel = "Download",
                         // Instant header: Download answers the same
                         // frame like Play — the tap queues in the
@@ -1237,7 +1238,7 @@ fun DetailScreen(
                 // navigation or failure.
                 playProgress = state.playProgress,
                 playStage = state.playStage,
-                onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
+                onPlayPrimary = { guardPremiumPrimary(action = viewModel::playPrimary) },
                 downloadLabel = state.downloadLabel,
                 downloadEnabled = state.downloadEnabled && !post.isFutureDated && design.featureShown("download"),
                 downloadPending = state.downloadPending,
@@ -1290,9 +1291,9 @@ fun DetailScreen(
                 // the same print calls the season sub-page used.
                 onPlayPack = { print ->
                     guardPremiumPrimary(
-                        { viewModel.playPrint(print) }, localPlay = false,
+                        localPlay = false,
                         targetSeason = print.season,
-                    )
+                    ) { viewModel.playPrint(print) }
                 },
                 onDownloadPack = { print ->
                     guardPremiumDownload(
@@ -1377,7 +1378,7 @@ fun DetailScreen(
                         fullscreenIntent = null
                         playerIntentExpanded = false
                         playerExpanded = true
-                    } else guardPremiumPrimary(viewModel::playPrimary)
+                    } else guardPremiumPrimary(action = viewModel::playPrimary)
                 },
                 onPlayIntent = { expanded, season, episode -> bindFullscreenIntent(expanded, season, episode) },
                 onHeroBack = onBackClick,
