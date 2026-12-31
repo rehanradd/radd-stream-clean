@@ -129,7 +129,12 @@ internal fun Context.ramTier(): RamTier {
     val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         ?: return RamTier.MID
     val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-    return DeviceTier.tier(info.totalMem, am.isLowRamDevice, Build.VERSION.SDK_INT)
+    // Process bitness, not device ABIs: a v7a split installed on a
+    // 64-bit phone still runs as a 32-bit process (DeviceTier cap).
+    return DeviceTier.tier(
+        info.totalMem, am.isLowRamDevice, Build.VERSION.SDK_INT,
+        is64BitProcess = android.os.Process.is64Bit(),
+    )
 }
 
 internal fun Context.isLowTierDevice(): Boolean = ramTier() == RamTier.LOW

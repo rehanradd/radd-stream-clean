@@ -132,6 +132,10 @@ object ImageLoaderModule {
                 val total = am?.let { android.app.ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
                 val tier = com.raddstream.app.player.DeviceTier.tier(
                     total, am?.isLowRamDevice == true, android.os.Build.VERSION.SDK_INT,
+                    // Same 32-bit process cap as playback (DeviceTier):
+                    // posters must not take the HIGH 48 MB cap in a
+                    // 32-bit process just because total RAM is high.
+                    is64BitProcess = android.os.Process.is64Bit(),
                 )
                 MemoryCache.Builder()
                     .maxSizeBytes(imageMemoryCacheBytes(tier))

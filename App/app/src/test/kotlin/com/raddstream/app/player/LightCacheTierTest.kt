@@ -30,6 +30,23 @@ class LightCacheTierTest {
         assertEquals(RamTier.MID, DeviceTier.tier(0L, false, 34))
         assertEquals(RamTier.MID, DeviceTier.tier(5L*1024*1024*1024, false, 34))
     }
+    @Test fun thirtyTwoBitProcessCapsAtMid() {
+        // armeabi-v7a split: high total RAM must not earn HIGH in a
+        // 32-bit process (64 MB time-first buffer + 48 MB posters do
+        // not fit its heap/address space); MID's hard byte cap does.
+        assertEquals(RamTier.MID, DeviceTier.tier(8L*1024*1024*1024, false, 34, is64BitProcess = false))
+        assertEquals(RamTier.MID, DeviceTier.tier(12L*1024*1024*1024, false, 34, is64BitProcess = false))
+        // Normal 32-bit phones keep their shipped tier exactly.
+        assertEquals(RamTier.MID, DeviceTier.tier(4L*1024*1024*1024, false, 34, is64BitProcess = false))
+        assertEquals(RamTier.LOW, DeviceTier.tier(2L*1024*1024*1024, false, 34, is64BitProcess = false))
+        assertTrue(DeviceTier.isLow(2L*1024*1024*1024, false, 34, is64BitProcess = false))
+        assertFalse(DeviceTier.isLow(8L*1024*1024*1024, false, 34, is64BitProcess = false))
+        // 64-bit process unchanged.
+        assertEquals(RamTier.HIGH, DeviceTier.tier(8L*1024*1024*1024, false, 34, is64BitProcess = true))
+        // The capped tier's budgets are the MID ones, byte cap honoured.
+        assertEquals(32*1024*1024, PlayerBuffering.targetBufferBytes(false, RamTier.MID))
+        assertFalse(PlayerBuffering.prioritizeTime(false, RamTier.MID))
+    }
     @Test fun pendingCheckedFirst() {
         val s = PlayerUiState(pendingAudioId = "a1", selectedAudioId = "a0")
         assertEquals("a1", checkedAudioId(s))
