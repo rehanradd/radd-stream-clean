@@ -87,4 +87,25 @@ class PlayerOrientationPolicyTest {
             PlayerOrientationPolicy.forShape(horizontal = false),
         )
     }
+
+    @Test fun `free rotation gates on current window smallest dimension`() {
+        // Lane 2144 flaw C: a tablet (smallest width 800dp) in
+        // split screen with a 480dp pane must stay portrait-locked
+        // like a phone; the old smallestScreenWidthDp gate let the
+        // narrow pane rotate landscape.
+        assertFalse(PlayerOrientationPolicy.freeRotationAllowed(480, 800))
+        assertFalse(PlayerOrientationPolicy.freeRotationAllowed(599, 900))
+        // Lane 2215: width alone must not unlock a phone — in
+        // landscape fullscreen its window is ~800x360, and the
+        // exit/portrait writers run while it is still landscape.
+        assertFalse(PlayerOrientationPolicy.freeRotationAllowed(800, 360))
+        // Full tablet/foldable window either way round: free
+        // rotation, same 600dp gate ResponsiveLayout applies.
+        assertTrue(PlayerOrientationPolicy.freeRotationAllowed(600, 960))
+        assertTrue(PlayerOrientationPolicy.freeRotationAllowed(1280, 800))
+        assertTrue(PlayerOrientationPolicy.freeRotationAllowed(840, 840))
+        // Phone portrait window and unknown size: locked.
+        assertFalse(PlayerOrientationPolicy.freeRotationAllowed(360, 800))
+        assertFalse(PlayerOrientationPolicy.freeRotationAllowed(0, 0))
+    }
 }

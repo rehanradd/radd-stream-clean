@@ -757,7 +757,7 @@ internal fun PlayerScreenContent(
             // portrait here fought the landscape writer. Only a
             // true exit writes portrait.
             if (!(latestExternalHorizontal != null && !latestHorizontal)) {
-                activity?.requestedOrientation = if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                activity?.requestedOrientation = if (PlayerOrientationPolicy.freeRotationAllowed(activity?.resources?.configuration?.screenWidthDp ?: 0, activity?.resources?.configuration?.screenHeightDp ?: 0)) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
     }
@@ -921,7 +921,7 @@ internal fun PlayerScreenContent(
         activity?.requestedOrientation = when (desiredOrientation) {
             PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             PlayerOrientation.PORTRAIT ->
-                if ((activity?.resources?.configuration?.smallestScreenWidthDp ?: 0) >= 600) {
+                if (PlayerOrientationPolicy.freeRotationAllowed(activity?.resources?.configuration?.screenWidthDp ?: 0, activity?.resources?.configuration?.screenHeightDp ?: 0)) {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 } else {
                     ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

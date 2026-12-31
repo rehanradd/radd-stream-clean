@@ -87,4 +87,59 @@ class DownloadCancelNotificationTest {
         assertFalse(plan.cancelFailed)
         assertTrue(plan.cancelForeground)
     }
+
+    // Lane 2144 flaw A: ensureForeground's async repaint fetched
+    // the row, then painted from that snapshot. Cancel/remove
+    // landing between fetch and notify repainted a cancelled
+    // download's notice. The repaint now re-reads right before
+    // notify and judges the fresh state with this gate.
+    @Test
+    fun foregroundRepaintRaceRemovedRowNeverRepaints() {
+        // At fetch time the row was moving: repaint was allowed.
+        assertTrue(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.DOWNLOADING,
+            ),
+        )
+        assertTrue(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.QUEUED,
+            ),
+        )
+        // Cancel/remove landed before the notify: row gone.
+        assertFalse(DownloadService.foregroundRepaintAllowed(null))
+        // Pause or a terminal state landing in the same window
+        // must not repaint the progress notice either.
+        assertFalse(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.PAUSED,
+            ),
+        )
+        assertFalse(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.READY,
+            ),
+        )
+        assertFalse(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.FAILED,
+            ),
+        )
+        assertFalse(
+            DownloadService.foregroundRepaintAllowed(
+                DeviceDownloadState.PARTIAL,
+            ),
+        )
+    }
+
+    // Lane 2144 flaw B: onDestroy never cancelled the progress
+    // notice (7101), so a notice detached by notifyPaused
+    // outlived the service. Destroy cancels 7101 only; the
+    // paused summary (7104) with its Resume tap must stay.
+    @Test
+    fun destroyCancelsProgressNoticeOnlyKeepsPausedSummary() {
+        val cancelled = DownloadService.destroyCancelledNotificationIds()
+        assertEquals(listOf(7101), cancelled)
+        assertFalse(cancelled.contains(7104))
+    }
 }

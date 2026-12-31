@@ -46,4 +46,25 @@ object PlayerOrientationPolicy {
         manual: Boolean,
     ): PlayerOrientation =
         if (manual) stateOrientation else forShape(horizontal)
+
+    /**
+     * Lane 2144/2215: free rotation (UNSPECIFIED instead of a
+     * portrait lock) only when the CURRENT window's SMALLEST
+     * dimension is at least 600dp — the same 600dp gate
+     * ResponsiveLayout.MEDIUM_DP applies to layout, judged on
+     * the window, not the device. The old gate read
+     * smallestScreenWidthDp (device), so a tablet/foldable in
+     * split screen kept free rotation in a narrow pane.
+     * Width alone is also wrong (2215): a phone in landscape
+     * fullscreen has screenWidthDp ~800, so a width-only gate
+     * unlocked portrait on phones and the exit writer stopped
+     * snapping back to portrait. Callers pass configuration
+     * screenWidthDp + screenHeightDp (current window), never
+     * smallestScreenWidthDp.
+     */
+    fun freeRotationAllowed(
+        windowWidthDp: Int,
+        windowHeightDp: Int,
+    ): Boolean =
+        minOf(windowWidthDp, windowHeightDp) >= 600
 }

@@ -737,6 +737,18 @@ class DownloadService : Service() {
             queue.clear()
         }
         SharedDownloadGate.releaseAll("device", reason = "destroy")
+        // Lane 2144: a progress notice detached by notifyPaused
+        // (STOP_FOREGROUND_DETACH) outlives this service unless it
+        // is cancelled here. Only the progress notice (7101) goes:
+        // the paused summary (7104) and its Resume action must
+        // survive destroy-after-pause.
+        // 2215: clear the flag BEFORE cancelling, so an async
+        // repaint that has not passed its foreground check yet
+        // cannot repaint after the cancel below.
+        foreground = false
+        destroyCancelledNotificationIds().forEach { noticeId ->
+            runCatching { notifications.cancel(noticeId) }
+        }
         scope.cancel()
         super.onDestroy()
     }
@@ -3872,12 +3884,21 @@ class DownloadService : Service() {
             scope.launch {
                 val entry = repo.entity(id) ?: return@launch
                 if (!foreground) return@launch
-                if (entry.state == DeviceDownloadState.PAUSED) return@launch
+                if (!foregroundRepaintAllowed(entry.state)) return@launch
+                // Lane 2144 race: cancel/remove/pause/terminal can
+                // land between the fetch above and this notify, and
+                // the stale snapshot then repaints a notice for a
+                // download that no longer exists (notifyProgress
+                // already re-reads for exactly this). Re-read right
+                // before notify and paint only the fresh row.
+                val fresh = repo.entity(id) ?: return@launch
+                if (!foreground) return@launch
+                if (!foregroundRepaintAllowed(fresh.state)) return@launch
                 notifications.notify(
                     NOTIFICATION_ID,
                     buildNotification(
-                        entry, entry.state,
-                        entry.bytesDownloaded, entry.bytesTotal,
+                        fresh, fresh.state,
+                        fresh.bytesDownloaded, fresh.bytesTotal,
                     ),
                 )
             }
@@ -5179,6 +5200,31 @@ class DownloadService : Service() {
                 .putExtra(EXTRA_ID, id)
             return startSafely(context, intent)
         }
+
+        /**
+         * Lane 2144: may the async ensureForeground repaint paint
+         * the progress notice for a row in [state]? Only a queued
+         * or moving row may. A removed row (null), a paused row,
+         * and every terminal row (READY / FAILED / PARTIAL) must
+         * never repaint — cancel/remove landing between the fetch
+         * and the notify used to resurrect its notice. Pure, so a
+         * test pins the race decision.
+         */
+        internal fun foregroundRepaintAllowed(
+            state: DeviceDownloadState?,
+        ): Boolean =
+            state == DeviceDownloadState.QUEUED ||
+                state == DeviceDownloadState.DOWNLOADING
+
+        /**
+         * Lane 2144: notices onDestroy cancels. Only the progress
+         * notice (7101): it can be detached from the foreground
+         * service by notifyPaused and would otherwise outlive the
+         * service. The paused summary (7104) is deliberately not
+         * here — destroy-after-pause keeps it and its Resume tap.
+         */
+        internal fun destroyCancelledNotificationIds(): List<Int> =
+            listOf(NOTIFICATION_ID)
 
         /**
          * Which download notices a removal must clear, judged from
