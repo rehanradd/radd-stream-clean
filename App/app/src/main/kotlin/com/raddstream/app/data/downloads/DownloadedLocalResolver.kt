@@ -35,6 +35,27 @@ data class DownloadedLocalQuery(
 
 object DownloadedLocalResolver {
 
+    /**
+     * Detail Downloaded-state resolve (31 Dec 2026): exact
+     * band/audio first; on a miss, retry with band/audio relaxed.
+     * The landed copy can wear a different band than the pick
+     * (filesunny device proof: 480p pick stored as 720p) or a
+     * different audio than the open asked for — the file is still
+     * this title/episode on this device, and painting plain
+     * "Download" invites a re-download of bytes already saved.
+     * Work identity, episode and handle rules stay exact in both
+     * passes, so a relaxed hit can never be another title's file.
+     */
+    fun resolveForDetail(
+        rows: List<DeviceDownload>,
+        query: DownloadedLocalQuery,
+    ): DeviceDownload? = resolve(rows, query)
+        ?: if (query.band != null || query.audio != null) {
+            resolve(rows, query.copy(band = null, audio = null))
+        } else {
+            null
+        }
+
     fun resolve(rows: List<DeviceDownload>, query: DownloadedLocalQuery): DeviceDownload? {
         val ready = rows.filter {
             it.state == DeviceDownloadState.READY && !it.localUri.isNullOrBlank()

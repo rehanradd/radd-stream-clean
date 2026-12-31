@@ -2622,6 +2622,8 @@ data class DetailDownloadProgress(
     val bytesPerSec: Long = 0L,
     /** True queue slot among QUEUED rows (1 = next); null = not queued. */
     val queuePosition: Int? = null,
+    /** Landed file URI when READY — the Downloaded pill's tap plays it. */
+    val localUri: String? = null,
     /** Wi-Fi-deferred waiting, when the caller knows it. */
     val isDeferred: Boolean = false,
 ) {
@@ -2657,6 +2659,7 @@ fun detailDownloadProgressFor(
         bytesPerSec = row.bytesPerSec,
         queuePosition = queuePosition,
         isDeferred = isDeferred,
+        localUri = row.localUri?.takeIf { it.isNotBlank() },
     )
 
 /**
@@ -2664,11 +2667,16 @@ fun detailDownloadProgressFor(
  * highest-priority live row among this title's handles — a moving
  * download first, then a queued one, then a paused one, then a
  * partial or failed one. A tie inside one tier takes the ledger's
- * own order (newest first). A READY row never answers: a landed file
- * is the Download button's own "✓ Downloaded" state, not a progress
- * row — so this returns null when the title's only row already
- * landed, and the button plays it. Null when no handle matches at
- * all, so a title with no download shows no progress UI whatsoever.
+ * own order (newest first). A READY row with a local file answers
+ * LAST (31 Dec 2026): excluding it made the pill revert to plain
+ * "Download" the moment a download completed on device
+ * (filesunny/earnvids/vsembed) whenever the label resolver missed
+ * the landed row (substituted handle/band) — a re-download risk.
+ * The READY row paints "Downloaded" and its tap plays the file;
+ * it is episode-guarded so another episode's file never answers
+ * for the next episode, and a READY row with no local file still
+ * never answers. Null when no handle matches at all, so a title
+ * with no download shows no progress UI whatsoever.
  */
 fun activeDownloadForTitle(
     rows: List<DeviceDownload>,
@@ -2701,7 +2709,25 @@ fun activeDownloadForTitle(
         DeviceDownloadState.PAUSED to 2,
         DeviceDownloadState.PARTIAL to 3,
         DeviceDownloadState.FAILED to 4,
+        DeviceDownloadState.READY to 5,
     )
+    // READY guard: a landed file answers only for its own scope —
+    // the exact season/episode the button means, or a movie scope
+    // with no episode file. Unknown row episode cannot prove a
+    // series scope, so it does not answer there.
+    fun readyAnswers(row: DeviceDownload): Boolean {
+        if (row.state != DeviceDownloadState.READY) return true
+        if (row.localUri.isNullOrBlank()) return false
+        val have = row.scope.normalized()
+        val season = wanted?.season?.takeIf { it > 0 }
+        val episode = wanted?.episode?.takeIf { it > 0 }
+        return when {
+            season != null && episode != null ->
+                have.season == season && have.episode == episode
+            season != null -> have.season == season || have.season <= 0
+            else -> have.episode <= 0
+        }
+    }
     val matched = rows.filter {
         (it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)
     }.ifEmpty { rows.filter { titleMatches(it) } }
@@ -2711,6 +2737,7 @@ fun activeDownloadForTitle(
     val queued = allRows.filter { it.state == DeviceDownloadState.QUEUED }
         .sortedBy { it.enqueuedAt }
     return matched
+        .filter { readyAnswers(it) }
         .minByOrNull { rank[it.state] ?: Int.MAX_VALUE }
         ?.takeIf { it.state in rank }
         ?.let { row ->

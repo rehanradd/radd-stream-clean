@@ -272,12 +272,23 @@ data class DeviceDownload(
     val metadata: DownloadMetadataSnapshot? = null,
     /** Packed-file coverage JSON for local play; null = single/unknown. */
     val coverageJson: String? = null,
+    /**
+     * Monotonic-% floor (31 Dec 2026): the highest percent this
+     * download has already shown. An HLS total estimate can grow
+     * mid-download (earnvids device proof: 98% -> 75% -> climb
+     * again) while bytes only grow — the painted percent must
+     * never go backwards. Set by the repository's high-water
+     * mark in toUi; 0 = no floor (fresh/restarted row).
+     */
+    val percentFloor: Int = 0,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
             // Phase C: never paint 100% before READY proof.
-            (bytesDownloaded.toFloat() / bytesTotal.toFloat())
-                .coerceIn(0f, if (state == DeviceDownloadState.READY) 1f else 0.99f)
+            maxOf(
+                bytesDownloaded.toFloat() / bytesTotal.toFloat(),
+                percentFloor / 100f,
+            ).coerceIn(0f, if (state == DeviceDownloadState.READY) 1f else 0.99f)
         } else {
             0f
         }
@@ -885,6 +896,12 @@ class DeviceDownloadsRepository @Inject constructor(
     // survive process death, because the old drive dies with the
     // process. Guarded by this repository's monitor.
     private val driveGenerations = HashMap<String, Long>()
+
+    // Monotonic-% high-water marks per download id:
+    // (highest percent shown, bytes on disk when it was shown).
+    // In-memory like speedSamples — it guards one live download's
+    // painted percent against a growing HLS total estimate.
+    private val percentFloors = HashMap<String, Pair<Int, Long>>()
 
     @Synchronized
     internal fun driveGeneration(id: String): Long = driveGenerations[id] ?: 0L
@@ -4160,9 +4177,43 @@ class DeviceDownloadsRepository @Inject constructor(
                 }
             }
 
+    /**
+     * Monotonic-% floor for one row (31 Dec 2026): updates and
+     * returns the high-water percent [toUi] paints, so the
+     * Downloads row, Detail pill and banner never go backwards
+     * when an HLS total estimate grows mid-download.
+     */
+    internal fun displayPercentFloor(
+        id: String,
+        downloaded: Long,
+        total: Long,
+        state: DeviceDownloadState,
+    ): Int {
+        val raw = rawDownloadPercent(downloaded, total, state) ?: return 0
+        return synchronized(percentFloors) {
+            val next = monotonicPercentFloor(percentFloors[id], raw, downloaded, state)
+            if (next.first > 0) percentFloors[id] = next else percentFloors.remove(id)
+            next.first
+        }
+    }
+
+    /** The percent the notification paints: same floor as the rows. */
+    internal fun displayPercent(
+        id: String,
+        downloaded: Long,
+        total: Long,
+        state: DeviceDownloadState,
+    ): Int {
+        val raw = rawDownloadPercent(downloaded, total, state) ?: return 0
+        return maxOf(raw, displayPercentFloor(id, downloaded, total, state))
+    }
+
     private fun emit(entries: List<DeviceDownloadEntity>) {
         // The decode cache must not outgrow the ledger it serves.
         rowDecodeCache.retain(entries.map { it.id }.toSet())
+        synchronized(percentFloors) {
+            percentFloors.keys.retainAll(entries.map { it.id }.toSet())
+        }
         _downloads.value = entries
             .sortedByDescending { it.enqueuedAt }
             .map { it.toUi() }
@@ -4196,6 +4247,7 @@ class DeviceDownloadsRepository @Inject constructor(
         state = state,
         bytesDownloaded = bytesDownloaded,
         bytesTotal = bytesTotal,
+        percentFloor = displayPercentFloor(id, bytesDownloaded, bytesTotal, state),
         localUri = localUri,
         handle = handle,
         mimeType = mimeType,
@@ -4716,6 +4768,46 @@ internal fun waveExclusionForResume(
  */
 internal fun durableDownloadedBytes(previous: Long, reported: Long): Long =
     maxOf(previous.coerceAtLeast(0L), reported.coerceAtLeast(0L))
+
+/** Raw bytes/total percent, capped at 99 until READY proof. Null = no total. */
+internal fun rawDownloadPercent(
+    downloaded: Long,
+    total: Long,
+    state: DeviceDownloadState,
+): Int? = if (total > 0L) {
+    ((downloaded.coerceAtLeast(0L) * 100L) / total).toInt()
+        .coerceIn(0, if (state == DeviceDownloadState.READY) 100 else 99)
+} else {
+    null
+}
+
+/**
+ * Monotonic-% high-water mark (31 Dec 2026): given the previous
+ * (percent shown, bytes then) and the raw percent now, the mark
+ * to keep. A growing HLS total estimate drops the raw percent
+ * while bytes only grow (earnvids: 98% -> 75%) — the mark holds
+ * the shown percent until the raw percent catches up. The mark
+ * resets only when bytes themselves restart (downloaded falls
+ * below the bytes the mark was set at: a conversion/retry from
+ * zero) or the row lands (READY paints 100, no floor needed).
+ * Pure.
+ */
+internal fun monotonicPercentFloor(
+    previous: Pair<Int, Long>?,
+    rawPercent: Int,
+    downloaded: Long,
+    state: DeviceDownloadState,
+): Pair<Int, Long> {
+    if (state == DeviceDownloadState.READY || downloaded <= 0L) return 0 to 0L
+    if (previous == null || downloaded < previous.second) {
+        return rawPercent.coerceIn(0, 99) to downloaded
+    }
+    return if (rawPercent >= previous.first) {
+        rawPercent.coerceIn(0, 99) to downloaded
+    } else {
+        previous
+    }
+}
 
 /**
  * Manual Retry after the automatic cap (27 Dec 2026): the viewer

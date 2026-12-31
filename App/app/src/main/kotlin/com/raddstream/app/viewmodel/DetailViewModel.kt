@@ -2022,7 +2022,13 @@ class DetailViewModel @Inject constructor(
             handles,
             allRows = latestDownloadRows,
             deferredIds = deferredDownloadIds,
-            scope = downloadScope(season = picked),
+            // Episode-exact scope: a READY row only paints
+            // Downloaded for the episode the button means (the
+            // next one), never for another episode of the season.
+            scope = state.layout?.takeIf { it.isSeriesLike }
+                ?.let { primaryScope(it, state) }
+                ?.let { downloadScope(season = it.first, episode = it.second) }
+                ?: downloadScope(season = picked),
             title = if (picked == null) {
                 state.post?.let { it.cleanTitle ?: it.title }
             } else {
@@ -2978,7 +2984,7 @@ class DetailViewModel @Inject constructor(
     ): DeviceDownload? {
         val scope = downloadScope(season, episode)
         val state = _uiState.value
-        return DownloadedLocalResolver.resolve(
+        return DownloadedLocalResolver.resolveForDetail(
             latestDownloadRows,
             DownloadedLocalQuery(
                 postId = scope.postId,
@@ -3890,7 +3896,14 @@ class DetailViewModel @Inject constructor(
         }
         // A provably deleted file falls through to the download
         // sheet below — re-download, never a dead local tap.
-        val uri = state.downloadedUri?.takeUnless { downloadedFileMissing(it) }
+        // 31 Dec 2026: the pill can paint Downloaded from the
+        // READY progress row even when the label resolver missed
+        // (substituted handle/band) — its tap must play that same
+        // local file, never reopen the sheet for a re-download.
+        val uri = (state.downloadedUri ?: _downloadProgressState.value.progress
+            ?.takeIf { it.state == DeviceDownloadState.READY }
+            ?.localUri)
+            ?.takeUnless { downloadedFileMissing(it) }
         if (uri != null) {
             cancelWarmForLocalPlay()
             // Reverse reuse (8 Dec 2026): the Download button's local play carries

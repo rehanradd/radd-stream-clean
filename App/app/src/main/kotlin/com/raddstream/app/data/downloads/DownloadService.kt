@@ -243,6 +243,11 @@ class DownloadService : Service() {
 
     @Inject lateinit var repo: DeviceDownloadsRepository
 
+    // Monotonic-% mark for the shared multi-title notification:
+    // (active id set, percent shown, summed bytes then). A growing
+    // HLS total must not drag the shared percent backwards either.
+    private var aggregatePercentMark: Triple<Set<String>, Int, Long>? = null
+
     @Inject lateinit var connectivityProbe: ConnectivityProbe
 
     /** Smart downloader (8 Dec 2026): pins watched bytes and drops the adopted cache task. */
@@ -3889,9 +3894,21 @@ class DownloadService : Service() {
                 )
                 return
             }
-            val percent = DownloadConcurrency.aggregatePercent(
+            val rawAggregate = DownloadConcurrency.aggregatePercent(
                 rows.map { it.bytesDownloaded to it.bytesTotal },
             )
+            val percent = rawAggregate?.let { raw ->
+                val ids = rows.map { it.id }.toSet()
+                val summedBytes = rows.sumOf { it.bytesDownloaded }
+                val prev = aggregatePercentMark
+                    ?.takeIf { it.first == ids }
+                    ?.let { it.second to it.third }
+                val mark = monotonicPercentFloor(
+                    prev, raw, summedBytes, DeviceDownloadState.DOWNLOADING,
+                )
+                aggregatePercentMark = Triple(ids, mark.first, mark.second)
+                maxOf(raw, mark.first)
+            }
             val (speed, eta) = DownloadConcurrency.aggregateSpeedEta(
                 rows.map { it.bytesDownloaded to it.bytesTotal },
                 rows.map { repo.liveRate(it.id)?.first ?: 0L },
@@ -4063,9 +4080,11 @@ class DownloadService : Service() {
         // progress tick's estimate. Row and notification agree.
         val ledger = repo.entity(entry.id) ?: entry
         val frozenTotal = ledger.bytesTotal.takeIf { it > 0 } ?: total
+        // Monotonic % (31 Dec 2026): same high-water floor as the
+        // Downloads row — a growing HLS total never drags the
+        // notification percent backwards (earnvids 98% -> 75%).
         val percent = if (frozenTotal > 0) {
-            ((downloaded * 100) / frozenTotal).toInt()
-                .coerceIn(0, if (state == DeviceDownloadState.READY) 100 else 99)
+            repo.displayPercent(entry.id, downloaded, frozenTotal, state)
         } else {
             0
         }
@@ -4075,7 +4094,7 @@ class DownloadService : Service() {
             // ETA as the row — never percent alone.
             DeviceDownloadState.DOWNLOADING -> {
                 val (rate, eta) = repo.liveRate(entry.id) ?: (0L to null)
-                downloadNotificationText(downloaded, frozenTotal, rate, eta, ledger.totalApprox)
+                downloadNotificationText(downloaded, frozenTotal, rate, eta, ledger.totalApprox, percent)
             }
             DeviceDownloadState.PAUSED -> "Paused — ${formatBytes(downloaded)} saved"
             DeviceDownloadState.READY -> savedNotificationText(ledger.localUri)
@@ -4354,6 +4373,7 @@ class DownloadService : Service() {
             bytesPerSec: Long,
             etaSeconds: Long?,
             totalApprox: Boolean = false,
+            percentOverride: Int? = null,
         ): String {
             if (downloaded <= 0L && total <= 0L) return "Downloading — starting…"
             // APK4673: finalization stage named, never stuck 99%.
@@ -4362,7 +4382,8 @@ class DownloadService : Service() {
             }
             val percent = if (total > 0) {
                 // Downloading text only: cap at 99 until READY proof.
-                "${((downloaded * 100) / total).toInt().coerceIn(0, 99)}% · "
+                // percentOverride carries the monotonic floor.
+                "${(percentOverride ?: ((downloaded * 100) / total).toInt()).coerceIn(0, 99)}% · "
             } else {
                 ""
             }
