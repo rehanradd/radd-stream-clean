@@ -240,10 +240,19 @@ class MintSingleFlight(
         downloadGate: Boolean,
     ): Boolean {
         val ageMs = nowMs - minted.mintedAtMs
-        if (ageMs < 0L || ageMs > REUSE_WINDOW_MS) return false
+        // A stamp a few ms in the future is clock skew between
+        // the gate clock and the engine stamp, not expiry: the
+        // mint just happened, so it is the freshest URL there
+        // is. A far-future stamp (wall rollback) still refuses.
+        if (ageMs < -REUSE_MARGIN_MS || ageMs > REUSE_WINDOW_MS) {
+            return false
+        }
         // Never reuse at/past the recipe's own refresh point,
         // with a small safety margin for the play/download open.
-        if (minted.requiresRefresh(nowMs + REUSE_MARGIN_MS)) return false
+        val refreshNowMs = maxOf(nowMs, minted.mintedAtMs)
+        if (minted.requiresRefresh(refreshNowMs + REUSE_MARGIN_MS)) {
+            return false
+        }
         if (downloadGate && !downloadCompatible(minted)) return false
         return true
     }
