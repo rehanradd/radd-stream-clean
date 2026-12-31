@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.raddstream.app.diagnostics.HostDebugConfig
 import com.raddstream.app.diagnostics.HostDebugGate
 import com.raddstream.app.diagnostics.HostDebugRunner
+import com.raddstream.app.diagnostics.HostDebugTitleSeed
 import com.raddstream.app.diagnostics.HostDebugUploader
 import com.raddstream.app.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,6 +59,16 @@ class HostDebugViewModel @Inject constructor(
                     uploadEnabled = remote.uploadEnabled,
                     autoUploadDefault = remote.autoUploadDefault,
                     expectedHosts = remote.hosts ?: emptyList(),
+                    hostTitles = remote.hostTitles.orEmpty().mapNotNull { seed ->
+                        val host = seed.host?.trim()?.lowercase()
+                            ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                        HostDebugTitleSeed(
+                            host = host,
+                            workId = seed.workId,
+                            releaseId = seed.releaseId,
+                            title = seed.title.orEmpty(),
+                        )
+                    },
                 ).sanitized()
                 if (!config.enabled) {
                     _log.value += "Host Debug disabled by backend config.\n"

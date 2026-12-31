@@ -1227,4 +1227,17 @@ data class HostDebugRemoteConfig(
      *  must iterate this list explicitly; random titles alone can
      *  miss a host. Empty on old backend = universe unknown. */
     val hosts: List<String> = emptyList(),
+    /** Backend host->title index: one proven work/release per host,
+     *  so coverage never depends on random scan luck. Absent on old
+     *  backend = runner falls back to deep scan. */
+    @SerializedName("host_titles")
+    val hostTitles: List<HostDebugTitleWire> = emptyList(),
+)
+
+/** One backend host-title seed (ids only, no URLs/secrets). */
+data class HostDebugTitleWire(
+    val host: String? = null,
+    @SerializedName("work_id") val workId: Long = 0,
+    @SerializedName("release_id") val releaseId: Long = 0,
+    val title: String? = null,
 )

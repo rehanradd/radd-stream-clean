@@ -12,6 +12,14 @@ object HostDebugGate {
     const val ENABLED: Boolean = true
 }
 
+/** Backend host->title seed: proven work/release for one host. */
+data class HostDebugTitleSeed(
+    val host: String,
+    val workId: Long,
+    val releaseId: Long,
+    val title: String = "",
+)
+
 data class HostDebugConfig(
     val enabled: Boolean = true,
     val titleCount: Int = 100,
@@ -27,6 +35,8 @@ data class HostDebugConfig(
     val autoUploadDefault: Boolean = false,
     /** Backend host universe (every enabled registry host). */
     val expectedHosts: List<String> = emptyList(),
+    /** Backend host-title index seeds; empty = deep-scan fallback. */
+    val hostTitles: List<HostDebugTitleSeed> = emptyList(),
 ) {
     fun sanitized(): HostDebugConfig = copy(
         titleCount = titleCount.coerceIn(1, 200),
@@ -43,6 +53,15 @@ data class HostDebugConfig(
         expectedHosts = expectedHosts.map { it.trim().lowercase() }
             .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }
             .distinct().sorted().take(128),
+        hostTitles = hostTitles.map {
+            it.copy(
+                host = it.host.trim().lowercase(),
+                title = it.title.take(80),
+            )
+        }.filter {
+            it.host.matches(Regex("[a-z0-9_.-]{1,40}")) &&
+                (it.workId > 0 || it.releaseId > 0)
+        }.distinctBy { Triple(it.host, it.workId, it.releaseId) }.take(256),
     )
 
     fun summary(): String =
@@ -50,7 +69,7 @@ data class HostDebugConfig(
             "headerVariant=$headerVariant timeoutMs=$timeoutMs " +
             "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
             "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault " +
-            "expectedHosts=${expectedHosts.size}"
+            "expectedHosts=${expectedHosts.size} hostTitles=${hostTitles.size}"
 }
 
 /** Header variant transform for debug A/B. Names/values stay in-app;

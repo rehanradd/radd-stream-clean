@@ -76,19 +76,28 @@ class HostDebugRunner(
         val posts = LinkedHashMap<Long, com.raddstream.app.network.models.Post>()
         var cursor: String? = null
         var pages = 0
-        val poolTarget = maxOf(totalTitles * 2, 400)
-        while (posts.size < poolTarget && pages < 20) {
-            val page = catalog.browseWorksV2(limit = 50, cursor = cursor) ?: break
-            page.posts.forEach { post ->
-                val workId = post.workId?.takeIf { it > 0 }
-                    ?: post.id.toLong().takeIf { it > 0 }
-                    ?: (-post.id).toLong().takeIf { post.id < 0 }
-                if (workId != null) posts[workId] = post
+        var browseExhausted = false
+        // Coverage2 (Limrun 90c46dd): 400-title pool + 300 scan cap
+        // found only streamhg. Pool is refillable: phase 1 keeps
+        // paging browse (cursor) until every expected host is tested
+        // or browse/scan bounds are truly exhausted.
+        suspend fun refillPool(target: Int) {
+            while (posts.size < target && pages < MAX_BROWSE_PAGES && !browseExhausted) {
+                val page = catalog.browseWorksV2(limit = 50, cursor = cursor)
+                if (page == null) { browseExhausted = true; break }
+                page.posts.forEach { post ->
+                    val workId = post.workId?.takeIf { it > 0 }
+                        ?: post.id.toLong().takeIf { it > 0 }
+                        ?: (-post.id).toLong().takeIf { post.id < 0 }
+                    if (workId != null) posts[workId] = post
+                }
+                pages++
+                cursor = page.nextCursor
+                if (cursor == null) browseExhausted = true
             }
-            cursor = page.nextCursor ?: break
-            pages++
         }
-        val pool = posts.entries.shuffled(Random(started))
+        refillPool(maxOf(totalTitles * 4, 1000))
+        var pool = posts.entries.shuffled(Random(started))
         emit("titlesPool=${pool.size} browsePages=$pages targetTitles=${totalTitles.coerceIn(1, 200)}")
         val perHost = LinkedHashMap<String, IntArray>() // pass, fail
         val seenHosts = LinkedHashSet<String>()
@@ -97,6 +106,9 @@ class HostDebugRunner(
         val planDiag = HashMap<Long, String>()
         var tested = 0
         var scanned = 0
+        var planCalls = 0
+        val recipeRelease = HashMap<String, Long>()
+        val hostTestCount = HashMap<String, Int>()
 
         suspend fun testHost(
             host: String, title: String, workId: Long,
@@ -104,7 +116,10 @@ class HostDebugRunner(
         ) {
             tested++
             testedHosts += host.lowercase()
-            emit(hostLine(host, title, workId, plan.releaseId ?: workId, recipe, plan))
+            hostTestCount[host.lowercase()] = (hostTestCount[host.lowercase()] ?: 0) + 1
+            emit(hostLine(host, title, workId,
+                recipeRelease[RecipePlan.recipeIdentityKey(recipe)]
+                    ?: plan.releaseId ?: workId, recipe, plan))
             val single = plan.copy(recipes = listOf(recipe))
             synchronized(legLines) { legLines.clear() }
             val stream = runner.mintForPlay(
@@ -143,24 +158,84 @@ class HostDebugRunner(
         }
 
         // Fetch (cached) plan for one title; record every host seen.
-        // Work -> detail -> releases (prints) -> playV2(releaseId,
-        // legacyReleaseId=false for v2 works, MintWarmStarter rule),
-        // merging recipes across prints so one title can cover many
-        // hosts. Stops early once every expected host is in hand;
-        // caps at 8 prints/title so a 300-title scan stays bounded.
+        // Coverage2 root cause (Limrun 90c46dd, tested 38 host-titles
+        // but only streamhg seen, 22 missed): planFor asked ONE
+        // first ranked batch (batchLimit=null -> server best+2) for
+        // at most 8 releases, top band only. Ranked batches are
+        // winner-dominated (streamhg), so other hosts hide in wave
+        // 2+ (exclude_recipe_ids), other quality bands (tiers), and
+        // releases past the first 8. Deep fetch therefore walks
+        // waves + bands per release until every expected host is in
+        // hand or has_more/total/fresh-id truth says no more.
+        suspend fun fetchReleaseDeep(releaseId: Int): RecipePlan? {
+            var merged: RecipePlan? = null
+            val seenKeys = LinkedHashSet<String>()
+            val excludeIds = LinkedHashSet<String>()
+            val bands = LinkedHashSet<String?>()
+            bands += null
+            var bandIndex = 0
+            while (bandIndex < bands.size) {
+                val band = bands.elementAt(bandIndex++)
+                var waves = 0
+                while (waves < MAX_WAVES_PER_BAND) {
+                    waves++
+                    planCalls++
+                    val result = runCatching {
+                        catalog.playV2(
+                            releaseId, legacyReleaseId = false,
+                            quality = band,
+                            excludeRecipeIds = excludeIds.toList(),
+                            batchLimit = WAVE_BATCH_LIMIT,
+                        )
+                    }.getOrNull() ?: break
+                    result.tiers.forEach { tier ->
+                        tier.band?.takeIf { it.isNotBlank() }?.let { bands += it }
+                    }
+                    val next = result.recipePlan() ?: break
+                    val fresh = next.recipes.filter {
+                        RecipePlan.recipeIdentityKey(it) !in seenKeys
+                    }
+                    if (fresh.isEmpty()) break
+                    fresh.forEach {
+                        seenKeys += RecipePlan.recipeIdentityKey(it)
+                        it.recipeId?.takeIf { id -> id.isNotBlank() }
+                            ?.let { id -> excludeIds += id }
+                        recipeRelease[RecipePlan.recipeIdentityKey(it)] =
+                            releaseId.toLong()
+                    }
+                    merged = merged?.mergedWith(next.copy(recipes = fresh))
+                        ?: next.copy(recipes = fresh)
+                    val hosts = merged.recipes
+                        .map { (it.host ?: "unknown").lowercase() }.toSet()
+                    if (expected.isNotEmpty() && hosts.containsAll(expected)) {
+                        return merged
+                    }
+                    if (next.hasMoreRecipes == false) break
+                    val total = next.totalRecipes
+                    if (total != null && total > 0 && seenKeys.size >= total) break
+                }
+            }
+            return merged?.takeIf { it.recipes.isNotEmpty() }
+        }
+
         suspend fun planFor(workId: Long): RecipePlan? {
             if (planCache.containsKey(workId)) return planCache[workId]
             scanned++
             val detail = runCatching { catalog.getWorkDetailV2(workId) }.getOrNull()
-            val releaseIds = detail?.releases.orEmpty()
-                .map { it.id }.filter { it > 0 }.distinct()
+            // Spread releases: distinct season/episode/resolution
+            // first (series first-8 are same-host episodes), cap 24.
+            val releases = detail?.releases.orEmpty()
+                .filter { it.id > 0 }.distinctBy { it.id }
+            val spread = releases.distinctBy {
+                Triple(it.season, it.episode, it.resolution)
+            } + releases
+            val releaseIds = spread.map { it.id }.distinct()
+                .take(MAX_RELEASES_PER_TITLE)
             var plan: RecipePlan? = null
             var tried = 0
-            for (releaseId in releaseIds.take(8)) {
+            for (releaseId in releaseIds) {
                 tried++
-                val next = runCatching {
-                    catalog.playV2(releaseId, legacyReleaseId = false)
-                }.getOrNull()?.recipePlan()
+                val next = fetchReleaseDeep(releaseId)
                 if (next != null) {
                     plan = plan?.mergedWith(next) ?: next
                     val hosts = plan.recipes
@@ -169,32 +244,80 @@ class HostDebugRunner(
                 }
             }
             plan = plan?.takeIf { it.recipes.isNotEmpty() }
-            planDiag[workId] = "detail=${detail != null} releases=${releaseIds.size} " +
-                "playTried=$tried recipes=${plan?.recipes?.size ?: 0}"
+            planDiag[workId] = "detail=${detail != null} releases=${releases.size} " +
+                "playTried=$tried planCalls=$planCalls recipes=${plan?.recipes?.size ?: 0} " +
+                "hosts=${plan?.recipes?.map { (it.host ?: "unknown").lowercase() }?.distinct().orEmpty()}"
             planCache[workId] = plan
             plan?.recipes?.forEach { seenHosts += (it.host ?: "unknown").lowercase() }
             return plan
         }
 
-        // Phase 1: explicit every-host coverage.
+        // Phase 1: explicit every-host coverage. Backend
+        // host-title seeds first (deterministic), then deep scan
+        // with browse refill until all expected tested or bounds hit.
         if (expected.isNotEmpty()) {
-            val scanCap = minOf(pool.size, maxOf(totalTitles * 3, 300))
-            for ((workId, post) in pool) {
-                if (testedHosts.containsAll(expected)) break
-                if (scanned >= scanCap) break
-                val title = post.title
+            val seedsByHost = cfg.hostTitles.groupBy { it.host }
+            if (seedsByHost.isNotEmpty()) {
+                emit("HOST_SEEDS hosts=${seedsByHost.keys.sorted()} " +
+                    "seeds=${cfg.hostTitles.size}")
+            }
+            for (host in expected) {
+                if (host in testedHosts) continue
+                for (seed in seedsByHost[host].orEmpty()) {
+                    if (host in testedHosts) break
+                    val plan = when {
+                        seed.releaseId > 0 && seed.releaseId <= Int.MAX_VALUE ->
+                            fetchReleaseDeep(seed.releaseId.toInt())
+                        seed.workId > 0 -> planFor(seed.workId)
+                        else -> null
+                    }
+                    plan?.recipes?.forEach {
+                        seenHosts += (it.host ?: "unknown").lowercase()
+                    }
+                    val recipe = plan?.recipes?.firstOrNull {
+                        (it.host ?: "").lowercase() == host
+                    }
+                    if (plan == null || recipe == null) {
+                        emit("HOST_SEED host=$host work=${seed.workId} " +
+                            "release=${seed.releaseId} result=no_recipe_for_host")
+                        continue
+                    }
+                    emit("HOST_COVERAGE host=$host title=${seed.title.take(60)} " +
+                        "work=${seed.workId} source=seed")
+                    testHost(host, seed.title.ifBlank { "seed" },
+                        seed.workId, plan, recipe, System.currentTimeMillis())
+                }
+            }
+            var poolIndex = 0
+            while (!testedHosts.containsAll(expected) && scanned < MAX_SCAN_TITLES) {
+                if (poolIndex >= pool.size) {
+                    if (browseExhausted) break
+                    val before = posts.size
+                    refillPool(posts.size + 500)
+                    if (posts.size == before) break
+                    pool = posts.entries
+                        .filter { it.key !in planCache }
+                        .shuffled(Random(started + pages))
+                    poolIndex = 0
+                    emit("titlesPoolRefill=${pool.size} browsePages=$pages scanned=$scanned")
+                    continue
+                }
+                val (workId, post) = pool[poolIndex++]
+                if (planCache.containsKey(workId)) continue
                 val plan = planFor(workId) ?: continue
                 val byHost = plan.recipes.groupBy { (it.host ?: "unknown").lowercase() }
                 for (host in expected) {
                     if (host in testedHosts) continue
                     val recipe = byHost[host]?.firstOrNull() ?: continue
-                    emit("HOST_COVERAGE host=$host title=${title.take(60)} work=$workId")
-                    testHost(host, title, workId, plan, recipe, System.currentTimeMillis())
+                    emit("HOST_COVERAGE host=$host title=${post.title.take(60)} work=$workId")
+                    testHost(host, post.title, workId, plan, recipe,
+                        System.currentTimeMillis())
                 }
             }
             emit(
                 "HOST_COVERAGE_DONE tested=${expected.count { it in testedHosts }}" +
-                    "/${expected.size} scannedTitles=$scanned",
+                    "/${expected.size} scannedTitles=$scanned planCalls=$planCalls " +
+                    "browsePages=$pages browseExhausted=$browseExhausted",
             )
         }
         // Phase 2: random-title depth (all hosts in each plan).
@@ -212,6 +335,9 @@ class HostDebugRunner(
                     cfg.hostFilter.isEmpty() || it.lowercase() in cfg.hostFilter
                 }
             for ((host, recipes) in byHost) {
+                // Depth cap: one winner host must not eat the run
+                // (90c46dd: 38/38 streamhg). Max 3 tests per host.
+                if ((hostTestCount[host.lowercase()] ?: 0) >= MAX_TESTS_PER_HOST) continue
                 testHost(host, title, workId, plan, recipes.first(), t0)
             }
         }
@@ -222,7 +348,8 @@ class HostDebugRunner(
         emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
         emit("HOSTS_MISSED=${missed.size} hosts=$missed")
         missed.forEach {
-            emit("HOST $it MISSED reason=no_title_found_in_scan scannedTitles=$scanned")
+            emit("HOST $it MISSED reason=no_recipe_in_deep_scan " +
+                "scannedTitles=$scanned planCalls=$planCalls browseExhausted=$browseExhausted")
         }
         val extra = testedHosts.filter { expected.isNotEmpty() && it !in expected }
         if (extra.isNotEmpty()) emit("HOSTS_EXTRA=${extra.size} hosts=$extra")
@@ -375,4 +502,13 @@ class HostDebugRunner(
             else -> f.errorClass.wire
         }
     }
+    companion object {
+        const val MAX_BROWSE_PAGES = 60
+        const val MAX_SCAN_TITLES = 2000
+        const val MAX_RELEASES_PER_TITLE = 24
+        const val MAX_WAVES_PER_BAND = 10
+        const val WAVE_BATCH_LIMIT = 6
+        const val MAX_TESTS_PER_HOST = 3
+    }
+
 }
