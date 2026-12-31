@@ -82,7 +82,14 @@ class HostDebugViewModel @Inject constructor(
                 val report = HostDebugRunner(
                     catalog, config, deviceLine(),
                 ).run(totalTitles) { line ->
-                    _log.value += line + "\n"
+                    // Cap interim appends: _log += line is O(n^2)
+                    // copying + full-log recompose per line over
+                    // thousands of lines. The full report replaces
+                    // _log below before upload/share, so nothing
+                    // in the uploaded report is lost.
+                    if (_log.value.length < MAX_INTERIM_LOG_CHARS) {
+                        _log.value += line + "\n"
+                    }
                 }
                 _log.value = "run_id=$lastRunId network=${networkType()}\n" + report
                 // Auto-upload root cause (90c46dd: ticked, never
@@ -94,6 +101,12 @@ class HostDebugViewModel @Inject constructor(
                 if (autoUploadConsent) uploadNow()
             } catch (e: Exception) {
                 _log.value += "RUN FAILED ${e.javaClass.simpleName}: ${e.message}\n"
+                // Consented auto-upload must also fire on a failed
+                // run: the partial log is exactly the evidence
+                // needed, and uploadNow has no _running guard.
+                if (autoUploadConsent && lastRunId.isNotBlank()) {
+                    uploadNow()
+                }
             } finally {
                 _running.value = false
             }
@@ -180,5 +193,9 @@ class HostDebugViewModel @Inject constructor(
         return base + " metered=" + metered +
             " downKbps=" + caps.linkDownstreamBandwidthKbps +
             " upKbps=" + caps.linkUpstreamBandwidthKbps
+    }
+
+    companion object {
+        const val MAX_INTERIM_LOG_CHARS = 120_000
     }
 }

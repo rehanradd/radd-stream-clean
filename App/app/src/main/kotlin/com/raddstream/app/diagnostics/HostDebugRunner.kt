@@ -115,6 +115,15 @@ class HostDebugRunner(
         val recipeRelease = HashMap<String, Long>()
         val hostTestCount = HashMap<String, Int>()
         val testedWorkHosts = HashSet<Pair<Long, String>>()
+        // Deep-walk stop truth (Limrun 1f26676: 18751 plan calls,
+        // 81 min): one title never carries ALL expected hosts, so
+        // containsAll(expected) never stopped the walk. Stop as
+        // soon as every still-UNTESTED expected host is in hand;
+        // tested hosts in hand add nothing to coverage.
+        fun huntDone(hosts: Set<String>): Boolean =
+            expected.isNotEmpty() && hosts.containsAll(
+                expected.filter { it !in testedHosts }.toSet(),
+            )
 
         suspend fun testHost(
             host: String, title: String, workId: Long,
@@ -250,10 +259,7 @@ class HostDebugRunner(
                     }
                     if (freshKeys.isEmpty()) break
                     absorb(next.recipes, next)
-                    val hosts = hostsInHand()
-                    if (expected.isNotEmpty() && hosts.containsAll(expected)) {
-                        return merged
-                    }
+                    if (huntDone(hostsInHand())) return merged
                     if (next.hasMoreRecipes == false) break
                     val total = next.totalRecipes
                     if (total != null && total > 0 && excludeIds.size >= total) break
@@ -263,9 +269,8 @@ class HostDebugRunner(
             // vidrock_dl, gd_*) never appear in a play plan; their
             // recipes ride prepare qualities. Without this they are
             // missed by construction, however deep the play scan.
-            val hostsNow = hostsInHand()
             if (hunt && allowPrepare && planCalls < MAX_PLAN_CALLS &&
-                (expected.isEmpty() || !hostsNow.containsAll(expected))
+                !huntDone(hostsInHand())
             ) {
                 planCalls++
                 val prepare = runCatching {
@@ -314,7 +319,7 @@ class HostDebugRunner(
                 }
                 val hosts = plan?.recipes.orEmpty()
                     .map { (it.host ?: "unknown").lowercase() }.toSet()
-                if (expected.isNotEmpty() && hosts.containsAll(expected)) break
+                if (huntDone(hosts)) break
                 // Bound the hunt: 24 prints x deep waves per title is
                 // unbounded time when a title only ever serves hosts
                 // already in hand.
@@ -348,21 +353,48 @@ class HostDebugRunner(
                 if (host in testedHosts) continue
                 for (seed in seedsByHost[host].orEmpty()) {
                     if (host in testedHosts) break
-                    val plan = when {
+                    var plan = when {
                         seed.releaseId > 0 && seed.releaseId <= Int.MAX_VALUE ->
                             fetchReleaseDeep(seed.releaseId.toInt())
                         seed.workId > 0 -> planFor(seed.workId)
                         else -> null
                     }
+                    var recipe = plan?.recipes?.firstOrNull {
+                        (it.host ?: "").lowercase() == host
+                    }
+                    // Wrong-print seed: the seeded release may not
+                    // carry the host while another print of the same
+                    // work does. Try the work's prints before
+                    // declaring no_recipe (1f26676: 45 seed misses).
+                    if (recipe == null && seed.releaseId > 0 &&
+                        seed.workId > 0 && !budgetExhausted
+                    ) {
+                        val workPlan = planFor(seed.workId)
+                        val workRecipe = workPlan?.recipes?.firstOrNull {
+                            (it.host ?: "").lowercase() == host
+                        }
+                        if (workRecipe != null) {
+                            emit("HOST_SEED_FALLBACK host=$host " +
+                                "work=${seed.workId} " +
+                                "seedRelease=${seed.releaseId} " +
+                                "result=work_plan_recipe")
+                            plan = workPlan
+                            recipe = workRecipe
+                        }
+                    }
                     plan?.recipes?.forEach {
                         seenHosts += (it.host ?: "unknown").lowercase()
                     }
-                    val recipe = plan?.recipes?.firstOrNull {
-                        (it.host ?: "").lowercase() == host
-                    }
                     if (plan == null || recipe == null) {
+                        // planHosts proves in one line whether the
+                        // backend served nothing, other hosts, or a
+                        // different label for this host family.
+                        val planHosts = plan?.recipes.orEmpty()
+                            .map { (it.host ?: "unknown").lowercase() }
+                            .distinct().sorted()
                         emit("HOST_SEED host=$host work=${seed.workId} " +
-                            "release=${seed.releaseId} result=no_recipe_for_host")
+                            "release=${seed.releaseId} " +
+                            "result=no_recipe_for_host planHosts=$planHosts")
                         continue
                     }
                     emit("HOST_COVERAGE host=$host title=${seed.title.take(60)} " +
@@ -413,6 +445,16 @@ class HostDebugRunner(
         var phase2NoneShown = 0
         for ((workId, post) in pool) {
             if (phase2Titles >= totalTitles.coerceIn(1, 200)) break
+            // Budget spent in phase 1: do not burn a detail fetch
+            // per remaining pool title for plans that cannot run.
+            if (budgetExhausted &&
+                (workId to false) !in planCache &&
+                (workId to true) !in planCache
+            ) {
+                emit("PHASE2_STOP reason=plan_call_budget_exhausted " +
+                    "planCalls=$planCalls phase2Titles=$phase2Titles")
+                break
+            }
             val title = post.title
             val t0 = System.currentTimeMillis()
             val plan = planFor(workId, hunt = false)
@@ -505,30 +547,121 @@ class HostDebugRunner(
             ?.filter { it.isNotEmpty() }.orEmpty()
 
 
-    /** Extractor play probe: tracks/codecs/duration without UI.
+    /** Extractor play probe: tracks/codecs without UI.
      *  First-frame/beacon need real player; this proves container
-     *  opens + track shape on this device/network. */
+     *  opens + track shape on this device/network.
+     *  HLS root cause (Limrun 1f26676): MediaExtractor cannot parse
+     *  an .m3u8 playlist, so every protocol=hls host failed
+     *  IOException despite mint PASS + segment legs 200, while
+     *  every progressive host passed. For HLS, resolve master ->
+     *  video variant -> first segment (or fMP4 init) with the
+     *  minted headers and probe THAT; headers were never the gap. */
     private suspend fun playProbeLine(
         host: String,
         minted: com.raddstream.app.player.recipe.MintedRecipe,
     ): String = withContext(Dispatchers.IO) {
         val t0 = System.currentTimeMillis()
         val result = withTimeoutOrNull(cfg.timeoutMs) {
+            var stage = "extractor"
+            var via = "direct"
             runCatching {
+                var targetUrl = minted.fileUrl
+                val isHls = minted.recipe.protocol
+                    ?.contains("hls", ignoreCase = true) == true ||
+                    minted.fileUrl.substringBefore('?')
+                        .endsWith(".m3u8", ignoreCase = true)
+                if (isHls) {
+                    stage = "playlist"
+                    var levels = 0
+                    while (levels < 3) {
+                        levels++
+                        val playlist = fetchPlaylistText(
+                            targetUrl, minted.headers,
+                        ) ?: return@runCatching
+                            "FAIL playlist_fetch stage=playlist via=$via"
+                        val target = hostDebugHlsProbeTarget(
+                            playlist, targetUrl,
+                        ) ?: return@runCatching
+                            "FAIL empty_playlist stage=playlist via=$via"
+                        targetUrl = target.url
+                        via = target.kind
+                        if (!target.isVariant) {
+                            if (target.encrypted) {
+                                return@runCatching
+                                    "SKIP encrypted_hls_segment via=$via"
+                            }
+                            break
+                        }
+                    }
+                    stage = "extractor"
+                }
                 val extractor = android.media.MediaExtractor()
                 try {
-                    extractor.setDataSource(minted.fileUrl, minted.headers)
+                    extractor.setDataSource(targetUrl, minted.headers)
                     val tracks = (0 until extractor.trackCount).map { i ->
                         val format = extractor.getTrackFormat(i)
                         format.getString(android.media.MediaFormat.KEY_MIME) ?: "?"
                     }
-                    "tracks=${tracks.size} codecs=$tracks"
+                    "tracks=${tracks.size} codecs=$tracks via=$via"
                 } finally {
                     extractor.release()
                 }
-            }.getOrElse { "FAIL ${it.javaClass.simpleName}" }
+            }.getOrElse {
+                "FAIL ${it.javaClass.simpleName} stage=$stage via=$via"
+            }
         } ?: "FAIL timeout"
         "PLAYPROBE $host ms=${System.currentTimeMillis() - t0} $result"
+    }
+
+    /** Playlist GET with minted headers, manual redirects (headers
+     *  re-applied per hop, same as DLBYTES), capped body. Null on
+     *  any non-2xx/network failure; URL never logged. */
+    private fun fetchPlaylistText(
+        startUrl: String,
+        headers: Map<String, String>,
+    ): String? {
+        var url = startUrl
+        var hops = 0
+        while (hops < 6) {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = cfg.timeoutMs.toInt()
+            conn.readTimeout = cfg.timeoutMs.toInt()
+            headers.forEach { (k, v) ->
+                if (!k.equals("Range", true)) {
+                    conn.setRequestProperty(k, v)
+                }
+            }
+            val status = conn.responseCode
+            if (status in 300..399) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) return null
+                url = URL(URL(url), location).toString()
+                hops++
+                continue
+            }
+            if (status !in 200..299) {
+                conn.disconnect()
+                return null
+            }
+            val body = conn.inputStream.use { stream ->
+                val buffer = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                while (out.size() < MAX_PLAYLIST_BYTES) {
+                    val read = stream.read(
+                        buffer, 0,
+                        minOf(buffer.size, MAX_PLAYLIST_BYTES - out.size()),
+                    )
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
+            conn.disconnect()
+            return body
+        }
+        return null
     }
 
     /** Download bytes probe: Range GET, redirect hops logged by
@@ -614,6 +747,7 @@ class HostDebugRunner(
         const val MAX_NO_NEW_HOST_PRINTS = 4
         const val MAX_PREPARE_PRINTS = 3
         const val MAX_DEPTH_RELEASES = 3
+        const val MAX_PLAYLIST_BYTES = 1_048_576
     }
 }
 
@@ -661,4 +795,77 @@ internal fun hostDebugSpreadReleaseIds(
         Triple(it.season, it.episode, it.resolution)
     } + usable
     return spread.map { it.id }.distinct().take(cap)
+}
+
+/** One HLS probe step: a variant playlist to fetch next, or the
+ *  media segment/init to hand to MediaExtractor. */
+internal data class HostDebugHlsTarget(
+    val url: String,
+    val isVariant: Boolean,
+    /** hls-variant | hls-segment | hls-init */
+    val kind: String,
+    val encrypted: Boolean = false,
+)
+
+/**
+ * Generic HLS probe target (no host/domain knowledge): master
+ * playlist -> best video variant (RESOLUTION + video CODECS first,
+ * BANDWIDTH tiebreak, so an audio-only variant is never probed as
+ * if it were the video); media playlist -> #EXT-X-MAP init when
+ * present (fMP4 segment alone has no moov/track table), else the
+ * first segment. Relative URIs resolve against [baseUrl].
+ * Encrypted media playlists are flagged: MediaExtractor cannot
+ * decode them, so the probe must SKIP, not FAIL the host.
+ */
+internal fun hostDebugHlsProbeTarget(
+    playlist: String,
+    baseUrl: String,
+): HostDebugHlsTarget? {
+    fun resolve(uri: String): String? =
+        runCatching { URL(URL(baseUrl), uri.trim()).toString() }.getOrNull()
+    val lines = playlist.lineSequence().map { it.trim() }
+        .filter { it.isNotEmpty() }.toList()
+    // Master playlist: #EXT-X-STREAM-INF:<attrs> then variant URI.
+    var best: Pair<Int, Long>? = null
+    var bestUrl: String? = null
+    for (i in lines.indices) {
+        val line = lines[i]
+        if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+        val uri = lines.getOrNull(i + 1)
+            ?.takeIf { !it.startsWith("#") } ?: continue
+        val attrs = line.substringAfter(':', "").uppercase()
+        var score = 0
+        if ("RESOLUTION=" in attrs) score += 2
+        if (listOf("AVC", "HEV", "HVC", "VP9", "AV1", "MP4V")
+                .any { it in attrs }
+        ) score += 2
+        val bandwidth = Regex("BANDWIDTH=(\\d+)").find(attrs)
+            ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val key = score to bandwidth
+        if (best == null || key.first > best!!.first ||
+            (key.first == best!!.first && key.second > best!!.second)
+        ) {
+            best = key
+            bestUrl = resolve(uri)
+        }
+    }
+    if (bestUrl != null) {
+        return HostDebugHlsTarget(bestUrl, true, "hls-variant")
+    }
+    val encrypted = lines.any {
+        it.startsWith("#EXT-X-KEY") &&
+            !it.uppercase().contains("METHOD=NONE")
+    }
+    val mapUri = lines.firstOrNull { it.startsWith("#EXT-X-MAP") }
+        ?.let { Regex("URI=\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+    if (mapUri != null) {
+        return resolve(mapUri)?.let {
+            HostDebugHlsTarget(it, false, "hls-init", encrypted)
+        }
+    }
+    val segment = lines.firstOrNull { !it.startsWith("#") }
+        ?: return null
+    return resolve(segment)?.let {
+        HostDebugHlsTarget(it, false, "hls-segment", encrypted)
+    }
 }

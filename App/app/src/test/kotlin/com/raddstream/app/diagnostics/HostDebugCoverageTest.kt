@@ -4,6 +4,8 @@ import com.raddstream.app.network.models.ReleaseDetail
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -57,5 +59,73 @@ class HostDebugCoverageTest {
         )
         // E02 and the 720p print surface before same-episode dupes.
         assertEquals(listOf(1, 4, 5, 2), ids)
+    }
+
+    // Limrun 1f26676: every HLS host PLAYPROBE FAIL IOException
+    // because MediaExtractor was fed the .m3u8 playlist itself.
+    @Test fun hlsMasterPicksVideoVariantNotAudioOnly() {
+        val master = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="audio.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"
+            audio.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401f,mp4a.40.2"
+            v360/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2"
+            v720/index.m3u8
+        """.trimIndent()
+        val target = hostDebugHlsProbeTarget(
+            master, "https://cdn.example.com/a/master.m3u8?tok=1",
+        )
+        assertEquals(
+            "https://cdn.example.com/a/v720/index.m3u8", target?.url,
+        )
+        assertTrue(target!!.isVariant)
+        assertEquals("hls-variant", target.kind)
+    }
+
+    @Test fun hlsMediaPicksFirstSegmentAndFlagsEncryption() {
+        val media = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:6
+            #EXTINF:6.0,
+            seg-0001.ts
+            #EXTINF:6.0,
+            seg-0002.ts
+        """.trimIndent()
+        val target = hostDebugHlsProbeTarget(
+            media, "https://cdn.example.com/v720/index.m3u8",
+        )
+        assertEquals(
+            "https://cdn.example.com/v720/seg-0001.ts", target?.url,
+        )
+        assertEquals("hls-segment", target?.kind)
+        assertEquals(false, target?.encrypted)
+        val encrypted = hostDebugHlsProbeTarget(
+            "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\"\n" +
+                "#EXTINF:6.0,\nseg.ts\n",
+            "https://cdn.example.com/v/index.m3u8",
+        )
+        assertEquals(true, encrypted?.encrypted)
+    }
+
+    @Test fun hlsFmp4ProbesInitSegment() {
+        val media = """
+            #EXTM3U
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:6.0,
+            seg-0001.m4s
+        """.trimIndent()
+        val target = hostDebugHlsProbeTarget(
+            media, "https://cdn.example.com/v/index.m3u8",
+        )
+        assertEquals("https://cdn.example.com/v/init.mp4", target?.url)
+        assertEquals("hls-init", target?.kind)
+        assertNull(
+            hostDebugHlsProbeTarget(
+                "#EXTM3U\n#EXT-X-ENDLIST\n",
+                "https://cdn.example.com/v/index.m3u8",
+            ),
+        )
     }
 }
