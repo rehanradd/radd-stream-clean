@@ -2587,6 +2587,7 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || hasDownloadProgress,
                     onFullscreenInline = onFullscreenInline,
+                    onInlineStalled = { viewModel.onInlinePreviewStalled() },
                     playerViewModel = playerViewModel,
                     playerAvailable = playerAvailable,
                     playerStarted = playerStarted,
@@ -4406,6 +4407,8 @@ private fun DetailHeroSection(
      *  must play that pick, never the primary inline copy. */
     inlineMatchesSelection: Boolean = true,
     onResolveInlineSelection: () -> Unit = {},
+    /** Inline winner stalled after Play: mint the next recipe. */
+    onInlineStalled: () -> Unit = {},
     deadEndReason: String? = null,
     onTryAgain: () -> Unit = {},
     // Exact player layout (screenshot 26 Dec): top-right CC/settings/
@@ -4627,6 +4630,16 @@ private fun DetailHeroSection(
                     posterUrl = posterUrl,
                     title = detailDisplayTitle(post),
                     onFailed = { inlineFailed = true },
+                    onStalled = {
+                        // Winner stalled: keep Play intent, show the
+                        // loader, and let the ViewModel mint the next
+                        // recipe; pendingInlineStart re-starts inline
+                        // the moment the new copy publishes.
+                        tapLoading = true
+                        pendingInlineStart = true
+                        inlineStarted = false
+                        onInlineStalled()
+                    },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
                     // Fullscreen transfers even while loading:
                     // heroLoading must not disable the door.
@@ -5080,6 +5093,28 @@ internal fun detailInlineTapAction(started: Boolean, playing: Boolean): DetailIn
         else -> DetailInlineTapAction.RESUME
     }
 
+/**
+ * Inline winner-stall skip (31 Dec 2026, Avengers: Doomsday): the
+ * Detail inline player is its own ExoPlayer, outside the service
+ * player's start/mid-play watchdogs, so a minted winner that renders
+ * a frame and then never advances sat at 0:00 forever with no error
+ * and no next-recipe hop. After the viewer's Play tap, eight seconds
+ * with no playhead advance while playing intent is on abandons this
+ * copy for the next recipe. Paused/capped/error/pre-tap never fire:
+ * those are viewer intent or already-handled states. Pure.
+ */
+internal const val DETAIL_INLINE_STALL_SKIP_MS: Long = 8_000L
+
+internal fun detailInlineStallShouldSkip(
+    userStarted: Boolean,
+    playing: Boolean,
+    paused: Boolean,
+    capped: Boolean,
+    inlineError: Boolean,
+    msSinceProgress: Long,
+): Boolean = userStarted && playing && !paused && !capped && !inlineError &&
+    msSinceProgress >= DETAIL_INLINE_STALL_SKIP_MS
+
 /** Muted preview cap: reading the page must not download the whole title. */
 internal const val DETAIL_INLINE_PREVIEW_CAP_MS: Long = 90_000L
 
@@ -5327,6 +5362,7 @@ private fun DetailInlineTitlePlayer(
     posterUrl: String?,
     title: String,
     onFailed: () -> Unit,
+    onStalled: () -> Unit = onFailed,
     onFullscreen: (Long, Long) -> Unit,
     fullscreenEnabled: Boolean,
     paused: Boolean = false,
@@ -5393,6 +5429,10 @@ private fun DetailInlineTitlePlayer(
         }
     }
     val inlineFreezeRetries = remember(identityKey, preview.releaseId) { intArrayOf(0) }
+    // Winner-stall clock: last advancing playhead + when it moved.
+    val inlineStallClock = remember(identityKey, preview.releaseId, preview.recipeId) {
+        longArrayOf(-1L, 0L, 0L) // lastPos, lastProgressAt, fired
+    }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
     val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, started) {
@@ -5590,6 +5630,47 @@ private fun DetailInlineTitlePlayer(
             if (nextDur != durationMs) durationMs = nextDur
             val nextBuf = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
             if (kotlin.math.abs(nextBuf - bufferedMs) >= 1000L) bufferedMs = nextBuf
+            // Winner stall: Play intent on, playhead not advancing
+            // (buffering at 0:00, frozen frame, silent hang) for the
+            // full budget -> skip to the next recipe once. A seek in
+            // flight and any pause reset the clock, never fire.
+            run {
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                val posNow = player.currentPosition.coerceAtLeast(0L)
+                val seekInFlight = inlineSeekHold[0] >= 0L &&
+                    nowMs - inlineSeekHold[1] < 2_500L
+                if (!userStartedState || !playing || paused || capped ||
+                    inlineError || seekInFlight
+                ) {
+                    inlineStallClock[0] = posNow
+                    inlineStallClock[1] = nowMs
+                } else if (inlineStallClock[0] < 0L ||
+                    kotlin.math.abs(posNow - inlineStallClock[0]) >= 500L
+                ) {
+                    inlineStallClock[0] = posNow
+                    inlineStallClock[1] = nowMs
+                } else if (inlineStallClock[2] == 0L &&
+                    detailInlineStallShouldSkip(
+                        userStarted = userStartedState,
+                        playing = playing,
+                        paused = paused,
+                        capped = capped,
+                        inlineError = inlineError,
+                        msSinceProgress = nowMs - inlineStallClock[1],
+                    )
+                ) {
+                    inlineStallClock[2] = 1L
+                    android.util.Log.w(
+                        "RaddPlayer",
+                        "detail inline winner stalled pos=" + posNow +
+                            " host=" + (preview.host ?: "?") +
+                            " skipping to next recipe",
+                    )
+                    playing = false
+                    player.playWhenReady = false
+                    onStalled()
+                }
+            }
             // GoT freeze: voice/clock runs, no video frame 4s -> one
             // in-place reload at live position, then honest error.
             if (com.raddstream.app.player.voiceWithoutVideoFreeze(

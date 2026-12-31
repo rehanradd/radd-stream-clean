@@ -6999,6 +6999,10 @@ class DetailViewModel @Inject constructor(
         val scopeKey: String? = null,
     )
     private var prewarmMint: PrewarmMint? = null
+    /** Inline copies that stalled after Play, per print scope:
+     *  never re-mint the same winner in this Detail session. */
+    private val inlineStalledRecipeIds = mutableSetOf<String>()
+    private var inlineStallJob: Job? = null
     private val warmedRungHandles = mutableSetOf<String>()
     /** Instant gaps: one in-flight handle warm per handle, shared by rung pass and playLadder. */
     private val warmHandleInFlight = mutableMapOf<String, Deferred<Boolean>>()
@@ -7861,6 +7865,113 @@ class DetailViewModel @Inject constructor(
                 ) {
                     st.copy(inlinePreview = prev.copy(durationMs = dur))
                 } else st
+            }
+        }
+    }
+
+    /**
+     * Inline winner stall (31 Dec 2026, Avengers: Doomsday): the
+     * minted winner rendered a frame then never advanced, and the
+     * inline player has no service watchdog to hop copies. Abandon
+     * that recipe and mint the NEXT recipe in the same plan
+     * (stalled ids excluded), publishing it as the new inline copy;
+     * the hero's pending-start then plays it under the same Play
+     * tap. No next recipe / all fail: clear the preview so the hero
+     * falls back to its Play/Retry doors instead of a frozen frame.
+     * Synchronous clear first: the hero must not re-start the
+     * stalled copy while the next mint runs.
+     */
+    fun onInlinePreviewStalled() {
+        val stalled = _uiState.value.inlinePreview ?: return
+        stalled.recipeId?.takeIf { it.isNotBlank() }?.let {
+            inlineStalledRecipeIds += it
+        }
+        _uiState.update { it.copy(inlinePreview = null) }
+        inlineStallJob?.cancel()
+        inlineStallJob = viewModelScope.launch {
+            try {
+                val print = _uiState.value.layout?.let { layout ->
+                    inlineTransferPrint(layout, stalled.releaseId)
+                }
+                val cached = preresolvedResult?.takeIf {
+                    preresolvedReleaseId == stalled.releaseId
+                }
+                val result = cached ?: print?.let {
+                    fetchPlayV2Bundle(it, initialPlayBand(it))
+                }
+                val plan = result?.recipePlan()?.withSubtitlePreference()
+                if (print == null || result == null || plan == null ||
+                    plan.recipes.isEmpty()
+                ) {
+                    Log.w("DetailMintRace", "inline stall: no next recipe plan")
+                    return@launch
+                }
+                val attempt = recipeRunner().mintFrom(
+                    plan,
+                    startRecipeId = null,
+                    triedIds = inlineStalledRecipeIds.toSet(),
+                )
+                val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+                if (minted == null) {
+                    Log.w("DetailMintRace", "inline stall: next recipes all failed")
+                    return@launch
+                }
+                // Title/scope may have moved while minting: never
+                // publish a copy for a print no longer on screen.
+                val current = _uiState.value
+                if (current.post == null || current.inlinePreview != null) {
+                    return@launch
+                }
+                val protocol = minted.recipe.protocol ?: result.protocol
+                if (!detailInlinePreviewAllowed(
+                        kidsBlocked = current.kidsBlocked,
+                        url = minted.fileUrl,
+                        protocol = protocol,
+                        hasDrm = false,
+                    )
+                ) return@launch
+                Log.i(
+                    "DetailMintRace",
+                    "inline stall skip host=" + (stalled.host ?: "?") +
+                        " -> host=" + (minted.recipe.host ?: "?"),
+                )
+                _uiState.update {
+                    it.copy(
+                        inlinePreview = DetailInlinePreview(
+                            url = minted.fileUrl,
+                            headers = minted.headers,
+                            protocol = protocol,
+                            releaseId = print.releaseId,
+                            autoplayAllowed = false,
+                            subtitles = recipeSubtitleTracks(minted.recipe),
+                            subtitleLanguage = LanguageDefaults
+                                .effectiveSubtitleLanguage(
+                                    storedSubtitleLanguage, userRegion,
+                                ),
+                            audioLanguage = effectiveDetailAudioPick(),
+                            provenAudioLanguages =
+                                mintedProvenAudioLanguages(minted.recipe),
+                            recipeId = minted.recipe.recipeId,
+                            host = minted.recipe.host,
+                            band = minted.band,
+                            season = print.season,
+                            episode = print.episodeFrom,
+                            durationMs = stalled.durationMs.takeIf { d -> d > 0L }
+                                ?: detailInlineDurationMs(
+                                    minted.recipe.durationS,
+                                    minted.recipe.expectedRuntimeS,
+                                    minted.recipe.durationTier(),
+                                    null,
+                                    current.post?.runtimeMinutes,
+                                ),
+                        ),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Log.w("DetailMintRace", "inline stall skip failed: " +
+                    e::class.java.simpleName)
             }
         }
     }
