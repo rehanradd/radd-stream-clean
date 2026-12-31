@@ -7496,6 +7496,23 @@ private fun PrimaryActions(
                 )
             }
         }
+        // 31 Dec 2026: a stopped download names why under the
+        // same minimal pill (Retry alone was silent about the
+        // reason Downloads already knew). One plain line, no
+        // circle/ring, no new card.
+        if (showDownloadMorph) {
+            downloadProgress?.takeIf {
+                it.state == DeviceDownloadState.FAILED ||
+                    it.state == DeviceDownloadState.PARTIAL ||
+                    it.state == DeviceDownloadState.PAUSED
+            }?.failureReason?.let { reason ->
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

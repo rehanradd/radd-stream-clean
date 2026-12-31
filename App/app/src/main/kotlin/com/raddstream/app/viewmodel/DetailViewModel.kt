@@ -24,6 +24,7 @@ import com.raddstream.app.data.cache.CacheCoordinator
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.data.cache.NetworkClass
+import com.raddstream.app.data.cache.CacheTaskEntity
 import com.raddstream.app.data.cache.ReuseDecision
 import com.raddstream.app.data.cache.SmartDownloadAdoption
 import com.raddstream.app.data.downloads.DeviceDownload
@@ -100,6 +101,7 @@ import com.raddstream.app.player.recipe.ladderPlayUsesPrintPath
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
+import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.repository.FollowedSeriesRepository
@@ -1398,6 +1400,12 @@ class DetailViewModel @Inject constructor(
     private val downloadAdTriggers: DownloadAdTriggers? = null,
     // Null in hand-built tests; Hilt supplies the real purge.
     private val resumeIdentityPurge: ResumeIdentityPurge? = null,
+    /**
+     * 31 Dec 2026: the cache-keep ledger Downloads reads. Detail
+     * observed only device-file rows, so a failed keep was silent
+     * here. Null in hand-built tests = device rows only, as before.
+     */
+    private val cacheRepository: CacheRepository? = null,
 ) : ViewModel() {
 
     /**
@@ -1675,6 +1683,7 @@ class DetailViewModel @Inject constructor(
     // init like bannerHandles (2026-11-28 NPE): the collector's first
     // emit runs publishDownloadProgress, which reads these.
     private var latestDownloadRows: List<DeviceDownload> = emptyList()
+    private var latestKeepTasks: List<CacheTaskEntity> = emptyList()
     private var lastDownloadProgress: DetailDownloadProgress? = null
     private var lastDownloadProgressPublishMs: Long = 0L
 
@@ -1699,6 +1708,7 @@ class DetailViewModel @Inject constructor(
         observeFavorite()
         observeEntitlement()
         observeDownloads()
+        observeKeeps()
         // Deleted-file truth (30 Dec 2026): reconcile READY rows
         // on Detail open, not only when the Downloads tab opens —
         // a file deleted outside the app kept painting
@@ -1806,6 +1816,22 @@ class DetailViewModel @Inject constructor(
                 // Spacious progress lane: the inline progress row and
                 // the sheet rungs ride the same collector, from the
                 // same rows — one ledger, three paintings of it.
+                publishDownloadProgress()
+            }
+        }
+    }
+
+    /**
+     * 31 Dec 2026: keep-ledger ticks republish the same pill —
+     * Downloaded / % / Failed+reason for a keep, not only for a
+     * device-file row. Read-only here; taps route in
+     * [pauseActiveDownload]/[resumeActiveDownload].
+     */
+    private fun observeKeeps() {
+        val repo = cacheRepository ?: return
+        viewModelScope.launch {
+            repo.tasksFlow().collect { tasks ->
+                latestKeepTasks = tasks
                 publishDownloadProgress()
             }
         }
@@ -2017,7 +2043,7 @@ class DetailViewModel @Inject constructor(
                 row.scope.season == picked || row.handle in handles
             }
         }
-        val candidate = activeDownloadForTitle(
+        val deviceCandidate = activeDownloadForTitle(
             rows,
             handles,
             allRows = latestDownloadRows,
@@ -2034,6 +2060,23 @@ class DetailViewModel @Inject constructor(
             } else {
                 null
             },
+        )
+        val keepCandidate = activeKeepForTitle(
+            latestKeepTasks,
+            handles,
+            scope = state.layout?.takeIf { it.isSeriesLike }
+                ?.let { primaryScope(it, state) }
+                ?.let { downloadScope(season = it.first, episode = it.second) }
+                ?: downloadScope(season = picked),
+            title = if (picked == null) {
+                state.post?.let { it.cleanTitle ?: it.title }
+            } else {
+                null
+            },
+        )
+        val candidate = monotonicDetailPercent(
+            lastDownloadProgress,
+            mergeDetailDownloadCandidates(deviceCandidate, keepCandidate),
         )
         val nowMs = System.currentTimeMillis()
         if (!shouldPublishDownloadProgress(
@@ -3927,6 +3970,22 @@ class DetailViewModel @Inject constructor(
             }
             return
         }
+        // 31 Dec 2026: a Downloaded keep has no device file for
+        // Detail to play — say where it lives instead of reopening
+        // the sheet for a second download of the same title.
+        val progressNow = _downloadProgressState.value.progress
+        if (progressNow?.isKeep == true &&
+            progressNow.state == DeviceDownloadState.READY
+        ) {
+            _uiState.update {
+                it.copy(
+                    actionMessage = "Downloaded — open it from Downloads.",
+                    snackbarActionLabel = "See downloads",
+                    snackbarAction = SnackbarAction.SEE_DOWNLOADS,
+                )
+            }
+            return
+        }
         // Spacious progress lane: the active download owns the tap.
         // PLAY_LOCAL cannot happen here (a landed file with a URI
         // returned above); NONE falls through to the sheet.
@@ -3953,6 +4012,13 @@ class DetailViewModel @Inject constructor(
      */
     fun pauseActiveDownload() {
         val progress = _downloadProgressState.value.progress ?: return
+        if (progress.isKeep) {
+            val taskId = progress.id.removePrefix("keep:").toLongOrNull() ?: return
+            viewModelScope.launch {
+                runCatching { cacheRepository?.pause(taskId) }
+            }
+            return
+        }
         deviceDownloads.requestPause(progress.id)
     }
 
@@ -3966,6 +4032,24 @@ class DetailViewModel @Inject constructor(
      */
     fun resumeActiveDownload() {
         val progress = _downloadProgressState.value.progress ?: return
+        if (progress.isKeep) {
+            val taskId = progress.id.removePrefix("keep:").toLongOrNull() ?: return
+            viewModelScope.launch {
+                if (connectivityProbe.current() == NetworkClass.NONE) {
+                    _uiState.update {
+                        it.copy(actionMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                    }
+                    return@launch
+                }
+                runCatching { cacheRepository?.resume(taskId) }
+                    .onFailure {
+                        _uiState.update {
+                            it.copy(actionMessage = "Couldn't connect just now — try again.")
+                        }
+                    }
+            }
+            return
+        }
         viewModelScope.launch {
             if (connectivityProbe.current() == NetworkClass.NONE) {
                 _uiState.update {

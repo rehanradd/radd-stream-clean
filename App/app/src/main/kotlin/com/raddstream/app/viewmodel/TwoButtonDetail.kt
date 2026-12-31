@@ -1,6 +1,10 @@
 package com.raddstream.app.viewmodel
 
 import com.raddstream.app.data.QualityCategory
+import com.raddstream.app.data.cache.CacheCoordinator
+import com.raddstream.app.data.cache.CachePriority
+import com.raddstream.app.data.cache.CacheTaskEntity
+import com.raddstream.app.data.cache.CacheTaskState
 import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
@@ -2626,6 +2630,14 @@ data class DetailDownloadProgress(
     val localUri: String? = null,
     /** Wi-Fi-deferred waiting, when the caller knows it. */
     val isDeferred: Boolean = false,
+    /**
+     * 31 Dec 2026: this row came from the cache-keep ledger
+     * (Downloads' toKeptItem half), not a device-file row. Its id
+     * is "keep:<taskId>", it has no localUri to play from Detail,
+     * and pause/resume/retry route to CacheRepository — never to
+     * DeviceDownloadsRepository with a keep id.
+     */
+    val isKeep: Boolean = false,
 ) {
     /** APK4673: bytes complete, proof/rename running — Finishing, never 99%. */
     val finishing: Boolean
@@ -2748,6 +2760,179 @@ fun activeDownloadForTitle(
                 isDeferred = row.id in deferredIds,
             )
         }
+}
+
+
+/**
+ * 31 Dec 2026 (streamhg device flaw): the cache-keep half of the
+ * Downloads ledger, projected onto the same Detail pill. Detail
+ * observed only device-file rows, so a keep that failed (or parked
+ * on a transient retry) left Detail showing plain "Download" while
+ * Downloads said Failed — silent, and a re-download risk. Same
+ * matching truth as [activeDownloadForTitle]: handle or persisted
+ * scope first, exact title only as last fallback, episode-guarded,
+ * and a silent AUTO_PREVIEW task never paints (Downloads'
+ * shouldShowKeepRow rule). A PAUSED task carrying a failure token
+ * is the engine's auto-retry park (recordRetry), not a viewer
+ * pause: it paints Failed/Retry with the mapped reason, and the
+ * tap re-drives it through CacheRepository.resume.
+ */
+fun detailDownloadProgressForKeep(task: CacheTaskEntity): DetailDownloadProgress? {
+    val failure = failureReasonFor(task.lastError)
+    val state = when (task.stateEnum) {
+        CacheTaskState.QUEUED -> DeviceDownloadState.QUEUED
+        CacheTaskState.LOADING -> DeviceDownloadState.DOWNLOADING
+        CacheTaskState.PAUSED -> when (task.lastError) {
+            CacheCoordinator.ERR_NO_SPACE, CacheCoordinator.ERR_GATED ->
+                DeviceDownloadState.PAUSED
+            else -> if (failure != null) DeviceDownloadState.FAILED
+                else DeviceDownloadState.PAUSED
+        }
+        // A completed keep is Downloaded only with proven bytes and
+        // an address to play through (Downloads' keptItemIsDownloaded
+        // proof); a ghost completion must not paint Downloaded.
+        CacheTaskState.COMPLETED ->
+            if ((task.totalSizeBytes > 0L || task.downloadedBytes > 0L) &&
+                (!task.resourceId.isNullOrBlank() || task.sourceKey.isNotBlank())
+            ) DeviceDownloadState.READY else return null
+        CacheTaskState.FAILED -> DeviceDownloadState.FAILED
+        CacheTaskState.EXPIRED, CacheTaskState.DELETED -> return null
+    }
+    val reason = when {
+        state == DeviceDownloadState.FAILED ->
+            failure ?: "The download could not be completed."
+        task.lastError == CacheCoordinator.ERR_NO_SPACE ->
+            "No space on this phone. Free space, then retry."
+        task.lastError == CacheCoordinator.ERR_GATED ->
+            "This copy needs a higher plan. Try another quality."
+        else -> null
+    }
+    val percent = if (state == DeviceDownloadState.READY) 100 else task.percent()
+    return DetailDownloadProgress(
+        id = "keep:${task.id}",
+        handle = task.resourceId.orEmpty(),
+        label = normalizeSavedQualityLabel(task.printLabel.ifBlank { task.band.orEmpty() })
+            .ifBlank { task.title },
+        state = state,
+        progress = percent?.let { it / 100f },
+        percent = percent,
+        bytesDownloaded = task.downloadedBytes,
+        bytesTotal = task.totalSizeBytes,
+        failureReason = reason,
+        stalled = false,
+        totalApprox = state != DeviceDownloadState.READY &&
+            task.totalSizeBytes > 0L &&
+            task.linkKind == CacheCoordinator.KIND_HLS,
+        localUri = null,
+        isKeep = true,
+    )
+}
+
+/** The one keep the Detail page tracks for this title, or null. */
+fun activeKeepForTitle(
+    tasks: List<CacheTaskEntity>,
+    handles: Set<String>,
+    scope: DownloadScope? = null,
+    title: String? = null,
+): DetailDownloadProgress? {
+    val wanted = scope?.normalized()
+    fun scopeMatches(task: CacheTaskEntity): Boolean {
+        if (wanted == null || !wanted.isKnown) return false
+        val have = task.downloadScope()
+        return (wanted.workRef != null && have.workRef == wanted.workRef) ||
+            (wanted.postId > 0 && have.postId == wanted.postId) ||
+            (wanted.workId > 0 && have.workId == wanted.workId)
+    }
+    val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+    if (handles.isEmpty() && wanted?.isKnown != true && cleanTitle == null) return null
+    // Episode guard for every keep state (stricter than the device
+    // row, whose FAILED is unguarded): another episode's keep must
+    // never paint Retry/Downloaded on this episode's button.
+    fun episodeAnswers(task: CacheTaskEntity): Boolean {
+        val have = task.downloadScope()
+        val season = wanted?.season?.takeIf { it > 0 }
+        val episode = wanted?.episode?.takeIf { it > 0 }
+        return when {
+            season != null && episode != null ->
+                have.season == season && have.episode == episode
+            season != null -> have.season == season || have.season <= 0
+            else -> have.episode <= 0
+        }
+    }
+    val visible = tasks.filter {
+        it.priorityEnum != CachePriority.AUTO_PREVIEW && episodeAnswers(it)
+    }
+    val matched = visible.filter {
+        (!it.resourceId.isNullOrBlank() && it.resourceId in handles) || scopeMatches(it)
+    }.ifEmpty {
+        visible.filter {
+            cleanTitle != null && it.title.trim().equals(cleanTitle, ignoreCase = true)
+        }
+    }
+    val rank = mapOf(
+        DeviceDownloadState.DOWNLOADING to 0,
+        DeviceDownloadState.QUEUED to 1,
+        DeviceDownloadState.PAUSED to 2,
+        DeviceDownloadState.PARTIAL to 3,
+        DeviceDownloadState.FAILED to 4,
+        DeviceDownloadState.READY to 5,
+    )
+    return matched.mapNotNull(::detailDownloadProgressForKeep)
+        .minByOrNull { rank[it.state] ?: Int.MAX_VALUE }
+}
+
+/**
+ * One pill, two ledgers: pick the candidate Detail paints. A
+ * moving row wins; a Downloaded row (either ledger) beats a
+ * failed/paused duplicate of the same title (Downloads'
+ * downloadRowIsDownloaded truth — one finished copy plays even
+ * if the other half failed); ties keep the device row, whose
+ * local file the tap can play.
+ */
+fun mergeDetailDownloadCandidates(
+    device: DetailDownloadProgress?,
+    keep: DetailDownloadProgress?,
+): DetailDownloadProgress? {
+    if (device == null) return keep
+    if (keep == null) return device
+    fun rank(state: DeviceDownloadState): Int = when (state) {
+        DeviceDownloadState.DOWNLOADING -> 0
+        DeviceDownloadState.QUEUED -> 1
+        DeviceDownloadState.PAUSED -> 2
+        DeviceDownloadState.PARTIAL -> 3
+        DeviceDownloadState.FAILED -> 4
+        DeviceDownloadState.READY -> 5
+    }
+    val ready = listOf(device, keep).firstOrNull {
+        it.state == DeviceDownloadState.READY
+    }
+    val other = if (ready === device) keep else device
+    if (ready != null && other.state !in setOf(
+            DeviceDownloadState.DOWNLOADING, DeviceDownloadState.QUEUED,
+        )
+    ) return ready
+    return if (rank(keep.state) < rank(device.state)) keep else device
+}
+
+/**
+ * Percent never drops inside one Detail session for the same row
+ * (earnvids 98 -> 75 when the HLS total estimate grew). The device
+ * repository floors its own rows in-process; the keep ledger has
+ * no floor, so the pill floors here too. A byte restart (fewer
+ * bytes than last paint) resets honestly; READY is always 100.
+ */
+fun monotonicDetailPercent(
+    last: DetailDownloadProgress?,
+    candidate: DetailDownloadProgress?,
+): DetailDownloadProgress? {
+    if (candidate == null || last == null) return candidate
+    if (candidate.id != last.id) return candidate
+    if (candidate.state == DeviceDownloadState.READY) return candidate
+    if (candidate.bytesDownloaded < last.bytesDownloaded) return candidate
+    val floor = last.percent ?: return candidate
+    val percent = candidate.percent ?: return candidate
+    if (percent >= floor) return candidate
+    return candidate.copy(percent = floor, progress = floor / 100f)
 }
 
 /**
@@ -2885,7 +3070,9 @@ fun downloadMorphDescriptionFor(progress: DetailDownloadProgress): String {
     return when (detailDownloadActionFor(progress, hasLocalUri = true)) {
         DetailDownloadAction.PAUSE -> "Downloading ${progress.label}$percent. Tap to pause."
         DetailDownloadAction.RESUME -> "Paused ${progress.label}$percent. Tap to resume."
-        DetailDownloadAction.RETRY -> "Download of ${progress.label} stopped$percent. Tap to retry."
+        DetailDownloadAction.RETRY ->
+            "Download of ${progress.label} stopped$percent. " +
+                (progress.failureReason?.let { "$it " } ?: "") + "Tap to retry."
         DetailDownloadAction.PLAY_LOCAL -> "Downloaded ${progress.label}. Tap to play."
         DetailDownloadAction.NONE -> "Download ${progress.label}."
     }
