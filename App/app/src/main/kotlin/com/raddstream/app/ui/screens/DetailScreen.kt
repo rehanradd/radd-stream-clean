@@ -4610,7 +4610,15 @@ private fun DetailHeroSection(
                     onExpand = onExpandPlayer,
                     onChangeQuality = onOpenPlayerSettings,
                 )
-                (showInline || prepareInline) && inline != null -> Box(Modifier.fillMaxSize()) { DetailInlineTitlePlayer(
+                (showInline || prepareInline) && inline != null -> Box(Modifier.fillMaxSize()) {
+                    // Pre-prepare player is invisible + silent: no
+                    // semantics/controls behind the poster pre-tap.
+                    Box(
+                        Modifier.fillMaxSize().then(
+                            if (!showInline) Modifier.clearAndSetSemantics { }
+                            else Modifier,
+                        ),
+                    ) { DetailInlineTitlePlayer(
                     identityKey = detailPlayerIdentityKey(post.id, null, false).toString() +
                         ":" + (post.workRef ?: "") + ":" + (selectedSeasonNumber ?: inline.season ?: 0) +
                         ":" + (selectedEpisodeNumber ?: inline.episode ?: 0),
@@ -4648,7 +4656,7 @@ private fun DetailHeroSection(
                     } else {
                         null
                     },
-                )
+                    ) }
                 // Pre-prepare only: poster stays exactly as before
                 // over the paused player; tap reveals same player.
                 if (!showInline) {
