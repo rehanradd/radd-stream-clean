@@ -134,7 +134,11 @@ class Team5DetailPolish20261231Test {
         val pack = row(
             "pack", DeviceDownloadState.READY,
             DownloadScope(postId = 42), title = "Movie",
-            uri = "content://downloads/pack", coverageJson = "{}",
+            uri = "content://downloads/pack",
+            // Real pack stamp (was "{}" shorthand): a whole_work
+            // movie stamp must answer, a season pack must not.
+            coverageJson = "{\"type\":\"season_pack\",\"season\":1," +
+                "\"first_episode\":1,\"last_episode\":8,\"episodes\":[]}",
         )
         assertNull(
             activeDownloadForTitle(
