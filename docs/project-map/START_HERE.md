@@ -1,6 +1,6 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~21:10 PKT · main `aff2987` CI #1403 run 52994517165 green · panel v61/code5399 0.1.0.1403+aff2987 published (download-back sha MATCH arm64+v7a) · honest **160/300** (Imaggeo+CSIRO flipped proven/enabled ~20:43; second-title/label audit caveats in history, reproof owed) · short-clip hosts dareful/dareful_dl/freenaturestock REMOVED (catalog clean, visible 10,768) · user rule: **no new/outside hosts until user personally says add**, database hosts only · backend restarted health 200 /host-testing 404 maintenance OFF head fdad834 · Braflix Saved-local + Diagnostics v61 device proof owed · earnvids DISTINCT, aliases never double-counted · Limrun credits exhausted · Frankfurt disk 32%
+Updated 31 Dec 2026 ~21:26 PKT · main `2eadcc3` CI #1404 run 52996704052 completed/success (only branch main) · panel v61/code5399 0.1.0.1403+aff2987 newest code green, health 200 /host-testing 404 maintenance OFF · strict **120/300** after 17 non-movie/series hosts REMOVED ~21:13 PKT (nasa/archive_org/usgs/peertube/peertube_dl/noaa_ocean/nps/openimages/wellcome/csiro/imaggeo_egu/pangaea/libreplanet_fsf/ccc_media/fosdem/wordpress_tv/noirlab; proven usgs/noaa_ocean/csiro/imaggeo_egu -40; visible 10,759 movie 7,920+series 2,839, hosts 89) · user rule: **no new/outside hosts until user personally says add**, database movie/series hosts only · DiagBus aff2987 in v61, Diagnostics rerun owed · Limrun asaanworks CLI approved · Braflix/vidara device proof owed · earnvids DISTINCT, aliases never double-counted · Frankfurt disk 31% Mumbai 54%
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
@@ -9,13 +9,13 @@ Updated 31 Dec 2026 ~21:10 PKT · main `aff2987` CI #1403 run 52994517165 green 
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
-Same 6 files in 4 places, hash-identical after ~21:10 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/team4-maps-publish/SUMMARY.md.
+Same 6 files in 4 places, hash-identical after ~21:26 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/2120-maps-ci-health/SUMMARY.md.
 
 ## 60-second project truth
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app **honest 160/300** (earnvids DISTINCT ruled, aliases never double-counted; Imaggeo+CSIRO flipped ~20:43, audit caveats in history/reproof owed; older 140/180 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app **strict 120/300** (earnvids DISTINCT ruled, aliases never double-counted; 17 non-movie/series hosts removed ~21:13 incl. proven usgs/noaa_ocean/csiro/imaggeo_egu -40 from 160; remaining counted = database movie/series distinct hosts only; older 140/160/180 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)
