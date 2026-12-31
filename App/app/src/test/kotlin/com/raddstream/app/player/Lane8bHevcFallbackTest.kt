@@ -32,6 +32,7 @@ class Lane8bHevcFallbackTest {
             PlaybackException.ERROR_CODE_DECODING_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
         )
         for (code in codes) {
             assertTrue("error code $code must be a decoder failure",

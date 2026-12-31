@@ -121,6 +121,11 @@ class LaneBStreamBlackTest {
             "decode",
             PlaybackErrorClass.of(PlaybackException.ERROR_CODE_DECODING_FAILED, 0),
         )
+        assertEquals(
+            "decode",
+            PlaybackErrorClass.of(
+                PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED, 0),
+        )
         assertEquals("unknown", PlaybackErrorClass.of(999_999, 0))
         // The diagnostic line is class + status only: no URL, no host.
         assertEquals("http_status 403", PlaybackErrorClass.diagnosticLine("http_status", 403))

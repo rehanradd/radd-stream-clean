@@ -198,7 +198,11 @@ internal fun isDecoderFailure(errorCode: Int): Boolean =
         errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
         errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
         errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+        // Braflix Saved local merged TS: HW decoder resources reclaimed
+        // mid-play. Without this the SW fallback never fired and Retry
+        // re-crashed the same HW decoder in a loop.
+        errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
 
 internal fun shouldTryNextRecipeHost(
     errorCode: Int,

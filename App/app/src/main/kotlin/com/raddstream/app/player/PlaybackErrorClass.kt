@@ -52,6 +52,7 @@ object PlaybackErrorClass {
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
         // The audio sink could not start on this phone: a device
         // decode/render failure, not a dead copy or a network blip.
         PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
