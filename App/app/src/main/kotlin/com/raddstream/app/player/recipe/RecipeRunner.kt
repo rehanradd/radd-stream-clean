@@ -1415,6 +1415,31 @@ class RecipeRunner(
         val totalBytes: Long? = null,
     )
 
+    /**
+     * One transient retry for a probe fetch (31 Dec 2026, videst
+     * Walking Tall download): a cold variant playlist can take
+     * ~15.5 s to generate on first touch — just past the 15 s
+     * read timeout — then answer in ~0.1 s once warmed, while
+     * the 480p variant already played. The old probe gave up on
+     * that first timeout, so download prepare failed on a copy
+     * that was alive. Timeout/network only, same URL + headers,
+     * exactly one retry; HTTP verdicts and cancellation are
+     * never retried. Generic: no host name anywhere.
+     */
+    private suspend fun fetchProbeWithTransientRetry(
+        request: RecipeHttpRequest,
+    ): RecipeHttpResponse {
+        return try {
+            transport.fetch(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RecipeTimeoutException) {
+            transport.fetch(request)
+        } catch (e: RecipeNetworkException) {
+            transport.fetch(request)
+        }
+    }
+
     private suspend fun probeMinted(
         minted: MintedRecipe, deep: Boolean = false,
         downloadGate: Boolean = false,
@@ -1440,7 +1465,7 @@ class RecipeRunner(
                     "bytes=0-" + minOf(65_535, probeCap - 1))
             } else minted.headers
             val response = try {
-                transport.fetch(RecipeHttpRequest(
+                fetchProbeWithTransientRetry(RecipeHttpRequest(
                     url = url, headers = headers,
                     maxBodyBytes = minOf(probeCap, if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES),
                     // Lane B: progressive verdict at head bytes;
@@ -1708,7 +1733,7 @@ class RecipeRunner(
                     "bytes=0-" + minOf(8_191, probeCap - 1))
             } else minted.headers
             val resp = try {
-                transport.fetch(RecipeHttpRequest(
+                fetchProbeWithTransientRetry(RecipeHttpRequest(
                     url = current, headers = headers,
                     maxBodyBytes = minOf(probeCap, PROBE_MAX_BODY_BYTES),
                     // APK4761 slow playback: segment/init legs ask
