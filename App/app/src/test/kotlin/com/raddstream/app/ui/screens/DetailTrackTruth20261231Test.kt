@@ -8,27 +8,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Video-first truth (31 Dec 2026): Detail quality/audio pills read
- * Loading… until minted copy or actual player tracks prove them —
- * never guessed Auto/Hindi/Original before mint/track load. An
- * explicit viewer pick still paints at once (pick feedback).
+ * Video-first truth (31 Dec 2026): unknown quality reads Auto and
+ * unknown audio reads Original (owner label); minted copy or actual
+ * player tracks replace them with the real value. Never a guessed
+ * named language. Explicit viewer pick paints at once.
  */
 class DetailTrackTruth20261231Test {
 
     private val hindiChip = listOf(DetailLanguageChip("Hindi", "hindi"))
 
     @Test
-    fun qualityAutoGuessReadsLoadingUntilMintOrTracks() {
+    fun qualityUnknownReadsAutoUntilMintOrTracks() {
         assertEquals(
-            DETAIL_TRACK_LOADING_LABEL,
+            DETAIL_UNKNOWN_QUALITY_LABEL,
             detailQualityPillLabel(LadderForScope.AUTO, mintedBand = null, playerHeight = null),
         )
         assertEquals(
-            DETAIL_TRACK_LOADING_LABEL,
+            DETAIL_UNKNOWN_QUALITY_LABEL,
             detailQualityPillLabel(null, mintedBand = "auto", playerHeight = null),
         )
         assertEquals(
-            DETAIL_TRACK_LOADING_LABEL,
+            DETAIL_UNKNOWN_QUALITY_LABEL,
             detailQualityPillLabel(null, mintedBand = "unspecified", playerHeight = null),
         )
     }
@@ -44,15 +44,15 @@ class DetailTrackTruth20261231Test {
     }
 
     @Test
-    fun audioGuessReadsLoadingUntilMintOrTracks() {
+    fun audioUnknownReadsOriginalUntilMintOrTracks() {
         // Region/card Hindi guess, not explicit, no minted proof.
         assertEquals(
-            DETAIL_TRACK_LOADING_LABEL,
+            DETAIL_UNKNOWN_AUDIO_LABEL,
             detailAudioPillLabel(hindiChip, "hindi", explicitPick = false, emptyList(), null),
         )
-        // Original fallback guess is also not truth.
+        // No proven language: Original unknown label.
         assertEquals(
-            DETAIL_TRACK_LOADING_LABEL,
+            DETAIL_UNKNOWN_AUDIO_LABEL,
             detailAudioPillLabel(
                 listOf(DetailLanguageChip("Original", "")),
                 null, explicitPick = false, emptyList(), null,

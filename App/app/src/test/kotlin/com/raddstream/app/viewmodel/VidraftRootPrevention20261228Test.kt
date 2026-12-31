@@ -205,7 +205,7 @@ class VidraftRootPrevention20261228Test {
         )
         // Unnamed truth says so, never "Standard" as a quality claim.
         assertEquals(
-            "Quality not named yet · Language not named yet · Size shown while saving",
+            "Auto · Original · Size shown while saving",
             downloadIdentityLine(
                 option(band = "unspecified", audioLanguages = emptyList(), sizeBytes = null),
             ),

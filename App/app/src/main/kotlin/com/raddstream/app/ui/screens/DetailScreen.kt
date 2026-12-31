@@ -2502,10 +2502,10 @@ internal fun DetailContent(
             // Catalog badge is not proven audio: proven tracks or Original only.
         )
     }
-    // Video-first truth (31 Dec 2026): pills/More name quality and
-    // audio only from minted copy or actual player tracks. Region/
-    // card/original guesses and Auto read Loading… until then; an
-    // explicit viewer pick still paints at once (pick feedback).
+    // Video-first truth (31 Dec 2026): real quality/audio come only
+    // from minted copy or actual player tracks and replace the
+    // unknown labels Auto/Original when known; no guessed named
+    // language. Explicit viewer pick paints at once (pick feedback).
     val playerTruth = playerTrackTruth?.takeIf { truth ->
         playerStarted && (!isSeries ||
             (truth.third.first == detailSelectedSeason?.number &&
@@ -3303,9 +3303,9 @@ private fun DetailMoreSheet(
     onActorClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     matchPercent: Int?,
-    /** Minted/player-track truth only; null = still Loading…. */
+    /** Minted/player-track truth only; null = unknown (Original/Auto). */
     realAudioLabel: String? = null,
-    /** Minted/player-track truth only; null = still Loading…. */
+    /** Minted/player-track truth only; null = unknown (Original/Auto). */
     realQualityLabel: String? = null,
     onDismiss: () -> Unit,
 ) {
@@ -3325,7 +3325,8 @@ private fun DetailMoreSheet(
         .takeIf { it.isNotBlank() && !it.startsWith("Preparing") }
         ?: listOfNotNull(
             selectedBand?.takeIf { it != LadderForScope.AUTO }
-                ?.let { upgradeBandShortName(it) } ?: realQualityLabel ?: DETAIL_TRACK_LOADING_LABEL,
+                ?.let { upgradeBandShortName(it) } ?: realQualityLabel
+                ?: DETAIL_UNKNOWN_QUALITY_LABEL,
             // Size only for the selected band itself; Auto names
             // no band, so it names no size either.
             qualityOptions.firstOrNull {
@@ -3578,7 +3579,7 @@ private fun DetailMoreSheet(
                         "Country" to it
                     },
                     "Audio" to if (realAudioLabel == null) {
-                        DETAIL_TRACK_LOADING_LABEL
+                        DETAIL_UNKNOWN_AUDIO_LABEL
                     } else {
                         languageLabels.joinToString(", ").ifBlank { realAudioLabel }
                     },
@@ -3591,7 +3592,7 @@ private fun DetailMoreSheet(
                         detailMoreSheetSubtitles(qualityOptions)
                     },
                     "Quality" to if (realQualityLabel == null) {
-                        DETAIL_TRACK_LOADING_LABEL
+                        DETAIL_UNKNOWN_QUALITY_LABEL
                     } else {
                         playableBands.joinToString(", ").ifBlank { realQualityLabel }
                     },
@@ -6988,8 +6989,16 @@ internal fun detailLanguageDropdownLabel(
     detailLanguageChipSelected(chip, chips, selectedAudio)
 }?.label ?: "Original"
 
-/** Video-first label while no minted/player track truth exists. */
+/** Subtitles label while no minted/player track truth exists. */
 internal const val DETAIL_TRACK_LOADING_LABEL = "Loading…"
+
+/**
+ * Owner 31 Dec 2026: unknown quality reads Auto and unknown audio
+ * reads Original (cleaner than Loading…/not named yet); the real
+ * minted/player value replaces it the moment it is known.
+ */
+internal const val DETAIL_UNKNOWN_QUALITY_LABEL = "Auto"
+internal const val DETAIL_UNKNOWN_AUDIO_LABEL = "Original"
 
 /**
  * Real quality only: actual playing variant height (player tracks)
@@ -7006,8 +7015,8 @@ internal fun detailRealQualityLabel(playerHeight: Int?, mintedBand: String?): St
 
 /**
  * Quality pill: actual height, then an explicit manual pick (pick
- * feedback), then minted band, else Loading… — never guessed Auto
- * before mint/track load. Pure.
+ * feedback), then minted band, else Auto (owner unknown label);
+ * real height/band replaces Auto when known. Pure.
  */
 internal fun detailQualityPillLabel(
     selectedBand: String?,
@@ -7017,7 +7026,7 @@ internal fun detailQualityPillLabel(
     ?: selectedBand?.takeIf { it != LadderForScope.AUTO }
         ?.let { upgradeBandShortName(it) }
     ?: detailRealQualityLabel(null, mintedBand)
-    ?: DETAIL_TRACK_LOADING_LABEL
+    ?: DETAIL_UNKNOWN_QUALITY_LABEL
 
 /**
  * Minted copy's audio label: the pick when the minted copy proves
@@ -7038,8 +7047,8 @@ internal fun detailMintedAudioLabel(
 
 /**
  * Audio pill: actual selected player track, then explicit pick,
- * then minted proven audio, else Loading… — never guessed Hindi/
- * Original before mint/track load. Pure.
+ * then minted proven audio, else Original (owner unknown label,
+ * never a guessed named language); real track replaces it. Pure.
  */
 internal fun detailAudioPillLabel(
     chips: List<DetailLanguageChip>,
@@ -7054,7 +7063,7 @@ internal fun detailAudioPillLabel(
     } else {
         detailMintedAudioLabel(selectedAudio, mintedProvenLanguages)
     }
-    ?: DETAIL_TRACK_LOADING_LABEL
+    ?: DETAIL_UNKNOWN_AUDIO_LABEL
 
 /**
  * Language dropdown (v8): globe pill naming the selected audio;
@@ -7900,14 +7909,14 @@ internal fun DetailQualitySelector(
         .minByOrNull { bandRank(it.band) }
         ?.band
     // Owner 25 Dec: the quality pill always paints in the
-    // one dropdown row. Owner 31 Dec: no minted/player truth
-    // yet reads Loading…, never guessed Auto; the tap still
+    // one dropdown row. Owner 31 Dec: unknown quality reads
+    // Auto until real band/height replaces it; the tap still
     // opens the same browse sheet. Hiding the pill left a
     // movie with only a language dropdown (APK4753 golden)
     // and a blank weighted slot when options existed but
     // none could play here.
     val pillLabel = labelOverride ?: if (isAuto) {
-        DETAIL_TRACK_LOADING_LABEL
+        DETAIL_UNKNOWN_QUALITY_LABEL
     } else {
         upgradeBandShortName(selectedBand.orEmpty())
     }

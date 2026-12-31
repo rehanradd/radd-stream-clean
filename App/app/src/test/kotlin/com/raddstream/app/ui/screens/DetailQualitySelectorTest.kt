@@ -135,7 +135,7 @@ class DetailQualitySelectorTest {
         compose.onNodeWithText("720p HD").assertDoesNotExist()
         compose.onNodeWithText("480p").assertDoesNotExist()
         // Video-first: no mint/track truth yet, never guessed Auto.
-        compose.onNodeWithContentDescription("Quality, Loading\u2026").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quality, Auto").assertIsDisplayed()
         compose.onNodeWithText("Download").assertIsDisplayed()
     }
 
@@ -208,26 +208,26 @@ class DetailQualitySelectorTest {
     @Test
     fun videoRowReadsLoadingWhenNothingMintedYet() {
         content(selectedBand = null)
-        compose.onNodeWithContentDescription("Quality, Loading\u2026").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quality, Auto").assertIsDisplayed()
     }
 
     @Test
     fun videoRowOpensTheBrowseSheet() {
         var opened = false
         content(onOpenQualitySheet = { opened = true })
-        compose.onNodeWithContentDescription("Quality, Loading\u2026").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Quality, Auto").performScrollTo().performClick()
         assertEquals(true, opened)
     }
 
     @Test
     fun emptyOptionsStillShowLoadingQualityPill() {
         // Owner 25 Dec: quality dropdown always in the one
-        // row; owner 31 Dec unknown quality reads Loading\u2026
+        // row; owner 31 Dec unknown quality reads Auto
         // (never guessed Auto) and still plays/opens the sheet,
         // a movie never shows language alone.
         var opened = false
         content(qualityOptions = emptyList(), onOpenQualitySheet = { opened = true })
-        compose.onNodeWithContentDescription("Quality, Loading\u2026").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Quality, Auto").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(true, opened)
         compose.onNodeWithText("720p HD").assertDoesNotExist()
     }

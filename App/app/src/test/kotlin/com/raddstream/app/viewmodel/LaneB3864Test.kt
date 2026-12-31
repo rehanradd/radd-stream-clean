@@ -52,17 +52,17 @@ class LaneB3864Test {
         )
         assertEquals(
             listOf(
-                "1080p" to "≈ 800 MB · Audio: not named yet",
-                "720p" to "≈ 800 MB · Audio: not named yet",
-                "480p" to "≈ 800 MB · Audio: not named yet",
+                "1080p" to "≈ 800 MB · Audio: Original",
+                "720p" to "≈ 800 MB · Audio: Original",
+                "480p" to "≈ 800 MB · Audio: Original",
             ),
             browseRows.map { it.band to it.detailLine },
         )
         assertEquals(
             listOf(
-                "1080p" to "1080p · Language not named yet · 800 MB",
-                "720p" to "720p · Language not named yet · 800 MB",
-                "480p" to "480p · Language not named yet · 800 MB",
+                "1080p" to "1080p · Original · 800 MB",
+                "720p" to "720p · Original · 800 MB",
+                "480p" to "480p · Original · 800 MB",
             ),
             downloadRows.map { it.band to it.detailLine },
         )
@@ -119,7 +119,7 @@ class LaneB3864Test {
         // rows carry no size.
         assertTrue(
             rows.filter { !it.isDead && !it.isAuto }
-                .all { it.detailLine == "720p · Language not named yet · ≈ 700 MB · Saves in app for offline" },
+                .all { it.detailLine == "720p · Original · ≈ 700 MB · Saves in app for offline" },
         )
     }
 

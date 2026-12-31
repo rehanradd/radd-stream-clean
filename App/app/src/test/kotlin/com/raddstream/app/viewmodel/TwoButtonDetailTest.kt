@@ -191,27 +191,27 @@ class TwoButtonDetailTest {
                 // Vidraft identity truth, each fact once — never
                 // size + Audio stacked over quality·language·size.
                 assertEquals(
-                    "1080p · Language not named yet · 1.1 GB",
+                    "1080p · Original · 1.1 GB",
                     rows.first { it.band == "1080p" && !it.isAuto }.detailLine,
                 )
                 assertEquals(
-                    "720p · Language not named yet · Size shown while saving",
+                    "720p · Original · Size shown while saving",
                     rows.first { it.band == "720p" && !it.isAuto }.detailLine,
                 )
                 assertEquals(
-                    "480p · Language not named yet · 400 MB",
+                    "480p · Original · 400 MB",
                     rows.first { it.band == "480p" && !it.isAuto }.detailLine,
                 )
             } else {
-                assertEquals("≈ 1.1 GB · Audio: not named yet", rows.first { it.band == "1080p" }.detailLine)
-                assertEquals("Audio: not named yet", rows.first { it.band == "720p" }.detailLine)
-                assertEquals("≈ 400 MB · Audio: not named yet", rows.first { it.band == "480p" }.detailLine)
+                assertEquals("≈ 1.1 GB · Audio: Original", rows.first { it.band == "1080p" }.detailLine)
+                assertEquals("Audio: Original", rows.first { it.band == "720p" }.detailLine)
+                assertEquals("≈ 400 MB · Audio: Original", rows.first { it.band == "480p" }.detailLine)
             }
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("Audio: not named yet", browse.first().detailLine)
+        assertEquals("Audio: Original", browse.first().detailLine)
     }
 
     @Test
@@ -230,7 +230,7 @@ class TwoButtonDetailTest {
             .first { it.band == "720p" }
         assertNull(row.sizeLine)
         assertEquals(
-            "720p · Language not named yet · Size shown while saving",
+            "720p · Original · Size shown while saving",
             row.detailLine,
         )
         assertFalse(row.detailLine.contains("700 MB"))
@@ -1876,7 +1876,7 @@ class TwoButtonDetailTest {
         )
         // Locked band is never the selected copy; unknown audio is unnamed.
         assertEquals("720p", selectedCopyOption(options, "1080p", setOf("1080p"))?.band)
-        assertEquals("Audio: not named yet", copyAudioSubtitleLine(option("480p")))
+        assertEquals("Audio: Original", copyAudioSubtitleLine(option("480p")))
         // Unknown-language tracks prove nothing: the same copy
         // stored Hindi audio names the sound, never fake Original.
         assertEquals(
@@ -1932,7 +1932,7 @@ class TwoButtonDetailTest {
             LadderForScope(emptyList(), null, emptyList()),
             guideUnitId = 1, guideBands = listOf("720p"),
         )
-        assertEquals("Audio: not named yet", copyAudioSubtitleLine(unknown.options.first()))
+        assertEquals("Audio: Original", copyAudioSubtitleLine(unknown.options.first()))
         // Guide copy with unknown tracks but stored audio: stored
         // same-copy language wins over Original.
         assertEquals(

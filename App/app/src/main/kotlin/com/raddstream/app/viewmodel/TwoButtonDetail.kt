@@ -291,12 +291,12 @@ fun verifiedQualityCanSave(quality: VerifiedDownloadQuality): Boolean =
 
 /**
  * True quality / language / size for the download sheet, before
- * Start: proven words only — an unnamed band/language/size says so
- * honestly instead of painting "Standard" as a quality claim.
+ * Start: proven words only — unknown band reads Auto and unknown
+ * language reads Original (owner 31 Dec), real values replace them.
  */
 fun downloadIdentityLine(option: QualityOption): String {
     val quality = if (isUnspecifiedBand(option.band)) {
-        "Quality not named yet"
+        "Auto"
     } else {
         shortBandLabel(option.band)
     }
@@ -305,7 +305,7 @@ fun downloadIdentityLine(option: QualityOption): String {
             .ifEmpty { option.audioLanguages },
     ).distinct()
     val language = if (languages.isEmpty()) {
-        "Language not named yet"
+        "Original"
     } else {
         languages.joinToString(" + ") { it.replaceFirstChar { c -> c.uppercase() } }
     }
@@ -525,7 +525,7 @@ data class QualitySheetRow(
             downloadNote?.let { note ->
                 if (!isAuto) return note
                 return note.replaceFirst(
-                    Regex("^(\\d+p|Quality not named yet) \\u00b7 "), "",
+                    Regex("^(\\d+p|Auto) \\u00b7 "), "",
                 )
             }
             return listOfNotNull(
@@ -2064,7 +2064,7 @@ private fun knownTrackLanguages(values: List<String?>): List<String> =
  * Download/quality card line for ONE copy only: its actual
  * inside audio, dub first, then the original by name, then any
  * other carried audio. Unknown inside audio is named as
- * unknown ("Audio: not named yet") — the work's original
+ * unknown ("Audio: Original", owner unknown label) — the work's original
  * language is metadata, not proof of this copy's track.
  * Subtitles are not here; they live in the player CC sheet.
  * [originalLanguages] marks a dubbed audio track.
@@ -2099,7 +2099,7 @@ fun copyAudioSubtitleLine(
             { it.lowercase() },
         ),
     )
-    if (audio.isEmpty()) return "Audio: not named yet"
+    if (audio.isEmpty()) return "Audio: Original"
     val audioNames = audio.map { lang ->
         if (originals.isNotEmpty() && lang.lowercase() !in originals) {
             "$lang (dubbed)"
