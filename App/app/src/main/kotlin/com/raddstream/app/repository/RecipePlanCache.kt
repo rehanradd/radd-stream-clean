@@ -31,6 +31,11 @@ internal fun recipePlanCacheKey(
     // Host-isolation generation: a flip orphans every old plan
     // by key, before the physical purge even runs.
     generation: String? = null,
+    // Host Debug coverage hunt: exclude_hosts changes the /play
+    // answer, so it must change the key — otherwise a hunt call
+    // excluding streamhg replays the cached streamhg plan for 45 s
+    // and the hunt can never surface the next host.
+    excludeHosts: List<String> = emptyList(),
 ): String = listOf(
     server,
     releaseId.toString(),
@@ -46,6 +51,9 @@ internal fun recipePlanCacheKey(
     batchLimit?.toString().orEmpty(),
     authHash.toString(),
     generation?.trim().orEmpty(),
+    excludeHosts.map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }.distinct().sorted()
+        .joinToString(","),
 ).joinToString("|")
 
 /** In-flight plan landing after a generation flip is discarded

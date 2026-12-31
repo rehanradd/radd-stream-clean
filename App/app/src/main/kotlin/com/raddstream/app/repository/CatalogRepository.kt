@@ -1704,9 +1704,10 @@ open class CatalogRepository @Inject constructor(
         quality: String? = null,
         excludeRecipeIds: List<String> = emptyList(),
         batchLimit: Int? = null,
+        excludeHosts: List<String> = emptyList(),
     ): V2PlayResult? = (playV2Outcome(
         releaseId, prefer, legacyReleaseId, copyId, quality,
-        excludeRecipeIds, batchLimit,
+        excludeRecipeIds, batchLimit, excludeHosts,
     ) as? PlayV2Outcome.Ready)?.result
 
     /**
@@ -1724,6 +1725,7 @@ open class CatalogRepository @Inject constructor(
         quality: String? = null,
         excludeRecipeIds: List<String> = emptyList(),
         batchLimit: Int? = null,
+        excludeHosts: List<String> = emptyList(),
     ): PlayV2Outcome {
         val wireQuality = com.raddstream.app.data.QualityCategory.wireQualityOrNull(quality)
         // Recipe cache + coalesce (24 Dec follow-up): warm,
@@ -1754,6 +1756,7 @@ open class CatalogRepository @Inject constructor(
             batchLimit = batchLimit,
             authHash = authorization?.hashCode() ?: 0,
             generation = generationAtStart,
+            excludeHosts = excludeHosts,
         )
         val nowMs = System.currentTimeMillis()
         recipePlanCache[key]?.let { (cached, storedAtMs) ->
@@ -1766,6 +1769,7 @@ open class CatalogRepository @Inject constructor(
             fetchPlayV2Uncached(
                 releaseId, prefer, legacyReleaseId, copyId,
                 wireQuality, excludeRecipeIds, batchLimit, authorization,
+                excludeHosts,
             )
         }
         if (recipePlanRefetchNeeded(
@@ -1801,6 +1805,7 @@ open class CatalogRepository @Inject constructor(
         excludeRecipeIds: List<String>,
         batchLimit: Int?,
         authorization: String?,
+        excludeHosts: List<String> = emptyList(),
     ): PlayV2Outcome {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
@@ -1831,6 +1836,14 @@ open class CatalogRepository @Inject constructor(
                         .map { it.trim() }.filter { it.isNotEmpty() }
                         .distinct().takeIf { it.isNotEmpty() },
                     batchLimit = batchLimit,
+                    // Wire field existed but was never sent: Host Debug
+                    // coverage excludes already-tested hosts so /play
+                    // must rank the next host first instead of serving
+                    // the same winner (streamhg) on every title.
+                    excludeHosts = excludeHosts
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotEmpty() }
+                        .distinct().takeIf { it.isNotEmpty() },
                     // This client decrypts aes-ctr copies on-device, so the
                     // server may rank such a copy as the winner for it.
                     megaDecrypt = true,

@@ -85,7 +85,13 @@ class HostDebugViewModel @Inject constructor(
                     _log.value += line + "\n"
                 }
                 _log.value = "run_id=$lastRunId network=${networkType()}\n" + report
-                if (autoUploadConsent) upload()
+                // Auto-upload root cause (90c46dd: ticked, never
+                // reached backend; manual tap worked): upload()
+                // guards on _running, which is still true here
+                // (finally below clears it), so auto-upload silently
+                // returned. Call the shared suspend upload directly;
+                // the guard belongs only to the manual button.
+                if (autoUploadConsent) uploadNow()
             } catch (e: Exception) {
                 _log.value += "RUN FAILED ${e.javaClass.simpleName}: ${e.message}\n"
             } finally {
@@ -94,9 +100,17 @@ class HostDebugViewModel @Inject constructor(
         }
     }
 
-    /** User-tapped upload (or auto-upload consent ticked before Run). */
+    /** User-tapped upload. Auto-upload uses [uploadNow] directly. */
     fun upload() {
-        if (_running.value) return
+        if (_running.value) {
+            _uploadStatus.value = "run still running; upload after it finishes"
+            return
+        }
+        viewModelScope.launch { uploadNow() }
+    }
+
+    /** Shared upload body; safe to call while a run is finishing. */
+    private suspend fun uploadNow() {
         if (!HostDebugGate.ENABLED || !lastUploadEnabled) {
             _uploadStatus.value = "upload disabled (gate/backend)"
             return
@@ -106,41 +120,39 @@ class HostDebugViewModel @Inject constructor(
             return
         }
         _uploadStatus.value = "uploading run_id=$lastRunId ..."
-        viewModelScope.launch {
-            try {
-                val pkg = runCatching {
-                    context.packageManager.getPackageInfo(context.packageName, 0)
-                }.getOrNull()
-                val code = catalog.uploadHostDebugReport(
-                    HostDebugUploader.wire(
-                        runId = lastRunId,
-                        startedAtMs = lastStartedAtMs,
-                        appVersion = pkg?.versionName ?: "unknown",
-                        versionCode = pkg?.let {
-                            // longVersionCode is API 28+; minSdk is 24.
-                            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                                it.longVersionCode.toInt()
-                            } else {
-                                @Suppress("DEPRECATION") it.versionCode
-                            }
-                        } ?: 0,
-                        androidSdk = android.os.Build.VERSION.SDK_INT,
-                        device = deviceLine(),
-                        network = networkType(),
-                        configSummary = lastConfigSummary,
-                        report = _log.value,
-                    ),
-                )
-                _uploadStatus.value = if (code in 200..299) {
-                    "uploaded run_id=$lastRunId http=$code"
-                } else {
-                    "upload failed run_id=$lastRunId http=$code " +
-                        "(backend endpoint missing? use Send report)"
-                }
-            } catch (e: Exception) {
-                _uploadStatus.value =
-                    "upload failed run_id=$lastRunId ${e.javaClass.simpleName}"
+        try {
+            val pkg = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }.getOrNull()
+            val code = catalog.uploadHostDebugReport(
+                HostDebugUploader.wire(
+                    runId = lastRunId,
+                    startedAtMs = lastStartedAtMs,
+                    appVersion = pkg?.versionName ?: "unknown",
+                    versionCode = pkg?.let {
+                        // longVersionCode is API 28+; minSdk is 24.
+                        if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            it.longVersionCode.toInt()
+                        } else {
+                            @Suppress("DEPRECATION") it.versionCode
+                        }
+                    } ?: 0,
+                    androidSdk = android.os.Build.VERSION.SDK_INT,
+                    device = deviceLine(),
+                    network = networkType(),
+                    configSummary = lastConfigSummary,
+                    report = _log.value,
+                ),
+            )
+            _uploadStatus.value = if (code in 200..299) {
+                "uploaded run_id=$lastRunId http=$code"
+            } else {
+                "upload failed run_id=$lastRunId http=$code " +
+                    "(backend endpoint missing? use Send report)"
             }
+        } catch (e: Exception) {
+            _uploadStatus.value =
+                "upload failed run_id=$lastRunId ${e.javaClass.simpleName}"
         }
     }
 

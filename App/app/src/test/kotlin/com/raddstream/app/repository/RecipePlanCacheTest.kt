@@ -50,6 +50,25 @@ class RecipePlanCacheTest {
     }
 
     @Test
+    fun keySeparatesExcludeHosts() {
+        // Host Debug hunt: excluding streamhg is a different /play
+        // question; replaying the cached streamhg plan hid hosts.
+        val plain = recipePlanCacheKey(
+            "https://a", 7, "quality", false, null, "480p",
+            emptyList(), 6, 11,
+        )
+        val hunt = recipePlanCacheKey(
+            "https://a", 7, "quality", false, null, "480p",
+            emptyList(), 6, 11, excludeHosts = listOf("StreamHG"),
+        )
+        assertNotEquals(plain, hunt)
+        assertEquals(hunt, recipePlanCacheKey(
+            "https://a", 7, "quality", false, null, "480p",
+            emptyList(), 6, 11, excludeHosts = listOf("streamhg", "streamhg"),
+        ))
+    }
+
+    @Test
     fun ttlIsShortAndBackwardsClockIsStale() {
         assertEquals(45_000L, RECIPE_PLAN_CACHE_TTL_MS)
         assertTrue(recipePlanCacheFresh(1_000L, 1_000L + 45_000L))
