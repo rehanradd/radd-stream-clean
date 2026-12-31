@@ -3,14 +3,22 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth honest 140/300 (120 DB distinct + 20 USGS/NOAA, 130 strictest (app 60861bc CI green, panel v55/code5384 live 18:26, aliases never double-counted, earnvids ruling pending, vixsrc demoted, vidbolt FAIL/+0) vs backend answer (not phone proof) · FULL RULES · File counts: app 1641 tracked, backend 1100 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth honest 140/300 (120 DB distinct + 20 USGS/NOAA, earnvids DISTINCT ruled ~19:01 (app 5917253 CI green, panel v57/code5388 live ~19:07, aliases never double-counted, vixsrc demoted, vidbolt FAIL/+0) vs backend answer (not phone proof) · FULL RULES · File counts: app 1641 tracked, backend 1100 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
-Updated 31 Dec 2026 ~18:27 PKT, app main 60861bc CI green, panel v55/code5384 live 18:26, honest 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept (130 strictest), vidbolt FAIL/+0. Simple words. No UI changes. Only `main` branch.
+Updated 31 Dec 2026 ~19:10 PKT, app main 5917253 CI green, panel v57/code5388 live ~19:07, honest 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept (earnvids DISTINCT), vidbolt FAIL/+0. Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
 **Before new work:** search this map + grep name. Duplicate feature under new name = wrong.
 
 ---
+
+## CURRENT STATE — 31 Dec 2026 ~19:10 PKT (supersedes older lines below)
+- **Honest strict 140/300, 0 points this lane. Earnvids DISTINCT ruling DONE ~19:01 PKT** (host-matrix/1845-earnvids-alias/): own front-end/template/code/mint, alive coverage vidout lacks (Mumbai fresh 23/30 vs 0/30); shared encode pool on 6/10 both-alive titles noted, not an alias. Count stays 140/300 (not 130). Vidout fresh alive 0/30 flaw flagged; earnvids TV extract_fail 6/15 mint flaw owed.
+- **Head `5917253`** (Diagnostics auto_upload_default pre-ticks visible checkbox) CI run 52976229231 **completed/success**. **Panel live v57/code5388** `0.1.0.1392+5917253` flipped ~19:07 PKT (publish lane, health 200, /host-testing 404). Maps lane did NOT touch panel/device/isolation/backend service.
+- **Diagnostics every-error capture patch NOT landed:** commit 548b919 on base 2eae4aa (host-matrix/1853-diag-capture/, 7 files +456/-60) still absent from main 5917253; it overlaps 5917253 in HostDebugScreen/HostDebugViewModel/HostDebugConfig (auto_upload seeding done twice) so it needs a manual merge dropping its auto-upload hunks, then CI. Backend still does not serve fillu/byse/vidlast in host_debug, so Diagnostics cannot see them until backend serves debug_hosts/blocked_hosts + seed status.
+- **User rule ~18:22 PKT stands: no new/outside hosts until user personally says add new host; database hosts only.** Limrun credits exhausted. Disk ~19:05 PKT: Frankfurt 34% (65G/193G, 128G avail), Mumbai 54% (103G/193G, 91G avail).
+- **Maps sync ~19:10 PKT:** same 6 files local + GitHub `docs/project-map/` + Frankfurt `~/project-map/` + Mumbai `~/project-map/`, hash-identical; exact hashes host-matrix/1905-diag-maps/SUMMARY.md. This docs-only commit moves main past 5917253; its CI is owed.
+- **Still owed:** diag-capture merge+CI+device rerun missed=0 (seed-door knob window), vidara re-proof (decode FAIL, download 93% stall), vidbolt residential-egress decision, Cells E2, NOAA band-label, tablet/foldable + 32-bit device, crash decline-path, backend untracked held.
 
 ## CURRENT STATE — 31 Dec 2026 ~18:27 PKT (supersedes older lines below)
 - **Honest 140/300 = 120 DB distinct + 20 proven outside kept. 0 points this maps lane.** DB distinct: 12 distinct upstreams x10, alias hosts never double-counted (older 180/300 superseded). Outside proven kept: **USGS +10** (Earth MRI, strict isolated play+download+Saved local PASS, flipped proven 17:47-17:54 PKT) + **NOAA Ocean +10** (Beach Time, strict PASS, flipped proven 17:56-18:08 PKT; band-label flaw owed: app labels 720p, file is 640x360, serving honest 360p) — host-matrix/1703-usgs-noaa-rerun/. **130/300 strictest** if earnvids merges into vidout pool (ruling PENDING, host-matrix/1748-earnvids-ruling/). Correction: 18:22 block's 120/300 was DB-distinct subtotal only, not total.

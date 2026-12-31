@@ -1,9 +1,9 @@
 {
   "project": "Radd Stream",
-  "updated": "2026-12-31 ~18:27 PKT",
-  "main_head": "60861bc",
-  "code_head": "60861bc",
-  "ci": "code head 60861bc CI run 52970309259 completed/success; docs head 1c80639 (1822 maps 120/300) CI 52972944753 in_progress at 18:28 PKT; panel v56/code5385 0.1.0.1389+60861bc flipped ~18:28; maps lane did not touch panel/device/isolation/backend",
+  "updated": "2026-12-31 ~19:10 PKT",
+  "main_head": "5917253",
+  "code_head": "5917253",
+  "ci": "code head 5917253 CI run 52976229231 completed/success; panel v57/code5388 0.1.0.1392+5917253 flipped ~19:07 PKT; diag-capture patch 548b919 (base 2eae4aa) NOT landed, overlaps 5917253 auto-upload hunks, manual merge+CI owed; maps docs-only commit on top, its CI owed; maps lane did not touch panel/device/isolation/backend",
   "read_order": [
     "START_HERE.md",
     "APP_MAP.md",
@@ -20,10 +20,10 @@
   "counts": {
     "app_tracked_files": 1643,
     "backend_tracked_files": 1100,
-    "host_proof_in_app": "honest 140/300 = 120 DB distinct (12 upstreams, aliases never double-counted) + 20 proven outside USGS+NOAA kept (strict device PASS+flip 1703 lane); 130 strictest if earnvids merges into vidout (ruling pending); 0 points maps lane; user rule no new/outside hosts until user says, keep proven/almost-done, DB hosts only; seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0",
+    "host_proof_in_app": "honest strict 140/300 = 120 DB distinct (12 upstreams, aliases never double-counted) + 20 proven outside USGS+NOAA kept; earnvids DISTINCT ruled ~19:01 PKT (1845-earnvids-alias, Mumbai alive 23/30 vs vidout 0/30, shared encode 6/10 noted) so 140 not 130; 0 points maps lane; user rule no new/outside hosts until user says, DB hosts only; seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0",
     "backend_rotation": "18/18 (not host proof)",
     "rating_target": "300 (30 hosts x10 strict play+download, raised ~15:45 PKT)",
-    "rating_reported": "120/300 honest strict (110 strictest), 0 points claimed in maps lane",
+    "rating_reported": "140/300 honest strict (earnvids DISTINCT), 0 points claimed in maps lane",
     "app_tracked_files_note": "1648 last verified at 76f0f574; recount at a8d2297 owed on sync, not claimed"
   },
   "identity_chain": [
@@ -644,5 +644,6 @@
   "maps_sync_1717": "local 6 files updated 17:17 PKT; Frankfurt+Mumbai = 16:53 hashes (read-only verified, lag until scp); GitHub docs/project-map stale pre-16:53 + visual-map.html 404 before this lane sync attempt; hashes/result host-matrix/1714-maps-sync/SUMMARY.md",
   "frankfurt_disk": "31% 60G/193G 134G avail at 18:24 PKT; Mumbai 54% 103G/193G 91G avail (backup-cap fix in 17:17 block)",
   "maps_sync_1822": "18:22 PKT 6 files synced local+GitHub docs/project-map+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, hashes host-matrix/1822-maps-sync/SUMMARY.md; head 60861bc CI green, panel v55/code5384 at brief, honest strict 120/300 (110 strictest)",
-  "maps_sync_teamD_1827": "18:27 PKT honest 140/300 (120 DB distinct +20 USGS/NOAA kept, 130 strictest), code head 60861bc CI green, panel v56/code5385; 6 files local+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, GitHub push pending CI finish + approval (see host-matrix/teamD-maps/SUMMARY.md)"
+  "maps_sync_teamD_1827": "18:27 PKT honest 140/300 (120 DB distinct +20 USGS/NOAA kept, 130 strictest), code head 60861bc CI green, panel v56/code5385; 6 files local+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, GitHub push pending CI finish + approval (see host-matrix/teamD-maps/SUMMARY.md)",
+  "maps_sync_1905": "19:10 PKT 6 files synced local+GitHub docs/project-map+Frankfurt ~/project-map+Mumbai ~/project-map hash-identical, hashes host-matrix/1905-diag-maps/SUMMARY.md; head 5917253 CI green, panel v57/code5388, honest strict 140/300 earnvids-distinct"
 }

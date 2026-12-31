@@ -1,6 +1,6 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~18:27 PKT · main `60861bc` CI run 52970309259 green · panel v56/code5385 0.1.0.1389+60861bc flipped ~18:28 · honest 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept, 130 strictest (earnvids ruling pending, aliases never double-counted) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted, Revyl lane running · Frankfurt disk 32%, Mumbai 54%
+Updated 31 Dec 2026 ~19:10 PKT · main `5917253` CI run 52976229231 green · panel v57/code5388 0.1.0.1392+5917253 flipped ~19:07 · honest strict 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept, earnvids DISTINCT ruled ~19:01 (not 130, aliases never double-counted) · diag every-error capture patch 548b919 NOT landed (overlaps 5917253, manual merge owed) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted · Frankfurt disk 34%, Mumbai 54%
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
@@ -9,7 +9,7 @@ Updated 31 Dec 2026 ~18:27 PKT · main `60861bc` CI run 52970309259 green · pan
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
-Same 6 files in 4 places, hash-identical after 18:27 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/teamD-maps/SUMMARY.md.
+Same 6 files in 4 places, hash-identical after 19:10 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/1905-diag-maps/SUMMARY.md.
 
 ## 60-second project truth
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
