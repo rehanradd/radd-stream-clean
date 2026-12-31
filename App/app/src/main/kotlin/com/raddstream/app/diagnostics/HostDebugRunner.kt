@@ -577,12 +577,18 @@ class HostDebugRunner(
                         levels++
                         val playlist = fetchPlaylistText(
                             targetUrl, minted.headers,
-                        ) ?: return@runCatching
-                            "FAIL playlist_fetch stage=playlist via=$via"
+                        )
+                        if (playlist == null) {
+                            return@runCatching
+                                "FAIL playlist_fetch stage=playlist via=$via"
+                        }
                         val target = hostDebugHlsProbeTarget(
                             playlist, targetUrl,
-                        ) ?: return@runCatching
-                            "FAIL empty_playlist stage=playlist via=$via"
+                        )
+                        if (target == null) {
+                            return@runCatching
+                                "FAIL empty_playlist stage=playlist via=$via"
+                        }
                         targetUrl = target.url
                         via = target.kind
                         if (!target.isVariant) {
