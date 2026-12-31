@@ -17,6 +17,8 @@ import com.raddstream.app.data.downloads.clampFrozenEstimate
 import com.raddstream.app.data.downloads.manifestTotalBytes
 import com.raddstream.app.data.downloads.actualMintedDownloadBand
 import com.raddstream.app.data.downloads.relabelPrintLabel
+import com.raddstream.app.data.downloads.resolveSaverBand
+import com.raddstream.app.data.downloads.saverBandFromBandMap
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -514,6 +516,9 @@ class CacheCoordinator(
         val recipePlan = RecipePlanCodec.decode(task.recipePlanJson)
         var manifestUrl = task.currentUrl
         var manifestHeaders: Map<String, String> = emptyMap()
+        // Saver band fallback from the minted recipe's band_map
+        // KEY (picked category), never its value (mint tier).
+        var mintedSaverBand: String? = null
         if (recipePlan != null) {
             // Download keep mints like a download, not like Play:
             // HLS protocol only, pinned to the exact copy/recipe the
@@ -534,6 +539,7 @@ class CacheCoordinator(
                 is RecipeRunner.MintAttempt.Minted -> {
                     manifestUrl = attempt.minted.fileUrl
                     manifestHeaders = attempt.minted.headers
+                    mintedSaverBand = saverBandFromBandMap(attempt.minted.recipe)
                     UrlHeaderRegistry.shared.register(manifestUrl, manifestHeaders)
                     // Lane B: label truth — a step-down winner relabels
                     // the keep row to the band really saving, never
@@ -585,8 +591,12 @@ class CacheCoordinator(
             // variant: 480+720+1080 = ~3x bytes/time, the 39KB/s Keep).
             // Separate-audio/subtitle masters keep master (renditions
             // included offline; variant-only would drop them).
+            // Null task+plan band must not refuse forever:
+            // variantForBand(text, null) is null by design, so
+            // fall back to the minted band_map key category.
+            val saverBand = resolveSaverBand(task.band, recipePlan?.band, mintedSaverBand)
             return when (val resolution = resolveVariantAndEstimate(
-                manifestUrl, manifestHeaders, task.band ?: recipePlan?.band,
+                manifestUrl, manifestHeaders, saverBand,
             )) {
                 is HlsVariantResolution.Variant -> {
                     UrlHeaderRegistry.shared.register(resolution.url, manifestHeaders)
@@ -723,11 +733,24 @@ class CacheCoordinator(
     ): HlsVariantResolution = withContext(Dispatchers.IO) {
         runCatching {
             val text = fetchPlaylistText(manifestUrl, headers)
-                ?: return@runCatching HlsVariantResolution.Refuse
+                ?: run {
+                    android.util.Log.w("RaddDownload", "keep variant refuse: playlist fetch failed band=" + band)
+                    return@runCatching HlsVariantResolution.Refuse
+                }
             if (!HlsFilePlaylist.isMaster(text)) {
                 return@runCatching HlsVariantResolution.MediaPlaylist(manifestTotalBytes(text))
             }
+            // All variants above the pick (streamhg 1080-only master,
+            // 480/720 pick) must not refuse forever as "transient":
+            // save the lowest variant; actualMintedDownloadBand /
+            // row relabel already names the real band, never the pick.
             val variant = HlsFilePlaylist.variantForBand(text, band)
+                ?: HlsFilePlaylist.lowestVariant(text)?.also {
+                    android.util.Log.w(
+                        "RaddDownload",
+                        "keep variant step-up band=" + band + " lowest=" + it.bandHeight + "p",
+                    )
+                }
                 ?: return@runCatching HlsVariantResolution.Refuse
             if (variant.audioGroup != null || variant.subtitlesGroup != null) {
                 val variantText = fetchPlaylistText(

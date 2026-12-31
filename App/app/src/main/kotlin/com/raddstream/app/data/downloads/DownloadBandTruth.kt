@@ -62,36 +62,80 @@ internal fun provenRecipeCeilingBand(recipes: List<WireRecipe>): String? {
 }
 
 /**
- * The band a mint of [recipe] for [wantedBand] will actually save:
- * the nearest proven tier at/above the pick (540p tier for a 480p
- * pick), else the highest proven tier below it (the step-down a
- * tier-2 fallback winner really lands), else the proven top band
- * when it sits below the pick. No proven truth = the pick itself —
- * unknown is not proven-lower, so nothing is relabelled on a guess.
+ * The band a mint of [recipe] for [wantedBand] will actually save,
+ * category-first at/below the pick: the highest exact tier whose
+ * CATEGORY sits at/below the picked category (540p tier for a 480p
+ * pick, 800p tier for a 720p pick, 480p step-down for a 720p pick
+ * whose copy proves only [1080, 480]). A tier in a category ABOVE
+ * the pick is never the "actual" band — that upsold the row label
+ * to 1080p while the saver correctly saved the 720-class variant
+ * (streamhg band_map 720p->1080p). When every proven tier sits
+ * above the pick, the pick itself stands and the saver refuses /
+ * steps down from the manifest; it never silently saves bigger.
+ * Else the proven top band when its category sits at/below the
+ * pick. No proven truth = the pick itself — unknown is not
+ * proven-lower, so nothing is relabelled on a guess.
  */
 internal fun actualMintedDownloadBand(recipe: WireRecipe, wantedBand: String?): String? {
     val wanted = wantedBand?.trim()?.takeIf { it.isNotEmpty() }
-    val wantedHeight = QualityCategory.heightOf(wanted)
+    val wantedRank = QualityCategory.heightOf(QualityCategory.labelOf(wanted))
     val tiers = recipe.provenTierHeights()
     if (tiers.isNotEmpty()) {
-        val pick = if (wantedHeight == null) {
-            tiers.max()
-        } else {
-            tiers.filter { it >= wantedHeight }.minOrNull() ?: tiers.max()
-        }
+        if (wantedRank == null) return "${tiers.max()}p"
+        fun rank(height: Int): Int =
+            QualityCategory.heightOf(QualityCategory.labelForHeight(height)) ?: Int.MAX_VALUE
+        val pick = tiers.filter { rank(it) <= wantedRank }
+            .maxWithOrNull(compareBy<Int> { rank(it) }.thenBy { it })
+            ?: return wanted
         return "${pick}p"
     }
     if (recipe.bandIsProven()) {
         val topWord = recipe.band?.trim()?.takeIf { it.isNotEmpty() }
-        val topHeight = QualityCategory.heightOf(topWord)
-        if (topWord != null && topHeight != null &&
-            (wantedHeight == null || topHeight < wantedHeight)
+        val topRank = QualityCategory.heightOf(QualityCategory.labelOf(topWord))
+        if (topWord != null && topRank != null &&
+            (wantedRank == null || topRank <= wantedRank)
         ) {
             return topWord
         }
     }
     return wanted
 }
+
+/**
+ * Saver band derived from a minted recipe's `band_map` KEY, never
+ * its value: keys are the picked/user categories, values are the
+ * exact mint tiers and can sit a category above the pick
+ * (streamhg {720p: 1080p} — deriving 1080p would save 1080 bytes
+ * under a 720p pick). With no picked band anywhere, the lowest
+ * key category is the only choice not proven to exceed a pick.
+ * Seed/registry-claimed maps derive nothing: a seed-only
+ * {1080p: 1080p} must not silently become a 1080p save, so the
+ * saver keeps its honest refuse instead.
+ */
+internal fun saverBandFromBandMap(recipe: WireRecipe?): String? {
+    if (recipe == null || !recipe.bandIsProven()) return null
+    return recipe.bandMap.orEmpty().keys
+        .mapNotNull { QualityCategory.labelOf(it) }
+        .minByOrNull { QualityCategory.heightOf(it) ?: Int.MAX_VALUE }
+}
+
+/**
+ * The band a saver hands `variantForBand`: the picked band, else
+ * the plan band, else the minted recipe's band_map key
+ * ([saverBandFromBandMap]). A null/unknown band at every level
+ * made `variantForBand(text, null)` refuse forever (RETRY_LATER
+ * loop) even though the minted recipe named the picked category
+ * in its band_map. An unreadable word ("unknown") counts as
+ * absent, never as a band. Still null only when nothing names a
+ * category — then the refuse is honest.
+ */
+internal fun resolveSaverBand(
+    pickedBand: String?,
+    planBand: String?,
+    bandMapSaverBand: String?,
+): String? = listOf(pickedBand, planBand, bandMapSaverBand)
+    .firstOrNull { QualityCategory.labelOf(it) != null }
+    ?.trim()
 
 /**
  * Paint [actualBand] over a stored print label: a leading quality

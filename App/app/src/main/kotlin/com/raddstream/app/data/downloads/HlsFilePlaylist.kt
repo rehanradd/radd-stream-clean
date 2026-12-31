@@ -275,6 +275,22 @@ object HlsFilePlaylist {
      */
     fun pickVariantForBand(text: String, band: String?): String? = variantForBand(text, band)?.uri
 
+    /**
+     * Lowest known variant in a master, or null. Download saver
+     * fallback only: when every variant sits ABOVE the picked band
+     * (streamhg 1080-only master, 480/720 pick) refusing forever as
+     * "transient" saves nothing and lies about the cause; the saver
+     * takes this lowest variant and relabels the row to its real
+     * band, never silently under the picked label.
+     */
+    fun lowestVariant(text: String): HlsFileVariant? {
+        val known = parseMasterVariants(text).filter { it.bandHeight > 0 }
+        if (known.isEmpty()) return parseMasterVariants(text).minByOrNull { it.bandwidth }
+        return known.minWithOrNull(
+            compareBy<HlsFileVariant> { it.bandHeight }.thenBy { it.bandwidth },
+        )
+    }
+
     fun variantForBand(text: String, band: String?): HlsFileVariant? {
         val variants = parseMasterVariants(text)
         if (variants.isEmpty()) return null

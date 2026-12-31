@@ -1525,6 +1525,9 @@ class DownloadService : Service() {
             // than the label/size claim (or refuse a master when
             // the row band is null but the mint proved a tier).
             var downloadBand = entry.band
+            // Saver band fallback from the minted recipe's
+            // band_map KEY (picked category), never its value.
+            var mintedSaverBand: String? = null
             // Lane 6: identity the checkpoint bytes must belong to;
             // the mint winner replaces the row's name when it lands.
             var checkpointIdentity = hlsCheckpointIdentity(
@@ -1570,6 +1573,7 @@ class DownloadService : Service() {
                         }
                         playlistUrl = attempt.minted.fileUrl
                         playlistHeaders = attempt.minted.headers
+                        mintedSaverBand = saverBandFromBandMap(winner)
                         checkpointIdentity = hlsCheckpointIdentity(
                             winner.copyId, winner.recipeId, entry.handle,
                         )
@@ -1710,7 +1714,10 @@ class DownloadService : Service() {
                 playlistUrl = playlistUrl,
                 sink = sink,
                 resume = storedCheckpoint,
-                band = downloadBand,
+                // Null row+plan band must not refuse forever:
+                // variantForBand(text, null) is null by design,
+                // so fall back to the minted band_map key.
+                band = resolveSaverBand(downloadBand, recipePlan?.band, mintedSaverBand),
                 initialEstimatedTotalBytes = entry.bytesTotal.takeIf { it > written },
                 sidecarStem = entry.fileName.substringBeforeLast('.', entry.fileName),
                 selectedAudioLanguage = entry.selectedAudioLanguage,
