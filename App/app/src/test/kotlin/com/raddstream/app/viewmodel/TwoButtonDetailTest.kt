@@ -1406,6 +1406,28 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun `a failed device row with no mapped reason still names why on Detail`() {
+        // Unknown/null error kind maps to no viewer words in
+        // deviceFailureReasonFor; the pill must not go silent —
+        // same generic line the keep ledger paints.
+        val unmapped = download(
+            "d-fail", "tok720", DeviceDownloadState.FAILED, 0L, 100L,
+        )
+        assertEquals(
+            "The download could not be completed.",
+            detailDownloadProgressFor(unmapped).failureReason,
+        )
+        val mapped = download(
+            "d-fail2", "tok720", DeviceDownloadState.FAILED, 0L, 100L,
+            failureReason = "Couldn't prepare this download. Retry to try again.",
+        )
+        assertEquals(
+            "Couldn't prepare this download. Retry to try again.",
+            detailDownloadProgressFor(mapped).failureReason,
+        )
+    }
+
+    @Test
     fun `the per-handle map carries every rung including a landed one`() {
         val rows = listOf(
             download("d-ready", "tok1080", DeviceDownloadState.READY, 1_000L, 1_000L, "1080p Full HD"),

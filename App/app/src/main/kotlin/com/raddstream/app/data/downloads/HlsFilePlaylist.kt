@@ -291,6 +291,23 @@ object HlsFilePlaylist {
         )
     }
 
+    /**
+     * The variant a download saver actually saves: [variantForBand]
+     * (category at/below the pick), else — only when a readable band
+     * was picked and every known variant sits above it (streamhg
+     * 1080-only master, 480/720 pick) — the lowest variant. Refusing
+     * that master forever saved nothing; stepping up saves the
+     * smallest real file. A null/unreadable band never steps up:
+     * no pick means no licence to save any size, so the saver keeps
+     * its honest refuse. Both saver engines (CacheCoordinator keep
+     * and HlsFileDownloader device download) must use this one
+     * rule — 6467009 stepped up only the keep engine, so the device
+     * download still refused the same master play had just played.
+     */
+    fun saverVariantForBand(text: String, band: String?): HlsFileVariant? =
+        variantForBand(text, band)
+            ?: if (QualityCategory.labelOf(band) != null) lowestVariant(text) else null
+
     fun variantForBand(text: String, band: String?): HlsFileVariant? {
         val variants = parseMasterVariants(text)
         if (variants.isEmpty()) return null

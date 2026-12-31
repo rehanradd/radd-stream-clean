@@ -1669,7 +1669,11 @@ class HlsFileDownloader(
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
             }
-            val variantObj = HlsFilePlaylist.variantForBand(fetched.text, band)
+            // Saver step-up, same rule as the keep engine: an
+            // above-pick-only master (streamhg) saves its lowest
+            // variant instead of refusing a copy play just played.
+            // Null/unreadable band still refuses below.
+            val variantObj = HlsFilePlaylist.saverVariantForBand(fetched.text, band)
             val variant = variantObj?.uri
             if (variantObj != null) {
                 bandwidth = variantObj.bandwidth
@@ -1700,8 +1704,8 @@ class HlsFileDownloader(
                 }
             }
             if (variant == null) {
-                // No variant at/below the picked band (or no variant at
-                // all): never silently download a bigger file than picked.
+                // No saver variant: no variant at all, or no readable
+                // picked band to step up from. Never guess a size.
                 return if (HlsFilePlaylist.parseMasterVariants(fetched.text).isEmpty()) {
                     MediaLoad.Loaded(
                         HlsFilePlaylist.parseMediaPlaylist(fetched.text),

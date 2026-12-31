@@ -538,10 +538,38 @@ class RecipeEngine(
         // re-binding on every re-mint. Empty = first mint.
         skipOptionalGroups: Set<Int> = emptySet(),
     ): RecipeOutcome {
-        val first = mintOnce(recipe, transport, band,
+        var first = mintOnce(recipe, transport, band,
             skipOptionalGroups = skipOptionalGroups)
         if (first is RecipeOutcome.Minted) return first
-        val failure = (first as RecipeOutcome.Failed).failure
+        var failure = (first as RecipeOutcome.Failed).failure
+        // Step-2 extract transient (todayfiles/gd 31 Dec 2026):
+        // served todayfiles steps are mint GET (follow=false) ->
+        // extract Location; a 200 countdown/error body has no
+        // Location, so step 2 dies extract_failed. Served gd
+        // steps are api GET -> extract slug; a 200 error/rate
+        // body has no fileslug, same signature. Warm gd minted
+        // in the same session, so an early bridge extract miss
+        // is transient shape, not a dead copy: one bounded
+        // re-walk (countdown seconds when the body names them,
+        // capped; else a short pause) before any alt-tier walk.
+        // Generic only: step position/out/detail shape, no host
+        // name, no domain, no path is read here.
+        val countdownSeconds = countdownWaitSeconds(failure.detail)
+        val earlyBridgeExtractMiss =
+            failure.errorClass == RecipeErrorClass.EXTRACT_FAILED &&
+                failure.failedStep in 1..3 &&
+                failure.stepOut !in FILE_URL_ALIASES &&
+                failure.detail == "pattern found nothing"
+        if (countdownSeconds != null || earlyBridgeExtractMiss) {
+            val waitMs = countdownSeconds
+                ?.let { it.coerceIn(0, 10) * 1_000L } ?: 800L
+            if (waitMs > 0) delay(waitMs)
+            val retry = mintOnce(recipe, transport, band,
+                skipOptionalGroups = skipOptionalGroups)
+            if (retry is RecipeOutcome.Minted) return retry
+            first = retry
+            failure = (retry as RecipeOutcome.Failed).failure
+        }
         // No-rendition seed retry (todayfiles/filesunny/streamhg/
         // earnvids/vsembed shape, any host): the recipe arrived with
         // no band truth, we seeded the wanted rung, and that tier
@@ -593,14 +621,28 @@ class RecipeEngine(
         val primary = mintBandFor(recipe, band) ?: "720p"
         val wantedH = com.raddstream.app.data.QualityCategory.heightOf(band)
             ?: primary.removeSuffix("p").toIntOrNull() ?: 720
-        // At/below wanted first (nearest below first); above-band
-        // only as a last resort on unbanded mints, never under an
-        // exact-band label.
+        // At/below the wanted CATEGORY first (nearest first);
+        // above-category only as a last resort on unbanded
+        // mints, never under an exact-band label. Category, not
+        // the bare wanted height: 540p IS the 480p category tier
+        // (mintBandFor maps a proven 480p want to the 540p tier),
+        // so an exact 480p seed retry that filtered it<=480
+        // never asked the one tier this family carries and died
+        // extract_failed step 2. 720p/1080p wants gain no new
+        // alt: their ceilings (900/1260) admit no listed tier
+        // above the want.
+        val ceilingH = when {
+            wantedH <= 600 -> 600
+            wantedH <= 900 -> 900
+            wantedH <= 1260 -> 1260
+            wantedH <= 1800 -> 1800
+            else -> 4320
+        }
         val alts = listOf(720, 540, 480, 1080, 360)
             .filter { "${it}p" != primary }
-            .filter { !exactBand || it <= wantedH }
-            .sortedWith(compareBy({ it > wantedH },
-                { if (it > wantedH) it else -it }))
+            .filter { !exactBand || it <= ceilingH }
+            .sortedWith(compareBy({ it > ceilingH },
+                { kotlin.math.abs(it - wantedH) }, { -it }))
             .map { "${it}p" }
         for (alt in alts.take(4)) {
             // Force the alt seed: mintBandFor falls back to the
@@ -613,6 +655,24 @@ class RecipeEngine(
             if (outcome is RecipeOutcome.Minted) return outcome
         }
         return first
+    }
+
+    /**
+     * Countdown seconds named by a bridge body or by our own
+     * failure detail ("countdown wait N"), capped at 30. The
+     * tiers/mint answer of this recipe shape carries a
+     * countdown field; a mint asked before it elapses answers
+     * 200 with no Location. Generic field names only.
+     */
+    private fun countdownWaitSeconds(text: String?): Int? {
+        if (text.isNullOrBlank()) return null
+        val detail = Regex("""countdown wait (\d{1,3})""")
+            .find(text)?.groupValues?.get(1)?.toIntOrNull()
+        if (detail != null) return detail.coerceAtMost(30)
+        return Regex(
+            """"(?:countdown|wait|retry_after|retryAfter)"\s*:\s*(\d{1,3})""",
+        ).find(text)?.groupValues?.get(1)?.toIntOrNull()
+            ?.coerceAtMost(30)
     }
 
     /** Recipe walks a tiers step / binds a tier from one. */
@@ -1093,13 +1153,24 @@ class RecipeEngine(
                 }
                 "extract" -> {
                     val source = resolveSource(step.from, outputs, lastOut)
+                    // Countdown truth rides the source step's
+                    // body even when the extract reads its
+                    // headers (Location absent on a 200
+                    // countdown answer): name the wait in the
+                    // detail slug so mint() can re-walk once.
+                    val countdown = countdownWaitSeconds(
+                        outputs[step.from?.trim()
+                            ?.substringBefore('.')]?.body ?: source,
+                    )
                     if (source == null) {
                         failure = RecipeFailure(
                             RecipeErrorClass.EXTRACT_FAILED, stepNo,
-                            detail = "unknown extract source",
+                            detail = countdown
+                                ?.let { "countdown wait $it" }
+                                ?: "unknown extract source",
                         )
                     } else {
-                        val value = extractValue(step.pattern, source)
+                        val value = extractValue(step.pattern, source, out)
                         if (value.isNullOrBlank() &&
                             forcedSeedBand != null && out == "tier"
                         ) {
@@ -1113,7 +1184,9 @@ class RecipeEngine(
                                 step.from, outputs, lastOut, stepNo,
                             ) ?: RecipeFailure(
                                 RecipeErrorClass.EXTRACT_FAILED, stepNo,
-                                detail = "pattern found nothing",
+                                detail = countdown
+                                    ?.let { "countdown wait $it" }
+                                    ?: "pattern found nothing",
                             )
                         } else {
                             var cleaned = unescapeExtracted(value.trim())
@@ -1722,8 +1795,16 @@ class RecipeEngine(
     }
 
     /** Extract with generic fallbacks: bad/missing pattern still
-     *  finds a media URL in the source instead of killing the copy. */
-    private fun extractValue(pattern: String?, source: String): String? {
+     *  finds a media URL in the source instead of killing the
+     *  copy — but only for a file_url alias. A bridge extract
+     *  (slug/code/tier/...) whose pattern misses must fail as
+     *  itself; scavenging a media URL into it binds a wrong
+     *  identity and the walk dies later mislabelled. */
+    private fun extractValue(
+        pattern: String?,
+        source: String,
+        out: String? = null,
+    ): String? {
         val cleanPattern = pattern?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPattern != null && cleanPattern.length <= MAX_PATTERN_CHARS) {
             val regex = runCatching { Regex(cleanPattern) }.getOrNull()
@@ -1745,6 +1826,7 @@ class RecipeEngine(
         if (cleanPattern != null &&
             ("m3u8_url" in cleanPattern || "video_url" in cleanPattern)
         ) return null
+        if (out != null && out !in FILE_URL_ALIASES) return null
         // Pattern missing/bad/found nothing: a media URL sitting in
         // the page is the stream in the overwhelmingly common shape.
         GENERIC_MEDIA_URL.find(source)?.value?.let { return it }

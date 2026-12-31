@@ -154,9 +154,11 @@ class Lane10StreamOnlyFallbackTest {
     }
 
     @Test
-    fun `seed exact band never retries above wanted`() = runBlocking {
+    fun `seed exact band never retries above wanted category`() = runBlocking {
         // Only a 720p tier exists; manual 480p must fail honestly,
-        // never ask for (or serve) an above-band tier.
+        // never ask for (or serve) an above-category tier. The
+        // 540p tier IS the 480p category (mintBandFor maps a
+        // proven 480p want to it), so asking t=540p is exact.
         val transport = Fake { req ->
             if (req.url.contains("t=720p")) {
                 RecipeHttpResponse(
@@ -173,7 +175,7 @@ class Lane10StreamOnlyFallbackTest {
         )
         assertTrue(outcome is RecipeOutcome.Failed)
         assertTrue(transport.asked.none { it.contains("t=720p") })
-        assertTrue(transport.asked.none { it.contains("t=540p") })
+        assertTrue(transport.asked.any { it.contains("t=540p") })
         assertTrue(transport.asked.none { it.contains("t=1080p") })
     }
 

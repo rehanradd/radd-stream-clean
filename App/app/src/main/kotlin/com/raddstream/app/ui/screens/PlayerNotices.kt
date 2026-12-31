@@ -36,10 +36,17 @@ internal fun PlayerFailureActions(
     onNextEpisode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    // 31 Dec 2026 device flaw (todayfiles/gd_mirror): the failure
+    // row sat in the seekbar's own seat — Retry painted over the
+    // "0:00 / 1:20:00" time seat and Change over the scrubber.
+    // The portrait bottom row is 54dp tall with 6dp bottom
+    // padding (landscape bar min 56dp), so this row clears it by
+    // 4dp instead of sharing it. Seats inside the row are
+    // unchanged; the seekbar/time seat never moves.
     Box(
         modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 64.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         // Locked seats: each action owns a fixed third of the row

@@ -1,9 +1,15 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,5 +58,39 @@ class PlayerFailureActionsTest {
         }
         compose.onNodeWithText("Retry").assertIsDisplayed()
         compose.onNodeWithText("Change quality").assertDoesNotExist()
+    }
+
+    @Test
+    fun retryRowClearsSeekbarTimeSeat() {
+        // 31 Dec 2026 device flaw: Retry painted over the
+        // "0:00 / 1:20:00" time seat. Portrait player pane
+        // 412x232dp; the seekbar/time row owns the bottom
+        // 54dp + 6dp padding, so the failure row's bottom must
+        // end at or above 232-64dp.
+        var density = 1f
+        compose.setContent {
+            density = LocalDensity.current.density
+            RaddStreamTheme {
+                Box(Modifier.width(412.dp).height(232.dp)) {
+                    PlayerFailureActions(
+                        onRetry = {},
+                        onChangeQuality = {},
+                    )
+                }
+            }
+        }
+        val retry = compose.onNodeWithText("Retry")
+            .fetchSemanticsNode().boundsInRoot
+        val change = compose.onNodeWithText("Change quality")
+            .fetchSemanticsNode().boundsInRoot
+        val seatTopPx = (232f - 64f) * density
+        assertTrue(
+            "Retry bottom ${retry.bottom} overlaps seekbar seat top $seatTopPx",
+            retry.bottom <= seatTopPx + 1f,
+        )
+        assertTrue(
+            "Change bottom ${change.bottom} overlaps seekbar seat top $seatTopPx",
+            change.bottom <= seatTopPx + 1f,
+        )
     }
 }

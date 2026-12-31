@@ -744,14 +744,14 @@ class CacheCoordinator(
             // 480/720 pick) must not refuse forever as "transient":
             // save the lowest variant; actualMintedDownloadBand /
             // row relabel already names the real band, never the pick.
-            val variant = HlsFilePlaylist.variantForBand(text, band)
-                ?: HlsFilePlaylist.lowestVariant(text)?.also {
+            val variant = HlsFilePlaylist.saverVariantForBand(text, band)?.also {
+                if (HlsFilePlaylist.variantForBand(text, band) == null) {
                     android.util.Log.w(
                         "RaddDownload",
                         "keep variant step-up band=" + band + " lowest=" + it.bandHeight + "p",
                     )
                 }
-                ?: return@runCatching HlsVariantResolution.Refuse
+            } ?: return@runCatching HlsVariantResolution.Refuse
             if (variant.audioGroup != null || variant.subtitlesGroup != null) {
                 val variantText = fetchPlaylistText(
                     java.net.URI(manifestUrl).resolve(variant.uri).toString(), headers,

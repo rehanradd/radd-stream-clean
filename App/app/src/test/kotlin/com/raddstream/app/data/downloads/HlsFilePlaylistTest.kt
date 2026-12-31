@@ -231,6 +231,38 @@ class HlsFilePlaylistTest {
     }
 
     @Test
+    fun `saver steps up to lowest variant only with a readable pick`() {
+        // streamhg shape: 1080-only master, 480/720 pick. Play
+        // passes, saver must not refuse the same master forever.
+        val aboveOnly = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+            high.m3u8
+        """.trimIndent()
+        assertNull(HlsFilePlaylist.variantForBand(aboveOnly, "720p"))
+        assertEquals(
+            "high.m3u8",
+            HlsFilePlaylist.saverVariantForBand(aboveOnly, "720p")?.uri,
+        )
+        assertEquals(
+            "high.m3u8",
+            HlsFilePlaylist.saverVariantForBand(aboveOnly, "480p")?.uri,
+        )
+        // No pick = no licence to save any size: honest refuse.
+        assertNull(HlsFilePlaylist.saverVariantForBand(aboveOnly, null))
+        assertNull(HlsFilePlaylist.saverVariantForBand(aboveOnly, "unknown"))
+        // At/below pick still wins; step-up never upsells past it.
+        assertEquals(
+            "mid.m3u8",
+            HlsFilePlaylist.saverVariantForBand(master, "720p")?.uri,
+        )
+        assertEquals(
+            "low.m3u8",
+            HlsFilePlaylist.saverVariantForBand(master, "480p")?.uri,
+        )
+    }
+
+    @Test
     fun `portrait variant band uses short side`() {
         val portrait = """
             #EXTM3U

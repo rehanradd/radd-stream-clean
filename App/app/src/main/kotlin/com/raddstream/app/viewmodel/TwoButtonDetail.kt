@@ -2664,7 +2664,16 @@ fun detailDownloadProgressFor(
         percent = row.percent,
         bytesDownloaded = row.bytesDownloaded,
         bytesTotal = row.bytesTotal,
-        failureReason = row.failureReason,
+        // 31 Dec 2026: a FAILED device row whose error kind maps
+        // to no viewer words (unknown/null kind) still names why
+        // under the pill — same generic line the keep ledger
+        // already paints. Retry alone is silent about the reason.
+        failureReason = row.failureReason
+            ?: if (row.state == DeviceDownloadState.FAILED) {
+                "The download could not be completed."
+            } else {
+                null
+            },
         stalled = row.stalled,
         pauseKind = row.pauseKind,
         totalApprox = row.totalApprox,
