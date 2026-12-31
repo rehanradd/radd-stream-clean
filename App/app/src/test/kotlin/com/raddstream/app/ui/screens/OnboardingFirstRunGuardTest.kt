@@ -142,7 +142,7 @@ class OnboardingFirstRunGuardTest {
         // line, Allow / Don't allow, and one-word Skip like Region.
         assertTrue(
             dialog.contains(
-                "We count plays and problems to fix broken videos. No name, no account. We count which video and quality played, so bad videos get fixed.",
+                "We count plays and problems and send crash reports to fix broken videos and crashes. No name, no account. We count which video and quality played, so bad videos get fixed.",
             ),
         )
         assertTrue(dialog.contains("primaryLabel = \"Allow\""))
@@ -156,6 +156,13 @@ class OnboardingFirstRunGuardTest {
         assertFalse(main.contains("saveAnalyticsConsent("))
         val settings = source("$base/ui/screens/SettingsScreen.kt")
         assertTrue(settings.contains("onSetAnalyticsConsent"))
+        // Consent also gates crash-report upload, so the copy
+        // must say so; default stays OFF (checked only on an
+        // explicit yes, never on unanswered).
+        assertTrue(settings.contains("send crash reports"))
+        assertTrue(
+            settings.contains("checked = state.analyticsConsent == true"),
+        )
         val vm = source("$base/viewmodel/SettingsViewModel.kt")
         assertTrue(vm.contains("settingsRepository.saveAnalyticsConsent(accepted)"))
     }

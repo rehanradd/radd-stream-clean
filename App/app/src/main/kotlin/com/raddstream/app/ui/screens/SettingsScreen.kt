@@ -1913,7 +1913,7 @@ internal fun SettingsContent(
                     // dialog asked, changeable here at any time.
                     SettingsCard(title = "Privacy", iconRes = R.drawable.ic_action_lock) {
                         Text(
-                            "We count plays and problems. " +
+                            "We count plays and problems, and send crash reports (error details only) so crashes get fixed. " +
                                 "No name, no account. We count which video and quality played, so bad videos get fixed.",
                             style = settingsHelperStyle(),
                         )

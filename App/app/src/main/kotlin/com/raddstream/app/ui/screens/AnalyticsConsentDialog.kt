@@ -26,7 +26,8 @@ import com.raddstream.app.ui.components.CenteredMockupDialog
  * over a black void — the first impression of the product was a terms page.
  * It is now the mockup's centred card: one promise line, two answers, and
  * the skip below them. What it promises is the same as ever: totals only
- * (how many plays, how often playback fails, how often the app crashes),
+ * (how many plays, how often playback fails) plus anonymous crash
+ * reports (error stack only, gated on this same answer),
  * never a name, a number, a location, a title, or a search, and no
  * per-person record anywhere. Both answers are real choices: "Allow"
  * turns the counters on, "Don't allow" leaves the app exactly as it was —
@@ -95,7 +96,7 @@ internal fun AnalyticsConsentDialog(
         },
     ) {
         Text(
-            "We count plays and problems to fix broken videos. No name, no account. We count which video and quality played, so bad videos get fixed.",
+            "We count plays and problems and send crash reports to fix broken videos and crashes. No name, no account. We count which video and quality played, so bad videos get fixed.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
