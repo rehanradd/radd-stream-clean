@@ -3,6 +3,7 @@ package com.raddstream.app.viewmodel
 import com.raddstream.app.network.models.Post
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -60,5 +61,38 @@ class SearchLocalResolveTest {
     @Test
     fun `no rows means no match`() {
         assertNull(resolveLocalMatch(emptyList(), "Dune", null))
+    }
+
+    // 1531: re-tapping the same local row joins the in-flight
+    // resolve instead of cancelling and restarting it (the row
+    // looked inert under background load). Same row + same query
+    // is one identity; a different row or query is a new tap.
+    @Test
+    fun `same local row re-tap is one resolve identity`() {
+        val row = LocalSearchResult("Morbius", 2022, "movie", null)
+        assertEquals(
+            localResolveKey(row, "morbius"),
+            localResolveKey(row.copy(posterUrl = "x"), "morbius"),
+        )
+        assertEquals(
+            localResolveKey(row, "morbius"),
+            localResolveKey(row.copy(title = " Morbius "), "morbius"),
+        )
+    }
+
+    @Test
+    fun `different row or query is a different resolve`() {
+        val row = LocalSearchResult("Morbius", 2022, "movie", null)
+        assertTrue(
+            localResolveKey(row, "morbius") !=
+                localResolveKey(row.copy(year = 1971), "morbius"),
+        )
+        assertTrue(
+            localResolveKey(row, "morbius") !=
+                localResolveKey(row.copy(title = "Dune"), "morbius"),
+        )
+        assertTrue(
+            localResolveKey(row, "morbius") != localResolveKey(row, "dune"),
+        )
     }
 }

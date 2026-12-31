@@ -958,6 +958,9 @@ class SearchViewModel @Inject constructor(
     /** Latest local-row resolve only: a second tap supersedes the first. */
     private var localResolveJob: Job? = null
 
+    /** 1531: identity of the in-flight local resolve, for same-row dedupe. */
+    private var localResolveKey: String? = null
+
     /**
      * Feel-instant S6: the search the Pager is built for. A new value means
      * a new PagingSource — and `flatMapLatest` cancels the old source's
@@ -1410,6 +1413,14 @@ class SearchViewModel @Inject constructor(
         // query opened Detail over the new search. Latest tap wins,
         // and the answer is dropped if the query moved on meanwhile.
         val queryAtTap = _uiState.value.query
+        // 1531: re-tapping the SAME row while its resolve is in
+        // flight used to cancel and restart the resolve, so under
+        // background load repeated taps could keep it from ever
+        // landing — the row looked inert. Same row + same query
+        // joins the running resolve; a different row still wins.
+        val resolveKey = localResolveKey(result, queryAtTap)
+        if (localResolveJob?.isActive == true && localResolveKey == resolveKey) return
+        localResolveKey = resolveKey
         localResolveJob?.cancel()
         localResolveJob = viewModelScope.launch {
             val match = try {
@@ -2153,6 +2164,15 @@ internal fun resolveLocalMatch(posts: List<Post>, title: String, year: Int?): Po
     }
     return exact.first()
 }
+
+/**
+ * 1531: identity of one local-row resolve — same title/year under
+ * the same query is the same tap, however often it is pressed.
+ * Pure.
+ */
+internal fun localResolveKey(result: LocalSearchResult, queryAtTap: String): String =
+    result.title.trim().lowercase() + "|" + (result.year?.toString() ?: "") +
+        "|" + queryAtTap
 
 /**
  * Feel-instant S3b: a local row as a suggestion chip. The id is a negative

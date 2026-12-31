@@ -2058,7 +2058,7 @@ class DownloadService : Service() {
                         (outcome.errorKind != DeviceDownloadErrorKind.HOST_REFUSED ||
                             recipePlan != null)
                     ) {
-                        delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
+                        delay(driveRetryBackoffMs(outcome.errorKind, driveRetriesUsed))
                         downloadHlsFile(
                             id, currentRow,
                             allowRestart = allowRestart,
@@ -3617,7 +3617,7 @@ class DownloadService : Service() {
                     shouldRetryDriveInPlace(failureKind, driveRetriesUsed)
                 ) {
                     repo.markProgress(id, downloaded, total, generation = gen)
-                    delay(SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null))
+                    delay(driveRetryBackoffMs(failureKind, driveRetriesUsed))
                     val fresh = repo.entity(id)
                     if (fresh != null && fresh.state != DeviceDownloadState.PAUSED) {
                         downloadSingle(
@@ -4951,12 +4951,38 @@ class DownloadService : Service() {
             errorKind: String?,
             driveRetriesUsed: Int,
             maxDriveRetries: Int = MAX_DRIVE_RETRIES,
-        ): Boolean = driveRetriesUsed < maxDriveRetries &&
-            (errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED ||
-                errorKind == DeviceDownloadErrorKind.RATE_LIMITED ||
-                errorKind == DeviceDownloadErrorKind.HOST_REFUSED)
+        ): Boolean {
+            // 1531: a rate limit is a minute-scale wait, not a
+            // dead copy — it earns more in-drive retries than a
+            // transient drop, each after a real cooldown below.
+            val cap = if (errorKind == DeviceDownloadErrorKind.RATE_LIMITED) {
+                maxOf(maxDriveRetries, MAX_RATE_LIMIT_DRIVE_RETRIES)
+            } else {
+                maxDriveRetries
+            }
+            return driveRetriesUsed < cap &&
+                (errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED ||
+                    errorKind == DeviceDownloadErrorKind.RATE_LIMITED ||
+                    errorKind == DeviceDownloadErrorKind.HOST_REFUSED)
+        }
+
+        /**
+         * 1531: wait before an in-drive retry. Rate-limited drives
+         * wait out a real cooldown (8s, 16s, 30s) instead of the
+         * 1s/2s transient shape that re-pressed a throttling host
+         * and failed the download (videst Walking Tall). Pure.
+         */
+        internal fun driveRetryBackoffMs(
+            errorKind: String?,
+            driveRetriesUsed: Int,
+        ): Long = if (errorKind == DeviceDownloadErrorKind.RATE_LIMITED) {
+            hlsRateLimitBackoffMs(driveRetriesUsed + 2)
+        } else {
+            SegmentedDownloader.defaultBackoffMs(driveRetriesUsed + 1, null)
+        }
 
         internal const val MAX_DRIVE_RETRIES: Int = 2
+        internal const val MAX_RATE_LIMIT_DRIVE_RETRIES: Int = 4
 
         /**
          * Crash safety: starting a foreground service from the

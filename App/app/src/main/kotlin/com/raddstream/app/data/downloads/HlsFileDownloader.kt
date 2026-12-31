@@ -677,7 +677,37 @@ class HlsFileDownloader(
      *  before every append so an unknown-total stream stops with a
      *  storage failure instead of filling the phone. */
     private val availableBytes: () -> Long? = { null },
+    /** 1531: 429 wait shape, injectable so tests never really sleep. */
+    private val rateLimitBackoffMs: (attempt: Int) -> Long = ::hlsRateLimitBackoffMs,
+    private val sleeper: suspend (Long) -> Unit = { delay(it) },
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
+    // 1531 (videst Walking Tall): a host 429 mid-download used to
+    // kill the whole download in seconds — segment retry waited
+    // 400/800ms, the 6-wide window kept asking in parallel, and
+    // playlist/key fetches never retried a 429 at all. A 429 means
+    // "slow down", not "die": every fetch in this drive waits on
+    // one shared cooldown gate, and the window shrinks to 1 for
+    // the rest of the drive so the host sees one ask at a time.
+    @Volatile
+    private var rateLimitedUntilMs: Long = 0L
+
+    @Volatile
+    private var rateLimitedWindowCap: Int = Int.MAX_VALUE
+
+    private fun noteRateLimited(attempt: Int) {
+        val until = clockMs() + rateLimitBackoffMs(attempt)
+        if (until > rateLimitedUntilMs) rateLimitedUntilMs = until
+        rateLimitedWindowCap = 1
+    }
+
+    private suspend fun awaitRateLimitGate() {
+        while (true) {
+            val waitMs = rateLimitedUntilMs - clockMs()
+            if (waitMs <= 0L) return
+            sleeper(waitMs)
+        }
+    }
 
     /**
      * Run one transfer. [resume] is the stored checkpoint when this download already has
@@ -790,22 +820,35 @@ class HlsFileDownloader(
                 // total, and a dead rendition fails before video bytes
                 // move under a complete-looking plan.
                 val sidecarPlans = ArrayList<SidecarPlan>()
-                for (rendition in renditions) {
+                renditionLoop@ for (rendition in renditions) {
                     val renditionUrl = HlsAheadBuffer.resolveUrl(media.finalUrl, rendition.uri!!)
-                    val fetched = try {
-                        fetcher.fetchText(renditionUrl, headersProvider.headersFor(renditionUrl))
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (_: IOException) {
-                        // APK4643 lane C: subtitle sidecars are
-                        // best-effort — a dead subtitle playlist
-                        // never blocks the video. Audio is the
-                        // sound itself, so it still fails honest.
-                        if (!rendition.isAudio) continue
-                        return HlsFileOutcome.Failed(
-                            "Internet stopped while downloading this video's sound.",
-                            DeviceDownloadErrorKind.TRANSFER_FAILED,
-                        )
+                    // 1531: sidecar playlist 429 waits out the
+                    // shared cooldown like every other leg.
+                    var sidecarRateLimitAttempt = 0
+                    var fetched: HlsFileTextFetch
+                    while (true) {
+                        awaitRateLimitGate()
+                        fetched = try {
+                            fetcher.fetchText(renditionUrl, headersProvider.headersFor(renditionUrl))
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: IOException) {
+                            // APK4643 lane C: subtitle sidecars are
+                            // best-effort — a dead subtitle playlist
+                            // never blocks the video. Audio is the
+                            // sound itself, so it still fails honest.
+                            if (!rendition.isAudio) continue@renditionLoop
+                            return HlsFileOutcome.Failed(
+                                "Internet stopped while downloading this video's sound.",
+                                DeviceDownloadErrorKind.TRANSFER_FAILED,
+                            )
+                        }
+                        if (fetched.code != 429 ||
+                            ++sidecarRateLimitAttempt > HLS_RATE_LIMIT_MAX_RETRIES
+                        ) {
+                            break
+                        }
+                        noteRateLimited(sidecarRateLimitAttempt)
                     }
                     if (!httpOk(fetched.code)) {
                         if (!rendition.isAudio) continue
@@ -1468,8 +1511,10 @@ class HlsFileDownloader(
         // observed segment sizes prove small.
         var largestKnown = segments.maxOfOrNull { it.byteRange?.length ?: 0L } ?: 0L
         var observedAny = largestKnown > 0L
-        fun effectiveWindow(): Int =
-            hlsSegmentWindowFor(if (observedAny) largestKnown else 0L, segmentWindow)
+        fun effectiveWindow(): Int = minOf(
+            hlsSegmentWindowFor(if (observedAny) largestKnown else 0L, segmentWindow),
+            rateLimitedWindowCap,
+        ).coerceAtLeast(1)
         fun fill() {
             while (window.size < effectiveWindow() && next < segments.size) {
                 val segment = segments[next++]
@@ -1630,20 +1675,33 @@ class HlsFileDownloader(
         while (true) {
             coroutineContext.ensureActive()
             val headers = headersProvider.headersFor(currentUrl)
-            val fetched = try {
-                fetcher.fetchText(currentUrl, headers)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (limit: HlsFileLimitException) {
-                return MediaLoad.Failed(
-                    limit.message ?: "This copy is too large to save.",
-                    DeviceDownloadErrorKind.TRANSFER_FAILED,
-                )
-            } catch (_: IOException) {
-                return MediaLoad.Failed(
-                    "Internet stopped while downloading this video.",
-                    DeviceDownloadErrorKind.TRANSFER_FAILED,
-                )
+            // 1531: a playlist 429 waits out the shared cooldown
+            // and asks again instead of failing the drive at once.
+            var playlistRateLimitAttempt = 0
+            var fetched: HlsFileTextFetch
+            while (true) {
+                awaitRateLimitGate()
+                fetched = try {
+                    fetcher.fetchText(currentUrl, headers)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (limit: HlsFileLimitException) {
+                    return MediaLoad.Failed(
+                        limit.message ?: "This copy is too large to save.",
+                        DeviceDownloadErrorKind.TRANSFER_FAILED,
+                    )
+                } catch (_: IOException) {
+                    return MediaLoad.Failed(
+                        "Internet stopped while downloading this video.",
+                        DeviceDownloadErrorKind.TRANSFER_FAILED,
+                    )
+                }
+                if (fetched.code != 429 ||
+                    ++playlistRateLimitAttempt > HLS_RATE_LIMIT_MAX_RETRIES
+                ) {
+                    break
+                }
+                noteRateLimited(playlistRateLimitAttempt)
             }
             if (!httpOk(fetched.code)) {
                 return MediaLoad.Failed(
@@ -1740,28 +1798,39 @@ class HlsFileDownloader(
         data class Failed(val reason: String, val errorKind: String) : SegmentBytes
     }
 
-    /** Segment fetch with transient retry (3819). */
+    /**
+     * Segment fetch with transient retry (3819) and 429 slow-down
+     * (1531): a rate limit waits out the shared cooldown gate with
+     * escalating backoff and never burns the transient budget;
+     * only a host still refusing after every cooldown fails, and
+     * it fails honest as rate_limited with bytes checkpointed.
+     */
     private suspend fun fetchSegmentBytes(
         url: String,
         range: LongRange?,
         onFetched: (Long) -> Unit = {},
     ): SegmentBytes {
-        var last: SegmentBytes.Failed? = null
-        for (attempt in 0..2) {
+        var transientAttempt = 0
+        var rateLimitAttempt = 0
+        while (true) {
+            awaitRateLimitGate()
             onFetched(0L)
             when (val r = fetchSegmentBytesOnce(url, range, onFetched)) {
                 is SegmentBytes.Bytes -> return r
                 is SegmentBytes.Failed -> {
-                    last = r
+                    if (r.errorKind == DeviceDownloadErrorKind.RATE_LIMITED) {
+                        if (++rateLimitAttempt > HLS_RATE_LIMIT_MAX_RETRIES) return r
+                        noteRateLimited(rateLimitAttempt)
+                        continue
+                    }
                     val retryable = r.errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED ||
-                        r.errorKind == DeviceDownloadErrorKind.RATE_LIMITED ||
                         r.errorKind == DeviceDownloadErrorKind.HOST_REFUSED
-                    if (!retryable || attempt == 2) return r
-                    delay(400L * (attempt + 1))
+                    if (!retryable || transientAttempt >= 2) return r
+                    transientAttempt++
+                    sleeper(400L * transientAttempt)
                 }
             }
         }
-        return last!!
     }
 
     private suspend fun fetchSegmentBytesOnce(
@@ -1899,23 +1968,35 @@ class HlsFileDownloader(
     /** Fetch one AES-128 key (16 bytes exactly), with the same per-stream headers. */
     private suspend fun fetchKey(url: String): SegmentBytes {
         val headers = headersProvider.headersFor(url)
-        val fetched = try {
-            fetcher.fetchBytes(url, headers, null)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            return SegmentBytes.Failed(
-                "Internet stopped while downloading this video.",
-                DeviceDownloadErrorKind.TRANSFER_FAILED,
-            )
+        // 1531: a key 429 waits out the shared cooldown like a
+        // segment instead of failing the drive after its bytes.
+        var rateLimitAttempt = 0
+        while (true) {
+            awaitRateLimitGate()
+            val fetched = try {
+                fetcher.fetchBytes(url, headers, null)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                return SegmentBytes.Failed(
+                    "Internet stopped while downloading this video.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                )
+            }
+            if (fetched.code == 429 &&
+                ++rateLimitAttempt <= HLS_RATE_LIMIT_MAX_RETRIES
+            ) {
+                noteRateLimited(rateLimitAttempt)
+                continue
+            }
+            if (!httpOk(fetched.code)) {
+                return SegmentBytes.Failed(
+                    "This video could not be downloaded right now. Try another copy.",
+                    hlsHttpErrorKind(fetched.code),
+                )
+            }
+            return SegmentBytes.Bytes(fetched.bytes)
         }
-        if (!httpOk(fetched.code)) {
-            return SegmentBytes.Failed(
-                "This video could not be downloaded right now. Try another copy.",
-                hlsHttpErrorKind(fetched.code),
-            )
-        }
-        return SegmentBytes.Bytes(fetched.bytes)
     }
 
     internal companion object {
@@ -1962,3 +2043,20 @@ class HlsFileDownloader(
 }
 
 internal const val HLS_SEGMENT_WINDOW: Int = 6
+
+/** 1531: 429 retries per fetch leg before failing honest. */
+internal const val HLS_RATE_LIMIT_MAX_RETRIES: Int = 8
+
+/**
+ * 1531: how long a 429 cooldown lasts — 4s, 8s, 16s, then 30s.
+ * Minute-scale limits (the host's own "wait a minute") are ridden
+ * out inside the drive instead of failing the download in
+ * seconds; eight cooldowns still bound the total wait. Pure.
+ */
+internal fun hlsRateLimitBackoffMs(attempt: Int): Long {
+    var waitMs = 4_000L
+    repeat((attempt.coerceAtLeast(1) - 1).coerceAtMost(3)) {
+        waitMs = (waitMs * 2).coerceAtMost(30_000L)
+    }
+    return waitMs
+}
