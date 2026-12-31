@@ -1187,6 +1187,12 @@ internal fun HorizontalPlayerControls(
         autoHideElapsed = autoHideElapsed,
     )
     val controlsVisibleNow by rememberUpdatedState(controlsVisible)
+    val actuallyPlayingNow by rememberUpdatedState(actuallyPlaying)
+    // Stamp of a press that already showed the centre seat on
+    // DOWN (below): the tap that press becomes must not hide it
+    // again. Time-boxed, so a press that turned into a drag
+    // cannot swallow a later genuine tap.
+    val pressShowStamp = remember { LongArray(1) }
     val centreIconNow by rememberUpdatedState(centreIcon)
     val stateNow by rememberUpdatedState(state)
     // Same alpha-only fade as the landscape chrome (seats never
@@ -1201,6 +1207,7 @@ internal fun HorizontalPlayerControls(
         Box(Modifier.fillMaxSize().pointerInput(Unit) { // stable: key changes restarted detector mid-tap
             detectTapGestures(
                 onDoubleTap = { offset ->
+                    pressShowStamp[0] = 0L
                     // Centre double-tap = fullscreen (locked rule);
                     // side double-tap = seek with ripple.
                     val width = paneWidthPx.toFloat().coerceAtLeast(1f)
@@ -1233,20 +1240,38 @@ internal fun HorizontalPlayerControls(
                 onLongPress = {
                     // Long-press overlay was landscape-only; horizontal
                     // had no boost at all. Same VM boost + top slider.
-                    userRequested = true; activityTick++
+                    userRequested = true; autoHideElapsed = false; activityTick++
                     onBoostStart()
                 },
                 onPress = {
+                    // Tap shows instantly, as landscape does on DOWN:
+                    // onTap alone waits out the double-tap window, so
+                    // the centre pause seat appeared ~300ms late.
+                    // Bottom row/back never hide in portrait; only
+                    // this centre seat is being shown. autoHideElapsed
+                    // clears synchronously — leaving it to the timer
+                    // effect painted one still-hidden frame first.
+                    if (!controlsVisibleNow && actuallyPlayingNow) {
+                        pressShowStamp[0] = System.nanoTime()
+                        userRequested = true; autoHideElapsed = false; activityTick++
+                    }
                     tryAwaitRelease()
                     onBoostEnd()
                 },
                 onTap = {
+                    // The press already showed the centre seat on
+                    // DOWN; this tap is that same press finishing,
+                    // not a request to hide it again.
+                    if (pressShowStamp[0] != 0L && System.nanoTime() - pressShowStamp[0] < 700_000_000L) {
+                        pressShowStamp[0] = 0L
+                        return@detectTapGestures
+                    }
                     // Controls only, never play/pause (centre seat
                     // owns that): show when hidden/paused/loading,
                     // hide when playing with the chrome up.
                     when (horizontalSurfaceTapAction(centreIconNow, controlsVisibleNow)) {
                         HorizontalSurfaceTapAction.SHOW_CONTROLS -> {
-                            userRequested = true; activityTick++
+                            userRequested = true; autoHideElapsed = false; activityTick++
                         }
                         HorizontalSurfaceTapAction.HIDE_CONTROLS -> {
                             userRequested = false; activityTick++

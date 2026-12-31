@@ -615,6 +615,10 @@ class PlayerViewModel @Inject constructor(
      */
     private var episodeResolveToken: Long = 0L
 
+    /** Identity (postId to season) the published seasonEpisodes
+     *  list belongs to; a different title/season clears it first. */
+    private var seasonPlaylistKey: Pair<Int, Int>? = null
+
     private fun dropStaleEpisodeResolve(token: Long, season: Int, episode: Int, door: String): Boolean {
         if (token == episodeResolveToken) return false
         DiagnosticsBus.recordAction(
@@ -5552,16 +5556,37 @@ class PlayerViewModel @Inject constructor(
     fun loadSeasonPlaylist() {
         val season = _ui.value.currentSeason.takeIf { it > 0 }
             ?: store.bundle.value?.target?.season?.takeIf { it > 0 }
-            ?: store.currentSyncScope()?.season?.takeIf { it > 0 } ?: return
+            ?: store.currentSyncScope()?.season?.takeIf { it > 0 }
         val postId = store.bundle.value?.target?.id?.takeIf { it > 0 }
             ?: store.currentSyncScope()?.postId?.takeIf { it > 0 }
-            ?: episodeCachePostId.takeIf { it > 0 } ?: return
+            ?: episodeCachePostId.takeIf { it > 0 }
+        if (season == null || postId == null) {
+            // No series identity (movie/live/unknown): a previous
+            // title's episode list must never show in this queue.
+            seasonPlaylistKey = null
+            if (_ui.value.seasonEpisodes.isNotEmpty()) {
+                _ui.update { it.copy(seasonEpisodes = emptyList()) }
+            }
+            return
+        }
+        val key = postId to season
+        if (seasonPlaylistKey != key) {
+            // Title/season changed: clear the old list at once —
+            // it stayed published (and tappable, requesting this
+            // title's episodes by the old title's numbers) until
+            // the new load landed, and forever if it failed.
+            seasonPlaylistKey = key
+            if (_ui.value.seasonEpisodes.isNotEmpty()) {
+                _ui.update { it.copy(seasonEpisodes = emptyList()) }
+            }
+        }
         viewModelScope.launch {
             val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull() ?: return@launch
             val episodes = seasonEpisodesFrom(detail, season)
             // Stale guard: a slow load for a left title/season never
-            // paints its list over the playing one.
-            if (_ui.value.currentSeason == season) {
+            // paints its list over the playing one. Season alone
+            // was not enough — a same-season title switch passed it.
+            if (seasonPlaylistKey == key && _ui.value.currentSeason == season) {
                 _ui.update { it.copy(seasonEpisodes = episodes) }
             }
         }
@@ -10572,6 +10597,7 @@ class PlayerViewModel @Inject constructor(
         val job = viewModelScope.launch {
             repeat(12) {
                 if (isTrackSwitchConfirmed(trackType, option, language, pickIdentity)) {
+                    clearPendingTrackPick(trackType, option)
                     persistTrackPick(trackType, language)
                     if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
                     return@launch
@@ -10579,6 +10605,7 @@ class PlayerViewModel @Inject constructor(
                 delay(250L)
             }
             if (isTrackSwitchConfirmed(trackType, option, language, pickIdentity)) {
+                clearPendingTrackPick(trackType, option)
                 persistTrackPick(trackType, language)
                 if (announce) _events.emit(PlayerEvent.Message(trackPickMessage(trackType, option)))
                 return@launch
@@ -10589,6 +10616,22 @@ class PlayerViewModel @Inject constructor(
             pendingAudioTrackSwitchJob = job
         } else {
             pendingSubtitleTrackSwitchJob = job
+        }
+    }
+
+    /** Clear a viewer pick's pending check once it confirms or
+     *  reverts — only if that pick still owns the pending seat, so
+     *  a newer pick's instant feedback is never wiped by an older
+     *  confirm landing late. */
+    private fun clearPendingTrackPick(trackType: Int, option: TrackUiOption?) {
+        _ui.update {
+            if (trackType == C.TRACK_TYPE_AUDIO) {
+                if (it.pendingAudioId == option?.id) it.copy(pendingAudioId = null) else it
+            } else if (option == null) {
+                if (it.pendingSubtitleOff) it.copy(pendingSubtitleOff = false) else it
+            } else {
+                if (it.pendingSubtitleId == option.id) it.copy(pendingSubtitleId = null) else it
+            }
         }
     }
 
@@ -10646,6 +10689,11 @@ class PlayerViewModel @Inject constructor(
             requestedLanguage = language,
             samePlaybackIdentity = trackSwitchIdentity() == pickIdentity,
         )
+        // Revert on failure: the pending check returns to the
+        // previous track with the selection itself. Cleared even
+        // when superseded (match-guarded, so a newer pick's own
+        // pending seat is untouched) — never left stuck checked.
+        clearPendingTrackPick(trackType, option)
         if (!stillCurrent) return
         if (trackType == C.TRACK_TYPE_AUDIO) {
             manualAudioLanguage = previous.manualLanguage
@@ -10802,11 +10850,20 @@ class PlayerViewModel @Inject constructor(
             c.trackSelectionParameters = builder.build()
         }
         _ui.update {
-            if (trackType == C.TRACK_TYPE_AUDIO) it.copy(selectedAudioId = option?.id, pendingAudioId = null)
-            else it.copy(
+            // Instant feedback: an announced viewer pick keeps its
+            // pending check until confirmTrackSwitch confirms or
+            // reverts it. Clearing it here, in the same call that
+            // set it, left checkedAudioId/checkedSubtitleId reading
+            // the ACTUAL (old) track, so reopening the sheet during
+            // the confirm window showed the previous track checked.
+            val keepPending = announce && persist
+            if (trackType == C.TRACK_TYPE_AUDIO) it.copy(
+                selectedAudioId = option?.id,
+                pendingAudioId = if (keepPending) option?.id else null,
+            ) else it.copy(
                 selectedSubtitleId = option?.id,
-                pendingSubtitleId = null,
-                pendingSubtitleOff = false,
+                pendingSubtitleId = if (keepPending) option?.id else null,
+                pendingSubtitleOff = keepPending && option == null,
             )
         }
         // PL-15: a policy re-application (persist = false) must never

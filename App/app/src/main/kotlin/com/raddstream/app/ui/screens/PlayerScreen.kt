@@ -923,15 +923,25 @@ internal fun PlayerScreenContent(
     LaunchedEffect(controlsVisible, state.isPlaying) {
         if (controlsVisible && state.isPlaying) interactTick = System.nanoTime()
     }
-    LaunchedEffect(controlsVisible, state.isPlaying, state.startPhase, interactTick, state.dialogBlocking, scrubPreviewMs != null, state.boosting, state.firstFrameRendered) {
-        if (scrubPreviewMs == null && !state.boosting && PlayerAuditPolicy.controlsAutoHideAllowed(
+    // Controls hide only in fullscreen landscape: the portrait
+    // (horizontal) bottom row/back always show, so this timer must
+    // never flip controlsVisible there — it also fed the subtitle
+    // clearance, dropping cues onto the always-visible row after
+    // 8s of portrait play. isBuffering is a key, not just a read:
+    // buffering that starts after the timer arms cancels it (the
+    // captured state never saw it, and the fire check only read
+    // isPlaying, so chrome faded mid-buffering — 3669's exact case).
+    // Buffering pulses extend the wait only while actually
+    // buffering, which is when the seats must stay reachable.
+    LaunchedEffect(horizontal, controlsVisible, state.isPlaying, state.isBuffering, state.startPhase, interactTick, state.dialogBlocking, scrubPreviewMs != null, state.boosting, state.firstFrameRendered) {
+        if (!horizontal && scrubPreviewMs == null && !state.boosting && PlayerAuditPolicy.controlsAutoHideAllowed(
                 controlsVisible, state.isPlaying, state.isBuffering,
                 state.startPhase == StartPhase.NONE, state.dialogBlocking,
                 firstFrameRendered = state.firstFrameRendered || state.audioOnly,
             )
         ) {
             delay(PLAYER_CONTROLS_AUTO_HIDE_MS)
-            if (state.isPlaying) controlsVisible = false
+            if (state.isPlaying && !state.isBuffering) controlsVisible = false
         }
     }
 
