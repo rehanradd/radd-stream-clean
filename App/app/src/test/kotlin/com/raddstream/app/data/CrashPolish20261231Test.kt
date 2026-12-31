@@ -90,7 +90,10 @@ class CrashPolish20261231Test {
                     )
             }
             var sent = 0
-            CrashReportUploader.flushWith(context) { sent++; 200 }
+            CrashReportUploader.flushWith(context) {
+                sent++
+                CrashReportUploader.CrashSendResult(200, receiptOk = true)
+            }
             assertEquals(12, sent)
             assertTrue(CrashReportUploader.pendingReports(context).isEmpty())
         } finally {

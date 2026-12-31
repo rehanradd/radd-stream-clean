@@ -242,6 +242,21 @@ data class CrashReportWire(
 )
 
 /**
+ * Receipt of POST api/v2/crash-report (backend live 31 Dec 2026):
+ * {"ok":true,"id":"YYYYMMDD-<16hex>","fingerprint":"<16hex>",
+ * "duplicate":false}; duplicate=true on an idempotent retry of a
+ * report the server already stored. The uploader marks a report
+ * sent ONLY when ok==true parses from the body — a bare 2xx (e.g.
+ * a captive-portal/proxy page) must never eat the queue entry.
+ */
+data class CrashReportReceipt(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("fingerprint") val fingerprint: String? = null,
+    @SerializedName("duplicate") val duplicate: Boolean = false,
+)
+
+/**
  * Body of POST api/v2/host-debug/report — INTERNAL testing only.
  * User taps Run, then Upload (or consents auto-upload on debug page).
  * Report text is pre-sanitized in-app: header/cookie NAMES only, file

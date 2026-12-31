@@ -219,7 +219,10 @@ class CrashCompleteness20261230Test {
                 context, Thread("main"), IllegalStateException("other boom"),
             )
             val sent = mutableListOf<com.raddstream.app.network.models.CrashReportWire>()
-            CrashReportUploader.flushWith(context) { wire -> sent += wire; 200 }
+            CrashReportUploader.flushWith(context) { wire ->
+                sent += wire
+                CrashReportUploader.CrashSendResult(200, receiptOk = true)
+            }
             assertEquals(2, sent.size)
             assertTrue(
                 sent.any {
@@ -249,7 +252,11 @@ class CrashCompleteness20261230Test {
             val attempted = mutableListOf<String>()
             CrashReportUploader.flushWith(context) { wire ->
                 attempted += wire.stack
-                if (wire.stack.contains("poison")) 400 else 200
+                if (wire.stack.contains("poison")) {
+                    CrashReportUploader.CrashSendResult(400)
+                } else {
+                    CrashReportUploader.CrashSendResult(200, receiptOk = true)
+                }
             }
             assertEquals(2, attempted.size)
             assertTrue(CrashReportUploader.pendingReports(context).isEmpty())
@@ -266,7 +273,10 @@ class CrashCompleteness20261230Test {
         Telemetry.refresh(settings)
         CrashRecorder.writeCrashReport(context, Thread("main"), RuntimeException("boom"))
         var calls = 0
-        CrashReportUploader.flushWith(context) { calls++; 200 }
+        CrashReportUploader.flushWith(context) {
+            calls++
+            CrashReportUploader.CrashSendResult(200, receiptOk = true)
+        }
         assertEquals(0, calls)
         // Explicit decline deletes the queue instead of holding it for upload.
         Telemetry.refresh(settings)

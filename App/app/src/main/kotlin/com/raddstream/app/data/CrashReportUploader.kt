@@ -21,7 +21,9 @@ import kotlinx.coroutines.sync.withLock
  * Queue = the crash files [CrashRecorder] already writes, plus native /
  * ANR / low-memory exit records read on next launch via
  * ApplicationExitInfo (those deaths never reach the JVM handler). A
- * report leaves the queue only on a server 2xx (or a permanent 4xx —
+ * report leaves the queue only on a server receipt with ok==true
+ * parsed from the response body (a bare 2xx — captive portal, proxy
+ * page — keeps it queued) or a permanent 4xx —
  * a poison report the server will never accept must not block every
  * later report forever); offline/transient failures retry with backoff
  * this launch and again next launch.
@@ -64,18 +66,39 @@ object CrashReportUploader {
 
     suspend fun flush(context: Context, apiProvider: ApiProvider) {
         flushWith(context) { wire ->
-            apiProvider.current().reportCrash(wire).code()
+            val response = apiProvider.current().reportCrash(wire)
+            // duplicate==true still carries ok==true: the server
+            // already has this exact crash, so it counts as landed.
+            // An unparseable body throws out of Retrofit and lands
+            // in the transient-failure path below, never as sent.
+            CrashSendResult(
+                code = response.code(),
+                receiptOk = response.isSuccessful &&
+                    response.body()?.ok == true,
+            )
         }
     }
+
+    /** One send attempt: HTTP status + whether the receipt said ok. */
+    internal data class CrashSendResult(
+        val code: Int,
+        val receiptOk: Boolean = false,
+    )
+
+    /** Landed only on 2xx AND a parsed ok==true receipt. */
+    internal fun isLanded(result: CrashSendResult): Boolean =
+        result.code in 200..299 && result.receiptOk
 
     /**
      * The queue drain, with the send as a seam (tests drive it with a
      * fake sender; production passes the Retrofit call). [sender]
-     * returns the HTTP status; throwing means transient failure.
+     * returns the HTTP status plus receipt-ok; throwing means
+     * transient failure. A 2xx without ok==true is retryable:
+     * queue kept, no fingerprint suppression, never permanent-drop.
      */
     internal suspend fun flushWith(
         context: Context,
-        sender: suspend (CrashReportWire) -> Int,
+        sender: suspend (CrashReportWire) -> CrashSendResult,
     ) {
         flushMutex.withLock {
             try {
@@ -98,16 +121,17 @@ object CrashReportUploader {
                             // decline also deletes the queue on disk, but
                             // this in-memory copy must stop too.
                             if (!Telemetry.consentAccepted) return
-                            val code = try {
+                            val result = try {
                                 sender(report.wire)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Throwable) {
-                                -1
+                                CrashSendResult(code = -1)
                             }
                             when {
-                                code in 200..299 -> landed = true
-                                isPermanentHttp(code) -> permanent = true
+                                isLanded(result) -> landed = true
+                                isPermanentHttp(result.code) ->
+                                    permanent = true
                             }
                             if (landed || permanent) break
                             if (attempt < 2) delay(2_000L * (attempt + 1))
@@ -152,8 +176,9 @@ object CrashReportUploader {
      * 401/403/404/405 say the ROUTE is missing or gated — a backend
      * deploy/config flaw, not a poison report — so those stay queued
      * for a later launch instead of being dropped and fingerprint-
-     * suppressed for 7 days (31 Dec 2026: deployed backend answered
-     * 404 on the crash route; dropping would destroy every report).
+     * suppressed for 7 days. (Route is POST-only, so a GET 404 is
+     * expected and proves nothing; backend receipt verified live
+     * 31 Dec 2026.)
      */
     internal fun isPermanentHttp(code: Int): Boolean =
         code in 400..499 && code !in setOf(401, 403, 404, 405, 408, 429)

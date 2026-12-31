@@ -662,11 +662,15 @@ interface RaddStreamApi {
      * progress so a beacon can never be tied to a sync account,
      * and guests (no sync key) still flush.
      */
-    /** POST /api/v2/crash-report — anonymous, consent-gated queue flush. */
+    /**
+     * POST /api/v2/crash-report — anonymous, consent-gated queue
+     * flush. Returns the server receipt; sent only when its
+     * ok==true (see CrashReportReceipt), never on a bare 2xx.
+     */
     @POST("api/v2/crash-report")
     suspend fun reportCrash(
         @Body body: com.raddstream.app.network.models.CrashReportWire,
-    ): Response<Unit>
+    ): Response<com.raddstream.app.network.models.CrashReportReceipt>
 
     /**
      * POST /api/v2/host-debug/report — INTERNAL Host Debug upload.
