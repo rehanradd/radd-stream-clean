@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radd Stream Visual Map</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f1f1c;color:#e8f5f1;line-height:1.45}
+header{padding:24px;background:linear-gradient(135deg,#0b3d34,#14665a)}h1{margin:0;font-size:30px}h2{color:#7fe3c3;margin-top:34px}
+main{max-width:1180px;margin:auto;padding:20px}.flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.box{background:#17332e;border:2px solid #2a9d84;border-radius:14px;padding:14px;flex:1;min-width:140px;text-align:center}
+.box b{display:block;font-size:18px;color:#fff}.arrow{align-self:center;font-size:24px;color:#7fe3c3}
+.warn{border-color:#e0a458}.bad{border-color:#e06c5a}.good{border-color:#57c785}
+table{width:100%;border-collapse:collapse;background:#142b27;margin:12px 0}th,td{border:1px solid #2a4a44;padding:9px;text-align:left;vertical-align:top}th{background:#0b3d34;color:#7fe3c3}
+code{color:#ffd98a;word-break:break-word}.card{background:#142b27;border-radius:14px;padding:16px;margin:14px 0}
+.small{color:#b9d8d0}.pill{display:inline-block;background:#14665a;border-radius:999px;padding:3px 10px;margin:2px}
+@media(max-width:700px){.arrow{transform:rotate(90deg);width:100%;text-align:center}}
+</style></head><body>
+<header><h1>Radd Stream — Visual Map</h1><p>One look = exact error, bug, feature place. Simple words. No UI change. Main branch only.</p>
+<p><span class="pill">31 Dec 2026 ~18:22 PKT · main 60861bc CI green · panel v55/code5384 at brief · honest strict 120/300 (110 strictest, earnvids pending) · seeded-disabled checker NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · no outside hosts rule · Limrun exhausted, Revyl running · disk Frankfurt 31% Mumbai 54%</span></p>
+<p><span class="pill">Identity survives</span><span class="pill">Unknown stays unknown</span><span class="pill">Backend proven ≠ device proof</span></p></header>
+<main>
+<h2>1. Whole system</h2><div class="flow">
+<div class="box"><b>📱 App</b>Home Search Detail Player Downloads</div><div class="arrow">→</div>
+<div class="box"><b>🧠 Backend API</b><code>catalog_api.py</code><br>tiers recipes proof<br>never video</div><div class="arrow">→</div>
+<div class="box"><b>🗄️ SQLite WAL</b>titles links renditions recipes proof</div><div class="arrow">→</div>
+<div class="box warn"><b>🌐 Host CDN</b>real video pieces<br>HLS / progressive</div><div class="arrow">→</div>
+<div class="box good"><b>💾 Local file</b>downloaded exact copy<br>+ sidecars</div></div>
+
+<h2>2. Identity chain — heart</h2><div class="flow">
+<div class="box"><b>1 Detail</b><code>DetailViewModel.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>2 Ladder</b><code>QualityLadder.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>3 Mint</b><code>RecipeRunner.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>4 Play</b><code>PlayerViewModel.kt</code><br><code>PlaybackService.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>5 Download</b><code>DownloadService.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>6 Local</b><code>DownloadedLocalResolver.kt</code></div><div class="arrow">→</div>
+<div class="box"><b>7 Resume</b><code>ResumeSeed.kt</code></div></div>
+<div class="card"><b>Identity card every step:</b> scope work/post+season+episode · band/exact height · copy/link/recipe · protocol/MIME · audio/subtitle truth · expiry/range/size · playable vs download-only.<br>
+<span class="small">Any step drops one field silently = wrong copy/episode, black screen, wrong download. Fix = install-complete-or-clear at that step.</span></div>
+
+<h2>3. Symptom → exact place</h2><table>
+<tr><th>User sees</th><th>First check</th><th>Exact file</th></tr>
+<tr><td>Voice, black screen</td><td>Unsupported video called audio-only, watchdog asleep</td><td><code>player/StartDeadline.kt</code></td></tr>
+<tr><td>Freeze some titles</td><td>Probe segment, ready copy discarded, timeout=dead</td><td><code>RecipeRunner.kt / RecipeWave.kt</code></td></tr>
+<tr><td>Some hosts 403</td><td>Cookie/Auth cross-domain piece</td><td><code>http/MediaHeaderResolver.kt</code></td></tr>
+<tr><td>Wrong quality/language</td><td>Ladder merge, warm identity, retarget</td><td><code>QualityLadder.kt / MintWarmStore.kt / PlayBundle.kt</code></td></tr>
+<tr><td>Download truncated READY</td><td>Approx total gate</td><td><code>DownloadService.kt</code></td></tr>
+<tr><td>Download restart zero</td><td>Failed deletes bytes, validator, journal</td><td><code>SegmentedDownload.kt</code></td></tr>
+<tr><td>Wrong episode local</td><td>Exact scope, E1≠E10, ambiguity miss</td><td><code>DownloadedLocalResolver.kt</code></td></tr>
+<tr><td>App hang slow</td><td>Main-thread IO, poster, memoization</td><td><code>HomeViewModel.kt / CatalogImage.kt</code></td></tr>
+<tr><td>Search old posters</td><td>Settled key</td><td><code>SearchViewModel.kt</code></td></tr>
+<tr><td>Live black voice</td><td>READY ≠ first frame</td><td><code>LiveTvScreen.kt</code></td></tr>
+<tr><td>CI 96 errors</td><td>Nested comment trap</td><td>changed file comment slash-star</td></tr>
+</table>
+
+<h2>4. Host play + download</h2><div class="flow">
+<div class="box"><b>Shape?</b>HLS / progressive / DASH / unknown</div><div class="arrow">→</div>
+<div class="box warn"><b>DASH</b>Play yes<br>Download NO</div><div class="arrow">→</div>
+<div class="box"><b>Probe</b>init + first segment<br>range + validator</div><div class="arrow">→</div>
+<div class="box"><b>Headers</b>follow piece<br>strip leak</div><div class="arrow">→</div>
+<div class="box"><b>First frame?</b>no = failover<br>yes = lock copy</div><div class="arrow">→</div>
+<div class="box good"><b>Same copy download</b>selected tracks<br>local READY</div></div>
+<div class="card">Hosts: 87 total · 18 proven enabled · 5 conditional · 64 disabled · playable titles 10,756 · downloadable 6,426.<br>
+Download-zero: vidrift, vidraft, vixsrc, videst, insertunit, mxdrop. Proof = Limrun per host, not backend table.</div>
+
+<h2>5. Backend</h2><table>
+<tr><th>Part</th><th>Place</th><th>Rule</th></tr>
+<tr><td>API truth</td><td><code>api/catalog_api.py</code> 13,418</td><td>py_compile, smoke 23, health 200</td></tr>
+<tr><td>Admin</td><td><code>admin/panel/admin_v2/</code></td><td>body cap, timeout, IP pin, allowlist fail-closed</td></tr>
+<tr><td>DB</td><td><code>db/data/*.db</code> WAL</td><td>never plain-copy, backup API</td></tr>
+<tr><td>Recipes/ranking</td><td><code>recipes/ ranking/</code></td><td>dry-run default, backup before apply</td></tr>
+<tr><td>Held risky</td><td>helper whitelist, public host-testing, debug ingest, hubcloud</td><td>do not apply blindly</td></tr></table>
+
+<h2>6. Proof pipeline</h2><div class="flow">
+<div class="box"><b>Fix + test</b></div><div class="arrow">→</div>
+<div class="box"><b>Frankfurt push</b>main only automatic</div><div class="arrow">→</div>
+<div class="box warn"><b>CI green?</b>build test lint paparazzi</div><div class="arrow">→</div>
+<div class="box"><b>Limrun APK</b>Profile verify</div><div class="arrow">→</div>
+<div class="box good"><b>Host chart</b>play download airplane local</div></div>
+<div class="card"><b>Owed:</b> CI green latest · Limrun per-host · backend restart proven · Frankfurt disk 89% · pack offset caller · badge labels.</div>
+
+<h2>7. Rules</h2><div class="card">
+Only main · cloud browser only · no UI change · new ideas tell user only · map first grep existing · never duplicate ·
+unknown stays unknown · secrets never printed · flaws first · update maps when guard changes.
+</div>
+<p class="small">Full detail: VISUAL_MAP.md · APP_MAP.md · BACKEND_MAP.md in same folder.</p>
+</main></body></html>

@@ -1,6 +1,6 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~15:56 PKT · main `1189a945` (CI 52951103083 in_progress at check; parent db1e4cef CI 52950177644 success) · panel v53/code5372 `0.1.0.1376+e48dd9d` (db1e4ce/1189a945 UNPUBLISHED, publish owed) · strict solid 170/300, 17 hosts (vixsrc demoted, vidbolt +0 egress-IP root) · real-signed arm64 + armeabi-v7a published (code5372)
+Updated 31 Dec 2026 ~18:22 PKT · main `60861bc` CI run 52970309259 green · panel v55/code5384 at brief (publish lane 1822 targeting 60861bc may flip — re-read live) · honest strict 120/300, 110 strictest (earnvids ruling pending, aliases never double-counted) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted, Revyl lane running · Frankfurt disk 31%, Mumbai 54%
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
@@ -9,13 +9,13 @@ Updated 31 Dec 2026 ~15:56 PKT · main `1189a945` (CI 52951103083 in_progress at
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
-Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/`. Hashes must match (see Update protocol).
+Same 6 files in 4 places, hash-identical after 18:22 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact before/after hashes: host-matrix/1822-maps-sync/SUMMARY.md.
 
 ## 60-second project truth
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app strict solid **170/300** (17 hosts); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only, atlas rejects Limrun US egress IP 409/429, different-egress retest running).
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app honest strict **120/300** (110 strictest, earnvids ruling pending, aliases never double-counted; older 180/300 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)
@@ -40,10 +40,10 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 | Device proof | Revyl Pixel 7 rehanrad@gmail.com (1,200 free min); Limrun asaanworks@gmail.com (2,000 credits, no plan, overage off) |
 | Crash reports | backend `POST /api/v2/crash-report`, admin `/admin/crash-reports` |
 
-## Current proved / owed (31 Dec 2026 ~15:56 PKT, main 1189a945) — see CURRENT STATE in APP_MAP; older lines below are history
+## Current proved / owed (31 Dec 2026 ~16:53 PKT, main a8d2297 CI run1386 green, strict counted 180/300 hubcloud flip done, panel v53/code5372 lags, publish running main lane; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0 shared-upstream risk) — see CURRENT STATE in APP_MAP; older lines below are history
 **Device-proved:** fullscreen landscape, seek, portrait controls stay, speed feedback, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only + exit, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
 **Done since 30 Dec:** filesunny mint-before-stream/recipe-door fixes (bbf387a/ac52df8/e42b0fb) + backend catalog_api 9df8cf9 recipe mint-first live; always-wide seekbar 108dp (17c1853, owner decision); real release signing (892bae3, keystore done, KEY_PASSWORD=PKCS12 store password); 32-bit armeabi-v7a CI artifact (0673453); tablet sw>=600 (32f12c6); Sectigo root R46 (4dfd85f); remint-loop guard (be824f5); Home scrim/badges (50ee04a); diag (ae945d5); crash backend b90c3e2 live; Limrun asaanworks@gmail.com 2,000 credits.
-**Owed:** vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vidbolt +0, vixsrc demoted), Detail whole_work pill (c625bae) + MintSingleFlight (ac358ee/e48dd9d) device retest on next published build, crash decline-path, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend untracked held (0 tracked-modified/19 untracked). **Offline airplane-mode local play PASS**, crash E2E PASS, volume/brightness PASS (31 Dec device). Backend safety 15:18 PKT: Frankfurt 37%/123G free, Mumbai 59%/81G, backup-auto success 14:38 PKT, public /host-testing 404.
+**Owed:** publish newest green + panel flip past v53/code5372, Braflix/EmbedHeaven isolated device + distinct-upstream proof (+0 checker-only), vidbolt/Cells E2 isolated device proof (strict counted 180/300, vidbolt FAIL/+0, vixsrc demoted), Detail whole_work pill (c625bae) + MintSingleFlight (ac358ee/e48dd9d) device retest on next published build, crash decline-path, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend untracked held (0 tracked-modified/19 untracked). **Offline airplane-mode local play PASS**, crash E2E PASS, volume/brightness PASS (31 Dec device). Backend safety 15:18 PKT: Frankfurt 37%/123G free, Mumbai 59%/81G, backup-auto success 14:38 PKT, public /host-testing 404.
 
 ## Exact commands
 ```bash
