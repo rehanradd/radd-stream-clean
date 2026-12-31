@@ -223,19 +223,19 @@ class Lane3902DownloadsTest {
         assertEquals(
             "ts",
             HlsFilePlaylist.containerExtension(
-                playlist("#EXTM3U\n#EXTINF:6,\nseg0.ts\n#EXT-X-ENDLIST\n"),
+                playlist("#EXTM3U\n#EXTINF:0.5,\nseg0.ts\n#EXT-X-ENDLIST\n"),
             ),
         )
         assertEquals(
             "mp4",
             HlsFilePlaylist.containerExtension(
-                playlist("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\nseg0.m4s\n#EXT-X-ENDLIST\n"),
+                playlist("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:0.5,\nseg0.m4s\n#EXT-X-ENDLIST\n"),
             ),
         )
         assertEquals(
             "mp4",
             HlsFilePlaylist.containerExtension(
-                playlist("#EXTM3U\n#EXTINF:6,\nseg0.m4s?token=x\n#EXT-X-ENDLIST\n"),
+                playlist("#EXTM3U\n#EXTINF:0.5,\nseg0.m4s?token=x\n#EXT-X-ENDLIST\n"),
             ),
         )
     }
@@ -316,7 +316,7 @@ class Lane3902DownloadsTest {
             video.m3u8
         """.trimIndent()
         fun media(vararg segs: String) =
-            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:6,\n$it\n" } + "#EXT-X-ENDLIST\n"
+            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:0.5,\n$it\n" } + "#EXT-X-ENDLIST\n"
         val fetcher = FakeFetcher(
             texts = mapOf(
                 "https://x.invalid/master.m3u8" to master,

@@ -392,6 +392,26 @@ object HlsFilePlaylist {
         return listOfNotNull(audio) + subtitles
     }
 
+    /**
+     * Vidara corrupt-audio fallback (31 Dec 2026): the other audio
+     * renditions of the variant's AUDIO group, in fallback order —
+     * DEFAULT first, then manifest order — excluding the chosen one.
+     * Used only when the chosen rendition's segments prove corrupt;
+     * the saved sidecar then honestly names the fallback language.
+     * Pure.
+     */
+    fun audioFallbacksForVariant(
+        renditions: List<HlsMediaRendition>,
+        variant: HlsFileVariant?,
+        chosen: HlsMediaRendition?,
+    ): List<HlsMediaRendition> {
+        val group = variant?.audioGroup ?: return emptyList()
+        val inGroup = renditions.filter {
+            it.isAudio && it.groupId == group && it.uri != null && it.uri != chosen?.uri
+        }
+        return inGroup.filter { it.isDefault } + inGroup.filter { !it.isDefault }
+    }
+
     // Language match for a selected track: compare primary subtags
     // (hi-IN matches hi, hin matches Hindi) and fall back to the
     // rendition NAME when the manifest carries no LANGUAGE. Pure.

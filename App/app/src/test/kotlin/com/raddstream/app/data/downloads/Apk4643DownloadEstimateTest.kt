@@ -163,7 +163,7 @@ class Apk4643DownloadEstimateTest {
             video.m3u8
         """.trimIndent()
         fun media(vararg segs: String) =
-            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:6,\n$it\n" } +
+            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:0.5,\n$it\n" } +
                 "#EXT-X-ENDLIST\n"
         // Subtitle playlist 404s; video is fine. Best-effort skip.
         val fetcher = FakeFetcher(
@@ -201,7 +201,7 @@ class Apk4643DownloadEstimateTest {
             video.m3u8
         """.trimIndent()
         fun media(vararg segs: String) =
-            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:6,\n$it\n" } +
+            "#EXTM3U\n" + segs.joinToString("") { "#EXTINF:0.5,\n$it\n" } +
                 "#EXT-X-ENDLIST\n"
         val fetcher = FakeFetcher(
             texts = mapOf(

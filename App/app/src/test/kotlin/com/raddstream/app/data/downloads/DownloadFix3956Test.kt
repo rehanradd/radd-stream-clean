@@ -26,7 +26,7 @@ class DownloadFix3956Test {
         assertFalse(segmentBytesLookLikeMedia(html, HlsSegmentFamily.MP4))
         assertFalse(
             segmentBytesLookLikeMedia(
-                "#EXTM3U\n#EXTINF:6,\nseg.ts".toByteArray(), HlsSegmentFamily.TS,
+                "#EXTM3U\n#EXTINF:0.5,\nseg.ts".toByteArray(), HlsSegmentFamily.TS,
             ),
         )
         assertFalse(segmentBytesLookLikeMedia(ByteArray(0), HlsSegmentFamily.TS))
@@ -93,7 +93,7 @@ class DownloadFix3956Test {
 
     @Test
     fun htmlSegmentFailsInsteadOfLandingReadyCorrupt() = runBlocking {
-        val playlist = "#EXTM3U\n#EXTINF:6.0,\nseg0.ts\n#EXTINF:6.0,\nseg1.ts\n#EXT-X-ENDLIST\n"
+        val playlist = "#EXTM3U\n#EXTINF:0.5,\nseg0.ts\n#EXTINF:0.5,\nseg1.ts\n#EXT-X-ENDLIST\n"
         val fetcher = FakeFetcher(
             playlist,
             mapOf(
@@ -112,7 +112,7 @@ class DownloadFix3956Test {
 
     @Test
     fun shortByteRangeSegmentFailsInsteadOfAppendingHole() = runBlocking {
-        val playlist = "#EXTM3U\n#EXT-X-BYTERANGE:100@0\n#EXTINF:6.0,\nfile.bin\n#EXT-X-ENDLIST\n"
+        val playlist = "#EXTM3U\n#EXT-X-BYTERANGE:100@0\n#EXTINF:0.5,\nfile.bin\n#EXT-X-ENDLIST\n"
         val fetcher = FakeFetcher(
             playlist,
             mapOf("https://example.invalid/file.bin" to ByteArray(100) { 0x47 }),

@@ -22,7 +22,7 @@ class VidestRateLimit20261231Test {
 
     private fun mediaPlaylist(vararg segments: String): String {
         val sb = StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n")
-        for (seg in segments) sb.append("#EXTINF:6.0,\n").append(seg).append('\n')
+        for (seg in segments) sb.append("#EXTINF:0.5,\n").append(seg).append('\n')
         sb.append("#EXT-X-ENDLIST\n")
         return sb.toString()
     }

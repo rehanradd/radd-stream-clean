@@ -2209,15 +2209,19 @@ class DownloadService : Service() {
             headers: Map<String, String>,
             range: LongRange?,
             onChunk: (ByteArray, Int) -> Unit,
-        ): Int = withContext(Dispatchers.IO) {
+        ): HlsFileStreamResult = withContext(Dispatchers.IO) {
             val call = client.newCall(buildHlsFileRequest(url, headers, range))
                 .also { trackCall(downloadId, it, true) }
             try {
                 val response = call.executeCancellable()
                 try {
                     val code = response.code
-                    if (!response.isSuccessful) return@withContext code
-                    val body = response.body ?: return@withContext code
+                    val contentRange = response.header("Content-Range")
+                    if (!response.isSuccessful) {
+                        return@withContext HlsFileStreamResult(code, contentRange)
+                    }
+                    val body = response.body
+                        ?: return@withContext HlsFileStreamResult(code, contentRange)
                     // Stream in 64 KB chunks: progress moves during
                     // the segment, never only at whole-segment RAM
                     // landing. Cap enforced as bytes arrive.
@@ -2239,7 +2243,7 @@ class DownloadService : Service() {
                             onChunk(buffer, read)
                         }
                     }
-                    code
+                    HlsFileStreamResult(code, contentRange)
                 } finally {
                     response.close()
                 }
@@ -2259,12 +2263,16 @@ class DownloadService : Service() {
                 val response = call.executeCancellable()
                 try {
                     val code = response.code
+                    val contentRange = response.header("Content-Range")
                     if (!response.isSuccessful) {
-                        return@withContext HlsFileBytesFetch(ByteArray(0), code)
+                        return@withContext HlsFileBytesFetch(ByteArray(0), code, contentRange)
                     }
                     val body = response.body
-                        ?: return@withContext HlsFileBytesFetch(ByteArray(0), code)
-                    HlsFileBytesFetch(readCapped(body.byteStream(), HLS_FILE_SEGMENT_MAX_BYTES), code)
+                        ?: return@withContext HlsFileBytesFetch(ByteArray(0), code, contentRange)
+                    HlsFileBytesFetch(
+                        readCapped(body.byteStream(), HLS_FILE_SEGMENT_MAX_BYTES),
+                        code, contentRange,
+                    )
                 } finally {
                     response.close()
                 }

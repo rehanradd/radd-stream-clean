@@ -27,7 +27,7 @@ class HlsFileDownloaderTest {
     private fun mediaPlaylist(vararg segments: String, vod: Boolean = true): String {
         val sb = StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n")
         for (seg in segments) {
-            sb.append("#EXTINF:6.0,\n").append(seg).append('\n')
+            sb.append("#EXTINF:0.5,\n").append(seg).append('\n')
         }
         if (vod) sb.append("#EXT-X-ENDLIST\n")
         return sb.toString()
@@ -178,7 +178,7 @@ class HlsFileDownloaderTest {
 
     @Test
     fun `a playlist type vod without endlist is accepted`() = runBlocking {
-        val text = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.0,\nseg0.ts\n"
+        val text = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:0.5,\nseg0.ts\n"
         val fetcher = FakeHlsFetcher(
             texts = mapOf(playlistUrl to HlsFileTextFetch(text, playlistUrl, 200)),
             bytes = mapOf("https://example.invalid/seg0.ts" to "AAAA".toByteArray()),
@@ -244,9 +244,9 @@ class HlsFileDownloaderTest {
         val playlist = """
             #EXTM3U
             #EXT-X-KEY:METHOD=AES-128,URI="key.bin",IV=0x00000000000000000000000000000001
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg0.ts
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg1.ts
             #EXT-X-ENDLIST
         """.trimIndent()
@@ -274,9 +274,9 @@ class HlsFileDownloaderTest {
             #EXTM3U
             #EXT-X-MEDIA-SEQUENCE:7
             #EXT-X-KEY:METHOD=AES-128,URI="key.bin"
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg0.ts
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg1.ts
             #EXT-X-ENDLIST
         """.trimIndent()
@@ -301,7 +301,7 @@ class HlsFileDownloaderTest {
         val playlist = """
             #EXTM3U
             #EXT-X-KEY:METHOD=SAMPLE-AES,URI="key.bin"
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg0.ts
             #EXT-X-ENDLIST
         """.trimIndent()
@@ -321,13 +321,13 @@ class HlsFileDownloaderTest {
         val playlist = """
             #EXTM3U
             #EXT-X-BYTERANGE:10@0
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             file.bin
             #EXT-X-BYTERANGE:10
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             file.bin
             #EXT-X-BYTERANGE:10@30
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             file.bin
             #EXT-X-ENDLIST
         """.trimIndent()
@@ -351,7 +351,7 @@ class HlsFileDownloaderTest {
         val playlist = """
             #EXTM3U
             #EXT-X-BYTERANGE:10@0
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             file.bin
             #EXT-X-ENDLIST
         """.trimIndent()
@@ -371,7 +371,7 @@ class HlsFileDownloaderTest {
         val playlist = """
             #EXTM3U
             #EXT-X-MAP:URI="init.mp4"
-            #EXTINF:6.0,
+            #EXTINF:0.5,
             seg0.m4s
             #EXT-X-ENDLIST
         """.trimIndent()

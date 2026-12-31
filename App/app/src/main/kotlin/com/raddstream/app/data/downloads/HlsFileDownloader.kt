@@ -43,8 +43,15 @@ fun interface HlsFileHeadersProvider {
 /** One text fetch: the playlist text and the URL it actually came from (after redirects). */
 data class HlsFileTextFetch(val text: String, val finalUrl: String, val code: Int)
 
-/** One byte fetch: the bytes and the HTTP code (206 when a Range was honoured). */
-data class HlsFileBytesFetch(val bytes: ByteArray, val code: Int)
+/** One byte fetch: bytes, HTTP code, and the raw Content-Range header when sent. */
+data class HlsFileBytesFetch(
+    val bytes: ByteArray,
+    val code: Int,
+    val contentRange: String? = null,
+)
+
+/** One streaming byte fetch result: HTTP code + raw Content-Range header. */
+data class HlsFileStreamResult(val code: Int, val contentRange: String? = null)
 
 /**
  * The network half of the transfer, so the engine is unit-tested with a fake fetcher and
@@ -69,12 +76,12 @@ interface HlsFileFetcher {
         headers: Map<String, String>,
         range: LongRange?,
         onChunk: (ByteArray, Int) -> Unit,
-    ): Int {
+    ): HlsFileStreamResult {
         val fetched = fetchBytes(url, headers, range)
         if (fetched.code in 200..299 && fetched.bytes.isNotEmpty()) {
             onChunk(fetched.bytes, fetched.bytes.size)
         }
-        return fetched.code
+        return HlsFileStreamResult(fetched.code, fetched.contentRange)
     }
 }
 
@@ -247,7 +254,12 @@ sealed interface HlsFileOutcome {
     data class Refused(val reason: String, val errorKind: String) : HlsFileOutcome
 
     /** Stopped mid-transfer: the checkpoint is the resume proof, the bytes stay on disk. */
-    data class Failed(val reason: String, val errorKind: String) : HlsFileOutcome
+    data class Failed(
+        val reason: String,
+        val errorKind: String,
+        /** Proven-corrupt bytes (bad Content-Range / non-media / tiny TS), not transport. */
+        val corrupt: Boolean = false,
+    ) : HlsFileOutcome
 }
 
 /**
@@ -419,6 +431,41 @@ internal fun hlsSegmentFamily(containerExtension: String): HlsSegmentFamily =
     }
 
 /**
+ * Vidara corrupt-object guard (31 Dec 2026): a host answered a plain
+ * segment GET (no Range requested) with HTTP 206 and
+ * `Content-Range: 7901-163559/163560` — the first 7,901 bytes missing,
+ * head not TS — and the old 2xx-only check accepted it, so the whole
+ * download failed deterministically after the video finished. A 206
+ * must prove it carries exactly what was asked for: with no Range
+ * requested that is the whole object `0-(total-1)/total` (body size
+ * must equal total); with a Range requested it is that exact range
+ * when the header is present. A 206 with no/unparseable Content-Range
+ * and no Range requested proves nothing and is refused. Pure.
+ */
+internal fun contentRangeProvesRequestedBytes(
+    code: Int,
+    contentRange: String?,
+    range: LongRange?,
+    bodySize: Long,
+): Boolean {
+    if (code != 206) return true
+    val match = contentRange?.trim()?.let {
+        Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
+            .matchEntire(it)
+    }
+    if (match == null) return range != null
+    val start = match.groupValues[1].toLongOrNull() ?: return false
+    val end = match.groupValues[2].toLongOrNull() ?: return false
+    val total = match.groupValues[3].toLongOrNull()
+    if (end < start || bodySize != end - start + 1) return false
+    return if (range == null) {
+        start == 0L && (total == null || (total > 0L && end == total - 1))
+    } else {
+        start == range.first && end == range.last
+    }
+}
+
+/**
  * 3956 OT-8 integrity: a segment answered 200 with an HTML/JSON error
  * page, or bytes of the wrong container, used to be appended blindly —
  * the head sniff passed (first segment fine), the length matched the
@@ -429,7 +476,11 @@ internal fun hlsSegmentFamily(containerExtension: String): HlsSegmentFamily =
  * real fMP4 segment opens with a known box type. Short/unknown
  * shapes pass (only proven-wrong bytes are refused). Pure.
  */
-internal fun segmentBytesLookLikeMedia(bytes: ByteArray, family: HlsSegmentFamily): Boolean {
+internal fun segmentBytesLookLikeMedia(
+    bytes: ByteArray,
+    family: HlsSegmentFamily,
+    durationSeconds: Double = 0.0,
+): Boolean {
     if (bytes.isEmpty()) return false
     if (family == HlsSegmentFamily.NONE) return true
     val head = bytes.copyOf(minOf(bytes.size, 64))
@@ -440,9 +491,18 @@ internal fun segmentBytesLookLikeMedia(bytes: ByteArray, family: HlsSegmentFamil
     }
     return when (family) {
         HlsSegmentFamily.TS ->
-            bytes.size < 188 ||
-                (bytes[0] == 0x47.toByte() &&
-                    (bytes.size < 376 || bytes[188] == 0x47.toByte()))
+            // Vidara 31 Dec 2026: 1-byte answers for 10s audio
+            // segments passed the old `< 188` pass and would land
+            // READY with holes. A >1s TS segment holds at least one
+            // whole 188-byte packet; smaller is proven corrupt.
+            // Short/unknown-duration shapes keep the old pass.
+            if (durationSeconds > 1.0 && bytes.size < 188) {
+                false
+            } else {
+                bytes.size < 188 ||
+                    (bytes[0] == 0x47.toByte() &&
+                        (bytes.size < 376 || bytes[188] == 0x47.toByte()))
+            }
         HlsSegmentFamily.MP4 -> {
             if (bytes.size < 8) {
                 true
@@ -820,7 +880,14 @@ class HlsFileDownloader(
                 // total, and a dead rendition fails before video bytes
                 // move under a complete-looking plan.
                 val sidecarPlans = ArrayList<SidecarPlan>()
-                renditionLoop@ for (rendition in renditions) {
+                // Vidara: other AUDIO-group renditions, consumed when
+                // the chosen audio proves corrupt (probe below, or
+                // package-mode segment phase). The kept sidecar then
+                // honestly names the fallback language.
+                val audioFallbackQueue = ArrayDeque(media.audioFallbacks)
+                val renditionQueue = ArrayDeque(renditions)
+                renditionLoop@ while (renditionQueue.isNotEmpty()) {
+                    val rendition = renditionQueue.removeFirst()
                     val renditionUrl = HlsAheadBuffer.resolveUrl(media.finalUrl, rendition.uri!!)
                     // 1531: sidecar playlist 429 waits out the
                     // shared cooldown like every other leg.
@@ -867,7 +934,19 @@ class HlsFileDownloader(
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                     }
-                    sidecarPlans += SidecarPlan(rendition, fetched.finalUrl, renditionPlaylist)
+                    val plan = SidecarPlan(rendition, fetched.finalUrl, renditionPlaylist)
+                    if (rendition.isAudio && audioPlanProvenCorrupt(plan)) {
+                        if (audioFallbackQueue.isNotEmpty()) {
+                            renditionQueue.addFirst(audioFallbackQueue.removeFirst())
+                            continue@renditionLoop
+                        }
+                        return HlsFileOutcome.Failed(
+                            "This video's sound is damaged in this copy. Try another copy.",
+                            DeviceDownloadErrorKind.TRANSFER_FAILED,
+                            corrupt = true,
+                        )
+                    }
+                    sidecarPlans += plan
                 }
                 val containerExtension = HlsFilePlaylist.containerExtension(playlist)
                 val container =
@@ -1002,9 +1081,16 @@ class HlsFileDownloader(
                         val start = br.offset ?: 0L
                         start..(start + br.length - 1)
                     }
-                    when (val init = fetchSegmentBytes(initUrl, initRange)) {
+                    when (val init = fetchSegmentBytes(
+                        initUrl, initRange,
+                        validate = { bytes ->
+                            segmentBytesLookLikeMedia(bytes, HlsSegmentFamily.MP4)
+                        },
+                    )) {
                         is SegmentBytes.Failed ->
-                            return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                            return HlsFileOutcome.Failed(
+                                init.reason, init.errorKind, init.corrupt,
+                            )
                         is SegmentBytes.Bytes -> {
                             if (init.bytes.size.toLong() > HLS_FILE_INIT_MAX_BYTES ||
                                 !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
@@ -1137,7 +1223,9 @@ class HlsFileDownloader(
                 // entries in the local master playlist.
                 val keptRenditionEntries = ArrayList<LocalHlsRenditionEntry>()
                 val usedRenditionPrefixes = HashSet<String>()
-                for (plan in sidecarPlans) {
+                val sidecarQueue = ArrayDeque(sidecarPlans)
+                sidecarLoop@ while (sidecarQueue.isNotEmpty()) {
+                    val plan = sidecarQueue.removeFirst()
                     val rendition = plan.rendition
                     val ext = sidecarExtension(plan.playlist, rendition)
                     val baseFileName = sidecarFileName(sidecarStem, rendition, ext)
@@ -1229,6 +1317,7 @@ class HlsFileDownloader(
                     // written/appended at its segment boundary.
                     val renditionInits = HashMap<String, ByteArray>()
                     var sidecarFailed = false
+                    var sidecarInitFailure: HlsFileOutcome.Failed? = null
                     val renditionInitIdentities = renditionPlaylist.segments
                         .mapNotNull { hlsPackageInitIdentity(it) }.distinct()
                     if (renditionInitIdentities.size > HLS_FILE_MAX_DISTINCT_INITS) {
@@ -1254,7 +1343,9 @@ class HlsFileDownloader(
                         when (val init = fetchSegmentBytes(initUrl, initRange)) {
                             is SegmentBytes.Failed -> {
                                 if (rendition.isAudio) {
-                                    return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                                    sidecarInitFailure = HlsFileOutcome.Failed(
+                                        init.reason, init.errorKind, init.corrupt,
+                                    )
                                 }
                                 sidecarFailed = true
                             }
@@ -1264,9 +1355,10 @@ class HlsFileDownloader(
                                         !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4))
                                 ) {
                                     if (rendition.isAudio) {
-                                        return HlsFileOutcome.Failed(
+                                        sidecarInitFailure = HlsFileOutcome.Failed(
                                             "This video's sound could not be saved. Try another copy.",
                                             DeviceDownloadErrorKind.TRANSFER_FAILED,
+                                            corrupt = true,
                                         )
                                     }
                                     sidecarFailed = true
@@ -1278,7 +1370,7 @@ class HlsFileDownloader(
                         if (sidecarFailed) break
                     }
                     val sideFailed = if (sidecarFailed) {
-                        HlsFileOutcome.Failed(
+                        sidecarInitFailure ?: HlsFileOutcome.Failed(
                             "sidecar skipped", DeviceDownloadErrorKind.TRANSFER_FAILED,
                         )
                     } else downloadSegmentsOrdered(
@@ -1363,6 +1455,87 @@ class HlsFileDownloader(
                         // dropped subtitle never opened a sink, so
                         // no published URI exists to mispair.
                         if (rendition.isAudio) {
+                            // Vidara second layer: corruption the
+                            // seg0/mid/last probe could not see.
+                            // Package mode can delete the partial
+                            // rendition and save the next AUDIO-group
+                            // rendition under its honest language.
+                            // Merged mode cannot relabel/repair sink
+                            // pairing, so it still fails honest (the
+                            // probe covers deterministic corruption).
+                            if (sideFailed?.corrupt == true &&
+                                packageSink != null &&
+                                audioFallbackQueue.isNotEmpty()
+                            ) {
+                                val fallback = audioFallbackQueue.removeFirst()
+                                val fallbackUrl = HlsAheadBuffer.resolveUrl(
+                                    media.finalUrl, fallback.uri!!,
+                                )
+                                var fallbackAttempt = 0
+                                var fallbackFetched: HlsFileTextFetch? = null
+                                while (fallbackFetched == null) {
+                                    awaitRateLimitGate()
+                                    val attempt = try {
+                                        fetcher.fetchText(
+                                            fallbackUrl,
+                                            headersProvider.headersFor(fallbackUrl),
+                                        )
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (_: IOException) {
+                                        null
+                                    }
+                                    if (attempt == null) break
+                                    if (attempt.code == 429 &&
+                                        ++fallbackAttempt <= HLS_RATE_LIMIT_MAX_RETRIES
+                                    ) {
+                                        noteRateLimited(fallbackAttempt)
+                                    } else {
+                                        fallbackFetched = attempt
+                                    }
+                                }
+                                val fallbackPlaylist = fallbackFetched
+                                    ?.takeIf { httpOk(it.code) }
+                                    ?.let { HlsFilePlaylist.parseMediaPlaylist(it.text) }
+                                    ?.takeIf {
+                                        it.isVod && it.segments.isNotEmpty() &&
+                                            it.segments.size <= HLS_FILE_MAX_SEGMENTS
+                                    }
+                                if (fallbackFetched != null && fallbackPlaylist != null &&
+                                    !audioPlanProvenCorrupt(
+                                        SidecarPlan(
+                                            fallback, fallbackFetched.finalUrl,
+                                            fallbackPlaylist,
+                                        ),
+                                    )
+                                ) {
+                                    val fallbackPlan = SidecarPlan(
+                                        fallback, fallbackFetched.finalUrl,
+                                        fallbackPlaylist,
+                                    )
+                                    if (renditionPackagePlan != null) {
+                                        renditionPackagePlan.segmentNames
+                                            .forEach { packageSink.deleteFile(it) }
+                                        renditionPackagePlan.initNames.values
+                                            .forEach { packageSink.deleteFile(it) }
+                                        renditionPackagePlan.keyNames.values
+                                            .forEach { packageSink.deleteFile(it) }
+                                        packageSink.deleteFile(renditionPlaylistName)
+                                    }
+                                    sidecarDownloaded -= sidecarBytes
+                                    val planIndex = sidecarPlans.indexOf(plan)
+                                    if (planIndex >= 0) {
+                                        sidecarPlans[planIndex] = fallbackPlan
+                                    }
+                                    frozenEstimate = frozenEstimate
+                                        ?.minus(sidecarEstimateBytes(plan))
+                                        ?.plus(sidecarEstimateBytes(fallbackPlan))
+                                        ?.coerceAtLeast(downloaded + sidecarKeptBytes)
+                                    sidecarQueue.addFirst(fallbackPlan)
+                                    emitProgress(playlist.segments.size)
+                                    continue@sidecarLoop
+                                }
+                            }
                             return sideFailed ?: HlsFileOutcome.Failed(
                                 "This video's sound could not be saved. Try another copy.",
                                 DeviceDownloadErrorKind.INCOMPLETE_FILE,
@@ -1527,9 +1700,22 @@ class HlsFileDownloader(
                         val start = br.offset ?: 0L
                         start..(start + br.length - 1)
                     }
-                    fetchSegmentBytes(segmentUrl, range) { fetched ->
-                        onFetched(segment, fetched)
-                    }
+                    fetchSegmentBytes(
+                        segmentUrl, range,
+                        onFetched = { fetched -> onFetched(segment, fetched) },
+                        // Unencrypted: sniff inside the segment retry.
+                        // Encrypted: ciphertext cannot be sniffed; the
+                        // post-decrypt sniff below still judges it.
+                        validate = if (segment.key == null) {
+                            { bytes ->
+                                segmentBytesLookLikeMedia(
+                                    bytes, family, segment.durationSeconds,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 })
             }
         }
@@ -1539,7 +1725,9 @@ class HlsFileDownloader(
             val raw = when (val fetched = window.removeFirst().await()) {
                 is SegmentBytes.Failed -> {
                     window.forEach { it.cancel() }
-                    return@coroutineScope HlsFileOutcome.Failed(fetched.reason, fetched.errorKind)
+                    return@coroutineScope HlsFileOutcome.Failed(
+                        fetched.reason, fetched.errorKind, fetched.corrupt,
+                    )
                 }
                 is SegmentBytes.Bytes -> fetched.bytes
             }
@@ -1558,11 +1746,12 @@ class HlsFileDownloader(
             // error page, wrong container). The checkpoint still
             // names the previous segment, so a resume re-fetches
             // exactly this segment instead of landing READY corrupt.
-            if (!segmentBytesLookLikeMedia(plain, family)) {
+            if (!segmentBytesLookLikeMedia(plain, family, segment.durationSeconds)) {
                 window.forEach { it.cancel() }
                 return@coroutineScope HlsFileOutcome.Failed(
                     "Part of this download wasn't video. Try again.",
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
+                    corrupt = true,
                 )
             }
             beforeAppend(decrypted.storedBytes.size.toLong())?.let { refused ->
@@ -1651,6 +1840,8 @@ class HlsFileDownloader(
             val averageBandwidth: Long = 0L,
             /** 3902: separate renditions the chosen variant needs, URIs resolved. */
             val renditions: List<HlsMediaRendition> = emptyList(),
+            /** Other AUDIO-group renditions if the chosen audio proves corrupt. */
+            val audioFallbacks: List<HlsMediaRendition> = emptyList(),
             val width: Int = 0,
             val height: Int = 0,
         ) : MediaLoad
@@ -1672,6 +1863,7 @@ class HlsFileDownloader(
         var variantWidth = 0
         var variantHeight = 0
         var renditions: List<HlsMediaRendition> = emptyList()
+        var audioFallbacks: List<HlsMediaRendition> = emptyList()
         while (true) {
             coroutineContext.ensureActive()
             val headers = headersProvider.headersFor(currentUrl)
@@ -1717,6 +1909,7 @@ class HlsFileDownloader(
                     bandwidth,
                     averageBandwidth,
                     renditions,
+                    audioFallbacks,
                     variantWidth,
                     variantHeight,
                 )
@@ -1746,6 +1939,10 @@ class HlsFileDownloader(
                     selectedAudioLanguage, selectedSubtitleLanguage,
                 ).map { it.copy(uri = HlsAheadBuffer.resolveUrl(fetched.finalUrl, it.uri!!)) }
                 if (found.isNotEmpty()) renditions = found
+                audioFallbacks = HlsFilePlaylist.audioFallbacksForVariant(
+                    HlsFilePlaylist.parseMediaRenditions(fetched.text), variantObj,
+                    found.firstOrNull { it.isAudio },
+                ).map { it.copy(uri = HlsAheadBuffer.resolveUrl(fetched.finalUrl, it.uri!!)) }
                 // 3902: refuse as soon as the master proves separate
                 // renditions and no sidecar provider can save them —
                 // before fetching the variant playlist, whose failure
@@ -1795,7 +1992,48 @@ class HlsFileDownloader(
             val keyBytes: ByteArray? = null,
             val keyIvHex: String? = null,
         ) : SegmentBytes
-        data class Failed(val reason: String, val errorKind: String) : SegmentBytes
+        data class Failed(
+            val reason: String,
+            val errorKind: String,
+            val corrupt: Boolean = false,
+        ) : SegmentBytes
+    }
+
+    /**
+     * Vidara corrupt-audio probe: seg0/mid/last of an audio rendition,
+     * judged by Content-Range + media sniff + tiny-TS rule. True only
+     * on PROVEN corruption (deterministic upstream object damage);
+     * transport/HTTP failures return false so the normal download
+     * path retries/fails honest instead of silently switching language
+     * on a network blip.
+     */
+    private suspend fun audioPlanProvenCorrupt(plan: SidecarPlan): Boolean {
+        val segments = plan.playlist.segments
+        if (segments.isEmpty()) return false
+        val family = hlsSegmentFamily(
+            HlsFilePlaylist.containerExtension(plan.playlist),
+        )
+        val indices = listOf(0, segments.size / 2, segments.lastIndex).distinct()
+        for (index in indices) {
+            val segment = segments[index]
+            val url = HlsAheadBuffer.resolveUrl(plan.finalUrl, segment.uri)
+            val range = segment.byteRange?.let { br ->
+                val start = br.offset ?: 0L
+                start..(start + br.length - 1)
+            }
+            val result = fetchSegmentBytesOnce(
+                url, range,
+                validate = if (segment.key == null) {
+                    { bytes ->
+                        segmentBytesLookLikeMedia(bytes, family, segment.durationSeconds)
+                    }
+                } else {
+                    null
+                },
+            )
+            if (result is SegmentBytes.Failed && result.corrupt) return true
+        }
+        return false
     }
 
     /**
@@ -1809,13 +2047,18 @@ class HlsFileDownloader(
         url: String,
         range: LongRange?,
         onFetched: (Long) -> Unit = {},
+        // Media sniff judged INSIDE the retry loop (vidara 31 Dec
+        // 2026: the sniff sat outside it, so one corrupt segment
+        // failed the whole download with no retry). Null = no
+        // sniff possible here (encrypted bytes judged after decrypt).
+        validate: ((ByteArray) -> Boolean)? = null,
     ): SegmentBytes {
         var transientAttempt = 0
         var rateLimitAttempt = 0
         while (true) {
             awaitRateLimitGate()
             onFetched(0L)
-            when (val r = fetchSegmentBytesOnce(url, range, onFetched)) {
+            when (val r = fetchSegmentBytesOnce(url, range, onFetched, validate)) {
                 is SegmentBytes.Bytes -> return r
                 is SegmentBytes.Failed -> {
                     if (r.errorKind == DeviceDownloadErrorKind.RATE_LIMITED) {
@@ -1837,11 +2080,12 @@ class HlsFileDownloader(
         url: String,
         range: LongRange?,
         onFetched: (Long) -> Unit = {},
+        validate: ((ByteArray) -> Boolean)? = null,
     ): SegmentBytes {
         val headers = headersProvider.headersFor(url)
         val collected = java.io.ByteArrayOutputStream()
         var fetchedBytes = 0L
-        val code = try {
+        val streamed = try {
             fetcher.fetchBytesStreaming(url, headers, range) { chunk, length ->
                 fetchedBytes += length
                 if (fetchedBytes > HLS_FILE_SEGMENT_MAX_BYTES) {
@@ -1865,10 +2109,24 @@ class HlsFileDownloader(
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
+        val code = streamed.code
         if (!httpOk(code)) {
             return SegmentBytes.Failed(
                 "This video could not be downloaded right now. Try another copy.",
                 hlsHttpErrorKind(code),
+            )
+        }
+        // Vidara corrupt object: 206 partial slice to a plain GET
+        // (no Range requested) is proven-corrupt, retryable, and
+        // never appended. See contentRangeProvesRequestedBytes.
+        if (!contentRangeProvesRequestedBytes(
+                code, streamed.contentRange, range, collected.size().toLong(),
+            )
+        ) {
+            return SegmentBytes.Failed(
+                "Part of this download is missing. Tap Continue to try again.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+                corrupt = true,
             )
         }
         if (range != null && code != 206) {
@@ -1887,15 +2145,25 @@ class HlsFileDownloader(
             return SegmentBytes.Failed(
                 "Part of this download is missing. Tap Continue to try again.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
+                corrupt = true,
             )
         }
         if (collected.size() == 0) {
             return SegmentBytes.Failed(
                 "Part of this download came empty. Tap Continue to try again.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
+                corrupt = true,
             )
         }
-        return SegmentBytes.Bytes(collected.toByteArray())
+        val bytes = collected.toByteArray()
+        if (validate != null && !validate(bytes)) {
+            return SegmentBytes.Failed(
+                "Part of this download wasn't video. Try again.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+                corrupt = true,
+            )
+        }
+        return SegmentBytes.Bytes(bytes)
     }
 
     /** Decrypt one segment in transit when its playlist carries an AES-128 key. */
@@ -1993,6 +2261,17 @@ class HlsFileDownloader(
                 return SegmentBytes.Failed(
                     "This video could not be downloaded right now. Try another copy.",
                     hlsHttpErrorKind(fetched.code),
+                )
+            }
+            if (!contentRangeProvesRequestedBytes(
+                    fetched.code, fetched.contentRange, null,
+                    fetched.bytes.size.toLong(),
+                )
+            ) {
+                return SegmentBytes.Failed(
+                    "This copy cannot be saved as a download. Try another copy.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                    corrupt = true,
                 )
             }
             return SegmentBytes.Bytes(fetched.bytes)

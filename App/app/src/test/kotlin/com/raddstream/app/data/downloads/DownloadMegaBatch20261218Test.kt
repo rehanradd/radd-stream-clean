@@ -107,11 +107,11 @@ class DownloadMegaBatch20261218Test {
             override suspend fun fetchBytesStreaming(
                 url: String, headers: Map<String, String>, range: LongRange?,
                 onChunk: (ByteArray, Int) -> Unit,
-            ): Int {
+            ): HlsFileStreamResult {
                 if (url.endsWith("seg0.ts")) delay(400L)
                 val chunk = ByteArray(1000) { 0x47 }
                 onChunk(chunk, chunk.size)
-                return 200
+                return HlsFileStreamResult(200)
             }
         }
         val sink = object : HlsFileSink {

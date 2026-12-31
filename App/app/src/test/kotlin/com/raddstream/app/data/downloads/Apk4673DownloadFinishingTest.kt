@@ -272,9 +272,9 @@ class Apk4673DownloadFinishingTest {
             #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,SUBTITLES="sub"
             video.m3u8
         """.trimIndent()
-        val video = "#EXTM3U\n#EXTINF:6,\n#EXT-X-BYTERANGE:4@0\nv0.ts\n#EXT-X-ENDLIST\n"
+        val video = "#EXTM3U\n#EXTINF:0.5,\n#EXT-X-BYTERANGE:4@0\nv0.ts\n#EXT-X-ENDLIST\n"
         val vtt = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:00.000 --> 00:00:05.000\nHello\n"
-        val sub = "#EXTM3U\n#EXTINF:6,\n#EXT-X-BYTERANGE:${vtt.length}@0\ns0.vtt\n#EXT-X-ENDLIST\n"
+        val sub = "#EXTM3U\n#EXTINF:0.5,\n#EXT-X-BYTERANGE:${vtt.length}@0\ns0.vtt\n#EXT-X-ENDLIST\n"
         val fetcher = FakeFetcher(
             texts = mapOf(
                 "https://x.invalid/master.m3u8" to master,
