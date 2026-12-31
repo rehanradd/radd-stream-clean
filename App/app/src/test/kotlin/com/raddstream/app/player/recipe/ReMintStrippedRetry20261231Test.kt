@@ -63,8 +63,11 @@ class ReMintStrippedRetry20261231Test {
                 )
             ) {
                 mediaFetches++
-                val hasReferer = request.headers.keys.any {
-                    it.equals("Referer", ignoreCase = true)
+                // Empty value = removal marker, never sent
+                // on the wire (sanitize drops it).
+                val hasReferer = request.headers.entries.any {
+                    it.key.equals("Referer", ignoreCase = true) &&
+                        it.value.isNotBlank()
                 }
                 if (refuseAll || hasReferer) {
                     RecipeHttpResponse(403, emptyMap(), "gone")

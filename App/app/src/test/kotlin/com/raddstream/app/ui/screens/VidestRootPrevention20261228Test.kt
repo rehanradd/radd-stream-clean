@@ -45,15 +45,15 @@ class VidestRootPrevention20261228Test {
         val src = File(
             "src/main/kotlin/com/raddstream/app/player/recipe/RecipeRunner.kt",
         ).readText()
-        // Correction precedes the first probe; exactly two
-        // corrected-identity probes exist (first mint + re-mint).
-        // The only post-403 retry is the stripped UA-only
-        // identity (31 Dec 2026 vidrift), never corrected.
+        // Correction precedes the first probe; first mint and
+        // re-mint both probe through the ordered identity
+        // shapes (exact no-Sec-Fetch, Origin-only, UA-only),
+        // never a post-403 corrected-identity retry.
         val firstCorrect = src.indexOf("correctedMediaHeaders")
-        val firstProbe = src.indexOf("probeMinted(corrected")
+        val firstProbe = src.indexOf("probeWithHeaderShapes(")
         assertTrue(firstCorrect in 0 until firstProbe)
-        assertEquals(2, src.split("probeMinted(corrected").size - 1)
-        assertTrue(src.contains("strippedProbeHeaders"))
+        assertEquals(3, src.split("probeWithHeaderShapes(").size - 1)
+        assertTrue(src.contains("probeHeaderShapes"))
         assertFalse(src.contains("retryProbe"))
     }
 

@@ -1217,7 +1217,10 @@ class RecipeEngine(
                                 ?: "unknown extract source",
                         )
                     } else {
-                        val value = extractValue(step.pattern, source, out)
+                        val value = extractValue(
+                            step.pattern, source, out,
+                            step.matchIndex ?: 0,
+                        )
                         if (value.isNullOrBlank() &&
                             forcedSeedBand != null && out == "tier"
                         ) {
@@ -1910,10 +1913,25 @@ class RecipeEngine(
             val referer = lastUrl ?: originOf(url)?.plus("/")
             if (referer != null) out["Referer"] = referer
         }
-        if (method in BODY_METHODS && "origin" !in removed &&
+        // Origin: body methods always; a GET fetch/API step
+        // (Accept json, /api/ path, or Sec-Fetch-Mode cors)
+        // carries the Referer origin beside Referer, exactly
+        // like the browser fetch that minted it. A plain page
+        // navigation GET gets no invented Origin, and a backend
+        // removal marker suppresses both.
+        val accept = headerValue(out, "accept").orEmpty().lowercase()
+        val fetchMode = headerValue(out, "sec-fetch-mode")
+            ?.lowercase()
+        val apiFetch = method in BODY_METHODS ||
+            "json" in accept || fetchMode == "cors" ||
+            runCatching { java.net.URI(url).path }
+                .getOrNull().orEmpty().contains("/api/")
+        if (apiFetch && "origin" !in removed &&
             !refererRemoved && headerValue(out, "origin") == null
         ) {
-            originOf(url)?.let { out["Origin"] = it }
+            val origin = headerValue(out, "referer")
+                ?.let { originOf(it) } ?: originOf(url)
+            origin?.let { out["Origin"] = it }
         }
         if ("accept" !in removed && headerValue(out, "accept") == null) {
             out["Accept"] = "*/*"
@@ -1947,16 +1965,26 @@ class RecipeEngine(
         pattern: String?,
         source: String,
         out: String? = null,
+        matchIndex: Int = 0,
     ): String? {
+        val wanted = matchIndex.coerceIn(0, 15)
         val cleanPattern = pattern?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPattern != null && cleanPattern.length <= MAX_PATTERN_CHARS) {
             val regex = runCatching { Regex(cleanPattern) }.getOrNull()
             if (regex != null) {
-                val match = runCatching { regex.find(source) }.getOrNull()
+                // Candidate chains bind match_index 0,1,2... of
+                // the same pattern; a missing nth match is a
+                // miss for that optional group, never a silent
+                // re-bind of candidate 0.
+                val match = runCatching {
+                    regex.findAll(source).drop(wanted).firstOrNull()
+                }.getOrNull()
                 if (match != null) {
                     val group = match.groupValues.drop(1)
                         .firstOrNull { it.isNotBlank() } ?: match.value
                     if (group.isNotBlank()) return group
+                } else if (wanted > 0) {
+                    return null
                 }
             }
         }
@@ -1972,7 +2000,9 @@ class RecipeEngine(
         if (out != null && out !in FILE_URL_ALIASES) return null
         // Pattern missing/bad/found nothing: a media URL sitting in
         // the page is the stream in the overwhelmingly common shape.
-        GENERIC_MEDIA_URL.find(source)?.value?.let { return it }
+        GENERIC_MEDIA_URL.findAll(source).drop(wanted)
+            .firstOrNull()?.value?.let { return it }
+        if (wanted > 0) return null
         GENERIC_PROTOCOL_RELATIVE_MEDIA.find(source)?.value?.let { return it }
         // Relative media path as the whole source (spaces allowed;
         // normalisation encodes them and resolves the host).
@@ -2050,12 +2080,50 @@ class RecipeEngine(
     }
 
 
-    /** Fillu/Vidly v1 payload parity with checker fillu_v1:
-     *  b64url(nonce12 || xor-stream), FNV-seeded xorshift. */
+    /**
+     * Fillu/Vidly v1 payload parity with checker fillu_v1:
+     * b64url(nonce12 || xor-stream), FNV-seeded xorshift.
+     *
+     * The payload rarely rides alone: the sources API wraps it
+     * in JSON and the embed page carries it inside 45 KB of
+     * HTML (31 Dec 2026 host-results JSON), so requiring the
+     * whole body to start with v1. failed every real shape
+     * while the bare-payload unit fixture passed. Find v1.
+     * candidates in the source (bounded scan, first 8), decode
+     * each, and keep the first plausible plaintext (a stream
+     * URL / JSON sources shape); a decoy v1. in page text must
+     * not win over the real payload. Input/output caps match
+     * the AES envelope caps: a multi-source plaintext
+     * legitimately exceeds the old 8K decode cap.
+     */
     private fun decodeFilluV1(source: String): String? {
-        val payload = source.trim()
-        if (!payload.startsWith("v1.")) return null
-        if (payload.length > WireRecipe.MAX_DECODE_INPUT_CHARS) return null
+        if (source.length > WireRecipe.MAX_PACKER_INPUT_CHARS) return null
+        val unescaped = source
+            .replace("\\/", "/")
+            .replace("\\u002e", ".")
+            .replace("\\u002E", ".")
+        val candidates = FILLU_V1_PAYLOAD.findAll(unescaped)
+            .take(8)
+            .map { it.value }
+            .toList()
+        var firstDecoded: String? = null
+        for (payload in candidates) {
+            if (payload.length >
+                WireRecipe.MAX_AES_DECODE_INPUT_CHARS
+            ) continue
+            val decoded = decodeFilluV1Payload(payload) ?: continue
+            if (firstDecoded == null) firstDecoded = decoded
+            val lower = decoded.lowercase()
+            if ("http://" in lower || "https://" in lower ||
+                ".m3u8" in lower || ".mp4" in lower ||
+                lower.trimStart().startsWith("{") ||
+                lower.trimStart().startsWith("[")
+            ) return decoded
+        }
+        return firstDecoded
+    }
+
+    private fun decodeFilluV1Payload(payload: String): String? {
         val raw = decodeBase64Bytes(payload.substring(3)) ?: return null
         if (raw.size <= 12) return null
         val nonce = raw.copyOfRange(0, 12)
@@ -2082,8 +2150,12 @@ class RecipeEngine(
             data[t] = (data[t].toInt() xor ((r ushr ((3 and t) * 8)) and 255)).toByte()
         }
         val decoded = String(data, Charsets.UTF_8)
-        if (decoded.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
-        return decoded.takeIf { it.none { c -> c.code == 0xFFFD } }
+        if (decoded.length >
+            WireRecipe.MAX_AES_DECODE_INPUT_CHARS
+        ) return null
+        return decoded.takeIf {
+            it.isNotBlank() && it.none { c -> c.code == 0xFFFD }
+        }
     }
 
     /**
@@ -3150,6 +3222,10 @@ class RecipeEngine(
         val SEAL_V2_TARGET: Regex = Regex("[0-9a-fA-F]{64}")
         val SEAL_V2_K_ENVELOPE: Regex = Regex(
             """(?:"k"|'k'|\bk)\s*[:=]\s*(\{[^{}]*\})""",
+        )
+        /** fillu_v1 payload token inside a JSON/page body. */
+        val FILLU_V1_PAYLOAD: Regex = Regex(
+            """v1\.[A-Za-z0-9_-]{16,}={0,2}""",
         )
         val GENERIC_MEDIA_URL: Regex = Regex(
             """https?://[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|m4v|mkv|webm|mov|ts|m2ts|mts|avi|mpg|mpeg|3gp|flv|wmv|ogv)(?:\?[^\s"'<>\\]*)?""",
