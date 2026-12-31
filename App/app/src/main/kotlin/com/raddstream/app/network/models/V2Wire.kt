@@ -335,9 +335,8 @@ data class VerifiedDownloadQuality(
     // present it decides -- link/host unproven, level D, or a
     // conditional/unproven serving status is not a verified
     // download. Legacy payloads (proof all null) keep serving;
-    // Download truth: explicit canDownloadProven=false blocks
-    // the download promise (wire can_download overclaimed it);
-    // soleConditional stays a flagged tier-2 last resort.
+    // canDownloadProven false alone never blocks here, it only
+    // demotes the download proof tier.
     // canServe is not-fatal only: conditional/unproven proof
     // still serves, flagged by conditionalDownload. Fatal truth
     // (conflict/disabled/dead/blocked) never serves.
@@ -350,9 +349,7 @@ data class VerifiedDownloadQuality(
         canDownloadProven, soleConditional,
     )
     val canDownload: Boolean get() =
-        canServe && (soleConditional == true ||
-            (canDownloadWire != false && downloadableWire != false &&
-                canDownloadProven != false))
+        canServe && canDownloadWire != false && downloadableWire != false
 }
 
 /**
@@ -625,8 +622,7 @@ data class WirePlayTier(
     // dead serving truth and negative link/host proof, so the
     // same copy read canDownload here and refused at the other
     // doors. Absent proof stays the legacy unknown and serves;
-    // Download truth: explicit canDownloadProven=false blocks
-    // the download promise; soleConditional is tier-2 only.
+    // canDownloadProven false alone only demotes proof tier.
     // canServe is not-fatal only: conditional/unproven proof
     // still serves, flagged by conditionalDownload. Fatal truth
     // (conflict/disabled/dead/blocked) never serves.
@@ -639,9 +635,7 @@ data class WirePlayTier(
         canDownloadProven, soleConditional,
     )
     val canDownload: Boolean get() =
-        canServe && (soleConditional == true ||
-            (canDownloadWire != false && downloadableWire != false &&
-                canDownloadProven != false))
+        canServe && canDownloadWire != false && downloadableWire != false
 }
 
 /**
@@ -805,9 +799,7 @@ data class WirePlayCandidate(
         canDownloadProven, soleConditional,
     )
     val canDownload: Boolean get() =
-        canServe && (soleConditional == true ||
-            (canDownloadWire != false && downloadableWire != false &&
-                canDownloadProven != false))
+        canServe && canDownloadWire != false && downloadableWire != false
 
     fun toDomain(baseUrl: String, qualityLabel: String, qualityBand: String? = null): Rendition {
         // One shape verdict from protocol word, content-type
