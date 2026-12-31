@@ -37,6 +37,18 @@ object HostDebugUploader {
     ): HostDebugReportWire {
         val clean = sanitize(report)
         val truncated = clean.length > MAX_REPORT_CHARS
+        // Head+tail, never head-only: coverage/summary/missed
+        // lines live at the END of the report, so a head-only
+        // cut uploaded a report with no verdict at all.
+        val capped = if (!truncated) {
+            clean
+        } else {
+            val marker = "\n[TRUNCATED middle dropped chars=" +
+                (clean.length - MAX_REPORT_CHARS) + "]\n"
+            val keep = MAX_REPORT_CHARS - marker.length
+            val head = keep / 2
+            clean.take(head) + marker + clean.takeLast(keep - head)
+        }
         return HostDebugReportWire(
             runId = runId,
             startedAtMs = startedAtMs,
@@ -46,7 +58,7 @@ object HostDebugUploader {
             device = device.take(120),
             network = network.take(200),
             configSummary = configSummary.take(500),
-            report = if (truncated) clean.take(MAX_REPORT_CHARS) else clean,
+            report = capped,
             truncated = truncated,
         )
     }

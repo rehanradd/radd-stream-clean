@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.HostDebugConfig
 import com.raddstream.app.diagnostics.HostDebugGate
 import com.raddstream.app.diagnostics.HostDebugRunner
@@ -58,9 +59,25 @@ class HostDebugViewModel @Inject constructor(
         _log.value = "network=${networkType()}\n"
         viewModelScope.launch {
             try {
-                // Backend-driven knobs only; failure = defaults.
+                // Backend-driven knobs only; failure = defaults,
+                // but NEVER silent: the report must name the
+                // config-fetch error class + http code, or an
+                // UNKNOWN universe reads as a host problem.
+                var configFetchError = ""
                 val remote = runCatching { catalog.getRemoteConfig().hostDebug }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) {
+                            throw e
+                        }
+                        configFetchError = "CONFIG_FETCH_FAIL " +
+                            "error=${e.javaClass.simpleName} " +
+                            "http=${(e as? retrofit2.HttpException)?.code() ?: 0} " +
+                            "using=defaults"
+                    }
                     .getOrNull()
+                if (configFetchError.isNotEmpty()) {
+                    _log.value += configFetchError + "\n"
+                }
                 val config = if (remote == null) HostDebugConfig() else HostDebugConfig(
                     enabled = remote.enabled,
                     titleCount = totalTitles,
@@ -127,18 +144,23 @@ class HostDebugViewModel @Inject constructor(
                     seedRecipePath = remote.seedRecipePath,
                     seedDoorEnabled = remote.seedDoorEnabled ?: false,
                     seedToken = remote.seedToken,
+                    debugHosts = (remote.debugHosts.orEmpty() +
+                        remote.blockedHosts.orEmpty()).distinct(),
                 ).sanitized()
-                if (!config.enabled) {
-                    _log.value += "Host Debug disabled by backend config.\n"
-                    return@launch
-                }
                 lastRunId = HostDebugUploader.newRunId()
                 lastStartedAtMs = System.currentTimeMillis()
                 lastConfigSummary = config.summary()
                 lastUploadEnabled = config.uploadEnabled
                 _uploadStatus.value = "run_id=$lastRunId"
+                if (!config.enabled) {
+                    _log.value += "Host Debug disabled by backend config.\n" +
+                        crashAndProblemsSection()
+                    if (autoUploadConsent) uploadNow()
+                    return@launch
+                }
                 val report = HostDebugRunner(
                     catalog, config, deviceLine(),
+                    egress = networkType(),
                 ).run(totalTitles) { line ->
                     // Cap interim appends: _log += line is O(n^2)
                     // copying + full-log recompose per line over
@@ -149,7 +171,12 @@ class HostDebugViewModel @Inject constructor(
                         _log.value += line + "\n"
                     }
                 }
-                _log.value = "run_id=$lastRunId network=${networkType()}\n" + report
+                _log.value = "run_id=$lastRunId network=${networkType()}\n" +
+                    (if (configFetchError.isNotEmpty()) {
+                        configFetchError + "\n"
+                    } else {
+                        ""
+                    }) + report + crashAndProblemsSection()
                 // Auto-upload root cause (90c46dd: ticked, never
                 // reached backend; manual tap worked): upload()
                 // guards on _running, which is still true here
@@ -158,7 +185,11 @@ class HostDebugViewModel @Inject constructor(
                 // the guard belongs only to the manual button.
                 if (autoUploadConsent) uploadNow()
             } catch (e: Exception) {
-                _log.value += "RUN FAILED ${e.javaClass.simpleName}: ${e.message}\n"
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _log.value += "RUN FAILED ${e.javaClass.simpleName} " +
+                    "http=${(e as? retrofit2.HttpException)?.code() ?: 0}: " +
+                    HostDebugUploader.sanitize(e.message.orEmpty())
+                        .take(200) + "\n" + crashAndProblemsSection()
                 // Consented auto-upload must also fire on a failed
                 // run: the partial log is exactly the evidence
                 // needed, and uploadNow has no _running guard.
@@ -222,9 +253,76 @@ class HostDebugViewModel @Inject constructor(
                     "(backend endpoint missing? use Send report)"
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             _uploadStatus.value =
-                "upload failed run_id=$lastRunId ${e.javaClass.simpleName}"
+                "upload failed run_id=$lastRunId " +
+                    "${e.javaClass.simpleName} " +
+                    "http=${(e as? retrofit2.HttpException)?.code() ?: 0} " +
+                    HostDebugUploader.sanitize(e.message.orEmpty())
+                        .replace(Regex("\\s+"), "_").take(80)
         }
+    }
+
+    /**
+     * Crash + recent app problems section: the uploaded report
+     * must capture EVERY error on the user phone, not only the
+     * runner's own mint legs. Latest crash report (sanitized,
+     * capped), breadcrumb tail, and DiagnosticsBus problem
+     * events (play/download/API errors, already redacted at
+     * record time). Included only in the consented upload /
+     * user-shared report.
+     */
+    private fun crashAndProblemsSection(): String {
+        val out = StringBuilder()
+        out.appendLine("CRASH_AND_PROBLEMS_BEGIN")
+        runCatching {
+            val reports =
+                com.raddstream.app.data.CrashRecorder.listReports(context)
+            out.appendLine("crashReports=${reports.size}")
+            reports.firstOrNull()?.let { latest ->
+                out.appendLine("latestCrash=${latest.name}")
+                com.raddstream.app.data.CrashRecorder
+                    .readReport(latest)?.let { text ->
+                        out.appendLine(
+                            HostDebugUploader.sanitize(text)
+                                .take(MAX_CRASH_CHARS),
+                        )
+                    }
+            }
+            com.raddstream.app.data.CrashRecorder
+                .readBreadcrumbs(context)?.let { trail ->
+                    out.appendLine("breadcrumbsTail=")
+                    out.appendLine(
+                        HostDebugUploader.sanitize(trail)
+                            .takeLast(MAX_BREADCRUMB_CHARS),
+                    )
+                }
+        }.onFailure {
+            out.appendLine(
+                "crashSectionError=${it.javaClass.simpleName}",
+            )
+        }
+        runCatching {
+            val problems = DiagnosticsBus.snapshot()
+                .filter { it.isProblem }
+                .takeLast(MAX_PROBLEM_EVENTS)
+            out.appendLine("diagnosticsProblems=${problems.size}")
+            problems.forEach { e ->
+                out.appendLine(
+                    "PROBLEM type=${e.type} severity=${e.severity} " +
+                        "host=${e.host} outcome=${e.outcome} " +
+                        "error=${e.error} summary=" +
+                        HostDebugUploader.sanitize(e.summary)
+                            .replace(Regex("\\s+"), "_").take(160),
+                )
+            }
+        }.onFailure {
+            out.appendLine(
+                "problemsSectionError=${it.javaClass.simpleName}",
+            )
+        }
+        out.appendLine("CRASH_AND_PROBLEMS_END")
+        return out.toString()
     }
 
     private fun deviceLine(): String =
@@ -255,5 +353,8 @@ class HostDebugViewModel @Inject constructor(
 
     companion object {
         const val MAX_INTERIM_LOG_CHARS = 120_000
+        const val MAX_CRASH_CHARS = 8_000
+        const val MAX_BREADCRUMB_CHARS = 4_000
+        const val MAX_PROBLEM_EVENTS = 100
     }
 }

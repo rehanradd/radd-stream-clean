@@ -96,7 +96,10 @@ fun HostDebugScreen(
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "Radd Debug Report")
-                        putExtra(Intent.EXTRA_TEXT, log)
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            com.raddstream.app.diagnostics.HostDebugUploader.sanitize(log),
+                        )
                     }
                     context.startActivity(Intent.createChooser(intent, "Send report"))
                 },

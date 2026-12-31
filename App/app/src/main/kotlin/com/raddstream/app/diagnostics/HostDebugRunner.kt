@@ -27,6 +27,10 @@ class HostDebugRunner(
     private val catalog: CatalogRepository,
     private val config: HostDebugConfig = HostDebugConfig(),
     private val deviceLine: String = "device=unknown",
+    /** Egress truth stamped on every FAIL line (wifi/cellular/
+     *  vpn/ethernet + metered): a 403 from phone egress and a
+     *  403 from datacenter egress are different roots. */
+    private val egress: String = "unknown",
 ) {
     private val cfg = config.sanitized()
 
@@ -82,7 +86,12 @@ class HostDebugRunner(
         // tested once (stream+download), or the scan cap is hit.
         // Phase 2 keeps random-title depth. Report ends with
         // HOSTS_EXPECTED / SEEN / TESTED / MISSED, never silent.
-        val expectedAll = cfg.expectedHosts.filter {
+        // Universe = enabled registry hosts + backend-served
+        // debug/blocked hosts (same capture logic; a blocked
+        // host absent from BOTH lists is invisible here and
+        // must never read as covered).
+        val universe = (cfg.expectedHosts + cfg.debugHosts).distinct()
+        val expectedAll = universe.filter {
             cfg.hostFilter.isEmpty() || it in cfg.hostFilter
         }
         // Not-applicable hosts (alias/no-template, backend
@@ -110,6 +119,13 @@ class HostDebugRunner(
         // Debug-door truth up front (token value never logged):
         // debug-only seeds need the door; knob off = honest
         // seed_token_unavailable skips, not no_recipe_for_host.
+        cfg.seedStatus.sortedBy { it.host }.forEach { row ->
+            emit(
+                "HOST_SEED_STATUS host=${row.host} " +
+                    "status=${row.status} reason=${row.reason} " +
+                    "seeds=${row.seedCount} debugOnly=${row.debugOnly}",
+            )
+        }
         emit(
             "SEED_DOOR enabled=${cfg.seedDoorEnabled} " +
                 "tokenPresent=${cfg.seedToken != null} " +
@@ -126,6 +142,24 @@ class HostDebugRunner(
         // tested 0/23). Keep the whole Post so planFor can walk
         // work -> detail releases -> playV2(releaseId), exactly
         // like Detail/MintWarmStarter.
+        // Plan-fetch errors were swallowed (getOrNull): a
+        // play/prepare/detail HTTP failure read as generic
+        // no_recipe_for_host with no code. Capture class+http
+        // per fetch kind, capped lines, count in summary.
+        val planFetchErrors = LinkedHashMap<String, Int>()
+        var planFetchErrorLines = 0
+        fun notePlanFetchError(kind: String, e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val http = (e as? retrofit2.HttpException)?.code() ?: 0
+            val key = "$kind:${e.javaClass.simpleName}:http=$http"
+            planFetchErrors[key] = (planFetchErrors[key] ?: 0) + 1
+            if (planFetchErrorLines < MAX_PLAN_FETCH_ERROR_LINES) {
+                planFetchErrorLines++
+                emit("PLAN_FETCH_FAIL kind=$kind " +
+                    "error=${e.javaClass.simpleName} http=$http " +
+                    "egress=$egress")
+            }
+        }
         val posts = LinkedHashMap<Long, com.raddstream.app.network.models.Post>()
         var cursor: String? = null
         var pages = 0
@@ -136,7 +170,15 @@ class HostDebugRunner(
         // or browse/scan bounds are truly exhausted.
         suspend fun refillPool(target: Int) {
             while (posts.size < target && pages < MAX_BROWSE_PAGES && !browseExhausted) {
-                val page = catalog.browseWorksV2(limit = 50, cursor = cursor)
+                val page = try {
+                    catalog.browseWorksV2(limit = 50, cursor = cursor)
+                } catch (e: Exception) {
+                    // Browse failure must not kill the run (and
+                    // its summary/coverage) with it.
+                    notePlanFetchError("browse", e)
+                    browseExhausted = true
+                    break
+                }
                 if (page == null) { browseExhausted = true; break }
                 page.posts.forEach { post ->
                     val workId = post.workId?.takeIf { it > 0 }
@@ -152,7 +194,9 @@ class HostDebugRunner(
         refillPool(maxOf(totalTitles * 4, 1000))
         var pool = posts.entries.shuffled(Random(started))
         emit("titlesPool=${pool.size} browsePages=$pages targetTitles=${totalTitles.coerceIn(1, 200)}")
-        val perHost = LinkedHashMap<String, IntArray>() // pass, fail
+        // streamPass, streamFail, downloadPass, downloadFail,
+        // retryPass (a FAIL that passed on the one retry).
+        val perHost = LinkedHashMap<String, IntArray>()
         val seenHosts = LinkedHashSet<String>()
         val testedHosts = LinkedHashSet<String>()
         // Hunt plans exclude tested hosts; depth plans must not, or
@@ -216,41 +260,113 @@ class HostDebugRunner(
                 recipeRelease[RecipePlan.recipeIdentityKey(recipe)]
                     ?: plan.releaseId ?: workId, recipe, plan))
             val single = plan.copy(recipes = listOf(recipe))
-            synchronized(legLines) { legLines.clear() }
-            val stream = runner.mintForPlay(
-                single, perRecipeTimeoutMs = cfg.timeoutMs,
-            )
-            emit(mintLine("STREAM", host, stream, System.currentTimeMillis() - t0))
-            if (cfg.probeDepth != "mint") {
-                synchronized(legLines) { legLines.toList() }
-                    .forEach { emit("STREAM $it") }
+            val counts = perHost.getOrPut(host.lowercase()) {
+                intArrayOf(0, 0, 0, 0, 0)
+            }
+            // One mint leg with exact capture: per-leg timing
+            // (not cumulative from title start), exception guard
+            // (a mint throw must never kill the run/summary),
+            // leg lines, and ONE retry on FAIL with its result
+            // logged (transient vs persistent root truth).
+            suspend fun mintLeg(
+                kind: String,
+                mint: suspend () -> RecipeRunner.MintAttempt,
+            ): RecipeRunner.MintAttempt? {
+                var attempt: RecipeRunner.MintAttempt? = null
+                for (tryNo in 1..2) {
+                    synchronized(legLines) { legLines.clear() }
+                    debugGate.clear()
+                    val legT0 = System.currentTimeMillis()
+                    attempt = try {
+                        mint()
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) {
+                            throw e
+                        }
+                        emit("$kind $host FAIL try=$tryNo " +
+                            "ms=${System.currentTimeMillis() - legT0} " +
+                            "class=exception " +
+                            "error=${e.javaClass.simpleName} " +
+                            "http=${(e as? retrofit2.HttpException)?.code() ?: 0} " +
+                            "egress=$egress")
+                        null
+                    }
+                    if (attempt != null) {
+                        emit(mintLine(kind, host, attempt,
+                            System.currentTimeMillis() - legT0,
+                            recipe, tryNo))
+                    }
+                    if (cfg.probeDepth != "mint") {
+                        synchronized(legLines) { legLines.toList() }
+                            .forEach { emit("$kind try=$tryNo $it") }
+                    }
+                    if (attempt is RecipeRunner.MintAttempt.Minted) {
+                        if (tryNo == 2) counts[4]++
+                        break
+                    }
+                    if (tryNo == 1) {
+                        emit("$kind $host RETRY reason=first_try_failed")
+                    }
+                }
+                return attempt
+            }
+            val stream = mintLeg("STREAM") {
+                runner.mintForPlay(
+                    single, perRecipeTimeoutMs = cfg.timeoutMs,
+                )
+            }
+            if (stream is RecipeRunner.MintAttempt.Minted) {
+                counts[0]++
+            } else {
+                counts[1]++
             }
             if (cfg.probeDepth == "deep" &&
                 stream is RecipeRunner.MintAttempt.Minted
             ) {
-                if (cfg.playProbe) emit(playProbeLine(host, stream.minted))
+                if (cfg.playProbe) {
+                    emit(try {
+                        playProbeLine(host, stream.minted)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "PLAYPROBE $host FAIL exception=" +
+                            e.javaClass.simpleName + " egress=$egress"
+                    })
+                }
                 if (cfg.downloadBytes > 0) {
-                    emit(downloadBytesLine(host, stream.minted))
+                    emit(try {
+                        downloadBytesLine(host, stream.minted)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "DLBYTES $host FAIL exception=" +
+                            e.javaClass.simpleName + " egress=$egress"
+                    })
                 }
             }
-            synchronized(legLines) { legLines.clear() }
-            debugGate.clear()
-            val download = runner.mintForDownload(
-                single, recipe.protocol,
-                perRecipeTimeoutMs = cfg.timeoutMs,
-            )
-            emit(mintLine("DOWNLOAD", host, download, System.currentTimeMillis() - t0))
-            if (cfg.probeDepth != "mint") {
-                synchronized(legLines) { legLines.toList() }
-                    .forEach { emit("DOWNLOAD $it") }
+            val download = mintLeg("DOWNLOAD") {
+                runner.mintForDownload(
+                    single, recipe.protocol,
+                    perRecipeTimeoutMs = cfg.timeoutMs,
+                )
+            }
+            if (download is RecipeRunner.MintAttempt.Minted) {
+                counts[2]++
+            } else {
+                counts[3]++
             }
             if (cfg.probeDepth == "deep" && cfg.downloadBytes > 0 &&
                 download is RecipeRunner.MintAttempt.Minted
             ) {
-                emit(downloadBytesLine(host, download.minted))
+                emit(try {
+                    downloadBytesLine(host, download.minted)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    "DLBYTES $host FAIL exception=" +
+                        e.javaClass.simpleName + " egress=$egress"
+                })
             }
-            val counts = perHost.getOrPut(host.lowercase()) { intArrayOf(0, 0) }
-            if (stream is RecipeRunner.MintAttempt.Minted) counts[0]++ else counts[1]++
         }
 
         // Fetch (cached) plan for one title; record every host seen.
@@ -342,7 +458,8 @@ class HostDebugRunner(
                                 targetHost = targetHost,
                             ),
                         )
-                    }.getOrNull() ?: break
+                    }.onFailure { notePlanFetchError("play", it) }
+                        .getOrNull() ?: break
                     result.tiers.forEach { tier ->
                         tier.band?.takeIf { it.isNotBlank() }?.let { bands += it }
                     }
@@ -369,7 +486,8 @@ class HostDebugRunner(
             ) {
                 val prepare = runCatching {
                     catalog.prepareDownload(releaseId, legacyReleaseId = false)
-                }.getOrNull()
+                }.onFailure { notePlanFetchError("prepare", it) }
+                    .getOrNull()
                 if (prepare != null) {
                     absorb(
                         prepare.recipes +
@@ -405,7 +523,9 @@ class HostDebugRunner(
             ) {
                 coverageScanned++
             }
-            val detail = runCatching { catalog.getWorkDetailV2(workId) }.getOrNull()
+            val detail = runCatching { catalog.getWorkDetailV2(workId) }
+                .onFailure { notePlanFetchError("detail", it) }
+                .getOrNull()
             // Spread releases: distinct season/episode/resolution
             // first (series first-8 are same-host episodes), cap 24.
             val releases = detail?.releases.orEmpty()
@@ -801,7 +921,12 @@ class HostDebugRunner(
                 "phase2Calls=${budget.phase2Calls} " +
                 "elapsedMs=${System.currentTimeMillis() - started}",
         )
-        emit("HOSTS_EXPECTED=${expectedAll.size} hosts=$expectedAll")
+        if (expectedAll.isEmpty()) {
+            emit("HOSTS_EXPECTED=UNKNOWN reason=backend_host_debug_hosts_empty")
+            emit("HOSTS_MISSED=UNKNOWN reason=no_expected_universe")
+        } else {
+            emit("HOSTS_EXPECTED=${expectedAll.size} hosts=$expectedAll")
+        }
         if (notApplicable.isNotEmpty()) {
             emit(
                 "HOSTS_NOT_APPLICABLE=${notApplicable.size} " +
@@ -813,7 +938,9 @@ class HostDebugRunner(
         }
         emit("HOSTS_SEEN=${seenHosts.size} hosts=${seenHosts.sorted()}")
         emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
-        emit("HOSTS_MISSED=${missed.size} hosts=$missed")
+        if (expectedAll.isNotEmpty()) {
+            emit("HOSTS_MISSED=${missed.size} hosts=$missed")
+        }
         missed.forEach { host ->
             // Seed truth first, coverage stop always named too:
             // a host whose seeds all returned no_recipe must not
@@ -852,7 +979,15 @@ class HostDebugRunner(
             expectedAll.isNotEmpty() && it !in expectedAll
         }
         if (extra.isNotEmpty()) emit("HOSTS_EXTRA=${extra.size} hosts=$extra")
-        perHost.forEach { (host, c) -> emit("HOST $host streamPass=${c[0]} streamFail=${c[1]}") }
+        if (planFetchErrors.isNotEmpty()) {
+            emit("PLAN_FETCH_ERRORS total=${planFetchErrors.values.sum()} " +
+                "byKind=$planFetchErrors")
+        }
+        perHost.forEach { (host, c) ->
+            emit("HOST $host streamPass=${c[0]} streamFail=${c[1]} " +
+                "downloadPass=${c[2]} downloadFail=${c[3]} " +
+                "retryPass=${c[4]}")
+        }
         return log.toString()
     }
 
@@ -877,23 +1012,42 @@ class HostDebugRunner(
     private fun mintLine(
         kind: String, host: String,
         attempt: RecipeRunner.MintAttempt, elapsedMs: Long,
+        recipe: WireRecipe? = null, tryNo: Int = 1,
     ): String = when (attempt) {
         is RecipeRunner.MintAttempt.Minted -> {
             val m = attempt.minted
             val uri = runCatching { URI(m.fileUrl) }.getOrNull()
             val ext = uri?.path?.substringAfterLast('.', "")?.take(8)
-            "$kind $host PASS ms=$elapsedMs band=${m.band} protocol=${m.recipe.protocol} " +
+            "$kind $host PASS try=$tryNo ms=$elapsedMs band=${m.band} protocol=${m.recipe.protocol} " +
                 "fileHost=${uri?.host} ext=$ext range=${m.rangeSupported} " +
                 "totalBytes=${m.probeTotalBytes} audioBind=${m.audioUrl != null} " +
                 "subtitleBind=${m.subtitleUrl != null} headerNames=${m.headers.keys.sorted()} " +
-                "cookieNames=${cookieNames(m.headers)} ttlSec=${m.effectiveTtlSeconds()}"
+                "cookieNames=${cookieNames(m.headers)} ttlSec=${m.effectiveTtlSeconds()} " +
+                "egress=$egress"
         }
         is RecipeRunner.MintAttempt.AllFailed -> {
-            val f = attempt.failures.firstOrNull()?.failure
-            "$kind $host FAIL ms=$elapsedMs class=${failureClass(f)} " +
-                "error=${f?.errorClass} step=${f?.failedStep} http=${f?.httpStatus} " +
-                "mintedOk=${f?.mintedOk} headerNames=${f?.headerNames} " +
-                "failures=${attempt.failures.size}"
+            // EVERY failure, not just the first: exact step
+            // (number+type+out+decoder encoding), http code,
+            // header names actually sent, cookie-header sent
+            // truth, egress. detail free-text stays out by
+            // design (can carry a URL); class is derived.
+            val parts = attempt.failures.mapIndexed { i, af ->
+                val f = af.failure
+                val step = recipe?.steps?.firstOrNull {
+                    it.step == f.failedStep
+                } ?: recipe?.steps?.getOrNull(f.failedStep - 1)
+                "failure[$i] class=${failureClass(f)} " +
+                    "error=${f.errorClass} step=${f.failedStep} " +
+                    "stepType=${step?.type} stepOut=${step?.out} " +
+                    "encoding=${step?.encoding} http=${f.httpStatus} " +
+                    "mintedOk=${f.mintedOk} " +
+                    "headerNames=${f.headerNames} " +
+                    "cookieHeaderSent=" +
+                    f.headerNames.any { it.equals("Cookie", true) }
+            }
+            "$kind $host FAIL try=$tryNo ms=$elapsedMs " +
+                "failures=${attempt.failures.size} egress=$egress " +
+                parts.joinToString(" | ")
         }
     }
 
@@ -931,11 +1085,14 @@ class HostDebugRunner(
                     var levels = 0
                     while (levels < 3) {
                         levels++
-                        val playlist = fetchPlaylistText(
+                        val fetched = fetchPlaylistText(
                             targetUrl, minted.headers,
                         )
+                        val playlist = fetched.first
                         if (playlist == null) {
-                            return@runCatching "FAIL playlist_fetch stage=playlist via=$via"
+                            return@runCatching "FAIL playlist_fetch " +
+                                "http=${fetched.second} " +
+                                "stage=playlist via=$via egress=$egress"
                         }
                         val target = hostDebugHlsProbeTarget(
                             playlist, targetUrl,
@@ -966,7 +1123,13 @@ class HostDebugRunner(
                     extractor.release()
                 }
             }.getOrElse {
-                "FAIL ${it.javaClass.simpleName} stage=$stage via=$via"
+                // Decode/container root: exception class +
+                // sanitized message (URLs stripped), never raw.
+                "FAIL ${it.javaClass.simpleName} stage=$stage via=$via " +
+                    "egress=$egress msg=" +
+                    HostDebugUploader.sanitize(
+                        it.message.orEmpty(),
+                    ).replace(Regex("\\s+"), "_").take(120)
             }
         } ?: "FAIL timeout"
         "PLAYPROBE $host ms=${System.currentTimeMillis() - t0} $result"
@@ -975,12 +1138,14 @@ class HostDebugRunner(
     /** Playlist GET with minted headers, manual redirects (headers
      *  re-applied per hop, same as DLBYTES), capped body. Null on
      *  any non-2xx/network failure; URL never logged. */
+    /** (body, httpStatus): status 0 = network failure. */
     private fun fetchPlaylistText(
         startUrl: String,
         headers: Map<String, String>,
-    ): String? {
+    ): Pair<String?, Int> {
         var url = startUrl
         var hops = 0
+        try {
         while (hops < 6) {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
@@ -995,14 +1160,14 @@ class HostDebugRunner(
             if (status in 300..399) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
-                if (location.isNullOrBlank()) return null
+                if (location.isNullOrBlank()) return null to status
                 url = URL(URL(url), location).toString()
                 hops++
                 continue
             }
             if (status !in 200..299) {
                 conn.disconnect()
-                return null
+                return null to status
             }
             val body = conn.inputStream.use { stream ->
                 val buffer = ByteArray(8192)
@@ -1018,9 +1183,12 @@ class HostDebugRunner(
                 out.toString(Charsets.UTF_8.name())
             }
             conn.disconnect()
-            return body
+            return body to status
         }
-        return null
+        } catch (e: Exception) {
+            return null to 0
+        }
+        return null to 0
     }
 
     /** Download bytes probe: Range GET, redirect hops logged by
@@ -1035,6 +1203,9 @@ class HostDebugRunner(
         var status = 0
         var bytes = 0
         var error = ""
+        var contentType = ""
+        var contentRange = ""
+        var finalHost = ""
         try {
             while (hops < 6) {
                 val conn = URL(url).openConnection() as HttpURLConnection
@@ -1048,6 +1219,8 @@ class HostDebugRunner(
                     "Range", "bytes=0-" + (cfg.downloadBytes - 1),
                 )
                 status = conn.responseCode
+                finalHost = runCatching { URL(url).host }
+                    .getOrNull().orEmpty()
                 if (status in 300..399) {
                     val location = conn.getHeaderField("Location") ?: break
                     url = URL(URL(url), location).toString()
@@ -1055,6 +1228,10 @@ class HostDebugRunner(
                     conn.disconnect()
                     continue
                 }
+                contentType = conn.getHeaderField("Content-Type")
+                    ?.substringBefore(';')?.trim().orEmpty()
+                contentRange = conn.getHeaderField("Content-Range")
+                    ?.substringBefore('/')?.trim().orEmpty()
                 val stream = if (status in 200..299) conn.inputStream
                     else conn.errorStream
                 if (stream != null) {
@@ -1073,10 +1250,14 @@ class HostDebugRunner(
                 break
             }
         } catch (e: Exception) {
-            error = e.javaClass.simpleName
+            error = e.javaClass.simpleName + ":" +
+                HostDebugUploader.sanitize(e.message.orEmpty())
+                    .replace(Regex("\\s+"), "_").take(80)
         }
         "DLBYTES $host ms=${System.currentTimeMillis() - t0} status=$status " +
-            "hops=$hops bytes=$bytes error=$error"
+            "hops=$hops bytes=$bytes rangeHonored=${status == 206} " +
+            "contentType=$contentType contentRange=$contentRange " +
+            "finalHost=$finalHost egress=$egress error=$error"
     }
 
     /** Raw failure class: geo/header/cookie/extract/decode/TLS/etc. */
@@ -1110,6 +1291,7 @@ class HostDebugRunner(
         const val MAX_PREPARE_PRINTS = 3
         const val MAX_DEPTH_RELEASES = 3
         const val MAX_PLAYLIST_BYTES = 1_048_576
+        const val MAX_PLAN_FETCH_ERROR_LINES = 40
     }
 }
 

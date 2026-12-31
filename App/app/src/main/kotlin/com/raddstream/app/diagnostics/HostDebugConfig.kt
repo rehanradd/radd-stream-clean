@@ -52,6 +52,15 @@ data class HostDebugConfig(
     val autoUploadDefault: Boolean = false,
     /** Backend host universe (every enabled registry host). */
     val expectedHosts: List<String> = emptyList(),
+    /** Backend debug/blocked hosts (host_debug.debug_hosts /
+     *  blocked_hosts): database hosts NOT in the enabled
+     *  registry list (blocked/conditional/demoted) that
+     *  Diagnostics must still capture with the same root-cause
+     *  logic as proven hosts. Backend-driven names only; the
+     *  app never hardcodes a host. Absent = none served, and
+     *  such hosts are invisible to Diagnostics (backend gap,
+     *  never silently claimed covered). */
+    val debugHosts: List<String> = emptyList(),
     /** Backend host-title index seeds; empty = deep-scan fallback. */
     val hostTitles: List<HostDebugTitleSeed> = emptyList(),
     /** Partitioned plan-call budgets (31 Dec 2026): reserved
@@ -111,6 +120,9 @@ data class HostDebugConfig(
             } ?: "deep",
             downloadBytes = downloadBytes.coerceIn(0, 262_144),
             expectedHosts = cleanHosts.take(128),
+            debugHosts = debugHosts.map { it.trim().lowercase() }
+                .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }
+                .distinct().sorted().take(128),
             hostTitles = cleanTitles.take(256),
             expectedHostsTruncated = cleanHosts.size > 128,
             hostTitlesTruncated = cleanTitles.size > 256,
@@ -146,6 +158,7 @@ data class HostDebugConfig(
             "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
             "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault " +
             "expectedHosts=${expectedHosts.size} " +
+            "debugHosts=$debugHosts " +
             "expectedHostsTruncated=$expectedHostsTruncated " +
             "hostTitles=${hostTitles.size} " +
             "hostTitlesTruncated=$hostTitlesTruncated " +

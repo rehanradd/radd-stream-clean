@@ -1256,6 +1256,13 @@ data class HostDebugRemoteConfig(
     @SerializedName("seed_door_enabled") val seedDoorEnabled: Boolean? = null,
     /** Signed short-lived exact-seed token. Never logged. */
     @SerializedName("seed_token") val seedToken: String? = null,
+    /** Blocked/debug-only database hosts outside the enabled
+     *  registry list that Diagnostics must still capture
+     *  (same root-cause logic as proven hosts). Either
+     *  spelling; absent on current backend = those hosts are
+     *  not served to Diagnostics at all. */
+    @SerializedName("debug_hosts") val debugHosts: List<String>? = null,
+    @SerializedName("blocked_hosts") val blockedHosts: List<String>? = null,
     @SerializedName("seed_token_expires_at")
     val seedTokenExpiresAt: Long? = null,
 ) {
