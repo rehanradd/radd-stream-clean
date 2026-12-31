@@ -237,3 +237,20 @@ fun hostDebugSanitizeSeedPath(path: String?): String? =
     path?.trim()?.removePrefix("/")?.takeIf {
         it.matches(Regex("api/v2/host-debug/[a-z-]{1,40}"))
     }
+
+/**
+ * Diagnostics auto-upload checkbox initial state (31 Dec 2026
+ * audit): backend `auto_upload_default` was fetched into the
+ * run config but the checkbox always started unticked, so the
+ * backend knob did nothing and a run could finish un-uploaded
+ * unless the operator remembered to tick it. Right: the
+ * backend default pre-ticks the (visible) checkbox before Run;
+ * once the operator touches it, their choice wins and a late
+ * config load never flips it back. Consent stays visible:
+ * unticking before Run still means no upload.
+ */
+fun hostDebugAutoUploadInitial(
+    backendDefault: Boolean?,
+    userTouched: Boolean,
+    current: Boolean,
+): Boolean = if (userTouched || backendDefault == null) current else backendDefault

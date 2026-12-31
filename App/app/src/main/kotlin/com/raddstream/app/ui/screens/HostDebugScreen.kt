@@ -19,6 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.raddstream.app.diagnostics.hostDebugAutoUploadInitial
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.HostDebugViewModel
 
@@ -42,7 +44,16 @@ fun HostDebugScreen(
     val log by viewModel.log.collectAsState()
     val running by viewModel.running.collectAsState()
     val uploadStatus by viewModel.uploadStatus.collectAsState()
+    val backendAutoUploadDefault by viewModel.autoUploadDefault.collectAsState()
     var autoUpload by remember { mutableStateOf(false) }
+    var autoUploadTouched by remember { mutableStateOf(false) }
+    // Backend default pre-ticks the visible checkbox; an operator
+    // touch wins over a late config load (never flip it back).
+    LaunchedEffect(backendAutoUploadDefault) {
+        autoUpload = hostDebugAutoUploadInitial(
+            backendAutoUploadDefault, autoUploadTouched, autoUpload,
+        )
+    }
     var count by remember { mutableStateOf("100") }
     val context = LocalContext.current
     // Edge-to-edge window: without the bar insets the header sat under the
@@ -71,7 +82,7 @@ fun HostDebugScreen(
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (running) "Running…" else "Run") }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = autoUpload, onCheckedChange = { autoUpload = it })
+            Checkbox(checked = autoUpload, onCheckedChange = { autoUploadTouched = true; autoUpload = it })
             Text("Auto-upload report to backend after Run (consent)")
         }
         Row {

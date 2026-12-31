@@ -30,10 +30,23 @@ class HostDebugViewModel @Inject constructor(
     val running: StateFlow<Boolean> = _running
     private val _uploadStatus = MutableStateFlow("")
     val uploadStatus: StateFlow<String> = _uploadStatus
+    // Backend auto_upload_default, loaded when the page opens so
+    // the checkbox can start at the backend value (null = not
+    // loaded / fetch failed; checkbox keeps its current state).
+    private val _autoUploadDefault = MutableStateFlow<Boolean?>(null)
+    val autoUploadDefault: StateFlow<Boolean?> = _autoUploadDefault
     private var lastRunId: String = ""
     private var lastStartedAtMs: Long = 0
     private var lastConfigSummary: String = ""
     private var lastUploadEnabled: Boolean = true
+
+    init {
+        viewModelScope.launch {
+            _autoUploadDefault.value = runCatching {
+                catalog.getRemoteConfig().hostDebug.autoUploadDefault
+            }.getOrNull()
+        }
+    }
 
     fun run(totalTitles: Int, autoUploadConsent: Boolean = false) {
         if (_running.value) return
