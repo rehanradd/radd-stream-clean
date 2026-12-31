@@ -119,8 +119,14 @@ class HlsIdBoundIdentityTest {
         assertTrue(hls.contains(".resolveForDownload(id, url)"))
         assertFalse(hls.contains("MediaHeaderResolver.resolve("))
         // Variant band comes from the mint, not the stale row.
+        // Saver fallback (plan / band_map key) only fills a
+        // null/unreadable minted band; minted band stays first.
         assertTrue(hls.contains("downloadBand = mintedBand ?: entry.band"))
-        assertTrue(hls.contains("band = downloadBand,"))
+        assertTrue(
+            hls.contains(
+                "band = resolveSaverBand(downloadBand, recipePlan?.band, mintedSaverBand),",
+            ),
+        )
         assertFalse(hls.contains("band = entry.band,"))
     }
 }
