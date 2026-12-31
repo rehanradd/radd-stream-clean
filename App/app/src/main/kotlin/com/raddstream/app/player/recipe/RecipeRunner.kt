@@ -2083,9 +2083,32 @@ class RecipeRunner(
                     )
                     com.raddstream.app.http.UrlHeaderRegistry.shared
                         .register(corrected.fileUrl, corrected.headers)
-                    val probe = probeMinted(corrected)
-                    val probeFailure = probe.failure?.asMintedProbeFailure()
-                    if (probeFailure == null) corrected.copy(
+                    var probe = probeMinted(corrected)
+                    var probeFailure = probe.failure?.asMintedProbeFailure()
+                    var crowned = corrected
+                    if (probeFailure?.httpStatus == 403) {
+                        // Same stripped UA-only retry as a first
+                        // mint (31 Dec 2026 vidrift): re-mint
+                        // must not re-403 on browser identity.
+                        val stripped = corrected.copy(
+                            headers = strippedProbeHeaders(
+                                corrected.headers),
+                        )
+                        if (stripped.headers.size <
+                            corrected.headers.size) {
+                            val strippedProbe = probeMinted(stripped)
+                            if (strippedProbe.failure == null) {
+                                probe = strippedProbe
+                                probeFailure = null
+                                crowned = stripped
+                                com.raddstream.app.http
+                                    .UrlHeaderRegistry.shared
+                                    .register(stripped.fileUrl,
+                                        stripped.headers)
+                            }
+                        }
+                    }
+                    if (probeFailure == null) crowned.copy(
                         rangeSupported = probe.rangeSupported,
                         probeHeadBytes = probe.headBytes,
                         probeHeadCacheSafe = probe.headCacheSafe,
