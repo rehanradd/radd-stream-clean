@@ -223,6 +223,90 @@ internal fun strippedProbeHeaders(
 }
 
 /**
+ * Ordered identity shapes for a refused media probe (31 Dec 2026
+ * host-results JSON): some CDNs 429 ANY Referer while Origin-only
+ * answers 206, and HLS masters proved with Referer+Origin and no
+ * Sec-Fetch at all. The corrected identity invents a Sec-Fetch
+ * trio, so a 403 first retries the exact Referer+Origin shape
+ * without Sec-Fetch/sec-ch-ua, then Origin-only/no-Referer, then
+ * UA-only. A 429 retries Origin-only first (Referer poison is
+ * deterministic, not a rate limit), but only when the refused
+ * request actually carried Referer/Sec-Fetch; a bare 429 stays a
+ * rate limit and is never pressed again. Every shape carries
+ * empty-value removal markers, so player/download correction
+ * cannot refill the header that just proved poisonous. A shape
+ * crowns only on a real probe pass. No host is named here.
+ */
+internal fun probeHeaderShapes(
+    headers: Map<String, String>,
+    httpStatus: Int,
+): List<Map<String, String>> {
+    fun has(name: String): Boolean = headers.entries.any {
+        it.key.equals(name, ignoreCase = true) && it.value.isNotBlank()
+    }
+    fun hasPrefix(prefix: String): Boolean = headers.entries.any {
+        it.key.lowercase().startsWith(prefix) && it.value.isNotBlank()
+    }
+    if (httpStatus == 429 && !has("Referer") && !has("Referrer") &&
+        !hasPrefix("sec-fetch-")
+    ) return emptyList()
+    if (httpStatus != 403 && httpStatus != 429) return emptyList()
+
+    fun shape(
+        drop: (String) -> Boolean,
+        markers: Map<String, String>,
+    ): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for ((name, value) in headers) {
+            if (!drop(name.lowercase())) out[name] = value
+        }
+        for ((name, value) in markers) {
+            if (out.keys.none { it.equals(name, ignoreCase = true) }) {
+                out[name] = value
+            }
+        }
+        return out
+    }
+
+    val exactNoSecFetch = shape(
+        drop = {
+            it.startsWith("sec-fetch-") || it.startsWith("sec-ch-ua")
+        },
+        markers = mapOf("Sec-Fetch-Dest" to ""),
+    )
+    val originOnly = shape(
+        drop = {
+            it == "referer" || it == "referrer" ||
+                it.startsWith("sec-fetch-") ||
+                it.startsWith("sec-ch-ua")
+        },
+        markers = mapOf(
+            "Referer" to "",
+            "Sec-Fetch-Dest" to "",
+        ),
+    )
+    val uaOnly = shape(
+        drop = { it != "user-agent" },
+        markers = mapOf(
+            "Referer" to "",
+            "Origin" to "",
+            "Sec-Fetch-Dest" to "",
+        ),
+    )
+    val ordered = if (httpStatus == 429) {
+        listOf(originOnly, exactNoSecFetch, uaOnly)
+    } else {
+        listOf(exactNoSecFetch, originOnly, uaOnly)
+    }
+    val originalWire = com.raddstream.app.http.HttpHeaders.sanitize(headers)
+    val seen = HashSet<Map<String, String>>()
+    return ordered.filter { candidate ->
+        val wire = com.raddstream.app.http.HttpHeaders.sanitize(candidate)
+        wire != originalWire && seen.add(wire)
+    }
+}
+
+/**
  * Probe-failure truth: the recipe DID mint a file URL, then the
  * probe of that URL (manifest/segment/head bytes) failed. Every
  * probe failure must carry mintedOk=true, or the report/log

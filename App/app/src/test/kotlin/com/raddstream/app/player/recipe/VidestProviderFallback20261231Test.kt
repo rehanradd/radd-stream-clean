@@ -215,11 +215,11 @@ class VidestProviderFallback20261231Test {
         }
 
     @Test
-    fun `no chain expiry re-mint when stripped probe also 403`() =
+    fun `no chain header shape pass needs no expiry re-mint`() =
         runBlocking {
-            // Corrected and stripped probes both 403 (expired
-            // URL): the legacy refreshedExpired re-mint must
-            // still fire and probe clean on the fresh mint.
+            // Corrected and exact-shape probes 403, the
+            // Origin-only shape passes on the same mint: no
+            // expiry re-mint is burned.
             var mediaFetches = 0
             var bridgeFetches = 0
             val transport = object : RecipeTransport {
@@ -270,7 +270,7 @@ class VidestProviderFallback20261231Test {
                 "https://cdn.example.invalid/p0/movie.mp4",
                 minted.fileUrl,
             )
-            assertEquals(2, bridgeFetches)
+            assertEquals(1, bridgeFetches)
             assertEquals(3, mediaFetches)
         }
 }

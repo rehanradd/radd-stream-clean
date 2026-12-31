@@ -1279,42 +1279,15 @@ class RecipeRunner(
                                     corrected.fileUrl,
                                     corrected.headers,
                                 )
-                            // Probe first small piece/manifest only.
-                            var probe = probeMinted(corrected, deep = deepProbe, downloadGate = downloadGate)
-                            var probeFailure = probe.failure?.asMintedProbeFailure()
-                            var crowned = corrected
-                            if (probeFailure?.httpStatus == 403) {
-                                // Identity-shape retry (31 Dec
-                                // 2026 vidrift): door+extract
-                                // minted fine, then the media
-                                // CDN 403d the full browser
-                                // identity from device egress
-                                // while UA-only fetches of the
-                                // same URL pass elsewhere. One
-                                // stripped-identity probe; it
-                                // crowns only on a real pass,
-                                // with the stripped headers as
-                                // the play/download identity.
-                                val stripped = corrected.copy(
-                                    headers = strippedProbeHeaders(
-                                        corrected.headers),
+                            // Probe first small piece/manifest only,
+                            // with ordered identity-shape retries
+                            // on 403 / Referer-poison 429.
+                            val (probe, probeFailure, crowned) =
+                                probeWithHeaderShapes(
+                                    corrected,
+                                    deep = deepProbe,
+                                    downloadGate = downloadGate,
                                 )
-                                if (stripped.headers.size <
-                                    corrected.headers.size) {
-                                    val strippedProbe = probeMinted(
-                                        stripped, deep = deepProbe,
-                                        downloadGate = downloadGate)
-                                    if (strippedProbe.failure == null) {
-                                        probe = strippedProbe
-                                        probeFailure = null
-                                        crowned = stripped
-                                        com.raddstream.app.http
-                                            .UrlHeaderRegistry.shared
-                                            .register(stripped.fileUrl,
-                                                stripped.headers)
-                                    }
-                                }
-                            }
                             if (probeFailure == null) {
                                 result = crowned.copy(
                                     rangeSupported = probe.rangeSupported,
@@ -1326,34 +1299,39 @@ class RecipeRunner(
                                 lastFailure = probeFailure
                                 reporter?.reportFailed(plan, recipe, probeFailure,
                                     clockMs() - startedAt)
-                                // Dead minted URL (403/410 at probe).
-                                // Optional-provider chain (videst):
-                                // the URL is that provider's, not the
-                                // copy's — exclude the bound group and
-                                // re-mint so the next provider is
-                                // probe-validated, until every group
-                                // is exhausted. No chain / unknown
-                                // provenance: re-mint ONCE for a fresh
-                                // URL (expiry), then skip this copy.
-                                // 404/429 skip at once either way.
-                                // 409: minted URL/session conflict —
-                                // fresh mint (new extract identity),
-                                // never re-press the same URL.
-                                if (probeFailure.httpStatus in setOf(403, 409, 410)) {
-                                    val bound = corrected.boundOptionalGroup
-                                    if (bound != null &&
-                                        corrected.optionalGroupCount >= 2
-                                    ) {
-                                        // add()==false would mean the
-                                        // engine re-bound an excluded
-                                        // group; never loop on it.
-                                        retry = exhaustedGroups.add(bound) &&
-                                            exhaustedGroups.size <
-                                                corrected.optionalGroupCount
-                                    } else if (!refreshedExpired) {
-                                        refreshedExpired = true
-                                        retry = true
-                                    }
+                                // Dead minted URL at probe.
+                                // Optional-provider/candidate chain:
+                                // the URL is that group's, not the
+                                // copy's -- exclude the bound group
+                                // and re-mint so the next candidate
+                                // is probe-validated, until every
+                                // group is exhausted. Candidate
+                                // death shapes include an expired
+                                // signed URL answering 400, a dead
+                                // 404/410, a refused 403 and a
+                                // quota 429 after identity shapes.
+                                // No chain: one fresh re-mint for
+                                // 400/403/409/410 expiry/conflict,
+                                // then skip this copy; 404/429 skip
+                                // at once.
+                                val bound = corrected.boundOptionalGroup
+                                if (bound != null &&
+                                    corrected.optionalGroupCount >= 2 &&
+                                    probeFailure.httpStatus in
+                                        setOf(400, 403, 404, 410, 429)
+                                ) {
+                                    // add()==false would mean the
+                                    // engine re-bound an excluded
+                                    // group; never loop on it.
+                                    retry = exhaustedGroups.add(bound) &&
+                                        exhaustedGroups.size <
+                                            corrected.optionalGroupCount
+                                } else if (!refreshedExpired &&
+                                    probeFailure.httpStatus in
+                                        setOf(400, 403, 409, 410)
+                                ) {
+                                    refreshedExpired = true
+                                    retry = true
                                 }
                             }
                         }
@@ -1533,6 +1511,49 @@ class RecipeRunner(
         } catch (e: RecipeNetworkException) {
             transport.fetch(request)
         }
+    }
+
+    /**
+     * Probe once with the corrected identity, then -- only on a
+     * 403, or a 429 that carried Referer/Sec-Fetch -- the ordered
+     * identity shapes from [probeHeaderShapes]: exact
+     * Referer+Origin without Sec-Fetch, Origin-only/no-Referer,
+     * UA-only. A shape crowns only on a real pass and is
+     * registered with its removal markers, so player/download
+     * send exactly the identity the probe proved and correction
+     * cannot refill a poisonous header.
+     */
+    private suspend fun probeWithHeaderShapes(
+        corrected: MintedRecipe,
+        deep: Boolean = false,
+        downloadGate: Boolean = false,
+    ): Triple<ProbeOutcome, RecipeFailure?, MintedRecipe> {
+        var probe = probeMinted(
+            corrected, deep = deep, downloadGate = downloadGate,
+        )
+        var probeFailure = probe.failure?.asMintedProbeFailure()
+        var crowned = corrected
+        val status = probeFailure?.httpStatus ?: return Triple(
+            probe, probeFailure, crowned,
+        )
+        for (shape in probeHeaderShapes(corrected.headers, status)) {
+            val shaped = corrected.copy(headers = shape)
+            val shapedProbe = probeMinted(
+                shaped, deep = deep, downloadGate = downloadGate,
+            )
+            if (shapedProbe.failure == null) {
+                probe = shapedProbe
+                probeFailure = null
+                crowned = shaped
+                com.raddstream.app.http.UrlHeaderRegistry.shared
+                    .register(shaped.fileUrl, shaped.headers)
+                break
+            }
+            probe = shapedProbe
+            probeFailure = shapedProbe.failure?.asMintedProbeFailure()
+            if (probeFailure?.httpStatus !in setOf(403, 429)) break
+        }
+        return Triple(probe, probeFailure, crowned)
     }
 
     private suspend fun probeMinted(
@@ -2171,31 +2192,11 @@ class RecipeRunner(
                     )
                     com.raddstream.app.http.UrlHeaderRegistry.shared
                         .register(corrected.fileUrl, corrected.headers)
-                    var probe = probeMinted(corrected)
-                    var probeFailure = probe.failure?.asMintedProbeFailure()
-                    var crowned = corrected
-                    if (probeFailure?.httpStatus == 403) {
-                        // Same stripped UA-only retry as a first
-                        // mint (31 Dec 2026 vidrift): re-mint
-                        // must not re-403 on browser identity.
-                        val stripped = corrected.copy(
-                            headers = strippedProbeHeaders(
-                                corrected.headers),
-                        )
-                        if (stripped.headers.size <
-                            corrected.headers.size) {
-                            val strippedProbe = probeMinted(stripped)
-                            if (strippedProbe.failure == null) {
-                                probe = strippedProbe
-                                probeFailure = null
-                                crowned = stripped
-                                com.raddstream.app.http
-                                    .UrlHeaderRegistry.shared
-                                    .register(stripped.fileUrl,
-                                        stripped.headers)
-                            }
-                        }
-                    }
+                    // Same ordered identity shapes as a first
+                    // mint: re-mint must not re-die on a
+                    // poisonous Referer/Sec-Fetch identity.
+                    val (probe, probeFailure, crowned) =
+                        probeWithHeaderShapes(corrected)
                     if (probeFailure == null) crowned.copy(
                         rangeSupported = probe.rangeSupported,
                         probeHeadBytes = probe.headBytes,

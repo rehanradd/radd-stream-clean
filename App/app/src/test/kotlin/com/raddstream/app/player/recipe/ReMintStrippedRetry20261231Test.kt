@@ -81,7 +81,7 @@ class ReMintStrippedRetry20261231Test {
     }
 
     @Test
-    fun `reMint stripped pass crowns UA-only identity`() =
+    fun `reMint shape pass crowns origin only identity`() =
         runBlocking {
             UrlHeaderRegistry.shared.clear()
             try {
@@ -90,16 +90,22 @@ class ReMintStrippedRetry20261231Test {
                 val minted = RecipeRunner(transport = transport)
                     .reMint(plan(recipe), recipe)
                 assertNotNull(minted)
-                // One mint, two probes: full identity 403, then
-                // stripped UA-only pass.
+                // One mint, three probes: corrected identity
+                // 403, exact no-Sec-Fetch shape still carries
+                // the poisonous Referer 403, Origin-only pass.
                 assertEquals(1, transport.bridgeFetches)
-                assertEquals(2, transport.mediaFetches)
+                assertEquals(3, transport.mediaFetches)
                 // Crowned headers ride the returned mint (player
-                // and download send exactly these) ...
+                // and download send exactly these), with removal
+                // markers so correction cannot refill Referer.
                 assertEquals(
-                    setOf("User-Agent"),
+                    setOf(
+                        "User-Agent", "Origin",
+                        "Referer", "Sec-Fetch-Dest",
+                    ),
                     minted!!.headers.keys,
                 )
+                assertEquals("", minted.headers["Referer"])
                 assertEquals(
                     "TestUA/1.0", minted.headers["User-Agent"],
                 )
@@ -122,9 +128,9 @@ class ReMintStrippedRetry20261231Test {
             val minted = RecipeRunner(transport = transport)
                 .reMint(plan(recipe), recipe)
             assertNull(minted)
-            // Exactly one stripped retry, no loop, no crown.
+            // Corrected + three bounded shapes, no loop.
             assertEquals(1, transport.bridgeFetches)
-            assertEquals(2, transport.mediaFetches)
-            assertTrue(transport.mediaFetches == 2)
+            assertEquals(4, transport.mediaFetches)
+            assertTrue(transport.mediaFetches == 4)
         }
 }
