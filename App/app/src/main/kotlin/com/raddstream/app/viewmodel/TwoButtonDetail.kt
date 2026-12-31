@@ -786,6 +786,18 @@ fun downloadNeedsQualityChoice(ladder: LadderForScope): Boolean =
     keepableDownloadCategories(ladder).size > 1
 
 /**
+ * 31 Dec 2026 (Dhurandhar): a Download tap ALWAYS opens the
+ * existing quality sheet when anything can save — even one
+ * keepable band. The one-band shortcut started a 720p / 2.0 GB
+ * file with no choice asked; the sheet is the confirmation
+ * (Auto + band chips, language, Start Download naming band and
+ * size, remembered quality pre-selected). Nothing saveable
+ * keeps the honest no-copy message, never an empty sheet.
+ */
+fun downloadSheetShouldOpen(ladder: LadderForScope): Boolean =
+    keepableDownloadCategories(ladder).isNotEmpty()
+
+/**
  * APK4503: guide bands join the episode ladder. Option groups cap at
  * E1-E4, so E5 download/play showed no 480/720/1080 choice and the
  * sheet never opened. Guide unit is the handle; size stays unknown.

@@ -3551,14 +3551,15 @@ class DetailViewModel @Inject constructor(
     /**
      * 3956: episode download icon offers the quality CHOICE (its name
      * always promised a sheet; the direct-download change silently
-     * saved the remembered/Auto band instead). One keepable category
-     * is no choice, so that still starts at once.
+     * saved the remembered/Auto band instead). 31 Dec 2026: even one
+     * keepable band opens the sheet — it is the size/quality
+     * confirmation before anything starts.
      */
     fun openEpisodeDownloadSheet(season: Int, episode: Int) {
         if (futurePlayBlocked()) return
         downloadAd { onDownloadClick() }
         val ladder = episodeSheetLadder(season, episode)
-        if (downloadNeedsQualityChoice(ladder)) {
+        if (downloadSheetShouldOpen(ladder)) {
             openSheet(QualitySheetMode.DOWNLOAD, ladder, season, episode,
                 selectedBand = _uiState.value.episodeBandPrefs[season to episode]
                     ?: _uiState.value.selectedBand)
@@ -3974,8 +3975,9 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
-     * The Download sheet. A movie: one keepable quality starts at once
-     * (1 tap), two or more open the quality rows (2 taps). A series:
+     * The Download sheet. A movie: the quality sheet always opens
+     * first (31 Dec 2026 — one keepable band used to start at once,
+     * a 720p / 2.0 GB file with no choice asked). A series:
      * the next episode and the whole season instead of quality rows —
      * the rows name their own quality, so no second choice is needed.
      *
@@ -4232,27 +4234,20 @@ class DetailViewModel @Inject constructor(
             // no ladder), so it closes silently instead.
             return
         }
-        // Team B (APK4480): more than one band = quality choice
-        // before anything starts. Remembered quality is the
-        // sheet's recommended/Auto row (one tap on it starts),
-        // never a silent start that hides 480p. One band is no
-        // choice, so that still starts at once.
-        if (downloadNeedsQualityChoice(ladder)) {
-            openSheet(
-                QualitySheetMode.DOWNLOAD, ladder, null, null,
-                selectedBand = state.selectedBand,
-            )
-            return
-        }
-        val option = directDownloadOption(
-            ladder, state.selectedBand, premiumAccess, freeQualityCap,
-            dataSaver, onWifi, panelDownloadDefaultQuality,
-        )
-        if (option == null) {
+        // Team B (APK4480): quality choice before anything
+        // starts. Remembered quality is the sheet's
+        // recommended/Auto row, never a silent start that hides
+        // 480p. 31 Dec 2026 (Dhurandhar 720p / 2.0 GB): one
+        // keepable band opens the same sheet too — Start
+        // Download there names the band and size first.
+        if (!downloadSheetShouldOpen(ladder)) {
             _uiState.update { it.copy(actionMessage = "Nothing to save for this title.") }
             return
         }
-        keepRung(option)
+        openSheet(
+            QualitySheetMode.DOWNLOAD, ladder, null, null,
+            selectedBand = state.selectedBand,
+        )
     }
 
     /**
@@ -4278,12 +4273,12 @@ class DetailViewModel @Inject constructor(
                     return
                 }
                 // Team B (APK4480): "This episode" opens the
-                // quality choice when more than one band can
-                // save — it used to start the remembered/
-                // recommended 1080p at once (952 MB, no 480p
-                // choice). Remembered quality pre-selects the
-                // Auto/Recommended row; one band starts at once.
-                if (downloadNeedsQualityChoice(sheet.ladder)) {
+                // quality choice before saving — it used to
+                // start the remembered/recommended 1080p at
+                // once (952 MB, no 480p choice). Remembered
+                // quality pre-selects the Auto/Recommended
+                // row; 31 Dec 2026 one band asks too.
+                if (downloadSheetShouldOpen(sheet.ladder)) {
                     openSheet(QualitySheetMode.DOWNLOAD, sheet.ladder, season, episode,
                         selectedBand =
                             _uiState.value.episodeBandPrefs[season to episode]
@@ -4340,12 +4335,13 @@ class DetailViewModel @Inject constructor(
             panelDownloadDefaultQuality,
         ) ?: return
         // Team B (APK4480): whole-season / ticked-episodes also
-        // ask quality before starting when more than one band
-        // can fill — remembered quality is the Auto/Recommended
-        // row, sizes are the proven per-band season totals
-        // (unknown when any episode size is unknown), and the
-        // sheet's free-space strip reads the recommended total.
-        if (bands.size > 1) {
+        // ask quality before starting — remembered quality is
+        // the Auto/Recommended row, sizes are the proven
+        // per-band season totals (unknown when any episode
+        // size is unknown), and the sheet's free-space strip
+        // reads the recommended total. 31 Dec 2026: one band
+        // asks too, same as the movie tap.
+        if (bands.isNotEmpty()) {
             val sizes = bands.associateWith { pick ->
                 var total = 0L
                 var known = true

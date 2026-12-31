@@ -227,6 +227,43 @@ class TeamBDownloadQualityChoiceTest {
     }
 
     @Test
+    fun `one keepable band still opens the download sheet 31 Dec`() {
+        // Dhurandhar: one keepable 720p band started a 2.0 GB
+        // download with no quality choice asked. The sheet is
+        // the confirmation even when it is the only band.
+        val single720 = LadderForScope(
+            options = listOf(option("720p", 2_000_000_000L)),
+            autoBand = "720p",
+            downloadOnlyBands = emptyList(),
+        )
+        assertFalse(downloadNeedsQualityChoice(single720))
+        assertTrue(downloadSheetShouldOpen(single720))
+        assertTrue(downloadSheetShouldOpen(only1080()))
+        assertFalse(
+            downloadSheetShouldOpen(
+                LadderForScope(emptyList(), null, emptyList()),
+            ),
+        )
+        // Every Detail download door reads the same decision:
+        // movie primary, episode icon, next-episode row.
+        val vm = File(DETAIL_VM_PATH).readText()
+        assertTrue(
+            "movie/episode/next-episode must gate on downloadSheetShouldOpen",
+            vm.split("downloadSheetShouldOpen(").size - 1 >= 3,
+        )
+        val batch = vm.substringAfter("fun openBatchDownloadSheet(")
+            .substringBefore("fun startBatchDownload(")
+        assertTrue(
+            "batch must ask even for one band",
+            "bands.isNotEmpty()" in batch,
+        )
+        assertFalse(
+            "batch must not auto-start a single band",
+            "bands.size > 1" in batch,
+        )
+    }
+
+    @Test
     fun `batch rows auto names band and missing 480 is dead honest`() {
         val rows = batchDownloadSheetRows(
             bands = listOf("1080p", "720p"),

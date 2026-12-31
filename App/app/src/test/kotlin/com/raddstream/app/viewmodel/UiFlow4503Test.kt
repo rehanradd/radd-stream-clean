@@ -75,11 +75,14 @@ class UiFlow4503Test {
             listOf("1080p", "720p", "480p", "360p"),
             keepableDownloadCategories(ladder),
         )
-        // One band is no choice: direct start stays one tap.
+        // One band needs no choice between bands, but the tap
+        // still opens the sheet as the size confirmation
+        // (31 Dec 2026 Dhurandhar).
         val single = mergeGuideBands(
             LadderForScope(emptyList(), null, emptyList()), 1, listOf("720"),
         )
         assertFalse(downloadNeedsQualityChoice(single))
+        assertTrue(downloadSheetShouldOpen(single))
     }
 
     @Test
