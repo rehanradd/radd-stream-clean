@@ -1,5 +1,7 @@
 package com.raddstream.app.player
 
+import android.util.Log
+
 import com.raddstream.app.data.CacheGeneration
 import com.raddstream.app.player.audio.AudioEnhancementSettings
 import com.raddstream.app.network.models.WireRecipe
@@ -75,6 +77,22 @@ class PlayerSessionStore(
 
     private fun stageAllowed(generation: String?): Boolean =
         generation == CacheGeneration.current && !CacheGeneration.purging.get()
+
+    /**
+     * Generation-drop log (31 Dec 2026, todayfiles/gd 409): a
+     * plan/failover/ladder staging dropped by a generation flip
+     * was silent, so the player loaded plan=false and the
+     * legacy door 409'd with no trace of why. Name WHAT dropped
+     * and the purge state only — never the generation value or
+     * a handle. Pure log, no behaviour change.
+     */
+    private fun logGenerationDrop(what: String) {
+        Log.i(
+            "PlayerSessionStore",
+            "generationDrop what=" + what +
+                " purging=" + CacheGeneration.purging.get(),
+        )
+    }
 
     /** True when [key] names a rendition/backup of the installed bundle. */
     private fun isBundleHandle(key: String): Boolean =
@@ -697,7 +715,10 @@ class PlayerSessionStore(
         handles: List<String>,
         generation: String? = CacheGeneration.current,
     ) {
-        if (streamId.isBlank() || !stageAllowed(generation)) return
+        if (streamId.isBlank()) return
+        if (!stageAllowed(generation)) {
+            logGenerationDrop("stageFailover"); return
+        }
         val clean = handles.filter { it.isNotBlank() && it != streamId }
         stagedFailovers.remove(streamId)
         if (clean.isNotEmpty()) stagedFailovers[streamId] = Staged(clean, generation)
@@ -718,6 +739,7 @@ class PlayerSessionStore(
             !isBundleHandle(streamId)
         ) {
             stagedFailovers.remove(streamId)
+            logGenerationDrop("peekFailover")
             return emptyList()
         }
         return staged.value
@@ -902,7 +924,10 @@ class PlayerSessionStore(
         plan: RecipePlan,
         generation: String? = CacheGeneration.current,
     ) {
-        if (key.isBlank() || !stageAllowed(generation)) return
+        if (key.isBlank()) return
+        if (!stageAllowed(generation)) {
+            logGenerationDrop("stageRecipePlan"); return
+        }
         stagedRecipePlans.remove(key)
         stagedRecipePlans[key] = Staged(plan, generation)
         while (stagedRecipePlans.size > MAX_STAGED_FAILOVERS) {
@@ -922,9 +947,43 @@ class PlayerSessionStore(
             !isBundleHandle(key)
         ) {
             stagedRecipePlans.remove(key)
+            logGenerationDrop("peekRecipePlan")
             return null
         }
         return staged.value
+    }
+
+    /**
+     * Recipe-handle marker (31 Dec 2026, todayfiles/gd 409):
+     * Detail marks a handle whose copy mints from a recipe, so
+     * the player can tell "recipe copy, plan lost" (honest
+     * fail, never the 409 legacy door) from a true legacy
+     * handle (stream door as before) when plan=false. A local
+     * recipe- handle is a recipe copy by construction. The
+     * marker is generation-exempt on purpose: it carries no
+     * host/plan identity, only "mint required" truth, and the
+     * generation flip that drops the plan is exactly when the
+     * player still needs it to refuse the 409 door.
+     */
+    private val stagedRecipeHandles = LinkedHashMap<String, Staged<Boolean>>()
+
+    fun stageRecipeHandle(
+        key: String,
+        @Suppress("UNUSED_PARAMETER")
+        generation: String? = CacheGeneration.current,
+    ) {
+        if (key.isBlank()) return
+        stagedRecipeHandles.remove(key)
+        stagedRecipeHandles[key] = Staged(true, generation)
+        while (stagedRecipeHandles.size > MAX_STAGED_FAILOVERS) {
+            stagedRecipeHandles.remove(stagedRecipeHandles.keys.first())
+        }
+    }
+
+    fun isRecipeHandle(key: String?): Boolean {
+        val handle = key?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (handle.startsWith("recipe-")) return true
+        return stagedRecipeHandles[handle]?.value == true
     }
 
     /**
@@ -1046,7 +1105,10 @@ class PlayerSessionStore(
         lockedWinner: Boolean = false,
         generation: String? = CacheGeneration.current,
     ) {
-        if (streamId.isBlank() || !stageAllowed(generation)) return
+        if (streamId.isBlank()) return
+        if (!stageAllowed(generation)) {
+            logGenerationDrop("stageAutoLadder"); return
+        }
         val usable = rungs.filter { it.usable }.distinctBy { it.band }
         // 3769: index the plan under EVERY handle that can become active
         // (resolved start rung, failover backup, next-episode hop), not
@@ -1102,6 +1164,7 @@ class PlayerSessionStore(
         val staged = stagedAutoLadders[key] ?: return null
         if (staged.generation != CacheGeneration.current) {
             stagedAutoLadders.entries.removeAll { it.value.value === staged.value }
+            logGenerationDrop("peekAutoLadder")
             return null
         }
         return staged.value

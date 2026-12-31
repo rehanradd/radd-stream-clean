@@ -131,6 +131,10 @@ data class RecipeFailure(
      * Cookie is never invented to fill this list.
      */
     val headerNames: List<String> = emptyList(),
+    /** Step type name that failed (get/extract/decode/...), names only. */
+    val stepType: String? = null,
+    /** Output name the failed step bound (tiers/tier/file_url/...). */
+    val stepOut: String? = null,
 )
 
 /**
@@ -143,6 +147,17 @@ data class RecipeFailure(
 fun RecipeFailure.diagnosticSummary(): String =
     "class=" + errorClass.wire + " step=" + failedStep +
         " http=" + httpStatus + " mintedOk=" + mintedOk +
+        // Step type/out names + sanitised detail slug: a download
+        // extract_failed at step 2 was unclassifiable (tiers?
+        // Location? pattern?) from class/step alone. Names and a
+        // fixed-phrase slug only — URL-shaped detail never rides.
+        (stepType?.trim()?.lowercase()
+            ?.takeIf { it.matches(Regex("[a-z][a-z0-9_]{0,23}")) }
+            ?.let { " type=" + it } ?: "") +
+        (stepOut?.trim()?.lowercase()
+            ?.takeIf { it.matches(Regex("[a-z][a-z0-9_]{0,31}")) }
+            ?.let { " out=" + it } ?: "") +
+        (diagnosticDetailSlug(detail)?.let { " detail=" + it } ?: "") +
         // Header names on the failed wire request (timeout
         // first): names only, sorted, no value can ride here.
         if (headerNames.isEmpty()) "" else
@@ -151,6 +166,20 @@ fun RecipeFailure.diagnosticSummary(): String =
                 .filter { it.isNotEmpty() }
                 .distinct().sorted()
                 .joinToString(",").ifBlank { "none" }
+
+/** Log-safe slug of a failure detail: fixed phrases only. Any
+ *  URL/query/credential-shaped detail is dropped whole, never
+ *  partially redacted into diagnostics. Pure. */
+fun diagnosticDetailSlug(detail: String?): String? {
+    val text = detail?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        ?: return null
+    if ("://" in text || "?" in text || "@" in text || "=" in text ||
+        "http" in text || text.length > 80
+    ) return null
+    val slug = text.replace(Regex("[^a-z0-9]+"), "_")
+        .trim('_').take(48).trim('_')
+    return slug.takeIf { it.isNotEmpty() }
+}
 
 /**
  * Probe-failure truth: the recipe DID mint a file URL, then the
@@ -352,6 +381,85 @@ fun shouldRaceRecipePlan(plan: RecipePlan?): Boolean =
  */
 fun ladderPlayUsesPrintPath(hasPrint: Boolean, playsHere: Boolean): Boolean =
     hasPrint && playsHere
+
+/**
+ * Todayfiles/gd 409 (31 Dec 2026): an explicit ladder pick whose
+ * handle no print carried (printMiss) fell through playLadder's
+ * direct path and emitted PlayStream with plan=false staged —
+ * the player then loaded the legacy /api/v1/stream door, which
+ * the backend refuses 409 recipe_mint_required for recipe
+ * copies. A rung is a plan-less recipe copy when it carries no
+ * raceable plan but names a recipe (recipeId, a local recipe-
+ * handle) or only plays via a recipe (playsHere while the
+ * winner handle itself is not playable). Such a rung must
+ * route playPrint (resolved print) / playBest — never emit a
+ * plan-less PlayStream. Pure.
+ */
+fun isPlanLessRecipeCopy(
+    handle: String?,
+    recipeId: String?,
+    winnerPlayable: Boolean?,
+    playsHere: Boolean,
+    plan: RecipePlan?,
+): Boolean =
+    !shouldRaceRecipePlan(plan) && playsHere && (
+        !recipeId.isNullOrBlank() ||
+            handle?.trim()?.startsWith("recipe-") == true ||
+            winnerPlayable == false
+        )
+
+/**
+ * Candidate-fallback guard (31 Dec 2026): after a mint race
+ * all-fails, the v2 candidate winner may only load when it is
+ * not itself a recipe copy left plan-less. A winner whose host
+ * is in the raced plan is a recipe copy: if staging its plan
+ * was dropped (generation flip), loading it is the guaranteed
+ * 409 door. No plan, a staged plan (player mints first), or a
+ * winner outside the plan (true direct candidate) may load.
+ * Pure.
+ */
+fun candidateFallbackAllowed(
+    hasRecipePlan: Boolean,
+    stagedPlanPresent: Boolean,
+    winnerHostInPlan: Boolean,
+): Boolean = !hasRecipePlan || stagedPlanPresent || !winnerHostInPlan
+
+/**
+ * Player-door guard (31 Dec 2026): a handle Detail marked as a
+ * recipe copy with no staged plan must fail honestly in the
+ * player, never load the legacy stream door (409
+ * recipe_mint_required). A staged plan mints first; a direct
+ * URL / live manifest / unmarked legacy handle loads as before.
+ * Pure.
+ */
+fun noPlanRecipeStreamDoorAllowed(
+    isRecipeHandle: Boolean,
+    plan: RecipePlan?,
+    hasDirectUrl: Boolean,
+    isLiveManifest: Boolean,
+): Boolean =
+    !isRecipeHandle || shouldRaceRecipePlan(plan) ||
+        hasDirectUrl || isLiveManifest
+
+/**
+ * Tiers extract retry (31 Dec 2026, todayfiles/gd download):
+ * extract_failed on a tiers-shaped recipe (tiers step read, or
+ * the file_url extract after a tiers/mint walk) is tier-shape
+ * truth, not band truth — the wanted tier's mint answered
+ * without a Location / the tiers body carried no first tier,
+ * while another tier may mint. That earns ONE alt-tier walk
+ * even when band truth is proven (exact-band alts stay
+ * at/below wanted, relabelled by the forced seed). HTTP
+ * refusals on proven copies keep the old honesty. Pure.
+ */
+fun tiersExtractAltTierRetry(
+    failure: RecipeFailure,
+    hasTiersStep: Boolean,
+    failedStepOut: String?,
+): Boolean =
+    failure.errorClass == RecipeErrorClass.EXTRACT_FAILED &&
+        (hasTiersStep || failedStepOut?.trim()?.lowercase() in
+            setOf("file_url", "tier", "tiers"))
 
 /**
  * Filesunny 403 hardening (30 Dec 2026): the band a device mint

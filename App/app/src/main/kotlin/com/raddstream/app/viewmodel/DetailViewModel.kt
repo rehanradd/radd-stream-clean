@@ -98,6 +98,8 @@ import com.raddstream.app.player.recipe.mintWarmScopeKey
 import com.raddstream.app.player.recipe.mintWarmWinnerAudioLanguages
 import com.raddstream.app.player.recipe.mintWarmWinnerSubtitleLanguages
 import com.raddstream.app.player.recipe.ladderPlayUsesPrintPath
+import com.raddstream.app.player.recipe.isPlanLessRecipeCopy
+import com.raddstream.app.player.recipe.candidateFallbackAllowed
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -8800,10 +8802,43 @@ class DetailViewModel @Inject constructor(
         // handle belongs to a known print always takes the print
         // path now; only a print-less handle (recipe-only local
         // handle / deep link) keeps the direct staged path below.
-        val ladderPrint = printForHandle(effective.streamId, season, episode)
+        // Todayfiles/gd 409 (31 Dec 2026): printForHandle alone
+        // missed explicit picks whose recipe link no print
+        // carried, so playLadder emitted PlayStream plan=false
+        // and the legacy door 409'd. Resolve wider (backup
+        // handles, then scope+band print), log every printMiss,
+        // and never emit a plan-less recipe PlayStream: a
+        // still-unresolved recipe rung routes playBest (bundle
+        // recipes mint there) with the picked band stamped.
+        val (ladderPrint, printResolve) =
+            printForLadderRung(effective, season, episode)
+        val planLessRecipe = isPlanLessRecipeCopy(
+            effective.streamId, effective.recipeId,
+            effective.winnerPlayable, effective.playsHere,
+            effective.recipePlan,
+        )
+        if (ladderPrint == null) {
+            Log.i(
+                "DetailPlay",
+                "playLadder printMiss explicit=" + explicitPick +
+                    " band=" + effective.band +
+                    " host=" + (effective.hostLabel ?: effective.effectiveHostName ?: "unknown") +
+                    " recipeId=" + (effective.recipeId != null) +
+                    " plan=" + (effective.recipePlan != null) +
+                    " planLessRecipe=" + planLessRecipe +
+                    " playsHere=" + effective.playsHere,
+            )
+        }
         if (ladderPlayUsesPrintPath(ladderPrint != null, effective.playsHere)) {
             val print = ladderPrint
             if (print != null) {
+                if (printResolve != "handle") {
+                    Log.i(
+                        "DetailPlay",
+                        "playLadder printResolve=" + printResolve +
+                            " band=" + effective.band,
+                    )
+                }
                 pendingExplicitPlayBand = if (explicitPick) effective.band else null
                 pendingManualRecipePlan = if (explicitPick) effective.recipePlan.withSubtitlePreference() else null
                 pendingAutoRecipePlan = if (explicitPick) null else effective.recipePlan.withSubtitlePreference()
@@ -8814,6 +8849,31 @@ class DetailViewModel @Inject constructor(
                 return
             }
         }
+        if (planLessRecipe && !external) {
+            // No print resolved for a recipe rung: playBest's
+            // print bundle carries the recipes and mints on
+            // device. Emitting PlayStream here is the 409 door.
+            Log.i(
+                "DetailPlay",
+                "playLadder planLessRecipe route=" +
+                    (if (season != null && episode != null) "playEpisode" else "playBest") +
+                    " band=" + effective.band + " explicit=" + explicitPick,
+            )
+            pendingExplicitPlayBand = if (explicitPick) effective.band else null
+            pendingManualRecipePlan = null
+            pendingAutoRecipePlan = null
+            _uiState.update {
+                it.copy(selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick))
+            }
+            // Episode scope stays in its episode; playBest is
+            // the whole-work (movie) door only.
+            if (season != null && episode != null) {
+                playEpisode(season, episode)
+            } else {
+                playBest()
+            }
+            return
+        }
         // Instant gaps: ladder Play gets the same treatment as playPrint —
         // stop competing detail background work, but join (never duplicate
         // or cancel) the warm for the exact handle about to play.
@@ -8823,6 +8883,18 @@ class DetailViewModel @Inject constructor(
             keepWarmHandle = effective.streamId,
         )
         joinWarmRungHandle(effective.streamId)
+        // Recipe marker: if the staged plan is lost (generation
+        // flip) the player must fail honestly, never 409-load.
+        if (effective.recipePlan != null || planLessRecipe ||
+            effective.recipeId != null
+        ) {
+            (listOf(effective.streamId) + effective.backupHandles)
+                .forEach {
+                    PlayerSessionStore.Instance.stageRecipeHandle(
+                        it, generation = detailGeneration,
+                    )
+                }
+        }
         PlayerSessionStore.Instance.stageFailover(
             effective.streamId, effective.backupHandles, generation = detailGeneration,
         )
@@ -8959,6 +9031,55 @@ class DetailViewModel @Inject constructor(
         return partialPackedCoverageJson(
             packed.first(), scope.season, scope.episode,
         )
+    }
+
+    /**
+     * Print for a ladder rung, wider than [printForHandle]:
+     * the rung handle, then its backup handles, then the
+     * scope+band print (a v2 recipe rung's link may be carried
+     * by no print at all — todayfiles/gd printMiss — while its
+     * scope and band still name exactly one print whose bundle
+     * carries the recipes). Returns the print and how it
+     * resolved, for the printMiss log. Scope is never crossed:
+     * an episode rung only resolves inside its episode (packed
+     * prints covering it count), a movie rung in work prints.
+     */
+    private fun printForLadderRung(
+        option: QualityOption, season: Int?, episode: Int?,
+    ): Pair<RankedPrint?, String> {
+        printForHandle(option.streamId, season, episode)
+            ?.let { return it to "handle" }
+        option.backupHandles.firstNotNullOfOrNull {
+            printForHandle(it, season, episode)
+        }?.let { return it to "backupHandle" }
+        val layout = _uiState.value.layout ?: return null to "miss"
+        val scoped = if (season != null && episode != null) {
+            layout.seasons.flatMap { s ->
+                s.episodes.flatMap { it.prints } + s.packedPrints
+            }.filter { print ->
+                print.season == season &&
+                    episode >= (print.episodeFrom ?: Int.MAX_VALUE) &&
+                    episode <= (print.episodeTo ?: print.episodeFrom ?: Int.MIN_VALUE)
+            }
+        } else {
+            layout.workPrints
+        }
+        val bandPrints = scoped.filter {
+            sameBand(it.resolution.wire, option.band)
+        }
+        val resolved = bandPrints.firstOrNull { print ->
+            print.links.any { it.playableHere } &&
+                (option.audioLanguages.isEmpty() ||
+                    print.languages.any { lang ->
+                        option.audioLanguages.any {
+                            it.equals(lang, ignoreCase = true)
+                        }
+                    })
+        } ?: bandPrints.firstOrNull { print ->
+            print.links.any { it.playableHere }
+        } ?: bandPrints.firstOrNull()
+        return if (resolved != null) resolved to "scopeBand"
+        else null to "miss"
     }
 
     /** The layout print carrying [handle], preferring the named scope. */
@@ -9360,20 +9481,45 @@ class DetailViewModel @Inject constructor(
                 // 3902: a launch plan the bundle path never consumed
                 // (no bundle answer at all) stages under the fallback
                 // handle instead of leaking into the next title's play.
-                if (link != null) (pendingManualRecipePlan ?: pendingAutoRecipePlan)?.let { plan ->
+                val fallbackPlan = pendingManualRecipePlan ?: pendingAutoRecipePlan
+                if (link != null) fallbackPlan?.let { plan ->
                     // Pending launch plan came from the ladder:
                     // stamp the layout generation (Generation P1).
                     PlayerSessionStore.Instance.stageRecipePlan(
                         link.streamId, plan, generation = detailGeneration,
                     )
+                    PlayerSessionStore.Instance.stageRecipeHandle(
+                        link.streamId, generation = detailGeneration,
+                    )
                     siblingBackupHandles(print, link).forEach {
                         PlayerSessionStore.Instance.stageRecipePlan(
                             it, plan, generation = detailGeneration,
+                        )
+                        PlayerSessionStore.Instance.stageRecipeHandle(
+                            it, generation = detailGeneration,
                         )
                     }
                 }
                 pendingManualRecipePlan = null
                 pendingAutoRecipePlan = null
+                // Candidate-fallback guard, second door: a launch
+                // plan existed but staging dropped it (generation
+                // flip) — the fallback link is then a plan-less
+                // recipe handle and playLink emits the 409 door.
+                // Honest message instead; Retry re-races fresh.
+                if (link != null && shouldRaceRecipePlan(fallbackPlan) &&
+                    PlayerSessionStore.Instance.peekRecipePlan(link.streamId) == null
+                ) {
+                    Log.i(
+                        "DetailPlay",
+                        "playPrint fallback blocked planLessRecipe",
+                    )
+                    _uiState.update {
+                        it.copy(actionMessage = "Couldn't play this copy. Please try again.")
+                    }
+                    endPlayResolve()
+                    return@launch
+                }
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 if (link == null) {
                     // Bundle answered nothing and there is no client
@@ -9867,6 +10013,41 @@ class DetailViewModel @Inject constructor(
             if (mergedHeaders.isNotEmpty()) {
                 PlayerSessionStore.Instance.stageHeaders(streamId, mergedHeaders)
             }
+        }
+        // Candidate-fallback guard (todayfiles/gd 409): a
+        // winner whose host is in the raced plan is a recipe
+        // copy. If staging its plan was dropped (generation
+        // flip), playLink would emit PlayStream plan=false and
+        // the legacy door 409s — say so honestly instead, and
+        // return handled so playPrint's fallback link cannot
+        // emit the same dead handle. A staged plan (player
+        // mints first) or a winner outside the plan loads.
+        val winnerHostInPlan = effectivePlan?.ordered().orEmpty().any {
+            it.host != null && winner.host != null &&
+                it.host.equals(winner.host, ignoreCase = true)
+        }
+        if (effectivePlan != null && winnerHostInPlan) {
+            PlayerSessionStore.Instance.stageRecipeHandle(
+                streamId, generation = stagingGeneration,
+            )
+        }
+        if (!candidateFallbackAllowed(
+                hasRecipePlan = shouldRaceRecipePlan(effectivePlan),
+                stagedPlanPresent =
+                    PlayerSessionStore.Instance.peekRecipePlan(streamId) != null,
+                winnerHostInPlan = winnerHostInPlan,
+            )
+        ) {
+            Log.i(
+                "DetailPlay",
+                "candidateFallback blocked planLessRecipe host=" +
+                    (winner.host ?: "unknown"),
+            )
+            _uiState.update {
+                it.copy(actionMessage = "Couldn't play this copy. Please try again.")
+            }
+            endPlayResolve()
+            return true
         }
         val link = RankedLink(
             streamId = streamId,

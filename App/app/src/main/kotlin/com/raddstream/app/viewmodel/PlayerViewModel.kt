@@ -122,6 +122,7 @@ import com.raddstream.app.player.recipe.allRecipesStale
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.shouldMintBeforeStream
 import com.raddstream.app.player.recipe.shouldLoadStreamDoorAfterMintFail
+import com.raddstream.app.player.recipe.noPlanRecipeStreamDoorAllowed
 import com.raddstream.app.player.recipe.mintedBand
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.RecipeWaveOutcome
@@ -3190,6 +3191,31 @@ class PlayerViewModel @Inject constructor(
                 }
             }
             if (!loadTokenIsLatest(loadToken, latestLoadToken)) return@launch
+            // No-plan recipe honest fail (todayfiles/gd 409):
+            // Detail marked this handle a recipe copy but no
+            // plan is staged (printMiss / generation drop), so
+            // the legacy stream door below is a guaranteed 409
+            // recipe_mint_required. Give up honestly at once —
+            // Retry goes back through Detail's print path and
+            // mints — instead of burning the start watchdog on
+            // a dead load. Direct/live/legacy handles unchanged.
+            if (!noPlanRecipeStreamDoorAllowed(
+                    isRecipeHandle = store.isRecipeHandle(streamId),
+                    plan = store.peekRecipePlan(streamId),
+                    hasDirectUrl = false,
+                    isLiveManifest = isLiveManifest,
+                )
+            ) {
+                Log.i(
+                    "RaddPlayer",
+                    "noPlanRecipe giveUp plan=false recipeHandle=true",
+                )
+                store.markGaveUp(
+                    "Couldn't play this. Please try again.",
+                    HandoffWhy.NO_CANDIDATE_LEFT,
+                )
+                return@launch
+            }
             val vipPass = syncAccountRepository.currentVipPass()
             val baseUrl = apiProvider.currentBaseUrl()
             // Initial-play truth (Auto locks once): name the resolved

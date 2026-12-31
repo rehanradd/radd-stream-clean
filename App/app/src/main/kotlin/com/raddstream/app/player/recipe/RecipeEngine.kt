@@ -564,11 +564,22 @@ class RecipeEngine(
         // honestly by forcedSeedBand. Gating that retry on
         // exactBand alone killed it on every real caller (Auto
         // race, default, re-mint all pass exactBand=true).
-        if (exactBand && hasProvenBandTruth(recipe)) return first
+        // Tiers extract_failed earns an alt-tier walk even on
+        // proven band truth (todayfiles/gd download step-2
+        // extract): the tier shape failed, not the band label.
+        // Exact-band alts below stay at/below wanted.
+        val tiersExtractRetry = tiersExtractAltTierRetry(
+            failure, hasTiersStep(recipe), failure.stepOut,
+        )
+        if (exactBand && hasProvenBandTruth(recipe) &&
+            !tiersExtractRetry
+        ) return first
         val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
             failure.httpStatus in setOf(400, 403, 404, 410, 422)) ||
             failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
-        if (!retryable || !referencesBandVar(recipe) || hasProvenBandTruth(recipe)) {
+        if (!retryable || !referencesBandVar(recipe) ||
+            (hasProvenBandTruth(recipe) && !tiersExtractRetry)
+        ) {
             return first
         }
         // Tiers gone: no band seed revives a dead tiers step, so
@@ -603,6 +614,14 @@ class RecipeEngine(
         }
         return first
     }
+
+    /** Recipe walks a tiers step / binds a tier from one. */
+    private fun hasTiersStep(recipe: WireRecipe): Boolean =
+        recipe.steps.orEmpty().filterNotNull().any { step ->
+            step.out?.trim()?.lowercase() in setOf("tiers", "tier") ||
+                step.from?.trim()?.lowercase()
+                    ?.substringBefore('.') == "tiers"
+        }
 
     private fun referencesBandVar(recipe: WireRecipe): Boolean {
         val names = setOf("band", "quality", "height", "resolution", "tier", "quality_height")
@@ -1081,7 +1100,15 @@ class RecipeEngine(
                         )
                     } else {
                         val value = extractValue(step.pattern, source)
-                        if (value.isNullOrBlank()) {
+                        if (value.isNullOrBlank() &&
+                            forcedSeedBand != null && out == "tier"
+                        ) {
+                            // Alt-tier retry: the forced seed is
+                            // already bound as tier; a tiers body
+                            // with no extractable first tier must
+                            // not kill the retry it exists for.
+                            bind(out, forcedSeedBand, url = lastUrl)
+                        } else if (value.isNullOrBlank()) {
                             failure = sourceStatusFailure(
                                 step.from, outputs, lastOut, stepNo,
                             ) ?: RecipeFailure(
@@ -1139,7 +1166,9 @@ class RecipeEngine(
                     // so later templates read absence, not a crash.
                     if (out !in outputs) bind(out, "")
                 } else if (isNeeded(out)) {
-                    return RecipeOutcome.Failed(failure)
+                    return RecipeOutcome.Failed(
+                        failure.copy(stepType = type, stepOut = out),
+                    )
                 }
                 // Optional/unneeded step failed: skip, keep minting.
             }
@@ -1150,6 +1179,7 @@ class RecipeEngine(
                 RecipeFailure(
                     RecipeErrorClass.EXTRACT_FAILED, recipe.steps.size,
                     detail = "no file_url bound",
+                    stepType = "extract", stepOut = "file_url",
                 ),
             )
         }
