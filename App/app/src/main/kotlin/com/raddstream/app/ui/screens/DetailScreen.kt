@@ -887,6 +887,12 @@ fun DetailScreen(
     }
 
     LaunchedEffect(state.actionMessage) {
+        // Playable proof clears a stale nothing-playable message in
+        // the ViewModel; dismiss the visible toast with it instead
+        // of letting it sit over a playing copy until timeout.
+        if (state.actionMessage == null) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
         state.actionMessage?.let { msg ->
             // 2-button detail (Nov 2026): the snackbar carries the action
             // the ViewModel named ("See downloads" / "Free space") — a tap

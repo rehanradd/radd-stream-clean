@@ -1303,6 +1303,57 @@ internal fun pendingPlayShouldGiveUp(
     playEnabled: Boolean,
 ): Boolean = playPending && !isLoading && hasLayout && resumeLoaded && !playEnabled
 
+/**
+ * Screenshot flaw (17 Dec 2026, Ramayana/Avengers): the toast
+ * "Nothing playable on this print yet." painted OVER a copy that
+ * was already playing (0:09 / 0:00). Two doors raced: the inline
+ * copy (prewarm mint/bundle winner) was playable proof, while a
+ * parallel playPrint re-resolve failed and toasted; and a toast
+ * set by an earlier failed tap was never cleared when playback
+ * later started. These helpers are the one gate both doors use.
+ */
+internal fun isNothingPlayableActionMessage(message: String?): Boolean =
+    message != null && (
+        message.startsWith("Nothing playable") ||
+            message.startsWith("Nothing to save") ||
+            message.contains("isn't available right now")
+        )
+
+/** A playable proof (inline copy published / play launched) kills a stale nothing-playable toast. */
+internal fun actionMessageAfterPlayableProof(message: String?, playableProof: Boolean): String? =
+    if (playableProof && isNothingPlayableActionMessage(message)) null else message
+
+/**
+ * The inline copy is playable proof for THIS print only: same
+ * release, or (release unknown on either side) same episode scope.
+ * A different episode's inline copy never proves this print.
+ */
+internal fun inlinePreviewProvesPrintPlayable(
+    preview: DetailInlinePreview?,
+    releaseId: Int,
+    season: Int?,
+    episode: Int?,
+): Boolean {
+    if (preview == null || preview.url.isBlank()) return false
+    if (preview.releaseId > 0 && releaseId > 0) return preview.releaseId == releaseId
+    return preview.season == season && preview.episode == episode
+}
+
+/**
+ * Continue Watching on a true nothing-playable verdict: a
+ * placeholder row (never really watched: under the 10 s label
+ * floor, or already finished) is stale and removed. Real progress
+ * (>= 10 s, room left) is the viewer's own history and survives a
+ * transient host/bundle failure — deleting it would lose their
+ * place for a server hiccup.
+ */
+internal fun shouldRemoveContinueWatchingOnNothingPlayable(
+    positionMs: Long,
+    durationMs: Long,
+): Boolean =
+    positionMs < 10_000L ||
+        (durationMs > 0L && positionMs >= durationMs - 10_000L)
+
 /** Instant Play paints from the cached row (or the landed post), never kids-blocked. */
 internal fun detailInstantPlayVisible(
     hasOptimistic: Boolean,
@@ -2469,6 +2520,15 @@ class DetailViewModel @Inject constructor(
                     ?.let { r -> episodePlayPrint(it, r.season, r.episode) }
         }
         if (print == null) {
+            val inline = _uiState.value.inlinePreview?.takeIf { it.url.isNotBlank() }
+            val inlinePrint = inline?.let {
+                layout?.let { l -> inlineTransferPrint(l, it.releaseId) }
+            }
+            if (inline != null && inlinePrint != null) {
+                playPrint(inlinePrint)
+                return
+            }
+            pruneStaleContinueWatching(resume?.season, resume?.episode)
             // Terminal no-play must end the resolve guard (caller
             // began it): a stuck playStarting queues every later
             // episode tap forever, silent and dead. Message first,
@@ -3206,7 +3266,15 @@ class DetailViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            if (hasConfirmedProgress) runCatching {
+            // Continue Watching only for truly played titles: a few
+            // seconds of inline preview (screenshot: 0:09) must not
+            // bank a card before fullscreen even starts — the player
+            // banks the real position once it plays. Real inline
+            // progress still banks here, so a failed transfer never
+            // loses a place the viewer actually watched to.
+            if (hasConfirmedProgress &&
+                !shouldRemoveContinueWatchingOnNothingPlayable(positionMs, durationMs)
+            ) runCatching {
                 watchHistoryDao.insertIfAbsent(
                     WatchHistoryEntity(
                         workRef = ref,
@@ -7586,6 +7654,7 @@ class DetailViewModel @Inject constructor(
             ) return@launch
             _uiState.update {
                 it.copy(
+                    actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true),
                     inlinePreview = DetailInlinePreview(
                         url = minted.fileUrl,
                         headers = minted.headers,
@@ -7743,6 +7812,7 @@ class DetailViewModel @Inject constructor(
         } ?: return
         _uiState.update {
             it.copy(
+                actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true),
                 inlinePreview = DetailInlinePreview(
                     url = rendition.playUrl.orEmpty(),
                     headers = rendition.headers,
@@ -9011,7 +9081,10 @@ class DetailViewModel @Inject constructor(
         )
         rememberWatchStart(scope)
         _uiState.update {
-            it.copy(selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick))
+            it.copy(
+                selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick),
+                actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true),
+            )
         }
         // DT-1: everything is staged — the player handoff is next, so
         // the arc fills to its last stage before the nav event fires.
@@ -9577,6 +9650,20 @@ class DetailViewModel @Inject constructor(
                 }
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 if (link == null) {
+                    // Screenshot flaw: bundle re-resolve failed but the
+                    // inline copy of this very print is already
+                    // playable (it may be playing on Detail right
+                    // now). Play that exact copy fullscreen instead
+                    // of toasting "Nothing playable" over it.
+                    val inline = _uiState.value.inlinePreview?.takeIf {
+                        inlinePreviewProvesPrintPlayable(
+                            it, print.releaseId, print.season, print.episodeFrom,
+                        )
+                    }
+                    if (inline != null && playInlineCopy(print, inline, external)) {
+                        crowned = true
+                        return@launch
+                    }
                     // Another print of this title may still play
                     // (intermittent empty bundle on one print must
                     // not dead-end a title with proven copies).
@@ -9586,8 +9673,12 @@ class DetailViewModel @Inject constructor(
                         playPrint(other, external)
                         return@launch
                     }
-                    // Bundle answered nothing and there is no client
-                    // link to fall back on: now the message is true.
+                    // Bundle, client link, inline copy and other
+                    // prints all absent: now the message is true.
+                    // A placeholder Continue Watching row for this
+                    // scope is stale -- remove it so Home never
+                    // offers a title that cannot play.
+                    pruneStaleContinueWatching(print.season, print.episodeFrom)
                     _uiState.update {
                         it.copy(actionMessage = "Nothing playable on this print yet.")
                     }
@@ -9631,6 +9722,17 @@ class DetailViewModel @Inject constructor(
         val best = preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
             ?: bestPlayablePrintOf(_uiState.value.layout, premiumAccess, freeQualityCap)
         if (best == null) {
+            // Inline copy already proved a print of this title
+            // playable: play that print, never toast over it.
+            val inline = _uiState.value.inlinePreview?.takeIf { it.url.isNotBlank() }
+            val inlinePrint = inline?.let {
+                _uiState.value.layout?.let { layout -> inlineTransferPrint(layout, it.releaseId) }
+            }
+            if (inline != null && inlinePrint != null) {
+                playPrint(inlinePrint)
+                return
+            }
+            pruneStaleContinueWatching(null, null)
             _uiState.update { it.copy(actionMessage = "Nothing playable on this title yet.") }
             endPlayResolve()
             return
@@ -9822,6 +9924,9 @@ class DetailViewModel @Inject constructor(
                     }
             }
         }
+        _uiState.update {
+            it.copy(actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true))
+        }
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         // First-frame truth: the mint stages the `played` report
         // under the direct key; the player sends it only when a
@@ -9837,6 +9942,92 @@ class DetailViewModel @Inject constructor(
             else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title, effectiveDetailAudioPick(), consumeTransferStartMs()))
         }
         return true
+    }
+
+    /**
+     * Play the inline copy itself fullscreen: the exact URL/headers
+     * already proven playable on Detail, staged as a direct key
+     * exactly like a recipe mint winner ([playRecipeMint]). Used
+     * when a parallel bundle re-resolve fails — the viewer must
+     * never read "Nothing playable" over a playing copy. The
+     * pre-resolved recipe plan rides along when it names this
+     * copy, so protocol truth and mid-play re-mint survive.
+     */
+    private fun playInlineCopy(
+        print: RankedPrint,
+        preview: DetailInlinePreview,
+        external: Boolean,
+    ): Boolean {
+        if (preview.url.isBlank()) return false
+        val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
+        val key = PlayerSessionStore.Instance.stageDirectUrl(preview.url)
+        PlayerSessionStore.Instance.stageHeaders(key, preview.headers)
+        if (preview.subtitles.isNotEmpty()) {
+            PlayerSessionStore.Instance.stageTracks(key, preview.subtitles)
+        }
+        freshPreresolved(print.releaseId)?.recipePlan()
+            ?.takeIf { plan ->
+                preview.recipeId == null ||
+                    plan.recipes.any { it.recipeId == preview.recipeId }
+            }
+            ?.let { plan ->
+                PlayerSessionStore.Instance.stageRecipePlan(
+                    key,
+                    plan.copy(
+                        band = preview.band ?: plan.band,
+                        mintedRecipeId = preview.recipeId ?: plan.mintedRecipeId,
+                        protocol = preview.protocol ?: plan.protocol,
+                    ),
+                    generation = detailGeneration,
+                )
+            }
+        val fallbacks = fallbackPrintHandles(print)
+        PlayerSessionStore.Instance.stageFailover(key, fallbacks, generation = detailGeneration)
+        val scope = stageSyncScope(key, print.season, print.episodeFrom, backupHandles = fallbacks)
+        rememberWatchStart(scope)
+        val scopeLadder = if (print.season != null && print.episodeFrom != null && !print.isPacked) {
+            ladderForEpisode(print.season, print.episodeFrom)
+        } else {
+            _uiState.value.ladder
+        }
+        stageBundleLadder(scopeLadder, print, directKey = key, winnerBand = preview.band)
+        _uiState.update {
+            it.copy(actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true))
+        }
+        advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
+        viewModelScope.launch {
+            if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, preview.url))
+            else _navEvents.emit(
+                DetailNavigationEvent.PlayStream(
+                    key, title, effectiveDetailAudioPick(), consumeTransferStartMs(),
+                ),
+            )
+        }
+        return true
+    }
+
+    /**
+     * True nothing-playable verdict: drop this scope's placeholder
+     * Continue Watching row (see
+     * [shouldRemoveContinueWatchingOnNothingPlayable]) so Home
+     * never offers a title that cannot play. Real progress stays.
+     */
+    private fun pruneStaleContinueWatching(season: Int?, episode: Int?) {
+        val post = _uiState.value.post ?: return
+        val ref = post.workRef?.takeIf { it.isNotBlank() }
+            ?: localOnlyWorkRef(post.id, workId) ?: return
+        val scopeSeason = season ?: 0
+        val scopeEpisode = episode ?: 0
+        viewModelScope.launch {
+            runCatching {
+                val row = watchHistoryDao.findScope(ref, scopeSeason, scopeEpisode)
+                if (row != null &&
+                    shouldRemoveContinueWatchingOnNothingPlayable(row.positionMs, row.durationMs)
+                ) {
+                    watchHistoryDao.remove(ref, scopeSeason, scopeEpisode)
+                }
+            }
+        }
     }
 
     private suspend fun playV2Bundle(
@@ -10216,6 +10407,9 @@ class DetailViewModel @Inject constructor(
             backupHandles = backupHandles,
         )
         rememberWatchStart(scope)
+        _uiState.update {
+            it.copy(actionMessage = actionMessageAfterPlayableProof(it.actionMessage, playableProof = true))
+        }
         // DT-1: the handoff is next — the arc fills to its last stage
         // before the nav event fires (a no-op when no Play tap is in
         // flight, e.g. a sheet row played directly).
