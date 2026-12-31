@@ -50,6 +50,17 @@ object Telemetry {
     var consentAccepted: Boolean = false
         private set
 
+    /**
+     * When the current accepted answer was given (epoch millis), 0
+     * when consent is not accepted. Crash uploads are eligible only
+     * at/after this moment — see CrashReportUploader. Written by
+     * [refresh] BEFORE [consentAccepted] flips true, so a flush that
+     * sees consent can never read a stale/absent boundary.
+     */
+    @Volatile
+    var consentGrantedAtMs: Long = 0L
+        private set
+
     @Volatile
     var installId: String? = null
         private set
@@ -134,13 +145,17 @@ object Telemetry {
      */
     suspend fun refresh(settings: ServerSettingsRepository) = refreshMutex.withLock {
         val consent = settings.analyticsConsent.first()
-        consentAccepted = consent == true
-        if (consentAccepted) {
+        if (consent == true) {
+            // Boundary first, gate second (see consentGrantedAtMs).
+            consentGrantedAtMs = settings.ensureAnalyticsConsentGrantedAt()
+            consentAccepted = true
             installId = settings.ensureInstallUuid()
             region = settings.userRegion.first()
             audioLanguage = settings.preferredAudioLanguage.first()
             subtitleLanguage = settings.preferredSubtitleLanguage.first()
         } else {
+            consentAccepted = false
+            consentGrantedAtMs = 0L
             installId = null
             region = null
             audioLanguage = null
@@ -150,13 +165,16 @@ object Telemetry {
             // leak out after the answer changes.
             PlaybackBeacons.clearPending()
             counters?.let { it.acknowledge(it.snapshot()) }
-            // An explicit decline (false, not unanswered null) also
-            // deletes the queued crash reports and their ledgers:
-            // crashes recorded before/without a yes must never upload
-            // after a later change of mind. Unanswered keeps the queue.
-            if (consent == false) {
-                appContext?.let { CrashReportUploader.clearQueue(it) }
-            }
+            // Declined AND unanswered (the default-OFF fresh install)
+            // both delete the queued crash reports and their ledgers:
+            // a crash recorded while the toggle showed OFF must never
+            // upload after a later yes. Unanswered used to keep the
+            // queue "for a later yes" — device proof 31 Dec 2026
+            // showed that resurrecting a pre-consent crash on toggle
+            // ON (backend 27->28). The grant-stamp filter in
+            // CrashReportUploader covers the race where the toggle
+            // lands before this refresh runs.
+            appContext?.let { CrashReportUploader.clearQueue(it) }
         }
         // H-2: the Firebase gate follows the same answer, at the same moment.
         // Collection defaults OFF (manifest meta-data), so a viewer who never

@@ -83,7 +83,10 @@ class CrashPolish20261231Test {
             repeat(12) { index ->
                 File(dir, "crash-20261231-0000%02d-000.txt".format(index))
                     .writeText(
-                        "time=${1_700_000_000_000L + index}\nkind=jvm\n" +
+                        // Post-grant crash times: pre-grant reports
+                        // expire by design (resurrection fix), so a
+                        // 2023 fixture time would never upload.
+                        "time=${System.currentTimeMillis() + index}\nkind=jvm\n" +
                             "thread=main\nscreen=home\nbreadcrumbs:\n---\n" +
                             "java.lang.RuntimeException: boom $index\n" +
                             "\tat com.raddstream.app.Foo$index.bar(Foo.kt:1)\n",

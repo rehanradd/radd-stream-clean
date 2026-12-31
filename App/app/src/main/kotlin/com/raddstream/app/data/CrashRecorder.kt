@@ -464,6 +464,22 @@ object CrashRecorder {
         }
     }
 
+    /**
+     * Delete one queued crash file by name (consent expiry in
+     * CrashReportUploader: a pre-grant report is purged, not merely
+     * skipped, so no later state can resurrect it). Name-only guard:
+     * anything that is not a plain crash-*.txt file name is refused.
+     */
+    internal fun deleteQueuedReport(context: Context, fileName: String) {
+        if (!fileName.startsWith(CRASH_PREFIX) ||
+            !fileName.endsWith(".txt") || fileName.contains('/') ||
+            fileName.contains('\\')
+        ) {
+            return
+        }
+        runCatching { File(File(context.filesDir, DIR_NAME), fileName).delete() }
+    }
+
     private fun pruneOldReports(dir: File) {
         runCatching {
             val files = dir.listFiles { file ->

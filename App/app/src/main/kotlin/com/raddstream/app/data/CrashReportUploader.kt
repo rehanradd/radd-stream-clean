@@ -44,9 +44,13 @@ import kotlinx.coroutines.sync.withLock
  * path or token. Only app version, Android SDK, coarse device
  * class, thread name, sanitized stack and sanitized breadcrumbs —
  * stamped at crash time, not upload time. Consent gate: sends only
- * when analytics consent is accepted; an explicit decline deletes
- * the queue instead of sending it (Telemetry.refresh), an unanswered
- * consent keeps it for a later yes.
+ * when analytics consent is accepted AND the crash happened at/after
+ * the grant stamp (Telemetry.consentGrantedAtMs); declined or
+ * unanswered (default-OFF) consent deletes the queue instead of
+ * sending it (Telemetry.refresh). A crash recorded while the toggle
+ * showed OFF therefore never uploads after a later yes — neither via
+ * the queue (purged while not granted) nor via the toggle-before-
+ * refresh race (expired by the stamp filter in pendingReports).
  */
 object CrashReportUploader {
 
@@ -218,9 +222,39 @@ object CrashReportUploader {
         }
         raw += nativeExitReports(context, sent, jvmCrashTimes)
 
+        // Consent boundary: while consent is accepted, only crashes
+        // at/after the grant stamp may upload. Anything older was
+        // recorded while the toggle showed OFF (default-unanswered or
+        // declined) and is expired here — file deleted / native exit
+        // marked seen — so no later grant can resurrect it. This is
+        // the race-proof half of the fix: toggling ON before the
+        // launch refresh purged the queue still cannot send a
+        // pre-grant crash, because the stamp was written with the
+        // answer itself. Unknown crash time (0) or an absent stamp
+        // fail closed. While consent is not accepted the queue is
+        // returned as-is for inspection; flush() gates the send and
+        // Telemetry.refresh purges it.
+        val eligible = if (Telemetry.consentAccepted) {
+            val grantedAtMs = Telemetry.consentGrantedAtMs
+            val (keep, expire) = raw.partition {
+                isConsentEligible(it.wire.crashTimeMs, grantedAtMs)
+            }
+            expire.forEach { report ->
+                report.keys.forEach { key ->
+                    if (!key.startsWith("native-")) {
+                        CrashRecorder.deleteQueuedReport(context, key)
+                    }
+                }
+                markSent(context, report.keys)
+            }
+            keep
+        } else {
+            raw
+        }
+
         val ledger = readFingerprintLedger(context)
         val out = mutableListOf<Pending>()
-        for (group in groupByFingerprint(raw)) {
+        for (group in groupByFingerprint(eligible)) {
             val entry = ledger[group.fingerprint]
             val suppressedRecently = entry != null &&
                 entry.versionCode == group.wire.versionCode &&
@@ -242,6 +276,16 @@ object CrashReportUploader {
         }
         return out.take(MAX_GROUPS_PER_FLUSH)
     }
+
+    /**
+     * Upload eligibility against the consent grant stamp: the crash
+     * must be provably at/after the moment the viewer said yes. A
+     * missing stamp (0) or unknown crash time (0) is never eligible.
+     */
+    internal fun isConsentEligible(
+        crashTimeMs: Long,
+        consentGrantedAtMs: Long,
+    ): Boolean = consentGrantedAtMs > 0 && crashTimeMs >= consentGrantedAtMs
 
     internal fun metaBreadcrumb(group: Pending, occurrences: Int): String =
         "meta fingerprint=${group.fingerprint} screen=${group.screen} " +
@@ -389,8 +433,9 @@ object CrashReportUploader {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
                 as? ActivityManager ?: return emptyList()
             val seen = readLines(File(context.filesDir, NATIVE_SEEN_FILE)).toSet()
-            // Decline watermark: exits at/before the last explicit
-            // decline never queue again, even after a later re-accept
+            // Not-granted watermark: exits at/before the last
+            // decline/unanswered purge never queue again, even after
+            // a later accept
             // (clearQueue deletes the seen ledger, so without this
             // the system exit history resurrects pre-decline deaths).
             val declineWatermarkMs = readNativeWatermark(context)
@@ -509,7 +554,8 @@ object CrashReportUploader {
             .take(MAX_STACK_CHARS)
 
     /**
-     * Explicit consent decline: the whole queue and its ledgers go.
+     * Consent not granted (explicit decline or default-OFF
+     * unanswered): the whole queue and its ledgers go.
      * One tombstone stays: the decline watermark (a single timestamp,
      * no crash data). Native/ANR/low-memory exits live in the system
      * history, not in our files, so deleting the seen ledger alone

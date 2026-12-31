@@ -1141,10 +1141,76 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
+    /**
+     * When the current "accepted" answer was given, epoch millis — null
+     * when consent is declined or never answered. This is the crash
+     * queue's eligibility boundary: a crash recorded before this moment
+     * happened while the toggle showed OFF (default or declined), so a
+     * later yes must never upload it (device proof 31 Dec 2026: fresh
+     * install, crash while default-OFF, toggling ON uploaded it 27->28).
+     */
+    val analyticsConsentGrantedAt: Flow<Long?> = dataStore.safeData().map { preferences ->
+        preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY]?.takeIf { it > 0 }
+    }
+
     /** Record the viewer's answer to the first-run totals dialog. */
-    suspend fun saveAnalyticsConsent(accepted: Boolean) {
+    suspend fun saveAnalyticsConsent(
+        accepted: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
         dataStore.edit { preferences ->
+            val wasAccepted =
+                preferences[ANALYTICS_CONSENT_KEY] == "accepted"
             preferences[ANALYTICS_CONSENT_KEY] = if (accepted) "accepted" else "declined"
+            if (accepted) {
+                // Stamp only the transition into accepted (or a legacy
+                // accepted answer with no stamp yet): re-saving ON must
+                // not move the boundary forward and expire crashes that
+                // were recorded under the existing yes.
+                if (!wasAccepted ||
+                    preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY] == null
+                ) {
+                    preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY] = nowMs
+                }
+            } else {
+                preferences.remove(ANALYTICS_CONSENT_GRANTED_AT_KEY)
+            }
+        }
+    }
+
+    /**
+     * The grant stamp for an accepted answer, minting it now when a
+     * pre-stamp build left an accepted answer without one. Minting at
+     * first refresh after upgrade is deliberate and fail-closed: the
+     * true grant moment is unknown, so crashes queued before the
+     * upgrade cannot be proven consented and expire instead of
+     * uploading. Returns 0 when consent is not accepted.
+     */
+    suspend fun ensureAnalyticsConsentGrantedAt(
+        nowMs: Long = System.currentTimeMillis(),
+    ): Long {
+        analyticsConsentGrantedAt.first()?.let { return it }
+        var stamp = 0L
+        dataStore.edit { preferences ->
+            if (preferences[ANALYTICS_CONSENT_KEY] == "accepted") {
+                if (preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY] == null) {
+                    preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY] = nowMs
+                }
+                stamp = preferences[ANALYTICS_CONSENT_GRANTED_AT_KEY] ?: 0L
+            }
+        }
+        return stamp
+    }
+
+    /**
+     * Back to never-asked (no answer, no grant stamp). Internal seam:
+     * tests need the fresh-install state the shared test store cannot
+     * otherwise return to; no production caller resets an answer.
+     */
+    internal suspend fun clearAnalyticsConsent() {
+        dataStore.edit { preferences ->
+            preferences.remove(ANALYTICS_CONSENT_KEY)
+            preferences.remove(ANALYTICS_CONSENT_GRANTED_AT_KEY)
         }
     }
 
@@ -2002,6 +2068,7 @@ class ServerSettingsRepository @Inject constructor(
          */
         const val ANALYTICS_SKIP_REASK_DELAY_MS = 3L * 24 * 60 * 60 * 1000
         internal val ANALYTICS_CONSENT_SKIPPED_AT_KEY = longPreferencesKey("analytics_consent_skipped_at")
+        internal val ANALYTICS_CONSENT_GRANTED_AT_KEY = longPreferencesKey("analytics_consent_granted_at")
         private val INSTALL_UUID_KEY = stringPreferencesKey("install_uuid")
         private val FREE_QUALITY_CAP_KEY = stringPreferencesKey("free_quality_cap")
         private val THEME_ACCENT_KEY = stringPreferencesKey("theme_accent")
