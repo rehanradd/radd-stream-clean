@@ -1257,7 +1257,7 @@ class RecipeEngine(
                         )
                     } else {
                         bind(out, picked.first, url = lastUrl)
-                        spec.outRenditions?.trim()
+                        spec?.outRenditions?.trim()
                             ?.takeIf { it.isNotEmpty() }?.let { name ->
                                 bind(name, picked.second.joinToString(
                                     ",", "[", "]",
@@ -1276,7 +1276,7 @@ class RecipeEngine(
                                             ?: "null") + "}"
                                 })
                             }
-                        spec.outSubtitles?.trim()
+                        spec?.outSubtitles?.trim()
                             ?.takeIf { it.isNotEmpty() }?.let { name ->
                                 bind(name, picked.third.joinToString(
                                     ",", "[", "]",
@@ -2733,7 +2733,7 @@ class RecipeEngine(
     }
 
     private fun jrFirstNum(item: com.google.gson.JsonElement,
-                           paths: List<String>?): Long? {
+                           paths: List<String?>?): Long? {
         for (path in paths.orEmpty()) {
             jrNum(jrGet(item, path))?.let { return it }
         }
