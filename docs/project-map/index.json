@@ -1,9 +1,9 @@
 {
  "project": "Radd Stream",
- "updated": "2026-12-31 ~14:14 PKT",
- "main_head": "4a493834",
- "code_head": "4a493834",
- "ci": "green 5/5 at 4a493834 run 52935381404 #1370 (panel v52/code5366 0.1.0.1370+4a49383, real-signed arm64+v7a published, download-back sha matched)",
+ "updated": "2026-12-31 ~15:18 PKT",
+ "main_head": "e48dd9d0",
+ "code_head": "e48dd9d0",
+ "ci": "run 52946489433 in_progress at ~15:19 PKT check for e48dd9d0 (panel v52/code5366 0.1.0.1370+4a49383 still live; publish lane owns next flip; maps commit moves head, its CI owed)",
  "read_order": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -18,12 +18,12 @@
   "mumbai": "ubuntu@92.4.95.252:~/project-map/"
  },
  "counts": {
-  "app_tracked_files": 1641,
+  "app_tracked_files": 1643,
   "backend_tracked_files": 1100,
-  "host_proof_in_app": "17/18 strict honest play+download = 170/200 solid (4a493834, panel v52; vixsrc demoted, vidbolt isolated device retest running)",
+  "host_proof_in_app": "17/18 strict honest play+download = 170/200 solid (e48dd9d0, panel v52/code5366; vixsrc demoted, vidbolt +0 checker-only, isolation OFF at 15:20 PKT read-only)",
   "backend_rotation": "18/18 (not host proof)",
   "rating_target": "200 (10 pts/host strict play+download)",
-  "rating_reported": "170/200 solid at 4a493834"
+  "rating_reported": "170/200 solid at e48dd9d0, 0 points claimed in maps/safety lane"
  },
  "identity_chain": [
   "Detail",
@@ -616,5 +616,6 @@
    "crash decline-path",
    "backend dirty held (safe parts only, with backup)"
   ]
- }
+ },
+ "current_state_1518": "c625bae whole_work pill guard + ac358ee/a5b0b26/f458acd/e48dd9d MintSingleFlight+clamp landed, device retest owed on next build; offline airplane PASS, crash E2E PASS, volume/brightness PASS; backend Frankfurt 37% Mumbai 59%, backup-auto success 14:38 PKT, /host-testing public 404, backend 0 tracked-modified/19 untracked"
 }

@@ -1,10 +1,10 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~14:14 PKT · main `4a493834` · CI 52935381404 green 5/5 · panel v52/code5366 `0.1.0.1370+4a49383` · strict honest in-app host proof 17/18 = 170/200 solid (vixsrc demoted, vidbolt isolated retest running) · real-signed arm64 + armeabi-v7a APKs published
+Updated 31 Dec 2026 ~15:18 PKT · main `e48dd9d0` · CI 52946489433 in_progress at check · panel v52/code5366 `0.1.0.1370+4a49383` · strict honest in-app host proof 17/18 = 170/200 solid (vixsrc demoted, vidbolt +0 checker-only) · real-signed arm64 + armeabi-v7a APKs published (code5366)
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
-2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,641).
+2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,643).
 3. `BACKEND_MAP.md` — backend logic + every backend file (1,100) + held dirty list.
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
@@ -15,7 +15,7 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app strict honest **17/18 = 170/200 solid**; backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only, device retest running).
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app strict honest **17/18 = 170/200 solid**; backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only, device proof owed, isolation OFF at 15:20 PKT read-only).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)
@@ -40,10 +40,10 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 | Device proof | Revyl Pixel 7 rehanrad@gmail.com (1,200 free min); Limrun asaanworks@gmail.com (2,000 credits, no plan, overage off) |
 | Crash reports | backend `POST /api/v2/crash-report`, admin `/admin/crash-reports` |
 
-## Current proved / owed (31 Dec 2026 ~14:14 PKT, main 4a493834) — see CURRENT STATE in APP_MAP; older lines below are history
+## Current proved / owed (31 Dec 2026 ~15:18 PKT, main e48dd9d0) — see CURRENT STATE in APP_MAP; older lines below are history
 **Device-proved:** fullscreen landscape, seek, portrait controls stay, speed feedback, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only + exit, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
 **Done since 30 Dec:** filesunny mint-before-stream/recipe-door fixes (bbf387a/ac52df8/e42b0fb) + backend catalog_api 9df8cf9 recipe mint-first live; always-wide seekbar 108dp (17c1853, owner decision); real release signing (892bae3, keystore done, KEY_PASSWORD=PKCS12 store password); 32-bit armeabi-v7a CI artifact (0673453); tablet sw>=600 (32f12c6); Sectigo root R46 (4dfd85f); remint-loop guard (be824f5); Home scrim/badges (50ee04a); diag (ae945d5); crash backend b90c3e2 live; Limrun asaanworks@gmail.com 2,000 credits.
-**Owed:** vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted), Detail download-button retest code5366, offline airplane-mode proof, crash decline-path, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend dirty held.
+**Owed:** vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vidbolt +0, vixsrc demoted), Detail whole_work pill (c625bae) + MintSingleFlight (ac358ee/e48dd9d) device retest on next published build, crash decline-path, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend untracked held (0 tracked-modified/19 untracked). **Offline airplane-mode local play PASS**, crash E2E PASS, volume/brightness PASS (31 Dec device). Backend safety 15:18 PKT: Frankfurt 37%/123G free, Mumbai 59%/81G, backup-auto success 14:38 PKT, public /host-testing 404.
 
 ## Exact commands
 ```bash
@@ -147,7 +147,7 @@ Paths relative `APP/` unless backend noted.
 | Filesunny isolated play+download | device play+download | OWED | fixes bbf387a/ac52df8/e42b0fb + backend 9df8cf9 |
 | Cells at Work CODE BLACK E2 | checker only | vidbolt link111 extractor+checker PASS; catalog flip + device OWED, honestly unavailable until then | 31 Dec 1216 lane |
 | 32-bit armeabi-v7a | device | OWED | CI artifact 0673453, no device proof yet |
-| Download offline local play latest | download offline | OWED airplane-mode re-proof on new APK | — |
+| Download offline local play latest | download offline | PASS airplane-mode advancing play 31 Dec (reported; retest on next build with pill/mint fixes) | — |
 | Crash report end-to-end no duplicate | device+backend | PASS 31 Dec ~12:07 PKT (26->27 one report, dedupe repeat; decline-path owed) | 1203 lane |
 | Volume/brightness feedback sides | device visual | PASS 31 Dec (vol HUD right, bright HUD left) | 1203 lane |
 | Tablet/foldable layout | device | OWED | sw>=600 code 32f12c6, no device proof |
