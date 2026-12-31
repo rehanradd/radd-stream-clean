@@ -1375,6 +1375,7 @@ fun DetailScreen(
                         viewModel.playPrimaryFromInline(positionMs, durationMs)
                     }
                 },
+                onInlineStalled = { viewModel.onInlinePreviewStalled() },
                 playerViewModel = playerViewModel,
                 playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
                 playerStarted = showPlayerSurface,
@@ -2162,6 +2163,7 @@ internal fun DetailContent(
     showRestart: Boolean = false,
     /** Fullscreen from inline, carrying position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
+    onInlineStalled: () -> Unit = {},
     onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
     playerViewModel: PlayerViewModel? = null,
     /** True when a player exists OR will be created on Play (deferred). */
@@ -2587,7 +2589,7 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || hasDownloadProgress,
                     onFullscreenInline = onFullscreenInline,
-                    onInlineStalled = { viewModel.onInlinePreviewStalled() },
+                    onInlineStalled = onInlineStalled,
                     playerViewModel = playerViewModel,
                     playerAvailable = playerAvailable,
                     playerStarted = playerStarted,
