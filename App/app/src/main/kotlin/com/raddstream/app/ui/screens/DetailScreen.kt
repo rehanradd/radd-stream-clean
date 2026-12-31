@@ -5665,8 +5665,7 @@ private fun DetailInlineTitlePlayer(
                     android.util.Log.w(
                         "RaddPlayer",
                         "detail inline winner stalled pos=" + posNow +
-                            " host=" + (preview.host ?: "?") +
-                            " skipping to next recipe",
+                            " skipping to next copy",
                     )
                     playing = false
                     player.playWhenReady = false

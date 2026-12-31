@@ -53,13 +53,14 @@ class LanguageFlaws2Test {
         assertEquals("ko", detailInlineAudioTag("korean"))
         assertNull(detailInlineAudioTag("Original"))
         assertNull(detailInlineAudioTag(null))
-        // Both publish sites carry the Detail pick; the inline
+        // All three publish sites (race winner, bundle copy,
+        // stall-skip next copy) carry the Detail pick; the inline
         // player hands it to the track selector.
         val vm = src(
             "app/src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
         )
         assertEquals(
-            2,
+            3,
             vm.split("audioLanguage = effectiveDetailAudioPick()").size - 1,
         )
         val screen = src(
