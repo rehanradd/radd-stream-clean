@@ -2897,6 +2897,10 @@ fun shouldPublishDownloadProgress(
     val next = candidate!!
     if (prev.id != next.id) return true
     if (prev.state != next.state) return true
+    // PAUSED/PREPARING -> PAUSED/USER is the same state with a
+    // different word ("Preparing…" -> "Paused"): without this the
+    // Detail pill kept saying Preparing after the pause landed.
+    if (prev.pauseKind != next.pauseKind) return true
     if (prev.stalled != next.stalled) return true
     if (prev.failureReason != next.failureReason) return true
     if (prev.percent != next.percent) {

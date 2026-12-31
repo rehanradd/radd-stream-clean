@@ -70,7 +70,10 @@ class Media3HlsDownloadService : DownloadService(
     }
 
     companion object {
-        private const val FOREGROUND_NOTIFICATION_ID = 7103
+        // 7107, never 7103: that id is the device downloads'
+        // failed notice, and clearing it after a removal must not
+        // take this service's foreground notice with it.
+        private const val FOREGROUND_NOTIFICATION_ID = 7107
         const val DOWNLOAD_NOTIFICATION_CHANNEL_ID = "radd_media_downloads"
     }
 }

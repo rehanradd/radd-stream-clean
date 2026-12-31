@@ -106,7 +106,12 @@ class BootDownloadResumeWorker @AssistedInject constructor(
                 Result.success()
             }
             BootResumeDecision.DONE -> {
-                if (outcome?.serviceStarted == true) {
+                // Nothing queued (e.g. the viewer cancelled it) or
+                // the service started: the tap-to-resume notice is
+                // a lie either way and must not keep offering a
+                // resume for a removed download. A ledger failure
+                // keeps it — the rows may still be waiting.
+                if (outcome != null && !outcome.ledgerFailed) {
                     DownloadService.cancelResumeWaiting(applicationContext)
                 }
                 Result.success()

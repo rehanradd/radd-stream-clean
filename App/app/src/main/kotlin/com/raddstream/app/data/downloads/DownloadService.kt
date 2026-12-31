@@ -386,7 +386,10 @@ class DownloadService : Service() {
         // restart, cancel and the system redelivery alike. The
         // claim itself reads no ledger; the title refresh rides
         // the IO scope inside ensureForeground.
-        ensureForeground(id)
+        ensureForeground(
+            id,
+            if (intent?.action == ACTION_CANCEL) "Cancelling download" else "Preparing",
+        )
         when (intent?.action) {
             ACTION_START -> if (id.isNotBlank()) {
                 scope.launch {
@@ -584,7 +587,7 @@ class DownloadService : Service() {
             }
 
             ACTION_CANCEL -> if (id.isNotBlank()) {
-                ensureForeground(id)
+                ensureForeground(id, "Cancelling download")
                 synchronized(pumpLock) { queue.remove(id) }
                 // Batch E: refuse the dying drive's late marks at
                 // once, then cancel calls and job. Cancelling the
@@ -630,6 +633,25 @@ class DownloadService : Service() {
                     // being deferred — a stale id would wake the service for
                     // nothing on the next Wi-Fi arrival.
                     serverSettingsRepository.clearDownloadDeferral(id)
+                    // Cancel is terminal for this row: the paused
+                    // summary / resume-waiting / failed notices must
+                    // stop naming it, and a still-moving title takes
+                    // the shared foreground notice back at once
+                    // instead of the cancelled title lingering until
+                    // its next progress tick.
+                    refreshNotificationsAfterRemove(
+                        this@DownloadService, repo.downloads.value,
+                        serviceOwnsForeground = true,
+                    )
+                    synchronized(pumpLock) { activeIds.firstOrNull { it != id } }
+                        ?.let { otherId ->
+                            repo.entity(otherId)?.let { other ->
+                                notifyProgress(
+                                    otherId, other,
+                                    other.bytesDownloaded, other.bytesTotal,
+                                )
+                            }
+                        }
                     finishIfIdle()
                 }
             }
@@ -3781,7 +3803,7 @@ class DownloadService : Service() {
 
     // ── notification ────────────────────────────────────────────────────────────
 
-    private fun ensureForeground(id: String) {
+    private fun ensureForeground(id: String, claimText: String = "Preparing") {
         if (foreground) return
         // Synchronous claim with a generic notice: no ledger read
         // on the caller's thread, so onStartCommand can claim
@@ -3798,7 +3820,7 @@ class DownloadService : Service() {
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Downloads")
-                .setContentText("Preparing")
+                .setContentText(claimText)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build(),
@@ -3840,7 +3862,9 @@ class DownloadService : Service() {
         downloaded: Long,
         total: Long,
     ) {
-        val current = repo.entity(id) ?: entry
+        // A removed/cancelled row never repaints the notice from a
+        // stale snapshot the dying drive still holds.
+        val current = repo.entity(id) ?: return
         if (!foreground || current.state == DeviceDownloadState.PAUSED) return
         val active = synchronized(pumpLock) { activeIds.toList() }
         if (active.size > 1) {
@@ -3903,6 +3927,7 @@ class DownloadService : Service() {
     }
 
     private fun notifyPaused(entry: DeviceDownloadEntity) {
+        if (repo.entity(entry.id) == null) return
         // Lane3: pausing one of two parallel titles must not detach
         // the foreground service the other title still needs.
         val othersActive = synchronized(pumpLock) { activeIds.any { it != entry.id } }
@@ -3971,6 +3996,7 @@ class DownloadService : Service() {
     }
 
     private fun notifyPartial(entry: DeviceDownloadEntity, downloaded: Long, total: Long) {
+        if (repo.entity(entry.id) == null) return
         notifications.notify(
             terminalNotificationId(entry.id),
             buildNotification(entry, DeviceDownloadState.PARTIAL, downloaded, total),
@@ -3983,6 +4009,7 @@ class DownloadService : Service() {
         total: Long,
         reason: String? = null,
     ) {
+        if (repo.entity(entry.id) == null) return
         // APP-13: the failed download joins the diagnostics timeline with
         // its title, print label (quality language), bytes, and the failure
         // reason — never the raw exception, never the URL. The reason is
@@ -4013,6 +4040,7 @@ class DownloadService : Service() {
     }
 
     private fun notifyCompleted(entry: DeviceDownloadEntity) {
+        if (repo.entity(entry.id) == null) return
         // APP-13: the completed download joins the timeline (INFO — the
         // Problems tab never shows it, the Timeline does).
         DiagnosticsBus.recordDownload(
@@ -5077,6 +5105,141 @@ class DownloadService : Service() {
                 .setAction(ACTION_RESTART)
                 .putExtra(EXTRA_ID, id)
             return startSafely(context, intent)
+        }
+
+        /**
+         * Which download notices a removal must clear, judged from
+         * the rows that REMAIN. Pure, so a test pins it: the shared
+         * foreground / resume-waiting notices live only while a
+         * queued or moving row remains, the failed notice only
+         * while a failed/partial row remains, and the paused
+         * summary only while a truly paused (never PREPARING) row
+         * remains — otherwise it is reposted for the survivors.
+         */
+        internal data class RemovedDownloadNotificationPlan(
+            val cancelForeground: Boolean,
+            val cancelPausedSummary: Boolean,
+            val cancelResumeWaiting: Boolean,
+            val cancelFailed: Boolean,
+            val pausedSummaryCount: Int,
+        )
+
+        internal fun removedDownloadNotificationPlan(
+            remaining: List<DeviceDownload>,
+        ): RemovedDownloadNotificationPlan {
+            val pausedCount = remaining.count {
+                it.state == DeviceDownloadState.PAUSED &&
+                    it.pauseKind != DeviceDownloadPauseKind.PREPARING
+            }
+            val anyQueuedOrMoving = remaining.any {
+                it.state == DeviceDownloadState.QUEUED ||
+                    it.state == DeviceDownloadState.DOWNLOADING
+            }
+            return RemovedDownloadNotificationPlan(
+                cancelForeground = !anyQueuedOrMoving,
+                cancelPausedSummary = pausedCount == 0,
+                cancelResumeWaiting = remaining.none {
+                    it.state == DeviceDownloadState.QUEUED
+                },
+                cancelFailed = remaining.none {
+                    it.state == DeviceDownloadState.FAILED ||
+                        it.state == DeviceDownloadState.PARTIAL
+                },
+                pausedSummaryCount = pausedCount,
+            )
+        }
+
+        /**
+         * A removed row leaves every notice at once. The direct
+         * delete path (paused/preparing/failed/partial/ready) never
+         * started this service, so nothing else cleared the paused
+         * summary, the detached foreground notice, the failed
+         * notice or the tap-to-resume notice — they kept offering
+         * Resume for a download the viewer had cancelled.
+         * [serviceOwnsForeground] is true only from this service's
+         * own cancel path, where finishIfIdle owns removing the
+         * foreground notice and another title may still need it.
+         */
+        fun refreshNotificationsAfterRemove(
+            context: Context,
+            remaining: List<DeviceDownload>,
+            serviceOwnsForeground: Boolean = false,
+        ) {
+            runCatching {
+                ensureDownloadChannel(context)
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as? NotificationManager ?: return
+                val plan = removedDownloadNotificationPlan(remaining)
+                if (plan.cancelForeground && !serviceOwnsForeground) {
+                    manager.cancel(NOTIFICATION_ID)
+                }
+                if (plan.cancelResumeWaiting) {
+                    manager.cancel(RESUME_WAITING_NOTIFICATION_ID)
+                }
+                if (plan.cancelFailed) {
+                    manager.cancel(FAILED_NOTIFICATION_ID)
+                }
+                val paused = remaining.filter {
+                    it.state == DeviceDownloadState.PAUSED &&
+                        it.pauseKind != DeviceDownloadPauseKind.PREPARING
+                }
+                val title = DownloadConcurrency.pausedSummaryTitle(paused.size)
+                if (title == null) {
+                    manager.cancel(PAUSED_NOTIFICATION_ID)
+                } else {
+                    val saved = paused.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
+                    val launch = context.packageManager
+                        .getLaunchIntentForPackage(context.packageName)
+                        ?: Intent(context, MainActivity::class.java)
+                    launch.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    )
+                    val resumeAll = Intent(context, DownloadService::class.java)
+                        .setAction(ACTION_RESUME_ALL)
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
+                    manager.notify(
+                        PAUSED_NOTIFICATION_ID,
+                        NotificationCompat.Builder(context, CHANNEL_ID)
+                            .setSmallIcon(android.R.drawable.stat_sys_download)
+                            .setContentTitle(title)
+                            .setContentText(
+                                DownloadConcurrency.pausedSummaryText(
+                                    paused.map { it.title },
+                                    formatBytes(saved),
+                                ),
+                            )
+                            .setOnlyAlertOnce(true)
+                            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                            .setContentIntent(
+                                PendingIntent.getActivity(context, 0, launch, flags),
+                            )
+                            .addAction(
+                                0,
+                                DownloadConcurrency.resumeAllActionLabel(paused.size),
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    PendingIntent.getForegroundService(
+                                        context,
+                                        ACTION_RESUME_ALL.hashCode(),
+                                        resumeAll,
+                                        flags,
+                                    )
+                                } else {
+                                    PendingIntent.getService(
+                                        context,
+                                        ACTION_RESUME_ALL.hashCode(),
+                                        resumeAll,
+                                        flags,
+                                    )
+                                },
+                            )
+                            .build(),
+                    )
+                }
+            }.onFailure {
+                CrashRecorder.recordCaught("download-remove-notify", it)
+            }
         }
 
         fun cancel(context: Context, id: String): Boolean {

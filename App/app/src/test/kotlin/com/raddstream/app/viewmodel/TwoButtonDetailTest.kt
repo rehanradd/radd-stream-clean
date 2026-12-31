@@ -1505,6 +1505,22 @@ class TwoButtonDetailTest {
         assertTrue(
             shouldPublishDownloadProgress(moving, moving.copy(stalled = true), 1_000L, 1_001L),
         )
+        // PAUSED/PREPARING -> PAUSED/USER: same state, new word
+        // ("Preparing…" -> "Paused") — publishes at once, or Detail
+        // keeps saying Preparing after the pause/cancel lands.
+        val preparing = moving.copy(
+            state = DeviceDownloadState.PAUSED,
+            pauseKind = com.raddstream.app.data.downloads.DeviceDownloadPauseKind.PREPARING,
+        )
+        assertTrue(
+            shouldPublishDownloadProgress(
+                preparing,
+                preparing.copy(
+                    pauseKind = com.raddstream.app.data.downloads.DeviceDownloadPauseKind.USER,
+                ),
+                1_000L, 1_001L,
+            ),
+        )
     }
 
     @Test

@@ -2268,6 +2268,11 @@ class DeviceDownloadsRepository @Inject constructor(
         // refuses adoption (enqueue checks the kind) instead of
         // resurrecting a download the viewer just paused. No service
         // job exists yet, so no service intent is needed.
+        // A pause is a decision the in-flight resume/preparing
+        // pipelines must lose to: bump the generation at this door
+        // too, not only when the service intent lands, so a resume
+        // resolve already in flight cannot re-queue over it.
+        bumpDriveGeneration(id)
         if (current.state == DeviceDownloadState.PAUSED &&
             current.pauseKind == DeviceDownloadPauseKind.PREPARING
         ) {
@@ -2312,6 +2317,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 preparingInFlight.removeAll(batch.preparingIds.toSet())
             }
         }
+        (batch.servicePauseIds + batch.preparingIds)
+            .forEach { bumpDriveGeneration(it) }
         persist(batch.updated, durable = true)
         emit(batch.updated)
         batch.servicePauseIds.forEach { DownloadService.pause(context, it) }
@@ -2386,8 +2393,20 @@ class DeviceDownloadsRepository @Inject constructor(
             // never a server resolve, redirector rewrite or recipe
             // placeholder for a handle the server never issued. The
             // stored offset and the attempt cap above stand unchanged.
-            bumpDriveGeneration(id)
-            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+            update(id) {
+                if (it.state != DeviceDownloadState.PAUSED &&
+                    it.state != DeviceDownloadState.FAILED &&
+                    it.state != DeviceDownloadState.PARTIAL
+                ) {
+                    it
+                } else {
+                    bumpDriveGeneration(id)
+                    it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded))
+                }
+            }
+            if (entity(id)?.state != DeviceDownloadState.QUEUED) {
+                return DeviceResumeOutcome.NotResumable
+            }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
         }
@@ -2401,8 +2420,20 @@ class DeviceDownloadsRepository @Inject constructor(
             // starts a fresh attempt count, bytes restart only when
             // its mint actually wins (service copy-lock).
             val wave = if (manualRearm) null else waveExclusionForResume(current)
-            bumpDriveGeneration(id)
-            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null || manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = if (manualRearm) emptyList() else wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = if (manualRearm) emptyList() else wave?.second ?: it.failedCopyIds.orEmpty()) }
+            update(id) {
+                if (it.state != DeviceDownloadState.PAUSED &&
+                    it.state != DeviceDownloadState.FAILED &&
+                    it.state != DeviceDownloadState.PARTIAL
+                ) {
+                    it
+                } else {
+                    bumpDriveGeneration(id)
+                    it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null || manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = if (manualRearm) emptyList() else wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = if (manualRearm) emptyList() else wave?.second ?: it.failedCopyIds.orEmpty())
+                }
+            }
+            if (entity(id)?.state != DeviceDownloadState.QUEUED) {
+                return DeviceResumeOutcome.NotResumable
+            }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
         }
@@ -2436,8 +2467,20 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         // D12/3956: resuming a failed row counts as an attempt; a
         // user pause/resume does not (attemptsForResume).
-        bumpDriveGeneration(id)
-        update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+        update(id) {
+            if (it.state != DeviceDownloadState.PAUSED &&
+                it.state != DeviceDownloadState.FAILED &&
+                it.state != DeviceDownloadState.PARTIAL
+            ) {
+                it
+            } else {
+                bumpDriveGeneration(id)
+                it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (manualRearm) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded))
+            }
+        }
+        if (entity(id)?.state != DeviceDownloadState.QUEUED) {
+            return DeviceResumeOutcome.NotResumable
+        }
         runCatching { DownloadService.start(context, id) }
         return DeviceResumeOutcome.Started
     }
@@ -2557,6 +2600,11 @@ class DeviceDownloadsRepository @Inject constructor(
         keepOffsetWhenSameFile: Boolean = false,
         resetAttempts: Boolean = false,
     ): Boolean {
+        // Cancel/pause/remove during the resolve below must win:
+        // each bumps the drive generation, and a removed row is
+        // gone — re-checked after the await, before any delete,
+        // re-queue or service start can resurrect it.
+        val generationAtStart = driveGeneration(id)
         val current = load().firstOrNull { it.id == id }
         // F1 defense: a direct row never re-resolves (requestResume
         // already re-queues it above; no other caller may rewrite it).
@@ -2580,6 +2628,15 @@ class DeviceDownloadsRepository @Inject constructor(
             return false
         }
         val downloadUrl = freshDownloadUrl(handle, meta, downloadQualityParam(band ?: current?.band, current?.printLabel)) ?: return false
+        val stillResumable = load().firstOrNull { it.id == id }
+        if (stillResumable == null ||
+            driveGeneration(id) != generationAtStart ||
+            (stillResumable.state != DeviceDownloadState.PAUSED &&
+                stillResumable.state != DeviceDownloadState.FAILED &&
+                stillResumable.state != DeviceDownloadState.PARTIAL)
+        ) {
+            return false
+        }
         // Restart from zero, unless this is the same-handle expiry retry
         // and the fresh resolve names the same file: then the offset is
         // kept and the download resumes from it. resetResume also clears
@@ -2603,9 +2660,15 @@ class DeviceDownloadsRepository @Inject constructor(
         val boundHeaders = meta.headers.ifEmpty {
             if (keepOffset) current?.httpHeaders.orEmpty() else emptyMap()
         }
-        bumpDriveGeneration(id)
         update(id) {
-            it.copy(
+            if (it.state != DeviceDownloadState.PAUSED &&
+                it.state != DeviceDownloadState.FAILED &&
+                it.state != DeviceDownloadState.PARTIAL
+            ) {
+                it
+            } else {
+                bumpDriveGeneration(id)
+                it.copy(
                 url = downloadUrl,
                 handle = handle,
                 // A kept-offset same file keeps its validator; a
@@ -2655,8 +2718,10 @@ class DeviceDownloadsRepository @Inject constructor(
                     current?.bytesDownloaded ?: 0L,
                     it.bytesDownloaded,
                 ),
-            )
+                )
+            }
         }
+        if (entity(id)?.state != DeviceDownloadState.QUEUED) return false
         UrlHeaderRegistry.shared.registerForDownload(id, downloadUrl, boundHeaders)
         runCatching { DownloadService.start(context, id) }
         return true
@@ -2781,6 +2846,10 @@ class DeviceDownloadsRepository @Inject constructor(
         // Lane 5: snapshot before any delete path runs, so Undo can
         // re-queue this exact copy (see undoRemove).
         lastRemovedEntity = current
+        // A preparing row's tap pipeline loses its in-flight claim
+        // at once (its adoption already refuses a gone row); a
+        // cancel is never a pause, so nothing here stamps PAUSED.
+        synchronized(preparingInFlight) { preparingInFlight.remove(id) }
         // PARTIAL is stopped, not writing: delete directly instead of
         // depending on the service starting to cancel a job that is not
         // running (a refused service start left the row undeletable).
@@ -2791,9 +2860,30 @@ class DeviceDownloadsRepository @Inject constructor(
         ) {
             deleteOutput(current)
             removeEntry(id)
+            // This path never started the service, so it must clear
+            // the notices itself: the paused summary, detached
+            // foreground notice, failed notice and tap-to-resume
+            // notice otherwise keep offering Resume for the
+            // cancelled download (Detail/Downloads already agree
+            // the row is gone through the ledger flow).
+            DownloadService.refreshNotificationsAfterRemove(
+                context, downloads.value,
+            )
         } else {
-            // An active writer must close its stream before the file is deleted.
-            DownloadService.cancel(context, id)
+            // An active writer must close its stream before the file
+            // is deleted, so the service joins then deletes. Refuse
+            // the dying drive's late marks from this moment, and if
+            // the system refuses the service start the row must not
+            // stay undeletable behind a live-looking notice: fall
+            // back to the direct delete, exactly like PARTIAL.
+            bumpDriveGeneration(id)
+            if (!DownloadService.cancel(context, id)) {
+                deleteOutput(current)
+                removeEntry(id)
+                DownloadService.refreshNotificationsAfterRemove(
+                    context, downloads.value,
+                )
+            }
         }
     }
 
