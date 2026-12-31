@@ -164,6 +164,7 @@ fun DownloadQualitySelectorHeader(
             modifier = Modifier
                 .size(width = 50.dp, height = 75.dp) // token-exempt: exact 2/3 download card poster
                 .clip(RaddTokens.Shape.Poster),
+            surface = com.raddstream.app.images.ImageSurface.Thumb, // Team5: 50x75dp tile
             alignment = Alignment.TopCenter,
             // No fallback label: the title sits beside the poster,
             // painting it again inside the tile would duplicate it.

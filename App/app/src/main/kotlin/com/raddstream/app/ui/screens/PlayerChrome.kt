@@ -1207,6 +1207,12 @@ internal fun HorizontalPlayerControls(
         Box(Modifier.fillMaxSize().pointerInput(Unit) { // stable: key changes restarted detector mid-tap
             detectTapGestures(
                 onDoubleTap = { offset ->
+                    // Kids Lock in portrait: seats stay visible
+                    // (portrait rule) but seek/fullscreen/boost are
+                    // inert, exactly as landscape chrome hides.
+                    // Lock is set in landscape; collapsing to
+                    // portrait must not hand the controls back.
+                    if (stateNow.locked) return@detectTapGestures
                     pressShowStamp[0] = 0L
                     // Centre double-tap = fullscreen (locked rule);
                     // side double-tap = seek with ripple.
@@ -1238,6 +1244,7 @@ internal fun HorizontalPlayerControls(
                     }
                 },
                 onLongPress = {
+                    if (stateNow.locked) return@detectTapGestures
                     // Long-press overlay was landscape-only; horizontal
                     // had no boost at all. Same VM boost + top slider.
                     userRequested = true; autoHideElapsed = false; activityTick++
@@ -1293,7 +1300,9 @@ internal fun HorizontalPlayerControls(
             }
             if (controlsVisible || !actuallyPlaying) IconButton(
                 onClick = {
-                    if (horizontalTapKeepsPlayIntent(centreIcon)) {
+                    if (state.locked) {
+                        // Locked: centre seat visible, inert.
+                    } else if (horizontalTapKeepsPlayIntent(centreIcon)) {
                         userRequested = true; activityTick++
                     } else {
                         onTogglePlayPause()
@@ -1350,7 +1359,7 @@ internal fun HorizontalPlayerControls(
                     bufferedMs = state.displayBufferedMs,
                     identityKey = state.seekbarIdentityKey,
                     durationMs = state.displayDurationMs,
-                    enabled = state.displayDurationMs > 0L,
+                    enabled = state.displayDurationMs > 0L && !state.locked,
                     onSeek = onSeekTo,
                     onScrubPreview = onScrubPreview,
                     onScrubCommit = onScrubCommit ?: onSeekTo,
@@ -1359,7 +1368,7 @@ internal fun HorizontalPlayerControls(
                     playing = actuallyPlaying,
                     speed = effectiveSeekbarSpeed(state.speed, state.boosting),
                 )
-                IconButton(onClick = onFullscreen, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
+                IconButton(onClick = { if (!state.locked) onFullscreen() }, modifier = Modifier.size(48.dp).testTag("horizontal-player-fullscreen").semantics { contentDescription = "Fullscreen" }) {
                     Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
                 }
             }

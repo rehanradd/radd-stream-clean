@@ -98,6 +98,9 @@ internal fun GestureOverlay(
     onBoostStart: () -> Unit,
     onBoostEnd: () -> Unit,
     onSubtitleHud: (SubtitleHudValue) -> Unit,
+    // True while a vertical HUD drag is physically held, so the
+    // readout cannot fade under a still finger (see PlayerScreen).
+    onVerticalHudHold: (Boolean) -> Unit = {},
 ) {
     val settings = GestureSettings(
         skipMs = state.seekStepMs,
@@ -134,6 +137,7 @@ internal fun GestureOverlay(
     val latestOnVolume by rememberUpdatedState(onVolume)
     val latestOnBrightness by rememberUpdatedState(onBrightness)
     val latestOnSubtitleHud by rememberUpdatedState(onSubtitleHud)
+    val latestOnVerticalHudHold by rememberUpdatedState(onVerticalHudHold)
     // Batch8 research: pointerInput(Unit) lanes never restart, so
     // every callback must be read fresh — a stale first-composition
     // closure is a wrong-state bug waiting for a recomposition.
@@ -385,7 +389,14 @@ internal fun GestureOverlay(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val paneSize = latestPaneSize // batch4b fresh after rotation
+                    // The plane the finger actually touched, read live
+                    // at the down — the remembered pane size can lag a
+                    // movable expand/collapse by a frame, and a stale
+                    // width put the first post-expand drag in the
+                    // wrong half (brightness read as volume) while a
+                    // stale height mis-scaled the swipe. Lane A
+                    // already reads size live for the same reason.
+                    val paneSize = size
                     val startX = down.position.x
                     val startY = down.position.y
                     var lastY = startY
@@ -443,6 +454,7 @@ internal fun GestureOverlay(
                     val basePosition = latestPosition
                     var scrubTarget: Long? = null
                     var releasedNormally = false
+                    var hudHeld = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -463,22 +475,36 @@ internal fun GestureOverlay(
                             val dy = change.position.y - lastY
                             lastY = change.position.y
                             val totalDy = lastY - startY
+                            // Travel before the axis commits is real
+                            // finger travel: the committing event must
+                            // apply ALL of it, not just its own frame
+                            // delta, or every volume/brightness swipe
+                            // starts with a touch-slop-sized dead zone
+                            // and a short swipe barely moves the level.
+                            var effectiveDy = dy
                             if (axis == DominantAxis.NONE) {
                                 axis = dominantAxis(totalDx, totalDy, viewConfiguration.touchSlop)
                                 // A committed drag is not a tap: clear
                                 // any stale tap-suppress it would eat.
                                 if (axis != DominantAxis.NONE) suppressNextTapToggle[0] = false
+                                if (axis == DominantAxis.VERTICAL) {
+                                    effectiveDy = totalDy
+                                    if (!inBottomChrome && !latestSettings.lockGestures) {
+                                        hudHeld = true
+                                        latestOnVerticalHudHold(true)
+                                    }
+                                }
                             }
                             when (axis) {
                                 DominantAxis.VERTICAL -> if (!inBottomChrome) {
                                     if (inSubtitleZone && !latestSettings.lockGestures) {
                                         subtitleTotalDy = totalDy
-                                        val fraction = subtitleMoveFraction(dy, paneSize.height.toFloat())
+                                        val fraction = subtitleMoveFraction(effectiveDy, paneSize.height.toFloat())
                                         subtitleSeat = (subtitleSeat + fraction).coerceIn(0f, 0.4f)
                                         vm.setSubtitleBottomFraction(subtitleSeat)
                                         latestOnSubtitleHud(SubtitleHudValue.Position((subtitleSeat * 100).toInt()))
                                     } else {
-                                        when (val cmd = GestureMapper.onVerticalDrag(zone, dy, paneSize.height.toFloat(), latestSettings)) {
+                                        when (val cmd = GestureMapper.onVerticalDrag(zone, effectiveDy, paneSize.height.toFloat(), latestSettings)) {
                                             is DragCommand.BrightnessDelta -> latestOnBrightness(cmd.fractionPerSwipe)
                                             is DragCommand.VolumeDelta -> latestOnVolume(cmd.fractionPerSwipe)
                                             else -> Unit
@@ -510,6 +536,7 @@ internal fun GestureOverlay(
                             if (!inBottomChrome && axis != DominantAxis.NONE) change.consume()
                         }
                     } finally {
+                        if (hudHeld) latestOnVerticalHudHold(false)
                         suppressNextTapToggle[0] = false
                         if (axis == DominantAxis.HORIZONTAL) {
                             // Commit only on release; cancel/second

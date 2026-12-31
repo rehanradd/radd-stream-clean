@@ -191,33 +191,43 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                 // Learned pack offsets persist across restarts:
                 // bounded JSON in prefs, corrupt data drops, never
                 // blocks first frame or playback.
-                runCatching {
-                    val prefs = getSharedPreferences(
-                        "learned_offsets", Context.MODE_PRIVATE,
-                    )
-                    val gson = com.google.gson.Gson()
-                    val type = object :
-                        com.google.gson.reflect.TypeToken<
-                            List<com.raddstream.app.player.OffsetReport>>(
-                        ) {}.type
-                    val store = com.raddstream.app.player
-                        .PlayerSessionStore.Instance.learnedOffsets
-                    val saved: List<
-                        com.raddstream.app.player.OffsetReport>? =
-                        prefs.getString("reports", null)?.let {
+                // Perf (31 Dec 2026): deferred steps run on the
+                // main thread (posted after the first frame), and
+                // this one is prefs + Gson parsing — dispatch it
+                // like the download-resume and probe steps above,
+                // so it cannot jank the first Home scroll. The
+                // store tolerates a late restore (lookup misses
+                // until it lands, exactly as a cold start did
+                // before this step existed).
+                applicationScope.launch {
+                    runCatching {
+                        val prefs = getSharedPreferences(
+                            "learned_offsets", Context.MODE_PRIVATE,
+                        )
+                        val gson = com.google.gson.Gson()
+                        val type = object :
+                            com.google.gson.reflect.TypeToken<
+                                List<com.raddstream.app.player.OffsetReport>>(
+                            ) {}.type
+                        val store = com.raddstream.app.player
+                            .PlayerSessionStore.Instance.learnedOffsets
+                        val saved: List<
+                            com.raddstream.app.player.OffsetReport>? =
+                            prefs.getString("reports", null)?.let {
+                                runCatching {
+                                    gson.fromJson<List<
+                                        com.raddstream.app.player.OffsetReport>>(
+                                        it, type,
+                                    )
+                                }.getOrNull()
+                            }
+                        if (!saved.isNullOrEmpty()) store.restore(saved)
+                        store.saver = { reports ->
                             runCatching {
-                                gson.fromJson<List<
-                                    com.raddstream.app.player.OffsetReport>>(
-                                    it, type,
-                                )
-                            }.getOrNull()
-                        }
-                    if (!saved.isNullOrEmpty()) store.restore(saved)
-                    store.saver = { reports ->
-                        runCatching {
-                            prefs.edit().putString(
-                                "reports", gson.toJson(reports),
-                            ).apply()
+                                prefs.edit().putString(
+                                    "reports", gson.toJson(reports),
+                                ).apply()
+                            }
                         }
                     }
                 }

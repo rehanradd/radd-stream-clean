@@ -534,7 +534,7 @@ internal fun MyListLoadedContent(
                 text = notice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = maxOf(16.dp, com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp), vertical = 6.dp),
             )
         }
         // L5 (round 2): the count line is a designed line now — title
@@ -550,7 +550,7 @@ internal fun MyListLoadedContent(
             },
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = maxOf(16.dp, com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp), vertical = 2.dp),
         )
         // The sync/status line is gone on purpose (mockup, Nov
         // 2026): syncing happens silently, and a line about it is
@@ -582,8 +582,10 @@ internal fun MyListLoadedContent(
                 contentPadding = PaddingValues(
                     top = RaddTokens.Space.Sm,
                     bottom = RaddTokens.Space.BottomClearance,
-                    start = RaddTokens.Space.Gutter,
-                    end = RaddTokens.Space.Gutter,
+                    // Phone gutter 12; foldable/tablet wider side
+                    // air like Search/Browse (columns are adaptive).
+                    start = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
+                    end = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.RailGap),
                 // L5 (round 2): the 14dp vertical gaps were off the 8dp

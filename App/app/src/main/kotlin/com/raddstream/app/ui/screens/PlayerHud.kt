@@ -175,8 +175,14 @@ internal fun DoubleTapRipple(state: PlayerUiState) {
 }
 
 internal sealed class Hud {
-    data class Brightness(val value: Float) : Hud()
-    data class Volume(val value: Float) : Hud()
+    // The nonce is load-bearing, not decoration: at the cap/floor a
+    // continued drag produces the SAME value, and an equal Hud neither
+    // recomposes nor restarts the caller's LaunchedEffect(hud) lifetime
+    // — the readout vanished mid-drag while the finger was still moving.
+    // A fresh nonce per drag event keeps it up until the finger stops,
+    // the same trick the double-tap ripple already uses.
+    data class Brightness(val value: Float, val nonce: Long = 0L) : Hud()
+    data class Volume(val value: Float, val nonce: Long = 0L) : Hud()
     /** A subtitle-gesture readout, shown as a pill. The value travels; the label is
      *  formatted where it is drawn, because the gesture lanes cannot call stringResource. */
     data class Subtitle(val value: SubtitleHudValue) : Hud()
@@ -225,11 +231,33 @@ internal data class EdgeIndicatorSpec(
     val kind: EdgeKind,
 )
 
+// Locked seat width: widest readout ("200%") fits, so 5% -> 100% ->
+// 200% never widens the column and walks the track/icon inward
+// mid-drag (landscape seats-locked rule applied to the HUD itself).
+internal const val EDGE_SEAT_WIDTH_DP = 40
+
 internal fun edgeIndicatorSpec(hud: Hud): EdgeIndicatorSpec? = when (hud) {
-    is Hud.Brightness -> EdgeIndicatorSpec(EdgeSide.LEFT, hud.value.coerceIn(0f, 1f), EdgeKind.BRIGHTNESS)
-    is Hud.Volume -> EdgeIndicatorSpec(EdgeSide.RIGHT, (hud.value / 2f).coerceIn(0f, 1f), EdgeKind.VOLUME)
+    // NaN-safe: coerceIn passes NaN through, and a NaN fraction reaches
+    // fillMaxHeight / roundToInt, which throw. A non-finite level reads
+    // as an empty track, never a crash in transient paint.
+    is Hud.Brightness -> EdgeIndicatorSpec(
+        EdgeSide.LEFT,
+        if (hud.value.isFinite()) hud.value.coerceIn(0f, 1f) else 0f,
+        EdgeKind.BRIGHTNESS,
+    )
+    is Hud.Volume -> EdgeIndicatorSpec(
+        EdgeSide.RIGHT,
+        if (hud.value.isFinite()) (hud.value / 2f).coerceIn(0f, 1f) else 0f,
+        EdgeKind.VOLUME,
+    )
     is Hud.Subtitle -> null
 }
+
+/** The one percent both the visible number and the spoken label use,
+ *  derived from the clamped spec — never the raw value, which could
+ *  announce 250% over a track already pinned at its 200% end. Pure. */
+internal fun edgePercent(spec: EdgeIndicatorSpec): Int =
+    ((if (spec.kind == EdgeKind.VOLUME) spec.fraction * 2f else spec.fraction) * 100f).roundToInt()
 
 /**
  * What a subtitle gesture changed — a value, not a sentence. The lanes report these and the
@@ -256,15 +284,18 @@ internal sealed interface SubtitleHudValue {
 internal fun EdgeFeedbackLine(hud: Hud) {
     // The subtitle readout is a centred pill (SubtitleToast), not an edge line.
     val spec = edgeIndicatorSpec(hud) ?: return
-    val label = when (hud) {
-        is Hud.Brightness -> stringResource(R.string.player_brightness, (hud.value * 100).roundToInt())
-        is Hud.Volume -> stringResource(R.string.player_volume, (hud.value * 100).roundToInt())
-        is Hud.Subtitle -> "" // unreachable: the spec is null above; the when must stay exhaustive
+    // The spoken label and painted percent read the SAME clamped
+    // fraction the track shows — never the raw value, which could
+    // announce 250% over a track pinned at 200% (or throw on NaN).
+    val percent = edgePercent(spec)
+    val label = when (spec.kind) {
+        EdgeKind.BRIGHTNESS -> stringResource(R.string.player_brightness, percent)
+        EdgeKind.VOLUME -> stringResource(R.string.player_volume, percent)
     }
     val icon = when (spec.kind) {
         EdgeKind.BRIGHTNESS -> painterResource(R.drawable.ic_player_brightness_medium)
         EdgeKind.VOLUME -> painterResource(
-            if (hud is Hud.Volume && hud.value <= 0f) {
+            if (spec.kind == EdgeKind.VOLUME && spec.fraction <= 0f) {
                 R.drawable.ic_player_volume_muted
             } else {
                 R.drawable.ic_player_volume_up
@@ -288,15 +319,18 @@ internal fun EdgeFeedbackLine(hud: Hud) {
             // the icon's spoken label ("Volume 80%") is the announced text.
             Modifier
                 .padding(horizontal = 12.dp)
+                .width(EDGE_SEAT_WIDTH_DP.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // MX: % on top.
             Text(
-                text = stringResource(R.string.player_percent, ((if (spec.kind == EdgeKind.VOLUME) spec.fraction * 2f else spec.fraction) * 100).roundToInt()),
+                text = stringResource(R.string.player_percent, percent),
                 color = Color.White,
                 fontSize = brandSp(12),
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.clearAndSetSemantics {},
             )
             Spacer(Modifier.height(6.dp))

@@ -405,6 +405,7 @@ internal fun ActorContent(
                                     CatalogImage(
                                         url = url, contentDescription = person.name,
                                         fallbackLabel = null, alignment = Alignment.TopCenter,
+                                        surface = com.raddstream.app.images.ImageSurface.Thumb, // Team5: 84dp tile
                                         modifier = Modifier.size(width = 84.dp, height = 84.dp)
                                             .clip(RoundedCornerShape(8.dp)),
                                     )
@@ -477,6 +478,7 @@ internal fun ActorContent(
                         contentDescription = null,
                         fallbackLabel = null,
                         alignment = Alignment.TopCenter,
+                        surface = com.raddstream.app.images.ImageSurface.Thumb, // Team5: 32dp avatar
                         modifier = Modifier.size(32.dp).clip(CircleShape),
                     )
                 } else {
@@ -534,6 +536,7 @@ private fun ActorHero(
                 contentDescription = name,
                 fallbackLabel = null,
                 alignment = Alignment.TopCenter,
+                surface = com.raddstream.app.images.ImageSurface.Hero, // Team5: full-width hero, was Rail 342
                 onLoadFailed = { photoFailed = true },
                 loadingDeadlineMs = 8_000,
                 modifier = Modifier.fillMaxSize(),

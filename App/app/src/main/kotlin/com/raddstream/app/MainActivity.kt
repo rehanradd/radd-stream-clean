@@ -106,6 +106,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var remoteConfigWatcher: RemoteConfigWatcher
 
+    @Inject
+    lateinit var connectivityProbe: ConnectivityProbe
+
     /**
      * A file another app asked us to play, waiting for the graph that can route it. It is
      * composition state on the activity, not a local in [setContent], because the cold-start
@@ -373,10 +376,29 @@ class MainActivity : ComponentActivity() {
                 serverSettingsRepository.dataSaver.catch { emit(true) }
             }
             val dataSaver by dataSaverPreference.collectAsState(initial = true)
+            // Perf (31 Dec 2026): the network class used to be read
+            // inline here — a Settings read plus ConnectivityManager
+            // binder calls on EVERY root recomposition (any of the
+            // flows above emitting re-ran it), yet a network change
+            // alone triggered no recomposition, so the "live" read
+            // was neither cheap nor live. Observe it instead: one
+            // callback registration, distinct emissions only, and a
+            // Wi-Fi join/leave now flips the hero gate by itself.
+            // Seeded with the same one-shot read, so frame 1 is
+            // unchanged.
+            val networkClassFlow = remember(connectivityProbe) {
+                connectivityProbe.observe()
+            }
+            val initialNetworkClass = remember(connectivityProbe) {
+                ConnectivityProbe.current(this@MainActivity)
+            }
+            val networkClass by networkClassFlow.collectAsState(
+                initial = initialNetworkClass,
+            )
             val autoplayPreviewsEffective = DataSaver.autoplayAllowed(
                 autoplayOn = autoplayPreviews,
                 dataSaver = dataSaver,
-                onWifi = ConnectivityProbe.current(this@MainActivity) == NetworkClass.WIFI,
+                onWifi = networkClass == NetworkClass.WIFI,
             )
 
             // MX #7 — Kids Lock: whether Kids Mode is on. UNKNOWN (null)

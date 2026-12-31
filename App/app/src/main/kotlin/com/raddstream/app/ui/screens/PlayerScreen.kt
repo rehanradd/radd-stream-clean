@@ -51,7 +51,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -102,7 +101,9 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.CacheAffordance
+import com.raddstream.app.player.BrightnessWindowSession
 import com.raddstream.app.player.initialBrightnessBase
+import com.raddstream.app.player.nextBrightnessValue
 import com.raddstream.app.player.GestureMapper
 import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.PlayerCenterFeedback
@@ -183,6 +184,14 @@ import kotlinx.coroutines.launch
  * could be read at all). Any interaction resets the clock.
  */
 internal const val PLAYER_CONTROLS_AUTO_HIDE_MS: Long = 8_000L
+
+/**
+ * The one window-brightness session for the (single-activity) app:
+ * refcounted so a movable expand/collapse dispose can never restore
+ * system brightness over the surviving instance's level. See
+ * [BrightnessWindowSession].
+ */
+private val brightnessWindowSession = BrightnessWindowSession()
 
 @Composable
 fun PlayerScreen(
@@ -479,9 +488,19 @@ internal fun PlayerScreenContent(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    var brightness by remember { mutableFloatStateOf(-1f) } // -1 → follow system
-    val brightnessHolder = remember { floatArrayOf(-1f) }
+    // The held brightness level lives in the VM beside userVolume
+    // (state.brightness, -1 = follow system) so it survives the
+    // movable expand/collapse remount; only the first-drag seed —
+    // where the screen already is — is composition-local, read once.
+    val brightnessSeedHolder = remember { floatArrayOf(-1f) }
     var hud by remember { mutableStateOf<Hud?>(null) }
+    // Every HUD event bumps the tick: at a clamp (0%/200%/floor) or
+    // inside one rounded percent, consecutive Hud values are EQUAL,
+    // so LaunchedEffect(hud) alone never restarted and the readout
+    // faded mid-drag. hudHeld covers the still finger: no events at
+    // all while held, so the fade waits for release, then runs.
+    var hudTick by remember { mutableLongStateOf(0L) }
+    var hudHeld by remember { mutableStateOf(false) }
     var snackbar by remember { mutableStateOf<PlayerSnackbar?>(null) }
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     // Seekbar-drag target only (the gesture scrub sets scrubPreviewMs
@@ -570,16 +589,23 @@ internal fun PlayerScreenContent(
         // Manual entry carries the CURRENT auto-enter eligibility:
         // a refused manual entry must not disarm auto-PiP (the old
         // autoEnter=false params stuck, and nothing re-armed them).
-        autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked),
+        autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked, audioOnly = state.audioOnly),
     )
     val pipScope = rememberCoroutineScope()
     // 3714: entering PiP with a sheet's dialog window still up (More ->
     // PiP hid the flag but the sheet was mid slide-down) rode the shrink
     // and could leave a black window expand taps could not restore.
     // Clear every sheet first; if one was up, let it finish leaving.
+    val pipRefusedText = stringResource(R.string.player_pip_refused)
     val launchPip: () -> Unit = {
+        // Sound-only has no picture to shrink: refuse with a word
+        // instead of a placeholder window (auto-enter is gated in
+        // pipAutoEnterEnabled; this is the manual seat).
+        if (state.audioOnly && !state.locked) {
+            snackbar = PlayerSnackbar(pipRefusedText)
+        }
         // P1-8: no PiP door at all while locked (Kids Lock).
-        if (!state.locked) {
+        if (!state.locked && !state.audioOnly) {
             val sheetWasUp = state.anySheetVisible
             vm.hideAllSheets()
             // Auto-enter (pre-S ON_PAUSE) must enter now, not after a delay.
@@ -624,7 +650,7 @@ internal fun PlayerScreenContent(
     val lifecycleOwner = (activity as? LifecycleOwner) ?: (context as? LifecycleOwner)
     // Fresh params on every eligibility/aspect/rect change (Android 12+
     // auto-enter reads params at gesture start, not onUserLeaveHint).
-    LaunchedEffect(activity, state.autoPip, state.playWhenReady, state.isPlaying, state.isLive, state.videoAspectRatio, pipSourceRect, inPipState, state.locked) {
+    LaunchedEffect(activity, state.autoPip, state.playWhenReady, state.isPlaying, state.isLive, state.videoAspectRatio, pipSourceRect, inPipState, state.locked, state.audioOnly) {
         val act = activity ?: return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // 3677: pipParams adds play/pause-only action (no movie
@@ -641,7 +667,7 @@ internal fun PlayerScreenContent(
                 sourceRect = pipSourceRect?.let {
                     pipSourceRectHint(it, state.videoAspectRatio)
                 },
-                autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked),
+                autoEnter = PlayerAuditPolicy.pipAutoEnterEnabled(state.autoPip, state.playWhenReady, state.isLive, inPipState, locked = state.locked, audioOnly = state.audioOnly),
                 isPlaying = state.isPlaying,
             )
             runCatching { act.setPictureInPictureParams(params) }
@@ -659,10 +685,10 @@ internal fun PlayerScreenContent(
         }
     }
     val latestLaunchPip by rememberUpdatedState(launchPip)
-    DisposableEffect(lifecycleOwner, state.autoPip, state.playWhenReady, state.isLive, state.locked) {
+    DisposableEffect(lifecycleOwner, state.autoPip, state.playWhenReady, state.isLive, state.locked, state.audioOnly) {
         val owner = lifecycleOwner ?: return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE && state.autoPip && state.playWhenReady && !state.isLive && !state.locked &&
+            if (event == Lifecycle.Event.ON_PAUSE && state.autoPip && state.playWhenReady && !state.isLive && !state.locked && !state.audioOnly &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
                 isPipAllowedBySystem(context) && activity?.isInPictureInPictureMode != true
@@ -691,7 +717,10 @@ internal fun PlayerScreenContent(
         val insets = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
         insets?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val originalBrightness = window?.attributes?.screenBrightness
+        // Refcounted: a movable remount's dispose must not restore
+        // system brightness over the surviving instance (see
+        // BrightnessWindowSession); only the last holder restores.
+        brightnessWindowSession.acquire(window?.attributes?.screenBrightness)
         // Orientation on entry is NOT written here any more
         // (28 Dec 2026): the shape-driven single writer below asks
         // for landscape for the full player (Video-audit #18: Play
@@ -702,11 +731,13 @@ internal fun PlayerScreenContent(
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             insets?.show(WindowInsetsCompat.Type.systemBars())
-            window?.let {
-                val attrs = it.attributes
-                attrs.screenBrightness =
-                    originalBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                it.attributes = attrs
+            brightnessWindowSession.release()?.let { restore ->
+                window?.let {
+                    val attrs = it.attributes
+                    attrs.screenBrightness =
+                        restore.value ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    it.attributes = attrs
+                }
             }
             // Session 158 (S5): UNSPECIFIED alone does not snap the app
             // back on a device whose rotation is locked (a cloud device,
@@ -819,11 +850,18 @@ internal fun PlayerScreenContent(
         }
     }
 
-    // Brightness override from the left-half vertical gesture.
-    LaunchedEffect(brightness) {
+    // Brightness override from the right-half vertical gesture.
+    // -1 (never dragged) applies NOTHING: writing -1 on first
+    // composition clobbered whatever window level was already in
+    // force, and follow-system is the window's untouched state.
+    // A held level re-applies on every (re)mount, so a movable
+    // expand/collapse keeps the viewer's brightness either dispose
+    // order (the session restore above is refcounted to match).
+    LaunchedEffect(state.brightness) {
+        if (state.brightness < 0f) return@LaunchedEffect
         activity?.let { a ->
             val attrs = a.window.attributes
-            attrs.screenBrightness = brightness.coerceIn(-1f, 1f)
+            attrs.screenBrightness = state.brightness.coerceIn(0f, 1f)
             a.window.attributes = attrs
         }
     }
@@ -958,8 +996,8 @@ internal fun PlayerScreenContent(
     }
 
     // HUD + settled banner fades.
-    LaunchedEffect(hud) {
-        if (hud != null) {
+    LaunchedEffect(hud, hudTick, hudHeld) {
+        if (hud != null && !hudHeld) {
             delay(CinemaChrome.HUD_LIFETIME_MS)
             hud = null
         }
@@ -1205,7 +1243,7 @@ internal fun PlayerScreenContent(
                 interactTick = System.nanoTime()
             },
             onBrightness = { frac ->
-                if (brightnessHolder[0] < 0f) {
+                if (brightnessSeedHolder[0] < 0f) {
                     // PL-9: the drag starts where the screen already is — the window's
                     // own brightness first, then the system brightness — never an
                     // assumed 0.5 that jumps a dim screen to half brightness on touch.
@@ -1217,15 +1255,15 @@ internal fun PlayerScreenContent(
                             -1,
                         ).takeIf { it >= 0 }?.div(255f)
                     }.getOrNull()
-                    brightnessHolder[0] = initialBrightnessBase(windowBrightness, system01)
+                    brightnessSeedHolder[0] = initialBrightnessBase(windowBrightness, system01)
                 }
-                // Floor above black: a full swipe down must not
-                // shade the picture into a black screen — but a
-                // screen already dimmer than the floor must not
-                // jump UP to it on first touch either.
-                brightnessHolder[0] = nextBrightness(brightnessHolder[0], frac)
-                brightness = brightnessHolder[0]
-                hud = Hud.Brightness(brightness)
+                // Accumulated on the VM's live level like volume
+                // (B3634); the seed only starts the first drag.
+                // Floor above black is nextBrightnessValue's rule:
+                // a full swipe down must not shade the picture
+                // black, nor jump a dimmer screen UP to the floor.
+                val level = vm.adjustBrightness(frac, brightnessSeedHolder[0])
+                hud = Hud.Brightness(level, System.nanoTime()); hudTick++
                 // Player review D6: a brightness drag is activity — the chrome
                 // must not hide mid-gesture, exactly like a scrub or a tap does.
                 interactTick = System.nanoTime()
@@ -1238,7 +1276,7 @@ internal fun PlayerScreenContent(
                 // alone under-read (boost 150% + gesture 100%
                 // showed 100% while 150% played) and kept climbing
                 // past the cap where the sound no longer changed.
-                hud = Hud.Volume(volumeHudValue(state.audioBoostLevel, v))
+                hud = Hud.Volume(volumeHudValue(state.audioBoostLevel, v), System.nanoTime()); hudTick++
                 // Player review D6: same as brightness — a volume drag is
                 // activity, so it resets the auto-hide timer.
                 interactTick = System.nanoTime()
@@ -1257,8 +1295,9 @@ internal fun PlayerScreenContent(
                 interactTick = System.nanoTime()
             },
             onBoostEnd = vm::endBoost,
+            onVerticalHudHold = { hudHeld = it },
             onSubtitleHud = {
-                hud = Hud.Subtitle(it)
+                hud = Hud.Subtitle(it); hudTick++
                 interactTick = System.nanoTime()
             },
         )
@@ -2206,11 +2245,8 @@ internal fun moreFullscreenRowAction(
  * on the first downward touch and the HUD then claimed 5% for a
  * drag that asked for dimmer. Pure.
  */
-internal fun nextBrightness(current: Float, delta: Float): Float {
-    val base = if (current.isFinite()) current.coerceIn(0f, 1f) else 0.5f
-    val step = if (delta.isFinite()) delta else 0f
-    return (base + step).coerceIn(minOf(0.05f, base), 1f)
-}
+internal fun nextBrightness(current: Float, delta: Float): Float =
+    nextBrightnessValue(current, delta)
 
 /**
  * Volume readout value (0..2, the HUD's unit): the total gain

@@ -70,7 +70,7 @@ fun MaintenanceScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, 32).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -117,7 +117,7 @@ fun MaintenanceScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, 16).dp)
                     .height(56.dp),
             ) {
                 Icon(

@@ -6,12 +6,15 @@ import com.raddstream.app.ui.screens.EdgeSide
 import com.raddstream.app.ui.screens.Hud
 import com.raddstream.app.ui.screens.SubtitleHudValue
 import com.raddstream.app.player.ScreenZone
+import com.raddstream.app.ui.screens.EDGE_SEAT_WIDTH_DP
 import com.raddstream.app.ui.screens.edgeIndicatorSpec
+import com.raddstream.app.ui.screens.edgePercent
 import com.raddstream.app.ui.screens.nextEpisodePillBottomDp
 import com.raddstream.app.ui.screens.rippleLabel
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -112,6 +115,36 @@ class CinemaChromeTest {
     fun fractionsAreClampedToTheTrack() {
         assertEquals(1f, edgeIndicatorSpec(Hud.Brightness(1.5f))?.fraction ?: -1f, 0.001f)
         assertEquals(0f, edgeIndicatorSpec(Hud.Volume(-0.2f))?.fraction ?: -1f, 0.001f)
+    }
+
+    @Test
+    fun nonFiniteAndOverRangeValuesClampInsteadOfCrashing() {
+        // coerceIn(NaN) is NaN: the old spec handed NaN to
+        // fillMaxHeight/roundToInt. A non-finite level paints an
+        // empty track; over-range announces the pinned percent.
+        assertEquals(0f, edgeIndicatorSpec(Hud.Volume(Float.NaN))?.fraction ?: -1f, 0.001f)
+        assertEquals(0f, edgeIndicatorSpec(Hud.Brightness(Float.NaN))?.fraction ?: -1f, 0.001f)
+        assertEquals(0f, edgeIndicatorSpec(Hud.Volume(Float.POSITIVE_INFINITY))?.fraction ?: -1f, 0.001f)
+        assertEquals(200, edgePercent(edgeIndicatorSpec(Hud.Volume(2.5f))!!))
+        assertEquals(100, edgePercent(edgeIndicatorSpec(Hud.Brightness(1.5f))!!))
+        assertEquals(0, edgePercent(edgeIndicatorSpec(Hud.Volume(-0.2f))!!))
+        assertEquals(60, edgePercent(edgeIndicatorSpec(Hud.Volume(0.6f))!!))
+    }
+
+    @Test
+    fun edgeSeatWidthIsLockedForWidestReadout() {
+        // 5% -> 100% -> 200% must not widen the column and walk the
+        // track inward mid-drag.
+        assertEquals(40, EDGE_SEAT_WIDTH_DP)
+    }
+
+    @Test
+    fun hudNonceKeepsTheReadoutAliveAtTheCap() {
+        // Same value, fresh nonce: not equal, so the caller's
+        // LaunchedEffect(hud) lifetime restarts and the readout
+        // cannot vanish mid-drag at 100%/floor.
+        assertTrue(Hud.Brightness(1f, 1L) != Hud.Brightness(1f, 2L))
+        assertTrue(Hud.Volume(2f, 1L) != Hud.Volume(2f, 2L))
     }
 
     @Test

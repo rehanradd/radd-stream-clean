@@ -65,6 +65,16 @@ object ResponsiveLayout {
         return maxOf(12, centred)
     }
 
+    /**
+     * [readableSidePaddingDp] for a screen whose shipped phone
+     * padding is wider than the 12dp gutter (Setup 28, Maintenance /
+     * DeadLink 32, their buttons 16): phone keeps its exact padding,
+     * a foldable/tablet window centres the same readable column
+     * instead of stretching the form/button edge to edge.
+     */
+    fun readableSidePaddingDp(screenWidthDp: Int, phonePaddingDp: Int): Int =
+        maxOf(phonePaddingDp, readableSidePaddingDp(screenWidthDp))
+
     /** Width left for content inside [readableSidePaddingDp]. */
     fun readableContentWidthDp(screenWidthDp: Int): Int =
         (screenWidthDp - 2 * readableSidePaddingDp(screenWidthDp)).coerceAtLeast(0)
@@ -137,4 +147,23 @@ object ResponsiveLayout {
      * the peek card lands off-screen.
      */
     fun heroInfoCardMaxWidthDp(): Int = 420
+
+    /**
+     * Home rail card limit: the panel's [panelLimit] (a phone-sized
+     * count, e.g. 6) is the floor, never the ceiling on a wide
+     * window. A 1280dp tablet landscape fits ~9 rail posters, so a
+     * 6-card cap painted 6 posters then ~40% empty rail (Limrun
+     * tablet, 31 Dec 2026). The limit rises to fill the window plus
+     * one peek card so the rail still reads as scrollable; items
+     * already fetched are reused, no extra request. Phone widths
+     * keep the panel limit exactly (fill count stays below it).
+     * Rail geometry: 12dp margin each side, 8dp gap
+     * (CardGeometry.HOME_RAIL_MARGIN_DP / HOME_RAIL_GAP_DP).
+     */
+    fun homeRailLimit(panelLimit: Int, screenWidthDp: Int, cardWidthDp: Int): Int {
+        val cell = (cardWidthDp + 8).coerceAtLeast(1)
+        val available = (screenWidthDp - 24 + 8).coerceAtLeast(0)
+        val fillPlusPeek = (available + cell - 1) / cell + 1
+        return maxOf(panelLimit, fillPlusPeek).coerceIn(3, 50)
+    }
 }

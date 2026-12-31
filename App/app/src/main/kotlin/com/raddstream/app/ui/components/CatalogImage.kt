@@ -137,6 +137,25 @@ internal fun catalogImageCacheKey(clean: String, widthPx: Int, heightPx: Int, fi
     "$clean@${widthPx}x${heightPx}:${if (fitWideArt) "fit" else "fill"}"
 
 /**
+ * Team5 lightness: the ONE effective-fit verdict. Scale, memory key and
+ * placeholder key must all read it — the placeholder used raw
+ * [fitWideArt] while the memory key used fit-or-off-centre, so every
+ * TopCenter tile (cast/actor thumbs) asked the placeholder cache for a
+ * `:fill` bitmap that was stored as `:fit`: a guaranteed miss and a
+ * skeleton flash on screen return even though the bitmap was in RAM.
+ */
+internal fun effectiveCatalogFit(fitWideArt: Boolean, alignmentCentered: Boolean): Boolean =
+    fitWideArt || !alignmentCentered
+
+/** Power-of-two sample so a bundled decode lands at/above the slot, never full-size for a thumb. Pure. */
+internal fun bundledDecodeSampleSize(srcW: Int, srcH: Int, targetW: Int, targetH: Int): Int {
+    if (srcW <= 0 || srcH <= 0 || targetW <= 0 || targetH <= 0) return 1
+    var sample = 1
+    while (srcW / (sample * 2) >= targetW && srcH / (sample * 2) >= targetH) sample *= 2
+    return sample
+}
+
+/**
  * b3745 shared display/prefetch request builder: ONE place decides the
  * bypass (focal/still/logo art direct, rails proxied), the sized URL and
  * the relative-art resolve. Prefetch previously re-derived bypass without
@@ -166,12 +185,12 @@ fun CatalogImage(
     contentScale: ContentScale = ContentScale.Crop,
     /**
      * Speed audit S-7 (Dec 2026): which surface this image paints into. The request size comes
-     * from the surface, not from the quality cap alone — a rail asks for 360 px, the detail
-     * header poster 720 px, a hero backdrop 1080x608 — so rails stop over-fetching ~2x and the
+     * from the surface, not from the quality cap alone — a rail asks for 342 px, the detail
+     * header poster 500 px, a hero backdrop 780x439 — so rails stop over-fetching ~2x and the
      * hero stops decoding a square it then crops. Defaults to [ImageSurface.Rail]: most call
      * sites are poster tiles, and a tile that never names its surface still gets the rail size
      * instead of the old 640 px square. The quality cap still applies to poster-class surfaces
-     * (see [ImageSurface]); only the focal surfaces' targets (hero 1080, detail poster 720)
+     * (see [ImageSurface]); only the focal surfaces' targets (hero 780, detail poster 500)
      * stand above it.
      */
     surface: ImageSurface = ImageSurface.Rail,
@@ -372,11 +391,22 @@ fun CatalogImage(
     // the motion system already uses for everything else).
     val crossfadeMs = if (rememberReduceMotion()) 0 else 200
 
+    // Team5: sizing decision first — bundled art decodes at the same
+    // exact surface size as network art (hero 780 / rail 342 / detail 500).
+    val decision = ImageSizingPolicy.decideForSurface(
+        surface = surface,
+        qualityWidthPx = sizing.posterMaxWidthPx,
+        imagesAllowedOnMobileData = sizing.imagesAllowedOnMobileData,
+        metered = metered,
+        dataSaver = sizing.dataSaver,
+    )
     // Bundled seed art: decode the asset directly (see BundledCatalogImage).
     val bundledPath = ArtUrlPolicy.bundledAssetPath(url)
     if (bundledPath != null) {
         BundledCatalogImage(
             bundledPath = bundledPath,
+            targetWidthPx = decision.widthPx,
+            targetHeightPx = decision.heightPx,
             contentDescription = contentDescription,
             modifier = modifier,
             alignment = alignment,
@@ -412,13 +442,6 @@ fun CatalogImage(
     // b3745: key the request on the sizing DECISION, not the raw sizing
     // inputs — a quality-cap change above this surface's target yields the
     // same decision and must not rebuild (flicker) every tile.
-    val decision = ImageSizingPolicy.decideForSurface(
-        surface = surface,
-        qualityWidthPx = sizing.posterMaxWidthPx,
-        imagesAllowedOnMobileData = sizing.imagesAllowedOnMobileData,
-        metered = metered,
-        dataSaver = sizing.dataSaver,
-    )
     val (request, artRefused) = remember(url, decision, serverKey, allowAnyHost, attempt, crossfadeMs, surface, fitWideArt, bypassResizeProxy, alignment) {
         // B2 (home review, 2026-11-15): a TMDB /original/ poster is a
         // full-size file Coil downloads whole and downsamples locally —
@@ -437,30 +460,31 @@ fun CatalogImage(
         // viewer's mobile data — must not block it. A fresh install on
         // mobile data still opens on real posters, not fallback cards.
         val loadable = forceLoad || decision.shouldLoad || ArtUrlPolicy.isBundledAsset(clean)
+        val effectiveFit = effectiveCatalogFit(fitWideArt, alignment == Alignment.Center)
         val built = if (clean != null && loadable && allowed) {
             ImageRequest.Builder(context)
                 .data(clean)
                 // Speed audit S-7 (Dec 2026): the decode size is the
                 // surface's size, not a square at the quality cap — a
-                // rail decodes 360x540, a hero 1080x608, so the bytes
+                // rail decodes 342x513, a hero 780x439, so the bytes
                 // match the pixels on screen and the hero is never a
                 // square cropped to wide.
                 .size(decision.widthPx, decision.heightPx)
-                .scale(if (fitWideArt || alignment != Alignment.Center) Scale.FIT else Scale.FILL) // b3765 head: Coil FILL center-crops at decode, defeating TopCenter
+                .scale(if (effectiveFit) Scale.FIT else Scale.FILL) // b3765 head: Coil FILL center-crops at decode, defeating TopCenter
                 // Revyl 3424: scroll-back must paint the cached bitmap
                 // at once, not the green loading frame (hero blanked).
-                // Cache key must name the size too: rail 360x540
-                // and hero 1080x608 of one URL collided on the
+                // Cache key must name the size too: rail 342x513
+                // and hero 780x439 of one URL collided on the
                 // bare URL key, painting the wrong-sized (or
                 // blank) bitmap on the other surface (3647).
-                .memoryCacheKey(catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt || alignment != Alignment.Center))
+                .memoryCacheKey(catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, effectiveFit))
                 // 3791: stable disk key per URL (any size) so My List /
                 // Home re-entry and auto-retry hit disk, not network.
                 .diskCacheKey(catalogDiskCacheKey(clean))
                 .placeholderMemoryCacheKey(
                     // b3745: DetailPoster placeholder is the rail copy the
-                    // viewer just tapped (360, proxied) — keying the
-                    // 720 copy missed and flashed the branded tile.
+                    // viewer just tapped (342, proxied) — keying the
+                    // 500 copy missed and flashed the branded tile.
                     // Perf (Scope A): the rail tile (PosterCard) decodes
                     // FILL under a `…:fill` key, so the placeholder must
                     // ask for `fill` — `fit` here never hit the tapped
@@ -474,10 +498,12 @@ fun CatalogImage(
                         if (railClean != null) {
                             catalogImageCacheKey(railClean, rail.widthPx, rail.heightPx, fitWideArt = false)
                         } else {
-                            catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt)
+                            catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, effectiveFit)
                         }
                     } else {
-                        catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt)
+                        // Team5: same effective fit as the memory key
+                        // above, or the placeholder always misses.
+                        catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, effectiveFit)
                     },
                 )
                 // Lane4 cache-forever: catalog art is immutable per
@@ -1314,6 +1340,8 @@ interface ImageSizingEntryPoint {
 @Composable
 private fun BundledCatalogImage(
     bundledPath: String,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
     contentDescription: String?,
     modifier: Modifier,
     alignment: Alignment,
@@ -1338,9 +1366,16 @@ private fun BundledCatalogImage(
     // shipped app never sets inspection mode, so its async path is
     // unchanged.
     val inInspectionMode = LocalInspectionMode.current
-    var bundledBitmap by remember(bundledPath, inInspectionMode) {
+    // Team5 lightness: process-wide bundled cache — before this every
+    // screen return re-decoded the asset and flashed the fallback card
+    // (no-reload violation), and duplicate tiles each held their own
+    // full-size bitmap. A cache hit paints on the first frame.
+    val cacheKey = "$bundledPath@${targetWidthPx}x$targetHeightPx"
+    var bundledBitmap by remember(cacheKey, inInspectionMode) {
         mutableStateOf(
-            if (inInspectionMode) decodeBundledAsset(context, bundledPath) else null,
+            bundledArtCache.get(cacheKey)
+                ?: if (inInspectionMode) decodeBundledAsset(context, bundledPath, targetWidthPx, targetHeightPx)
+                    ?.also { bundledArtCache.put(cacheKey, it) } else null,
         )
     }
     var bundledFailed by remember(bundledPath, inInspectionMode) {
@@ -1361,9 +1396,11 @@ private fun BundledCatalogImage(
             }
         }
     } else {
-        LaunchedEffect(bundledPath) {
+        LaunchedEffect(cacheKey) {
+            if (bundledBitmap != null) { onBitmap?.invoke(bundledBitmap); return@LaunchedEffect }
             val decoded = withContext(Dispatchers.IO) {
-                decodeBundledAsset(context, bundledPath)
+                decodeBundledAsset(context, bundledPath, targetWidthPx, targetHeightPx)
+                    ?.also { bundledArtCache.put(cacheKey, it) }
             }
             if (decoded != null) {
                 bundledBitmap = decoded
@@ -1399,10 +1436,24 @@ private fun BundledCatalogImage(
 
 /** The one bundled-asset decode, shared by the async shipped path and
  *  the synchronous inspection-mode path in [BundledCatalogImage]. */
-private fun decodeBundledAsset(context: Context, bundledPath: String): Bitmap? =
-    runCatching {
-        context.assets.open(bundledPath).use { BitmapFactory.decodeStream(it) }
-    }.getOrNull()
+/** Bundled art cache: 6 MB LRU by decoded bytes — a handful of heroes/rails, never a RAM tier rival. */
+private val bundledArtCache = object : android.util.LruCache<String, Bitmap>(6 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+}
+
+private fun decodeBundledAsset(
+    context: Context,
+    bundledPath: String,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
+): Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.assets.open(bundledPath).use { BitmapFactory.decodeStream(it, null, bounds) }
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = bundledDecodeSampleSize(bounds.outWidth, bounds.outHeight, targetWidthPx, targetHeightPx)
+    }
+    context.assets.open(bundledPath).use { BitmapFactory.decodeStream(it, null, opts) }
+}.getOrNull()
 
 /**
  * Lane4: stable disk-cache key for catalog art. Tracking params

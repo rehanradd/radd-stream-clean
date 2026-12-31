@@ -93,6 +93,77 @@ fun initialBrightnessBase(windowBrightness: Float, systemBrightness01: Float?): 
     }
 
 /**
+ * Brightness after one drag delta. The 5% floor stops a full swipe down
+ * shading the picture black, but a screen already below the floor (system
+ * brightness 2%) keeps its own level as the floor: a flat coerceIn(0.05f, 1f)
+ * jumped it UP to 5% on the first downward touch and the HUD then claimed
+ * 5% for a drag that asked for dimmer. Pure.
+ */
+fun nextBrightnessValue(current: Float, delta: Float): Float {
+    val base = if (current.isFinite()) current.coerceIn(0f, 1f) else 0.5f
+    val step = if (delta.isFinite()) delta else 0f
+    return (base + step).coerceIn(minOf(0.05f, base), 1f)
+}
+
+/**
+ * One brightness-drag step against the level the player already holds.
+ * [current] < 0 means the viewer never dragged (follow system), so the
+ * step starts from [seed] — where the screen already is, see
+ * [initialBrightnessBase] — never from an assumed middle. A held level
+ * always wins over the seed, so rapid drag events accumulating on the
+ * live value (the volume lane's B3634 rule) can never re-seed mid-swipe
+ * and lose travel. Pure.
+ */
+fun brightnessAfterDelta(current: Float, seed: Float, delta: Float): Float {
+    val base = when {
+        current.isFinite() && current >= 0f -> current.coerceIn(0f, 1f)
+        seed.isFinite() && seed >= 0f -> seed.coerceIn(0f, 1f)
+        else -> 0.5f
+    }
+    return nextBrightnessValue(base, delta)
+}
+
+/** The window brightness to put back when the last player holder leaves. */
+data class BrightnessRestore(val value: Float?)
+
+/**
+ * Who owns the activity window's brightness override, refcounted.
+ *
+ * The player moves between the Detail hero slot and the landscape
+ * overlay via movableContentOf, which disposes one PlayerScreen
+ * instance as the other appears — in either order. The old code
+ * restored the pre-player brightness on EVERY dispose, so when the
+ * old instance disposed after the new one had re-applied the
+ * viewer's level, expanding to fullscreen silently dropped the
+ * screen back to system brightness while the HUD still claimed the
+ * dragged level. Holders now share one session: the pre-player
+ * value is captured by the first holder and restored only when the
+ * last one leaves (a true exit). A move that releases before it
+ * re-acquires still ends correct — the restore lands, the new
+ * holder re-captures it as the original, and its apply effect puts
+ * the viewer's level back. Pure bookkeeping; the caller reads and
+ * writes the real window.
+ */
+class BrightnessWindowSession {
+    private var holders = 0
+    private var originalBrightness: Float? = null
+
+    fun acquire(currentWindowBrightness: Float?) {
+        if (holders == 0) originalBrightness = currentWindowBrightness
+        holders++
+    }
+
+    /** Non-null only for the last holder: restore [BrightnessRestore.value]. */
+    fun release(): BrightnessRestore? {
+        if (holders > 0) holders--
+        if (holders != 0) return null
+        val restore = BrightnessRestore(originalBrightness)
+        originalBrightness = null
+        return restore
+    }
+}
+
+/**
  * The screen edges belong to Android's back gesture: a vertical
  * brightness/volume drag that starts within [EDGE_DEAD_ZONE_DP] of the left
  * or right edge is the system gesture, not ours — the viewer gets back

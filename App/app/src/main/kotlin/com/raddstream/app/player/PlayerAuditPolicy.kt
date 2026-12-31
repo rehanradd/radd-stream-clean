@@ -364,7 +364,11 @@ object PlayerAuditPolicy {
     fun pipAutoEnterEnabled(
         autoPip: Boolean, playIntent: Boolean, isLive: Boolean, inPip: Boolean,
         locked: Boolean = false,
-    ): Boolean = autoPip && playIntent && !isLive && !inPip && !locked
+        // Sound-only is background audio: auto-PiP shrank it into a
+        // window showing only the audio placeholder, instead of
+        // leaving the media notification to own playback.
+        audioOnly: Boolean = false,
+    ): Boolean = autoPip && playIntent && !isLive && !inPip && !locked && !audioOnly
 
     /**
      * Kids Lock (P1-8): the PiP window's own play/pause RemoteAction

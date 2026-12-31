@@ -167,7 +167,7 @@ fun BrowseScreen(
                 // The real grid's bottom breathing is 32dp, not the
                 // skeleton's 24dp default — a short category would jump
                 // 8dp at the bottom when its rows arrived.
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp, end = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp),
             )
             BrowseScreenState.Error ->
                 ErrorState(
@@ -240,7 +240,7 @@ internal fun BrowseSortRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp, vertical = 8.dp)
             .testTag(BrowseSortRowTag),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -287,7 +287,7 @@ internal fun BrowsePosterGrid(
         state = gridState,
         columns = CatalogGridColumns,
         modifier = modifier,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp, end = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

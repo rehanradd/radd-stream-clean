@@ -816,6 +816,7 @@ private fun HeroInfoCard(
                 .height(48.dp) // token-exempt: info poster book sheet
                 .clip(RoundedCornerShape(4.dp)) // token-exempt: info poster radius
                 .clickable(onClick = onOpen),
+            surface = ImageSurface.Thumb, // Team5: 34x48dp info poster
             fallbackLabel = null,
         )
     }

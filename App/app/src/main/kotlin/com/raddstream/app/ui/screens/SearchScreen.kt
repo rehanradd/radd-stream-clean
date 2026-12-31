@@ -1971,9 +1971,16 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * composition.
  */
 // Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int =
-    ((screenWidthDp - 40) / ResponsiveLayout.posterColumns(screenWidthDp))
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int {
+    val columns = ResponsiveLayout.posterColumns(screenWidthDp)
+    // Real insets: gutter each side + 8dp between columns. Phone is
+    // unchanged (2*12 + 2*8 = the old flat 40); on foldable/tablet
+    // the old 40 ignored the 24/32dp gutter, so a full row of cards
+    // overflowed the window edge instead of fitting it.
+    val insets = 2 * ResponsiveLayout.gutterDp(screenWidthDp) + (columns - 1) * 8
+    return ((screenWidthDp - insets) / columns)
         .coerceAtMost(140) // tablet cap: columns grow, poster does not
+}
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —
@@ -2043,7 +2050,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
         Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-            repeat(3) {
+            repeat(ResponsiveLayout.posterColumns(LocalConfiguration.current.screenWidthDp)) {
                 PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
             }
         }
@@ -2059,7 +2066,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
-                repeat(3) {
+                repeat(ResponsiveLayout.posterColumns(LocalConfiguration.current.screenWidthDp)) {
                     PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
                 }
             }
@@ -2435,6 +2442,7 @@ internal fun SearchContinueWatchingRow(
             CatalogImage(
                 url = thumbUrl,
                 contentDescription = null, // decorative: the title beside it says which title this is
+                surface = ImageSurface.Thumb, // Team5: 72dp row thumb
                 fallbackLabel = tile.post.displayTitle,
                 slotAspect = CardGeometry.POSTER_ASPECT,
                 fitWideArt = true,

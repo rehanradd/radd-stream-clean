@@ -1,5 +1,7 @@
 package com.raddstream.app.ui.components
 
+import com.raddstream.app.images.ImageSurface
+
 import com.raddstream.app.network.models.displayRatingOrNull
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -335,6 +337,9 @@ private fun HomeV4ContinueCard(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    // Team5 lightness: 166x94dp wide card = Still
+                    // (342x192), not the portrait Rail default.
+                    surface = ImageSurface.Still,
                     fallbackLabel = null,
                 )
             }
@@ -440,6 +445,7 @@ private fun ContinueThumb(post: com.raddstream.app.network.models.Post, modifier
             contentDescription = null,
             fallbackLabel = null, // title beside thumb; shared mark-only placeholder
             slotAspect = CardGeometry.POSTER_ASPECT,
+            surface = ImageSurface.Thumb,
             fitWideArt = false, // 3769: crop-fill, no letterbox
             modifier = modifier,
             maxAutoRetries = if (index < candidates.lastIndex) 1 else MAX_IMAGE_AUTO_RETRIES,

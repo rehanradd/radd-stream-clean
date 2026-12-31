@@ -162,7 +162,7 @@ internal fun RegionContent(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp, vertical = 8.dp), // phone 12; wide windows centre the cards
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(

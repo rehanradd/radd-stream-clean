@@ -338,6 +338,17 @@ data class PlayerUiState(
     /** User's own volume; the sleep fade multiplies it (see [SleepTimer.volumeFactorFor]). */
     val userVolume: Float = 1f,
     /**
+     * The viewer's window-brightness override from the right-half
+     * vertical gesture, 0..1; -1 = never dragged, follow system.
+     * Held here beside [userVolume], not in composition `remember`:
+     * the movable Detail host disposes/recreates PlayerScreen on
+     * expand/collapse, and a remembered level was lost (or its
+     * window restore clobbered the new instance) while volume,
+     * living in the VM, survived. Session-only like volume — never
+     * persisted to disk, restored to system on true player exit.
+     */
+    val brightness: Float = -1f,
+    /**
      * The persisted audio level, 0..2 ([AudioBoost]'s unit), multiplied into [userVolume]
      * by [AudioBoostUi.effectivePlayerGain]. Above 1.0 the excess goes to the
      * enhancement processor as software gain ([AudioBoostUi.splitGain]) —

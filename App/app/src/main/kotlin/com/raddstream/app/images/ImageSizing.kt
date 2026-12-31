@@ -42,7 +42,7 @@ data class ImageRequestDecision(
  * art never requests wider than the stored cap (HIGH/AUTO 640, MEDIUM 400, LOW 240) — the cap is
  * the promise the row makes, and a surface target above it only means "do not ask for more than
  * the slot needs". [Hero] and [DetailPoster] are the exceptions: they are the screen's focal art,
- * and their targets (1080 px, 720 px) sit above the 640 px ceiling — capping them would leave the
+ * and their targets (780 px, 500 px) sit above the 640 px ceiling — capping them would leave the
  * hero blurry and the detail poster exactly where it is today, which is the defect this change
  * exists to fix. Data Saver on a metered connection still shrinks every surface to the LOW width
  * (see [ImageSizingPolicy.decideForSurface]); that is the data-saving switch's job, not the
@@ -53,7 +53,7 @@ enum class ImageSurface(
     val targetHeightPx: Int,
     val cappedByQuality: Boolean,
 ) {
-    /** Poster tiles: home rails, browse/search grids, search rows, Continue Watching. Rail cards run ~100-132 dp wide (≈350 px @xhdpi); 360 px covers the slot through xxhdpi. */
+    /** Poster tiles: home rails, browse/search grids, search rows, Continue Watching. Rail cards run ~100-132 dp wide (≈350 px @xhdpi); 342 px is the exact TMDB card size. */
     Rail(342, 513, true),
 
     /** The detail header's poster column: the screen's focal poster, also the accent sampler. */
@@ -122,8 +122,8 @@ object ImageSizingPolicy {
      * Speed audit S-7 (Dec 2026): the per-surface form of [decide]. The surface's target is the
      * size the slot displays at; a poster-class surface ([ImageSurface.cappedByQuality]) never
      * requests wider than the stored quality cap, so HIGH/MEDIUM/LOW still mean what the Settings
-     * row promises — a rail asks for 360 px on HIGH, 240 px on LOW. The focal surfaces (hero
-     * 1080 px, detail poster 720 px) are not capped — their targets sit above the 640 px ceiling
+     * row promises — a rail asks for 342 px on HIGH, 240 px on LOW. The focal surfaces (hero
+     * 780 px, detail poster 500 px) are not capped — their targets sit above the 640 px ceiling
      * and capping them would leave them exactly where they are today. Data Saver on a metered
      * connection still shrinks every surface to the LOW width, focal art included. The height
      * follows the surface's aspect at the effective width, so a capped rail decodes 240x360,

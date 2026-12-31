@@ -161,7 +161,7 @@ private fun MissingShell(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = RaddTokens.Space.Gutter, vertical = RaddTokens.Space.Sm)
+                .padding(horizontal = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp, vertical = RaddTokens.Space.Sm)
                 .testTag(testTag),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

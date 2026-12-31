@@ -237,6 +237,7 @@ private fun MoreDetailsCastSheet(
                     url = posterUrl,
                     contentDescription = title,
                     fallbackLabel = title,
+                    surface = ImageSurface.Thumb, // Team5: 54x80dp tile, not Rail 342x513
                     modifier = Modifier.width(54.dp).height(80.dp).clip(RoundedCornerShape(4.dp)),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

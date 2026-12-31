@@ -49,8 +49,8 @@ fun ScoreScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = RaddTokens.Space.Gutter,
-            end = RaddTokens.Space.Gutter,
+            start = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
+            end = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
             top = RaddTokens.Space.Sm,
             bottom = RaddTokens.Space.BottomClearance,
         ),
@@ -137,8 +137,8 @@ fun ShortDramaScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = RaddTokens.Space.Gutter,
-            end = RaddTokens.Space.Gutter,
+            start = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
+            end = com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
             top = RaddTokens.Space.Sm,
             bottom = RaddTokens.Space.BottomClearance,
         ),

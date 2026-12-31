@@ -1206,7 +1206,13 @@ fun EmptyState(
         .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
         .padding(horizontal = RaddTokens.Space.Xl, vertical = RaddTokens.Space.Xl)
     val containerModifier = if (fillScreen) {
-        modifier.fillMaxSize().padding(RaddTokens.Space.Xl).then(surfaceModifier)
+        // Phone: Xl (24) all round, shipped. Foldable/tablet: side
+        // padding centres the readable column instead of a slab
+        // stretched edge to edge; vertical stays Xl.
+        modifier.fillMaxSize().padding(
+            horizontal = maxOf(RaddTokens.Space.Xl, com.raddstream.app.ui.layout.ResponsiveLayout.readableSidePaddingDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp),
+            vertical = RaddTokens.Space.Xl,
+        ).then(surfaceModifier)
     } else {
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(surfaceModifier)
     }

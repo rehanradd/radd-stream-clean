@@ -542,8 +542,23 @@ internal fun RowScope.BottomNavTab(
             ) {
                 if (iconShow) {
                     if (iconUrl.isNotBlank()) {
+                        // Team5 lightness: sized request (icon dp x4
+                        // covers xxxhdpi) + stable cache keys — the bare
+                        // URL model fetched/decoded the remote icon at
+                        // whatever size the server sent, every cold tab.
+                        val navIconContext = LocalContext.current
+                        val navIconPx = (iconSizeDp * 4).coerceAtLeast(48)
+                        val navIconRequest = remember(iconUrl, navIconPx) {
+                            coil3.request.ImageRequest.Builder(navIconContext)
+                                .data(iconUrl)
+                                .size(navIconPx, navIconPx)
+                                .memoryCacheKey("$iconUrl@$navIconPx")
+                                .placeholderMemoryCacheKey("$iconUrl@$navIconPx")
+                                .diskCacheKey(iconUrl)
+                                .build()
+                        }
                         coil3.compose.SubcomposeAsyncImage(
-                            model = iconUrl,
+                            model = navIconRequest,
                             contentDescription = null,
                             modifier = Modifier.size(iconSizeDp.dp),
                             error = {

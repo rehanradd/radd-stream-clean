@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -1197,43 +1198,75 @@ internal fun HomeContent(
     // Chip scope: Continue/My List narrow by the same predicate as
     // the rails — a Series chip over a movie Continue tile was the
     // mismatch the audit named. All = untouched.
-    val visibleContinueWatching = if (filter == HomeFilter.All) {
-        state.visibleContinueWatching
-    } else {
-        state.visibleContinueWatching.filter { homeFilterMatchesPost(it.post, filter) }
+    // Perf: remembered so a filtered list keeps one identity
+    // across unrelated recompositions (it keys the derivations
+    // below); All already passed the state's own list through.
+    val visibleContinueWatching = remember(state.visibleContinueWatching, filter) {
+        if (filter == HomeFilter.All) {
+            state.visibleContinueWatching
+        } else {
+            state.visibleContinueWatching.filter { homeFilterMatchesPost(it.post, filter) }
+        }
     }
-    val visibleSavedPosts = if (filter == HomeFilter.All) {
-        state.visibleSavedPosts
-    } else {
-        state.visibleSavedPosts.filter { homeFilterMatchesPost(it, filter) }
+    val visibleSavedPosts = remember(state.visibleSavedPosts, filter) {
+        if (filter == HomeFilter.All) {
+            state.visibleSavedPosts
+        } else {
+            state.visibleSavedPosts.filter { homeFilterMatchesPost(it, filter) }
+        }
     }
     val favoriteIds = state.favoriteIds
     val favoriteWorkRefs = state.favoriteWorkRefs
     val facets = state.facets
-    val panelRows = com.raddstream.app.data.applyPanelSections(
+    // Perf (31 Dec 2026): the derivation chain below (panel
+    // hide/order, language pool, row cap, hero pick, cross-rail
+    // dedupe with per-title string keys) used to re-run on EVERY
+    // HomeContent recomposition — including unrelated ones
+    // (Live TV rail tick, favourite toggle, chrome flip), because
+    // HomeScreen's lambdas make this scope unskippable. Each step
+    // is now remembered on its real inputs; the ViewModel's copy
+    // preserves untouched fields' identity, so an unchanged input
+    // compares equal fast and the chain is skipped whole. Output
+    // lists are identical to the unremembered computation.
+    val panelRows = remember(
         state.visibleSections, design.hiddenSections,
         design.sectionOrderOverride,
-    ) { com.raddstream.app.data.panelSectionId(it.key, it.type) }
+    ) {
+        com.raddstream.app.data.applyPanelSections(
+            state.visibleSections, design.hiddenSections,
+            design.sectionOrderOverride,
+        ) { com.raddstream.app.data.panelSectionId(it.key, it.type) }
+    }
     // Language pool rail rides first while its chip is on: hero and
     // rails then both speak that language, and its loading state
     // keeps "No Urdu here yet" from painting over a live fetch.
     val languageWire = com.raddstream.app.viewmodel.homeLanguageWireValue(filter)
-    val languagePoolSection = languageWire?.let { wire ->
-        val pool = state.visibleLanguagePools[wire]
-        val loading = wire in state.languagePoolLoading
-        if (pool == null && !loading) null else HomeSection(
-            key = "language:$wire",
-            title = filter.label,
-            type = null,
-            items = pool.orEmpty(),
-            loading = loading && pool.isNullOrEmpty(),
-            language = wire,
+    val languagePoolSection = remember(
+        languageWire, state.visibleLanguagePools,
+        state.languagePoolLoading, filter,
+    ) {
+        languageWire?.let { wire ->
+            val pool = state.visibleLanguagePools[wire]
+            val loading = wire in state.languagePoolLoading
+            if (pool == null && !loading) null else HomeSection(
+                key = "language:$wire",
+                title = filter.label,
+                type = null,
+                items = pool.orEmpty(),
+                loading = loading && pool.isNullOrEmpty(),
+                language = wire,
+            )
+        }
+    }
+    val shownRows = remember(
+        languagePoolSection, panelRows,
+        visibleContinueWatching.isNotEmpty(),
+    ) {
+        visibleHomeRows(
+            listOfNotNull(languagePoolSection) + panelRows,
+            visibleContinueWatching.isNotEmpty(),
         )
     }
-    val shownRows = visibleHomeRows(
-        listOfNotNull(languagePoolSection) + panelRows,
-        visibleContinueWatching.isNotEmpty(),
-    )
     // The banner rides the first rail that actually has rows, so it is real
     // catalog data and not a hand-picked fake "featured" set — except a
     // stale panel hero loses the slot to "Recently added" ([selectHeroSection]):
@@ -1244,8 +1277,23 @@ internal fun HomeContent(
     // HO-1: the hero IS that rail's presentation, so its posters are
     // de-duplicated out of the rail below — the same six titles must
     // not appear twice on one screen.
-    val heroSection = if (heroMax > 0 && "hero" !in design.hiddenSections)
-        selectHeroSection(panelRows, currentCalendarYear()) else null
+    // Date is a remember key, not captured stale: selectHeroSection
+    // gates future releases on year/month/day, so a Home left open
+    // over midnight re-picks the hero on its next recomposition,
+    // exactly as the unremembered call did. One Calendar read
+    // replaces the three the old path made per recomposition
+    // (year here, month + day inside selectHeroSection).
+    val heroCalendar = java.util.Calendar.getInstance()
+    val heroYear = heroCalendar.get(java.util.Calendar.YEAR)
+    val heroMonth = heroCalendar.get(java.util.Calendar.MONTH) + 1
+    val heroDay = heroCalendar.get(java.util.Calendar.DAY_OF_MONTH)
+    val heroSection = remember(
+        heroMax, design.hiddenSections, panelRows,
+        heroYear, heroMonth, heroDay,
+    ) {
+        if (heroMax > 0 && "hero" !in design.hiddenSections)
+            selectHeroSection(panelRows, heroYear, heroMonth, heroDay) else null
+    }
     // Audit #1: the hero never repeats a Continue Watching title — the
     // exclusion happens before the take, so the rail backfills.
     // S-2 (Dec 2026): remembered on the hero rail + Continue Watching,
@@ -1280,62 +1328,69 @@ internal fun HomeContent(
     // the filtered pool was small (1 featured + blank page). A
     // repeat in a rail beats a blank page: seed hero exclusion
     // only when rails hold more than the hero itself.
-    val preFilteredRows = filteredHomeSections(shownRows, filter)
-    val heroSeedItems = if (preFilteredRows.sumOf { it.items.size } > heroItems.size) {
-        heroItems
-    } else {
-        emptyList()
-    }
-    // Nearby keys: hero + Continue Watching, for surfaces painted
-    // directly beside them (category art) — not the whole feed.
-    val nearbyKeys = (visibleContinueWatching.map { it.post } + heroItems)
-        .flatMap { post ->
-            listOf(
-                UserWords.workKey(post.workRef, post.displayTitle, post.year),
-                UserWords.titleYearKey(post.displayTitle, post.year),
-            )
-        }.toSet()
-    var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems) // no MyList strip: saved titles stay in rails
-        .flatMap { post ->
-            listOf(
-                UserWords.workKey(post.workRef, post.displayTitle, post.year),
-                UserWords.titleYearKey(post.displayTitle, post.year),
-            )
-        }.toSet()
-    // Mockup (Nov 2026): the filter chips hide non-matching rails in
-    // place — the hero, Continue Watching and the library
-    // above are not rails and are never filtered, only these rows.
-    // Video audit #31 (Nov 2026): Anime/K-pop narrow a rail to its
-    // matching titles instead of hiding every rail — anime is a
-    // post-level flag, not a rail type, so no rail matches it by type.
-    val renderedRows = preFilteredRows
-        .filter { it.visible || it.loading || it.error != null }
-        .map { section ->
-            val (kept, next) = UserWords.dedupeAcrossRails(
-                section.items,
-                seenWorks,
-                keyOf = { post -> UserWords.workKey(post.workRef, post.displayTitle, post.year) },
-                // Video audit issue 39: of two rows for one work, the
-                // metadata-complete row wins the slot — a tile never reads
-                // "2026" with no star while its twin carries a rating.
-                prefer = UserWords::preferCompletePost,
-                // Revyl 3407 (11 Dec 2026): second key, title + year —
-                // twins filed under different work refs collapse on it.
-                keyOf2 = { post -> UserWords.titleYearKey(post.displayTitle, post.year) },
-            )
-            seenWorks = next
-            // S-2 (Dec 2026): keep the section's own instance when the
-            // dedupe removes nothing — markSection already preserves
-            // the untouched rails' identity, but the unconditional
-            // copy() here destroyed it, so every rail got a new section
-            // object on every arrival and recomposed. A rail recomposes
-            // only when its own rows actually change now (a removal,
-            // or the twin swap in preferCompletePost, still copies).
-            if (kept == section.items) section else section.copy(items = kept)
+    // Perf: cross-rail dedupe + nearby keys remembered as one
+    // derivation (see panelRows note) — same inputs, same rows.
+    val (renderedRows, nearbyKeys) = remember(
+        shownRows, filter, visibleContinueWatching, heroItems,
+    ) {
+        val preFilteredRows = filteredHomeSections(shownRows, filter)
+        val heroSeedItems = if (preFilteredRows.sumOf { it.items.size } > heroItems.size) {
+            heroItems
+        } else {
+            emptyList()
         }
-        // 3941 flaw 7: no empty shelf after cross-rail dedupe
-        // (loading/error rails keep their row).
-        .let { dropEmptyHomeRails(it) }
+        // Nearby keys: hero + Continue Watching, for surfaces painted
+        // directly beside them (category art) — not the whole feed.
+        val nearbyKeys = (visibleContinueWatching.map { it.post } + heroItems)
+            .flatMap { post ->
+                listOf(
+                    UserWords.workKey(post.workRef, post.displayTitle, post.year),
+                    UserWords.titleYearKey(post.displayTitle, post.year),
+                )
+            }.toSet()
+        var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems) // no MyList strip: saved titles stay in rails
+            .flatMap { post ->
+                listOf(
+                    UserWords.workKey(post.workRef, post.displayTitle, post.year),
+                    UserWords.titleYearKey(post.displayTitle, post.year),
+                )
+            }.toSet()
+        // Mockup (Nov 2026): the filter chips hide non-matching rails in
+        // place — the hero, Continue Watching and the library
+        // above are not rails and are never filtered, only these rows.
+        // Video audit #31 (Nov 2026): Anime/K-pop narrow a rail to its
+        // matching titles instead of hiding every rail — anime is a
+        // post-level flag, not a rail type, so no rail matches it by type.
+        val renderedRows = preFilteredRows
+            .filter { it.visible || it.loading || it.error != null }
+            .map { section ->
+                val (kept, next) = UserWords.dedupeAcrossRails(
+                    section.items,
+                    seenWorks,
+                    keyOf = { post -> UserWords.workKey(post.workRef, post.displayTitle, post.year) },
+                    // Video audit issue 39: of two rows for one work, the
+                    // metadata-complete row wins the slot — a tile never reads
+                    // "2026" with no star while its twin carries a rating.
+                    prefer = UserWords::preferCompletePost,
+                    // Revyl 3407 (11 Dec 2026): second key, title + year —
+                    // twins filed under different work refs collapse on it.
+                    keyOf2 = { post -> UserWords.titleYearKey(post.displayTitle, post.year) },
+                )
+                seenWorks = next
+                // S-2 (Dec 2026): keep the section's own instance when the
+                // dedupe removes nothing — markSection already preserves
+                // the untouched rails' identity, but the unconditional
+                // copy() here destroyed it, so every rail got a new section
+                // object on every arrival and recomposed. A rail recomposes
+                // only when its own rows actually change now (a removal,
+                // or the twin swap in preferCompletePost, still copies).
+                if (kept == section.items) section else section.copy(items = kept)
+            }
+            // 3941 flaw 7: no empty shelf after cross-rail dedupe
+            // (loading/error rails keep their row).
+            .let { dropEmptyHomeRails(it) }
+        renderedRows to nearbyKeys
+    }
 
     // 3677 wrong-poster guard: one poster URL on two distinct works
     // (hero + rails together) is wrong on at least one — drop it from
@@ -2242,8 +2297,20 @@ internal fun HomeHeader(
             contentAlignment = Alignment.Center,
           ) {
             if (design.headerLogoUrl.isNotBlank()) {
+                // Team5 lightness: 36dp plate -> 144px request with
+                // stable keys, not the server's full-size logo file.
+                val logoContext = androidx.compose.ui.platform.LocalContext.current
+                val logoRequest = remember(design.headerLogoUrl) {
+                    coil3.request.ImageRequest.Builder(logoContext)
+                        .data(design.headerLogoUrl)
+                        .size(144, 144)
+                        .memoryCacheKey("${design.headerLogoUrl}@144")
+                        .placeholderMemoryCacheKey("${design.headerLogoUrl}@144")
+                        .diskCacheKey(design.headerLogoUrl)
+                        .build()
+                }
                 coil3.compose.AsyncImage(
-                    model = design.headerLogoUrl,
+                    model = logoRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -2676,8 +2743,15 @@ internal fun HomeFilterRow(
     val tabsScroll = homeTabsScroll(
         androidx.compose.ui.platform.LocalDensity.current.fontScale,
     )
+    // Tablet/foldable: the five tabs share width by weight, so on a
+    // 1280dp window they spread edge to edge with phone-sized labels
+    // lost in ~200dp seats (Limrun tablet, 31 Dec 2026). Cap and
+    // centre the row at the shared wide-row width, same as the
+    // bottom nav; phone widths are below the cap and unchanged.
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Row(
-        modifier = modifier
+        modifier = Modifier
+            .widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)
             .fillMaxWidth()
             .then(
                 if (tabsScroll) Modifier.horizontalScroll(rememberScrollState())
@@ -2735,6 +2809,7 @@ internal fun HomeFilterRow(
             }
         }
         // Approved layout tabs end at Anime; Live TV is bottom nav.
+    }
     }
 }
 
@@ -2883,6 +2958,7 @@ internal fun HomeCategoriesRow(
                                 url = art,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                surface = com.raddstream.app.images.ImageSurface.Still, // Team5: wide chip art
                                 modifier = Modifier.fillMaxSize(),
                                 fallbackLabel = null,
                             )
@@ -3395,6 +3471,7 @@ internal fun BrowseSection(
                             url = art,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            surface = com.raddstream.app.images.ImageSurface.Still, // Team5: 82x52dp card
                             modifier = Modifier.fillMaxSize(),
                             fallbackLabel = null,
                         )
@@ -3735,7 +3812,16 @@ private fun HomeRailSection(
                 // twin never eats a slot either.
                 val railItems = homeRailDisplayItems(
                     section.items,
-                    if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50),
+                    // Tablet/foldable: the panel rail count is a
+                    // phone-sized floor — a wide window fills its
+                    // rail plus a peek instead of ending mid-screen
+                    // (ResponsiveLayout.homeRailLimit). Phone limit
+                    // is unchanged.
+                    if (homeV4IsTop10(section)) 10 else ResponsiveLayout.homeRailLimit(
+                        panelLimit = railCards,
+                        screenWidthDp = LocalConfiguration.current.screenWidthDp,
+                        cardWidthDp = itemWidthDp,
+                    ),
                 )
                 MediaRail(
                     items = railItems,

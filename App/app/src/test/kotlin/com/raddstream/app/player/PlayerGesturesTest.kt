@@ -2,6 +2,7 @@ package com.raddstream.app.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -226,6 +227,43 @@ class PlayerGesturesTest {
     fun `an out-of-range brightness reading is clamped, not trusted`() {
         assertEquals(1f, initialBrightnessBase(1.4f, null), 0f)
         assertEquals(0f, initialBrightnessBase(-1f, -0.3f), 0f)
+    }
+
+    @Test
+    fun `brightness steps seed once then accumulate on the held level`() {
+        // First drag (held -1 = follow system): start from the seed.
+        assertEquals(0.3f, brightnessAfterDelta(-1f, 0.2f, 0.1f), 0.001f)
+        // Later drags ignore the seed — re-seeding mid-swipe would
+        // lose travel exactly like the stale-snapshot volume bug.
+        assertEquals(0.8f, brightnessAfterDelta(0.7f, 0.2f, 0.1f), 0.001f)
+        // Cap and floor hold; a below-floor screen never jumps up.
+        assertEquals(1f, brightnessAfterDelta(0.95f, 0.2f, 0.5f), 0.001f)
+        assertEquals(0.05f, brightnessAfterDelta(0.5f, 0.2f, -1f), 0.001f)
+        assertEquals(0.02f, brightnessAfterDelta(-1f, 0.02f, -0.01f), 0.001f)
+        // Garbage in, middle out — never NaN into the window attrs.
+        assertEquals(0.5f, brightnessAfterDelta(Float.NaN, Float.NaN, 0f), 0.001f)
+        assertEquals(0.7f, brightnessAfterDelta(0.7f, 0.2f, Float.NaN), 0.001f)
+    }
+
+    @Test
+    fun `window brightness restores only when the last holder leaves`() {
+        val session = BrightnessWindowSession()
+        session.acquire(-1f) // hero slot mounts, window follows system
+        session.acquire(0.8f) // landscape instance appears mid-move
+        // Old instance disposes after the new one applied 0.8: no
+        // restore may clobber the surviving instance's level.
+        assertNull(session.release())
+        // True exit: the pre-player value comes back.
+        assertEquals(-1f, session.release()?.value ?: 99f, 0f)
+        // A fresh session re-captures whatever the window then holds.
+        session.acquire(0.3f)
+        assertEquals(0.3f, session.release()?.value ?: 99f, 0f)
+        // Release-before-acquire (the other move order) also ends
+        // correct: restore lands, new holder captures it as original.
+        session.acquire(-1f)
+        assertEquals(-1f, session.release()?.value ?: 99f, 0f)
+        session.acquire(-1f)
+        assertEquals(-1f, session.release()?.value ?: 99f, 0f)
     }
 
     @Test

@@ -109,6 +109,55 @@ class ResponsiveLayoutTest {
     }
 
     @Test
+    fun widePhonePaddingScreensCentreWithoutMovingPhone() {
+        // Setup 28 / Maintenance+DeadLink 32 (buttons 16): phone
+        // padding exact, foldable/tablet centres the readable column.
+        for (width in listOf(320, 360, 430, 599)) {
+            assertEquals(28, ResponsiveLayout.readableSidePaddingDp(width, 28))
+            assertEquals(32, ResponsiveLayout.readableSidePaddingDp(width, 32))
+            assertEquals(16, ResponsiveLayout.readableSidePaddingDp(width, 16))
+        }
+        assertEquals(260, ResponsiveLayout.readableSidePaddingDp(1280, 32))
+        assertEquals(260, ResponsiveLayout.readableSidePaddingDp(1280, 16))
+        // 673 foldable-open: readable cap 680 > window, so the
+        // shipped phone padding still wins (no squeeze).
+        assertEquals(32, ResponsiveLayout.readableSidePaddingDp(673, 32))
+        // Search row fits the window at every width: cards + gaps +
+        // both gutters never overflow the edge (old flat-40 insets
+        // overflowed once the gutter grew to 24/32).
+        for (width in listOf(320, 360, 600, 673, 800, 840, 1024, 1280, 1600)) {
+            val cols = ResponsiveLayout.posterColumns(width)
+            val row = cols * searchPosterCardWidthDp(width) + (cols - 1) * 8 +
+                2 * ResponsiveLayout.gutterDp(width)
+            assertTrue("row $row at $width", row <= width)
+        }
+        assertEquals(118, searchPosterCardWidthDp(673))
+    }
+
+    @Test
+    fun foldUnfoldDoesNotRecreateTheActivity() {
+        // Manifest continuity: density/fontScale/uiMode/layoutDirection
+        // are handled in place, so folding cover<->main (density
+        // change) cannot tear down the player or fire dispose
+        // orientation writes mid-fold.
+        val candidates = listOf(
+            File("app/src/main/AndroidManifest.xml"),
+            File("App/app/src/main/AndroidManifest.xml"),
+            File("src/main/AndroidManifest.xml"),
+        )
+        val manifest = candidates.first { it.exists() }.readText()
+        for (flag in listOf(
+            "density", "fontScale", "uiMode", "layoutDirection",
+            "smallestScreenSize", "screenLayout",
+        )) {
+            assertTrue(flag, manifest.contains(flag))
+        }
+        assertTrue(manifest.contains("android:resizeableActivity=\"true\""))
+        assertTrue(manifest.contains("<supports-screens"))
+        assertTrue(manifest.contains("android:xlargeScreens=\"true\""))
+    }
+
+    @Test
     fun everyScopedScreenUsesTheSharedBreakpoints() {
         val screens = listOf(
             "SearchScreen.kt",
@@ -125,6 +174,17 @@ class ResponsiveLayoutTest {
             "LocalFilesScreen.kt",
             "SeasonScreen.kt",
             "ActorScreen.kt",
+            // Foldable polish lane: screens that never got the
+            // responsive pass (form/notice stretch, Browse/MyList
+            // gutter drift) now read the same breakpoints.
+            "BrowseScreen.kt",
+            "MyListScreen.kt",
+            "SetupScreen.kt",
+            "RegionSelectionScreen.kt",
+            "MaintenanceScreen.kt",
+            "DeadLinkScreen.kt",
+            "MissingScreens.kt",
+            "FutureSectionScreens.kt",
         )
         for (screen in screens) {
             val source = mainSource("com/raddstream/app/ui/screens/$screen")
@@ -144,5 +204,32 @@ class ResponsiveLayoutTest {
         assertTrue(nav.contains(".widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)"))
         val heroTitle = mainSource("com/raddstream/app/ui/components/HeroCarousel.kt")
         assertTrue(heroTitle.contains("ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp"))
+    }
+
+    @Test
+    fun homeRailLimitFillsTabletWindowNotPhone() {
+        // Panel limit 6 (phone-sized): phone/foldable keep it, a
+        // tablet window fills the rail plus one peek card instead
+        // of ending mid-screen (1280dp landscape painted 6 posters
+        // then ~40% empty rail on the Limrun tablet).
+        assertEquals(6, ResponsiveLayout.homeRailLimit(6, 360, 98))
+        assertEquals(6, ResponsiveLayout.homeRailLimit(6, 430, 112))
+        assertEquals(6, ResponsiveLayout.homeRailLimit(6, 673, 124))
+        assertEquals(7, ResponsiveLayout.homeRailLimit(6, 800, 124))
+        assertEquals(10, ResponsiveLayout.homeRailLimit(6, 1280, 140))
+        // A larger panel limit is never lowered; the 3..50 clamp
+        // the rail already applied still holds.
+        assertEquals(20, ResponsiveLayout.homeRailLimit(20, 360, 98))
+        assertEquals(50, ResponsiveLayout.homeRailLimit(99, 1280, 140))
+        assertEquals(5, ResponsiveLayout.homeRailLimit(1, 320, 88))
+        val home = mainSource("com/raddstream/app/ui/screens/HomeScreen.kt")
+        assertTrue(home.contains("ResponsiveLayout.homeRailLimit("))
+        // Filter tabs cap/centre at the shared wide-row width on
+        // tablet instead of spreading edge to edge.
+        assertTrue(
+            home.contains(
+                ".widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)",
+            ),
+        )
     }
 }

@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -272,6 +275,15 @@ internal fun queueEpisodeLabel(
     return parts.joinToString(" · ")
 }
 
+/**
+ * Playlist opens AT the playing episode, not at E1: a long season
+ * (100+ rows) buried the selected row far below the fold and the
+ * viewer had to hunt for where they were. Unknown current opens
+ * at the top. Pure.
+ */
+internal fun queueInitialIndex(seasonEpisodes: List<Int>, currentEpisode: Int): Int =
+    seasonEpisodes.indexOf(currentEpisode).coerceAtLeast(0)
+
 /** The S/E word for a queue row, from resources; null when unknown. */
 @Composable
 private fun queueSeasonEpisodeLabel(season: Int?, episode: Int?): String? = when {
@@ -364,9 +376,7 @@ internal fun DecoderSheet(state: PlayerUiState, vm: PlayerViewModel) {
 internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
     LaunchedEffect(state.currentSeason, state.currentEpisode) { vm.loadSeasonPlaylist() }
     PlayerSheet(onDismiss = { vm.hideQueueSheet() }) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-        ) {
+        Column(Modifier.padding(bottom = 12.dp)) {
             val coverage = state.activeRendition?.coverage?.episodes.orEmpty()
             val coverageByNumber = coverage.associateBy { it.number }
             // Season list union this file's episodes: a pack/range file
@@ -384,33 +394,58 @@ internal fun QueueSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 onDismiss = { vm.hideQueueSheet() },
             )
             if (seasonEpisodes.isNotEmpty()) {
-                seasonEpisodes.forEach { ep ->
-                    val inFile = coverageByNumber[ep]
-                    SheetRow(
-                        label = queueEpisodeLabel(
-                            prefix = stringResource(R.string.player_episode_label, ep),
-                            seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
-                            title = if (ep == currentEpisode) state.pendingTitle else null,
+                // Lazy + opens at the current episode: the old
+                // scrolling Column composed every row of a long
+                // season at once and always opened at E1, so the
+                // selected episode sat far below the fold. The
+                // list state is keyed on the list itself: the
+                // season list lands async after the sheet opens,
+                // and an episode switch while it is up re-seats
+                // on the new current row. Same rows, same look.
+                val rowsMax = (LocalConfiguration.current.screenHeightDp * 0.82f)
+                    .coerceAtLeast(192f).dp
+                val listState = remember(seasonEpisodes, currentEpisode) {
+                    LazyListState(
+                        firstVisibleItemIndex = queueInitialIndex(
+                            seasonEpisodes, currentEpisode,
                         ),
-                        selected = ep == currentEpisode,
-                        thumbUrl = if (ep == currentEpisode) state.posterUrl else null,
-                    ) {
-                        vm.hideQueueSheet()
-                        when {
-                            ep == currentEpisode -> Unit
-                            inFile?.offsetSeconds != null ->
-                                vm.seekTo(inFile.offsetSeconds * 1000L, immediate = true)
-                            else -> vm.requestEpisode(ep)
+                        firstVisibleItemScrollOffset = 0,
+                    )
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.heightIn(max = rowsMax),
+                ) {
+                    items(seasonEpisodes, key = { it }) { ep ->
+                        val inFile = coverageByNumber[ep]
+                        SheetRow(
+                            label = queueEpisodeLabel(
+                                prefix = stringResource(R.string.player_episode_label, ep),
+                                seasonEpisode = queueSeasonEpisodeLabel(state.currentSeason, ep),
+                                title = if (ep == currentEpisode) state.pendingTitle else null,
+                            ),
+                            selected = ep == currentEpisode,
+                            thumbUrl = if (ep == currentEpisode) state.posterUrl else null,
+                        ) {
+                            vm.hideQueueSheet()
+                            when {
+                                ep == currentEpisode -> Unit
+                                inFile?.offsetSeconds != null ->
+                                    vm.seekTo(inFile.offsetSeconds * 1000L, immediate = true)
+                                else -> vm.requestEpisode(ep)
+                            }
                         }
                     }
-                }
-                val shufflePool = coverage.filter {
-                    it.offsetSeconds != null && it.number != currentEpisode
-                }
-                if (shufflePool.isNotEmpty()) {
-                    SheetRow(label = stringResource(R.string.player_shuffle)) {
-                        shufflePool.random().offsetSeconds?.let { vm.seekTo(it * 1000L, immediate = true) }
-                        vm.hideQueueSheet()
+                    val shufflePool = coverage.filter {
+                        it.offsetSeconds != null && it.number != currentEpisode
+                    }
+                    if (shufflePool.isNotEmpty()) {
+                        item(key = "shuffle") {
+                            SheetRow(label = stringResource(R.string.player_shuffle)) {
+                                shufflePool.random().offsetSeconds?.let { vm.seekTo(it * 1000L, immediate = true) }
+                                vm.hideQueueSheet()
+                            }
+                        }
                     }
                 }
             } else {
@@ -2116,6 +2151,7 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
                 url = thumbUrl,
                 contentDescription = null,
                 slotAspect = CardGeometry.POSTER_ASPECT,
+                surface = com.raddstream.app.images.ImageSurface.Thumb, // Team5: 36dp queue poster
                 fitWideArt = true,
                 modifier = Modifier
                     .width(CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP.dp)

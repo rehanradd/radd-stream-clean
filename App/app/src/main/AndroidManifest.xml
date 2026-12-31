@@ -68,6 +68,14 @@
         </intent>
     </queries>
 
+    <!-- Foldable/tablet: declare large screens + any density so the
+         system never letterboxes or density-scales the app on an
+         unfolded foldable or tablet. -->
+    <supports-screens
+        android:anyDensity="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true" />
+
     <application
         android:name=".RaddStreamApplication"
         android:allowBackup="false"
@@ -79,6 +87,7 @@
         android:hardwareAccelerated="true"
         android:enableOnBackInvokedCallback="true"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:resizeableActivity="true"
         android:largeHeap="true">
 
         <!-- WorkManager's default initializer is removed so the Hilt worker
@@ -107,12 +116,19 @@
             android:name="firebase_sessions_collection_enabled"
             android:value="false" />
 
+        <!-- configChanges: fold/unfold, split-screen and rotation are
+             handled in place (Compose re-reads LocalConfiguration /
+             LocalDensity) instead of recreating the activity — a
+             recreate tore down the player surface and fired dispose
+             orientation writes mid-fold. density/fontScale/uiMode/
+             layoutDirection are the fold cover<->main, display-zoom,
+             dark-mode and RTL switches that otherwise recreate. -->
         <activity
             android:name=".MainActivity"
             android:label="@string/brand_app_name_launcher"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|layoutDirection"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop">
 

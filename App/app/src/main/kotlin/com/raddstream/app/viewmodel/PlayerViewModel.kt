@@ -51,6 +51,7 @@ import com.raddstream.app.player.startAtRequestLine
 import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.NoRangeSeekPolicy
 import com.raddstream.app.player.AudioBoostUi
+import com.raddstream.app.player.brightnessAfterDelta
 import com.raddstream.app.player.audio.AudioEnhancementSettings
 import com.raddstream.app.player.audio.EqPresets
 import com.raddstream.app.player.audio.EqState
@@ -467,6 +468,7 @@ class PlayerViewModel @Inject constructor(
      */
     private val bingePlanner = BingePrefetchPlanner()
     private var lastPreloadNetClass: NetworkClass? = null
+    private var lastPreloadNetAtMs: Long = 0L
 
     /** The next episode's handle, once looked up; null means "not addressable yet". */
     private var nextEpisodeHandle: String? = null
@@ -7181,7 +7183,22 @@ class PlayerViewModel @Inject constructor(
     }
 
     /**
-     * The user's own volume 0..1, as the right-half gesture sets it. The value handed to
+     * One right-half brightness-drag step, accumulated on the live VM
+     * value exactly like [adjustUserVolume] (B3634): rapid drag events
+     * must never add their deltas to a stale composition snapshot.
+     * [seed] is where the screen already is (window, then system —
+     * see initialBrightnessBase) and is used only for the first drag,
+     * while the held level is still -1 (follow system). Returns the
+     * level now in force, for the HUD.
+     */
+    fun adjustBrightness(delta: Float, seed: Float): Float {
+        val next = brightnessAfterDelta(_ui.value.brightness, seed, delta)
+        _ui.update { it.copy(brightness = next) }
+        return next
+    }
+
+    /**
+     * The user's own volume 0..1, as the left-half gesture sets it. The value handed to
      * the player is this times the persisted boost, clamped into the 0..1 contract by
      * [AudioBoostUi.effectivePlayerGain] — see [applyPlayerVolume].
      */
@@ -8634,11 +8651,23 @@ class PlayerViewModel @Inject constructor(
         // b3745 local/live guard + reconnect retry release.
         if (_ui.value.isLive || stagedLiveChannel) return
         if (_ui.value.activeRendition?.playback?.streamId == "local") return
-        val net = connectivityProbe.current()
-        if (lastPreloadNetClass == NetworkClass.NONE && net != NetworkClass.NONE) {
-            bingePlanner.onReconnect()
+        // Perf (31 Dec 2026): this tick runs every 200 ms for the
+        // whole playback, and current() is a Settings read plus
+        // ConnectivityManager binder calls on the main thread.
+        // The answer only feeds reconnect detection for an
+        // opportunistic preload, so re-probe at most every 5 s;
+        // a reconnect is noticed within that window, and the
+        // planner's own cooldowns are longer. The byte-time
+        // Wi-Fi check in prefetchNextEpisodeHead stays live.
+        val netNowMs = SystemClock.elapsedRealtime()
+        if (preloadNetRefreshDue(lastPreloadNetClass, lastPreloadNetAtMs, netNowMs)) {
+            val net = connectivityProbe.current()
+            if (lastPreloadNetClass == NetworkClass.NONE && net != NetworkClass.NONE) {
+                bingePlanner.onReconnect()
+            }
+            lastPreloadNetClass = net
+            lastPreloadNetAtMs = netNowMs
         }
-        lastPreloadNetClass = net
         val bundle = store.bundle.value ?: return
         val target = bundle.target
         val episode = target.episode.takeIf { it > 0 } ?: store.currentSyncScope()?.episode ?: 0
@@ -11997,6 +12026,21 @@ internal fun persistedLanguageFor(option: TrackUiOption?): String? {
     // nothing when it names none or two languages.
     return AudioTrackMatcher.languageCodeFromLabel(option.label)
 }
+
+/**
+ * Perf: the binge-preload tick's network re-probe cadence. First
+ * tick always probes; after that at most once per
+ * [PRELOAD_NET_REFRESH_MS]. A clock that went backwards (never
+ * for elapsedRealtime, cheap to guard) re-probes.
+ */
+internal const val PRELOAD_NET_REFRESH_MS: Long = 5_000L
+
+internal fun preloadNetRefreshDue(
+    lastNetClass: NetworkClass?,
+    lastProbeAtMs: Long,
+    nowMs: Long,
+): Boolean = lastNetClass == null || nowMs < lastProbeAtMs ||
+    nowMs - lastProbeAtMs >= PRELOAD_NET_REFRESH_MS
 
 /**
  * 3902: identity of the episode being watched for Next planning —
