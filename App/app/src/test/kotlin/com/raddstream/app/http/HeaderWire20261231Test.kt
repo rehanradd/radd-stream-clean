@@ -32,7 +32,7 @@ import org.junit.Test
  * and refills an absent User-Agent; Brand defaults refilled a
  * removed UA; recipe-level removal was lost in final output;
  * Referrer removal refilled Referer; same-site legs were
- * labelled cross-site. Each case pins one flaw.
+ * labelled cross-site. Each case pins one flaw; CI rerun probe.
  */
 class HeaderWire20261231Test {
 
