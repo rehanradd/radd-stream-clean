@@ -19,4 +19,10 @@ class HostDebugAutoUploadDefaultTest {
         assertTrue(hostDebugAutoUploadInitial(null, false, true))
         assertFalse(hostDebugAutoUploadInitial(null, false, false))
     }
+    @Test fun configFetchFailureDisablesUpload() {
+        // F6: defaults had uploadEnabled=true, so a failed config
+        // fetch re-enabled upload the backend may have disabled.
+        assertFalse(hostDebugConfigOnFetchFailure().uploadEnabled)
+        assertFalse(hostDebugConfigOnFetchFailure().sanitized().uploadEnabled)
+    }
 }

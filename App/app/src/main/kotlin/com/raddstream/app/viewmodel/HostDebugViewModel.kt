@@ -12,6 +12,7 @@ import com.raddstream.app.diagnostics.HostDebugRunner
 import com.raddstream.app.diagnostics.HostDebugSeedStatus
 import com.raddstream.app.diagnostics.HostDebugTitleSeed
 import com.raddstream.app.diagnostics.HostDebugUploader
+import com.raddstream.app.diagnostics.hostDebugConfigOnFetchFailure
 import com.raddstream.app.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -78,7 +79,7 @@ class HostDebugViewModel @Inject constructor(
                 if (configFetchError.isNotEmpty()) {
                     _log.value += configFetchError + "\n"
                 }
-                val config = if (remote == null) HostDebugConfig() else HostDebugConfig(
+                val config = if (remote == null) hostDebugConfigOnFetchFailure() else HostDebugConfig(
                     enabled = remote.enabled,
                     titleCount = totalTitles,
                     hostFilter = remote.hostFilter ?: emptyList(),

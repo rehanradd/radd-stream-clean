@@ -292,6 +292,17 @@ fun hostDebugSanitizeSeedPath(path: String?): String? =
         it.matches(Regex("api/v2/host-debug/[a-z-]{1,40}"))
     }
 
+/** F6: config-fetch failure fallback. The run may proceed with
+ *  an UNKNOWN universe (honestly labelled in the report), but
+ *  upload must stay OFF: backend upload-disable was never read,
+ *  so consent given against a config that never arrived must
+ *  not auto-upload (or manual-upload) the report. The manual
+ *  Send-report share sheet remains available. Defaults had
+ *  uploadEnabled=true, so a fetch failure silently re-enabled
+ *  upload the backend may have turned off. */
+fun hostDebugConfigOnFetchFailure(): HostDebugConfig =
+    HostDebugConfig(uploadEnabled = false)
+
 /**
  * Diagnostics auto-upload checkbox initial state (31 Dec 2026
  * audit): backend `auto_upload_default` was fetched into the
