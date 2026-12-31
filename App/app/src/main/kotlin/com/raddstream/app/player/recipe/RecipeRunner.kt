@@ -2201,7 +2201,7 @@ class RecipeRunner(
                         probeHeadBytes = probe.headBytes,
                         probeHeadCacheSafe = probe.headCacheSafe,
                         probeTotalBytes = probe.totalBytes,
-                    } else {
+                    ) else {
                         walkFailure = probeFailure
                         reporter?.reportFailed(
                             plan = plan, recipe = recipe,
