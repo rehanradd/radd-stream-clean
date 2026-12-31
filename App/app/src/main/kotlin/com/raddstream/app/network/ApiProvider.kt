@@ -69,6 +69,19 @@ internal val CATALOG_READ_PATHS: Set<String> = setOf(
     "/api/v1/facets", "/api/v2/browse", "/api/v2/search",
 )
 
+/**
+ * The anonymous crash-report route. Its body carries no install id,
+ * region or language by design (CrashReportUploader privacy law), so
+ * the Tracking-A header interceptor must not re-attach them: consent
+ * is exactly the state a crash flush runs in, and X-Install-Id on
+ * this request would link every crash to one install server-side.
+ * Pure, so a test pins it without a network call.
+ */
+internal fun isCrashReportPath(path: String): Boolean {
+    val api = path.substring(path.indexOf("/api/").coerceAtLeast(0))
+    return api.trimEnd('/') == "/api/v2/crash-report"
+}
+
 /** Idempotent catalog GET worth one retry after an IO failure. */
 internal fun isRetryableCatalogGet(method: String, path: String): Boolean {
     if (!method.equals("GET", true)) return false
@@ -395,7 +408,12 @@ open class ApiProvider @Inject constructor(
                 .addInterceptor { chain ->
                     val builder = chain.request().newBuilder()
                         .header("User-Agent", Brand.userAgent)
-                    if (Telemetry.consentAccepted) {
+                    // Crash reports stay anonymous on the wire too:
+                    // no install id / region / language headers (see
+                    // isCrashReportPath). User-Agent above still rides.
+                    if (Telemetry.consentAccepted &&
+                        !isCrashReportPath(chain.request().url.encodedPath)
+                    ) {
                         Telemetry.installId?.let { builder.header("X-Install-Id", it) }
                         builder.header("X-App-Version", Telemetry.appVersion)
                         builder.header("X-Device-Class", Telemetry.deviceClass)

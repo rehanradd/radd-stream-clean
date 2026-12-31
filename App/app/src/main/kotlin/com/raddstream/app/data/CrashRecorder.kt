@@ -160,9 +160,13 @@ object CrashRecorder {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { appContext?.let { writeCrashReport(it, thread, error) } }
             val previous = previousHandler
-            if (previous != null) {
+            // A previous handler that throws must not leave the
+            // process alive-but-broken (thread dead, no crash UI, no
+            // restart): fall through to the kill.
+            val chained = previous != null && runCatching {
                 previous.uncaughtException(thread, error)
-            } else {
+            }.isSuccess
+            if (!chained) {
                 android.os.Process.killProcess(android.os.Process.myPid())
             }
         }
@@ -356,7 +360,11 @@ object CrashRecorder {
                 appendLine("breadcrumbs:")
                 breadcrumbs.forEach { appendLine("  $it") }
                 appendLine("---")
-                append(error.stackTraceToString())
+                // Cap the stack: a pathological cause chain must not
+                // write an unbounded file the next launch then reads
+                // whole into memory. Top frames (the fingerprint and
+                // the diagnosis) are at the head.
+                append(error.stackTraceToString().take(64_000))
             }
             // Atomic + durable (30 Dec 2026): write a pending
             // file, fsync it, then rename into place. The old
@@ -396,7 +404,10 @@ object CrashRecorder {
 
     /** One report's text, or null when it cannot be read. */
     fun readReport(file: File): String? = runCatching {
-        file.takeIf { it.isFile }?.readText()?.takeIf { it.isNotBlank() }
+        // Size gate before readText: a corrupt/foreign huge file in
+        // the crashes dir must not OOM the launch-time flush.
+        file.takeIf { it.isFile && it.length() in 1..262_144L }
+            ?.readText()?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
     /** The durable breadcrumb trail, or null when nothing was ever recorded. */

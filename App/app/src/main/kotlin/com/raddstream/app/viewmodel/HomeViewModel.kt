@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -941,10 +942,55 @@ data class AppUpdate(
     val sizeBytes: Long = 0,
 ) {
     companion object {
+        /**
+         * The panel publishes ONE update URL/size, and the generic
+         * publish (`/download`, `radd-stream.apk`) is the arm64-v8a
+         * split only. A 32-bit-only phone (armeabi-v7a, no arm64)
+         * offered that file can only fail with
+         * INSTALL_FAILED_NO_MATCHING_ABIS, so a known publish shape
+         * is rewritten to the matching split the publisher already
+         * places beside it (`-latest-armeabi-v7a.apk` /
+         * `-armeabi-v7a.apk`, and symmetrically back to arm64).
+         * Unknown URL shapes are never guessed at. When the URL is
+         * rewritten the published size is the other split's size,
+         * so it is dropped to 0 (unpublished) instead of lying.
+         * Pure and unit-tested; [supportedAbis] is injectable
+         * because Build.SUPPORTED_ABIS is null on the JVM stub.
+         */
+        internal fun abiMatchedUrl(url: String, supportedAbis: List<String>): String {
+            val suffixAt = url.indexOfFirst { it == '?' || it == '#' }
+            val path = if (suffixAt >= 0) url.substring(0, suffixAt) else url
+            val suffix = if (suffixAt >= 0) url.substring(suffixAt) else ""
+            val wantsV7a = "armeabi-v7a" in supportedAbis && "arm64-v8a" !in supportedAbis
+            val wantsArm64 = "arm64-v8a" in supportedAbis
+            val rewritten = when {
+                wantsV7a && path.endsWith("/radd-stream.apk") ->
+                    path.removeSuffix("/radd-stream.apk") + "/radd-stream-latest-armeabi-v7a.apk"
+                wantsV7a && path.endsWith("/radd-stream-latest-arm64.apk") ->
+                    path.removeSuffix("-arm64.apk") + "-armeabi-v7a.apk"
+                wantsV7a && path.endsWith("-arm64.apk") ->
+                    path.removeSuffix("-arm64.apk") + "-armeabi-v7a.apk"
+                wantsV7a && (path.endsWith("/download") || path.endsWith("/download/")) ->
+                    path.removeSuffix("/") + "/radd-stream-latest-armeabi-v7a.apk"
+                wantsArm64 && path.endsWith("/radd-stream-latest-armeabi-v7a.apk") ->
+                    path.removeSuffix("/radd-stream-latest-armeabi-v7a.apk") + "/radd-stream.apk"
+                wantsArm64 && path.endsWith("-armeabi-v7a.apk") ->
+                    path.removeSuffix("-armeabi-v7a.apk") + "-arm64.apk"
+                else -> path
+            }
+            return rewritten + suffix
+        }
+
         /** Null unless the operator actually published a usable download link. */
-        fun from(config: VipRemoteConfig?, currentVersionCode: Int = 0): AppUpdate? {
-            val url = config?.apkUpdateUrl?.trim().orEmpty()
-            if (!WireText.isHttpUrl(url)) return null
+        fun from(
+            config: VipRemoteConfig?,
+            currentVersionCode: Int = 0,
+            supportedAbis: List<String> =
+                runCatching { Build.SUPPORTED_ABIS?.toList() }.getOrNull() ?: emptyList(),
+        ): AppUpdate? {
+            val publishedUrl = config?.apkUpdateUrl?.trim().orEmpty()
+            if (!WireText.isHttpUrl(publishedUrl)) return null
+            val url = abiMatchedUrl(publishedUrl, supportedAbis)
             // A published code is the operator's own verdict on whether this
             // build is behind: at or below it, this build already has the
             // update. A code of 0 means "no code published", and the link
@@ -968,7 +1014,9 @@ data class AppUpdate(
                 url = url,
                 publishedAt = config?.updatedAt ?: 0L,
                 required = required,
-                sizeBytes = config?.apkUpdateSizeBytes ?: 0,
+                // A rewritten URL is the other ABI split: the panel
+                // size belongs to the published (arm64) file.
+                sizeBytes = if (url == publishedUrl) config?.apkUpdateSizeBytes ?: 0 else 0,
             )
         }
     }

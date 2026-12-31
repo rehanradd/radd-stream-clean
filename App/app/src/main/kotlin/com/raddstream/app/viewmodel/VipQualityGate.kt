@@ -249,6 +249,35 @@ object PremiumLockPolicy {
         return seasonLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season)
     }
 
+    /**
+     * Exact-target lock for a primary/sheet tap (Team5 lane12):
+     * the episode/season the tap will actually play or save is
+     * judged, never "some free episode exists somewhere" (which
+     * unlocked a locked next episode) and never the bare title
+     * lock (which blocked a free episode of a locked title, and
+     * missed a locked season/episode of a free title). A movie /
+     * whole-work tap (no season) keeps the title rule; a season
+     * tap without an episode keeps the season rule.
+     */
+    fun targetLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int, season: Int?, episode: Int?,
+    ): Boolean = when {
+        season != null && season > 0 && episode != null && episode > 0 ->
+            episodeLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season, episode)
+        season != null && season > 0 ->
+            seasonLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season)
+        else -> titleLocked(masterEnabled, isVip, premiumForAll, rules, titleId)
+    }
+
+    /** A batch is locked when ANY episode it would save is locked. */
+    fun batchLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int, targets: List<Pair<Int, Int>>,
+    ): Boolean = targets.any { (season, episode) ->
+        episodeLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season, episode)
+    }
+
     fun qualityLocked(
         masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
         rules: Rules, band: String?,

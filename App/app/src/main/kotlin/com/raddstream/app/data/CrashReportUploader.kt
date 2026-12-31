@@ -10,6 +10,7 @@ import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.models.CrashReportWire
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,6 +51,7 @@ object CrashReportUploader {
     private const val SENT_FILE = "crash-sent.txt"
     private const val NATIVE_SEEN_FILE = "crash-native-seen.txt"
     private const val FINGERPRINT_FILE = "crash-fingerprints.txt"
+    private const val NATIVE_WATERMARK_FILE = "crash-native-watermark.txt"
     private const val MAX_STACK_CHARS = 24_000
     private const val MAX_BREADCRUMB_LINES = 100
     private const val MAX_GROUPS_PER_FLUSH = 10
@@ -76,46 +78,70 @@ object CrashReportUploader {
         sender: suspend (CrashReportWire) -> Int,
     ) {
         flushMutex.withLock {
-            runCatching {
+            try {
                 if (!Telemetry.consentAccepted) return
-                for (report in pendingReports(context)) {
-                    var landed = false
-                    var permanent = false
-                    for (attempt in 0..2) {
-                        // Consent can be withdrawn mid-flush; the
-                        // decline also deletes the queue on disk, but
-                        // this in-memory copy must stop too.
-                        if (!Telemetry.consentAccepted) return
-                        val code = runCatching { sender(report.wire) }
-                            .getOrDefault(-1)
+                // Drain in rounds: one pendingReports() call caps at
+                // MAX_GROUPS_PER_FLUSH, but the queue can hold more
+                // (10 JVM files + native exits). Without rounds the
+                // remainder waited for the next launch/consent/network
+                // trigger, which may never come this session.
+                var rounds = 0
+                while (rounds < 4) {
+                    rounds++
+                    val batch = pendingReports(context)
+                    if (batch.isEmpty()) break
+                    for (report in batch) {
+                        var landed = false
+                        var permanent = false
+                        for (attempt in 0..2) {
+                            // Consent can be withdrawn mid-flush; the
+                            // decline also deletes the queue on disk, but
+                            // this in-memory copy must stop too.
+                            if (!Telemetry.consentAccepted) return
+                            val code = try {
+                                sender(report.wire)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Throwable) {
+                                -1
+                            }
+                            when {
+                                code in 200..299 -> landed = true
+                                isPermanentHttp(code) -> permanent = true
+                            }
+                            if (landed || permanent) break
+                            if (attempt < 2) delay(2_000L * (attempt + 1))
+                        }
                         when {
-                            code in 200..299 -> landed = true
-                            isPermanentHttp(code) -> permanent = true
+                            landed -> {
+                                markSent(context, report.keys)
+                                recordFingerprintSent(
+                                    context, report.fingerprint, report.wire.versionCode,
+                                )
+                            }
+                            // Poison report: drop it (and suppress its
+                            // fingerprint) so later reports are not
+                            // blocked behind it on every launch.
+                            permanent -> {
+                                markSent(context, report.keys)
+                                recordFingerprintSent(
+                                    context, report.fingerprint, report.wire.versionCode,
+                                )
+                            }
+                            // Transient: keep this and everything behind
+                            // it queued for the next launch, in order.
+                            else -> return
                         }
-                        if (landed || permanent) break
-                        if (attempt < 2) delay(2_000L * (attempt + 1))
-                    }
-                    when {
-                        landed -> {
-                            markSent(context, report.keys)
-                            recordFingerprintSent(
-                                context, report.fingerprint, report.wire.versionCode,
-                            )
-                        }
-                        // Poison report: drop it (and suppress its
-                        // fingerprint) so later reports are not
-                        // blocked behind it on every launch.
-                        permanent -> {
-                            markSent(context, report.keys)
-                            recordFingerprintSent(
-                                context, report.fingerprint, report.wire.versionCode,
-                            )
-                        }
-                        // Transient: keep this and everything behind
-                        // it queued for the next launch, in order.
-                        else -> return
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                // Cancellation is not a transient send failure: the
+                // old runCatching swallowed it and flush returned as
+                // if it had finished, breaking structured concurrency
+                // for every caller scope.
+                throw cancelled
+            } catch (_: Throwable) {
+                // Best-effort queue drain: never crash the caller.
             }
         }
     }
@@ -315,7 +341,11 @@ object CrashReportUploader {
             it.contains("launch: process-start") ||
                 it.contains("launch: crash handlers installed")
         }
-        return if (marker > 0) lines.subList(0, marker) else lines
+        // Marker at 0 means the file was trimmed to this launch:
+        // the dead process's trail is gone, so the answer is empty —
+        // returning `lines` attached THIS launch's trail to the
+        // previous death.
+        return if (marker >= 0) lines.subList(0, marker) else lines
     }
 
     /**
@@ -334,6 +364,11 @@ object CrashReportUploader {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
                 as? ActivityManager ?: return emptyList()
             val seen = readLines(File(context.filesDir, NATIVE_SEEN_FILE)).toSet()
+            // Decline watermark: exits at/before the last explicit
+            // decline never queue again, even after a later re-accept
+            // (clearQueue deletes the seen ledger, so without this
+            // the system exit history resurrects pre-decline deaths).
+            val declineWatermarkMs = readNativeWatermark(context)
             // Exits from before the last update belong to an older
             // build; stamping them with this build would lie.
             val lastUpdateMs = runCatching {
@@ -358,6 +393,7 @@ object CrashReportUploader {
                 val key = "native-${info.timestamp}-${info.reason}"
                 val legacyKey = "native-${info.timestamp}"
                 if (key in seen || legacyKey in seen || key in sent) continue
+                if (info.timestamp <= declineWatermarkMs) continue
                 if (info.timestamp < lastUpdateMs) {
                     markNativeSeen(context, key)
                     continue
@@ -393,15 +429,25 @@ object CrashReportUploader {
                     deviceClass = Telemetry.deviceClass,
                     thread = "process-exit status=${info.status} reason=${info.reason}",
                     stack = sanitizeStack(stack),
-                    breadcrumbs = crumbs,
+                    // Trail attached below, newest exit only.
+                    breadcrumbs = emptyList(),
                 )
-                out += Pending(
-                    key = key,
-                    wire = wire,
-                    screen = screenFromBreadcrumbs(crumbs),
-                )
+                out += Pending(key = key, wire = wire)
             }
-            out.sortedBy { it.wire.crashTimeMs }
+            // The durable trail belongs to ONE dead process — the
+            // most recent one. Attaching it to every queued exit
+            // replayed the newest death's trail under older deaths.
+            val newestMs = out.maxOfOrNull { it.wire.crashTimeMs }
+            out.map { pending ->
+                if (pending.wire.crashTimeMs == newestMs) {
+                    pending.copy(
+                        wire = pending.wire.copy(breadcrumbs = crumbs),
+                        screen = screenFromBreadcrumbs(crumbs),
+                    )
+                } else {
+                    pending
+                }
+            }.sortedBy { it.wire.crashTimeMs }
         }.getOrDefault(emptyList())
     }
 
@@ -437,15 +483,30 @@ object CrashReportUploader {
         raw.lines().joinToString("\n") { CrashRecorder.sanitizeBreadcrumb(it) }
             .take(MAX_STACK_CHARS)
 
-    /** Explicit consent decline: the whole queue and its ledgers go. */
+    /**
+     * Explicit consent decline: the whole queue and its ledgers go.
+     * One tombstone stays: the decline watermark (a single timestamp,
+     * no crash data). Native/ANR/low-memory exits live in the system
+     * history, not in our files, so deleting the seen ledger alone
+     * let every pre-decline exit re-queue and upload after a later
+     * re-accept. Exits at/before the watermark never queue again.
+     */
     fun clearQueue(context: Context) {
         runCatching {
             CrashRecorder.clearQueuedReports(context)
             File(context.filesDir, SENT_FILE).delete()
             File(context.filesDir, NATIVE_SEEN_FILE).delete()
             File(context.filesDir, FINGERPRINT_FILE).delete()
+            writeDurable(
+                File(context.filesDir, NATIVE_WATERMARK_FILE),
+                System.currentTimeMillis().toString() + "\n",
+            )
         }
     }
+
+    internal fun readNativeWatermark(context: Context): Long =
+        readLines(File(context.filesDir, NATIVE_WATERMARK_FILE))
+            .firstOrNull()?.toLongOrNull() ?: 0L
 
     private data class FingerprintEntry(
         val versionCode: Int,
@@ -477,8 +538,10 @@ object CrashReportUploader {
                     "${it.key} ${it.value.versionCode} " +
                         "${it.value.lastSentMs} ${it.value.suppressed}"
                 }
-            File(context.filesDir, FINGERPRINT_FILE)
-                .writeText(lines.joinToString("\n") + if (lines.isEmpty()) "" else "\n")
+            writeDurable(
+                File(context.filesDir, FINGERPRINT_FILE),
+                lines.joinToString("\n") + if (lines.isEmpty()) "" else "\n",
+            )
         }
     }
 
@@ -503,21 +566,41 @@ object CrashReportUploader {
     private fun markSent(context: Context, keys: List<String>) {
         runCatching {
             val file = File(context.filesDir, SENT_FILE)
-            file.appendText(keys.joinToString("\n") + "\n")
+            appendDurable(file, keys.joinToString("\n") + "\n")
             keys.filter { it.startsWith("native-") }
                 .forEach { markNativeSeen(context, it) }
             // Bound the ledger: crash files keep only the newest 10
             // and exit history is short, so ancient keys are dead weight.
             val lines = readLines(file)
             if (lines.size > 500) {
-                file.writeText(lines.takeLast(200).joinToString("\n") + "\n")
+                writeDurable(file, lines.takeLast(200).joinToString("\n") + "\n")
             }
         }
     }
 
     private fun markNativeSeen(context: Context, key: String) {
         runCatching {
-            File(context.filesDir, NATIVE_SEEN_FILE).appendText(key + "\n")
+            appendDurable(File(context.filesDir, NATIVE_SEEN_FILE), key + "\n")
+        }
+    }
+
+    /**
+     * Ledger writes fsync before returning: the crash file itself is
+     * fsynced, but a power loss after a successful upload used to be
+     * able to roll back markSent/fingerprint state, re-uploading the
+     * same report next launch as if never sent.
+     */
+    private fun appendDurable(file: File, text: String) {
+        java.io.FileOutputStream(file, true).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+    }
+
+    private fun writeDurable(file: File, text: String) {
+        java.io.FileOutputStream(file, false).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
         }
     }
 

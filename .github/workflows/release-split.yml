@@ -1,4 +1,4 @@
-name: Release Split (signed arm64 primary)
+name: Release Split (signed arm64 + armeabi-v7a)
 # Lane2 23 Dec 2026: per-ABI release splits (minify+shrink already in
 # release buildType) with a fail-closed signed publish path.
 # Signing secrets (NAMES only here; values live in GitHub Actions secrets,
@@ -112,7 +112,7 @@ jobs:
           cp App/app/build/outputs/apk/release/*.apk split-out/
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           python3 - "$APKSIGNER" <<'PY'
-          import hashlib, json, os, subprocess, sys, glob
+          import hashlib, json, os, struct, subprocess, sys, glob, zipfile
           apksigner = sys.argv[1]
           signed_expected = os.environ.get("SIGNED") == "true"
           rows = []
@@ -129,20 +129,36 @@ jobs:
                       cert = line.rsplit(":",1)[-1].strip()
               if signed_expected and not signed:
                   print(f"::error::{name} is NOT signed but secrets were present"); sys.exit(1)
-              if False and not signed_expected and signed:
-                  print(f"::error::{name} signed in unsigned measure mode (unexpected)"); sys.exit(1)
+              if abi == "unknown":
+                  print(f"::error::{name} names no known ABI"); sys.exit(1)
+              z = zipfile.ZipFile(path)
+              libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+              elf = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40),
+                     "x86": (1, 3), "x86_64": (2, 62)}[abi]
+              if not libs or any(not n.startswith(f"lib/{abi}/") for n in libs):
+                  print(f"::error::{name} native libs are not pure {abi}: {libs}"); sys.exit(1)
+              for n in libs:
+                  d = z.read(n)[:20]
+                  if d[:4] != b"\x7fELF" or d[4] != elf[0] or struct.unpack("<H", d[18:20])[0] != elf[1]:
+                      print(f"::error::{name} {n} is not ELF class {elf[0]} machine {elf[1]}"); sys.exit(1)
               rows.append({"abi": abi, "file": name, "size_bytes": len(data),
                            "sha256": hashlib.sha256(data).hexdigest(),
                            "signed": signed, "cert_sha256": cert})
               print(f"{abi} {len(data)} bytes sha256={rows[-1]['sha256']} signed={signed}")
-          if not any(r["abi"]=="arm64-v8a" for r in rows):
-              print("::error::arm64-v8a split missing"); sys.exit(1)
+          for required in ("arm64-v8a", "armeabi-v7a"):
+              if sum(r["abi"] == required for r in rows) != 1:
+                  print(f"::error::exactly one {required} split is required"); sys.exit(1)
+          certs = {r["cert_sha256"] for r in rows if r["signed"]}
+          if signed_expected and len(certs) != 1:
+              print(f"::error::splits are not all signed by one cert: {certs}"); sys.exit(1)
+          publishable = signed_expected and all(r["signed"] for r in rows) and len(certs) == 1
           manifest = {"version_code": int(os.environ["VERSION_CODE"]),
                       "version_name": os.environ["VERSION_NAME"],
                       "commit": os.environ["BUILD_COMMIT"],
                       "codec_pack_base": "${{ inputs.codec_pack_base }}" == "true",
                       "signed": signed_expected,
-                      "publishable": signed_expected,
+                      "publishable": publishable,
+                      "min_sdk": 24,
                       "splits": rows}
           open("split-out/split-manifest.json","w").write(json.dumps(manifest, indent=2))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:

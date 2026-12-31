@@ -487,6 +487,40 @@ class HlsLocalPackageTest {
     }
 
     @Test
+    fun `package validation refuses byte ranges past a truncated file`() {
+        // Team5 offline: the media file exists and is non-empty
+        // but truncated — declared ranges run past EOF, so the
+        // package is not offline-complete.
+        val master = buildLocalMasterPlaylist()
+        val video = buildLocalMediaPlaylist(
+            listOf(
+                LocalHlsSegmentEntry(
+                    "media.mp4", 6.0,
+                    byteRange = HlsFileByteRange(400L, 100L),
+                ),
+                LocalHlsSegmentEntry(
+                    "media.mp4", 6.0,
+                    byteRange = HlsFileByteRange(400L, null),
+                ),
+            ),
+            endList = true,
+        )
+        // Whole file (900) covers 100..500 and implicit 500..900.
+        assertEquals(
+            emptyList<String>(),
+            validateLocalHlsPackage(master, mapOf(HLS_PACKAGE_VIDEO to video)) {
+                if (it == "media.mp4") 900L else 100L
+            },
+        )
+        // Truncated to 600: second range ends at 900, past EOF.
+        assertTrue(
+            validateLocalHlsPackage(master, mapOf(HLS_PACKAGE_VIDEO to video)) {
+                if (it == "media.mp4") 600L else 100L
+            }.any { "byte range past end of file" in it },
+        )
+    }
+
+    @Test
     fun `file package sink writes atomically and validates on disk`() {
         val dir = Files.createTempDirectory("hls-pkg-test").toFile()
         try {

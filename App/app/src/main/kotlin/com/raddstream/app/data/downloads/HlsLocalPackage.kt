@@ -229,8 +229,9 @@ internal fun localPlaylistReferencedFiles(playlistText: String): List<String> {
  * the package is complete and self-contained: master names a
  * video playlist, every rendition playlist exists, every media
  * playlist is VOD with segments, and every referenced segment /
- * init / key file exists non-empty. A network address anywhere
- * is a problem — an offline package must never reach out. Pure.
+ * init / key file exists non-empty and every declared
+ * byte range fits inside its file (truncation is a hole).
+ * A network address anywhere is a problem — an offline package must never reach out. Pure.
  */
 internal fun validateLocalHlsPackage(
     masterText: String?,
@@ -266,6 +267,29 @@ internal fun validateLocalHlsPackage(
             } else if (fileLength(referenced) <= 0L) {
                 problems += "referenced file missing or empty: $referenced"
             }
+        }
+        // Team5 offline: existence is not completeness for a
+        // byte-range package — a truncated media file is still
+        // non-empty, so validation passed and offline Play broke
+        // at the first range past EOF (mid-film, airplane mode,
+        // no fallback). Every declared segment/init range must
+        // fit inside its file. A range with no offset continues
+        // where the previous range of the same file ended
+        // (RFC 8216), tracked per file in playlist order.
+        val nextRangeOffset = HashMap<String, Long>()
+        fun checkRange(uri: String, range: HlsFileByteRange?) {
+            if (range == null || isNetworkReference(uri)) return
+            val start = range.offset ?: nextRangeOffset[uri] ?: 0L
+            val end = start + range.length
+            nextRangeOffset[uri] = end
+            val length = fileLength(uri)
+            if (length > 0L && (range.length <= 0L || end > length)) {
+                problems += "byte range past end of file: $uri"
+            }
+        }
+        for (segment in parsed.segments) {
+            segment.initSegmentUri?.let { checkRange(it, segment.initByteRange) }
+            checkRange(segment.uri, segment.byteRange)
         }
     }
     return problems

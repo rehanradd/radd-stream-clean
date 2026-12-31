@@ -1010,7 +1010,9 @@ class DeviceDownloadsRepository @Inject constructor(
      * foreground retries this same pass.
      */
     @Synchronized
-    fun autoResumeInterrupted(): AutoResumeOutcome {
+    fun autoResumeInterrupted(
+        recoverOrphanedDownloading: Boolean = false,
+    ): AutoResumeOutcome {
         var loadedCount: Int? = null
         var outcome = AutoResumeOutcome()
         runCatching {
@@ -1027,11 +1029,30 @@ class DeviceDownloadsRepository @Inject constructor(
                     preparingInFlight.removeAll(expiredIds)
                 }
             }
-            val (entries, recovered) = recoverInterruptedEntries(
-                expired,
-                inFlight,
-                onlyIds = startupRecoveryPendingIds.orEmpty(),
-            )
+            // Team5 offline (31 Dec 2026): a system restart of
+            // DownloadService in a LIVE process (START_REDELIVER,
+            // null intent) also lands here, but the startup set
+            // was already consumed, so a row the dead service
+            // left DOWNLOADING was never re-queued — it painted
+            // "Downloading" forever until the whole process died.
+            // Only that caller may pass recoverOrphanedDownloading:
+            // it is a fresh service instance, so no live drive can
+            // own a DOWNLOADING row. Generation is bumped first
+            // so the dead drive's late marks are refused.
+            // PREPARING rows stay startup-only (their pipeline is
+            // repository-scoped, not service-scoped).
+            val (entries, recovered) = if (recoverOrphanedDownloading) {
+                expired.filter {
+                    it.state == DeviceDownloadState.DOWNLOADING
+                }.forEach { bumpDriveGeneration(it.id) }
+                recoverOrphanedDownloadingEntries(expired)
+            } else {
+                recoverInterruptedEntries(
+                    expired,
+                    inFlight,
+                    onlyIds = startupRecoveryPendingIds.orEmpty(),
+                )
+            }
             startupRecoveryPendingIds = emptySet()
             // A clean ledger needs no re-serialize + prefs write;
             // only expired/recovered/cleaned rows are written back,
@@ -3029,9 +3050,21 @@ class DeviceDownloadsRepository @Inject constructor(
         val raw = localUri?.takeIf { it.isNotBlank() } ?: return false
         val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return null
         return when (uri.scheme?.lowercase()) {
-            "file" -> uri.path?.let { java.io.File(it).exists() }
+            // Team5 offline: existence alone is not offline truth —
+            // a zero-length file (storage cleanup truncating in
+            // place, a failed restore) painted "Ready offline"
+            // and local Play died on an empty extractor. A
+            // provable zero length is provably gone; an
+            // unmeasurable length stays trusted.
+            "file" -> uri.path?.let {
+                val file = java.io.File(it)
+                if (!file.exists()) false
+                else readyFileLengthPresent(file.length())
+            }
             "content" -> try {
-                context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+                    readyFileLengthPresent(fd.statSize)
+                } ?: false
             } catch (_: java.io.FileNotFoundException) {
                 false
             } catch (_: SecurityException) {
@@ -4940,6 +4973,41 @@ internal fun resumeKeepsOffsetForResolve(
     if (resolved != null && resolved != askedHandle) return false
     val fresh = freshSizeBytes?.takeIf { it > 0L } ?: return false
     return rowTotalBytes > 0L && fresh == rowTotalBytes
+}
+
+/**
+ * Team5 offline: a measured length proves presence only when it
+ * holds bytes. Zero is a truncated shell, never a playable file;
+ * a negative/unmeasurable length (-1 from statSize) is unprovable
+ * and stays trusted (null), matching [readyFileMissing]. Pure.
+ */
+internal fun readyFileLengthPresent(length: Long): Boolean? = when {
+    length > 0L -> true
+    length == 0L -> false
+    else -> null
+}
+
+/**
+ * Team5 offline: re-queue every DOWNLOADING row when the caller
+ * proves no live drive owns one (fresh DownloadService instance
+ * after a system restart in a live process). Deliberately narrower
+ * than [recoverInterruptedEntries]: PREPARING rows are untouched,
+ * their pipeline lives in the repository, not the dead service.
+ * Pure.
+ */
+internal fun recoverOrphanedDownloadingEntries(
+    entries: List<DeviceDownloadEntity>,
+): Pair<List<DeviceDownloadEntity>, Boolean> {
+    var changed = false
+    val updated = entries.map {
+        if (it.state == DeviceDownloadState.DOWNLOADING) {
+            changed = true
+            it.copy(state = DeviceDownloadState.QUEUED)
+        } else {
+            it
+        }
+    }
+    return updated to changed
 }
 
 /**

@@ -663,8 +663,12 @@ class DownloadService : Service() {
 
             null -> {
                 // A restart by the system with redelivered state: recover unfinished tasks and pump.
+                // This is a fresh service instance — no live drive
+                // owns any DOWNLOADING row, so orphaned rows the
+                // dead instance left must re-queue even when the
+                // process (and its consumed startup set) survived.
                 scope.launch {
-                    repo.autoResumeInterrupted()
+                    repo.autoResumeInterrupted(recoverOrphanedDownloading = true)
                     repo.nextQueued()?.let { next -> synchronized(pumpLock) { queue.addLast(next.id) } }
                     pump()
                 }
@@ -5149,6 +5153,7 @@ class DownloadService : Service() {
             val cancelPausedSummary: Boolean,
             val cancelResumeWaiting: Boolean,
             val cancelFailed: Boolean,
+            val cancelComplete: Boolean,
             val pausedSummaryCount: Int,
         )
 
@@ -5159,12 +5164,17 @@ class DownloadService : Service() {
                 it.state == DeviceDownloadState.PAUSED &&
                     it.pauseKind != DeviceDownloadPauseKind.PREPARING
             }
-            val anyQueuedOrMoving = remaining.any {
-                it.state == DeviceDownloadState.QUEUED ||
-                    it.state == DeviceDownloadState.DOWNLOADING
+            // The shared foreground notice names a MOVING title.
+            // A queued survivor (Wi-Fi deferred, waiting for a slot)
+            // paints no progress tick, so keeping the notice for it
+            // left the removed title "downloading" indefinitely;
+            // the tap-to-resume notice owns the queued truth and a
+            // survivor reposts progress the moment it moves.
+            val anyMoving = remaining.any {
+                it.state == DeviceDownloadState.DOWNLOADING
             }
             return RemovedDownloadNotificationPlan(
-                cancelForeground = !anyQueuedOrMoving,
+                cancelForeground = !anyMoving,
                 cancelPausedSummary = pausedCount == 0,
                 cancelResumeWaiting = remaining.none {
                     it.state == DeviceDownloadState.QUEUED
@@ -5172,6 +5182,12 @@ class DownloadService : Service() {
                 cancelFailed = remaining.none {
                     it.state == DeviceDownloadState.FAILED ||
                         it.state == DeviceDownloadState.PARTIAL
+                },
+                // "Download complete" names a landed file: with no
+                // READY row left it must not keep announcing a file
+                // the viewer just deleted.
+                cancelComplete = remaining.none {
+                    it.state == DeviceDownloadState.READY
                 },
                 pausedSummaryCount = pausedCount,
             )
@@ -5206,6 +5222,9 @@ class DownloadService : Service() {
                 }
                 if (plan.cancelFailed) {
                     manager.cancel(FAILED_NOTIFICATION_ID)
+                }
+                if (plan.cancelComplete) {
+                    manager.cancel(COMPLETE_NOTIFICATION_ID)
                 }
                 val paused = remaining.filter {
                     it.state == DeviceDownloadState.PAUSED &&

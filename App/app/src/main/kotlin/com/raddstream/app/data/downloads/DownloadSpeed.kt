@@ -76,7 +76,10 @@ object DownloadSpeed {
     fun etaSeconds(remainingBytes: Long, bytesPerSec: Long): Long? {
         if (remainingBytes <= 0L) return 0L
         if (bytesPerSec <= 0L) return null
-        val eta = remainingBytes / bytesPerSec
+        // Ceil: bytes still remain, so ETA is never 0/"almost done"
+        // while a whole second (or more) of transfer is left, and
+        // 61 s of work never reads as 60.
+        val eta = (remainingBytes + bytesPerSec - 1L) / bytesPerSec
         // Sanity: past a week the number is noise, not a plan —
         // hide ETA (speed still shows) instead of "about 900 hr".
         return eta.takeIf { it <= 7L * 24 * 3600 }

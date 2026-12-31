@@ -115,6 +115,70 @@ jobs:
         # Gradle uses release signing when KEYSTORE_BASE64 is set;
         # interim debug signing is only the no-secrets fallback.
         run: ./gradlew :app:assembleRelease -PabiSplits=true -PinterimDebugSigning=true --parallel --build-cache
+      # Both published splits are gated, not just arm64: exactly one
+      # APK per ABI, native libs only for its own ABI with the right
+      # ELF class/machine (v7a = ELF32/ARM40, arm64 = ELF64/183),
+      # apksigner-verified, and BOTH signed by the same certificate
+      # (a mixed-signer pair would strand one ABI on update).
+      # No keystore secrets = interim debug signing: say so loudly
+      # in the summary; those artifacts are not publishable.
+      - name: Verify arm64 + armeabi-v7a splits (ABI purity, signer, sha256)
+        env:
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          python3 - "$APKSIGNER" <<'PY'
+          import glob, hashlib, os, struct, subprocess, sys, zipfile
+          apksigner = sys.argv[1]
+          expect = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40)}
+          certs, rows = set(), []
+          for abi, (elf_class, machine) in expect.items():
+              hits = sorted(glob.glob(f"App/app/build/outputs/apk/release/*{abi}*.apk"))
+              if len(hits) != 1:
+                  print(f"::error::expected exactly 1 {abi} release APK, found {len(hits)}: {hits}")
+                  sys.exit(1)
+              path = hits[0]
+              z = zipfile.ZipFile(path)
+              libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+              if not libs or any(not n.startswith(f"lib/{abi}/") for n in libs):
+                  print(f"::error::{path} native libs are not pure {abi}: {libs}")
+                  sys.exit(1)
+              for n in libs:
+                  d = z.read(n)[:20]
+                  if d[:4] != b"\x7fELF" or d[4] != elf_class or struct.unpack("<H", d[18:20])[0] != machine:
+                      print(f"::error::{path} {n} is not ELF class {elf_class} machine {machine}")
+                      sys.exit(1)
+              r = subprocess.run([apksigner, "verify", "--print-certs", path],
+                                 capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(f"::error::{path} fails apksigner verify\n{r.stdout}{r.stderr}")
+                  sys.exit(1)
+              cert = next((ln.rsplit(":", 1)[-1].strip() for ln in
+                           (r.stdout + r.stderr).splitlines()
+                           if "certificate SHA-256 digest" in ln), "")
+              if not cert:
+                  print(f"::error::{path} signer cert not readable")
+                  sys.exit(1)
+              certs.add(cert)
+              data = open(path, "rb").read()
+              rows.append((abi, os.path.basename(path), len(data),
+                           hashlib.sha256(data).hexdigest(), len(libs)))
+          if len(certs) != 1:
+              print(f"::error::arm64 and armeabi-v7a are signed by different certs: {certs}")
+              sys.exit(1)
+          signed = os.environ.get("HAS_KEYSTORE") == "true"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("## Release splits (%s, minSdk 24)\n\n| ABI | file | bytes | .so | SHA-256 |\n|---|---|---:|---:|---|\n"
+                      % ("real release signing" if signed else
+                         "INTERIM DEBUG-SIGNED - NOT PUBLISHABLE"))
+              for abi, name, size, sha, nlibs in rows:
+                  f.write(f"| {abi} | {name} | {size} | {nlibs} | `{sha}` |\n")
+          if not signed:
+              print("::warning::No KEYSTORE_BASE64 secret: splits are interim "
+                    "debug-signed and must not be published to users.")
+          for abi, name, size, sha, nlibs in rows:
+              print(f"{abi} {name} {size} bytes {nlibs} .so sha256={sha}")
+          PY
       # Upload before the size gate so an oversize APK is still
       # downloadable for inspection when the gate turns the job red.
       - uses: actions/upload-artifact@v5
@@ -192,23 +256,25 @@ jobs:
           check_field com.raddstream.app.player.recipe.RecipePlan band
           if [ "$fail" -ne 0 ]; then exit 1; fi
           echo "release mapping keeps all Gson download types unrenamed"
-      - name: Gate arm64 release APK size (< 30 MiB)
+      - name: Gate arm64 + armeabi-v7a release APK size (< 30 MiB each)
         run: |
           shopt -s nullglob
-          apks=(App/app/build/outputs/apk/release/*arm64*.apk)
-          if [ "${#apks[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly 1 arm64 release APK, found ${#apks[@]}: ${apks[*]:-none}"
-            exit 1
-          fi
-          apk="${apks[0]}"
-          size="$(stat -c%s "$apk")"
           limit=31457280
-          echo "arm64 release APK: $apk"
-          echo "Exact size: $size bytes ($(awk -v s="$size" 'BEGIN { printf "%.2f", s / 1048576 }') MiB); limit: < $limit bytes (30 MiB)"
-          if [ "$size" -ge "$limit" ]; then
-            echo "::error::arm64 release APK is $size bytes, at or over the 31457280-byte (30 MiB) limit"
-            exit 1
-          fi
+          for abi in arm64-v8a armeabi-v7a; do
+            apks=(App/app/build/outputs/apk/release/*"$abi"*.apk)
+            if [ "${#apks[@]}" -ne 1 ]; then
+              echo "::error::Expected exactly 1 $abi release APK, found ${#apks[@]}: ${apks[*]:-none}"
+              exit 1
+            fi
+            apk="${apks[0]}"
+            size="$(stat -c%s "$apk")"
+            echo "$abi release APK: $apk"
+            echo "Exact size: $size bytes ($(awk -v s="$size" 'BEGIN { printf "%.2f", s / 1048576 }') MiB); limit: < $limit bytes (30 MiB)"
+            if [ "$size" -ge "$limit" ]; then
+              echo "::error::$abi release APK is $size bytes, at or over the 31457280-byte (30 MiB) limit"
+              exit 1
+            fi
+          done
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

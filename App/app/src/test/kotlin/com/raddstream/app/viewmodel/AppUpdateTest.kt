@@ -111,6 +111,50 @@ class AppUpdateTest {
     }
 
     @Test
+    fun `a 32-bit-only phone is offered the armeabi-v7a split, not arm64`() {
+        val v7a = listOf("armeabi-v7a", "armeabi")
+        for ((published, expected) in listOf(
+            "https://code-radd.ccwu.cc/download" to
+                "https://code-radd.ccwu.cc/download/radd-stream-latest-armeabi-v7a.apk",
+            "https://code-radd.ccwu.cc/download/radd-stream.apk" to
+                "https://code-radd.ccwu.cc/download/radd-stream-latest-armeabi-v7a.apk",
+            "https://code-radd.ccwu.cc/download/radd-stream-058e940-arm64.apk" to
+                "https://code-radd.ccwu.cc/download/radd-stream-058e940-armeabi-v7a.apk",
+        )) {
+            val update = AppUpdate.from(
+                VipRemoteConfig(apkUpdateUrl = published, apkUpdateSizeBytes = 23503863L),
+                supportedAbis = v7a,
+            )
+            assertEquals(expected, update?.url)
+            // Panel size is the arm64 file's; never show it for v7a.
+            assertEquals(0L, update?.sizeBytes)
+        }
+    }
+
+    @Test
+    fun `an arm64 phone keeps the generic link and its size`() {
+        val update = AppUpdate.from(
+            VipRemoteConfig(
+                apkUpdateUrl = "https://code-radd.ccwu.cc/download/radd-stream.apk",
+                apkUpdateSizeBytes = 23503863L,
+            ),
+            supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+        )
+        assertEquals("https://code-radd.ccwu.cc/download/radd-stream.apk", update?.url)
+        assertEquals(23503863L, update?.sizeBytes)
+    }
+
+    @Test
+    fun `an unknown update URL shape is never guessed at`() {
+        val update = AppUpdate.from(
+            VipRemoteConfig(apkUpdateUrl = url, apkUpdateSizeBytes = 24228798L),
+            supportedAbis = listOf("armeabi-v7a"),
+        )
+        assertEquals(url, update?.url)
+        assertEquals(24228798L, update?.sizeBytes)
+    }
+
+    @Test
     fun `a scheme that is not http is never offered to ACTION_VIEW`() {
         assertNull(AppUpdate.from(VipRemoteConfig(apkUpdateUrl = "javascript:alert(1)")))
         assertNull(AppUpdate.from(VipRemoteConfig(apkUpdateUrl = "file:///sdcard/app.apk")))

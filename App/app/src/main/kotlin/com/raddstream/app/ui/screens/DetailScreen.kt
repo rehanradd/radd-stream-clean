@@ -647,39 +647,80 @@ fun DetailScreen(
             premiumForAll = design.premiumForAll,
             locked = true, what = what, freeOptions = free)
     }
-    // Primary Play/Download: a locked title with a free episode
-    // override still plays (the free episode is the way in);
-    // fully locked answers with the sheet, never a dead tap.
-    fun guardPremiumPrimary(action: () -> Unit) {
-        if (state.selectedBand in premiumLockedBands) {
+    // Primary Play (Team5 lane12): judge the EXACT target the tap
+    // plays — the resume episode, else the next episode, else the
+    // whole work. The old rule ("any free episode/season anywhere
+    // unlocks") let a locked next episode play, missed locked
+    // season/episode rules on a free title, and a bare title lock
+    // blocked nothing here while the sheet blocked a free episode.
+    // A downloaded file is the viewer's own: local play is never
+    // premium-gated. Locked answers with the sheet, never a dead tap.
+    fun premiumPrimaryTarget(): Pair<Int?, Int?> {
+        val resume = state.resume?.takeIf { state.resumePlayable && it.season > 0 }
+        if (resume != null) return resume.season to resume.episode.takeIf { it > 0 }
+        val next = state.nextEpisode
+        return next?.first to next?.second
+    }
+    fun guardPremiumPrimary(
+        action: () -> Unit, localPlay: Boolean = true,
+        targetSeason: Int? = null, targetEpisode: Int? = null,
+    ) {
+        if (localPlay && state.downloadedUri != null) {
+            action()
+        } else if (PremiumLockPolicy.qualityLocked(
+                design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                premiumRules, state.selectedBand)
+        ) {
             showPremiumSheet(
                 "This quality",
                 premiumFreeBands.map { "$it quality" })
-        } else if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
-            premiumRules.freeSeasons.none {
-                it.startsWith("$premiumTitleId:")
-            }
+        } else if ((targetSeason to targetEpisode)
+                .takeIf { it.first != null }
+                ?.let { (season, episode) ->
+                    PremiumLockPolicy.targetLocked(
+                        design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                        premiumRules, premiumTitleId, season, episode)
+                } ?: premiumPrimaryTarget().let { (season, episode) ->
+                    PremiumLockPolicy.targetLocked(
+                        design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                        premiumRules, premiumTitleId, season, episode)
+                }
         ) {
             showPremiumSheet(
                 "This title",
-                premiumFreeBands.map { "$it quality" })
+                premiumFreeEpisodes + premiumFreeBands.map { "$it quality" })
         } else {
             action()
         }
     }
-    // Download entry: only a fully locked title answers with the
-    // premium sheet. A locked selected band opens the download
-    // sheet instead, where free quality chips stay usable and the
-    // locked chip itself answers with the premium sheet.
-    fun guardPremiumDownload(action: () -> Unit) {
-        if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
-            premiumRules.freeSeasons.none {
-                it.startsWith("$premiumTitleId:")
-            }
+    // Download entry: the same exact target (the next episode the
+    // pill means). A locked selected band still opens the download
+    // sheet, where free quality chips stay usable and the locked
+    // chip itself answers with the premium sheet. Controlling an
+    // existing download (pause/resume/retry) or playing the landed
+    // file is never gated — only starting a new save is.
+    fun guardPremiumDownload(
+        action: () -> Unit,
+        controllingExistingAllowed: Boolean = true,
+        targetSeason: Int? = null,
+    ) {
+        val controllingExisting = controllingExistingAllowed &&
+            (state.downloadedUri != null ||
+                downloadProgressState.value.progress != null)
+        if (!controllingExisting &&
+            (targetSeason?.let { season ->
+                PremiumLockPolicy.targetLocked(
+                    design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                    premiumRules, premiumTitleId, season, null)
+            } ?: premiumPrimaryTarget().let { (season, episode) ->
+                PremiumLockPolicy.targetLocked(
+                    design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                    premiumRules, premiumTitleId, season, episode)
+            })
         ) {
             showPremiumSheet(
                 "This title",
-                premiumFreeBands.map { "$it quality" })
+                premiumFreeEpisodes + premiumFreeBands.map { "$it quality" })
         } else {
             action()
         }
@@ -1033,6 +1074,7 @@ fun DetailScreen(
                   } else {
                     PrimaryActions(
                         showPlayAction = false,
+                        actionKey = optimistic.id,
                         modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                         playLabel = "Play",
                         playEnabled = true,
@@ -1247,10 +1289,16 @@ fun DetailScreen(
                 // episodes — the inline pack row plays / keeps it through
                 // the same print calls the season sub-page used.
                 onPlayPack = { print ->
-                    guardPremiumPrimary { viewModel.playPrint(print) }
+                    guardPremiumPrimary(
+                        { viewModel.playPrint(print) }, localPlay = false,
+                        targetSeason = print.season,
+                    )
                 },
                 onDownloadPack = { print ->
-                    guardPremiumPrimary {
+                    guardPremiumDownload(
+                        controllingExistingAllowed = false,
+                        targetSeason = print.season,
+                    ) {
                         downloadWithStoragePermission { viewModel.keepPrint(print) }
                     }
                 },
@@ -1426,8 +1474,16 @@ fun DetailScreen(
         DetailQualitySheet(
             sheet = sheet,
             onPlayOption = { option ->
-                if (option.band in premiumLockedBands ||
-                    premiumTitleLocked
+                // Exact sheet target: a free episode of a locked
+                // title plays; a locked episode of a free title
+                // answers with the sheet (Team5 lane12).
+                if (PremiumLockPolicy.qualityLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules, option.band) ||
+                    PremiumLockPolicy.targetLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules,
+                        premiumTitleId, sheet.season, sheet.episode)
                 ) {
                     showPremiumSheet(
                         "This quality",
@@ -1437,8 +1493,15 @@ fun DetailScreen(
                 }
             },
             onDownloadOption = { option ->
-                if (option.band in premiumLockedBands ||
-                    premiumTitleLocked
+                if (PremiumLockPolicy.qualityLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules, option.band) ||
+                    PremiumLockPolicy.targetLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules,
+                        premiumTitleId,
+                        sheet.wholeSeasonNumber ?: sheet.season,
+                        sheet.episode)
                 ) {
                     showPremiumSheet(
                         "This quality",
@@ -1452,7 +1515,9 @@ fun DetailScreen(
             onSeriesRow = { kind ->
                 // Opens the next choice sheet; the notification
                 // prompt rides the actual start inside it.
-                guardPremiumDownload { viewModel.downloadSeriesRow(kind) }
+                guardPremiumDownload(controllingExistingAllowed = false) {
+                    viewModel.downloadSeriesRow(kind)
+                }
             },
             onLockedRow = {
                 if (premiumLockedBands.isNotEmpty() ||
@@ -1484,7 +1549,14 @@ fun DetailScreen(
             episodeDownloadable = viewModel::episodeHasDownloadCopy,
             onSelectEpisodes = viewModel::openBatchDownloadSheet,
             onStartBatch = { band, targets ->
-                if (band in premiumLockedBands || premiumTitleLocked) {
+                if (PremiumLockPolicy.qualityLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules, band) ||
+                    PremiumLockPolicy.batchLocked(
+                        design.premiumEnabled, premiumIsVip,
+                        design.premiumForAll, premiumRules, premiumTitleId,
+                        targets.map { it.season to it.episode })
+                ) {
                     showPremiumSheet(
                         "This quality",
                         premiumFreeBands.map { "$it quality" })
@@ -2535,6 +2607,7 @@ internal fun DetailContent(
               } else {
                 PrimaryActions(
                     showPlayAction = false,
+                    actionKey = post.id,
                     modifier = pageSides,
                     playLabel = if (isSeries && selectedEpisodeState != null) {
                         "Play Now"
@@ -6987,6 +7060,8 @@ internal fun detailDownloadPillFill(
 @Composable
 private fun PrimaryActions(
     modifier: Modifier = Modifier,
+    /** Title identity: the download-tapped latch is per title, never carried to the next Detail. */
+    actionKey: Any? = null,
     /** Design lock 25 Dec: hero centre disc is the one Play;
      *  main Detail passes false so no Play Now pill duplicates it.
      *  Row then = Download flexible + Save icon-only 44dp. */
@@ -7085,7 +7160,7 @@ private fun PrimaryActions(
         // Lane C2: silent verify must never paint Preparing/spinner.
         // Idle is always plain Download; Preparing morph shows only
         // after a tap in this Detail session creates the row.
-        var downloadTapped by remember { mutableStateOf(false) }
+        var downloadTapped by remember(actionKey) { mutableStateOf(false) }
         val showDownloadMorph = detailDownloadMorphVisible(downloadProgress, downloadTapped)
         val downloadDisplayLabel =
             if (downloadLabel.startsWith("✓")) "Downloaded" else "Download"
@@ -7784,7 +7859,10 @@ internal fun DetailQualitySheetContent(
         sheetScrollState.scrollTo(0)
     }
     var seriesTab by remember { mutableStateOf("whole") }
-    var selectedEpisodes by remember(sheet.season, sheet.wholeSeasonNumber, seasonEpisodes) {
+    var selectedEpisodes by remember(
+        sheet.season, sheet.wholeSeasonNumber, seasonEpisodes,
+        lockedEpisodeNumbers,
+    ) {
         // Season download card: downloadable episodes start checked;
         // the viewer unticks what they do not want.
         mutableStateOf(
@@ -8770,9 +8848,14 @@ internal fun DetailQualitySheetContent(
             ) {
                 Button(
                     onClick = {
-                        val targets = selectedEpisodes.sorted().map {
-                            BatchEpisodeTarget(seasonNumber, it)
-                        }
+                        // Locked episodes never ride the CTA, even if
+                        // the lock rules landed after the ticks were
+                        // seeded (Team5 lane12).
+                        val targets = selectedEpisodes
+                            .filter { it !in lockedEpisodeNumbers }
+                            .sorted().map {
+                                BatchEpisodeTarget(seasonNumber, it)
+                            }
                         // Chips wired: start at the chip band now.
                         // No bands (guide-only season) keeps the old
                         // batch sheet path — never a dead CTA.

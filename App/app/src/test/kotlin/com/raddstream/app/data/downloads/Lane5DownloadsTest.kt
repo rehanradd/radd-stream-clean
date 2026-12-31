@@ -67,6 +67,46 @@ class Lane5DownloadsTest {
     }
 
     @Test
+    fun readyFileLengthZeroIsProvablyGoneUnknownIsTrusted() {
+        // Team5 offline: a zero-length READY file is a truncated
+        // shell, not "Ready offline"; unmeasurable stays trusted.
+        assertEquals(true, readyFileLengthPresent(823_000_000L))
+        assertEquals(false, readyFileLengthPresent(0L))
+        assertNull(readyFileLengthPresent(-1L))
+    }
+
+    @Test
+    fun orphanedDownloadingRequeuesOnlyDownloading() {
+        // Team5 offline: service restart in a live process — the
+        // dead instance's DOWNLOADING row re-queues with its bytes;
+        // PREPARING (repository pipeline) and READY are untouched.
+        val rows = listOf(
+            DeviceDownloadEntity(
+                id = "1", state = DeviceDownloadState.DOWNLOADING,
+                bytesDownloaded = 500L,
+            ),
+            DeviceDownloadEntity(
+                id = "2", state = DeviceDownloadState.PAUSED,
+                pauseKind = DeviceDownloadPauseKind.PREPARING,
+            ),
+            DeviceDownloadEntity(
+                id = "3", state = DeviceDownloadState.READY,
+                localUri = "file:///x.mp4",
+            ),
+        )
+        val (recovered, changed) = recoverOrphanedDownloadingEntries(rows)
+        assertTrue(changed)
+        assertEquals(DeviceDownloadState.QUEUED, recovered[0].state)
+        assertEquals(500L, recovered[0].bytesDownloaded)
+        assertEquals(DeviceDownloadState.PAUSED, recovered[1].state)
+        assertEquals(DeviceDownloadState.READY, recovered[2].state)
+        val (_, unchanged) = recoverOrphanedDownloadingEntries(
+            listOf(rows[2]),
+        )
+        assertFalse(unchanged)
+    }
+
+    @Test
     fun stalledRowHasNoSpeedOrEta() {
         val movedAt = 100_000L
         val stalled = isStalledDownload(

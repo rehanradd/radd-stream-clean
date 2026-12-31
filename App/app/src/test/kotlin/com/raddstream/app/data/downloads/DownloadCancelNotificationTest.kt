@@ -60,7 +60,10 @@ class DownloadCancelNotificationTest {
         )
         assertFalse(plan.cancelPausedSummary)
         assertEquals(1, plan.pausedSummaryCount)
-        assertFalse(plan.cancelForeground)
+        // Team5 lane12: no MOVING survivor, so the shared foreground
+        // notice (which named the removed title) goes; the queued
+        // survivor's truth is the tap-to-resume notice below.
+        assertTrue(plan.cancelForeground)
         assertFalse(plan.cancelResumeWaiting)
     }
 

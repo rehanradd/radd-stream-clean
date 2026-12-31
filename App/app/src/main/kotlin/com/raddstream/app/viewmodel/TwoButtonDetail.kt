@@ -2723,10 +2723,32 @@ fun activeDownloadForTitle(
         DeviceDownloadState.FAILED to 4,
         DeviceDownloadState.READY to 5,
     )
+    // Episode guard for EVERY state (Team5 lane12): the pill is
+    // the control for the episode the button means (the next
+    // one). A known different episode/season row — moving,
+    // queued, paused or failed, not only READY — must not own
+    // the pill, or its tap pauses/retries that other episode
+    // instead of downloading the next one. An unknown-scope row
+    // matched by handle/identity still answers (substituted
+    // copy); a movie scope never takes an episode file.
+    fun episodeAnswers(row: DeviceDownload): Boolean {
+        val have = row.scope.normalized()
+        val season = wanted?.season?.takeIf { it > 0 }
+        val episode = wanted?.episode?.takeIf { it > 0 }
+        return when {
+            season != null && episode != null ->
+                (have.season <= 0 && have.episode <= 0) ||
+                    (have.season == season && have.episode == episode)
+            season != null -> have.season == season || have.season <= 0
+            wanted != null -> have.episode <= 0
+            else -> true
+        }
+    }
     // READY guard: a landed file answers only for its own scope —
     // the exact season/episode the button means, or a movie scope
     // with no episode file. Unknown row episode cannot prove a
-    // series scope, so it does not answer there.
+    // series scope, so it does not answer there. A packed file
+    // never answers a movie scope (the local resolver's rule).
     fun readyAnswers(row: DeviceDownload): Boolean {
         if (row.state != DeviceDownloadState.READY) return true
         if (row.localUri.isNullOrBlank()) return false
@@ -2737,12 +2759,25 @@ fun activeDownloadForTitle(
             season != null && episode != null ->
                 have.season == season && have.episode == episode
             season != null -> have.season == season || have.season <= 0
-            else -> have.episode <= 0
+            else -> have.episode <= 0 && row.coverageJson.isNullOrBlank()
         }
     }
     val matched = rows.filter {
-        (it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)
-    }.ifEmpty { rows.filter { titleMatches(it) } }
+        ((it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)) &&
+            episodeAnswers(it)
+    }.ifEmpty {
+        // Title text is the weakest identity: it may answer only
+        // for a row with NO known work identity of its own. A
+        // same-titled different work (remake/year twin) with a
+        // known scope must never paint Downloaded / own the tap
+        // for this title just because the words match.
+        rows.filter { row ->
+            titleMatches(row) && episodeAnswers(row) && run {
+                val have = row.scope.normalized()
+                have.postId <= 0 && have.workId <= 0L && have.workRef.isNullOrBlank()
+            }
+        }
+    }
     // Lane B: queue place = FIFO enqueue order among ALL queued
     // rows (Downloads truth), Wi-Fi flag from the deferred set —
     // Detail must never hardcode "slot busy" for a Wi-Fi wait.
@@ -3065,8 +3100,13 @@ fun downloadMorphDescriptionFor(progress: DetailDownloadProgress): String {
     ) {
         return "Preparing download of ${progress.label}."
     }
-    val percent = progress.percent?.let { ", $it percent" }.orEmpty()
+        val percent = progress.percent?.let { ", $it percent" }.orEmpty()
     if (progress.finishing) return "Finishing ${progress.label}. Tap to pause."
+    // Queued paints "Preparing…" on the pill — TalkBack must say
+    // the same, never "Downloading" for a title still waiting.
+    if (progress.state == DeviceDownloadState.QUEUED) {
+        return "Preparing download of ${progress.label}. Tap to pause."
+    }
     return when (detailDownloadActionFor(progress, hasLocalUri = true)) {
         DetailDownloadAction.PAUSE -> "Downloading ${progress.label}$percent. Tap to pause."
         DetailDownloadAction.RESUME -> "Paused ${progress.label}$percent. Tap to resume."

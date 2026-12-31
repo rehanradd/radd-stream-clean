@@ -80,7 +80,15 @@ object DownloadConcurrency {
         rates: List<Long>,
     ): Pair<Long, Long?> {
         val speed = rates.filter { it > 0L }.sum()
-        if (speed <= 0L || progress.isEmpty() || progress.any { it.second <= 0L }) {
+        // Same honesty as the single-title ETA: an unknown or
+        // playlist-sized total, or an estimate already exhausted
+        // (downloaded >= total before READY proof), hides the ETA
+        // instead of reading "almost done" for every title at once.
+        if (speed <= 0L || progress.isEmpty() || progress.any {
+                it.second <= 0L || it.first >= it.second ||
+                    com.raddstream.app.data.cache.KeepIdentity.isPlaylistSized(it.second)
+            }
+        ) {
             return speed to null
         }
         val remaining = progress.sumOf { (it.second - it.first).coerceAtLeast(0L) }
