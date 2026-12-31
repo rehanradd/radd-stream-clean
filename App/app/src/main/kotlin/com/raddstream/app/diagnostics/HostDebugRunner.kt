@@ -65,13 +65,26 @@ class HostDebugRunner(
         }
         // Random real titles: shuffle browse pages, dedupe. Pool is
         // larger than targetTitles so coverage can hunt rare hosts.
-        val posts = LinkedHashMap<Int, String>()
+        // Browse rows are WORKS: Post.id is the negative-work-id
+        // sentinel (-workId, WireBrowseItem.toPost) and Post.workId
+        // is the positive work id. playV2() takes a RELEASE (print)
+        // id, never a work/post id — passing the negative sentinel
+        // made every plan NONE (Limrun 0510e8c: scanned 300,
+        // tested 0/23). Keep the whole Post so planFor can walk
+        // work -> detail releases -> playV2(releaseId), exactly
+        // like Detail/MintWarmStarter.
+        val posts = LinkedHashMap<Long, com.raddstream.app.network.models.Post>()
         var cursor: String? = null
         var pages = 0
         val poolTarget = maxOf(totalTitles * 2, 400)
         while (posts.size < poolTarget && pages < 20) {
             val page = catalog.browseWorksV2(limit = 50, cursor = cursor) ?: break
-            page.posts.forEach { posts[it.id] = it.title }
+            page.posts.forEach { post ->
+                val workId = post.workId?.takeIf { it > 0 }
+                    ?: post.id.toLong().takeIf { it > 0 }
+                    ?: (-post.id).toLong().takeIf { post.id < 0 }
+                if (workId != null) posts[workId] = post
+            }
             cursor = page.nextCursor ?: break
             pages++
         }
@@ -80,17 +93,18 @@ class HostDebugRunner(
         val perHost = LinkedHashMap<String, IntArray>() // pass, fail
         val seenHosts = LinkedHashSet<String>()
         val testedHosts = LinkedHashSet<String>()
-        val planCache = HashMap<Int, RecipePlan?>()
+        val planCache = HashMap<Long, RecipePlan?>()
+        val planDiag = HashMap<Long, String>()
         var tested = 0
         var scanned = 0
 
         suspend fun testHost(
-            host: String, title: String, postId: Int,
+            host: String, title: String, workId: Long,
             plan: RecipePlan, recipe: WireRecipe, t0: Long,
         ) {
             tested++
             testedHosts += host.lowercase()
-            emit(hostLine(host, title, postId, postId, recipe, plan))
+            emit(hostLine(host, title, workId, plan.releaseId ?: workId, recipe, plan))
             val single = plan.copy(recipes = listOf(recipe))
             synchronized(legLines) { legLines.clear() }
             val stream = runner.mintForPlay(
@@ -129,12 +143,35 @@ class HostDebugRunner(
         }
 
         // Fetch (cached) plan for one title; record every host seen.
-        suspend fun planFor(postId: Int): RecipePlan? {
-            if (planCache.containsKey(postId)) return planCache[postId]
+        // Work -> detail -> releases (prints) -> playV2(releaseId,
+        // legacyReleaseId=false for v2 works, MintWarmStarter rule),
+        // merging recipes across prints so one title can cover many
+        // hosts. Stops early once every expected host is in hand;
+        // caps at 8 prints/title so a 300-title scan stays bounded.
+        suspend fun planFor(workId: Long): RecipePlan? {
+            if (planCache.containsKey(workId)) return planCache[workId]
             scanned++
-            val plan = runCatching { catalog.playV2(postId) }.getOrNull()
-                ?.recipePlan()?.takeIf { it.recipes.isNotEmpty() }
-            planCache[postId] = plan
+            val detail = runCatching { catalog.getWorkDetailV2(workId) }.getOrNull()
+            val releaseIds = detail?.releases.orEmpty()
+                .map { it.id }.filter { it > 0 }.distinct()
+            var plan: RecipePlan? = null
+            var tried = 0
+            for (releaseId in releaseIds.take(8)) {
+                tried++
+                val next = runCatching {
+                    catalog.playV2(releaseId, legacyReleaseId = false)
+                }.getOrNull()?.recipePlan()
+                if (next != null) {
+                    plan = plan?.mergedWith(next) ?: next
+                    val hosts = plan.recipes
+                        .map { (it.host ?: "unknown").lowercase() }.toSet()
+                    if (expected.isNotEmpty() && hosts.containsAll(expected)) break
+                }
+            }
+            plan = plan?.takeIf { it.recipes.isNotEmpty() }
+            planDiag[workId] = "detail=${detail != null} releases=${releaseIds.size} " +
+                "playTried=$tried recipes=${plan?.recipes?.size ?: 0}"
+            planCache[workId] = plan
             plan?.recipes?.forEach { seenHosts += (it.host ?: "unknown").lowercase() }
             return plan
         }
@@ -142,16 +179,17 @@ class HostDebugRunner(
         // Phase 1: explicit every-host coverage.
         if (expected.isNotEmpty()) {
             val scanCap = minOf(pool.size, maxOf(totalTitles * 3, 300))
-            for ((postId, title) in pool) {
+            for ((workId, post) in pool) {
                 if (testedHosts.containsAll(expected)) break
                 if (scanned >= scanCap) break
-                val plan = planFor(postId) ?: continue
+                val title = post.title
+                val plan = planFor(workId) ?: continue
                 val byHost = plan.recipes.groupBy { (it.host ?: "unknown").lowercase() }
                 for (host in expected) {
                     if (host in testedHosts) continue
                     val recipe = byHost[host]?.firstOrNull() ?: continue
-                    emit("HOST_COVERAGE host=$host title=${title.take(60)} post=$postId")
-                    testHost(host, title, postId, plan, recipe, System.currentTimeMillis())
+                    emit("HOST_COVERAGE host=$host title=${title.take(60)} work=$workId")
+                    testHost(host, title, workId, plan, recipe, System.currentTimeMillis())
                 }
             }
             emit(
@@ -160,11 +198,13 @@ class HostDebugRunner(
             )
         }
         // Phase 2: random-title depth (all hosts in each plan).
-        for ((postId, title) in pool.take(totalTitles.coerceIn(1, 200))) {
+        for ((workId, post) in pool.take(totalTitles.coerceIn(1, 200))) {
+            val title = post.title
             val t0 = System.currentTimeMillis()
-            val plan = planFor(postId)
+            val plan = planFor(workId)
             if (plan == null) {
-                emit("TITLE id=$postId name=${title.take(60)} plan=NONE ms=${System.currentTimeMillis() - t0}")
+                emit("TITLE id=$workId name=${title.take(60)} plan=NONE " +
+                    "${planDiag[workId].orEmpty()} ms=${System.currentTimeMillis() - t0}")
                 continue
             }
             val byHost = plan.recipes.groupBy { it.host ?: "unknown" }
@@ -172,7 +212,7 @@ class HostDebugRunner(
                     cfg.hostFilter.isEmpty() || it.lowercase() in cfg.hostFilter
                 }
             for ((host, recipes) in byHost) {
-                testHost(host, title, postId, plan, recipes.first(), t0)
+                testHost(host, title, workId, plan, recipes.first(), t0)
             }
         }
         val missed = expected.filter { it !in testedHosts }
@@ -191,7 +231,7 @@ class HostDebugRunner(
     }
 
     private fun hostLine(
-        host: String, title: String, postId: Int, releaseId: Int,
+        host: String, title: String, workId: Long, releaseId: Long,
         recipe: WireRecipe, plan: RecipePlan,
     ): String {
         val steps = recipe.steps.joinToString(",") { s ->
@@ -199,7 +239,7 @@ class HostDebugRunner(
         }
         val decoders = recipe.steps.mapNotNull { it.encoding }
             .distinct().joinToString(",")
-        return "HOST $host title=${title.take(60)} post=$postId release=$releaseId " +
+        return "HOST $host title=${title.take(60)} work=$workId release=$releaseId " +
             "recipeVersion=${recipe.recipeVersion} rank=${recipe.rank} band=${recipe.band} " +
             "protocol=${recipe.protocol} planProtocol=${plan.protocol} " +
             "canDownload=${recipe.canDownloadWire} canDownloadProven=${recipe.canDownloadProven} " +
