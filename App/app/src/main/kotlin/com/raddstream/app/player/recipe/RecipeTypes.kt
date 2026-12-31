@@ -158,6 +158,13 @@ fun RecipeFailure.diagnosticSummary(): String =
             ?.takeIf { it.matches(Regex("[a-z][a-z0-9_]{0,31}")) }
             ?.let { " out=" + it } ?: "") +
         (diagnosticDetailSlug(detail)?.let { " detail=" + it } ?: "") +
+        // Probe leg truth (31 Dec 2026 vidrift: step=0 http=403
+        // mintedOk=true hid WHICH leg refused -- master, variant,
+        // audio, subtitle or segment -- so a CDN egress block and
+        // a dead subtitle leg looked identical in logcat). Only a
+        // fixed leg word from our own probe detail may ride; the
+        // free-text detail itself still never does.
+        probeLegToken(detail)?.let { " leg=" + it }.orEmpty() +
         // Header names on the failed wire request (timeout
         // first): names only, sorted, no value can ride here.
         if (headerNames.isEmpty()) "" else
@@ -179,6 +186,35 @@ fun diagnosticDetailSlug(detail: String?): String? {
     val slug = text.replace(Regex("[^a-z0-9]+"), "_")
         .trim('_').take(48).trim('_')
     return slug.takeIf { it.isNotEmpty() }
+}
+
+/** Fixed probe-leg word from our own probe detail, or null. */
+internal fun probeLegToken(detail: String?): String? {
+    val m = Regex("^probe ([a-z]+)(?: |$)")
+        .find(detail.orEmpty()) ?: return null
+    val leg = m.groupValues[1]
+    return leg.takeIf {
+        it in setOf("master", "variant", "audio", "subtitle",
+            "media", "file")
+    }
+}
+
+/**
+ * Stripped media identity for a probe-403 retry (31 Dec 2026
+ * vidrift): some CDNs judge the full browser identity
+ * (Referer/Origin/Sec-Fetch/sec-ch-ua) from datacenter egress
+ * as a bot and answer 403, while a plain UA-only fetch of the
+ * same minted URL answers 200 from every other network. The
+ * template identity stays primary; this is only the second
+ * probe shape, and it crowns only when it actually passes,
+ * so Referer-bound hosts keep their original failure truth.
+ * UA is kept (transport would send its own otherwise); every
+ * other header drops. No host is named here.
+ */
+internal fun strippedProbeHeaders(
+    headers: Map<String, String>,
+): Map<String, String> = headers.filterKeys {
+    it.equals("User-Agent", ignoreCase = true)
 }
 
 /**

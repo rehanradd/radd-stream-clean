@@ -71,4 +71,26 @@ class MintFailureKind20261227Test {
         assertEquals("class=http_status step=2 http=403 mintedOk=false", s)
         assertFalse(s.contains("secret"))
     }
+
+    @Test fun probeLegTokenRidesSummaryDetailNeverDoes() {
+        val s = RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, 403,
+            mintedOk = true,
+            detail = "probe variant segment HTTP 403 https://secret.invalid/x")
+            .diagnosticSummary()
+        assertEquals(
+            "class=http_status step=0 http=403 mintedOk=true leg=variant", s)
+        assertFalse(s.contains("secret"))
+        // Unknown/free-text detail earns no leg token.
+        org.junit.Assert.assertNull(probeLegToken("probe https://secret.invalid"))
+        org.junit.Assert.assertNull(probeLegToken(null))
+        assertEquals("file", probeLegToken("probe file HTTP 403"))
+    }
+    @Test fun strippedProbeHeadersKeepUaOnly() {
+        val h = strippedProbeHeaders(mapOf(
+            "User-Agent" to "UA", "Referer" to "https://x.invalid/",
+            "Origin" to "https://x.invalid", "Sec-Fetch-Dest" to "video"))
+        assertEquals(mapOf("User-Agent" to "UA"), h)
+        assertEquals(emptyMap<String, String>(),
+            strippedProbeHeaders(mapOf("Referer" to "https://x.invalid/")))
+    }
 }

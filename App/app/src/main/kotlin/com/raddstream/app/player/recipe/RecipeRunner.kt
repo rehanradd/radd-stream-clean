@@ -1218,10 +1218,43 @@ class RecipeRunner(
                                     corrected.headers,
                                 )
                             // Probe first small piece/manifest only.
-                            val probe = probeMinted(corrected, deep = deepProbe, downloadGate = downloadGate)
-                            val probeFailure = probe.failure?.asMintedProbeFailure()
+                            var probe = probeMinted(corrected, deep = deepProbe, downloadGate = downloadGate)
+                            var probeFailure = probe.failure?.asMintedProbeFailure()
+                            var crowned = corrected
+                            if (probeFailure?.httpStatus == 403) {
+                                // Identity-shape retry (31 Dec
+                                // 2026 vidrift): door+extract
+                                // minted fine, then the media
+                                // CDN 403d the full browser
+                                // identity from device egress
+                                // while UA-only fetches of the
+                                // same URL pass elsewhere. One
+                                // stripped-identity probe; it
+                                // crowns only on a real pass,
+                                // with the stripped headers as
+                                // the play/download identity.
+                                val stripped = corrected.copy(
+                                    headers = strippedProbeHeaders(
+                                        corrected.headers),
+                                )
+                                if (stripped.headers.size <
+                                    corrected.headers.size) {
+                                    val retryProbe = probeMinted(
+                                        stripped, deep = deepProbe,
+                                        downloadGate = downloadGate)
+                                    if (retryProbe.failure == null) {
+                                        probe = retryProbe
+                                        probeFailure = null
+                                        crowned = stripped
+                                        com.raddstream.app.http
+                                            .UrlHeaderRegistry.shared
+                                            .register(stripped.fileUrl,
+                                                stripped.headers)
+                                    }
+                                }
+                            }
                             if (probeFailure == null) {
-                                result = corrected.copy(
+                                result = crowned.copy(
                                     rangeSupported = probe.rangeSupported,
                                     probeHeadBytes = probe.headBytes,
                                     probeHeadCacheSafe = probe.headCacheSafe,
@@ -1569,7 +1602,7 @@ class RecipeRunner(
                     RecipeFailure(
                         RecipeErrorClass.HTTP_STATUS, 0,
                         httpStatus = response.status,
-                        detail = "probe HTTP ${response.status}",
+                        detail = "probe file HTTP ${response.status}",
                     ), rangeSupported,
                 )
             }
