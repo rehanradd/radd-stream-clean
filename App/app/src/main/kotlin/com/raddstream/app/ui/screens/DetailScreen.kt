@@ -2714,6 +2714,15 @@ internal fun DetailContent(
                         Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                             EpisodeQuickChips(
                                 episodes = seasonEpisodeNumbers,
+                                // Tablet/foldable: chips sit in the
+                                // same centred readable column as the
+                                // rest of the Detail body (pageSides);
+                                // phone value is the shipped 12dp
+                                // gutter, so phone portrait is
+                                // unchanged.
+                                sidePadding = detailEpisodeChipsSidePaddingDp(
+                                    detailScreenWidthDp,
+                                ).dp,
                                 nextEpisode = selectedEpisode,
                                 onPlayEpisode = { episode ->
                                     val tappedTarget = selectedSeason.number to episode
@@ -4013,6 +4022,14 @@ internal fun episodeChipInitialIndex(episodes: List<Int>, nextEpisode: Int?): In
     return if (index <= 0) 0 else (index - 1).coerceAtMost(episodes.lastIndex)
 }
 
+/** Side padding for the episode chip row: the Detail body's centred
+ *  readable column. Phone (<600dp) returns the shipped 12dp gutter,
+ *  so phone portrait is unchanged; tablet landscape 1280dp returns
+ *  260dp, aligning the first chip with title/Download/Storyline
+ *  instead of the screen edge (Limrun tablet t05, 31 Dec 2026). Pure. */
+internal fun detailEpisodeChipsSidePaddingDp(screenWidthDp: Int): Int =
+    ResponsiveLayout.readableSidePaddingDp(screenWidthDp)
+
 @Composable
 internal fun EpisodeQuickChips(
     episodes: List<Int>,
@@ -4028,6 +4045,10 @@ internal fun EpisodeQuickChips(
     /** Clean "Episode N \u00b7 Title" per episode, for the spoken name:
      *  the box paints the number, TalkBack hears the title too. */
     episodeTitles: Map<Int, String> = emptyMap(),
+    /** Horizontal inset of the chip row (and its header): Detail
+     *  passes its centred readable-column padding; the default is
+     *  the shipped phone gutter. */
+    sidePadding: Dp = RaddTokens.Space.Gutter,
 ) {
     // APK4634: Season 2 (9 eps) / Season 3 (8 eps) showed 01-07 with
     // no sign 08-09 existed. Header names the count, the next chip
@@ -4047,7 +4068,7 @@ internal fun EpisodeQuickChips(
     Column {
         if (showHeader) Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = RaddTokens.Space.Gutter),
+                .padding(horizontal = sidePadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -4083,7 +4104,7 @@ internal fun EpisodeQuickChips(
         Box {
             LazyRow(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
+                contentPadding = PaddingValues(horizontal = sidePadding),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 itemsIndexed(chipEpisodes, key = { i, e -> "$i|ep-chip-$seasonNumber-$e" }) { _, ep ->

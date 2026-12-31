@@ -195,6 +195,36 @@ class EpisodeQuickChipsTest {
         assertEquals(null, detailSelectorSyncTarget(1 to 2, null, true, guide))
     }
 
+    @Test fun chipRowSitsInReadableColumn() {
+        // Limrun tablet t05 (31 Dec 2026): Detail body centred in a
+        // 760dp column at 1280dp wide (260dp sides, first body pixel
+        // x=390 at 240dpi) while the episode chips started at the
+        // fixed 12dp gutter (x~18px). The chip row now takes the
+        // same readable-column side padding as the rest of the body.
+        assertEquals(260, detailEpisodeChipsSidePaddingDp(1280))
+        // Foldable/tablet portrait centres the 680dp column.
+        assertEquals(60, detailEpisodeChipsSidePaddingDp(800))
+        // Phone portrait unchanged: the shipped 12dp gutter.
+        assertEquals(12, detailEpisodeChipsSidePaddingDp(360))
+        assertEquals(12, detailEpisodeChipsSidePaddingDp(412))
+        // Source pin: Detail passes its column padding in and the
+        // chip LazyRow insets by it, never the fixed gutter again.
+        val detail = java.io.File(
+            "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+        ).readText()
+        assertTrue(detail.contains("sidePadding = detailEpisodeChipsSidePaddingDp("))
+        assertTrue(
+            detail.contains(
+                "contentPadding = PaddingValues(horizontal = sidePadding),",
+            ),
+        )
+        assertTrue(
+            !detail.contains(
+                "contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),",
+            ),
+        )
+    }
+
     @Test fun downloadFollowsExplicitEpisodePick() {
         // E2 selected: sheet target is E2, never primary S1E1.
         assertEquals(1 to 2, detailDownloadTarget(true, 1, 2))
