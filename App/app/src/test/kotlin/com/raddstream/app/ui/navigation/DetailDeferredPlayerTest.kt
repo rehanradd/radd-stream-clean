@@ -75,7 +75,7 @@ class DetailDeferredPlayerTest {
         )) {
             assertTrue(
                 "missing owner guard: $helper",
-                Regex("""private fun $helper\\([^)]*\\) \\{\\s+if \\(!isActiveOwner\\(\\)\\) return""")
+                Regex("""private fun $helper\([^)]*\) \{\s+if \(!isActiveOwner\(\)\) return""")
                     .containsMatchIn(vm),
             )
         }

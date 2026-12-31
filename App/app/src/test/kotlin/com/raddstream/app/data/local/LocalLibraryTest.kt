@@ -95,13 +95,19 @@ class LocalLibraryTest {
         // what must be absent is any folder restriction, not LIKE itself.
         assertFalse(selection.contains("Movies"))
         assertFalse(selection.contains("Download"))
-        assertTrue(selection.contains("mime_type IN (?, ?, ?)"))
+        // Container breadth (602a203): 11 video mimes, then 15
+        // extension LIKE args.
+        assertTrue(selection.contains(
+            "mime_type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"))
         assertEquals("video/mp4", args[0])
         assertEquals("video/x-matroska", args[1])
         assertEquals("video/webm", args[2])
-        assertEquals("%.mp4", args[3])
-        assertEquals("%.mkv", args[4])
-        assertEquals("%.webm", args[5])
+        assertEquals("video/quicktime", args[3])
+        assertEquals("video/x-ms-wmv", args[9])
+        assertEquals("%.mp4", args[11])
+        assertEquals("%.mkv", args[13])
+        assertEquals("%.webm", args[14])
+        assertEquals(26, args.size)
     }
 
     // ── grouping ────────────────────────────────────────────────────────

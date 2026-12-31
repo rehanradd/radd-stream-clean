@@ -609,7 +609,7 @@ class ModelsTest {
         assertEquals(PlayProtocol.UNKNOWN, PlayProtocol.fromWire("srt"))
         assertEquals(WorkType.UNKNOWN, WorkType.fromWire("podcast"))
         assertEquals(SeasonType.UNKNOWN, SeasonType.fromWire("crossover"))
-        assertEquals(Container.UNKNOWN, Container.fromWire("wmv"))
+        assertEquals(Container.UNKNOWN, Container.fromWire("rmvb"))
         assertEquals(SubtitleMode.UNKNOWN, SubtitleMode.fromWire("burned_to_disk"))
         assertEquals(EntitlementModel.UNKNOWN, EntitlementModel.fromWire("trade_barter"))
         assertEquals(Ownership.UNKNOWN, Ownership.fromWire("borrowed"))
