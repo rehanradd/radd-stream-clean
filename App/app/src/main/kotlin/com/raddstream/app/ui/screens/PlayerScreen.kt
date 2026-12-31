@@ -469,7 +469,11 @@ internal fun PlayerScreenContent(
                 ) == PlayerAuditPolicy.PipExitAction.PAUSE_FOR_CLOSE
             ) {
                 wasInPipState.value = false
-                vm.pauseForPipClose()
+                // Closed PiP = closed video: bank + clear the
+                // session so no ready/running media notification
+                // outlives it (31 Dec 2026). Expand never lands
+                // here (ON_STOP only).
+                vm.closePlaybackForExit()
             }
         }
         owner.lifecycle.addObserver(observer)

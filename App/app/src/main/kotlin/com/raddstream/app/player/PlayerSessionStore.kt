@@ -421,6 +421,8 @@ class PlayerSessionStore(
         retryActive: Boolean = false,
         freshAttempt: Boolean = false,
     ) {
+        // A fresh load supersedes any close still in flight.
+        _closeRequest.value = null
         _loadRequest.value = LoadRequest(
             nonce = System.nanoTime(),
             resumePositionMs = resumePositionMs,
@@ -463,6 +465,32 @@ class PlayerSessionStore(
         )
     }
 
+    /**
+     * Viewer closed the video (player exit / PiP close, 31 Dec
+     * 2026): the service must stop, clear its media items and drop
+     * the media notification — a paused READY item left behind
+     * kept the notification showing a ready/running video with
+     * nothing on screen. Posted through the store (same process)
+     * because a MediaController stop issued in onCleared races the
+     * controller release right after it and can be lost. Identity
+     * bound like load/seek: a close for the previous title must
+     * never kill the title that replaced it.
+     */
+    data class CloseRequest(
+        val nonce: Long,
+        val bundleIdentity: String? = null,
+    )
+
+    private val _closeRequest = MutableStateFlow<CloseRequest?>(null)
+    val closeRequest: StateFlow<CloseRequest?> = _closeRequest.asStateFlow()
+
+    fun requestClose() {
+        _closeRequest.value = CloseRequest(
+            nonce = System.nanoTime(),
+            bundleIdentity = bundleIdentity(_bundle.value),
+        )
+    }
+
     fun awaitNextEpisode(action: NextEpisodeAction) {
         _nextEpisode.value = action
     }
@@ -473,8 +501,9 @@ class PlayerSessionStore(
 
     fun installBundle(newBundle: PlaybackBundle) {
         // A pending seek-reload belongs to the old title; never
-        // let it land on this bundle.
+        // let it land on this bundle. Same for a pending close.
         _seekReloadRequest.value = null
+        _closeRequest.value = null
         _bundle.value = newBundle
         _failoverLog.value = emptyList()
         _giveUp.value = null

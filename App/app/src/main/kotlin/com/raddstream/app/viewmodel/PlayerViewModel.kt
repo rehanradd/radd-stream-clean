@@ -6705,6 +6705,29 @@ class PlayerViewModel @Inject constructor(
         _ui.update { it.copy(playWhenReady = false) }
     }
 
+    /**
+     * Viewer closed the video for good (PiP close, player exit —
+     * 31 Dec 2026): bank the position, then ask the service
+     * through the store to stop, clear its media items and drop
+     * the media notification. Pause alone left a READY item in
+     * the session and the notification kept showing a
+     * ready/running video with nothing on screen. The store
+     * door (same process) cannot lose the race a MediaController
+     * stop loses against the controller release in onCleared.
+     * Only the active/media owner may close the shared player —
+     * a stacked bystander must never silence the title on screen.
+     */
+    fun closePlaybackForExit() {
+        rememberResume()
+        if (isActiveOwner() || PlayerOwnership.isMediaOwner(ownerId)) {
+            store.requestClose()
+            runCatching { controller?.pause() }
+            runCatching { controller?.stop() }
+            runCatching { controller?.clearMediaItems() }
+        }
+        _ui.update { it.copy(playWhenReady = false, isPlaying = false) }
+    }
+
     fun seekTo(
         positionMs: Long,
         immediate: Boolean = false,
@@ -11746,9 +11769,18 @@ class PlayerViewModel @Inject constructor(
         // playing after Back to the Live TV grid. Stop the session player
         // first (after rememberResume, so the position is banked before
         // the stop resets it), then release the controller.
-        if (isActiveOwner()) {
+        // 31 Dec 2026: stop alone left a READY item + media
+        // notification showing a ready/running video after exit,
+        // and the async controller stop raced the release below.
+        // Close through the store (service stops, clears items,
+        // drops the notification, stops itself); gate on media
+        // ownership too, so a stacked Detail claiming control
+        // without loading media cannot strand this title playing.
+        if (isActiveOwner() || PlayerOwnership.isMediaOwner(ownerId)) {
+            store.requestClose()
             runCatching { controller?.pause() }
             runCatching { controller?.stop() }
+            runCatching { controller?.clearMediaItems() }
         }
         PlayerOwnership.release(ownerId)
         _player.value = null

@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -585,6 +586,27 @@ class PlaybackService : MediaSessionService() {
                     pendingPlayWhenReady = request.playWhenReady
                     store.clearGaveUp()
                     loadRendition(bundle, index, isSeekReload = true)
+                }
+            }
+        }
+        scope.launch {
+            // Baseline at the close already in the store: a
+            // service restarted by the next Play must not replay
+            // the previous title's close and kill itself before
+            // the load lands.
+            var lastCloseNonce = store.closeRequest.value?.nonce ?: 0L
+            store.closeRequest.collect { request ->
+                if (request != null && request.nonce != lastCloseNonce) {
+                    lastCloseNonce = request.nonce
+                    // Identity: a close posted for the previous
+                    // title must never stop the title that
+                    // replaced it.
+                    val current = bundleIdentity(store.bundle.value)
+                    if (request.bundleIdentity == null ||
+                        request.bundleIdentity == current
+                    ) {
+                        closePlayback()
+                    }
                 }
             }
         }
@@ -3742,10 +3764,36 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * Viewer closed the video (31 Dec 2026): stop AND clear the
+     * media items, drop the foreground media notification, and
+     * stop the service. Pause/stop alone left a READY item in the
+     * session, so the notification kept showing a ready/running
+     * video after the player was gone. Position was banked by
+     * the ViewModel before posting the close, so clearing here
+     * loses no resume point. A later Play rebinds a fresh
+     * controller and the service restarts on demand.
+     */
+    private fun closePlayback() {
+        disarmStartWatchdog()
+        cancelPendingHop()
+        runCatching { beaconRecorder.finishCurrent()?.let { recordBeacon(it) } }
+        val exo = player
+        runCatching { exo?.pause() }
+        runCatching { exo?.stop() }
+        runCatching { exo?.clearMediaItems() }
+        ProbePlaybackGate.isPlaybackActive = false
+        PlaybackBufferingGate.setBuffering(false)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
-            stopSelf()
+            // Task swiped away while paused/empty: same close —
+            // no ready/running notification may outlive the app.
+            closePlayback()
         }
         super.onTaskRemoved(rootIntent)
     }
