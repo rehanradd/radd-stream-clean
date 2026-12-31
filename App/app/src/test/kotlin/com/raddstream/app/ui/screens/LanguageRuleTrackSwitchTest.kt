@@ -186,7 +186,7 @@ class LanguageRuleTrackSwitchTest {
                 originalLanguages = listOf("Korean"),
             ),
         )
-        assertEquals("Audio: Original", copyAudioSubtitleLine(option()))
+        assertEquals("Audio: not named yet", copyAudioSubtitleLine(option()))
         // Saved download row: audio named, Eng Sub beside it only.
         assertEquals("Hindi", downloadLanguageLabel("Dune", "720p · Hindi"))
         assertEquals(

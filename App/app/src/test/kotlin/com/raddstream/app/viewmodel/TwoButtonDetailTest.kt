@@ -203,15 +203,15 @@ class TwoButtonDetailTest {
                     rows.first { it.band == "480p" && !it.isAuto }.detailLine,
                 )
             } else {
-                assertEquals("≈ 1.1 GB · Audio: Original", rows.first { it.band == "1080p" }.detailLine)
-                assertEquals("Audio: Original", rows.first { it.band == "720p" }.detailLine)
-                assertEquals("≈ 400 MB · Audio: Original", rows.first { it.band == "480p" }.detailLine)
+                assertEquals("≈ 1.1 GB · Audio: not named yet", rows.first { it.band == "1080p" }.detailLine)
+                assertEquals("Audio: not named yet", rows.first { it.band == "720p" }.detailLine)
+                assertEquals("≈ 400 MB · Audio: not named yet", rows.first { it.band == "480p" }.detailLine)
             }
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("Audio: Original", browse.first().detailLine)
+        assertEquals("Audio: not named yet", browse.first().detailLine)
     }
 
     @Test
@@ -1874,9 +1874,9 @@ class TwoButtonDetailTest {
             "Audio: English",
             copyAudioSubtitleLine(selectedCopyOption(options, "1080p")!!),
         )
-        // Locked band is never the selected copy; unknown audio is Original.
+        // Locked band is never the selected copy; unknown audio is unnamed.
         assertEquals("720p", selectedCopyOption(options, "1080p", setOf("1080p"))?.band)
-        assertEquals("Audio: Original", copyAudioSubtitleLine(option("480p")))
+        assertEquals("Audio: not named yet", copyAudioSubtitleLine(option("480p")))
         // Unknown-language tracks prove nothing: the same copy
         // stored Hindi audio names the sound, never fake Original.
         assertEquals(
@@ -1932,7 +1932,7 @@ class TwoButtonDetailTest {
             LadderForScope(emptyList(), null, emptyList()),
             guideUnitId = 1, guideBands = listOf("720p"),
         )
-        assertEquals("Audio: Original", copyAudioSubtitleLine(unknown.options.first()))
+        assertEquals("Audio: not named yet", copyAudioSubtitleLine(unknown.options.first()))
         // Guide copy with unknown tracks but stored audio: stored
         // same-copy language wins over Original.
         assertEquals(

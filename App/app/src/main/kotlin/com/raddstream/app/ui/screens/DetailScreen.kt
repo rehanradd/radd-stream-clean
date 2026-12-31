@@ -1357,6 +1357,7 @@ fun DetailScreen(
                 inlineAspect = state.inlineAspect,
                 selectedAudio = state.openAudioLanguage ?: post.openAudio
                     ?: detailWarmAudio(state.region) ?: post.cardLanguage,
+                selectedAudioExplicit = state.openAudioLanguage != null,
                 onSelectAudio = viewModel::selectAudioLanguage,
                 isFollowed = state.isFollowed,
                 onToggleFollow = viewModel::toggleFollow,
@@ -2151,6 +2152,8 @@ internal fun DetailContent(
     inlineAspect: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
     /** Language dropdown: selected audio + tap locks that track. */
     selectedAudio: String? = null,
+    /** True only for a viewer/card pick, never region/card guess. */
+    selectedAudioExplicit: Boolean = false,
     onSelectAudio: (String) -> Unit = {},
     /** Mockup footer actions below Top Cast. */
     isFollowed: Boolean = false,
@@ -2176,6 +2179,33 @@ internal fun DetailContent(
     val playingSeasonEpisode by remember(playerStateHolder) {
         androidx.compose.runtime.derivedStateOf {
             playerStateHolder?.value?.let { it.currentSeason to it.currentEpisode }
+        }
+    }
+    // Actual player tracks for THIS Detail (video-first truth):
+    // derived tuple only, so clock ticks never redraw Detail;
+    // null until Media3 reports tracks (tracksKnown).
+    val playerTrackTruth by remember(playerStateHolder) {
+        androidx.compose.runtime.derivedStateOf {
+            val playerState = playerStateHolder?.value
+            if (playerState == null || !playerState.tracksKnown) {
+                null
+            } else {
+                val selectedIndex = playerState.audioTracks.indexOfFirst { it.selected }
+                val audioLabel = playerState.audioTracks.getOrNull(selectedIndex)?.let { track ->
+                    com.raddstream.app.player.AudioTrackLabelPolicy.label(
+                        ordinal = selectedIndex + 1,
+                        trackLanguage = track.language,
+                        trackLabel = track.label,
+                        serverAudioLanguages = playerState.serverAudioLanguages,
+                        audioTrackCount = playerState.audioTracks.size,
+                    )
+                }
+                Triple(
+                    playerState.playingVideoHeight,
+                    audioLabel,
+                    playerState.currentSeason to playerState.currentEpisode,
+                )
+            }
         }
     }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
@@ -2472,6 +2502,34 @@ internal fun DetailContent(
             // Catalog badge is not proven audio: proven tracks or Original only.
         )
     }
+    // Video-first truth (31 Dec 2026): pills/More name quality and
+    // audio only from minted copy or actual player tracks. Region/
+    // card/original guesses and Auto read Loading… until then; an
+    // explicit viewer pick still paints at once (pick feedback).
+    val playerTruth = playerTrackTruth?.takeIf { truth ->
+        playerStarted && (!isSeries ||
+            (truth.third.first == detailSelectedSeason?.number &&
+                truth.third.second == selectedEpisode))
+    }
+    val realQualityLabel = detailRealQualityLabel(
+        playerHeight = playerTruth?.first,
+        mintedBand = inlinePreview?.band,
+    )
+    val realAudioLabel = playerTruth?.second ?: detailMintedAudioLabel(
+        selectedAudio, inlinePreview?.provenAudioLanguages.orEmpty(),
+    )
+    val qualityPillLabel = detailQualityPillLabel(
+        selectedBand = selectedBand,
+        mintedBand = inlinePreview?.band,
+        playerHeight = playerTruth?.first,
+    )
+    val audioPillLabel = detailAudioPillLabel(
+        chips = detailChips,
+        selectedAudio = selectedAudio,
+        explicitPick = selectedAudioExplicit,
+        mintedProvenLanguages = inlinePreview?.provenAudioLanguages.orEmpty(),
+        playerAudioLabel = playerTruth?.second,
+    )
     val shareContext = androidx.compose.ui.platform.LocalContext.current
     LazyColumn(
         state = detailListState,
@@ -2673,6 +2731,7 @@ internal fun DetailContent(
                 DetailLanguageDropdown(
                     chips = detailChips,
                     selectedAudio = selectedAudio,
+                    labelOverride = audioPillLabel,
                     onSelectAudio = onSelectAudio,
                     modifier = Modifier.weight(1.35f),
                 )
@@ -2681,6 +2740,7 @@ internal fun DetailContent(
                     qualityOptions = qualityOptions,
                     lockedBands = lockedQualityBands,
                     selectedBand = selectedBand,
+                    labelOverride = qualityPillLabel,
                     onOpenQualitySheet = onOpenQualitySheet,
                     onLockedQualityBand = onLockedQualityBand,
                 )
@@ -3180,6 +3240,8 @@ internal fun DetailContent(
             peoplePhotos = peoplePhotos,
             directors = directors.map { it.name },
             languageLabels = detailChips.map { it.label },
+            realAudioLabel = realAudioLabel,
+            realQualityLabel = realQualityLabel,
             qualityOptions = qualityOptions,
             selectedBand = selectedBand,
             downloadLabel = downloadLabel,
@@ -3241,6 +3303,10 @@ private fun DetailMoreSheet(
     onActorClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     matchPercent: Int?,
+    /** Minted/player-track truth only; null = still Loading…. */
+    realAudioLabel: String? = null,
+    /** Minted/player-track truth only; null = still Loading…. */
+    realQualityLabel: String? = null,
     onDismiss: () -> Unit,
 ) {
     var showTrailer by remember(post.id, post.trailerUrl) {
@@ -3259,7 +3325,7 @@ private fun DetailMoreSheet(
         .takeIf { it.isNotBlank() && !it.startsWith("Preparing") }
         ?: listOfNotNull(
             selectedBand?.takeIf { it != LadderForScope.AUTO }
-                ?.let { upgradeBandShortName(it) } ?: "Auto",
+                ?.let { upgradeBandShortName(it) } ?: realQualityLabel ?: DETAIL_TRACK_LOADING_LABEL,
             // Size only for the selected band itself; Auto names
             // no band, so it names no size either.
             qualityOptions.firstOrNull {
@@ -3388,7 +3454,7 @@ private fun DetailMoreSheet(
                                 maxLines = 1,
                             )
                         }
-                        val languageLine = languageLabels.firstOrNull()
+                        val languageLine = realAudioLabel
                             ?.let { "$it audio" }.orEmpty()
                         if (languageLine.isNotBlank()) {
                             Text(
@@ -3511,15 +3577,23 @@ private fun DetailMoreSheet(
                     post.country?.takeIf { it.isNotBlank() }?.let {
                         "Country" to it
                     },
-                    languageLabels.takeIf { it.isNotEmpty() }?.let {
-                        "Audio" to it.joinToString(", ")
+                    "Audio" to if (realAudioLabel == null) {
+                        DETAIL_TRACK_LOADING_LABEL
+                    } else {
+                        languageLabels.joinToString(", ").ifBlank { realAudioLabel }
                     },
                     // Subtitles row always present (mockup): proven
                     // subtitle languages, else None — audio above is
                     // never None, subtitles are the None case.
-                    "Subtitles" to detailMoreSheetSubtitles(qualityOptions),
-                    playableBands.takeIf { it.isNotEmpty() }?.let {
-                        "Quality" to (listOf("Auto") + it).joinToString(", ")
+                    "Subtitles" to if (realAudioLabel == null && realQualityLabel == null) {
+                        DETAIL_TRACK_LOADING_LABEL
+                    } else {
+                        detailMoreSheetSubtitles(qualityOptions)
+                    },
+                    "Quality" to if (realQualityLabel == null) {
+                        DETAIL_TRACK_LOADING_LABEL
+                    } else {
+                        playableBands.joinToString(", ").ifBlank { realQualityLabel }
                     },
                     "Download" to downloadFact,
                     matchPercent?.let { "Match" to "$it% Match" },
@@ -6906,6 +6980,74 @@ internal fun detailLanguageDropdownLabel(
     detailLanguageChipSelected(chip, chips, selectedAudio)
 }?.label ?: "Original"
 
+/** Video-first label while no minted/player track truth exists. */
+internal const val DETAIL_TRACK_LOADING_LABEL = "Loading…"
+
+/**
+ * Real quality only: actual playing variant height (player tracks)
+ * first, then the minted/bundle copy's band. Auto/unspecified/
+ * title-shaped jargon is not a quality — null reads Loading….
+ * Pure.
+ */
+internal fun detailRealQualityLabel(playerHeight: Int?, mintedBand: String?): String? {
+    playerHeight?.takeIf { it > 0 }?.let { return upgradeBandShortName("${it}p") }
+    val band = mintedBand?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+    if (!Regex("""(\d{3,4}p|4k|uhd|fhd|fullhd|hd|sd)""").matches(band)) return null
+    return upgradeBandShortName(band)
+}
+
+/**
+ * Quality pill: actual height, then an explicit manual pick (pick
+ * feedback), then minted band, else Loading… — never guessed Auto
+ * before mint/track load. Pure.
+ */
+internal fun detailQualityPillLabel(
+    selectedBand: String?,
+    mintedBand: String?,
+    playerHeight: Int?,
+): String = detailRealQualityLabel(playerHeight, null)
+    ?: selectedBand?.takeIf { it != LadderForScope.AUTO }
+        ?.let { upgradeBandShortName(it) }
+    ?: detailRealQualityLabel(null, mintedBand)
+    ?: DETAIL_TRACK_LOADING_LABEL
+
+/**
+ * Minted copy's audio label: the pick when the minted copy proves
+ * it, else its first proven language. No proven language = null
+ * (Loading…), never region/card/original guess. Pure.
+ */
+internal fun detailMintedAudioLabel(
+    selectedAudio: String?,
+    mintedProvenLanguages: List<String>,
+): String? {
+    val proven = WireText.normalizedLanguages(mintedProvenLanguages)
+        .filter { it !in setOf("dual", "multi", "dual audio") }
+    if (proven.isEmpty()) return null
+    val chosen = WireText.normalizeLanguage(selectedAudio)
+        ?.takeIf { it in proven } ?: proven.first()
+    return WireText.languageDisplayName(chosen) ?: chosen
+}
+
+/**
+ * Audio pill: actual selected player track, then explicit pick,
+ * then minted proven audio, else Loading… — never guessed Hindi/
+ * Original before mint/track load. Pure.
+ */
+internal fun detailAudioPillLabel(
+    chips: List<DetailLanguageChip>,
+    selectedAudio: String?,
+    explicitPick: Boolean,
+    mintedProvenLanguages: List<String>,
+    playerAudioLabel: String?,
+): String = playerAudioLabel?.takeIf { it.isNotBlank() }
+    ?: if (explicitPick) {
+        WireText.languageDisplayName(selectedAudio)
+            ?: detailLanguageDropdownLabel(chips, selectedAudio)
+    } else {
+        detailMintedAudioLabel(selectedAudio, mintedProvenLanguages)
+    }
+    ?: DETAIL_TRACK_LOADING_LABEL
+
 /**
  * Language dropdown (v8): globe pill naming the selected audio;
  * tap opens a bottom sheet with every available audio language
@@ -6918,11 +7060,14 @@ internal fun detailLanguageDropdownLabel(
 private fun DetailLanguageDropdown(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
+    labelOverride: String? = null,
     onSelectAudio: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSheet by remember { mutableStateOf(false) }
-    val label = detailLanguageDropdownLabel(chips, selectedAudio)
+    // Video-first: caller passes minted/player truth or Loading…;
+    // the chip guess below is only the no-override fallback.
+    val label = labelOverride ?: detailLanguageDropdownLabel(chips, selectedAudio)
     DetailDropdownPill(
         iconRes = R.drawable.ic_player_audiotrack,
         label = label,
@@ -7725,6 +7870,7 @@ internal fun DetailQualitySelector(
     qualityOptions: List<QualityOption>,
     lockedBands: Set<String>,
     selectedBand: String?,
+    labelOverride: String? = null,
     onOpenQualitySheet: () -> Unit,
     onLockedQualityBand: () -> Unit = {},
 ) {
@@ -7733,11 +7879,6 @@ internal fun DetailQualitySelector(
     // never paint a dead band or a provider page.
     val playable = qualityOptions.filter { it.winnerHandlePlayable }
     val isAuto = selectedBand == null || selectedBand == LadderForScope.AUTO
-    val selection = if (isAuto) {
-        stringResource(R.string.detail_quality_auto)
-    } else {
-        bandDisplayName(selectedBand)
-    }
     // The one upgrade affordance: the highest locked band among the
     // playable ones, best-first by the sheet's own band order. A locked
     // band that cannot play (dead, provider page) names nothing — it is
@@ -7751,22 +7892,21 @@ internal fun DetailQualitySelector(
         .minByOrNull { bandRank(it.band) }
         ?.band
     // Owner 25 Dec: the quality pill always paints in the
-    // one dropdown row. No proven band yet reads "Auto" —
-    // the copy still plays at the best band Play finds, and
-    // the tap opens the same browse sheet, which names the
-    // bands once they are proven. Hiding the pill left a
+    // one dropdown row. Owner 31 Dec: no minted/player truth
+    // yet reads Loading…, never guessed Auto; the tap still
+    // opens the same browse sheet. Hiding the pill left a
     // movie with only a language dropdown (APK4753 golden)
     // and a blank weighted slot when options existed but
     // none could play here.
-    val pillLabel = if (isAuto) {
-        selection
+    val pillLabel = labelOverride ?: if (isAuto) {
+        DETAIL_TRACK_LOADING_LABEL
     } else {
         upgradeBandShortName(selectedBand.orEmpty())
     }
     DetailDropdownPill(
         iconRes = R.drawable.ic_action_sliders,
         label = pillLabel,
-        contentDescription = "Quality, $selection",
+        contentDescription = "Quality, $pillLabel",
         onClick = onOpenQualitySheet,
         modifier = modifier,
         trailing = topLockedBand?.let { band ->

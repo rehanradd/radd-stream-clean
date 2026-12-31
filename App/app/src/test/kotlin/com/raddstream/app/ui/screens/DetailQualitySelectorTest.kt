@@ -134,7 +134,8 @@ class DetailQualitySelectorTest {
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
         compose.onNodeWithText("480p").assertDoesNotExist()
-        compose.onNodeWithText("Auto").assertIsDisplayed()
+        // Video-first: no mint/track truth yet, never guessed Auto.
+        compose.onNodeWithContentDescription("Quality, Loading\u2026").assertIsDisplayed()
         compose.onNodeWithText("Download").assertIsDisplayed()
     }
 
@@ -205,27 +206,28 @@ class DetailQualitySelectorTest {
     }
 
     @Test
-    fun videoRowNamesAutoWhenNothingPicked() {
+    fun videoRowReadsLoadingWhenNothingMintedYet() {
         content(selectedBand = null)
-        compose.onNodeWithText("Auto").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quality, Loading\u2026").assertIsDisplayed()
     }
 
     @Test
     fun videoRowOpensTheBrowseSheet() {
         var opened = false
         content(onOpenQualitySheet = { opened = true })
-        compose.onNodeWithText("Auto").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Quality, Loading\u2026").performScrollTo().performClick()
         assertEquals(true, opened)
     }
 
     @Test
-    fun emptyOptionsStillShowAutoQualityPill() {
+    fun emptyOptionsStillShowLoadingQualityPill() {
         // Owner 25 Dec: quality dropdown always in the one
-        // row; unknown quality reads Auto and still plays,
+        // row; owner 31 Dec unknown quality reads Loading\u2026
+        // (never guessed Auto) and still plays/opens the sheet,
         // a movie never shows language alone.
         var opened = false
         content(qualityOptions = emptyList(), onOpenQualitySheet = { opened = true })
-        compose.onNodeWithText("Auto").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Quality, Loading\u2026").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(true, opened)
         compose.onNodeWithText("720p HD").assertDoesNotExist()
     }

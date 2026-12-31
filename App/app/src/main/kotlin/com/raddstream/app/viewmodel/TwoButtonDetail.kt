@@ -2063,8 +2063,9 @@ private fun knownTrackLanguages(values: List<String?>): List<String> =
 /**
  * Download/quality card line for ONE copy only: its actual
  * inside audio, dub first, then the original by name, then any
- * other carried audio. Unknown inside audio reads the original
- * metadata name, else "Audio: Original" — audio is never None.
+ * other carried audio. Unknown inside audio is named as
+ * unknown ("Audio: not named yet") — the work's original
+ * language is metadata, not proof of this copy's track.
  * Subtitles are not here; they live in the player CC sheet.
  * [originalLanguages] marks a dubbed audio track.
  */
@@ -2098,11 +2099,7 @@ fun copyAudioSubtitleLine(
             { it.lowercase() },
         ),
     )
-    if (audio.isEmpty()) {
-        val original = WireText.normalizedLanguages(originalLanguages)
-            .firstOrNull()?.let { WireText.languageDisplayName(it) }
-        return "Audio: ${original ?: "Original"}"
-    }
+    if (audio.isEmpty()) return "Audio: not named yet"
     val audioNames = audio.map { lang ->
         if (originals.isNotEmpty() && lang.lowercase() !in originals) {
             "$lang (dubbed)"

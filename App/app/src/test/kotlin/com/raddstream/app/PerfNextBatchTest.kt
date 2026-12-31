@@ -66,6 +66,12 @@ class PerfNextBatchTest {
         assertTrue(detailPredictiveWarmAllowed(playStarting = false, playbackActive = false))
         assertFalse(detailPredictiveWarmAllowed(playStarting = true, playbackActive = false))
         assertFalse(detailPredictiveWarmAllowed(playStarting = false, playbackActive = true))
+        // Video first: this title's own race unsettled = no
+        // similar mints beside it, even while browsing.
+        assertFalse(detailPredictiveWarmAllowed(
+            playStarting = false, playbackActive = false,
+            currentVideoSettled = false,
+        ))
     }
 
     @Test

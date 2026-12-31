@@ -495,6 +495,10 @@ data class DetailInlinePreview(
      *  player must pick this track, never the copy's default
      *  track, so unmuting the preview sounds like Play will. */
     val audioLanguage: String? = null,
+    /** Proven audio languages of THIS minted/bundle copy (manifest
+     *  track truth only, never the pick above). Empty = unknown:
+     *  the Detail audio pill reads Loading… until player tracks. */
+    val provenAudioLanguages: List<String> = emptyList(),
     /** APK4673: exact copy playing inline; fullscreen joins it. */
     val recipeId: String? = null,
     val band: String? = null,
@@ -505,6 +509,23 @@ data class DetailInlinePreview(
      *  stamp it so the host-test report counts this host tested. */
     val host: String? = null,
 )
+
+/**
+ * Minted copy's proven audio: manifest track objects / manifest-
+ * proven languages only. A registry/seed claim (audioLanguages
+ * with no track objects and no manifest proof) is not truth the
+ * Detail pill may wear — empty reads Loading… until the player
+ * reports its actual tracks. Pure.
+ */
+internal fun mintedProvenAudioLanguages(
+    recipe: com.raddstream.app.network.models.WireRecipe,
+): List<String> {
+    val manifestProven = recipe.audioTruth?.trim()?.lowercase() == "manifest_proven"
+    if (!manifestProven && recipe.audioTracks.isEmpty()) return emptyList()
+    return WireText.normalizedLanguages(
+        recipe.audioTracks.map { it.language } + recipe.audioLanguages,
+    ).filter { it !in setOf("dual", "multi", "dual audio") }
+}
 
 /**
  * Inline poster total, seeded from known truth before any probe:
@@ -643,7 +664,8 @@ internal fun detailPrewarmStartAllowed(
 internal fun detailPredictiveWarmAllowed(
     playStarting: Boolean,
     playbackActive: Boolean,
-): Boolean = !playStarting && !playbackActive
+    currentVideoSettled: Boolean = true,
+): Boolean = !playStarting && !playbackActive && currentVideoSettled
 
 // Instant-play P0-1 (31 Dec 2026): similar-title speculation queues
 // only after THIS title's bundle+mint+seed settled, or the cap
@@ -5637,61 +5659,52 @@ class DetailViewModel @Inject constructor(
                         }
                     }
                     preresolveTopLink()
-                    // P2 cast (Nov 2026): the cast row's photos, resolved
-                    // once per detail load (see loadCastPhotos).
-                    loadCastPhotos(detailPeopleNames(detail))
                     observeFollowed(detail.workRef)
                     observeTitleFeedback(detail.workRef)
-                    // S-11 (8 Dec 2026): warm the player now, while the
-                    // viewer is still reading the page — the service bind
-                    // and ExoPlayer build happen here, not after the Play
-                    // tap — and pre-resolve every other ladder rung, so a
-                    // rung tap reuses its bundle instead of paying a
-                    // fresh `playV2` plus buffering.
                     prewarmPlayer()
-                    // Instant Play/Download (13 Dec 2026): download
-                    // prepare starts BEFORE the rung warms — the rung
-                    // pass is sequential server calls that competed
-                    // with prepare and delayed the Download button
-                    // activating. Top-link preresolve + download
-                    // prepare are the two buttons; rungs are extras.
-                    prepareDownloadForDetail()
                     preresolveOtherRungs()
-                    // Live fill (detail open): the detail is on screen; if
-                    // it still shows blanks, ask the server to fill just
-                    // this title in the background and patch the fields in
-                    // place when it answers. Never blocks the screen, never
-                    // fires twice for one load — the staleness guard in
-                    // maybeLiveFill drops an answer for a detail the viewer
-                    // already left. After the Kids Lock gate above, so a
-                    // blocked title never asks for a fill.
-                    maybeLiveFill(detail)
-                    // A row saved before this app had a handle becomes syncable the moment the
-                    // catalog finally names its work. Nothing here fabricates a handle: an absent
-                    // key is a no-op, and a present one is the server's own. On the v2 path the
-                    // bridge's post id is the only id these calls may use — a 0 must never
-                    // reach Room or the sync account.
-                    if (detail.id > 0) {
-                        if (workId >= 0) {
-                            resolvedPostId = detail.id
-                            observeFavorite()
+                    if (detail.id > 0 && workId >= 0) {
+                        resolvedPostId = detail.id
+                        observeFavorite()
+                    }
+                    // Video first (31 Dec 2026): cast photos, auto
+                    // download-prepare, live fill and similar are
+                    // metadata. They fired at t=0 beside the top
+                    // bundle+mint race and competed with the video
+                    // the viewer opened. Now they wait for that race
+                    // to settle, capped 3s so a dead/slow host never
+                    // holds metadata forever. Download tap inside
+                    // gate prepares on demand; auto prepare then
+                    // sees non-NotStarted and never restarts it.
+                    metadataJob?.cancel()
+                    val topJob = preresolveJob
+                    metadataJob = viewModelScope.launch {
+                        withTimeoutOrNull(DETAIL_METADATA_VIDEO_GATE_MS) {
+                            topJob?.join()
+                            prewarmMint?.deferred?.join()
                         }
-                        syncAccountRepository.adoptWorkRef(detail.id, detail.workRef)
-                        loadSimilarTitles(detail.id, detail)
-                    } else if (postId > 0) {
-                        loadSimilarTitles(postId, detail)
-                    } else {
-                        // P1-9: no id to ask the catalog about — the rail
-                        // will never answer, so its skeleton must not
-                        // stand forever. APK4510: cancel any previous
-                        // title's rail job too, or it paints its rail here.
-                        similarJob?.cancel()
-                        _uiState.update {
-                            it.copy(
-                                similarTitles = emptyList(),
-                                similarLoading = false,
-                                similarLoadCause = null,
-                            )
+                        if (rawDetail !== detail) return@launch
+                        loadCastPhotos(detailPeopleNames(detail))
+                        if (_uiState.value.downloadPrepare ==
+                            DownloadPrepareState.NotStarted
+                        ) {
+                            prepareDownloadForDetail()
+                        }
+                        maybeLiveFill(detail)
+                        if (detail.id > 0) {
+                            syncAccountRepository.adoptWorkRef(detail.id, detail.workRef)
+                            loadSimilarTitles(detail.id, detail)
+                        } else if (postId > 0) {
+                            loadSimilarTitles(postId, detail)
+                        } else {
+                            similarJob?.cancel()
+                            _uiState.update {
+                                it.copy(
+                                    similarTitles = emptyList(),
+                                    similarLoading = false,
+                                    similarLoadCause = null,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -5732,6 +5745,9 @@ class DetailViewModel @Inject constructor(
     }
 
     private var similarJob: Job? = null
+
+    /** Video-first metadata gate (see loadDetail); cancelled on reload/play/clear. */
+    private var metadataJob: Job? = null
 
     private fun loadSimilarTitles(seedPostId: Int, current: PostDetail) {
         if (seedPostId <= 0) return
@@ -7194,6 +7210,7 @@ class DetailViewModel @Inject constructor(
         prewarmMint = null
         preresolveJob?.cancel()
         preresolveRungsJob?.cancel()
+        metadataJob?.cancel()
         downloadPrepareJob?.cancel()
         previewSeedGate.cancel()
         // S-11: the pre-warm controller is this screen's — release it, and
@@ -7420,6 +7437,7 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(similarLoading = false) }
         }
         preresolveRungsJob?.cancel()
+        metadataJob?.cancel()
         liveFillJob?.cancel()
         previewSeedGate.cancel()
         // A preview seed already downloading in the engine keeps
@@ -7721,6 +7739,7 @@ class DetailViewModel @Inject constructor(
                             storedSubtitleLanguage, userRegion,
                         ),
                         audioLanguage = effectiveDetailAudioPick(),
+                        provenAudioLanguages = mintedProvenAudioLanguages(minted.recipe),
                         recipeId = minted.recipe.recipeId,
                         host = minted.recipe.host,
                         band = minted.band,
@@ -7890,6 +7909,9 @@ class DetailViewModel @Inject constructor(
                         storedSubtitleLanguage, userRegion,
                     ),
                     audioLanguage = effectiveDetailAudioPick(),
+                    // Bundle rendition carries no audio track truth:
+                    // provenAudioLanguages stays empty (Loading…).
+                    band = result.band ?: rendition.qualityLabel.takeIf { it.isNotBlank() },
                     season = print.season,
                     episode = print.episodeFrom,
                     host = rendition.host,
@@ -11127,6 +11149,9 @@ fun resumePrintFor(layout: ReleaseLayout, resume: ResumePoint?): RankedPrint? {
 
 /** Perf (29 Dec 2026): cast-photo lookups in flight at once — see loadCastPhotos. */
 internal const val CAST_PHOTO_CONCURRENCY: Int = 4
+
+/** Video first: max metadata wait for bundle/mint race. */
+internal const val DETAIL_METADATA_VIDEO_GATE_MS: Long = 3_000L
 
 /**
  * [map] with at most [concurrency] transforms running at once (a

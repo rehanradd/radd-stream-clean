@@ -52,9 +52,9 @@ class LaneB3864Test {
         )
         assertEquals(
             listOf(
-                "1080p" to "≈ 800 MB · Audio: Original",
-                "720p" to "≈ 800 MB · Audio: Original",
-                "480p" to "≈ 800 MB · Audio: Original",
+                "1080p" to "≈ 800 MB · Audio: not named yet",
+                "720p" to "≈ 800 MB · Audio: not named yet",
+                "480p" to "≈ 800 MB · Audio: not named yet",
             ),
             browseRows.map { it.band to it.detailLine },
         )

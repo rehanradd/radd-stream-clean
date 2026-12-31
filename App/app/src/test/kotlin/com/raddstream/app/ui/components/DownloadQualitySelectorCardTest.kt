@@ -76,15 +76,15 @@ class DownloadQualitySelectorCardTest {
     }
 
     @Test
-    fun `unknown size says shown while saving and audio reads Original never None`() {
+    fun `unknown size says shown while saving and audio reads not named yet never None`() {
         val model = downloadQualityCardModel(
             row(sizeLine = null, recommended = false, audio = emptyList(), subtitles = emptyList()),
         )
         assertEquals("Size shown while saving", model.sizeText)
         assertNull(model.timeText)
-        // Owner 25 Dec: unknown inside audio reads Original,
+        // Video-first 31 Dec: unknown inside audio is not named yet,
         // never None and never a bare Eng Sub / Dual word.
-        assertEquals("Audio: Original", model.tracksText)
+        assertEquals("Audio: not named yet", model.tracksText)
         assertNull(model.badgeText)
     }
 
