@@ -39,6 +39,13 @@ object DetailApiCount {
     val mintRaceStarts = AtomicLong(0)
     val mintRaceJoins = AtomicLong(0)
     val mintRaceReplacements = AtomicLong(0)
+    /** Mint-storm guard truth (31 Dec 2026): doors that joined
+     *  an in-flight mint, reused a still-valid minted URL, or
+     *  failed fast inside a host 429 cooldown instead of
+     *  minting again. mintAttempts counts only real walks. */
+    val mintSingleFlightJoins = AtomicLong(0)
+    val mintCacheHits = AtomicLong(0)
+    val mintCooldownSkips = AtomicLong(0)
 
     data class Snapshot(
         val mintAttempts: Long,
@@ -49,6 +56,9 @@ object DetailApiCount {
         val mintRaceStarts: Long,
         val mintRaceJoins: Long,
         val mintRaceReplacements: Long,
+        val mintSingleFlightJoins: Long,
+        val mintCacheHits: Long,
+        val mintCooldownSkips: Long,
     )
 
     fun snapshot(): Snapshot = Snapshot(
@@ -60,6 +70,9 @@ object DetailApiCount {
         mintRaceStarts = mintRaceStarts.get(),
         mintRaceJoins = mintRaceJoins.get(),
         mintRaceReplacements = mintRaceReplacements.get(),
+        mintSingleFlightJoins = mintSingleFlightJoins.get(),
+        mintCacheHits = mintCacheHits.get(),
+        mintCooldownSkips = mintCooldownSkips.get(),
     )
 
     /** Test/proof-window reset; production proof diffs snapshots. */
@@ -72,6 +85,9 @@ object DetailApiCount {
         mintRaceStarts.set(0)
         mintRaceJoins.set(0)
         mintRaceReplacements.set(0)
+        mintSingleFlightJoins.set(0)
+        mintCacheHits.set(0)
+        mintCooldownSkips.set(0)
     }
 
     fun logSnapshot(reason: String) {
@@ -83,7 +99,10 @@ object DetailApiCount {
                     "bundleWire=${s.bundleApiCalls} bundleLogical=${s.bundleLogicalCalls} " +
                     "bundleJoins=${s.bundleJoins} bundleCacheHits=${s.bundleCacheHits} " +
                     "mintRaceStarts=${s.mintRaceStarts} mintRaceJoins=${s.mintRaceJoins} " +
-                    "mintRaceReplacements=${s.mintRaceReplacements}",
+                    "mintRaceReplacements=${s.mintRaceReplacements} " +
+                    "mintJoins=${s.mintSingleFlightJoins} " +
+                    "mintCacheHits=${s.mintCacheHits} " +
+                    "mintCooldownSkips=${s.mintCooldownSkips}",
             )
         }
     }
@@ -152,6 +171,11 @@ class RecipeRunner(
     private val probeObserver: ((String) -> Unit)? = null,
     /** Host Debug header A/B variant; play/download keep "corrected". */
     private val headerVariant: String = "corrected",
+    /** Mint-storm guard shared by every door (warm/play/
+     *  download/retry each build their own runner, so the
+     *  single-flight + reuse + 429-cooldown state must live
+     *  process-wide, not per runner). Tests inject their own. */
+    private val mintGate: MintSingleFlight = MintSingleFlight.shared,
 ) {
     private fun observe(line: String) {
         runCatching { probeObserver?.invoke(line) }
@@ -775,11 +799,16 @@ class RecipeRunner(
         startRecipeId: String?,
         triedIds: Set<String> = emptySet(),
         perRecipeTimeoutMs: Long = DEFAULT_PER_RECIPE_TIMEOUT_MS,
+        /** Expiry re-mint: never reuse the cached minted URL
+         *  (it is the dead one); mint fresh, still single-
+         *  flighted and still honouring a host 429 cooldown. */
+        forceFreshMint: Boolean = false,
     ): MintAttempt = mintInOrder(
         plan,
         plan.orderedFrom(startRecipeId, triedIds),
         perRecipeTimeoutMs,
         allowLanguageFallback = true,
+        forceFresh = forceFreshMint,
         // Manual/current host first: 2 s head start, then the rest race.
         headStartMs = if (startRecipeId.isNullOrBlank()) 0L else MANUAL_HEAD_START_MS,
         raceLimit = PLAY_RACE_MAX_RECIPES,
@@ -806,6 +835,7 @@ class RecipeRunner(
         allowLanguageFallback: Boolean = false,
         hedge: Boolean = true,
         downloadGate: Boolean = false,
+        forceFresh: Boolean = false,
     ): MintAttempt {
         // Debug-only forced-fallback proof (release: untouched).
         val activeRecipes = DebugForceFail.filter(recipes)
@@ -890,7 +920,7 @@ class RecipeRunner(
                 }
             }
         }
-        raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge, downloadGate)
+        raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge, downloadGate, forceFresh)
             ?.let {
                 logWinner(it, "race")
                 return MintAttempt.Minted(it)
@@ -938,6 +968,7 @@ class RecipeRunner(
         failures: MutableList<AttemptFailure>,
         hedge: Boolean = true,
         downloadGate: Boolean = false,
+        forceFresh: Boolean = false,
     ): MintedRecipe? {
         if (waves.isEmpty()) return null
         return coroutineScope {
@@ -956,7 +987,7 @@ class RecipeRunner(
                 pending[index] = async {
                     raceWave(
                         plan, wave, perRecipeTimeoutMs, headStart,
-                        waveFailures[index], downloadGate,
+                        waveFailures[index], downloadGate, forceFresh,
                     )
                 }
             }
@@ -1082,6 +1113,7 @@ class RecipeRunner(
         headStartMs: Long,
         failures: MutableList<AttemptFailure>,
         downloadGate: Boolean = false,
+        forceFresh: Boolean = false,
     ): MintedRecipe? = coroutineScope {
         val jobs = wave.mapIndexed { index, recipe ->
             async {
@@ -1091,7 +1123,7 @@ class RecipeRunner(
                 // risk); no correct copy in wave = no added wait.
                 delay(raceStaggerMs(recipe, wave, index, headStartMs, plan.subtitleLanguage))
                 try {
-                    mintAndProbe(plan, recipe, perRecipeTimeoutMs, downloadGate = downloadGate)
+                    mintAndProbe(plan, recipe, perRecipeTimeoutMs, downloadGate = downloadGate, forceFresh = forceFresh)
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     // One bad recipe (malformed URL, reporter/engine
@@ -1143,7 +1175,37 @@ class RecipeRunner(
         winner
     }
 
+    /**
+     * One mint+probe, under the mint-storm guard: same
+     * host+unit+band+recipe doors join one in-flight walk,
+     * reuse a still-valid minted URL, and fail fast inside a
+     * host 429 cooldown (see [MintSingleFlight]). No unit
+     * identity on the plan/recipe = ungated, exactly as before.
+     */
     private suspend fun mintAndProbe(
+        plan: RecipePlan,
+        recipe: WireRecipe,
+        perRecipeTimeoutMs: Long,
+        band: String? = plan.band,
+        exactBand: Boolean = plan.band != null,
+        deepProbe: Boolean = false,
+        downloadGate: Boolean = false,
+        forceFresh: Boolean = false,
+    ): Pair<MintedRecipe?, AttemptFailure?> {
+        val key = mintGate.keyFor(plan, recipe, band)
+            ?: return mintAndProbeWalk(
+                plan, recipe, perRecipeTimeoutMs, band, exactBand,
+                deepProbe, downloadGate,
+            )
+        return mintGate.run(key, downloadGate, forceFresh) {
+            mintAndProbeWalk(
+                plan, recipe, perRecipeTimeoutMs, band, exactBand,
+                deepProbe, downloadGate,
+            )
+        }
+    }
+
+    private suspend fun mintAndProbeWalk(
         plan: RecipePlan,
         recipe: WireRecipe,
         perRecipeTimeoutMs: Long,
@@ -1603,6 +1665,14 @@ class RecipeRunner(
                         RecipeErrorClass.HTTP_STATUS, 0,
                         httpStatus = response.status,
                         detail = "probe file HTTP ${response.status}",
+                        // 429 wait truth for the mint-storm
+                        // guard: honour the host's own
+                        // Retry-After instead of guessing.
+                        retryAfterMs = if (response.status == 429) {
+                            parseRetryAfterMs(
+                                response.header("Retry-After"), clockMs(),
+                            )
+                        } else null,
                     ), rangeSupported,
                 )
             }
@@ -1871,6 +1941,9 @@ class RecipeRunner(
             return RecipeFailure(
                 RecipeErrorClass.HTTP_STATUS, 0, httpStatus = resp.status,
                 detail = "probe $what HTTP ${resp.status}",
+                retryAfterMs = if (resp.status == 429) {
+                    parseRetryAfterMs(resp.header("Retry-After"), clockMs())
+                } else null,
             )
         }
         if (!resp.body.contains("#EXTM3U")) return null // direct media
@@ -2037,7 +2110,7 @@ class RecipeRunner(
         // there must fall through to EVERY other recipe in rank order —
         // the old single-recipe re-mint gave up with hosts untried.
         val startId = plan.remintRecipe()?.recipeId
-        return when (val attempt = mintFrom(plan, startId)) {
+        return when (val attempt = mintFrom(plan, startId, forceFreshMint = true)) {
             is MintAttempt.Minted -> attempt.minted
             is MintAttempt.AllFailed -> null
         }
@@ -2062,7 +2135,22 @@ class RecipeRunner(
      * falls to the next recipe in the plan (or hands off).
      */
     suspend fun reMint(plan: RecipePlan, recipe: WireRecipe): MintedRecipe? {
+        // Mint-storm guard, force-fresh: the cached URL is the
+        // dead one, so never reuse it — but join an in-flight
+        // mint for this host+unit+band and honour a host 429
+        // cooldown instead of pressing a rate-limited host.
+        val key = mintGate.keyFor(plan, recipe, plan.band)
+            ?: return reMintWalk(plan, recipe).first
+        return mintGate.run(key, forceFresh = true) {
+            reMintWalk(plan, recipe)
+        }.first
+    }
+
+    private suspend fun reMintWalk(
+        plan: RecipePlan, recipe: WireRecipe,
+    ): Pair<MintedRecipe?, AttemptFailure?> {
         val startedAt = clockMs()
+        var walkFailure: RecipeFailure? = null
         // Lane D: band MUST ride the re-mint — a no-band gd copy
         // (todayfiles/filesunny) otherwise re-mints unbound/wrong
         // tier on expiry. Timeout + probe like a first mint, so a
@@ -2113,7 +2201,8 @@ class RecipeRunner(
                         probeHeadBytes = probe.headBytes,
                         probeHeadCacheSafe = probe.headCacheSafe,
                         probeTotalBytes = probe.totalBytes,
-                    ) else {
+                    } else {
+                        walkFailure = probeFailure
                         reporter?.reportFailed(
                             plan = plan, recipe = recipe,
                             failure = probeFailure,
@@ -2123,6 +2212,7 @@ class RecipeRunner(
                     }
                 }
                 is RecipeOutcome.Failed -> {
+                    walkFailure = outcome.failure
                     reporter?.reportFailed(
                         plan = plan,
                         recipe = recipe,
@@ -2136,6 +2226,10 @@ class RecipeRunner(
             result
         }
         if (minted == null && !finishedBeforeDeadline) {
+            walkFailure = RecipeFailure(
+                RecipeErrorClass.TIMEOUT, 0,
+                detail = "re-mint timed out after ${reMintTimeoutMs}ms",
+            )
             // Re-mint deadline timeout: same debug truth as a
             // first mint — reason, next fallback, header names.
             val failure = RecipeFailure(
@@ -2161,7 +2255,9 @@ class RecipeRunner(
                 error = failure.errorClass.name,
             ))
         }
-        return minted
+        return minted to walkFailure?.let {
+            AttemptFailure(recipe.recipeId, it)
+        }
     }
 }
 

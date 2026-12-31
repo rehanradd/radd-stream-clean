@@ -3632,6 +3632,9 @@ class PlayerViewModel @Inject constructor(
                 request.plan,
                 request.plan.remintRecipe()?.recipeId,
                 triedIds = request.triedRecipeIds,
+                // Expiry re-mint: the cached minted URL is the
+                // dead one, never reuse it (mint-storm guard).
+                forceFreshMint = true,
             )
             val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
             if (minted == null) {

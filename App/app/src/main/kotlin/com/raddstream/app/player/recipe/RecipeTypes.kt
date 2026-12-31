@@ -135,6 +135,11 @@ data class RecipeFailure(
     val stepType: String? = null,
     /** Output name the failed step bound (tiers/tier/file_url/...). */
     val stepOut: String? = null,
+    /** Host's own Retry-After wait on a 429 leg, millis, when
+     *  the leg carried one (probe file/playlist legs). The
+     *  mint-storm guard honours it over its exponential guess;
+     *  null = host named no wait. */
+    val retryAfterMs: Long? = null,
 )
 
 /**

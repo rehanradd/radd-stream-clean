@@ -36,9 +36,16 @@ class HostDebugRunner(
     ): String {
         // Per-run runner so leg observer + header variant are debug-only.
         val legLines = ArrayList<String>()
+        // Own mint-storm gate per debug run: stream and
+        // download proof must each really mint (cleared between
+        // them below), never cache-hit the other leg or a prior
+        // header-variant run, and never join a live play mint.
+        val debugGate =
+            com.raddstream.app.player.recipe.MintSingleFlight()
         val runner = RecipeRunner(
             probeObserver = { line -> synchronized(legLines) { legLines += line } },
             headerVariant = cfg.headerVariant,
+            mintGate = debugGate,
         )
         val log = StringBuilder()
         fun emit(line: String) { log.appendLine(line); onLine(line) }
@@ -155,6 +162,7 @@ class HostDebugRunner(
                 }
             }
             synchronized(legLines) { legLines.clear() }
+            debugGate.clear()
             val download = runner.mintForDownload(
                 single, recipe.protocol,
                 perRecipeTimeoutMs = cfg.timeoutMs,
