@@ -3799,6 +3799,7 @@ class DetailViewModel @Inject constructor(
                     } else {
                         recommendedBandFor(ladder, mode, premiumAccess, freeQualityCap, selectedBand ?: _uiState.value.selectedBand)
                     },
+                    selectedBand = selectedBand ?: _uiState.value.selectedBand,
                     season = season,
                     episode = episode,
                     rows = sheetRowsFor(

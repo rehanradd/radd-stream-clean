@@ -450,6 +450,12 @@ data class QualitySheetState(
     val ladder: LadderForScope,
     /** The row the sheet opens pre-selected: AUTO in PLAY, the recommended band in DOWNLOAD. */
     val recommendedBand: String?,
+    /**
+     * The viewer's own quality pick (AUTO or a concrete band) the
+     * sheet must open on; null = no pick carried (batch/season
+     * sheets, which open on [recommendedBand] as before).
+     */
+    val selectedBand: String? = null,
     /** Series context: the episode this sheet is about. Null for a movie / whole work. */
     val season: Int? = null,
     val episode: Int? = null,

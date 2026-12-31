@@ -8295,24 +8295,29 @@ internal fun DetailQualitySheetContent(
     val movieLanguageChips = if (sheet.batchBands != null) {
         emptyList()
     } else {
-        detailLanguageChips(
-            liveMovieRows.mapNotNull { it.option },
-            originalLanguage,
-        )
+        movieDownloadLanguageChips(liveMovieRows, originalLanguage)
     }
     var pickedMovieBand by remember(
         sheet.title, sheet.season, sheet.episode, premiumLockedBands,
+        sheet.selectedBand, sheet.recommendedBand,
+        liveMovieRows.map { it.band },
     ) {
         mutableStateOf<String?>(
-            movieDownloadInitialBand(
+            // Shown = real: a concrete Quality-sheet pick (480p)
+            // opens this sheet on 480p, an Auto pick opens on the
+            // Auto chip (footer names the real band Auto saves),
+            // batch keeps its recommended cap band.
+            movieDownloadSheetInitialPick(
                 liveMovieRows, premiumLockedBands,
-                preferredBand = sheet.recommendedBand
-                    .takeIf { sheet.batchBands != null },
+                selectedBand = sheet.selectedBand,
+                recommendedBand = sheet.recommendedBand,
+                isBatch = sheet.batchBands != null,
             ),
         )
     }
     var pickedMovieLanguageLabel by remember(
         sheet.title, sheet.season, sheet.episode, selectedAudio,
+        movieLanguageChips.map { it.label },
     ) {
         mutableStateOf(
             movieLanguageChips.firstOrNull {
@@ -8331,7 +8336,18 @@ internal fun DetailQualitySheetContent(
     } ?: movieLanguageChips.firstOrNull()
     val selectedMovieRow = movieDownloadSelectedRow(
         liveMovieRows, pickedMovieBand, selectedMovieChip,
-        premiumLockedBands,
+        premiumLockedBands, autoBand = sheet.recommendedBand,
+    )
+    // The chip that paints selected is the language the selected
+    // copy will really save (unknown audio = Original), never the
+    // raw pick when this copy cannot honour it.
+    val effectiveMovieChip = movieDownloadEffectiveChip(
+        movieLanguageChips, selectedMovieChip, selectedMovieRow,
+        originalLanguage,
+    )
+    val movieLanguageNote = movieDownloadLanguageNote(
+        liveMovieRows, pickedMovieBand, selectedMovieChip,
+        selectedMovieRow, effectiveMovieChip,
     )
     Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)) {
     Column(
@@ -9026,7 +9042,7 @@ internal fun DetailQualitySheetContent(
                                 key = { "movie-dl-lang-${it.label}" },
                             ) { chip ->
                                 FilterChip(
-                                    selected = selectedMovieChip?.label == chip.label,
+                                    selected = effectiveMovieChip?.label == chip.label,
                                     onClick = {
                                         // No silent fallback band:
                                         // the quality pick stays
@@ -9047,9 +9063,7 @@ internal fun DetailQualitySheetContent(
                             }
                         }
                     }
-                    movieDownloadNoMatchNote(
-                        liveMovieRows, pickedMovieBand, selectedMovieChip,
-                    )?.let { note ->
+                    movieLanguageNote?.let { note ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RaddTokens.Shape.Card,
@@ -9165,9 +9179,10 @@ internal fun DetailQualitySheetContent(
                         )
                     } else {
                         movieDownloadFooterText(
-                            languageLabel = movieDownloadFooterLanguageLabel(
-                                row.option, selectedMovieChip,
-                            ),
+                            languageLabel = effectiveMovieChip?.label
+                                ?: movieDownloadFooterLanguageLabel(
+                                    row.option, selectedMovieChip,
+                                ),
                             bandLabel = com.raddstream.app.viewmodel
                                 .shortBandLabel(row.band),
                             sizeBytes = row.option?.honestPerBandSizeBytes,
@@ -9797,23 +9812,169 @@ internal fun movieDownloadSelectedRow(
     pickedBand: String?,
     chip: DetailLanguageChip?,
     lockedBands: Set<String> = emptySet(),
+    autoBand: String? = null,
 ): com.raddstream.app.viewmodel.QualitySheetRow? {
     val live = rows.filter { !it.isDead && it.option != null }
     fun matches(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
         chip == null || movieDownloadChipMatches(row.option, chip)
     fun free(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
         !row.isLocked && row.band !in lockedBands
+    // Proven-language match only: an unknown-audio copy matches
+    // [matches] but must never beat a copy that truly carries the
+    // picked language, or Auto silently saves Original.
+    fun provenMatch(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean {
+        if (chip == null || chip.audio.isBlank()) return false
+        val proven = detailProvenAudioLanguages(listOfNotNull(row.option))
+        val pair = WireText.audioFallbackLanguage(chip.audio)
+        return chip.audio in proven || (pair != null && pair in proven)
+    }
+    fun atAutoBand(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
+        autoBand != null && row.band == autoBand
     return if (pickedBand != null) {
         live.firstOrNull { it.band == pickedBand && matches(it) && free(it) }
             ?: live.firstOrNull { it.band == pickedBand && matches(it) }
     } else {
-        live.firstOrNull {
-            it.isRecommended && !it.isAuto && matches(it) && free(it)
-        } ?: live.firstOrNull { !it.isAuto && matches(it) && free(it) }
+        // Auto: the recommended band's copy first when it carries
+        // the picked language, else any copy that truly carries
+        // it (language pick wins over the Auto band), else the
+        // recommended band's unknown-audio copy — which then
+        // shows and saves as Original, never as the pick.
+        live.firstOrNull { !it.isAuto && atAutoBand(it) && provenMatch(it) && free(it) }
+            ?: live.firstOrNull { !it.isAuto && provenMatch(it) && free(it) }
+            ?: live.firstOrNull { !it.isAuto && atAutoBand(it) && matches(it) && free(it) }
             ?: live.firstOrNull {
-                it.isRecommended && !it.isAuto && matches(it)
-            } ?: live.firstOrNull { !it.isAuto && matches(it) }
+                it.isRecommended && !it.isAuto && matches(it) && free(it)
+            } ?: live.firstOrNull { !it.isAuto && matches(it) && free(it) }
+            ?: live.firstOrNull { !it.isAuto && provenMatch(it) }
+            ?: live.firstOrNull { !it.isAuto && matches(it) }
             ?: live.firstOrNull { matches(it) }
+    }
+}
+
+/**
+ * Band pick the download sheet opens on (null = the Auto chip):
+ * the viewer's concrete Quality-sheet pick honoured exactly
+ * (cap-fitted by [movieDownloadInitialBand] when that band has no
+ * copy), an Auto pick stays Auto so the footer names the real
+ * band Auto will save, and no carried pick (batch/season) keeps
+ * the recommended band. Pure.
+ */
+internal fun movieDownloadSheetInitialPick(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    lockedBands: Set<String> = emptySet(),
+    selectedBand: String? = null,
+    recommendedBand: String? = null,
+    isBatch: Boolean = false,
+): String? {
+    if (isBatch) {
+        return movieDownloadInitialBand(
+            rows, lockedBands, preferredBand = recommendedBand,
+        )
+    }
+    val pick = selectedBand?.takeIf { it.isNotBlank() }
+    if (pick == LadderForScope.AUTO) return null
+    return movieDownloadInitialBand(
+        rows, lockedBands, preferredBand = pick ?: recommendedBand,
+    )
+}
+
+/**
+ * Download-sheet language chips: every proven language across the
+ * live copies, plus one Original chip when any live copy's audio
+ * is unknown — that copy saves as Original, so Original must be a
+ * paintable, pickable truth instead of a footer surprise. Pure.
+ */
+internal fun movieDownloadLanguageChips(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    originalLanguage: String?,
+): List<DetailLanguageChip> {
+    val base = detailLanguageChips(
+        rows.mapNotNull { it.option }, originalLanguage,
+    )
+    val anyUnknownAudio = rows.any { row ->
+        row.option != null &&
+            detailProvenAudioLanguages(listOf(row.option)).isEmpty()
+    }
+    return if (anyUnknownAudio && base.none { it.label == "Original" }) {
+        base + DetailLanguageChip("Original", "")
+    } else {
+        base
+    }
+}
+
+/**
+ * The language chip that paints selected for the selected copy:
+ * the pick when this copy's proven audio carries it (Hindi/Urdu
+ * pair names the actual pair language), Original when this
+ * copy's audio is unknown, else this copy's original/first
+ * proven language. Chip, footer and saved identity read this
+ * one answer, so shown always equals real. Pure.
+ */
+internal fun movieDownloadEffectiveChip(
+    chips: List<DetailLanguageChip>,
+    picked: DetailLanguageChip?,
+    row: com.raddstream.app.viewmodel.QualitySheetRow?,
+    originalLanguage: String? = null,
+): DetailLanguageChip? {
+    val option = row?.option ?: return picked ?: chips.firstOrNull()
+    val proven = detailProvenAudioLanguages(listOf(option))
+    if (proven.isEmpty()) {
+        return chips.firstOrNull { it.label == "Original" }
+            ?: DetailLanguageChip("Original", "")
+    }
+    if (picked != null && picked.audio.isNotBlank()) {
+        if (picked.audio in proven) return picked
+        val pair = WireText.audioFallbackLanguage(picked.audio)
+        if (pair != null && pair in proven) {
+            return chips.firstOrNull { it.audio == pair }
+                ?: DetailLanguageChip(
+                    WireText.languageDisplayName(pair) ?: pair, pair,
+                )
+        }
+    }
+    val original = WireText.normalizeLanguage(originalLanguage)
+    val effective = original?.takeIf { it in proven } ?: proven.first()
+    return chips.firstOrNull { it.audio == effective }
+        ?: DetailLanguageChip(
+            WireText.languageDisplayName(effective) ?: effective, effective,
+        )
+}
+
+/**
+ * Plain-words note when the picked language cannot be honoured
+ * by the selected copy: proven-different audio keeps the
+ * no-match words (no Start), unknown audio says the copy will
+ * save as its effective language and names the band that truly
+ * carries the pick when one exists. Null when pick = effective.
+ * Pure.
+ */
+internal fun movieDownloadLanguageNote(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    pickedBand: String?,
+    chip: DetailLanguageChip?,
+    selectedRow: com.raddstream.app.viewmodel.QualitySheetRow?,
+    effectiveChip: DetailLanguageChip?,
+): String? {
+    if (chip == null || chip.audio.isBlank()) return null
+    if (selectedRow == null) {
+        return movieDownloadNoMatchNote(rows, pickedBand, chip)
+    }
+    if (effectiveChip?.label == chip.label) return null
+    val effectiveLabel = effectiveChip?.label ?: "Original"
+    val bandLabel =
+        com.raddstream.app.viewmodel.shortBandLabel(selectedRow.band)
+    val provenBand = rows.firstOrNull { row ->
+        !row.isDead && row.option != null &&
+            chip.audio in detailProvenAudioLanguages(listOf(row.option))
+    }?.band
+    val base = "${chip.label} isn't confirmed in $bandLabel — " +
+        "this copy will save as $effectiveLabel."
+    return if (provenBand != null && provenBand != selectedRow.band) {
+        base + " Pick " +
+            com.raddstream.app.viewmodel.shortBandLabel(provenBand) +
+            " for ${chip.label}."
+    } else {
+        base
     }
 }
 
