@@ -22,8 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.HostDebugViewModel
 
 /** Hidden testing page: raw per-host mint log + share report. */
@@ -65,7 +65,7 @@ fun HostDebugScreen(
             onClick = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Radd Host Debug Report")
+                    putExtra(Intent.EXTRA_SUBJECT, "Radd Debug Report")
                     putExtra(Intent.EXTRA_TEXT, log)
                 }
                 context.startActivity(Intent.createChooser(intent, "Send report"))
@@ -76,7 +76,7 @@ fun HostDebugScreen(
         SelectionContainer {
             Text(
                 log,
-                fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace, fontSize = brandSp(11),
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         }

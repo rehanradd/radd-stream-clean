@@ -105,7 +105,14 @@ class HostDebugViewModel @Inject constructor(
                         runId = lastRunId,
                         startedAtMs = lastStartedAtMs,
                         appVersion = pkg?.versionName ?: "unknown",
-                        versionCode = pkg?.longVersionCode?.toInt() ?: 0,
+                        versionCode = pkg?.let {
+                            // longVersionCode is API 28+; minSdk is 24.
+                            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                it.longVersionCode.toInt()
+                            } else {
+                                @Suppress("DEPRECATION") it.versionCode
+                            }
+                        } ?: 0,
                         androidSdk = android.os.Build.VERSION.SDK_INT,
                         device = deviceLine(),
                         network = networkType(),
