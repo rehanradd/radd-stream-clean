@@ -90,7 +90,7 @@ class LaneResponsive2Test {
         val detail = mainSource(
             "com/raddstream/app/ui/screens/DetailScreen.kt",
         )
-        assertTrue(detail.contains("\"Subtitles\" to detailMoreSheetSubtitles(qualityOptions)"))
+        assertTrue(detail.contains("\"Subtitles\" to if (realAudioLabel == null"))
     }
 
     @Test
