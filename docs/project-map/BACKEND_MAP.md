@@ -3,12 +3,21 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1100 tracked files) at bottom · 17 proven ON + 5 conditional (vixsrc demoted 31 Dec, links can_play=0/unproven, template kept), backend answer != phone proof (honest strict 120/300, 110 strictest, at app 60861bc CI green, panel v55/code5384 at brief; seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0), /host-testing 404, dirty held.
+Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1100 tracked files) at bottom · 17 proven ON + 5 conditional (vixsrc demoted 31 Dec, links can_play=0/unproven, template kept), backend answer != phone proof (honest 140/300 (120 DB distinct + 20 USGS/NOAA, 130 strictest, at app 60861bc CI green, panel v55/code5384 live 18:26; seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0), /host-testing 404, dirty held.
 
 Checked read-only 29 Dec 2026 ~06:55 PKT, SSH `ubuntu@130.61.40.202`, `~/radd-stream-backend`, host `animepeak0-a1`.
 Git main local only (no remote), HEAD `0aa8ab1`, 41 dirty lines at check. Size ~46G (mostly backups/db/shots).
 App repo: `~/radd-stream-clean` on same VM + GitHub `rehanradd/radd-stream-clean` main only.
 Rule: check this map before building anything. Do not duplicate existing feature under new name. New ideas: tell user, do not create until user says.
+
+## CURRENT STATE — 31 Dec 2026 ~18:27 PKT (supersedes older lines below)
+- **Honest 140/300 = 120 DB distinct + 20 proven outside kept. 0 points this maps lane.** DB distinct: 12 distinct upstreams x10, alias hosts never double-counted (older 180/300 superseded). Outside proven kept: **USGS +10** (Earth MRI, strict isolated play+download+Saved local PASS, flipped proven 17:47-17:54 PKT) + **NOAA Ocean +10** (Beach Time, strict PASS, flipped proven 17:56-18:08 PKT; band-label flaw owed: app labels 720p, file is 640x360, serving honest 360p) — host-matrix/1703-usgs-noaa-rerun/. **130/300 strictest** if earnvids merges into vidout pool (ruling PENDING, host-matrix/1748-earnvids-ruling/). Correction: 18:22 block's 120/300 was DB-distinct subtotal only, not total.
+- **User rule ~18:22 PKT: no new/outside hosts until user personally says add new host; keep already proven/almost-done; find hosts only from existing database.** Seeded-disabled checker-only almost-done kept +0 (NOT counted): NOIRLab, WordPress.tv, LibrePlanet, CCC, FOSDEM, PANGAEA; Braflix/EmbedHeaven checker-only +0. Vidbolt FAIL/+0, vixsrc demoted.
+- **Head `60861bc`** CI run 52970309259 **completed/success** (no CI running at 18:26 PKT check). **Panel live v56/code5385** `0.1.0.1389+60861bc` flipped ~18:28 PKT (was v55/code5384 at 18:26 check). Maps lane did NOT touch panel/device/isolation/backend service. This docs-only maps commit moves main past 60861bc; its CI is owed.
+- **Device lanes:** Limrun credits EXHAUSTED; Revyl device lane running (owned elsewhere, not touched here).
+- **Disk verified ~18:26 PKT: Frankfurt 32% (60G/193G, 133G avail), Mumbai 54% (103G/193G, 91G avail).**
+- **Maps sync ~18:27 PKT (Team D lane 5):** same 6 files (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html) local + GitHub `docs/project-map/` + Frankfurt `~/project-map/` + Mumbai `~/project-map/`, hash-identical; exact hashes: host-matrix/teamD-maps/SUMMARY.md.
+- **Still owed:** earnvids ruling (140 vs 130), NOAA band-label fix, Revyl device proof, vidbolt residential-egress/proxy decision, 32-bit device, crash decline-path, backend untracked held.
 
 ## CURRENT STATE — 31 Dec 2026 ~18:22 PKT (supersedes older lines below)
 - **Honest strict 120/300. 0 points this maps-sync lane.** Alias ruling: alias hosts must NOT be double-counted (older 180/300 and 170/300 lines below are superseded history). **110/300 strictest** if earnvids merges into the vidout pool — earnvids ruling still PENDING (evidence: earnvids catalog 99.99% subset of vidout at unit level; distinct front-end vs distinct encode is parent policy, see host-matrix/1748-earnvids-ruling/).

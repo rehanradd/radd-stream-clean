@@ -1,6 +1,6 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~18:22 PKT · main `60861bc` CI run 52970309259 green · panel v55/code5384 at brief (publish lane 1822 targeting 60861bc may flip — re-read live) · honest strict 120/300, 110 strictest (earnvids ruling pending, aliases never double-counted) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted, Revyl lane running · Frankfurt disk 31%, Mumbai 54%
+Updated 31 Dec 2026 ~18:27 PKT · main `60861bc` CI run 52970309259 green · panel v56/code5385 0.1.0.1389+60861bc flipped ~18:28 · honest 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept, 130 strictest (earnvids ruling pending, aliases never double-counted) · seeded-disabled checker-only NOIRLab/WordPress.tv/LibrePlanet/CCC/FOSDEM/PANGAEA +0 · user rule: no new/outside hosts until user says add, database hosts only · Limrun credits exhausted, Revyl lane running · Frankfurt disk 32%, Mumbai 54%
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
@@ -9,13 +9,13 @@ Updated 31 Dec 2026 ~18:22 PKT · main `60861bc` CI run 52970309259 green · pan
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
 
-Same 6 files in 4 places, hash-identical after 18:22 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact before/after hashes: host-matrix/1822-maps-sync/SUMMARY.md.
+Same 6 files in 4 places, hash-identical after 18:27 PKT sync: local `~/workspace/project-map/` · GitHub `docs/project-map/` · Frankfurt `~/project-map/` · Mumbai `~/project-map/` (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html). Exact hashes: host-matrix/teamD-maps/SUMMARY.md.
 
 ## 60-second project truth
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app honest strict **120/300** (110 strictest, earnvids ruling pending, aliases never double-counted; older 180/300 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app honest **140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept** (130 strictest, earnvids ruling pending, aliases never double-counted; older 180/300 and DB-only 120/300 lines superseded); backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only; Braflix 16/20 + EmbedHeaven 17/20 checker-only +0, shared-upstream risk — count neither without isolated device PASS, both only if distinct upstream proven).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)

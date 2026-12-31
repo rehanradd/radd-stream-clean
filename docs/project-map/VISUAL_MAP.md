@@ -3,14 +3,23 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth honest strict 120/300, 110 strictest (app 60861bc CI green, panel v55/code5384 at brief, aliases never double-counted, earnvids ruling pending, vixsrc demoted, vidbolt FAIL/+0) vs backend answer (not phone proof) · FULL RULES · File counts: app 1641 tracked, backend 1100 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth honest 140/300 (120 DB distinct + 20 USGS/NOAA, 130 strictest (app 60861bc CI green, panel v55/code5384 live 18:26, aliases never double-counted, earnvids ruling pending, vixsrc demoted, vidbolt FAIL/+0) vs backend answer (not phone proof) · FULL RULES · File counts: app 1641 tracked, backend 1100 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
-Updated 31 Dec 2026 ~18:22 PKT, app main 60861bc CI green, panel v55/code5384 at brief, honest strict 120/300 (110 strictest), vidbolt FAIL/+0. Simple words. No UI changes. Only `main` branch.
+Updated 31 Dec 2026 ~18:27 PKT, app main 60861bc CI green, panel v55/code5384 live 18:26, honest 140/300 = 120 DB distinct + 20 proven outside USGS/NOAA kept (130 strictest), vidbolt FAIL/+0. Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
 **Before new work:** search this map + grep name. Duplicate feature under new name = wrong.
 
 ---
+
+## CURRENT STATE — 31 Dec 2026 ~18:27 PKT (supersedes older lines below)
+- **Honest 140/300 = 120 DB distinct + 20 proven outside kept. 0 points this maps lane.** DB distinct: 12 distinct upstreams x10, alias hosts never double-counted (older 180/300 superseded). Outside proven kept: **USGS +10** (Earth MRI, strict isolated play+download+Saved local PASS, flipped proven 17:47-17:54 PKT) + **NOAA Ocean +10** (Beach Time, strict PASS, flipped proven 17:56-18:08 PKT; band-label flaw owed: app labels 720p, file is 640x360, serving honest 360p) — host-matrix/1703-usgs-noaa-rerun/. **130/300 strictest** if earnvids merges into vidout pool (ruling PENDING, host-matrix/1748-earnvids-ruling/). Correction: 18:22 block's 120/300 was DB-distinct subtotal only, not total.
+- **User rule ~18:22 PKT: no new/outside hosts until user personally says add new host; keep already proven/almost-done; find hosts only from existing database.** Seeded-disabled checker-only almost-done kept +0 (NOT counted): NOIRLab, WordPress.tv, LibrePlanet, CCC, FOSDEM, PANGAEA; Braflix/EmbedHeaven checker-only +0. Vidbolt FAIL/+0, vixsrc demoted.
+- **Head `60861bc`** CI run 52970309259 **completed/success** (no CI running at 18:26 PKT check). **Panel live v56/code5385** `0.1.0.1389+60861bc` flipped ~18:28 PKT (was v55/code5384 at 18:26 check). Maps lane did NOT touch panel/device/isolation/backend service. This docs-only maps commit moves main past 60861bc; its CI is owed.
+- **Device lanes:** Limrun credits EXHAUSTED; Revyl device lane running (owned elsewhere, not touched here).
+- **Disk verified ~18:26 PKT: Frankfurt 32% (60G/193G, 133G avail), Mumbai 54% (103G/193G, 91G avail).**
+- **Maps sync ~18:27 PKT (Team D lane 5):** same 6 files (APP/BACKEND/VISUAL/START_HERE/index.json/visual-map.html) local + GitHub `docs/project-map/` + Frankfurt `~/project-map/` + Mumbai `~/project-map/`, hash-identical; exact hashes: host-matrix/teamD-maps/SUMMARY.md.
+- **Still owed:** earnvids ruling (140 vs 130), NOAA band-label fix, Revyl device proof, vidbolt residential-egress/proxy decision, 32-bit device, crash decline-path, backend untracked held.
 
 ## CURRENT STATE — 31 Dec 2026 ~18:22 PKT (supersedes older lines below)
 - **Honest strict 120/300. 0 points this maps-sync lane.** Alias ruling: alias hosts must NOT be double-counted (older 180/300 and 170/300 lines below are superseded history). **110/300 strictest** if earnvids merges into the vidout pool — earnvids ruling still PENDING (evidence: earnvids catalog 99.99% subset of vidout at unit level; distinct front-end vs distinct encode is parent policy, see host-matrix/1748-earnvids-ruling/).
