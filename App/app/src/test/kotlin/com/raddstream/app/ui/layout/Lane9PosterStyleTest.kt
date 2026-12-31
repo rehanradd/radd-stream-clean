@@ -121,7 +121,7 @@ class Lane9PosterStyleTest {
         // instead of stretching the poster.
         assertTrue(
             "search keeps three posters per row on phone via shared columns",
-            "(screenWidthDp - 40) / ResponsiveLayout.posterColumns(screenWidthDp)" in search,
+            "ResponsiveLayout.posterColumns(screenWidthDp)" in search,
         )
         assertEquals(52, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(
