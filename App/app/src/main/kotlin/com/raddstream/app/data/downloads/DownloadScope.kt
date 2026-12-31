@@ -29,6 +29,29 @@ data class DownloadScope(
             it.season > 0 || it.episode > 0 || it.postId > 0 || it.workId > 0L || it.workRef != null
         }
 
+    /**
+     * Identity for matching a landed row back to its title
+     * (31 Dec 2026, Detail button reset at completion): a
+     * synthetic local stand-in ref (`local-post:N` /
+     * `local-work:N`, minted when the catalog gave no server
+     * ref) encodes a post/work id — it is not a server identity
+     * and must never veto a match against the server ref the
+     * same title carries later. Decode it to the id it names;
+     * only a real server ref compares as a ref.
+     */
+    val identityPostId: Int
+        get() = normalized().let {
+            if (it.postId > 0) it.postId else localStandInPostId(it.workRef)
+        }
+
+    val identityWorkId: Long
+        get() = normalized().let {
+            if (it.workId > 0L) it.workId else localStandInWorkId(it.workRef)
+        }
+
+    val identityWorkRef: String?
+        get() = normalized().workRef?.takeUnless { isLocalStandInRef(it) }
+
     /** Fill only unknown fields from [incoming]; known identity never crosses to another scope. */
     fun backfilledWith(incoming: DownloadScope?): DownloadScope {
         val other = incoming?.normalized() ?: return normalized()
@@ -72,3 +95,19 @@ data class DownloadScope(
         return "S${scope.season} E${scope.episode}"
     }
 }
+
+/** True for a synthetic local stand-in ref — never a server handle. */
+fun isLocalStandInRef(workRef: String?): Boolean {
+    val ref = workRef?.trim().orEmpty()
+    return ref.startsWith("local-post:") || ref.startsWith("local-work:")
+}
+
+/** Post id a `local-post:N` stand-in encodes; 0 for any other ref. */
+fun localStandInPostId(workRef: String?): Int =
+    workRef?.trim()?.removePrefix("local-post:")
+        ?.takeIf { it != workRef.trim() }?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+
+/** Work id a `local-work:N` stand-in encodes; 0 for any other ref. */
+fun localStandInWorkId(workRef: String?): Long =
+    workRef?.trim()?.removePrefix("local-work:")
+        ?.takeIf { it != workRef.trim() }?.toLongOrNull()?.takeIf { it > 0L } ?: 0L

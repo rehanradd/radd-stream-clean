@@ -164,18 +164,29 @@ object DownloadedLocalResolver {
         Regex("(\\d{3,4})").find(band)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun identityMatches(row: DeviceDownload, query: DownloadedLocalQuery): Boolean {
+        // 31 Dec 2026: decode local stand-in refs on BOTH sides
+        // (see DownloadScope.identityPostId) — a row saved under
+        // `local-post:N` and a Detail now carrying the server
+        // workRef are the same title; the stand-in must not veto
+        // the postId match and paint plain "Download" over a
+        // landed file.
         val scope = row.scope.normalized()
+        val queryPostId = if (query.postId > 0) query.postId
+            else localStandInPostId(query.workRef)
+        val queryWorkId = if (query.workId > 0L) query.workId
+            else localStandInWorkId(query.workRef)
         var matched = false
-        if (query.postId > 0 && scope.postId > 0) {
-            if (query.postId != scope.postId) return false
+        if (queryPostId > 0 && scope.identityPostId > 0) {
+            if (queryPostId != scope.identityPostId) return false
             matched = true
         }
-        if (query.workId > 0L && scope.workId > 0L) {
-            if (query.workId != scope.workId) return false
+        if (queryWorkId > 0L && scope.identityWorkId > 0L) {
+            if (queryWorkId != scope.identityWorkId) return false
             matched = true
         }
         val queryRef = query.workRef?.trim()?.takeIf { it.isNotEmpty() }
-        val rowRef = scope.workRef?.trim()?.takeIf { it.isNotEmpty() }
+            ?.takeUnless { isLocalStandInRef(it) }
+        val rowRef = scope.identityWorkRef
         if (queryRef != null && rowRef != null) {
             if (!queryRef.equals(rowRef, ignoreCase = true)) return false
             matched = true
@@ -191,7 +202,8 @@ object DownloadedLocalResolver {
         if (!query.hasWorkIdentity) return true
         if (identityMatches(row, query)) return true
         val scope = row.scope.normalized()
-        val rowKnown = scope.postId > 0 || scope.workId > 0L || !scope.workRef.isNullOrBlank()
+        val rowKnown = scope.identityPostId > 0 || scope.identityWorkId > 0L ||
+            scope.identityWorkRef != null
         return allowUnknownRow && !rowKnown
     }
 

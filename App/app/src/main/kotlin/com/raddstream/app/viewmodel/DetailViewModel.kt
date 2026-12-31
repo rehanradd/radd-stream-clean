@@ -1679,6 +1679,19 @@ class DetailViewModel @Inject constructor(
     private val bannerHandles = mutableSetOf<String>()
     private var bannerClearJob: Job? = null
 
+    // 31 Dec 2026 (Detail button reset at completion, every
+    // device run since 0544): handles of downloads THIS Detail
+    // session started, kept for the whole session. The banner
+    // handle is deleted 4 s after completion, and when the
+    // landed row's handle is substituted (in neither layout nor
+    // the reset prepare verdict) that deletion orphaned the
+    // READY row — the next keep-ledger tick republished
+    // progress without it and the pill fell back to plain
+    // "Download" over a file Downloads calls Ready offline.
+    // The banner still dismisses; only the title tie survives.
+    // Above init like bannerHandles (collector first emit).
+    private val sessionDownloadHandles = mutableSetOf<String>()
+
     // Spacious progress lane (7 Dec 2026): the ledger rows the
     // collector last saw, and the last published per-title progress
     // with its publish time — the ~100 ms throttle's memory. Above
@@ -1849,6 +1862,7 @@ class DetailViewModel @Inject constructor(
     private fun armDownloadBanner(handle: String, printLabel: String) {
         if (handle.isBlank()) return
         bannerHandles += handle
+        sessionDownloadHandles += handle
         bannerClearJob?.cancel()
         // Perf (29 Dec 2026): the banner rides the progress flow, not
         // uiState — its text ticks with the ledger and must not
@@ -2008,8 +2022,11 @@ class DetailViewModel @Inject constructor(
         // Launch fix (13 Dec 2026): a download this page started may
         // carry a substituted/backup handle that is in neither the
         // layout nor the prepare answer — the progress row then never
-        // appeared. The banner's armed handles are this title's too.
+        // appeared. The banner's armed handles are this title's too,
+        // and the session handles keep that tie after the banner
+        // dismisses at completion (31 Dec 2026).
         handles += bannerHandles
+        handles += sessionDownloadHandles
         return handles.filter { it.isNotBlank() }.toSet()
     }
 
@@ -2988,7 +3005,8 @@ class DetailViewModel @Inject constructor(
             val episodePrints = layout.seasons.firstOrNull { it.number == next.first }
                 ?.episodes?.firstOrNull { it.numberWithinSeason == next.second }
                 ?.prints.orEmpty()
-            episodePrints.flatMap { it.links }.map { it.streamId } + bannerHandles.toList()
+            episodePrints.flatMap { it.links }.map { it.streamId } +
+                bannerHandles.toList() + sessionDownloadHandles.toList()
         } else {
             // Same handle set as progress: layout + prepare +
             // substituted/banner handles, so READY never hides.
@@ -6343,6 +6361,10 @@ class DetailViewModel @Inject constructor(
      * offers "See downloads" instead.
      */
     private fun startKeep(pending: PendingKeep) {
+        // Session tie for the landed row (see
+        // sessionDownloadHandles): the engine-keep path never
+        // arms the banner, so record the handle here for both.
+        if (pending.handle.isNotBlank()) sessionDownloadHandles += pending.handle
         // Session 123: the gate again, at start time — the Wi-Fi state can
         // change while the metadata ask is in flight, and the start is the
         // moment the bytes would actually begin.

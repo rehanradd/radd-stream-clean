@@ -2745,9 +2745,15 @@ fun activeDownloadForTitle(
     fun scopeMatches(row: DeviceDownload): Boolean {
         if (wanted == null || !wanted.isKnown) return false
         val have = row.scope.normalized()
-        return (wanted.workRef != null && have.workRef == wanted.workRef) ||
-            (wanted.postId > 0 && have.postId == wanted.postId) ||
-            (wanted.workId > 0 && have.workId == wanted.workId)
+        // Local stand-in refs decode to their post/work id
+        // (31 Dec 2026): a row saved under `local-post:N` must
+        // still answer this title once Detail carries the
+        // server workRef, or the pill drops to plain "Download"
+        // at completion / on re-entry.
+        return (wanted.identityWorkRef != null &&
+            have.identityWorkRef == wanted.identityWorkRef) ||
+            (wanted.identityPostId > 0 && have.identityPostId == wanted.identityPostId) ||
+            (wanted.identityWorkId > 0 && have.identityWorkId == wanted.identityWorkId)
     }
     val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
     fun titleMatches(row: DeviceDownload): Boolean =
@@ -2912,9 +2918,11 @@ fun activeKeepForTitle(
     fun scopeMatches(task: CacheTaskEntity): Boolean {
         if (wanted == null || !wanted.isKnown) return false
         val have = task.downloadScope()
-        return (wanted.workRef != null && have.workRef == wanted.workRef) ||
-            (wanted.postId > 0 && have.postId == wanted.postId) ||
-            (wanted.workId > 0 && have.workId == wanted.workId)
+        // Same stand-in decoding as the device row above.
+        return (wanted.identityWorkRef != null &&
+            have.identityWorkRef == wanted.identityWorkRef) ||
+            (wanted.identityPostId > 0 && have.identityPostId == wanted.identityPostId) ||
+            (wanted.identityWorkId > 0 && have.identityWorkId == wanted.identityWorkId)
     }
     val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
     if (handles.isEmpty() && wanted?.isKnown != true && cleanTitle == null) return null
