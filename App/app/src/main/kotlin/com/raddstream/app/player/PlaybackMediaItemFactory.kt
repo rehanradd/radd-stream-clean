@@ -344,6 +344,16 @@ object PlaybackMediaItemFactory {
             .build()
 
     /**
+     * Split A/V (31 Dec 2026): the separate online audio stream
+     * minted beside the video, merged by
+     * [OfflineSidecarMediaSourceFactory]. Lives here so this file
+     * stays the one MediaItem composer (UniversalSourceTest census).
+     */
+    fun onlineSeparateAudioItem(url: String): MediaItem =
+        MediaItem.Builder().setUri(url)
+            .setMediaId("online-separate-audio").build()
+
+    /**
      * Live TV inline player (24 Dec 2026): a live channel address is
      * always HLS, declared up front so Media3 picks the manifest
      * reader without guessing from an extensionless redirector URL.

@@ -110,9 +110,13 @@ class Stranger4414Test {
                 )
             },
         )
+        // Seed tiers claimed are 720/480 only: the unclaimed 540
+        // seed-retry guess (Lane10) must also 404 here, or the
+        // transport invents a 540 tier this host never claimed
+        // and it crowns instead of the claimed 480 seed.
         val transport = BandTransport(
             mapOf("1080p" to 10L, "720p" to 100L, "480p" to 300L),
-            failBands = setOf("720p"),
+            failBands = setOf("720p", "540p"),
         )
         val attempt = RecipeRunner(transport = transport).mintForPlay(
             RecipePlan(

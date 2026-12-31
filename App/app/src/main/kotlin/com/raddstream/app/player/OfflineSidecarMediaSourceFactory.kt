@@ -85,8 +85,7 @@ class OfflineSidecarMediaSourceFactory(
         if (onlineAudio != null && audioSidecars.isEmpty()) {
             if (sidecarsDroppedFor(uri)) return videoSource
             val audioSource = delegate.createMediaSource(
-                MediaItem.Builder().setUri(onlineAudio)
-                    .setMediaId("online-separate-audio").build(),
+                PlaybackMediaItemFactory.onlineSeparateAudioItem(onlineAudio),
             )
             return MergingMediaSource(true, audioSource, videoSource)
         }
