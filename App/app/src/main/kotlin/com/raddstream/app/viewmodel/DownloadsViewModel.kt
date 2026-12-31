@@ -305,7 +305,7 @@ object KeepPlayback {
 data class StorageInfo(val freeBytes: Long, val totalBytes: Long) {
     val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0)
     val usedFraction: Float get() = if (totalBytes > 0) usedBytes.toFloat() / totalBytes.toFloat() else 0f
-    val lowSpace: Boolean get() = freeBytes in 1 until LOW_SPACE_BYTES
+    val lowSpace: Boolean get() = freeBytes < LOW_SPACE_BYTES
 
     companion object {
         const val LOW_SPACE_BYTES = 500_000_000L // warn under ~500 MB free
@@ -402,6 +402,22 @@ internal fun downloadRowIsDownloaded(row: DownloadRow): Boolean = when (row) {
     is DownloadRow.Both ->
         deviceDownloadIsDownloaded(row.download) || keptItemIsDownloaded(row.item)
 }
+
+/**
+ * Saved-bytes truth for the header summary and the free-up-space
+ * line: bytes actually on this phone, a merged Both row counted
+ * once at its larger half, never double-counted. Pure.
+ */
+internal fun downloadsSavedBytes(rows: List<DownloadRow>): Long =
+    rows.sumOf { row ->
+        when (row) {
+            is DownloadRow.Device -> row.download.bytesDownloaded
+            is DownloadRow.Keep -> row.item.bytesDownloaded
+            is DownloadRow.Both -> maxOf(
+                row.download.bytesDownloaded, row.item.bytesDownloaded,
+            )
+        }.coerceAtLeast(0L)
+    }
 
 /** Header count truth: downloaded rows only, never every row. Pure. */
 internal fun downloadedRowCount(rows: List<DownloadRow>): Int =
@@ -1076,8 +1092,7 @@ class DownloadsViewModel @Inject constructor(
     fun freeUpSpace() {
         com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("downloads", "free-space")
         viewModelScope.launch {
-            val downloadsBytes = _uiState.value.deviceDownloads.sumOf { it.bytesDownloaded } +
-                _uiState.value.items.sumOf { it.bytesDownloaded }
+            val downloadsBytes = downloadsSavedBytes(_uiState.value.allDownloads)
             _uiState.update { it.copy(storage = readStorage(), statusMessage = freeUpSpaceMessage(downloadsBytes)) }
         }
     }
@@ -1450,7 +1465,11 @@ class DownloadsViewModel @Inject constructor(
             }
             return
         }
-        DownloadService.startNow(context, item.id)
+        if (!DownloadService.startNow(context, item.id)) {
+            _uiState.update { s ->
+                s.copy(statusMessage = "Could not start that download just now — tap Download now again.")
+            }
+        }
     }
 
     /** 3834: a stalled moving row gets a real Retry — restart the
@@ -1476,9 +1495,15 @@ class DownloadsViewModel @Inject constructor(
             }
             return
         }
-        DownloadService.restart(context, item.id)
+        val restarted = DownloadService.restart(context, item.id)
         _uiState.update { s ->
-            s.copy(statusMessage = "Restarting that download — saved bytes are kept.")
+            s.copy(
+                statusMessage = if (restarted) {
+                    "Restarting that download — saved bytes are kept."
+                } else {
+                    "Could not restart that download just now — tap Retry again."
+                },
+            )
         }
     }
 

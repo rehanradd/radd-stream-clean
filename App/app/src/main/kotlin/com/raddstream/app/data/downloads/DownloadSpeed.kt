@@ -112,6 +112,15 @@ object DownloadSpeed {
         etaSeconds <= 0L -> "almost done"
         etaSeconds < 60L -> "about $etaSeconds sec left"
         etaSeconds < 3600L -> "about ${(etaSeconds + 59L) / 60L} min left"
-        else -> "about ${(etaSeconds + 3599L) / 3600L} hr left"
+        else -> {
+            // Ceil to the minute, then say h+m: ceiling straight
+            // to the hour read 2 hr 17 min as "3 hr left" on the
+            // Downloads row (which strips "about").
+            val totalMinutes = (etaSeconds + 59L) / 60L
+            val hours = totalMinutes / 60L
+            val minutes = totalMinutes % 60L
+            if (minutes == 0L) "about $hours hr left"
+            else "about $hours hr $minutes min left"
+        }
     }
 }

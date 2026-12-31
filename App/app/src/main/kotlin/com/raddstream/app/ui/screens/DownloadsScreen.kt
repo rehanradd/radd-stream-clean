@@ -145,6 +145,7 @@ import com.raddstream.app.viewmodel.KeepRoute
 import com.raddstream.app.viewmodel.KeptItem
 import com.raddstream.app.data.cache.KeepsBudgetStatus
 import com.raddstream.app.viewmodel.StorageInfo
+import com.raddstream.app.viewmodel.downloadsSavedBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -1252,6 +1253,15 @@ internal fun StorageCard(
  * small: every episode of a season shares one poster, so it is
  * part of identifying the row, like the poster itself.
  */
+/** READY with no local address is a ghost, never "Ready offline". Pure. */
+internal fun deviceReadyOffline(item: DeviceDownload): Boolean =
+    item.state == DeviceDownloadState.READY && !item.localUri.isNullOrBlank()
+
+/** READY/EXPIRING keep with no handle or source key is a ghost. Pure. */
+internal fun keepReadyOffline(item: KeptItem): Boolean =
+    (item.state == KeepState.READY || item.state == KeepState.EXPIRING) &&
+        (!item.streamHandle.isNullOrBlank() || item.sourceKey.isNotBlank())
+
 internal fun simplePercentText(percent: Int?): String =
     percent?.let { "$it%" } ?: "Starting"
 
@@ -1550,6 +1560,7 @@ internal fun DeviceDownloadRow(
             item.bytesTotal,
             item.band,
             languageLabel = languageLabel,
+            totalApprox = item.totalApprox,
             metaSegments = downloadMetadataSegments(cleanTitle, languageLabel, item.metadata),
         ),
         cardBackground = !inMergedCard,
@@ -1630,7 +1641,11 @@ internal fun DeviceDownloadRow(
                         }
                     }
                     DeviceDownloadState.READY -> {
-                        ReadyOfflineLine()
+                        if (deviceReadyOffline(item)) {
+                            ReadyOfflineLine()
+                        } else {
+                            BigPercentLine(big = "Not on this phone")
+                        }
                     }
                 }
             },
@@ -1649,9 +1664,9 @@ internal fun DeviceDownloadRow(
                         SimpleIconAction(
                             R.drawable.ic_action_refresh, "Retry $cleanTitle", resumeSource, onRestart,
                         )
-                    item.canPause -> SimpleIconAction(
-                        R.drawable.ic_player_pause, "Pause $cleanTitle", pauseSource, onPause,
-                    )
+                    // Wi-Fi override first: canPause also covers
+                    // QUEUED, so checking it first made Download
+                    // now unreachable. Pause stays on swipe/Pause all.
                     isDeferred && item.state == DeviceDownloadState.QUEUED ->
                         SimpleIconAction(
                             R.drawable.ic_action_download,
@@ -1659,6 +1674,9 @@ internal fun DeviceDownloadRow(
                             downloadNowSource,
                             onDownloadNow,
                         )
+                    item.canPause -> SimpleIconAction(
+                        R.drawable.ic_player_pause, "Pause $cleanTitle", pauseSource, onPause,
+                    )
                     item.canResume -> SimpleIconAction(
                         if (item.state == DeviceDownloadState.PAUSED) {
                             R.drawable.ic_player_play_filled
@@ -1895,6 +1913,7 @@ internal fun KeptItemRow(
             item.bytesTotal,
             item.band,
             languageLabel = languageLabel,
+            totalApprox = item.totalApprox,
             // F4: Kept metadata rides the same one tag line; the
             // merged compact half hides it — the device half of the
             // same card already paints it, never twice.
@@ -1977,7 +1996,11 @@ internal fun KeptItemRow(
                         }
                     }
                     KeepState.READY, KeepState.EXPIRING -> {
-                        ReadyOfflineLine()
+                        if (keepReadyOffline(item)) {
+                            ReadyOfflineLine()
+                        } else {
+                            BigPercentLine(big = "Not on this phone")
+                        }
                         if (item.state == KeepState.EXPIRING) {
                             Text(
                                 "Ends in ${formatRemaining(item.remainingMillis(System.currentTimeMillis()))}",
@@ -2273,6 +2296,7 @@ internal fun downloadRowTagLine(
     sizeBytes: Long? = null,
     band: String? = null,
     languageLabel: String? = null,
+    totalApprox: Boolean = false,
     metaSegments: List<String> = emptyList(),
 ): String? =
     // Lane3 simplify: episode · language · quality · size on one
@@ -2285,7 +2309,7 @@ internal fun downloadRowTagLine(
         episodeLabel,
         languageLabel?.takeIf { it.isNotBlank() },
         qualityBadgeParts(band).first ?: qualityBadgeParts(printLabel).first,
-        sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
+        sizeBytes?.takeIf { it >= 1_000_000 }?.let { totalSizeLabel(it, totalApprox) },
     ).plus(metaSegments.filter { it.isNotBlank() })
         .distinct().joinToString(" · ").ifBlank { null }
 
@@ -2748,7 +2772,8 @@ private fun downloadSwipeActions(
                 // 3714: a preparing row has nothing to resume yet.
                 startToEnd = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
-                    item.state == DeviceDownloadState.DOWNLOADING -> { { viewModel.pauseDownload(item) } }
+                    item.state == DeviceDownloadState.DOWNLOADING ||
+                        item.state == DeviceDownloadState.QUEUED -> { { viewModel.pauseDownload(item) } }
                     item.state == DeviceDownloadState.PAUSED ||
                         item.state == DeviceDownloadState.FAILED ||
                         item.state == DeviceDownloadState.PARTIAL -> { { viewModel.resumeDownload(item) } }
@@ -2756,7 +2781,8 @@ private fun downloadSwipeActions(
                 },
                 startIconRes = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
-                    item.state == DeviceDownloadState.DOWNLOADING -> R.drawable.ic_player_pause
+                    item.state == DeviceDownloadState.DOWNLOADING ||
+                        item.state == DeviceDownloadState.QUEUED -> R.drawable.ic_player_pause
                     item.state == DeviceDownloadState.PAUSED -> R.drawable.ic_player_play_filled
                     item.state == DeviceDownloadState.FAILED ||
                         item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
@@ -2773,7 +2799,8 @@ private fun downloadSwipeActions(
             SwipeActions(
                 startToEnd = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
-                    item.state == DeviceDownloadState.DOWNLOADING -> { { viewModel.pauseDownload(item) } }
+                    item.state == DeviceDownloadState.DOWNLOADING ||
+                        item.state == DeviceDownloadState.QUEUED -> { { viewModel.pauseDownload(item) } }
                     item.state == DeviceDownloadState.PAUSED ||
                         item.state == DeviceDownloadState.FAILED ||
                         item.state == DeviceDownloadState.PARTIAL -> { { viewModel.resumeDownload(item) } }
@@ -2781,7 +2808,8 @@ private fun downloadSwipeActions(
                 },
                 startIconRes = when {
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING -> null
-                    item.state == DeviceDownloadState.DOWNLOADING -> R.drawable.ic_player_pause
+                    item.state == DeviceDownloadState.DOWNLOADING ||
+                        item.state == DeviceDownloadState.QUEUED -> R.drawable.ic_player_pause
                     item.state == DeviceDownloadState.PAUSED -> R.drawable.ic_player_play_filled
                     item.state == DeviceDownloadState.FAILED ||
                         item.state == DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
@@ -2795,13 +2823,13 @@ private fun downloadSwipeActions(
             val item = row.item
             SwipeActions(
                 startToEnd = when (item.state) {
-                    KeepState.DOWNLOADING -> { { viewModel.pause(item) } }
+                    KeepState.DOWNLOADING, KeepState.QUEUED -> { { viewModel.pause(item) } }
                     KeepState.PAUSED, KeepState.FAILED, KeepState.NO_SPACE ->
                         { { viewModel.retry(item) } }
                     else -> null
                 },
                 startIconRes = when (item.state) {
-                    KeepState.DOWNLOADING -> R.drawable.ic_player_pause
+                    KeepState.DOWNLOADING, KeepState.QUEUED -> R.drawable.ic_player_pause
                     KeepState.PAUSED -> R.drawable.ic_player_play_filled
                     KeepState.FAILED, KeepState.NO_SPACE -> R.drawable.ic_action_refresh
                     else -> null
@@ -2885,17 +2913,7 @@ private fun formatGib(bytes: Long): String = formatMiB(bytes)
  */
 internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
     if (rows.isEmpty()) return null
-    val saved = rows.sumOf { row ->
-        when (row) {
-            is DownloadRow.Device -> row.download.bytesDownloaded
-            is DownloadRow.Keep -> row.item.bytesDownloaded
-            // One title, two halves: summary counts the larger
-            // half once, never device-only or double-counted.
-            is DownloadRow.Both -> maxOf(
-                row.download.bytesDownloaded, row.item.bytesDownloaded,
-            )
-        }.coerceAtLeast(0L)
-    }
+    val saved = downloadsSavedBytes(rows)
     val items = if (rows.size == 1) "1 download" else "${rows.size} downloads"
     return if (saved > 0L) "$items \u2022 ${formatMiB(saved)}" else items
 }

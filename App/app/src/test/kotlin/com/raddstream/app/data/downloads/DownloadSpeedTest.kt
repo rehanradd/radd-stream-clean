@@ -42,6 +42,10 @@ class DownloadSpeedTest {
         assertEquals("850 KB/s", DownloadSpeed.formatSpeed(850_000L))
         assertEquals("about 4 min left", DownloadSpeed.formatEta(240L))
         assertEquals("about 30 sec left", DownloadSpeed.formatEta(30L))
+        // Hours keep their minutes: 2 hr 17 min never reads 3 hr.
+        assertEquals("about 1 hr left", DownloadSpeed.formatEta(3600L))
+        assertEquals("about 2 hr 17 min left", DownloadSpeed.formatEta(8220L))
+        assertEquals("about 2 hr left", DownloadSpeed.formatEta(7200L))
         assertNull(DownloadSpeed.formatEta(null))
     }
 

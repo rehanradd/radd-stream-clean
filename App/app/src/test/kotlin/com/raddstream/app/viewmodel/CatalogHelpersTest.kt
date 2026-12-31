@@ -57,7 +57,7 @@ class CatalogHelpersTest {
         val plenty = StorageInfo(freeBytes = 40_000_000_000L, totalBytes = 64_000_000_000L)
         assertFalse(plenty.lowSpace)
         val zeroFree = StorageInfo(freeBytes = 0L, totalBytes = 64_000_000_000L)
-        assertFalse(zeroFree.lowSpace) // exactly zero is handled as "no space" separately, not the <500MB advisory
+        assertTrue(zeroFree.lowSpace) // zero free is the lowest space of all; no separate advisory exists
     }
 
     @Test

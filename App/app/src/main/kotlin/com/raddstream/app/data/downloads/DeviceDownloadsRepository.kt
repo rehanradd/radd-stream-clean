@@ -4230,6 +4230,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // row that never moved reads as starting, not stalled.
         stalled = isStalledDownload(
             state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis(),
+            bytesTotal,
         ),
         // D10: the poster the enqueue site knew — null for old rows and
         // poster-less enqueues, which keep the initials tile.
