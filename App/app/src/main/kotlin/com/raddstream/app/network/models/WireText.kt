@@ -61,6 +61,53 @@ object WireText {
     }
 
     /**
+     * Upgrade a plain-http URL to https for a NAMED host (31 Dec 2026
+     * extract-minted cleartext class: json_renditions NASA fix 2eae4aaf
+     * covered one step type, but extract/decode/set/scavenged binds,
+     * sidecars, step URLs, redirect downgrades and HLS inner URLs could
+     * still mint http://; the release network-security config blocks
+     * cleartext to every media host, so probe/player/download died
+     * class=network http=0 while the checker followed the http->https
+     * redirect and proved the host). An http-only named host is already
+     * unfetchable in release, so upgrading cannot regress release.
+     * Loopback, private/link-local, .local and IP-literal hosts stay
+     * http: local proxies, LAN/dev servers and the plain-http fallback
+     * backend are legitimate cleartext and a bare IP rarely has a TLS
+     * certificate. Explicit :80 is dropped; other ports are kept.
+     * No host is named here — the rule is scheme+host shape only.
+     * Pure, so unit tests pin it without a network call.
+     */
+    fun upgradeCleartextUrl(url: String): String {
+        if (!url.startsWith("http://", ignoreCase = true)) return url
+        val rest = url.substring(7)
+        val authority = rest.substringBefore('/').substringBefore('?')
+            .substringBefore('#')
+        if (authority.isEmpty()) return url
+        val hostPort = authority.substringAfterLast('@')
+        // Bracketed IPv6 literal: no TLS-by-default, stay http.
+        if (hostPort.startsWith("[")) return url
+        val host = hostPort.substringBefore(':').lowercase()
+        if (host.isEmpty() || host == "localhost" ||
+            host.endsWith(".local") || isIpLiteral(host)
+        ) return url
+        val tail = rest.substring(authority.length)
+        val upgradedAuthority = if (hostPort.endsWith(":80")) {
+            authority.removeSuffix(":80")
+        } else authority
+        return "https://" + upgradedAuthority + tail
+    }
+
+    /** IPv4 dotted-quad or bracketed/colon IPv6 literal host. Pure. */
+    private fun isIpLiteral(host: String): Boolean {
+        if (host.contains(':')) return true
+        val parts = host.split('.')
+        return parts.size == 4 && parts.all { part ->
+            part.isNotEmpty() && part.all { it.isDigit() } &&
+                (part.toIntOrNull() ?: 256) in 0..255
+        }
+    }
+
+    /**
      * True when a wire value means "nothing was recorded" — blank, "Unknown"
      * or "N/A", case-insensitive. The catalog serves these literally on
      * ~60–100k works (language 62,654 / country 102,877 / industry 103,608

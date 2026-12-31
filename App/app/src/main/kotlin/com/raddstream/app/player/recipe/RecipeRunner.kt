@@ -2370,11 +2370,20 @@ internal fun variantUriForBand(masterBody: String, band: String?): String? {
 internal fun resolveProbeUrl(base: String, ref: String): String? {
     val trimmed = ref.trim()
     if (trimmed.isEmpty()) return null
-    return runCatching { java.net.URI(base).resolve(trimmed).toString() }.getOrNull()
+    val resolved = runCatching {
+        java.net.URI(base).resolve(trimmed).toString()
+    }.getOrNull()
         ?: runCatching {
             java.net.URI(base.replace(" ", "%20"))
                 .resolve(trimmed.replace(" ", "%20")).toString()
         }.getOrNull()
+        ?: return null
+    // Probe-leg cleartext (31 Dec 2026): a redirect downgrade or an
+    // absolute http variant/segment leg must probe the https URL the
+    // player/downloader will fetch after the mint upgrade, never die
+    // on the release cleartext block (WireText.upgradeCleartextUrl).
+    return com.raddstream.app.network.models.WireText
+        .upgradeCleartextUrl(resolved)
 }
 
 /** Play race wave size: best copy + 2 silent fallbacks per wave,

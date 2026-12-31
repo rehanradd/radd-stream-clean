@@ -296,8 +296,15 @@ class HlsAheadBuffer(
          * is itself not a strict URI.
          */
         fun resolveUrl(manifestUrl: String, ref: String): String {
-            if (ref.startsWith("http://") || ref.startsWith("https://")) return ref
-            return try {
+            // HLS inner cleartext (31 Dec 2026): an absolute http
+            // variant/segment/key URI inside an https manifest is
+            // NSC-blocked in release on download; upgrade named hosts
+            // like minted URLs (WireText.upgradeCleartextUrl).
+            if (ref.startsWith("http://") || ref.startsWith("https://")) {
+                return com.raddstream.app.network.models.WireText
+                    .upgradeCleartextUrl(ref)
+            }
+            val resolved = try {
                 java.net.URI(manifestUrl).resolve(ref).toString()
             } catch (_: Exception) {
                 val dir = manifestUrl.substringBeforeLast('/', "")
@@ -309,6 +316,8 @@ class HlsAheadBuffer(
                     "$dir/$ref"
                 }
             }
+            return com.raddstream.app.network.models.WireText
+                .upgradeCleartextUrl(resolved)
         }
     }
 }

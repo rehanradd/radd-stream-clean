@@ -2390,7 +2390,14 @@ class RecipeEngine(
             url = url.substring(0, authorityEnd) +
                 url.substring(authorityEnd).replace(" ", "%20")
         }
-        return url
+        // Extract-minted cleartext (31 Dec 2026): normalizeUrl is the
+        // choke point for file/audio/subtitle selection, extract/decode
+        // binds, step fetch URLs and redirect Locations, so the generic
+        // http->https upgrade for named hosts lives here once, not per
+        // step type (json_renditions-only fix 2eae4aaf left every other
+        // shape minting http:// into the release cleartext block).
+        return com.raddstream.app.network.models.WireText
+            .upgradeCleartextUrl(url)
     }
 
     /** Hosts embed URLs escaped (JSON slash, HTML amp, unicode escapes); a minted
@@ -2852,9 +2859,8 @@ class RecipeEngine(
             // above; an http-only rendition is already unfetchable
             // in release, and the checker mirrors this so its
             // probe judges the exact URL the app will fetch.
-            if (url.startsWith("http://", true)) {
-                url = "https://" + url.substring(7)
-            }
+            url = com.raddstream.app.network.models.WireText
+                .upgradeCleartextUrl(url)
             if (spec.encodeUrl == true) url = jrEncodeUrl(url)
             val ext = extOf(name).ifEmpty { extOf(url) }
             if (ext in subExts) {
