@@ -1577,7 +1577,11 @@ class DownloadService : Service() {
                         }
                         playlistUrl = attempt.minted.fileUrl
                         playlistHeaders = attempt.minted.headers
+                        // Band-map key first; else minted band
+                        // (no proven band_map = saver band null
+                        // = master refused forever, vidrock_dl).
                         mintedSaverBand = saverBandFromBandMap(winner)
+                            ?: attempt.minted.band
                         checkpointIdentity = hlsCheckpointIdentity(
                             winner.copyId, winner.recipeId, entry.handle,
                         )

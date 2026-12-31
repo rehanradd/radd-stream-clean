@@ -5832,39 +5832,50 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = reason) }
             return
         }
+        // Vidrock_dl 31 Dec: a plan-less download option must
+        // recover the staged play plan for this handle (band +
+        // protocol too) before enqueue — a plan-less keep row
+        // fetches our stream door and 409s forever (see
+        // withRecoveredDownloadPlan).
+        val rung = option.withRecoveredDownloadPlan(
+            PlayerSessionStore.Instance.peekRecipePlan(option.streamId)
+                ?: option.backupHandles.firstNotNullOfOrNull {
+                    PlayerSessionStore.Instance.peekRecipePlan(it)
+                },
+        )
         // Launch fix (13 Dec 2026): a DOWNLOAD quality pick must not
         // write the shared selectedBand — it renamed the Play button
         // ("Play · 720p") and re-pointed the next Play tap at the
         // download's band. The keep carries its own band below.
         keep(
-            handle = option.effectiveHandle,
-            printLabel = option.title,
+            handle = rung.effectiveHandle,
+            printLabel = rung.title,
             // 1-21: the rung's runner-ups, so a playlist winner can be
             // substituted with the first runner-up that resolves to a file.
-            backupHandles = option.backupHandles,
+            backupHandles = rung.backupHandles,
             // Verified-only downloads (Dec 2026): the prepare answer's
             // own filename rides along, so the file lands under the name
             // the server verified instead of a rebuilt one.
-            fileName = option.fileName,
+            fileName = rung.fileName,
             // 7 Dec 2026 (flaky failed-load retry, Defect C): the picked
             // band — a same-quality failover substitution is acceptable
             // against it.
-            band = option.band,
+            band = rung.band,
             // Reuse-proven-play-link (Dec 2026): the rung's known facts
             // from prepare, so a tap on the rung the viewer is already
             // streaming skips both metadata asks.
             playingFacts = PlayingRungFacts(
-                sizeBytes = option.sizeBytes,
-                decrypt = option.decrypt,
+                sizeBytes = rung.sizeBytes,
+                decrypt = rung.decrypt,
             ),
             scope = downloadScope(season, episode),
-            sizeBytes = option.sizeBytes,
-            recipePlan = option.recipePlan,
-            protocol = optionProtocol(option),
-            httpHeaders = option.headers,
-            copyId = option.copyId,
-            recipeId = option.recipeId,
-            metadataOption = option,
+            sizeBytes = rung.sizeBytes,
+            recipePlan = rung.recipePlan,
+            protocol = optionProtocol(rung),
+            httpHeaders = rung.headers,
+            copyId = rung.copyId,
+            recipeId = rung.recipeId,
+            metadataOption = rung,
         )
     }
 
@@ -10238,6 +10249,10 @@ class DetailViewModel @Inject constructor(
             }
             return
         }
+        // Same plan-less recovery as keepRung: a print keep
+        // must not enqueue a recipe copy without its plan.
+        val stagedPlan = PlayerSessionStore.Instance
+            .peekRecipePlan(link.streamId)
         keep(
             handle = link.streamId,
             printLabel = print.qualityLabel.orEmpty(),
@@ -10249,7 +10264,10 @@ class DetailViewModel @Inject constructor(
             // Shape truth rides into keep(): a DASH print copy
             // substitutes to a file runner-up or refuses at the
             // gate — never enqueues as a shapeless file.
-            protocol = link.protocol,
+            protocol = link.protocol ?: stagedPlan?.protocol
+                ?: stagedPlan?.recommendedRecipe()?.protocol,
+            band = stagedPlan?.band,
+            recipePlan = stagedPlan,
             coverageJson = partialPackedCoverageJson(
                 print, print.season ?: 0, print.episodeFrom ?: 0,
             ),

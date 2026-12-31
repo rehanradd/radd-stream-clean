@@ -16,6 +16,7 @@ import com.raddstream.app.network.models.WireTrack
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.StreamCategory
+import com.raddstream.app.player.recipe.RecipePlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1940,5 +1941,27 @@ class TwoButtonDetailTest {
         ).first { !it.isAuto && !it.isDead }
         assertTrue(row.detailLine.contains("Audio: Hindi, Urdu"))
         assertFalse(row.detailLine.contains("Subtitles"))
+    }
+
+    @Test
+    fun downloadOptionRecoversStagedPlanBandAndProtocol() {
+        // Vidrock_dl 31 Dec: plan-less download option, unknown
+        // band, no protocol — the staged play plan for the same
+        // handle fills all three, or the keep row 409s forever.
+        val staged = RecipePlan(
+            recipes = listOf(WireRecipe(host = "h", protocol = "hls")),
+            band = "720p", protocol = "hls",
+        )
+        val recovered = option("unknown").withRecoveredDownloadPlan(staged)
+        assertEquals(staged, recovered.recipePlan)
+        assertEquals("720p", recovered.band)
+        assertEquals("hls", recovered.protocol)
+        // Caller-named band/protocol/plan always win; no staged
+        // plan leaves the option untouched.
+        val named = option("480p").copy(protocol = "progressive")
+        val kept = named.withRecoveredDownloadPlan(staged)
+        assertEquals("480p", kept.band)
+        assertEquals("progressive", kept.protocol)
+        assertEquals(named, named.withRecoveredDownloadPlan(null))
     }
 }

@@ -539,7 +539,12 @@ class CacheCoordinator(
                 is RecipeRunner.MintAttempt.Minted -> {
                     manifestUrl = attempt.minted.fileUrl
                     manifestHeaders = attempt.minted.headers
+                    // Band-map key first; else the band this
+                    // mint actually asked for. A recipe with no
+                    // proven band_map (vidrock_dl) left the saver
+                    // band null and the master refused forever.
                     mintedSaverBand = saverBandFromBandMap(attempt.minted.recipe)
+                        ?: attempt.minted.band
                     UrlHeaderRegistry.shared.register(manifestUrl, manifestHeaders)
                     // Lane B: label truth — a step-down winner relabels
                     // the keep row to the band really saving, never
@@ -777,11 +782,20 @@ class CacheCoordinator(
         // refused, raw unsanitised headers. The player's own OkHttp
         // identity client presents the same request the player will.
         runCatching {
+            // Header audit (31 Dec vidrock_dl): the seed/mint
+            // identity registered for this URL must ride the
+            // playlist fetch too — explicit headers win, the
+            // registry fills what a plan-less keep never carried.
+            // Before, this fetch sent Brand UA alone while the
+            // player/probe sent the full mint identity.
+            val effective = com.raddstream.app.http.HttpHeaders.merge(
+                com.raddstream.app.http.UrlHeaderRegistry.shared.resolve(url),
+                headers,
+            )
             val request = okhttp3.Request.Builder().url(url)
                 .apply {
-                    com.raddstream.app.http.HttpHeaders.sanitize(headers)
-                        .forEach { (k, v) -> header(k, v) }
-                    if (headers.keys.none { it.equals("User-Agent", true) }) {
+                    effective.forEach { (k, v) -> header(k, v) }
+                    if (effective.keys.none { it.equals("User-Agent", true) }) {
                         header("User-Agent", com.raddstream.app.brand.Brand.userAgent)
                     }
                 }
@@ -796,7 +810,20 @@ class CacheCoordinator(
                         requestHeaderNames = headers.keys,
                         responseHeaderNames = response.headers.names(),
                     )
-                    if (response.code !in 200..299) return@runCatching null
+                    if (response.code !in 200..299) {
+                        // Status + host + header NAMES only: a
+                        // swallowed 409 (recipe_mint_required)
+                        // read as "internet stopped" for a day.
+                        android.util.Log.w(
+                            "RaddDownload",
+                            "keep playlist fetch http=" + response.code +
+                                " host=" + (runCatching {
+                                    java.net.URI(url).host
+                                }.getOrNull() ?: "?") +
+                                " headers=" + headers.keys.sorted(),
+                        )
+                        return@runCatching null
+                    }
                     response.body?.string()
                 }
         }.getOrNull()

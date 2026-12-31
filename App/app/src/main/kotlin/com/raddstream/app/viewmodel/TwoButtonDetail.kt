@@ -124,6 +124,35 @@ fun optionProtocol(option: QualityOption): String? =
         playUrl = option.playUrl,
     )
 
+/**
+ * Download plan recovery (31 Dec 2026, vidrock_dl device FAIL):
+ * the download-sheet option can arrive plan-less with an
+ * unreadable band ("unknown"/"Standard") even though Play just
+ * minted this same copy from a staged recipe plan. Enqueuing
+ * that option as-is made a plan-less keep row (band=null) whose
+ * playlist fetch hit our own stream door, which refuses recipe
+ * copies with 409 recipe_mint_required — the keep then looped
+ * "Internet stopped the download" forever while Play worked.
+ * Fill ONLY the missing plan/band/protocol from the staged
+ * plan for this handle; a caller-named plan/band/protocol
+ * always wins, and no staged plan leaves the option untouched.
+ */
+internal fun QualityOption.withRecoveredDownloadPlan(
+    staged: RecipePlan?,
+): QualityOption {
+    if (staged == null || staged.recipes.isEmpty()) return this
+    val recoveredBand = staged.band?.takeIf {
+        QualityCategory.labelOf(it) != null
+    }
+    return copy(
+        recipePlan = recipePlan ?: staged,
+        band = if (QualityCategory.labelOf(band) != null) band
+            else recoveredBand ?: band,
+        protocol = protocol ?: staged.protocol
+            ?: staged.recommendedRecipe()?.protocol,
+    )
+}
+
 /** MIME riding beside [optionProtocol] for this rung. */
 fun optionMimeType(option: QualityOption): String? =
     ladderMimeFor(optionProtocol(option), option.mimeType)
