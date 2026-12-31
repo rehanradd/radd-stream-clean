@@ -295,6 +295,18 @@ internal val settingsSearchProbeKeywords = listOf(
     "playback checks", "help fix broken videos", "links", "working", "broken videos", "help keep playback smooth", "probe", "checks",
 )
 internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
+internal val settingsSearchDiagnosticsKeywords = listOf("diagnostics", "internal test")
+
+/**
+ * The About card also carries the internal Diagnostics row, so its
+ * painted words find the card in Settings search — but only while
+ * that row is shown (HostDebugGate via showDiagnostics). Gate off:
+ * searching those words finds nothing, same as the row and route.
+ */
+internal fun settingsShowAbout(query: String, showDiagnostics: Boolean): Boolean =
+    settingsQueryMatches(query, settingsSearchAboutKeywords) ||
+        (showDiagnostics && settingsQueryMatches(query, settingsSearchDiagnosticsKeywords))
+
 internal val settingsSearchAdvancedKeywords = listOf(
     "more settings", "advanced", "catalog", "server", "address", "connected",
     "change", "save", "connection", "internet",
@@ -706,7 +718,7 @@ internal fun SettingsContent(
     val showDisclaimer = settingsQueryMatches(searchQuery, settingsSearchDisclaimerKeywords)
     val showAnalytics = settingsQueryMatches(searchQuery, settingsSearchPrivacyKeywords)
     val showProbe = settingsQueryMatches(searchQuery, settingsSearchProbeKeywords)
-    val showAbout = settingsQueryMatches(searchQuery, settingsSearchAboutKeywords)
+    val showAbout = settingsShowAbout(searchQuery, showDiagnostics)
     // Brand cleanup: catalog/server control is diagnostics, behind the version tap only.
     // Developer/server rows hidden from user view (25 Dec design lane).
     val showAdvancedCard = false
@@ -3080,7 +3092,7 @@ internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
 }
 
 /**
- * Limrun 3472: the remaining debug rows (force-fail/Diagnostics)
+ * Limrun 3472: the remaining debug row (force-fail)
  * show only in a debug build AND after the version-line tap. The
  * shipped APK is a debug build, so DEBUG alone was
  * production-visible. Pure, so the gate is pinned without a

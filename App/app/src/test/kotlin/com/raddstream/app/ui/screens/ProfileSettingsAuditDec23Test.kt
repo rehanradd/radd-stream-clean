@@ -73,10 +73,22 @@ class ProfileSettingsAuditDec23Test {
             "Share counts" to settingsSearchPrivacyKeywords,
             "Help keep playback smooth" to settingsSearchProbeKeywords,
             "Sign out" to settingsSearchAccountKeywords,
+            "Diagnostics" to settingsSearchDiagnosticsKeywords,
+            "Internal test" to settingsSearchDiagnosticsKeywords,
         )
         for ((query, keywords) in cases) {
             assertTrue("search \"$query\" must find its row", matches(query, keywords))
         }
+    }
+
+    @Test
+    fun diagnosticsSearchFindsAboutOnlyWhileRowShown() {
+        assertTrue(settingsShowAbout("Diagnostics", showDiagnostics = true))
+        assertTrue(settingsShowAbout("Internal test", showDiagnostics = true))
+        assertFalse(settingsShowAbout("Diagnostics", showDiagnostics = false))
+        assertFalse(settingsShowAbout("Internal test", showDiagnostics = false))
+        assertTrue(settingsShowAbout("About", showDiagnostics = false))
+        assertTrue(settingsShowAbout("", showDiagnostics = false))
     }
 
     @Test
