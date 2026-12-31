@@ -4,6 +4,7 @@ import com.raddstream.app.network.models.ReleaseDetail
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,7 +92,7 @@ class HostDebugCoverageTest {
 
     @Test fun configCapsReportTruncationNeverSilentSubset() {
         val hosts = (1..200).map { "host$it" }
-        val seeds = (1..300).map {
+        val seeds = (1..800).map {
             HostDebugTitleSeed(host = "host1", workId = it.toLong(),
                 releaseId = 0)
         }
@@ -99,7 +100,7 @@ class HostDebugCoverageTest {
             expectedHosts = hosts, hostTitles = seeds,
         ).sanitized()
         assertEquals(128, cfg.expectedHosts.size)
-        assertEquals(256, cfg.hostTitles.size)
+        assertEquals(768, cfg.hostTitles.size)
         assertTrue(cfg.expectedHostsTruncated)
         assertTrue(cfg.hostTitlesTruncated)
         val small = HostDebugConfig(
@@ -108,6 +109,33 @@ class HostDebugCoverageTest {
         ).sanitized()
         assertEquals(false, small.expectedHostsTruncated)
         assertEquals(false, small.hostTitlesTruncated)
+    }
+
+    @Test fun seedCapRoundRobinNeverStarvesTailHost() {
+        // F1: flat take(256) with grouped-by-host backend order
+        // dropped tail hosts entirely once hosts x seeds passed
+        // the cap (87 x 3 = 261 > 256). Round-robin + 768 cap:
+        // a tail host listed after 800 seeds of one host still
+        // keeps its seed, and today's ~89 hosts x 3 seeds all fit.
+        val grouped = (1..800).map {
+            HostDebugTitleSeed(host = "host_a", workId = it.toLong(),
+                releaseId = 0)
+        } + HostDebugTitleSeed(host = "host_z", workId = 9001,
+            releaseId = 0)
+        val capped = HostDebugConfig(hostTitles = grouped).sanitized()
+        assertEquals(768, capped.hostTitles.size)
+        assertTrue(capped.hostTitlesTruncated)
+        assertTrue(capped.hostTitles.any { it.host == "host_z" })
+        val today = (1..89).flatMap { h ->
+            (1..3).map { s ->
+                HostDebugTitleSeed(host = "host$h",
+                    workId = (h * 10 + s).toLong(), releaseId = 0)
+            }
+        }
+        val kept = HostDebugConfig(hostTitles = today).sanitized()
+        assertEquals(267, kept.hostTitles.size)
+        assertFalse(kept.hostTitlesTruncated)
+        assertEquals(89, kept.hostTitles.map { it.host }.distinct().size)
     }
 
     @Test fun freshPerHostDropsWinnerCopiesAndSeenIds() {

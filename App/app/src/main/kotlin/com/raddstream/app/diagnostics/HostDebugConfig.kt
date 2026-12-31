@@ -76,7 +76,10 @@ data class HostDebugConfig(
     /** Set by [sanitized] when the backend list exceeded the
      *  safety cap and entries were dropped: the report must say
      *  coverage was truncated, never silently test a subset
-     *  and call it all-host (87 hosts x 3 seeds = 261 > 256). */
+     *  and call it all-host. Seed cap is per-host round-robin
+     *  (see [hostDebugRoundRobinSeeds]): the old flat take(256)
+     *  already truncated at 87 hosts x 3 seeds = 261 and dropped
+     *  tail hosts entirely by backend list order. */
     val expectedHostsTruncated: Boolean = false,
     val hostTitlesTruncated: Boolean = false,
     /** Backend host_seed_status[23+]; empty on old backend. */
@@ -123,9 +126,12 @@ data class HostDebugConfig(
             debugHosts = debugHosts.map { it.trim().lowercase() }
                 .filter { it.matches(Regex("[a-z0-9_.-]{1,40}")) }
                 .distinct().sorted().take(128),
-            hostTitles = cleanTitles.take(256),
+            hostTitles = hostDebugRoundRobinSeeds(
+                cleanTitles, HOST_DEBUG_MAX_HOST_TITLE_SEEDS,
+            ),
             expectedHostsTruncated = cleanHosts.size > 128,
-            hostTitlesTruncated = cleanTitles.size > 256,
+            hostTitlesTruncated =
+                cleanTitles.size > HOST_DEBUG_MAX_HOST_TITLE_SEEDS,
             seedPlanBudget = seedPlanBudget.coerceIn(100, 3000),
             coveragePlanBudget = coveragePlanBudget.coerceIn(500, 20_000),
             phase2PlanBudget = phase2PlanBudget.coerceIn(100, 3000),
@@ -175,6 +181,41 @@ data class HostDebugConfig(
     /** Token-safe: data-class toString would print seedToken. */
     override fun toString(): String =
         "HostDebugConfig(" + summary() + ")"
+}
+
+/** Seed safety cap: ~89 hosts x 3 seeds = 267 today; 768 keeps
+ *  every host's seeds with headroom while bounding a hostile or
+ *  broken backend list. Round-robin below means even past the
+ *  cap, truncation thins every host evenly instead of deleting
+ *  the tail hosts. */
+const val HOST_DEBUG_MAX_HOST_TITLE_SEEDS: Int = 768
+
+/** Per-host round-robin seed selection: seed #1 of every host,
+ *  then #2, then #3, up to [cap]. Backend list order can never
+ *  starve a tail host of all its seeds (the flat take(256) flaw:
+ *  grouped-by-host backend order + cap below hosts x seeds-per-
+ *  host = tail hosts seedless, deep-scan luck only). */
+internal fun hostDebugRoundRobinSeeds(
+    seeds: List<HostDebugTitleSeed>,
+    cap: Int,
+): List<HostDebugTitleSeed> {
+    if (cap <= 0) return emptyList()
+    val byHost = seeds.groupBy { it.host }
+    val out = ArrayList<HostDebugTitleSeed>(minOf(cap, seeds.size))
+    var index = 0
+    while (out.size < cap) {
+        var added = false
+        for (hostSeeds in byHost.values) {
+            if (index < hostSeeds.size) {
+                out += hostSeeds[index]
+                added = true
+                if (out.size == cap) break
+            }
+        }
+        if (!added) break
+        index++
+    }
+    return out
 }
 
 /** Header variant transform for debug A/B. Names/values stay in-app;
