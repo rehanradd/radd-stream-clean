@@ -122,6 +122,8 @@ import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.surfaceRebindNeeded
 import com.raddstream.app.player.preloadLoadControl
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -5081,6 +5083,10 @@ private fun DetailOnePlayerSurface(
 ) {
     val state by playerViewModel.uiState.collectAsState()
     val controller by playerViewModel.player.collectAsState()
+    // Decoder-rescue rebuild swaps the ExoPlayer under the same
+    // controller; the epoch move is what rebinds this surface.
+    val playerRebuildEpoch by PlayerSessionStore.Instance.playerRebuildEpoch.collectAsState()
+    val boundRebuildEpoch = remember { longArrayOf(-1L) }
     // Watchdog: play intent with no frame, no buffering and no
     // start phase for 15s is a silent failure, never a frozen poster.
     var stalled by remember(state.positionMs, state.playWhenReady) { mutableStateOf(false) }
@@ -5104,9 +5110,13 @@ private fun DetailOnePlayerSurface(
         CatalogImage(url = posterUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, surface = ImageSurface.Hero, fallbackLabel = null, fallbackTone = FallbackTone.Hero)
         if (controller != null) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
+                factory = { ctx -> boundRebuildEpoch[0] = playerRebuildEpoch; PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setKeepContentOnPlayerReset(false); setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT); player = controller } },
                 update = {
-                    if (it.player !== controller) it.player = controller
+                    if (surfaceRebindNeeded(it.player === controller, boundRebuildEpoch[0], playerRebuildEpoch)) {
+                        it.player = null
+                        it.player = controller
+                        boundRebuildEpoch[0] = playerRebuildEpoch
+                    }
                     // Portrait hero seat: forced-dimension modes
                     // that would overflow/tile it fit whole here;
                     // the fullscreen choice returns on expand.
@@ -5203,6 +5213,10 @@ private fun DetailInlineTitlePlayer(
     aspectMode: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
 ) {
     val context = LocalContext.current
+    // Same rebuild-epoch rebind as the other PlayerViews: a service
+    // decoder-rescue rebuild must not leave a frozen frame here.
+    val playerRebuildEpoch by PlayerSessionStore.Instance.playerRebuildEpoch.collectAsState()
+    val boundRebuildEpoch = remember { longArrayOf(-1L) }
     // Rendered only after the viewer's Play tap: start at once,
     // unmuted, and never preview-capped (userStarted).
     var started by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
@@ -5520,6 +5534,7 @@ private fun DetailInlineTitlePlayer(
         if (player != null) {
             AndroidView(
                 factory = { ctx ->
+                    boundRebuildEpoch[0] = playerRebuildEpoch
                     PlayerView(ctx).apply {
                         useController = false
                         resizeMode = com.raddstream.app.player.PlayerAuditPolicy
@@ -5532,7 +5547,11 @@ private fun DetailInlineTitlePlayer(
                     }
                 },
                 update = {
-                    if (it.player !== player) it.player = player
+                    if (surfaceRebindNeeded(it.player === player, boundRebuildEpoch[0], playerRebuildEpoch)) {
+                        it.player = null
+                        it.player = player
+                        boundRebuildEpoch[0] = playerRebuildEpoch
+                    }
                     // Saved aspect persists inline, live on change —
                     // through the portrait-seat policy, so a forced
                     // dimension never overflows/tiles this seat.

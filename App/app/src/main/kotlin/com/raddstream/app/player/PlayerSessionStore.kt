@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * One playhead reading in TIME, published by the player for the cache engine to convert into a byte
@@ -22,6 +23,21 @@ import kotlinx.coroutines.flow.asStateFlow
  * bytes.
  */
 data class PlayheadTick(val url: String, val positionMs: Long, val durationMs: Long)
+
+/**
+ * True when a PlayerView must (re)bind its player: either the player
+ * identity changed, or the service rebuilt the ExoPlayer under the
+ * SAME MediaController (decoder rescue) since this surface last
+ * bound. In the rebuild case the controller identity is unchanged,
+ * so an identity-only check never rebinds and the surface keeps
+ * showing the released player's last (frozen) frame while the clock
+ * advances. Pure, so the decision is JVM-testable.
+ */
+internal fun surfaceRebindNeeded(
+    samePlayer: Boolean,
+    boundEpoch: Long,
+    currentEpoch: Long,
+): Boolean = !samePlayer || boundEpoch != currentEpoch
 
 /**
  * In-process junction between [PlaybackService] (owns the ExoPlayer) and PlayerViewModel
@@ -49,6 +65,19 @@ class PlayerSessionStore(
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
     fun setPlaybackSpeed(speed: Float) {
         _playbackSpeed.value = if (speed.isFinite()) speed.coerceIn(0.25f, 4f) else 1f
+    }
+
+    /**
+     * Bumped on every service-side ExoPlayer rebuild (decoder rescue).
+     * The MediaController the screens hold keeps its identity across a
+     * rebuild, so PlayerViews collect this epoch and rebind the same
+     * controller when it moves — otherwise the surface stays attached
+     * to the released player and paints its frozen last frame.
+     */
+    private val _playerRebuildEpoch = MutableStateFlow(0L)
+    val playerRebuildEpoch: StateFlow<Long> = _playerRebuildEpoch.asStateFlow()
+    fun notePlayerRebuilt() {
+        _playerRebuildEpoch.update { it + 1 }
     }
 
     private val _bundle = MutableStateFlow<PlaybackBundle?>(null)

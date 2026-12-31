@@ -121,6 +121,8 @@ import com.raddstream.app.player.requestSpriteCapture
 import com.raddstream.app.player.StartDeadline
 import com.raddstream.app.player.StartDeadlineStage
 import com.raddstream.app.player.StartPhase
+import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.surfaceRebindNeeded
 import com.raddstream.app.player.SubtitleColor
 import com.raddstream.app.player.SubtitleEdge
 import com.raddstream.app.player.SubtitleFont
@@ -1929,6 +1931,10 @@ private fun PlayerSurface(
     onPlayerView: ((PlayerView?) -> Unit)? = null,
 ) {
     val player by vm.player.collectAsState()
+    // Decoder-rescue rebuild swaps the ExoPlayer under the same
+    // controller; the epoch move is what rebinds this surface.
+    val playerRebuildEpoch by PlayerSessionStore.Instance.playerRebuildEpoch.collectAsState()
+    val boundRebuildEpoch = remember { longArrayOf(-1L) }
     val lastSubtitleStyleKey = remember { arrayOfNulls<String>(1) }
     // P1-6: title identity for keepContent (see keepContentForTitle).
     // [0]=last title key, [1]=awaiting that title's first frame.
@@ -1958,6 +1964,9 @@ private fun PlayerSurface(
                 },
             ),
         factory = { ctx ->
+            // Record the epoch this view is created at so the first
+            // update does not double-bind for the same rebuild.
+            boundRebuildEpoch[0] = playerRebuildEpoch
             PlayerView(ctx).apply {
                 onPlayerView?.invoke(this)
                 useController = false // all chrome is Compose
@@ -1995,10 +2004,12 @@ private fun PlayerSurface(
             keepContentState[0] = titleKey
             keepContentState[1] = awaiting
             view.setKeepContentOnPlayerReset(keepContent)
-            if (view.player !== player) {
+            if (surfaceRebindNeeded(view.player === player, boundRebuildEpoch[0], playerRebuildEpoch)) {
                 view.setShutterBackgroundColor(android.graphics.Color.BLACK)
                 view.setBackgroundColor(android.graphics.Color.BLACK)
+                view.player = null
                 view.player = player
+                boundRebuildEpoch[0] = playerRebuildEpoch
             }
             // 3694 PiP clip: ZOOM/FILL/FIXED crop in the small
             // window; PiP always FITs the whole picture, the

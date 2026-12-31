@@ -922,13 +922,17 @@ class PlaybackService : MediaSessionService() {
      * MediaSession is re-pointed at the new player ([MediaSession.setPlayer]
      * — the new player must use the same application looper, and both builds
      * happen here on the main thread), so the MediaController the screen
-     * holds keeps working through the session and never rebinds.
+     * holds keeps working through the session. Its identity does not
+     * change, so each PlayerView rebinds that same controller when
+     * [PlayerSessionStore.playerRebuildEpoch] bumps — without that the
+     * surface stays on the released player and paints a frozen frame
+     * while the clock advances.
      *
      * The new player is built (unprepared, no codec yet) before the old
      * is released, so a build failure never strands the session on a
      * released player and only one decoder set is ever prepared. The reload is the active rendition from
-     * the bundle (the live link — a kept copy that was playing reloads from
-     * the server instead; the bytes are the same, only the source changes).
+     * the bundle, with isLocalCopy carried from its playUrl so a kept
+     * local copy reloads as local, not as a network stream.
      * Nothing is reloaded before the first load: a rebuild with no bundle
      * just swaps the idle player.
      */
@@ -978,8 +982,13 @@ class PlaybackService : MediaSessionService() {
         // Rebuilt player starts from default parameters: re-install
         // track intent even when no reload follows.
         applyTrackIntent(exo)
-        // The session survives the rebuild: the controller never rebinds.
+        // The session survives the rebuild: the controller keeps its
+        // identity, so surfaces would never rebind on identity alone
+        // and would keep painting the released player's frozen frame.
+        // Bump the epoch after re-pointing the session so every
+        // PlayerView rebinds the same controller onto the new player.
         mediaSession?.setPlayer(exo)
+        store.notePlayerRebuilt()
         // Old player released last, after nothing points at it.
         runCatching { oldLocal.release() }
         if (!reloadActive) return
@@ -991,7 +1000,12 @@ class PlaybackService : MediaSessionService() {
         // An ended-toggle rebuild restarts at 0: clear the guard so
         // loadRenditionOf does not resurrect the old start.
         resumeGuardMs = resumeMs
-        loadRenditionOf(bundle, rendition, countAsAttempt = false)
+        loadRenditionOf(
+            bundle,
+            rendition,
+            countAsAttempt = false,
+            isLocalCopy = isLocalPlaybackUri(rendition.playback.playUrl),
+        )
         // loadRenditionOf always starts playing; a paused viewer stays paused.
         exo.playWhenReady = wasPlaying
     }
