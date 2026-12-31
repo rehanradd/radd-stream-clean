@@ -645,6 +645,20 @@ internal fun detailPredictiveWarmAllowed(
     playbackActive: Boolean,
 ): Boolean = !playStarting && !playbackActive
 
+// Instant-play P0-1 (31 Dec 2026): similar-title speculation queues
+// only after THIS title's bundle+mint+seed settled, or the cap
+// elapsed (a hung mint never starves the rail forever) — and never
+// while Play is starting / playback is active. Pure.
+internal const val DETAIL_SIMILAR_OWN_READY_CAP_MS: Long = 9_000L
+
+internal fun detailSimilarQueueAllowed(
+    ownReady: Boolean,
+    capElapsed: Boolean,
+    playStarting: Boolean,
+    playbackActive: Boolean,
+): Boolean = (ownReady || capElapsed) &&
+    detailPredictiveWarmAllowed(playStarting, playbackActive)
+
 /**
  * A download about to start. The size comes from the one metadata ask
  * that also decides which download system owns the copy, so the start
@@ -5600,29 +5614,34 @@ class DetailViewModel @Inject constructor(
                                 }
                         }.getOrNull()
                     }
+                    // The catalog answer is ungated; what the viewer may SEE is decided here,
+                    // from the entitlement the repository already holds.
+                    // Publish first: it builds the layout preresolve reads.
+                    publishViewerContent()
+                    // Instant-play P1-4 (31 Dec 2026): bundle+mint start
+                    // right after paint/publish, before cast/follow/
+                    // feedback work. Remembered print is a preference,
+                    // never a gate: race it for 300 ms, else rank-fresh;
+                    // a late answer still lands for the Play tap itself.
+                    rememberedPrint = withTimeoutOrNull(300L) {
+                        rememberedDeferred.await()
+                    }
+                    if (!rememberedDeferred.isCompleted) {
+                        val refAtLoad = detail.workRef
+                        viewModelScope.launch {
+                            rememberedDeferred.await()?.let { late ->
+                                if (_uiState.value.post?.workRef == refAtLoad) {
+                                    rememberedPrint = late
+                                }
+                            }
+                        }
+                    }
+                    preresolveTopLink()
                     // P2 cast (Nov 2026): the cast row's photos, resolved
                     // once per detail load (see loadCastPhotos).
                     loadCastPhotos(detailPeopleNames(detail))
-                    // The catalog answer is ungated; what the viewer may SEE is decided here,
-                    // from the entitlement the repository already holds.
-                    publishViewerContent()
-                    // E2 slice 2: the bell follows the handle, not the post id — a
-                    // v2 detail whose bridge found no v1 post still has a handle
-                    // worth following, so this is gated on the handle alone.
                     observeFollowed(detail.workRef)
-                    // REA #2: the thumbs follow the same handle, for the same reason.
                     observeTitleFeedback(detail.workRef)
-                    // Gap A2: pre-resolve the top link now, while the viewer
-                    // is still reading the page, so Play does not pay the
-                    // `playV2` round trip first.
-                    // MM top-10 #6: the remembered server — the print that
-                    // actually played last visit, read once per load. A
-                    // failed read is "rank fresh", never an error, and a
-                    // blank ref means this detail has no handle to remember
-                    // by. The read sits before the pre-resolve so the warm
-                    // itself prefers the remembered print.
-                    rememberedPrint = rememberedDeferred.await()
-                    preresolveTopLink()
                     // S-11 (8 Dec 2026): warm the player now, while the
                     // viewer is still reading the page — the service bind
                     // and ExoPlayer build happen here, not after the Play
@@ -5785,7 +5804,31 @@ class DetailViewModel @Inject constructor(
             // never granted. Fire-and-forget on its own job: a slow or
             // failed prefetch must never hold the screen or the list, and
             // prefetchDetailFor never throws, so this cannot fail the load.
-            if (items.isNotEmpty() && detailPredictiveWarmAllowed(
+            // Instant-play P0-1: own bundle+mint+seed first. The
+            // fixed 1.5 s delay let 6 details/3 mints compete with
+            // this title's mint/seed while the viewer decided to
+            // tap Play. Cap keeps a hung mint from starving the rail.
+            var ownReady = false
+            var capElapsed = false
+            if (items.isNotEmpty()) {
+                val settled = withTimeoutOrNull(DETAIL_SIMILAR_OWN_READY_CAP_MS) {
+                    preresolveJob?.join()
+                    try {
+                        prewarmMint?.deferred?.await()
+                    } catch (cancelled: CancellationException) {
+                        if (!currentCoroutineContext().isActive) throw cancelled
+                    } catch (_: Exception) {
+                        // All-failed mint is settled, not a rail error.
+                    }
+                    previewSeedGate.join()
+                    true
+                }
+                ownReady = settled == true
+                capElapsed = settled == null
+            }
+            if (items.isNotEmpty() && detailSimilarQueueAllowed(
+                    ownReady = ownReady,
+                    capElapsed = capElapsed,
                     playStarting = _uiState.value.playStarting,
                     playbackActive = com.raddstream.app.data.probe
                         .ProbePlaybackGate.isPlaybackActive,
@@ -5797,9 +5840,9 @@ class DetailViewModel @Inject constructor(
                 // seed, saver narrower), batch-shelf first.
                 // Old path: serial detail for 2, mint for top 1
                 // only, and a metered gate that blocked the
-                // default mobile viewer. 1.5 s delay lets this
-                // title's own winner seed start first; busy
-                // play/download gates inside the starter.
+                // default mobile viewer. Own-readiness gate above
+                // replaced the fixed delay; busy play/download
+                // gates inside the starter.
                 mintWarmStarter?.queueWarmPosts(
                     // Owner 22:35: guess the next tap — a Part 2 /
                     // sequel in the similar rail warms first.
@@ -5810,7 +5853,7 @@ class DetailViewModel @Inject constructor(
                     source = MintWarmSource.SIMILAR,
                     totalTitles = 6,
                     mintTitles = 3,
-                    initialDelayMs = 1_500L,
+                    initialDelayMs = 0L,
                     batchPosts = items,
                 )
             }
@@ -7368,6 +7411,14 @@ class DetailViewModel @Inject constructor(
     ) {
         prewarmHaltedForPlay = true
         prewarmExceptReleaseId = exceptReleaseId
+        // Instant-play P0-1: a similar fetch/queue landing after
+        // the Play tap must not spend beside the first frame.
+        // Rail already painted stays; only fetch/queue dies and
+        // its skeleton stops (retry re-arms it).
+        if (similarJob?.isActive == true) {
+            similarJob?.cancel()
+            _uiState.update { it.copy(similarLoading = false) }
+        }
         preresolveRungsJob?.cancel()
         liveFillJob?.cancel()
         previewSeedGate.cancel()

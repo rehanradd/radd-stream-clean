@@ -46,6 +46,11 @@ internal class PreviewSeedGate(
         }
     }
 
+    /** Wait for a scheduled seed to finish (or be cancelled). */
+    suspend fun join() {
+        job?.join()
+    }
+
     /** The viewer left, or a newer load superseded this seed: never run it. */
     fun cancel() {
         job?.cancel()

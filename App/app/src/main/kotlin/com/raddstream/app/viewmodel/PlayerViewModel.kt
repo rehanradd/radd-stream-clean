@@ -700,6 +700,14 @@ class PlayerViewModel @Inject constructor(
     // before any Play tap armed the gate. A legitimate start
     // clears this via beginBundle or the reopen-skip path.
     private var awaitingNewItem: Boolean = true
+    // First-tap-paused root (31 Dec 2026, Avengers device proof):
+    // explicit Play intent is owned here, never re-read from the
+    // controller at mint completion. armTickerGate/handleLoad pause
+    // the outgoing item, so controller.playWhenReady reads false
+    // while this load's intent is true; a minted load inheriting
+    // that false sat paused at 0:00 until a second tap. Toggle /
+    // PiP-close / exit write it; quality switch preserves it.
+    private var explicitPlayIntent: Boolean = true
     private var tickerGateArmedForLoad: Boolean = false
     private var tickerGateBlockedSinceMs: Long = 0L
     private var tickerGateAcceptedMediaId: String? = null
@@ -3062,7 +3070,10 @@ class PlayerViewModel @Inject constructor(
             resumeMapKey(streamId, stagedScope, stagedScope?.season ?: 0, stagedScope?.episode ?: 0)
         ]
         val ownStartSeedMs = streamHandleOwnStartSeedMs(startOverrideMs, knownResumeMs)
-        if (!isQualitySwitch) armTickerGateForNewItem() else { awaitingNewItem = true; tickerGateArmedForLoad = true }
+        if (!isQualitySwitch) {
+            explicitPlayIntent = true
+            armTickerGateForNewItem()
+        } else { awaitingNewItem = true; tickerGateArmedForLoad = true }
         // 27 Dec shared-position: a new title must not paint the
         // previous title's position/duration while its bundle
         // loads (or fails). Quality switch keeps the scene.
@@ -3136,7 +3147,21 @@ class PlayerViewModel @Inject constructor(
                     store.activeRendition()?.playback?.streamId == streamId &&
                         (scope == null || (currentBundle?.target?.season == scope.season && currentBundle?.target?.episode == scope.episode)),
                 )
-            ) { awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true; return@launch }
+            ) {
+                // Explicit Play on the already-begun item must
+                // actually play: armTickerGate paused it above and
+                // skipping beginBundle used to leave it paused at
+                // 0:00 until a second tap (first-tap flaw).
+                awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true
+                explicitPlayIntent = true
+                _ui.update { it.copy(playWhenReady = true) }
+                controller?.let { c ->
+                    if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                    if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+                    c.play()
+                }
+                return@launch
+            }
             // A pasted direct link, staged under its opaque key by the search
             // screen: no redirector, no server round-trip, no resume history —
             // the address itself is the whole ladder, one rung.
@@ -3438,6 +3463,7 @@ class PlayerViewModel @Inject constructor(
             startMs?.takeIf { it > 0L },
             resumeByTarget[resumeMapKey(clean, earlyScope, earlyScope?.season ?: 0, earlyScope?.episode ?: 0)],
         )
+        explicitPlayIntent = true
         armTickerGateForNewItem()
         resumeGuardMs = ownStartSeedMs
         lastPlayingPositionMs = ownStartSeedMs
@@ -3463,7 +3489,17 @@ class PlayerViewModel @Inject constructor(
                     (_ui.value.bundle?.target?.season ?: 0) == (localScope?.season ?: 0) &&
                     (_ui.value.bundle?.target?.episode ?: 0) == (localScope?.episode ?: 0),
             )
-        ) { awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true; return }
+        ) {
+            awaitingNewItem = false; tickerGateArmedForLoad = false; tickerGateBundleFresh = true
+            explicitPlayIntent = true
+            _ui.update { it.copy(playWhenReady = true) }
+            controller?.let { c ->
+                if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
+                c.play()
+            }
+            return
+        }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
         val (localProtocol, mime) = localPlaybackProtocolMime(clean, localRow?.fileName, localRow?.mimeType)
@@ -3873,7 +3909,7 @@ class PlayerViewModel @Inject constructor(
         store.requestLoad(
             title = title,
             resumePositionMs = positionMs,
-            playWhenReady = controller?.playWhenReady ?: true,
+            playWhenReady = mintedLoadPlayWhenReady(explicitPlayIntent, controller?.playWhenReady),
             // Exact minted copy: no rank-1 reselect, no Auto rung swap,
             // no kept-copy swap in the service (3872 root cause).
             retryActive = true,
@@ -6009,10 +6045,10 @@ class PlayerViewModel @Inject constructor(
             // Batch6: quality switch while paused stays paused.
             // An explicit episode/title switch always plays: it
             // must never inherit the previous episode's pause.
-            playWhenReady = loadPlayWhenReady(isQualitySwitch, controller?.playWhenReady),
+            playWhenReady = loadPlayWhenReady(isQualitySwitch, explicitPlayIntent),
         )
         _ui.update {
-            it.copy(playWhenReady = loadPlayWhenReady(isQualitySwitch, controller?.playWhenReady))
+            it.copy(playWhenReady = loadPlayWhenReady(isQualitySwitch, explicitPlayIntent))
         }
         // PL-10 (player polish): a mid-play quality switch is a new address
         // for the same scene, not a new start — the start phase and the
@@ -6491,6 +6527,7 @@ class PlayerViewModel @Inject constructor(
         if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) {
             // Feedback first (29 Dec 2026): flip intent same frame so
             // the icon answers the tap; player/disk work after.
+            explicitPlayIntent = false
             _ui.update { it.copy(playWhenReady = false) }
             c.pause()
             rememberResume()
@@ -6513,6 +6550,7 @@ class PlayerViewModel @Inject constructor(
             if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
             // Feedback first: intent flips before play() so icon and
             // auto-PiP answer this frame, not after callback/ticker.
+            explicitPlayIntent = true
             _ui.update { it.copy(playWhenReady = true) }
             c.play()
         }
@@ -6731,6 +6769,7 @@ class PlayerViewModel @Inject constructor(
      * not call this; lifecycle decides (PlayerAuditPolicy).
      */
     fun pauseForPipClose() {
+        explicitPlayIntent = false
         rememberResume()
         runCatching { controller?.pause() }
         _ui.update { it.copy(playWhenReady = false) }
@@ -6749,6 +6788,7 @@ class PlayerViewModel @Inject constructor(
      * a stacked bystander must never silence the title on screen.
      */
     fun closePlaybackForExit() {
+        explicitPlayIntent = false
         rememberResume()
         if (isActiveOwner() || PlayerOwnership.isMediaOwner(ownerId)) {
             store.requestClose()
@@ -12205,6 +12245,19 @@ internal fun directSeekRecoveryDue(
  */
 internal fun loadPlayWhenReady(isQualitySwitch: Boolean, controllerPlayWhenReady: Boolean?): Boolean =
     if (isQualitySwitch) controllerPlayWhenReady ?: true else true
+
+/**
+ * Minted-copy load intent (31 Dec 2026 first-tap-paused flaw): the
+ * explicit Play/pause intent owns the load. The controller's
+ * playWhenReady at mint completion is NOT intent — arm/handleLoad
+ * paused the outgoing item, so it reads false during an explicit
+ * start and the minted copy sat paused at 0:00 until a second tap.
+ * A viewer who paused (intent false) stays paused. Pure.
+ */
+internal fun mintedLoadPlayWhenReady(
+    explicitPlayIntent: Boolean,
+    controllerPlayWhenReady: Boolean?,
+): Boolean = explicitPlayIntent
 
 // Mint identity reset (29 Dec 2026): a freshly minted copy
 // replaces the playback identity wholesale. Only the handle

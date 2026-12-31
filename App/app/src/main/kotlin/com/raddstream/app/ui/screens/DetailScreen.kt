@@ -121,6 +121,7 @@ import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.PlaybackErrorClass
+import com.raddstream.app.player.PlaybackCache
 import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.player.surfaceRebindNeeded
@@ -4492,6 +4493,14 @@ private fun DetailHeroSection(
         playEnabled = heroPlayEnabled,
         userStarted = inlineStarted && inlineMatchesSelection,
     )
+    val prepareInline = detailInlinePrepareAllowed(
+        hasPreview = inline != null,
+        inlineFailed = inlineFailed,
+        playEnabled = heroPlayEnabled,
+        matchesSelection = inlineMatchesSelection,
+        playerAvailable = playerAvailable,
+        playerStarted = playerStarted,
+    )
     val trailerHero = false
     val heroLandscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -4527,7 +4536,7 @@ private fun DetailHeroSection(
                     onExpand = onExpandPlayer,
                     onChangeQuality = onOpenPlayerSettings,
                 )
-                showInline && inline != null -> DetailInlineTitlePlayer(
+                (showInline || prepareInline) && inline != null -> Box(Modifier.fillMaxSize()) { DetailInlineTitlePlayer(
                     identityKey = detailPlayerIdentityKey(post.id, null, false).toString() +
                         ":" + (post.workRef ?: "") + ":" + (selectedSeasonNumber ?: inline.season ?: 0) +
                         ":" + (selectedEpisodeNumber ?: inline.episode ?: 0),
@@ -4546,6 +4555,7 @@ private fun DetailHeroSection(
                         nextTapLoading = false
                     },
                     paused = inlinePaused,
+                    userStarted = showInline,
                     startPositionMs = inlineStartPositionMs,
                     aspectMode = inlineAspect,
                     rotateToFullscreen = false,
@@ -4565,6 +4575,19 @@ private fun DetailHeroSection(
                         null
                     },
                 )
+                // Pre-prepare only: poster stays exactly as before
+                // over the paused player; tap reveals same player.
+                if (!showInline) {
+                    DetailInlinePosterArt(
+                        post = post,
+                        backdropUrl = backdropUrl,
+                        sharedElement = heroSharedElement,
+                        onBackdropFailed = { failed ->
+                            failedBackdrops = failedBackdrops + failed
+                        },
+                    )
+                }
+                }
                 trailerHero -> TrailerHeroSurface(
                     trailerUrl = post.trailerUrl,
                     posterUrl = posterUrl,
@@ -4947,6 +4970,23 @@ internal fun detailInlineShowsPlayer(
     userStarted: Boolean = false,
 ): Boolean = hasPreview && !inlineFailed && playEnabled && userStarted
 
+/**
+ * Paused pre-prepare behind the poster (P0-2, 31 Dec 2026): only
+ * when the inline player IS the hero surface Play will use. When
+ * the one-player surface is available, hero Play goes there, so
+ * preparing inline too would hold a second decoder for nothing.
+ * Poster/Play disc unchanged; tap only flips playWhenReady. Pure.
+ */
+internal fun detailInlinePrepareAllowed(
+    hasPreview: Boolean,
+    inlineFailed: Boolean,
+    playEnabled: Boolean,
+    matchesSelection: Boolean,
+    playerAvailable: Boolean,
+    playerStarted: Boolean,
+): Boolean = hasPreview && !inlineFailed && playEnabled &&
+    matchesSelection && !playerAvailable && !playerStarted
+
 /** What a tap on the inline video does — never fullscreen. Pure. */
 internal enum class DetailInlineTapAction { START_INLINE, PAUSE, RESUME }
 
@@ -5207,6 +5247,9 @@ private fun DetailInlineTitlePlayer(
     onFullscreen: (Long, Long) -> Unit,
     fullscreenEnabled: Boolean,
     paused: Boolean = false,
+    // False = paused pre-prepare behind poster (P0-2): prepare +
+    // buffer only, playWhenReady stays false until tap flips this.
+    userStarted: Boolean = true,
     rotateToFullscreen: Boolean = false,
     onShare: () -> Unit = {},
     onMore: () -> Unit = {},
@@ -5226,11 +5269,11 @@ private fun DetailInlineTitlePlayer(
     // Rendered only after the viewer's Play tap: start at once,
     // unmuted, and never preview-capped (userStarted).
     var started by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
-    var muted by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
+    var muted by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(!userStarted) }
     var subtitlesOn by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
-    var playing by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var playing by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(userStarted) }
     var capped by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
-    var userStarted by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(true) }
+    var userStartedState by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(userStarted) }
     var transferred by remember(identityKey, preview.releaseId, preview.season, preview.episode) { mutableStateOf(false) }
     // startPositionMs is a seed, not identity: a late resume lookup
     // landing must not reset a playing clock to the seed.
@@ -5279,9 +5322,15 @@ private fun DetailInlineTitlePlayer(
                     DefaultMediaSourceFactory(
                         DefaultDataSource.Factory(
                             context,
-                            HeaderAwareHttpDataSourceFactory(
-                                delegate = MediaHttpDataSource.factory(Brand.userAgent),
-                                resolver = { currentHeaders },
+                            // P0-3: inline reads the seeded playback
+                            // cache (head bytes) like the service
+                            // player, instead of refetching them.
+                            PlaybackCache.cachingFactory(
+                                context,
+                                HeaderAwareHttpDataSourceFactory(
+                                    delegate = MediaHttpDataSource.factory(Brand.userAgent),
+                                    resolver = { currentHeaders },
+                                ),
                             ),
                         ),
                     ),
@@ -5349,7 +5398,13 @@ private fun DetailInlineTitlePlayer(
                     severity = com.raddstream.app.diagnostics.DiagnosticsSeverity.ERROR,
                     host = preview.host,
                 )
-                inlineError = true
+                // Pre-prepare error before tap: silent poster
+                // fallback, never an error card over the poster.
+                if (!userStartedState) {
+                    onFailed()
+                } else {
+                    inlineError = true
+                }
                 playbackState = Player.STATE_IDLE
             }
         }
@@ -5407,14 +5462,27 @@ private fun DetailInlineTitlePlayer(
             // seeking back to the resume seed was the seek offset.
             if (positionMs > 0L) player.seekTo(positionMs)
             player.prepare()
-            player.playWhenReady = playing
+            player.playWhenReady = playing && userStartedState
         }
     }
     LaunchedEffect(player, muted) {
         player?.volume = if (muted) 0f else 1f
     }
-    LaunchedEffect(player, paused, playing, capped) {
-        player?.playWhenReady = playing && !paused && !capped
+    LaunchedEffect(player, paused, playing, capped, userStartedState) {
+        player?.playWhenReady = playing && !paused && !capped && userStartedState
+    }
+    // First tap on a pre-prepared player: same instance, no
+    // re-prepare — flip intent only. Also heals a lifecycle
+    // ON_PAUSE that landed before the tap (playing=false).
+    LaunchedEffect(userStarted, player) {
+        if (userStarted) {
+            userStartedState = true
+            started = true
+            muted = false
+            capped = false
+            playing = true
+            player?.playWhenReady = true
+        }
     }
     // Probe may publish duration after the player starts; the
     // ticker must read the latest preview, not its first capture.
@@ -5458,7 +5526,7 @@ private fun DetailInlineTitlePlayer(
                     player.playWhenReady = false
                 }
             }
-            if (!userStarted && detailInlineCapReached(player.currentPosition)) {
+            if (!userStartedState && detailInlineCapReached(player.currentPosition)) {
                 player.playWhenReady = false
                 playing = false
                 capped = true
@@ -5624,7 +5692,7 @@ private fun DetailInlineTitlePlayer(
                     when (detailInlineTapAction(started, playing)) {
                         DetailInlineTapAction.START_INLINE -> {
                             started = true
-                            userStarted = true
+                            userStartedState = true
                             muted = false
                             playing = true
                         }
@@ -5634,7 +5702,7 @@ private fun DetailInlineTitlePlayer(
                         }
                         DetailInlineTapAction.RESUME -> {
                             if (transferred) retryTick++
-                            userStarted = true
+                            userStartedState = true
                             muted = false
                             if (capped) {
                                 player?.seekTo(0L)
@@ -5675,11 +5743,11 @@ private fun DetailInlineTitlePlayer(
                 enabled = !centreLoading && !inlineError,
                 onClick = {
                     if (!started) {
-                        started = true; userStarted = true; muted = false; playing = true
+                        started = true; userStartedState = true; muted = false; playing = true
                     } else if (playing) {
                         playing = false; player?.playWhenReady = false
                     } else {
-                        userStarted = true; muted = false
+                        userStartedState = true; muted = false
                         if (capped) { player?.seekTo(0L); capped = false }
                         playing = true; player?.playWhenReady = true
                     }
@@ -5833,7 +5901,7 @@ private fun DetailInlineTitlePlayer(
                                     inlineSeekHold[0] = latestTarget
                                     inlineSeekHold[1] = android.os.SystemClock.elapsedRealtime()
                                     positionMs = latestTarget
-                                    userStarted = true
+                                    userStartedState = true
                                 }
                             }
                         }

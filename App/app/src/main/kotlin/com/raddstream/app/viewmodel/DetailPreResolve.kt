@@ -960,12 +960,10 @@ internal const val DETAIL_LOAD_MAX_ATTEMPTS: Int = 4
 internal const val DETAIL_LOAD_NULL_RETRIES: Int = 2
 
 /**
- * App-speed (Nov 2026): how many similar titles get their detail warmed
- * into the memory cache when the Similar rail lands. Two: the viewer taps
- * the first row first, and each warm is a full 441 KB detail fetch — more
- * would spend bandwidth on titles nobody opens. Gated on the metered rule
- * in [DetailViewModel.loadSimilarTitles]; a title already cached costs no
- * fetch at all.
+ * Historical similar-prefetch cap. The live queue is the predictive
+ * 6-detail/3-mint plan in [DetailViewModel.loadSimilarTitles], gated
+ * on this title's own bundle+mint+seed readiness (P0-1, 31 Dec 2026);
+ * this const no longer sizes that queue.
  */
 internal const val SIMILAR_DETAIL_PREFETCH_MAX: Int = 2
 
