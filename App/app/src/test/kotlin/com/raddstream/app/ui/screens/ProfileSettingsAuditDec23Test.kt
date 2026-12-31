@@ -75,6 +75,19 @@ class ProfileSettingsAuditDec23Test {
             "Sign out" to settingsSearchAccountKeywords,
             "Diagnostics" to settingsSearchDiagnosticsKeywords,
             "Internal test" to settingsSearchDiagnosticsKeywords,
+            // Lane 7: painted labels/defaults that returned No results.
+            "Page auto scroll" to settingsSearchPlayerKeywords,
+            "auto scroll" to settingsSearchPlayerKeywords,
+            "Subtitle black background" to settingsSearchPlayerKeywords,
+            "Hindi" to settingsSearchLanguagesKeywords,
+            "English CC" to settingsSearchLanguagesKeywords,
+            "View downloads" to settingsSearchOfflineKeywords,
+            "Auto episodes at night only" to settingsSearchOfflineKeywords,
+            "Count plays" to settingsSearchPrivacyKeywords,
+            "Delete small file" to settingsSearchProbeKeywords,
+            "More video types" to settingsSearchAboutKeywords,
+            "Sign up" to settingsSearchAccountKeywords,
+            "Recovery code" to settingsSearchAccountKeywords,
         )
         for ((query, keywords) in cases) {
             assertTrue("search \"$query\" must find its row", matches(query, keywords))

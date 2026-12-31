@@ -258,7 +258,12 @@ internal fun settingsQueryMatches(query: String, title: String, vararg keywords:
  * the keyword lists never contained those words.
  */
 internal val settingsSearchContentPreferenceKeywords = listOf("what you watch", "region", "watch", "change")
-internal val settingsSearchLanguagesKeywords = listOf("languages", "audio", "subtitles", "subtitle", "language")
+internal val settingsSearchLanguagesKeywords = listOf(
+    "languages", "audio", "subtitles", "subtitle", "language",
+    // Painted/default language names + CC: searching "Hindi"/"English CC"
+    // returned No results though this row shows exactly those defaults.
+    "hindi", "english", "urdu", "cc", "captions", "sound",
+)
 internal val settingsSearchDisplayKeywords = listOf(
     "screen", "playback display", "display", "poster quality", "battery saver", "mobile data",
     "save data", "downloads kept", "dynamic colour", "wallpaper", "posters on mobile data",
@@ -268,12 +273,15 @@ internal val settingsSearchAudioKeywords = listOf("sound", "audio", "sound level
 internal val settingsSearchPlayerKeywords = listOf(
     "video", "player", "autoplay", "auto-play next episode", "auto-play home previews",
     "small window", "pip", "quality", "subtitle size",
+    // Painted row labels (1573/1667): exact words must find the card.
+    "page auto scroll", "auto scroll", "scroll", "subtitle black background", "black background",
 )
 internal val settingsSearchKidsLockKeywords = listOf("kids lock", "family", "pin", "child", "mode")
 internal val settingsSearchWatchHistoryKeywords = listOf("watch history", "watched", "history")
 internal val settingsSearchOfflineKeywords = listOf(
     "saved videos", "offline", "downloads", "download only on wi-fi", "wifi", "delete watched downloads",
     "auto next episode", "budget", "open downloads", "storage", "most auto downloads",
+    "view downloads", "auto episodes at night only", "night",
 )
 internal val settingsSearchShareKeywords = listOf(
     "wi-fi sharing", "share downloads on wi-fi", "share", "sharing", "network", "lan", "devices", "wifi",
@@ -281,6 +289,7 @@ internal val settingsSearchShareKeywords = listOf(
 internal val settingsSearchVipKeywords = listOf("premium", "vip", "membership", "upgrade", "prices")
 internal val settingsSearchAccountKeywords = listOf(
     "account", "sign in", "create account", "sign out", "sync", "code", "label",
+    "sign up", "recovery code", "account details", "account code",
     "phone", "pin", "dashboard", "profile", "guest",
 )
 internal val settingsSearchHelpKeywords = listOf("help", "read")
@@ -289,12 +298,16 @@ internal val settingsSearchContactKeywords = listOf(
 )
 internal val settingsSearchDisclaimerKeywords = listOf("disclaimer", "read", "legal")
 internal val settingsSearchPrivacyKeywords = listOf(
-    "privacy", "anonymous", "usage totals", "analytics", "share counts", "plays", "crashes",
+    "privacy", "anonymous", "usage totals", "analytics", "share counts", "plays", "crashes", "count plays",
 )
 internal val settingsSearchProbeKeywords = listOf(
     "playback checks", "help fix broken videos", "links", "working", "broken videos", "help keep playback smooth", "probe", "checks",
+    "delete small file", "small file",
 )
-internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
+internal val settingsSearchAboutKeywords = listOf(
+    "about", "version", "build", "made for watching",
+    "more video types", "remove", "repair",
+)
 internal val settingsSearchDiagnosticsKeywords = listOf("diagnostics", "internal test")
 
 /**
@@ -608,7 +621,9 @@ internal fun SettingsContent(
     // Resolve/Press/Diagnostics harness — sit behind a tap on the
     // version line (Limrun 3472). The painted line itself carries
     // version name + build number.
-    var showBuildDetails by rememberSaveable { mutableStateOf(false) }
+    // Not rememberSaveable: revealed build details must not survive
+    // leaving/process death and reappear without the seven taps.
+    var showBuildDetails by remember { mutableStateOf(false) }
     var aboutVersionTaps by remember { mutableIntStateOf(0) }
     // D2: the contact card's and the column's top edges in window
     // coordinates, in pixels — recorded on layout so the deep link can
@@ -1188,7 +1203,7 @@ internal fun SettingsContent(
                                             R.drawable.ic_action_keyboard_arrow_down
                                         },
                                     ),
-                                    contentDescription = "Keyboard arrow up",
+                                    contentDescription = if (showAccountDetails) "Keyboard arrow up" else "Keyboard arrow down",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
