@@ -3,10 +3,20 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-State 31 Dec 2026 ~10:24 PKT main bee3f179 (CI green, panel v50, strict in-app host proof 14/18 = 140/200) · Core flow Detail->ladder->mint->play->download->local->resume · Headers/HTTP · Cache/keep · Home/Search/Live · Startup · Other features · Guards · FULL RULES · EVERY FILE inventory (1637 tracked files) at bottom · Still owed: host matrix 18/18 strict in-app proof (14/18 = 140/200 at bee3f179, panel v50), Cells at Work CODE BLACK E2, offline airplane-mode proof on current APK, crash end-to-end proof, volume/brightness visual proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof (published, no 32-bit device), backend risky dirty files held (safe parts only, with backup).
+State 31 Dec 2026 ~12:50 PKT main 2a559a7c (CI 52924169635 green 5/5, panel v51/code5362, strict honest in-app host proof 15/18 = 150/200 solid, vixsrc demoted, vidrift/vidraft device retest running) · Core flow Detail->ladder->mint->play->download->local->resume · Headers/HTTP · Cache/keep · Home/Search/Live · Startup · Other features · Guards · FULL RULES · EVERY FILE inventory (1639 tracked files) at bottom · Still owed: vidrift/vidraft device proof (15/18 = 150/200 at 2a559a7c, panel v51), Cells E2 vidbolt link111 checker-only flip+device, offline airplane-mode proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof (published, no 32-bit device), backend dirty held. Crash E2E PASS, volume/brightness PASS (31 Dec device).
 
 
 ## Core flow (identity chain)
+## CURRENT STATE — 31 Dec 2026 ~12:50 PKT (supersedes older owed lines below)
+- Head main `2a559a7c`, CI run 52924169635 green 5/5, panel v51 / code 5362, real-signed arm64 + armeabi-v7a published. App tracked files 1639, backend tracked 1081 (backend dirty lines held, see BACKEND_MAP).
+- Strict honest in-app host proof **15/18 = 150/200 solid** (15 solid; no points claimed in maps sync). Remaining unproven in the 18: **vidrift + vidraft** (device retest running, probe-403 stripped-identity retry in mint + re-mint landed 0c95b5f3/5dbfb8a9, consent copy 2a559a7c) and **vixsrc DEMOTED** 31 Dec ~12:28 PKT (Cloudflare 403 datacenter egress, IP-bound stream, can_play=0/status unproven, enabled hosts 17 proven + 5 conditional; do not re-enable on proxy-only proof).
+- **Cells at Work CODE BLACK E2:** real copy = vidbolt link111, extractor + checker PASS only (atlas CDN 429 on any Referer -> template v11 Origin-only, no Referer/Sec-Fetch-Dest); catalog flip + isolated device play+download still owed, E2 honestly unavailable until then. vidbolt = checker-only, no points.
+- **Crash E2E PASS** device+backend 31 Dec ~12:07 PKT (consent on, one grouped report 26->27, dedupe on repeat, no install/account/title keys); consent copy now says crash reports (2a559a7c), default OFF / no first-launch dialog intentional. Decline-path separate install still owed.
+- **Volume/brightness PASS** device visual 31 Dec: volume left-swipe HUD RIGHT edge, brightness right-swipe HUD LEFT edge (opposite hand).
+- Still owed: vidrift/vidraft device proof, Cells E2 flip+device, offline airplane-mode local play, tablet/foldable device, 32-bit armeabi-v7a device (published, no 32-bit device; x86_64 emulators cannot prove v7a), backend dirty held. Generic shared download link arm64-only flaw noted 10:24 (32-bit user needs v7a link).
+- New app files since bee3f179: `ProbeTransientRetry20261231Test.kt`, `ReMintStrippedRetry20261231Test.kt` (1637 -> 1639). RecipeRunner/RecipeTypes stripped probe retry; AnalyticsConsentDialog/SettingsScreen crash-report consent copy.
+
+
 Detail -> ladder -> mint -> play -> download -> local -> resume. One copy identity must survive: scope(work/post+season+episode), band/exact height, copy/link/recipe id, protocol/MIME/container, audio/subtitle truth, expiry/range/size/coverage, playable vs download-only. Unknown stays unknown, never synthesize progressive/HLS.
 
 1. **Detail**: `viewmodel/DetailViewModel.kt` (10.2k, mega: load, prints, ladder staging, play/download doors, warm cancel, local resolver use), `ui/screens/DetailScreen.kt` (10.2k UI only), `viewmodel/TwoButtonDetail.kt` (play/download button logic, dashShapeCanSave, merge donors), `viewmodel/ReleaseLayoutBuilder.kt` (release/print layout), `viewmodel/DetailPreResolve.kt` (preresolve/warm), `repository/CatalogRepository.kt` + `DetailMemoryCache.kt` + `ApiResponseCache.kt` (detail fetch/cache, stale age preserved).
@@ -122,8 +132,8 @@ CI 5/5 green proof on 0673453; strict in-app host matrix 4/18->18/18 (one host i
 12. Before destructive/irreversible delete: confirm exact scope + backup proof first. Rating target 90+, ~85 reported 29 Dec, not reached.
 13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
 
-## EVERY APP FILE — exhaustive inventory (1637 files, regenerated 31 Dec 2026 ~10:24 PKT, no file omitted)
-Purpose per folder below; feature-owning files also explained in map body above. Regenerate: app `git ls-files`, backend `git ls-files` on Frankfurt.
+## EVERY APP FILE — exhaustive inventory (1639 files, regenerated 31 Dec 2026 ~12:50 PKT at 2a559a7c, no file omitted)
+Purpose per folder below; feature-owning files also explained in map body above. Regenerate: app `git ls-tree -r --name-only origin/main`, backend `git ls-files` on Frankfurt.
 
 ### `.github/` (1)
 `dependabot.yml`
@@ -368,8 +378,8 @@ Purpose per folder below; feature-owning files also explained in map body above.
 ### `App/app/src/test/kotlin/com/raddstream/app/player/audio/` (5)
 `AudioSinkChainTest.kt`, `DelayAudioProcessorTest.kt`, `EnhancementAudioProcessorTest.kt`, `EqBiquadTest.kt`, `EqualizerSettingsTest.kt`
 
-### `App/app/src/test/kotlin/com/raddstream/app/player/recipe/` (38)
-`AutoRaceTest.kt`, `BatchCMintExpiryResumeTest.kt`, `DetailApiCountTest.kt`, `FilluV1Parity20261225Test.kt`, `FirstFrameIdentity20261224Test.kt`, `GiantsPreloadPolicyTest.kt`, `HlsProbeNoRange20261224Test.kt`, `Lane10StreamOnlyFallbackTest.kt`, `Lane10bProofStaleFallbackTest.kt`, `MintBand20261218Test.kt`, `MintFailureKind20261227Test.kt`, `MintWarmStoreTest.kt`, `MintedRecipeRefreshTest.kt`, `PackerUnpack20261218Test.kt`, `PredictivePrewarmPolicyTest.kt`, `PredictiveQueueFollowTest.kt`, `PrewarmBatchTest.kt`, `RecipeEngineTest.kt`, `RecipeExtended3864Test.kt`, `RecipePlanCodecTest.kt`, `RecipePlanTest.kt`, `RecipeReaderAudit20261224Test.kt`, `RecipeReporterTest.kt`, `RecipeRobustnessTest.kt`, `RecipeRunnerTest.kt`, `RecipeWaveTest.kt`, `RecipeWireShapes20261224Test.kt`, `SameCopyLanguage3941Test.kt`, `SealV2Sha256XorTest.kt`, `Stranger4414Test.kt`, `Team1Step2RetryTest.kt`, `TodayfilesGd409Test.kt`, `TodayfilesSetValue20261231Test.kt`, `UniversalRecipeFrameTest.kt`, `VidestAesGcm20261231Test.kt`, `VidestProviderFallback20261231Test.kt`, `WeightedPermitGateTest.kt`, `WifiRacePolicyTest.kt`
+### `App/app/src/test/kotlin/com/raddstream/app/player/recipe/` (40)
+`AutoRaceTest.kt`, `BatchCMintExpiryResumeTest.kt`, `DetailApiCountTest.kt`, `FilluV1Parity20261225Test.kt`, `FirstFrameIdentity20261224Test.kt`, `GiantsPreloadPolicyTest.kt`, `HlsProbeNoRange20261224Test.kt`, `Lane10StreamOnlyFallbackTest.kt`, `Lane10bProofStaleFallbackTest.kt`, `MintBand20261218Test.kt`, `MintFailureKind20261227Test.kt`, `MintWarmStoreTest.kt`, `MintedRecipeRefreshTest.kt`, `PackerUnpack20261218Test.kt`, `PredictivePrewarmPolicyTest.kt`, `PredictiveQueueFollowTest.kt`, `PrewarmBatchTest.kt`, `ProbeTransientRetry20261231Test.kt`, `ReMintStrippedRetry20261231Test.kt`, `RecipeEngineTest.kt`, `RecipeExtended3864Test.kt`, `RecipePlanCodecTest.kt`, `RecipePlanTest.kt`, `RecipeReaderAudit20261224Test.kt`, `RecipeReporterTest.kt`, `RecipeRobustnessTest.kt`, `RecipeRunnerTest.kt`, `RecipeWaveTest.kt`, `RecipeWireShapes20261224Test.kt`, `SameCopyLanguage3941Test.kt`, `SealV2Sha256XorTest.kt`, `Stranger4414Test.kt`, `Team1Step2RetryTest.kt`, `TodayfilesGd409Test.kt`, `TodayfilesSetValue20261231Test.kt`, `UniversalRecipeFrameTest.kt`, `VidestAesGcm20261231Test.kt`, `VidestProviderFallback20261231Test.kt`, `WeightedPermitGateTest.kt`, `WifiRacePolicyTest.kt`
 
 ### `App/app/src/test/kotlin/com/raddstream/app/player/subtitle/` (4)
 `AssParserTest.kt`, `HeavyRootCauseCueTest.kt`, `SubtitleLineJumpTest.kt`, `SubtitleParsersTest.kt`
@@ -442,6 +452,3 @@ Purpose per folder below; feature-owning files also explained in map body above.
 
 ### `scripts/` (1)
 `publish_lock.sh`
-
-## Update protocol
-After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.

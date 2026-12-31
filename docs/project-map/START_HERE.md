@@ -1,10 +1,10 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~10:24 PKT · main `bee3f179` · CI green · panel v50 · strict in-app host proof 14/18 = 140/200 · real-signed arm64 + armeabi-v7a APKs published (radd-stream-bee3f17-*)
+Updated 31 Dec 2026 ~12:50 PKT · main `2a559a7c` · CI 52924169635 green 5/5 · panel v51/code5362 · strict honest in-app host proof 15/18 = 150/200 solid (vixsrc demoted, vidrift/vidraft retest running) · real-signed arm64 + armeabi-v7a APKs published
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
-2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,637).
+2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,639).
 3. `BACKEND_MAP.md` — backend logic + every backend file (1,081, 30 Dec inventory) + held dirty list.
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.
@@ -15,7 +15,7 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 - Android app (minSdk 24, Android 7+) + Frankfurt backend. Backend sends metadata/tiers/recipes/proof, **never video**; phone mints link from host CDN.
 - Heart = identity chain: **Detail → Ladder → Mint → Play/Download → Local → Resume**. One copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) must survive every step. Unknown stays unknown — never guess HLS/progressive/audio/size.
 - Goal: every title/host plays fast + downloads in-app, no freeze/voice-without-video/hang/bad layout; downloads play offline local; app feels light. Rating target 90+, ~85 reported 29 Dec, **not reached**.
-- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app **4/18**; backend rotation **18/18 is NOT host proof**.
+- Proof levels never merge: backend answer ≠ device play ≠ download offline. Host proof in-app strict honest **15/18 = 150/200 solid**; backend rotation/checker is NOT host proof (vidbolt Cells E2 link111 checker-only).
 - **NO SAMPLE** mode/logic/title ever. Real catalog only.
 
 ## Top rules (full 13 in APP_MAP)
@@ -40,7 +40,7 @@ Same 5 files in 4 places: local `~/workspace/project-map/` · GitHub `docs/proje
 | Device proof | Revyl Pixel 7 rehanrad@gmail.com (1,200 free min); Limrun asaanworks@gmail.com (2,000 credits, no plan, overage off) |
 | Crash reports | backend `POST /api/v2/crash-report`, admin `/admin/crash-reports` |
 
-## Current proved / owed (31 Dec 2026 ~02:56 PKT, main 0673453)
+## Current proved / owed (31 Dec 2026 ~12:50 PKT, main 2a559a7c) — see CURRENT STATE in APP_MAP; older lines below are history
 **Device-proved:** fullscreen landscape, seek, portrait controls stay, speed feedback, all-episodes playlist, Hindi kept on episode switch, PiP/Sound-only + exit, stacked Detail one-level back, Live TV fullscreen exit, track pick, next episode playing, episode selector sync, no portrait tiling.
 **Done since 30 Dec:** filesunny mint-before-stream/recipe-door fixes (bbf387a/ac52df8/e42b0fb) + backend catalog_api 9df8cf9 recipe mint-first live; always-wide seekbar 108dp (17c1853, owner decision); real release signing (892bae3, keystore done, KEY_PASSWORD=PKCS12 store password); 32-bit armeabi-v7a CI artifact (0673453); tablet sw>=600 (32f12c6); Sectigo root R46 (4dfd85f); remint-loop guard (be824f5); Home scrim/badges (50ee04a); diag (ae945d5); crash backend b90c3e2 live; Limrun asaanworks@gmail.com 2,000 credits.
 **Owed:** host matrix 18/18 strict in-app proof (still old 4/18; device lane running on 4461da0), Cells at Work CODE BLACK E2, offline download airplane-mode proof on new APK, crash end-to-end (no trigger yet), volume/brightness visual proof, tablet/foldable device proof, 32-bit armeabi-v7a device proof, backend risky dirty files held (safe parts only, with backup).
@@ -74,7 +74,7 @@ Paths relative `APP/` unless backend noted.
 | Seekbar shrinks / thumb wrong | `PlayerControls.kt`, `player/SeekTiming.kt` | `B3849SeekTest` |
 | Double-tap wrong side / no +10 label | `PlayerGestures.kt`, `ui/screens/PlayerHud.kt` | device |
 | Speed long-press wrong | `PlayerGestures.kt`, `PlayerHud.kt` | device |
-| Volume/brightness feedback wrong side | `PlayerGestures.kt`, `PlayerHud.kt` (gesture vol LEFT/bright RIGHT, feedback opposite) | device visual owed |
+| Volume/brightness feedback wrong side | `PlayerGestures.kt`, `PlayerHud.kt` (gesture vol LEFT/bright RIGHT, feedback opposite) | device visual PASS 31 Dec |
 | Wrong audio/subtitle, check row lies | `player/AudioTrackMatcher.kt`, `player/LanguageDefaults.kt`, `ui/screens/PlayerSheets.kt`, `viewmodel/PlayerViewModel.kt` | `AudioTrackMatcherTest`, `B3849AudioSubtitleTest` |
 | Episode switch: wrong position/language/selector | `viewmodel/PlayerViewModel.kt`, `player/EpisodeProgression.kt`, `ui/screens/DetailScreen.kt` | `EpisodeSwitchAutoWaveScope20261230Test` |
 | Episode won't load, Retry screen | `player/recipe/RecipeRunner.kt`, `RecipeWave.kt`, `player/RenditionFailover.kt` | Recipe*Test, device |
@@ -141,15 +141,15 @@ Paths relative `APP/` unless backend noted.
 | Track pick + next episode plays | device play | PASS | 30 Dec (E1→E2) |
 | Episode selector sync | device | PASS | 30 Dec |
 | Portrait surface no tiling | device | PASS | 30 Dec |
-| CI build/test/lint/Paparazzi/release | CI | PASS 5/5 at 2e4e59d; 0673453 to verify | 30 Dec run 52743841473 |
+| CI build/test/lint/Paparazzi/release | CI | PASS 5/5 at 2a559a7c | run 52924169635, panel v51/code5362 |
 | Backend host rotation 18/18 | backend answer | PASS (not host proof) | 29-30 Dec |
-| Host-by-host in-app | device play+download | 4/18 OWED | old count; device lane running on 4461da0 |
+| Host-by-host in-app | device play+download | 15/18 = 150/200 solid; vidrift/vidraft retest running, vixsrc demoted | 31 Dec device lanes |
 | Filesunny isolated play+download | device play+download | OWED | fixes bbf387a/ac52df8/e42b0fb + backend 9df8cf9 |
-| Cells at Work CODE BLACK E2 | device play | OWED | episode failed to load on device |
+| Cells at Work CODE BLACK E2 | checker only | vidbolt link111 extractor+checker PASS; catalog flip + device OWED, honestly unavailable until then | 31 Dec 1216 lane |
 | 32-bit armeabi-v7a | device | OWED | CI artifact 0673453, no device proof yet |
 | Download offline local play latest | download offline | OWED airplane-mode re-proof on new APK | — |
-| Crash report end-to-end no duplicate | device+backend | OWED (no trigger yet) | backend b90c3e2 live |
-| Volume/brightness feedback sides | device visual | OWED | — |
+| Crash report end-to-end no duplicate | device+backend | PASS 31 Dec ~12:07 PKT (26->27 one report, dedupe repeat; decline-path owed) | 1203 lane |
+| Volume/brightness feedback sides | device visual | PASS 31 Dec (vol HUD right, bright HUD left) | 1203 lane |
 | Tablet/foldable layout | device | OWED | sw>=600 code 32f12c6, no device proof |
 | All screens 3-4 titles | device | OWED | — |
 | Release keystore + real signing | release | DONE | 892bae3; keystore Frankfurt alias raddstream; one uninstall from debug-signed |

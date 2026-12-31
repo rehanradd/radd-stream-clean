@@ -1,9 +1,9 @@
 {
  "project": "Radd Stream",
- "updated": "2026-12-31",
- "main_head": "bee3f179",
- "code_head": "bee3f179",
- "ci": "green at bee3f179 (panel v50)",
+ "updated": "2026-12-31 ~12:50 PKT",
+ "main_head": "2a559a7c",
+ "code_head": "2a559a7c",
+ "ci": "green 5/5 at 2a559a7c run 52924169635 (panel v51/code5362, real-signed arm64+v7a published)",
  "read_order": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -18,12 +18,12 @@
   "mumbai": "ubuntu@92.4.95.252:~/project-map/"
  },
  "counts": {
-  "app_tracked_files": 1637,
+  "app_tracked_files": 1639,
   "backend_tracked_files": 1081,
-  "host_proof_in_app": "14/18 strict play+download = 140/200 (bee3f179, panel v50)",
+  "host_proof_in_app": "15/18 strict honest play+download = 150/200 solid (2a559a7c, panel v51; vixsrc demoted, vidrift/vidraft device retest running)",
   "backend_rotation": "18/18 (not host proof)",
   "rating_target": "200 (10 pts/host strict play+download)",
-  "rating_reported": "140/200 at bee3f179"
+  "rating_reported": "150/200 solid at 2a559a7c"
  },
  "identity_chain": [
   "Detail",
@@ -514,6 +514,18 @@
  },
  "recent_commits": [
   {
+   "sha": "2a559a7c",
+   "what": "consent copy says crash reports, pin reMint stripped crown; CI 52924169635 green 5/5 panel v51"
+  },
+  {
+   "sha": "5dbfb8a9",
+   "what": "stripped probe retry in re-mint too"
+  },
+  {
+   "sha": "0c95b5f3",
+   "what": "probe-403 stripped-identity retry (vidrift)"
+  },
+  {
    "sha": "0673453",
    "what": "CI upload real-signed armeabi-v7a (32-bit) APK artifact; HUD comment fix"
   },
@@ -560,28 +572,30 @@
   {
    "sha": "4dfd85f",
    "what": "bundle Sectigo Public Server Authentication Root R46 for ZeroSSL CDN hosts"
-  },
-  {
-   "sha": "be824f5",
-   "what": "guard lowerBandRescue against 720p<->360p infinite remint loop"
-  },
-  {
-   "sha": "9df8cf9",
-   "what": "backend catalog_api (Frankfurt): recipe mint-first live"
-  },
-  {
-   "sha": "b90c3e2",
-   "what": "backend crash reports live (POST /api/v2/crash-report, admin /admin/crash-reports); e2e owed, no trigger"
   }
  ],
  "owed": [
-  "host matrix 18/18 strict in-app proof (old 4/18)",
-  "cells at work code black e2",
-  "offline download airplane-mode proof on new apk",
-  "crash end-to-end (no trigger yet)",
-  "volume/brightness visual proof",
+  "vidrift/vidraft device proof (strict 15/18=150/200, vixsrc demoted)",
+  "cells e2 vidbolt link111 flip+device (checker-only)",
+  "offline airplane-mode local play",
   "tablet/foldable device proof",
   "32-bit armeabi-v7a device proof",
-  "backend risky dirty files held (safe parts only, with backup)"
- ]
+  "backend dirty held (safe parts only, with backup)"
+ ],
+ "current_state_20261231_1250pkt": {
+  "strict": "15/18=150/200 solid, no points claimed in maps sync",
+  "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven, enabled 17 proven+5 conditional",
+  "vidrift_vidraft": "unproven, device retest running; stripped probe retry mint+reMint 0c95b5f3/5dbfb8a9",
+  "cells_e2": "vidbolt link111 extractor+checker PASS only, template v11 Origin-only no Referer/Sec-Fetch-Dest, flip+device owed, honestly unavailable",
+  "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed; consent copy 2a559a7c",
+  "volume_brightness": "PASS device visual 31 Dec opposite hand",
+  "owed": [
+   "vidrift/vidraft device",
+   "cells e2 flip+device",
+   "offline airplane local play",
+   "tablet/foldable device",
+   "32-bit armeabi-v7a device",
+   "backend dirty held"
+  ]
+ }
 }

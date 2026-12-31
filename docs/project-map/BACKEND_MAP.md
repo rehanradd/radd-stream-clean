@@ -3,7 +3,7 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1081 tracked files) at bottom · 18 proven ON + 5 conditional, backend 18/18 != phone proof (strict 14/18 = 140/200 at app bee3f179, panel v50), /host-testing 404, dirty held.
+Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1081 tracked files) at bottom · 17 proven ON + 5 conditional (vixsrc demoted 31 Dec, links can_play=0/unproven, template kept), backend answer != phone proof (strict honest 15/18 = 150/200 at app 2a559a7c, panel v51/code5362), /host-testing 404, dirty held.
 
 Checked read-only 29 Dec 2026 ~06:55 PKT, SSH `ubuntu@130.61.40.202`, `~/radd-stream-backend`, host `animepeak0-a1`.
 Git main local only (no remote), HEAD `0aa8ab1`, 41 dirty lines at check. Size ~46G (mostly backups/db/shots).
@@ -11,6 +11,16 @@ App repo: `~/radd-stream-clean` on same VM + GitHub `rehanradd/radd-stream-clean
 Rule: check this map before building anything. Do not duplicate existing feature under new name. New ideas: tell user, do not create until user says.
 
 ## Services / entry points
+## CURRENT STATE — 31 Dec 2026 ~12:50 PKT (supersedes older owed lines below)
+- Head main `2a559a7c`, CI run 52924169635 green 5/5, panel v51 / code 5362, real-signed arm64 + armeabi-v7a published. App tracked files 1639, backend tracked 1081 (backend dirty lines held, see BACKEND_MAP).
+- Strict honest in-app host proof **15/18 = 150/200 solid** (15 solid; no points claimed in maps sync). Remaining unproven in the 18: **vidrift + vidraft** (device retest running, probe-403 stripped-identity retry in mint + re-mint landed 0c95b5f3/5dbfb8a9, consent copy 2a559a7c) and **vixsrc DEMOTED** 31 Dec ~12:28 PKT (Cloudflare 403 datacenter egress, IP-bound stream, can_play=0/status unproven, enabled hosts 17 proven + 5 conditional; do not re-enable on proxy-only proof).
+- **Cells at Work CODE BLACK E2:** real copy = vidbolt link111, extractor + checker PASS only (atlas CDN 429 on any Referer -> template v11 Origin-only, no Referer/Sec-Fetch-Dest); catalog flip + isolated device play+download still owed, E2 honestly unavailable until then. vidbolt = checker-only, no points.
+- **Crash E2E PASS** device+backend 31 Dec ~12:07 PKT (consent on, one grouped report 26->27, dedupe on repeat, no install/account/title keys); consent copy now says crash reports (2a559a7c), default OFF / no first-launch dialog intentional. Decline-path separate install still owed.
+- **Volume/brightness PASS** device visual 31 Dec: volume left-swipe HUD RIGHT edge, brightness right-swipe HUD LEFT edge (opposite hand).
+- Still owed: vidrift/vidraft device proof, Cells E2 flip+device, offline airplane-mode local play, tablet/foldable device, 32-bit armeabi-v7a device (published, no 32-bit device; x86_64 emulators cannot prove v7a), backend dirty held. Generic shared download link arm64-only flaw noted 10:24 (32-bit user needs v7a link).
+- New app files since bee3f179: `ProbeTransientRetry20261231Test.kt`, `ReMintStrippedRetry20261231Test.kt` (1637 -> 1639). RecipeRunner/RecipeTypes stripped probe retry; AnalyticsConsentDialog/SettingsScreen crash-report consent copy.
+
+
 
 | Service | Port | Source | Job |
 |---|---|---|---|
@@ -175,8 +185,8 @@ Risky held: helper_scripts whitelist removal, panel public /host-testing route, 
 12. Before destructive/irreversible delete: confirm exact scope + backup proof first. Rating target 90+, ~85 reported 29 Dec, not reached.
 13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
 
-## EVERY BACKEND FILE — exhaustive inventory (1081 files, regenerated 31 Dec 2026 ~10:24 PKT, no file omitted)
-Purpose per folder below; feature-owning files also explained in map body above. Regenerate: app `git ls-files`, backend `git ls-files` on Frankfurt.
+## EVERY BACKEND FILE — exhaustive inventory (1081 files, regenerated 31 Dec 2026 ~12:50 PKT, no file omitted)
+Purpose per folder below; feature-owning files also explained in map body above. Regenerate: backend `git ls-files` on Frankfurt.
 
 ### `.github/workflows/` (1)
 `quarantine-test.yml`
@@ -324,6 +334,3 @@ Purpose per folder below; feature-owning files also explained in map body above.
 
 ### `tools/` (49)
 `README.md`, `cast_fill_keyless.py`, `deterministic_miss_serving_repair.py`, `domain_doctor_checklist.py`, `domain_watch.py`, `download_primary_repair.py`, `hidden_duplicate_merged_mark.py`, `host_detail_report.py`, `host_proof_matrix.py`, `host_recipe_audit20.py`, `host_recipe_checklist.py`, `host_table.py`, `host_truth_sync.py`, `lane_audit.py`, `live_import_prepare.py`, `metadata_safe_fill.py`, `metadata_tail_fill.py`, `mobile_home_prover.py`, `mumbai_queue_slice.py`, `old_feature_checklist.py`, `per_title_emit_counts.py`, `primary_ranking_repair.py`, `probe_guards_audit.py`, `probe_settings_seed.py`, `proven_heights_repair.py`, `proven_recipe_rows.py`, `publish_guard.py`, `quality_truth_sync.py`, `ranking_apply.py`, `ranking_diversity_audit.py`, `ranking_rebuild_dryrun_dead.py`, `ranking_score_fields_audit.py`, `recheck_consumer.py`, `recheck_queue.py`, `recipe_harness.py`, `registry_lint_repair_20261224.py`, `registry_template_lint.py`, `remaining_hosts_audit.py`, `sanitized_audit_summary.py`, `series_first_air_year_repair.py`, `slice_check.py`, `smeared_size_repair.py`, `test_api_smoke.py`, `test_downloader_truth.py`, `title_downloadable_repair.py`, `title_list_100.py`, `truth_gate_repair.py`, `ui_screens_checklist.py`, `unknown_height_queue.py`
-
-## Update protocol
-After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.
