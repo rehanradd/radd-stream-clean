@@ -477,7 +477,7 @@ class RemoteConfigWatcherLastConfigTest {
             }
             withTimeout(10_000) {
                 while (fixture.settings.hostIsolationGenerationState()
-                    .second != null) delay(25)
+                    .second != null || CacheGeneration.purging.get()) delay(25)
             }
             assertTrue(fixture.repository.purgeCount >= 1)
             val (applied, pending) =
@@ -517,7 +517,7 @@ class RemoteConfigWatcherLastConfigTest {
             // Next poll retries and commits.
             withTimeout(10_000) {
                 while (fixture.settings.hostIsolationGenerationState()
-                    .second != null) {
+                    .second != null || CacheGeneration.purging.get()) {
                     fixture.watcher.refreshNow(); delay(100)
                 }
             }
@@ -632,7 +632,7 @@ class RemoteConfigWatcherLastConfigTest {
             blocker.delete()
             withTimeout(10_000) {
                 while (fixture.settings.hostIsolationGenerationState()
-                    .second != null) {
+                    .second != null || CacheGeneration.purging.get()) {
                     fixture.watcher.refreshNow(); delay(100)
                 }
             }
@@ -761,7 +761,8 @@ class RemoteConfigWatcherLastConfigTest {
             withTimeout(10_000) {
                 while (settings.hostIsolationGenerationState().first !=
                     CacheGeneration.stamp(
-                        "https://b.example.invalid/", "gen-b")) {
+                        "https://b.example.invalid/", "gen-b") ||
+                    CacheGeneration.purging.get()) {
                     watcher.refreshNow(); delay(100)
                 }
             }
