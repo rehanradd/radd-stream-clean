@@ -1733,7 +1733,12 @@ class PaparazziPreviewTest {
     @Test
     fun playerErrorCard() {
         // No-card rule: snapshot is the simple bottom Retry +
-        // Change quality row only (golden re-record owed).
+        // Change quality row only. Seat is intentional: bottom
+        // padding 64dp (907676e) clears the seekbar/time seat,
+        // so the row sits 44dp above the pre-907676e golden.
+        // Golden drift here means re-record this one PNG
+        // (recordPaparazziDebug / Paparazzi workflow record),
+        // never revert the padding to match the old golden.
         paparazzi.snapshot {
             themed {
                 PlayerFailureActions(

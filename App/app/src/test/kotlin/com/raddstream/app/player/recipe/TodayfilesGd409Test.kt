@@ -171,7 +171,14 @@ class TodayfilesGd409Test {
         assertTrue(line.contains("detail=pattern_found_nothing"))
         assertTrue(line.contains("out=file_url"))
         assertFalse(line.contains("secret"))
-        assertFalse(line.contains("http"))
+        // The http= status field is part of every diagnostic
+        // summary (MintFailureKind pins "http=403"/"http=0"), so
+        // "http" alone always matches. What must never ride is
+        // the URL-shaped detail itself.
+        assertTrue(line.contains("http=0"))
+        assertFalse(line.contains("http://"))
+        assertFalse(line.contains("https://"))
+        assertFalse(line.contains("detail=https"))
     }
 
     private fun provenTiersRecipe(host: String) = WireRecipe(
