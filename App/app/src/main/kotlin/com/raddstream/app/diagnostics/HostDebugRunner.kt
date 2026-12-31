@@ -579,22 +579,19 @@ class HostDebugRunner(
                             targetUrl, minted.headers,
                         )
                         if (playlist == null) {
-                            return@runCatching
-                                "FAIL playlist_fetch stage=playlist via=$via"
+                            return@runCatching "FAIL playlist_fetch stage=playlist via=$via"
                         }
                         val target = hostDebugHlsProbeTarget(
                             playlist, targetUrl,
                         )
                         if (target == null) {
-                            return@runCatching
-                                "FAIL empty_playlist stage=playlist via=$via"
+                            return@runCatching "FAIL empty_playlist stage=playlist via=$via"
                         }
                         targetUrl = target.url
                         via = target.kind
                         if (!target.isVariant) {
                             if (target.encrypted) {
-                                return@runCatching
-                                    "SKIP encrypted_hls_segment via=$via"
+                                return@runCatching "SKIP encrypted_hls_segment via=$via"
                             }
                             break
                         }
