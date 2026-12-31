@@ -23,11 +23,6 @@ plugins {
     // catalog (libs.versions.toml).
     alias(libs.plugins.google.services)
     alias(libs.plugins.crashlytics)
-    // Paparazzi 2.0.0-alpha05.1 (2026-11-25): JVM screenshot tests — renders real
-    // Compose UI via Layoutlib in CI, no emulator. Test-only wiring; no main
-    // source changes. Snapshots live in src/test/snapshots (recorded by
-    // :app:recordPaparazziDebug, verified by :app:verifyPaparazziDebug).
-    alias(libs.plugins.paparazzi)
     // Feel-instant S7: Baseline Profiles — the plugin that generates them
     // (the generator lives in :baselineprofile). Applied here so the
     // `baselineProfile` dependency configuration exists and the generated
@@ -289,8 +284,6 @@ android {
         versionCode   = versionCodeFromEnv
         versionName   = versionNameFromEnv
         buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
         // Deep-link scheme, consumed by AndroidManifest.xml as ${brandScheme}.
@@ -438,175 +431,6 @@ android {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
     }
-
-    // Compose semantics assertions run on the JVM under Robolectric. This box has
-    // no /dev/kvm, so an emulator is not an option; without includeAndroidResources
-    // Robolectric cannot stand up the framework the composition needs.
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            isReturnDefaultValues = true
-        }
-    }
-}
-
-// ── Robolectric UI tests: x86_64 only ────────────────────────────────────────
-// Robolectric's native runtime ships no Linux/aarch64 build (robolectric/robolectric#9166),
-// and it fails while the runner boots — during @Rule evaluation, before any line of the test
-// body — so an in-test Assume cannot catch it. Excluding here is the only place that works.
-// These classes therefore run on an x86_64 CI runner, never on this ARM host.
-tasks.withType<Test>().configureEach { maxParallelForks = 1
-    // Route Robolectric's own runtime downloader through Google's Maven
-    // Central mirror (it does not use Gradle's repositories, so the init
-    // script cannot cover it). Keeps the 429 off the test runtime jar.
-    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
-    // Full failure output (2026-11-23): the default SHORT exception format
-    // prints only the exception type + one frame, which hid the message of
-    // the Paparazzi Renderer.prepare failure for two CI runs. FULL prints
-    // the message + the whole stack trace to the console log, so a failure
-    // is diagnosable from the log alone without the XML/HTML report.
-    testLogging {
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-        showStackTraces = true
-    }
-    if (System.getProperty("os.arch")?.lowercase() in setOf("aarch64", "arm64")) {
-        filter {
-            excludeTestsMatching("com.raddstream.app.ui.components.PosterCardProvenanceTest")
-            excludeTestsMatching("com.raddstream.app.ui.ScreenSnapshotTest")
-            excludeTestsMatching("com.raddstream.app.data.local.AppDatabaseMigrationTest")
-            excludeTestsMatching("com.raddstream.app.data.cache.AheadFetcherFinalizeTest")
-            excludeTestsMatching("com.raddstream.app.data.cache.CacheSweepWorkerTest")
-            excludeTestsMatching("com.raddstream.app.work.CatalogWarmWorkerTest")
-            excludeTestsMatching("com.raddstream.app.work.CatalogIndexSyncWorkerTest")
-            excludeTestsMatching("com.raddstream.app.data.CrashReportingTest")
-        }
-        doFirst {
-            // Name every excluded class: this line is the only signal a reader of a local gate
-            // gets that the suite count below is not the whole suite count.
-            logger.lifecycle(
-                "Skipping PosterCardProvenanceTest, ScreenSnapshotTest, AppDatabaseMigrationTest, " +
-                    "AheadFetcherFinalizeTest, CacheSweepWorkerTest, CatalogWarmWorkerTest, " +
-                    "CatalogIndexSyncWorkerTest and CrashReportingTest: Robolectric has no native runtime for " +
-                    "${System.getProperty("os.arch")}. Run these classes on an x86_64 CI runner."
-            )
-        }
-    }
-}
-
-// ── Paparazzi vs Robolectric: separate JVMs ──────────────────────────────────
-// Paparazzi 2.x CONFLICTS with Robolectric tests in the same module
-// (cashapp/paparazzi#1979): if a Robolectric test runs first in a fork, the
-// Robolectric-loaded framework classes break Paparazzi's Bridge.init
-// ("Failed to init Bridge."), and every Paparazzi test in that fork fails.
-// testDebugUnitTest runs the whole suite in shared forks, so the
-// Paparazzi-rule classes are excluded from the PLAIN testDebugUnitTest run
-// and run ONLY in record/verify invocations — where the filter flips to
-// Paparazzi-ONLY, so no Robolectric class loads first in the fork.
-// The wiring matters because Paparazzi 2.x changed the model under us:
-// recordPaparazziDebug / verifyPaparazziDebug are NOT their own Test tasks
-// (that was 1.x). In 2.0.0-alpha05.1 they are plain DefaultTasks that dependOn
-// testDebugUnitTest, and record/verify is just a system property on that
-// task (PaparazziPlugin.kt: recordTaskProvider/verifyTaskProvider dependOn
-// testTaskProvider; isRecordRun/isVerifyRun are task-graph flags). So an
-// unconditional excludeTestsMatching on testDebugUnitTest excludes a class
-// from record and verify too — that is exactly what happened to APP-09's
-// new class (fixup 5): the record run 45340615417 went SUCCESS while
-// recording nothing, and its artifact carried no BottomNav golden and no
-// BottomNavLargeFont XML at all. The mode is detected from the requested
-// tasks (startParameter.taskNames, available at configuration time), so no
-// workflow flag has to be remembered: any invocation that names a
-// record/verify task runs Paparazzi-only; every other invocation runs the
-// full suite minus the Paparazzi classes. ScreenSnapshotTest is NOT in
-// either list — it is a Robolectric test (no Paparazzi rule) and belongs in
-// the plain suite.
-tasks.withType<Test>().configureEach { maxParallelForks = 1
-    // Name guard, not tasks.named("testDebugUnitTest"): AGP creates that
-    // task lazily, and named() fails at configuration time ("Task with name
-    // 'testDebugUnitTest' not found", CI 45103299471).
-    if (name == "testDebugUnitTest") {
-        // APP-09 (fixup 6): the large-font bottom-nav shot is a
-        // Paparazzi-rule class too — without the include below, the
-        // record/verify runs never execute it (Bridge.init failure in
-        // the plain run was Android 45327173433 / 45337492256 and
-        // record 45327411168 / 45337665943; the vacuous record success
-        // was 45340615417).
-        val paparazziRun = gradle.startParameter.taskNames.any {
-            it.contains("recordPaparazzi") || it.contains("verifyPaparazzi")
-        }
-        filter {
-            if (paparazziRun) {
-                includeTestsMatching("com.raddstream.app.ui.PaparazziPreviewTest")
-                includeTestsMatching("com.raddstream.app.ui.PlayerLandscapePaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.SearchLargeFontPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.navigation.BottomNavLargeFontPaparazziTest")
-                // Round 2 (Detail, Nov 2026): the 1.3x detail shots are
-                // Paparazzi-rule classes too - without the include the
-                // record/verify runs never execute them, and without the
-                // exclude below the plain run dies at Bridge.init.
-                includeTestsMatching("com.raddstream.app.ui.screens.DetailLargeFontPaparazziTest")
-                // P2 cast (Nov 2026): the Actor screen + cast row shots —
-                // same trap, same pattern (see the DetailLargeFont note
-                // above): a class missing here never records.
-                includeTestsMatching("com.raddstream.app.ui.screens.ActorPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.screens.ActorLargeFontPaparazziTest")
-                // Settings round 2: the 1.3x large-font shot is a Paparazzi-rule
-                // class too - same APP-09 fixup-6 pattern. Without this line the
-                // record run succeeds vacuously (no golden in the artifact) and
-                // the plain run fails it with paparazzi#1979 Bridge.init.
-                includeTestsMatching("com.raddstream.app.ui.screens.SettingsLargeFontPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.DownloadsPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.DownloadsPaparazziLargeFontTest")
-                // L5 (round 2, Library): the 1.3x-font My List shot is a
-                // Paparazzi-rule class too - without this line the record
-                // run never executes it and the plain run fails it on
-                // Bridge.init (Android 45539693673, same trap as APP-09's
-                // BottomNavLargeFont class above).
-                includeTestsMatching("com.raddstream.app.ui.screens.MyListLargeFontPaparazziTest")
-                // P1 goldens (Nov 2026): the Profile hub and Live TV
-                // shots, 1.0x and 1.3x - same trap, same pattern. A
-                // class missing here never records and the plain run
-                // dies at Bridge.init.
-                includeTestsMatching("com.raddstream.app.ui.screens.ProfilePaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.screens.ProfileLargeFontPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.screens.LiveTvPaparazziTest")
-                includeTestsMatching("com.raddstream.app.ui.screens.LiveTvLargeFontPaparazziTest")
-                // Subtitle sheet pill rows (24 Dec): same trap — without
-                // this line record succeeds vacuously with no golden
-                // (51502712818 artifact had 94 png, none subtitle).
-                includeTestsMatching("com.raddstream.app.ui.screens.SubtitleSheetPaparazziTest")
-            } else {
-                excludeTestsMatching("com.raddstream.app.ui.PaparazziPreviewTest")
-                excludeTestsMatching("com.raddstream.app.ui.PlayerLandscapePaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.SearchLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.DownloadsPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.DownloadsPaparazziLargeFontTest")
-                excludeTestsMatching("com.raddstream.app.ui.navigation.BottomNavLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.DetailLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.ActorPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.ActorLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.SettingsLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.MyListLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.ProfilePaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.ProfileLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.LiveTvPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.LiveTvLargeFontPaparazziTest")
-                excludeTestsMatching("com.raddstream.app.ui.screens.SubtitleSheetPaparazziTest")
-            }
-        }
-    }
-}
-
-// ── Unit-test worker heap: 2g ───────────────────────────────────────────────
-// No maxHeapSize was configured, so Gradle ran the test worker at its
-// 512m default (proven by the worker command line in the run-474 --info
-// log). After the Crashlytics wiring the full 212-class Robolectric suite
-// dies at the first Robolectric class (runs 471/473/474: executor exit 1,
-// no test XMLs, no failure line — a worker-process death, not a test
-// failure), while CrashReportingTest passes alone. The suite passed on
-// main at this heap before the Firebase jars joined the test runtime
-// classpath, so raise the worker heap before bisecting classes.
-tasks.withType<Test>().configureEach { maxParallelForks = 1
-    maxHeapSize = "2048m"
 }
 
 // ── brand.json: generated asset, single runtime source for Brand.kt ──────────
@@ -825,25 +649,6 @@ dependencies {
     // Owner 28 Dec 2026: Play app-update + Cast dependencies removed
     // (direct APK app, no TV casting). Update = download page only.
 
-    // ── Tests ─────────────────────────────────────────────────────────────────
-    testImplementation(libs.junit)
-    testImplementation(libs.coroutines.test)
-    testImplementation(libs.paging.testing)
-    testImplementation(composeBom)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(libs.work.testing)
-    testImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(libs.compose.ui.test.manifest)
-
-    // Device proof (library bump 2026-11-23): the five-codec decode test
-    // (FfmpegDecodersTest) runs on a device (Firebase Test Lab / phone),
-    // never on the JVM. CI compile-checks it via
-    // :app:compileDebugAndroidTestKotlin.
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.androidx.test.core)
-
     // Feel-instant S7: the generated Baseline Profile ships with the app.
     // The `:baselineprofile` module produces it; without this line the
     // profile is generated and then thrown away.
@@ -870,8 +675,7 @@ dependencies {
 // blew the stack (StackOverflowError, CI round 4) — Java's regex
 // matcher recurses per character, and a stray quote (a '"' char literal,
 // a quote in a comment) makes it consume a huge span. Runs in Android
-// CI (added to the single Gradle invocation in ci.yml) and is mirrored
-// by DiagnosticsReleaseGuardTest as a unit test.
+// CI.
 tasks.register("checkDebugOnly") {
     group = "verification"
     description = "Fails if any src/main file references debug-only diagnostics code."

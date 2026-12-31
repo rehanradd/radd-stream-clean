@@ -4,7 +4,6 @@ Before any work in this repo, read the project map first (one look = exact place
 1. `~/project-map/VISUAL_MAP.md` — whole system, identity chain, symptom→exact file
 2. `~/project-map/APP_MAP.md` — app files/logic/tests
 3. `~/project-map/BACKEND_MAP.md` — backend services/API/DB/hosts
-4. `~/project-map/visual-map.html` — visual diagrams (offline)
 
 If `~/project-map/` missing, maps also live in Muse workspace `~/workspace/project-map/` and on Frankfurt + Mumbai VMs `~/project-map/`.
 

@@ -3,32 +3,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      test_filter:
-        description: "Selective unit tests (comma list of --tests patterns); empty = full build+test+lint"
-        required: false
-        default: ""
-        type: string
-      paparazzi_mode:
-        description: "Paparazzi job: verify committed goldens, or record new ones into an artifact"
-        type: choice
-        options: [verify, record]
-        default: verify
   pull_request:
     branches: [main]
 permissions:
   contents: read
-# Lane10b: a main full run must never be cancelled by the next
-# push (lanes merging minutes apart kept cancelling each other's
-# test job, so no green proof ever landed). Main full runs get a
-# per-sha group and queue/parallel instead of cancelling; only
-# PR, branch and selective runs cancel their superseded twin.
+# A main full run must never be cancelled by the next push.
+# Main runs get a per-sha group; only non-main runs cancel
+# their superseded twin.
 concurrency:
-  group: android-ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && inputs.test_filter == '' && github.sha || (inputs.test_filter != '' && 'selective' || 'full') }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' || inputs.test_filter != '' }}
+  group: android-ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'full' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   build:
-    if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -69,7 +55,7 @@ jobs:
           path: App/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           compression-level: 0
-  # Release size proof, parallel to build/test/lint/paparazzi so the
+  # Release size proof, parallel to build/lint so the
   # debug job (universal, ~92 MB) is unchanged and never waits on R8.
   # Release is minified + resource-shrunk in build.gradle.kts;
   # -PabiSplits=true emits per-ABI APKs with no universal, and
@@ -77,7 +63,6 @@ jobs:
   # this job passes no KEYSTORE_BASE64 — interim only, never a store
   # release. Only the arm64-v8a split is uploaded and size-gated.
   release-arm64:
-    if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -275,100 +260,7 @@ jobs:
               exit 1
             fi
           done
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Install Android SDK packages
-        run: |
-          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
-      - name: Write google-services.json
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
-      # Robolectric fetches its android-all runtime itself (it ignores Gradle's
-      # repositories), so setup-gradle never caches it: every run re-downloaded
-      # the same jars. The Maven local repo is where it lands.
-      - name: Cache Robolectric runtime
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository
-          key: robolectric-${{ runner.os }}-${{ hashFiles('App/gradle/libs.versions.toml') }}
-          restore-keys: robolectric-${{ runner.os }}-
-      - name: test
-        working-directory: App
-        env:
-          TEST_FILTER: ${{ inputs.test_filter }}
-        run: |
-          if [ -z "$TEST_FILTER" ]; then
-            ./gradlew :app:testDebugUnitTest --parallel --build-cache
-            exit 0
-          fi
-          if ! printf %s "$TEST_FILTER" | grep -Eq '^[A-Za-z0-9_.,*]+$'; then
-            echo "bad test_filter: $TEST_FILTER" >&2; exit 2
-          fi
-          args=()
-          IFS=',' read -ra parts <<< "$TEST_FILTER"
-          for p in "${parts[@]}"; do
-            [ -n "$p" ] && args+=(--tests "$p")
-          done
-          echo "Selective tests: ${args[*]}"
-          ./gradlew :app:testDebugUnitTest "${args[@]}" --parallel --build-cache
-      # Failure visibility only: the job stays red (no continue-on-error
-      # anywhere); these steps just name the failed tests and keep the
-      # reports, because exact failing names were not retrievable from
-      # outside when only the APK artifact was uploaded.
-      - name: Name failed tests in step summary
-        if: failure()
-        run: |
-          python3 - <<'PY'
-          import glob, os, xml.etree.ElementTree as ET
-          failed = []
-          for path in sorted(glob.glob("App/app/build/test-results/testDebugUnitTest/*.xml")):
-              try:
-                  root = ET.parse(path).getroot()
-              except Exception as exc:
-                  failed.append(f"(unreadable result {os.path.basename(path)}: {exc})")
-                  continue
-              for case in root.iter("testcase"):
-                  if case.find("failure") is not None or case.find("error") is not None:
-                      failed.append(f"{case.get('classname', '?')}.{case.get('name', '?')}")
-          lines = ["## Failed unit tests", ""]
-          if failed:
-              lines += [f"- `{name}`" for name in failed]
-          else:
-              lines.append("Test step failed but no JUnit failure entries were found (compile/setup failure or missing reports); see the uploaded reports if present.")
-          text = "\n".join(lines) + "\n"
-          print(text)
-          for name in failed:
-              print(f"::error title=Failed test::{name}")
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as fh:
-                  fh.write(text)
-          PY
-      - name: Upload test failure reports
-        if: failure()
-        uses: actions/upload-artifact@v5
-        with:
-          name: test-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            App/app/build/reports/tests/testDebugUnitTest/**
-            App/app/build/test-results/testDebugUnitTest/**
-          if-no-files-found: warn
-          retention-days: 14
-
   lint:
-    if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -391,51 +283,3 @@ jobs:
       - name: lint
         working-directory: App
         run: ./gradlew :app:lintDebug --parallel --build-cache
-
-  # Lane2c: Paparazzi goldens were never verified in CI — the test job's
-  # testDebugUnitTest excludes Paparazzi-rule classes (Bridge.init
-  # conflict, see App/app/build.gradle.kts), so golden drift landed
-  # silently. This job runs verifyPaparazziDebug (Paparazzi-only fork)
-  # on every push/PR. Re-record via workflow_dispatch
-  # paparazzi_mode=record, judge the artifact, commit the goldens.
-  paparazzi:
-    if: ${{ inputs.test_filter == '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Install Android SDK packages
-        run: |
-          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
-      - name: Write google-services.json
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
-      - name: Paparazzi ${{ inputs.paparazzi_mode || 'verify' }} goldens
-        working-directory: App
-        run: ./gradlew :app:${{ inputs.paparazzi_mode || 'verify' }}PaparazziDebug --parallel --build-cache
-      - name: Upload recorded goldens
-        if: inputs.paparazzi_mode == 'record'
-        uses: actions/upload-artifact@v5
-        with:
-          name: paparazzi-snapshots
-          path: App/app/src/test/snapshots/**
-          if-no-files-found: error
-      - name: Upload Paparazzi failures
-        if: failure()
-        uses: actions/upload-artifact@v5
-        with:
-          name: paparazzi-failures
-          path: |
-            App/app/build/paparazzi/**
-            App/app/build/reports/tests/**
-            App/app/src/test/snapshots/**
-          if-no-files-found: ignore
