@@ -283,6 +283,45 @@ data class HostDebugReportResponse(
     @SerializedName("stored_bytes") val storedBytes: Int = 0,
 )
 
+/**
+ * GET api/v2/host-debug/recipe — INTERNAL debug-door seed recipe
+ * for one exact (host, release). Auth is the signed short-lived
+ * seed token from host_debug config (operator knob gated), never
+ * an operator secret in the APK. debug_only truth rides along:
+ * a minted debug recipe is diagnostics evidence, never host
+ * proof and never user serving.
+ */
+data class HostDebugSeedRecipeResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("debug_only") val debugOnly: Boolean = false,
+    val auth: String? = null,
+    val host: String? = null,
+    @SerializedName("work_id") val workId: Long? = null,
+    @SerializedName("release_id") val releaseId: Long? = null,
+    val title: String? = null,
+    val recipe: WireRecipe? = null,
+    val recipes: List<WireRecipe> = emptyList(),
+    val error: String? = null,
+    val reason: String? = null,
+)
+
+/** Repository result: HTTP truth + recipe or honest reason. */
+data class HostDebugSeedRecipeResult(
+    val httpCode: Int,
+    val recipe: WireRecipe?,
+    val reason: String?,
+)
+
+/** Error-body reason/error code only (never body text in logs). */
+fun hostDebugSeedErrorReason(json: String?): String? {
+    if (json.isNullOrBlank()) return null
+    val reason = Regex("\"reason\"\\s*:\\s*\"([a-z0-9_]{1,60})\"")
+        .find(json)?.groupValues?.get(1)
+    if (reason != null) return reason
+    return Regex("\"error\"\\s*:\\s*\"([a-z0-9_]{1,60})\"")
+        .find(json)?.groupValues?.get(1)
+}
+
 data class PlaybackBeaconBatch(
     @SerializedName("playback_beacon")
     val playbackBeacon: List<PlaybackBeacon>,

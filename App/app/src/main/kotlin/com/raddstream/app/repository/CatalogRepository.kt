@@ -2238,6 +2238,50 @@ open class CatalogRepository @Inject constructor(
         body: com.raddstream.app.network.models.HostDebugReportWire,
     ): Int = apiProvider.current().reportHostDebug(body).code()
 
+    /**
+     * INTERNAL debug-door seed recipe for one exact seed pair.
+     * Returns HTTP truth + recipe or honest reason code; the seed
+     * token is a header only and never appears in the result.
+     */
+    suspend fun hostDebugSeedRecipe(
+        path: String,
+        host: String,
+        releaseId: Long,
+        seedToken: String,
+    ): com.raddstream.app.network.models.HostDebugSeedRecipeResult {
+        return try {
+            val resp = apiProvider.current().hostDebugSeedRecipe(
+                path, host, releaseId, seedToken,
+            )
+            val body = resp.body()
+            val recipe = (body?.recipe ?: body?.recipes?.firstOrNull())
+                ?.takeIf { resp.isSuccessful && body?.ok == true }
+            val reason = body?.reason ?: body?.error
+                ?: com.raddstream.app.network.models
+                    .hostDebugSeedErrorReason(
+                        runCatching { resp.errorBody()?.string() }
+                            .getOrNull(),
+                    )
+                ?: if (resp.isSuccessful && recipe == null) {
+                    "empty_recipe"
+                } else if (!resp.isSuccessful) {
+                    "http_${resp.code()}"
+                } else {
+                    null
+                }
+            com.raddstream.app.network.models.HostDebugSeedRecipeResult(
+                httpCode = resp.code(), recipe = recipe, reason = reason,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.raddstream.app.network.models.HostDebugSeedRecipeResult(
+                httpCode = 0, recipe = null,
+                reason = e.javaClass.simpleName,
+            )
+        }
+    }
+
     /** One conditional poll: 304 = keep last good, zero body bytes. */
     suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
         val resp = apiProvider.current().getRemoteConfig(3, etag)

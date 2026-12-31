@@ -82,14 +82,40 @@ class HostDebugRunner(
         // tested once (stream+download), or the scan cap is hit.
         // Phase 2 keeps random-title depth. Report ends with
         // HOSTS_EXPECTED / SEEN / TESTED / MISSED, never silent.
-        val expected = cfg.expectedHosts.filter {
+        val expectedAll = cfg.expectedHosts.filter {
             cfg.hostFilter.isEmpty() || it in cfg.hostFilter
         }
-        if (expected.isEmpty()) {
+        // Not-applicable hosts (alias/no-template, backend
+        // host_seed_status) can never serve a seed: they leave
+        // the coverage universe so hunt/coverage never burn
+        // budget hunting them, and report NOT_APPLICABLE with
+        // reason instead of MISSED.
+        val notApplicable = cfg.notApplicableReasons()
+            .filterKeys { it in expectedAll }
+        val expected = expectedAll.filter { it !in notApplicable }
+        if (expectedAll.isEmpty()) {
             emit("HOSTS_EXPECTED=UNKNOWN reason=backend_host_debug_hosts_empty")
         } else {
-            emit("HOSTS_EXPECTED=${expected.size} hosts=$expected")
+            emit("HOSTS_EXPECTED=${expectedAll.size} hosts=$expectedAll")
         }
+        notApplicable.toSortedMap().forEach { (host, reason) ->
+            emit("HOST_NOT_APPLICABLE host=$host reason=$reason")
+        }
+        if (notApplicable.isNotEmpty()) {
+            emit(
+                "HOSTS_NOT_APPLICABLE=${notApplicable.size} " +
+                    "hosts=${notApplicable.keys.sorted()}",
+            )
+        }
+        // Debug-door truth up front (token value never logged):
+        // debug-only seeds need the door; knob off = honest
+        // seed_token_unavailable skips, not no_recipe_for_host.
+        emit(
+            "SEED_DOOR enabled=${cfg.seedDoorEnabled} " +
+                "tokenPresent=${cfg.seedToken != null} " +
+                "path=${cfg.seedRecipePath} " +
+                "debugOnlyHosts=${cfg.debugOnlyHosts().sorted()}",
+        )
         // Random real titles: shuffle browse pages, dedupe. Pool is
         // larger than targetTitles so coverage can hunt rare hosts.
         // Browse rows are WORKS: Post.id is the negative-work-id
@@ -152,6 +178,7 @@ class HostDebugRunner(
         // returned no_recipe_for_host (1537: 6 missed all had
         // 3/3 seed no_recipe, report said budget only).
         val seedNoRecipeHosts = LinkedHashMap<String, Int>()
+        val seedDoorFailHosts = LinkedHashMap<String, Int>()
         val seedlessHosts = LinkedHashSet<String>()
         val recipeRelease = HashMap<String, Long>()
         val hostTestCount = HashMap<String, Int>()
@@ -455,6 +482,21 @@ class HostDebugRunner(
                     seedlessHosts += host
                     continue
                 }
+                // Debug-only host (conditional/demoted) with the
+                // seed door closed: normal plans cannot serve it
+                // by design, so skip honestly without burning
+                // seed budget or claiming no_recipe_for_host.
+                val seedRoute = hostDebugSeedRoute(host, cfg)
+                if (seedRoute == HostDebugSeedRoute.TOKEN_UNAVAILABLE) {
+                    seedSkippedHosts[host] = "seed_token_unavailable"
+                    emit(
+                        "HOST_SEED_SKIPPED host=$host " +
+                            "reason=seed_token_unavailable debugOnly=true " +
+                            "seedDoorEnabled=${cfg.seedDoorEnabled} " +
+                            "seedTokenPresent=${cfg.seedToken != null}",
+                    )
+                    continue
+                }
                 // Seed partition/time exhausted: skip this host's
                 // seeds honestly and move on — coverage still
                 // gets its full reserved budget, run never aborts.
@@ -482,6 +524,75 @@ class HostDebugRunner(
                             "seedCalls=${budget.seedCalls} " +
                             "perHostSeedCap=$perHostSeedCap")
                         break
+                    }
+                    // Debug-only seed: fetch the exact-host
+                    // recipe from the backend debug door with
+                    // the signed seed token, then mint-test it
+                    // through the same testHost path as every
+                    // other host. One seed-budget call per seed.
+                    if (seedRoute == HostDebugSeedRoute.DEBUG_DOOR) {
+                        if (budget.pastDeadline(
+                                HostDebugPhase.SEED,
+                                System.currentTimeMillis(),
+                            )
+                        ) {
+                            seedSkippedHosts[host] = "seed_time_cap"
+                            emit(
+                                "HOST_SEED_SKIPPED host=$host " +
+                                    "reason=seed_time_cap " +
+                                    "seedCalls=${budget.seedCalls}",
+                            )
+                            break
+                        }
+                        if (!budget.trySpend(
+                                HostDebugPhase.SEED, seedUnit,
+                            )
+                        ) {
+                            seedSkippedHosts[host] =
+                                "seed_budget_exhausted"
+                            emit(
+                                "HOST_SEED_SKIPPED host=$host " +
+                                    "reason=seed_budget_exhausted " +
+                                    "seedCalls=${budget.seedCalls}",
+                            )
+                            break
+                        }
+                        val door = catalog.hostDebugSeedRecipe(
+                            cfg.seedRecipePath!!, host,
+                            seed.releaseId, cfg.seedToken!!,
+                        )
+                        val doorRecipe = door.recipe?.takeIf {
+                            (it.host ?: "").lowercase() == host
+                        }
+                        if (doorRecipe == null) {
+                            seedDoorFailHosts[host] =
+                                (seedDoorFailHosts[host] ?: 0) + 1
+                            emit(
+                                "HOST_SEED host=$host " +
+                                    "work=${seed.workId} " +
+                                    "release=${seed.releaseId} " +
+                                    "result=debug_door_failed " +
+                                    "http=${door.httpCode} " +
+                                    "reason=${door.reason ?: "no_recipe"}",
+                            )
+                            continue
+                        }
+                        seenHosts += host
+                        emit(
+                            "HOST_COVERAGE host=$host " +
+                                "title=${seed.title.take(60)} " +
+                                "work=${seed.workId} source=debug_door",
+                        )
+                        testHost(
+                            host, seed.title.ifBlank { "seed" },
+                            seed.workId,
+                            RecipePlan(
+                                recipes = listOf(doorRecipe),
+                                releaseId = seed.releaseId,
+                            ),
+                            doorRecipe, System.currentTimeMillis(),
+                        )
+                        continue
                     }
                     var plan = when {
                         seed.releaseId > 0 && seed.releaseId <= Int.MAX_VALUE ->
@@ -615,6 +726,7 @@ class HostDebugRunner(
                     "seedCalls=${budget.seedCalls} " +
                     "coverageCalls=${budget.coverageCalls} " +
                     "browsePages=$pages browseExhausted=$browseExhausted " +
+                    "notApplicable=${notApplicable.size} " +
                     "stopReason=$coverageStopReason",
             )
         }
@@ -689,7 +801,16 @@ class HostDebugRunner(
                 "phase2Calls=${budget.phase2Calls} " +
                 "elapsedMs=${System.currentTimeMillis() - started}",
         )
-        emit("HOSTS_EXPECTED=${expected.size} hosts=$expected")
+        emit("HOSTS_EXPECTED=${expectedAll.size} hosts=$expectedAll")
+        if (notApplicable.isNotEmpty()) {
+            emit(
+                "HOSTS_NOT_APPLICABLE=${notApplicable.size} " +
+                    "hosts=${notApplicable.keys.sorted()}",
+            )
+            notApplicable.toSortedMap().forEach { (host, reason) ->
+                emit("HOST $host NOT_APPLICABLE reason=$reason")
+            }
+        }
         emit("HOSTS_SEEN=${seenHosts.size} hosts=${seenHosts.sorted()}")
         emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
         emit("HOSTS_MISSED=${missed.size} hosts=$missed")
@@ -705,6 +826,7 @@ class HostDebugRunner(
                 seedNoRecipeCount = seedNoRecipe,
                 hasSeeds = host !in seedlessHosts,
                 coverageStopReason = coverageStopReason,
+                seedDoorFailCount = seedDoorFailHosts[host] ?: 0,
             )
             emit(
                 "HOST $host MISSED reason=" + reason +
@@ -726,7 +848,9 @@ class HostDebugRunner(
                     "browseExhausted=$browseExhausted",
             )
         }
-        val extra = testedHosts.filter { expected.isNotEmpty() && it !in expected }
+        val extra = testedHosts.filter {
+            expectedAll.isNotEmpty() && it !in expectedAll
+        }
         if (extra.isNotEmpty()) emit("HOSTS_EXTRA=${extra.size} hosts=$extra")
         perHost.forEach { (host, c) -> emit("HOST $host streamPass=${c[0]} streamFail=${c[1]}") }
         return log.toString()
@@ -1028,8 +1152,10 @@ internal fun hostDebugMissedReason(
     seedNoRecipeCount: Int,
     hasSeeds: Boolean,
     coverageStopReason: String,
+    seedDoorFailCount: Int = 0,
 ): String = when {
     seedSkip != null -> seedSkip
+    seedDoorFailCount > 0 -> "seed_debug_door_failed"
     seedNoRecipeCount > 0 -> "seed_no_recipe_for_host"
     !hasSeeds -> "no_seeds_configured"
     else -> coverageStopReason

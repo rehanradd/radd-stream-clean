@@ -1243,6 +1243,36 @@ data class HostDebugRemoteConfig(
     @SerializedName("phase2_plan_budget") val phase2PlanBudget: Int? = null,
     @SerializedName("scan_title_cap") val scanTitleCap: Int? = null,
     @SerializedName("max_runtime_ms") val maxRuntimeMs: Long? = null,
+    /** Per-host seed truth: seeded vs not_applicable + reason,
+     *  debug_only for conditional/demoted hosts. Absent on old
+     *  backend = runner keeps normal-plan seed behaviour. */
+    @SerializedName("host_seed_status")
+    val hostSeedStatus: List<HostDebugSeedStatusWire>? = null,
+    @SerializedName("not_applicable_hosts")
+    val notApplicableHosts: List<String>? = null,
+    /** Debug-door path for debug-only seeds (backend-driven). */
+    @SerializedName("seed_recipe_path") val seedRecipePath: String? = null,
+    /** Operator seed-door knob; token rides only while on. */
+    @SerializedName("seed_door_enabled") val seedDoorEnabled: Boolean? = null,
+    /** Signed short-lived exact-seed token. Never logged. */
+    @SerializedName("seed_token") val seedToken: String? = null,
+    @SerializedName("seed_token_expires_at")
+    val seedTokenExpiresAt: Long? = null,
+) {
+    /** Token-safe: data-class toString would print seedToken. */
+    override fun toString(): String =
+        "HostDebugRemoteConfig(enabled=$enabled " +
+            "seedDoorEnabled=$seedDoorEnabled " +
+            "seedTokenPresent=${seedToken != null})"
+}
+
+/** One host_seed_status row (ids/reasons only, no secrets). */
+data class HostDebugSeedStatusWire(
+    val host: String? = null,
+    val status: String? = null,
+    val reason: String? = null,
+    @SerializedName("seed_count") val seedCount: Int = 0,
+    @SerializedName("debug_only") val debugOnly: Boolean = false,
 )
 
 /** One backend host-title seed (ids only, no URLs/secrets). */

@@ -686,6 +686,23 @@ interface RaddStreamApi {
         @Body body: com.raddstream.app.network.models.HostDebugReportWire,
     ): Response<com.raddstream.app.network.models.HostDebugReportResponse>
 
+    /**
+     * GET {seed_recipe_path}?host=&release_id= — INTERNAL debug
+     * door: exact-host seed recipe for conditional/demoted hosts
+     * the normal pool never serves. Path is backend-driven but
+     * allowlist-sanitized in HostDebugConfig before it reaches
+     * here; auth is the signed short-lived exact-seed token from
+     * host_debug config (operator knob gated, default off), sent
+     * as a header only, never logged. No operator secret in APK.
+     */
+    @GET
+    suspend fun hostDebugSeedRecipe(
+        @Url path: String,
+        @Query("host") host: String,
+        @Query("release_id") releaseId: Long,
+        @Header("X-Host-Debug-Seed-Token") seedToken: String,
+    ): Response<com.raddstream.app.network.models.HostDebugSeedRecipeResponse>
+
     @POST("api/v2/playback/beacon")
     suspend fun reportPlaybackBeacons(
         @Header("X-Device-Token") deviceToken: String?,

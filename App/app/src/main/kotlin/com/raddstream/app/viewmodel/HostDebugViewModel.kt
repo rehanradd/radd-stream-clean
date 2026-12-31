@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.raddstream.app.diagnostics.HostDebugConfig
 import com.raddstream.app.diagnostics.HostDebugGate
 import com.raddstream.app.diagnostics.HostDebugRunner
+import com.raddstream.app.diagnostics.HostDebugSeedStatus
 import com.raddstream.app.diagnostics.HostDebugTitleSeed
 import com.raddstream.app.diagnostics.HostDebugUploader
 import com.raddstream.app.repository.CatalogRepository
@@ -83,6 +84,36 @@ class HostDebugViewModel @Inject constructor(
                         ?.takeIf { it > 0 } ?: 2000,
                     maxRuntimeMs = remote.maxRuntimeMs
                         ?.takeIf { it > 0 } ?: 3_600_000,
+                    // Seed truth + debug door (31 Dec 2026):
+                    // not_applicable hosts report with reason,
+                    // debug-only seeds fetch via seed_recipe_path
+                    // with the signed seed token (knob-gated,
+                    // never logged; summary shows presence only).
+                    seedStatus = remote.hostSeedStatus.orEmpty()
+                        .mapNotNull { row ->
+                            val host = row.host?.trim()?.lowercase()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: return@mapNotNull null
+                            HostDebugSeedStatus(
+                                host = host,
+                                status = row.status.orEmpty(),
+                                reason = row.reason.orEmpty(),
+                                seedCount = row.seedCount,
+                                debugOnly = row.debugOnly,
+                            )
+                        }.ifEmpty {
+                            // Status rows absent but NA list sent:
+                            // keep NA truth, reason unknown.
+                            remote.notApplicableHosts.orEmpty().map {
+                                HostDebugSeedStatus(
+                                    host = it, status = "not_applicable",
+                                    reason = "unknown", debugOnly = true,
+                                )
+                            }
+                        },
+                    seedRecipePath = remote.seedRecipePath,
+                    seedDoorEnabled = remote.seedDoorEnabled ?: false,
+                    seedToken = remote.seedToken,
                 ).sanitized()
                 if (!config.enabled) {
                     _log.value += "Host Debug disabled by backend config.\n"
