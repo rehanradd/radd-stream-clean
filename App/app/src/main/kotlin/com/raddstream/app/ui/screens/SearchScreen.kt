@@ -903,10 +903,9 @@ private fun SearchTopBar(
     // Logo tap is the clear/back door while a search is active;
     // geometry never shifts on the first keystroke (3856).
     Column(
-        Modifier.fillMaxWidth().statusBarsPadding()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
-            )),
+        Modifier.fillMaxWidth()
+            .headerDotBackground(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
     ) {
         HomeHeader(
             onPremiumClick = onPremiumClick,

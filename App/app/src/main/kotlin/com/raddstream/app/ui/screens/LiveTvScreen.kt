@@ -357,10 +357,9 @@ internal fun LiveTvContent(
             // Header stays while a channel plays inline: search/switch
             // from anywhere, same family on every main page.
             Column(
-                Modifier.fillMaxWidth().statusBarsPadding()
-                    .background(Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
-                    )),
+                Modifier.fillMaxWidth()
+                    .headerDotBackground(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
             ) {
                 // Exact Home header family: R + smoke filter field +
                 // crown. No extra reload button (owner, 26 Dec 2026:

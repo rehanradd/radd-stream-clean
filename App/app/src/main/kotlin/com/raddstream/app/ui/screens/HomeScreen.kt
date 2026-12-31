@@ -86,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -2143,17 +2144,13 @@ internal fun HomeContent(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .background(
+                .then(
                     if (chromeScrolled) {
-                        // Opaque charcoal once scrolled: rail text
-                        // must never ghost through behind R/search.
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background,
-                                MaterialTheme.colorScheme.background,
-                            ),
-                        )
-                    } else {
+                        // Downloads/MyList header background once
+                        // scrolled (owner 31 Dec): jade gradient +
+                        // dots, opaque so rail text never ghosts.
+                        Modifier.headerDotBackground(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
+                    } else Modifier.background(
                         // Exact hero gradient already paints in
                         // HeroCarousel (rgba(14,17,16) .85/.60/0 top,
                         // 0/.65/#0E1110 bottom). No second black
@@ -2166,7 +2163,7 @@ internal fun HomeContent(
                             Color.Transparent,
                         )
                         )
-                    },
+                    ),
                 )
                 // Glass covers the status area; header content sits
                 // below it, so the crown never meets the clock.
@@ -2440,25 +2437,39 @@ internal fun HomeHeader(
     }
 }
 
-/** Rehan 26 Dec: same own header search + tabs on every main page,
- * so search/switch works anywhere. Own header design kept. */
+/** Same header background as a Modifier, for pages whose header
+ * is a Column (Home/Live/Search) instead of a Box. */
+internal fun Modifier.headerDotBackground(primary: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Modifier =
+    this.background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.18f), bg, bg)))
+        .drawBehind {
+            val step = 26.dp.toPx() // token-exempt: pattern step
+            var y = step / 2
+            while (y < size.height) {
+                var x = step / 2
+                while (x < size.width) {
+                    drawCircle(primary.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
+                    x += step
+                }
+                y += step
+            }
+        }
+
+/** Downloads/MyList header background (owner 31 Dec 2026): jade
+ * gradient + soft dot pattern behind search/tabs, now shared by
+ * every main page (Home/Live/Search/Downloads/MyList). */
 @Composable
-internal fun MainPageHeader(
-    onSearchClick: () -> Unit = {},
-    onTabClick: (HomeFilter) -> Unit = {},
-    onLiveTvClick: () -> Unit = {},
-    onPremiumClick: () -> Unit = {},
+internal fun HeaderBackgroundBox(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     Box(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background),
                 ),
             )
     ) {
-        // Dark green pattern (Rehan screenshot): soft diagonal dots,
-        // no slider on these pages; hero pages merge slider art instead.
         val jadeDot = MaterialTheme.colorScheme.primary
         Canvas(Modifier.matchParentSize()) {
             val step = 26.dp.toPx() // token-exempt: pattern step
@@ -2472,6 +2483,20 @@ internal fun MainPageHeader(
                 y += step
             }
         }
+        content()
+    }
+}
+
+/** Rehan 26 Dec: same own header search + tabs on every main page,
+ * so search/switch works anywhere. Own header design kept. */
+@Composable
+internal fun MainPageHeader(
+    onSearchClick: () -> Unit = {},
+    onTabClick: (HomeFilter) -> Unit = {},
+    onLiveTvClick: () -> Unit = {},
+    onPremiumClick: () -> Unit = {},
+) {
+    HeaderBackgroundBox {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             HomeHeader(onSearchClick = onSearchClick, onPremiumClick = onPremiumClick)
             HomeFilterRow(selected = null, onSelect = onTabClick, onLiveTvClick = onLiveTvClick)

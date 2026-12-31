@@ -9477,7 +9477,16 @@ class DetailViewModel @Inject constructor(
             // print when one is on the wire instead of firing a second
             // identical call; the shared ceiling is PRERESOLVE's, so a
             // joined call is never discarded at a shorter press timeout.
-            val v2 = fetchPlayV2Bundle(print, initialPlayBand(print))
+            var v2 = fetchPlayV2Bundle(print, initialPlayBand(print))
+            // Ramayana/Doomsday 31 Dec 2026: bundle intermittently
+            // came back empty on a title with proven links, so Play
+            // said "Nothing playable" and only a later manual tap
+            // worked. One automatic retry after a short pause --
+            // same print, same band -- before any fallback/message.
+            if (v2 == null || (v2.bundle.renditions.isEmpty() && v2.recipes.isEmpty())) {
+                delay(700L)
+                v2 = fetchPlayV2Bundle(print, initialPlayBand(print)) ?: v2
+            }
             if (dropStaleEpisodeResolve(
                     resolveToken, print.season, print.episodeFrom, "playPrint-fetch",
                 )
@@ -9568,6 +9577,15 @@ class DetailViewModel @Inject constructor(
                 }
                 // MM top-10 #6: this print launched — remember it for the next visit.
                 if (link == null) {
+                    // Another print of this title may still play
+                    // (intermittent empty bundle on one print must
+                    // not dead-end a title with proven copies).
+                    val other = bestPlayablePrintOf(_uiState.value.layout, premiumAccess, freeQualityCap)
+                        ?.takeIf { it.releaseId != print.releaseId }
+                    if (other != null) {
+                        playPrint(other, external)
+                        return@launch
+                    }
                     // Bundle answered nothing and there is no client
                     // link to fall back on: now the message is true.
                     _uiState.update {
