@@ -1232,6 +1232,17 @@ data class HostDebugRemoteConfig(
      *  backend = runner falls back to deep scan. */
     @SerializedName("host_titles")
     val hostTitles: List<HostDebugTitleWire> = emptyList(),
+    /** Partitioned diagnostics plan-call budgets + caps
+     *  (31 Dec 2026). Nullable wire fields: absent on an old
+     *  backend = app defaults (seed 750 / coverage 6000 /
+     *  phase2 750 / scan cap 2000 / 60min), never a Gson 0
+     *  silently zeroing a partition. Clamped in
+     *  HostDebugConfig.sanitized(). */
+    @SerializedName("seed_plan_budget") val seedPlanBudget: Int? = null,
+    @SerializedName("coverage_plan_budget") val coveragePlanBudget: Int? = null,
+    @SerializedName("phase2_plan_budget") val phase2PlanBudget: Int? = null,
+    @SerializedName("scan_title_cap") val scanTitleCap: Int? = null,
+    @SerializedName("max_runtime_ms") val maxRuntimeMs: Long? = null,
 )
 
 /** One backend host-title seed (ids only, no URLs/secrets). */

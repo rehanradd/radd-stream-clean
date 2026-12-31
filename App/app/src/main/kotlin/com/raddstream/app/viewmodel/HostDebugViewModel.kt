@@ -69,6 +69,20 @@ class HostDebugViewModel @Inject constructor(
                             title = seed.title.orEmpty(),
                         )
                     },
+                    // Nullable wire knobs: old backend (absent)
+                    // or a non-positive value = design defaults,
+                    // never a zeroed partition; sanitized()
+                    // clamps whatever positive value arrives.
+                    seedPlanBudget = remote.seedPlanBudget
+                        ?.takeIf { it > 0 } ?: 750,
+                    coveragePlanBudget = remote.coveragePlanBudget
+                        ?.takeIf { it > 0 } ?: 6000,
+                    phase2PlanBudget = remote.phase2PlanBudget
+                        ?.takeIf { it > 0 } ?: 750,
+                    scanTitleCap = remote.scanTitleCap
+                        ?.takeIf { it > 0 } ?: 2000,
+                    maxRuntimeMs = remote.maxRuntimeMs
+                        ?.takeIf { it > 0 } ?: 3_600_000,
                 ).sanitized()
                 if (!config.enabled) {
                     _log.value += "Host Debug disabled by backend config.\n"

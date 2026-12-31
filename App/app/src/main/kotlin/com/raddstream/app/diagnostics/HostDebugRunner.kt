@@ -55,6 +55,25 @@ class HostDebugRunner(
         emit("startedMs=$started targetTitles=${totalTitles.coerceIn(1, 200)}")
         emit("config " + cfg.summary())
         emit(deviceLine)
+        // Partitioned budget (31 Dec 2026): reserved
+        // seed/coverage/phase-2 plan-call partitions + time
+        // partition, replacing the one shared MAX_PLAN_CALLS
+        // that let seed/coverage spend zero phase-2 (1537 run).
+        val budget = HostDebugBudget(
+            seedBudget = cfg.seedPlanBudget,
+            coverageBudget = cfg.coveragePlanBudget,
+            phase2Budget = cfg.phase2PlanBudget,
+            scanTitleCap = cfg.scanTitleCap,
+            maxRuntimeMs = cfg.maxRuntimeMs,
+            startedMs = started,
+        )
+        emit(
+            "BUDGET seed=${cfg.seedPlanBudget} " +
+                "coverage=${cfg.coveragePlanBudget} " +
+                "phase2=${cfg.phase2PlanBudget} " +
+                "scanTitleCap=${cfg.scanTitleCap} " +
+                "maxRuntimeMs=${cfg.maxRuntimeMs}",
+        )
         // EVERY-host coverage (owner order 31 Dec 2026): backend
         // host_debug.hosts is the universe (every enabled registry
         // host). Random titles alone can miss a host, so phase 1
@@ -112,13 +131,20 @@ class HostDebugRunner(
         val testedHosts = LinkedHashSet<String>()
         // Hunt plans exclude tested hosts; depth plans must not, or
         // phase 2 could never test a host a second time.
-        val planCache = HashMap<Pair<Long, Boolean>, RecipePlan?>()
-        val planDiag = HashMap<Pair<Long, Boolean>, String>()
+        // Cache key carries the seed target host: a targeted
+        // seed plan stops as soon as its host is in hand, so it
+        // is a PARTIAL plan and must never be served as the
+        // full coverage plan for the same work (and vice versa
+        // a full coverage plan may serve a seed fallback).
+        val planCache = HashMap<Triple<Long, Boolean, String>, RecipePlan?>()
+        val planDiag = HashMap<Triple<Long, Boolean, String>, String>()
         val scannedWorks = HashSet<Long>()
+        val coverageScannedWorks = HashSet<Long>()
         var tested = 0
         var scanned = 0
-        var planCalls = 0
-        var budgetExhausted = false
+        var coverageScanned = 0
+        var coverageStopReason = "browse_exhausted"
+        val seedSkippedHosts = LinkedHashMap<String, String>()
         val recipeRelease = HashMap<String, Long>()
         val hostTestCount = HashMap<String, Int>()
         val testedWorkHosts = HashSet<Pair<Long, String>>()
@@ -127,10 +153,21 @@ class HostDebugRunner(
         // containsAll(expected) never stopped the walk. Stop as
         // soon as every still-UNTESTED expected host is in hand;
         // tested hosts in hand add nothing to coverage.
-        fun huntDone(hosts: Set<String>): Boolean =
-            expected.isNotEmpty() && hosts.containsAll(
-                expected.filter { it !in testedHosts }.toSet(),
-            )
+        fun huntDone(
+            hosts: Set<String>,
+            targetHost: String? = null,
+        ): Boolean =
+            // Targeted seed stop: a seed fetch stops when the
+            // SEED host is in hand, not when every untested
+            // expected host is (that made failing alias seeds
+            // deep-walk hunting hosts they were never for).
+            if (targetHost != null) {
+                targetHost.lowercase() in hosts
+            } else {
+                expected.isNotEmpty() && hosts.containsAll(
+                    expected.filter { it !in testedHosts }.toSet(),
+                )
+            }
 
         suspend fun testHost(
             host: String, title: String, workId: Long,
@@ -195,6 +232,9 @@ class HostDebugRunner(
             releaseId: Int,
             allowPrepare: Boolean = true,
             hunt: Boolean = true,
+            phase: HostDebugPhase = HostDebugPhase.COVERAGE,
+            targetHost: String? = null,
+            unit: HostDebugUnitCap? = null,
         ): RecipePlan? {
             var merged: RecipePlan? = null
             val seenKeys = LinkedHashSet<String>()
@@ -231,12 +271,16 @@ class HostDebugRunner(
                 val band = bands.elementAt(bandIndex++)
                 var waves = 0
                 while (waves < (if (hunt) MAX_WAVES_PER_BAND else 1)) {
-                    if (planCalls >= MAX_PLAN_CALLS) {
-                        budgetExhausted = true
+                    // Deadline + this phase's partition only:
+                    // seed/coverage spend can never touch the
+                    // phase-2 reserve (HostDebugBudget).
+                    if (budget.pastDeadline(
+                            phase, System.currentTimeMillis(),
+                        ) || !budget.trySpend(phase, unit)
+                    ) {
                         return merged?.takeIf { it.recipes.isNotEmpty() }
                     }
                     waves++
-                    planCalls++
                     val result = runCatching {
                         catalog.playV2(
                             releaseId, legacyReleaseId = false,
@@ -267,7 +311,7 @@ class HostDebugRunner(
                     }
                     if (freshKeys.isEmpty()) break
                     absorb(next.recipes, next)
-                    if (huntDone(hostsInHand())) return merged
+                    if (huntDone(hostsInHand(), targetHost)) return merged
                     if (next.hasMoreRecipes == false) break
                     val total = next.totalRecipes
                     if (total != null && total > 0 && excludeIds.size >= total) break
@@ -277,10 +321,11 @@ class HostDebugRunner(
             // vidrock_dl, gd_*) never appear in a play plan; their
             // recipes ride prepare qualities. Without this they are
             // missed by construction, however deep the play scan.
-            if (hunt && allowPrepare && planCalls < MAX_PLAN_CALLS &&
-                !huntDone(hostsInHand())
+            if (hunt && allowPrepare &&
+                !huntDone(hostsInHand(), targetHost) &&
+                !budget.pastDeadline(phase, System.currentTimeMillis()) &&
+                budget.trySpend(phase, unit)
             ) {
-                planCalls++
                 val prepare = runCatching {
                     catalog.prepareDownload(releaseId, legacyReleaseId = false)
                 }.getOrNull()
@@ -295,10 +340,30 @@ class HostDebugRunner(
             return merged?.takeIf { it.recipes.isNotEmpty() }
         }
 
-        suspend fun planFor(workId: Long, hunt: Boolean = true): RecipePlan? {
-            val cacheKey = workId to hunt
+        suspend fun planFor(
+            workId: Long,
+            hunt: Boolean = true,
+            phase: HostDebugPhase = HostDebugPhase.COVERAGE,
+            targetHost: String? = null,
+            unit: HostDebugUnitCap? = null,
+        ): RecipePlan? {
+            val cacheKey = Triple(workId, hunt, targetHost?.lowercase() ?: "")
             if (planCache.containsKey(cacheKey)) return planCache[cacheKey]
+            // A full coverage plan already fetched for this work
+            // serves a targeted seed fallback for free; a partial
+            // targeted plan never serves coverage (key differs).
+            if (targetHost != null) {
+                val fullKey = Triple(workId, true, "")
+                if (planCache.containsKey(fullKey)) {
+                    return planCache[fullKey]
+                }
+            }
             if (scannedWorks.add(workId)) scanned++
+            if (phase == HostDebugPhase.COVERAGE &&
+                coverageScannedWorks.add(workId)
+            ) {
+                coverageScanned++
+            }
             val detail = runCatching { catalog.getWorkDetailV2(workId) }.getOrNull()
             // Spread releases: distinct season/episode/resolution
             // first (series first-8 are same-host episodes), cap 24.
@@ -312,7 +377,12 @@ class HostDebugRunner(
             var tried = 0
             var noNewHostPrints = 0
             for (releaseId in releaseIds) {
-                if (budgetExhausted) break
+                if (budget.pastDeadline(phase, System.currentTimeMillis()) ||
+                    !budget.canSpend(phase) ||
+                    unit?.exhausted == true
+                ) {
+                    break
+                }
                 tried++
                 val before = plan?.recipes.orEmpty()
                     .map { (it.host ?: "unknown").lowercase() }.toSet()
@@ -321,13 +391,16 @@ class HostDebugRunner(
                     releaseId,
                     allowPrepare = tried <= MAX_PREPARE_PRINTS,
                     hunt = hunt,
+                    phase = phase,
+                    targetHost = targetHost,
+                    unit = unit,
                 )
                 if (next != null) {
                     plan = plan?.mergedWith(next) ?: next
                 }
                 val hosts = plan?.recipes.orEmpty()
                     .map { (it.host ?: "unknown").lowercase() }.toSet()
-                if (huntDone(hosts)) break
+                if (huntDone(hosts, targetHost)) break
                 // Bound the hunt: 24 prints x deep waves per title is
                 // unbounded time when a title only ever serves hosts
                 // already in hand.
@@ -341,7 +414,7 @@ class HostDebugRunner(
             }
             plan = plan?.takeIf { it.recipes.isNotEmpty() }
             planDiag[cacheKey] = "detail=${detail != null} releases=${releases.size} " +
-                "playTried=$tried planCalls=$planCalls recipes=${plan?.recipes?.size ?: 0} " +
+                "playTried=$tried planCalls=${budget.totalCalls} recipes=${plan?.recipes?.size ?: 0} " +
                 "hosts=${plan?.recipes?.map { (it.host ?: "unknown").lowercase() }?.distinct().orEmpty()}"
             planCache[cacheKey] = plan
             plan?.recipes?.forEach { seenHosts += (it.host ?: "unknown").lowercase() }
@@ -357,14 +430,55 @@ class HostDebugRunner(
                 emit("HOST_SEEDS hosts=${seedsByHost.keys.sorted()} " +
                     "seeds=${cfg.hostTitles.size}")
             }
+            val perHostSeedCap = HostDebugBudget.perHostSeedCap(
+                cfg.seedPlanBudget,
+                seedsByHost.keys.count { it in expected },
+            )
             for (host in expected) {
                 if (host in testedHosts) continue
-                for (seed in seedsByHost[host].orEmpty()) {
+                val hostSeeds = seedsByHost[host].orEmpty()
+                if (hostSeeds.isEmpty()) continue
+                // Seed partition/time exhausted: skip this host's
+                // seeds honestly and move on — coverage still
+                // gets its full reserved budget, run never aborts.
+                val seedStop = hostDebugSeedStopReason(
+                    timeCap = budget.pastDeadline(
+                        HostDebugPhase.SEED, System.currentTimeMillis(),
+                    ),
+                    budgetExhausted = !budget.canSpend(HostDebugPhase.SEED),
+                )
+                if (seedStop != null) {
+                    seedSkippedHosts[host] = seedStop
+                    emit("HOST_SEED_SKIPPED host=$host reason=$seedStop " +
+                        "seedCalls=${budget.seedCalls}")
+                    continue
+                }
+                // Per-host cap across all this host's seeds plus
+                // the wrong-print fallback, incl. fallback calls.
+                val seedUnit = HostDebugUnitCap(perHostSeedCap)
+                for (seed in hostSeeds) {
                     if (host in testedHosts) break
+                    if (seedUnit.exhausted) {
+                        emit("HOST_SEED_SKIPPED host=$host " +
+                            "reason=seed_per_host_cap " +
+                            "seedCalls=${budget.seedCalls} " +
+                            "perHostSeedCap=$perHostSeedCap")
+                        break
+                    }
                     var plan = when {
                         seed.releaseId > 0 && seed.releaseId <= Int.MAX_VALUE ->
-                            fetchReleaseDeep(seed.releaseId.toInt())
-                        seed.workId > 0 -> planFor(seed.workId)
+                            fetchReleaseDeep(
+                                seed.releaseId.toInt(),
+                                phase = HostDebugPhase.SEED,
+                                targetHost = host,
+                                unit = seedUnit,
+                            )
+                        seed.workId > 0 -> planFor(
+                            seed.workId,
+                            phase = HostDebugPhase.SEED,
+                            targetHost = host,
+                            unit = seedUnit,
+                        )
                         else -> null
                     }
                     var recipe = plan?.recipes?.firstOrNull {
@@ -375,9 +489,19 @@ class HostDebugRunner(
                     // work does. Try the work's prints before
                     // declaring no_recipe (1f26676: 45 seed misses).
                     if (recipe == null && seed.releaseId > 0 &&
-                        seed.workId > 0 && !budgetExhausted
+                        seed.workId > 0 &&
+                        budget.canSpend(HostDebugPhase.SEED) &&
+                        !budget.pastDeadline(
+                            HostDebugPhase.SEED,
+                            System.currentTimeMillis(),
+                        ) && !seedUnit.exhausted
                     ) {
-                        val workPlan = planFor(seed.workId)
+                        val workPlan = planFor(
+                            seed.workId,
+                            phase = HostDebugPhase.SEED,
+                            targetHost = host,
+                            unit = seedUnit,
+                        )
                         val workRecipe = workPlan?.recipes?.firstOrNull {
                             (it.host ?: "").lowercase() == host
                         }
@@ -411,9 +535,16 @@ class HostDebugRunner(
                         seed.workId, plan, recipe, System.currentTimeMillis())
                 }
             }
+            // Seed phase over: unused seed calls roll into
+            // coverage; the phase-2 reserve stays untouched.
+            budget.closeSeed()
             var poolIndex = 0
-            while (!testedHosts.containsAll(expected) && scanned < MAX_SCAN_TITLES &&
-                !budgetExhausted) {
+            while (!testedHosts.containsAll(expected) &&
+                coverageScanned < cfg.scanTitleCap &&
+                budget.canSpend(HostDebugPhase.COVERAGE) &&
+                !budget.pastDeadline(
+                    HostDebugPhase.COVERAGE, System.currentTimeMillis(),
+                )) {
                 if (poolIndex >= pool.size) {
                     if (browseExhausted) break
                     val before = posts.size
@@ -427,8 +558,17 @@ class HostDebugRunner(
                     continue
                 }
                 val (workId, post) = pool[poolIndex++]
-                if ((workId to true) in planCache) continue
-                val plan = planFor(workId) ?: continue
+                if (Triple(workId, true, "") in planCache) continue
+                // Breadth over depth: one coverage title may
+                // spend at most the per-title cap, so a single
+                // deep title cannot eat the coverage partition.
+                val plan = planFor(
+                    workId,
+                    phase = HostDebugPhase.COVERAGE,
+                    unit = HostDebugUnitCap(
+                        HostDebugBudget.PER_COVERAGE_TITLE_CAP,
+                    ),
+                ) ?: continue
                 val byHost = plan.recipes.groupBy { (it.host ?: "unknown").lowercase() }
                 for (host in expected) {
                     if (host in testedHosts) continue
@@ -438,13 +578,30 @@ class HostDebugRunner(
                         System.currentTimeMillis())
                 }
             }
+            coverageStopReason = hostDebugCoverageStopReason(
+                allTested = testedHosts.containsAll(expected),
+                timeCap = budget.pastDeadline(
+                    HostDebugPhase.COVERAGE, System.currentTimeMillis(),
+                ),
+                budgetExhausted = !budget.canSpend(HostDebugPhase.COVERAGE),
+                scanCap = coverageScanned >= cfg.scanTitleCap,
+                browseExhausted = browseExhausted,
+            )
             emit(
                 "HOST_COVERAGE_DONE tested=${expected.count { it in testedHosts }}" +
-                    "/${expected.size} scannedTitles=$scanned planCalls=$planCalls " +
+                    "/${expected.size} scannedTitles=$scanned " +
+                    "coverageScannedTitles=$coverageScanned " +
+                    "planCalls=${budget.totalCalls} " +
+                    "seedCalls=${budget.seedCalls} " +
+                    "coverageCalls=${budget.coverageCalls} " +
                     "browsePages=$pages browseExhausted=$browseExhausted " +
-                    "budgetExhausted=$budgetExhausted",
+                    "stopReason=$coverageStopReason",
             )
         }
+        // Coverage over (or never opened: no expected hosts):
+        // unused coverage rolls into phase-2 only now, so
+        // phase-2 always starts with at least its reserve.
+        budget.closeCoverage()
         // Phase 2: random-title depth (all hosts in each plan).
         // Walk past the first targetTitles pool rows (90c46dd phase 2
         // re-read the same first 100 phase 1 had scanned) until that
@@ -453,24 +610,38 @@ class HostDebugRunner(
         var phase2NoneShown = 0
         for ((workId, post) in pool) {
             if (phase2Titles >= totalTitles.coerceIn(1, 200)) break
-            // Budget spent in phase 1: do not burn a detail fetch
-            // per remaining pool title for plans that cannot run.
-            if (budgetExhausted &&
-                (workId to false) !in planCache &&
-                (workId to true) !in planCache
-            ) {
-                emit("PHASE2_STOP reason=plan_call_budget_exhausted " +
-                    "planCalls=$planCalls phase2Titles=$phase2Titles")
+            // Only phase-2's OWN budget/time can stop phase-2
+            // now; seed/coverage spend cannot zero it. A cached
+            // plan costs no calls, so budget exhaustion alone
+            // does not stop cached titles — the time cap does.
+            // Only a depth (hunt=false) cache entry is free for
+            // phase-2; a coverage hunt plan is a different key
+            // and planFor(hunt=false) would spend to refetch.
+            val phase2Cached = Triple(workId, false, "") in planCache
+            val phase2Stop = hostDebugPhase2StopReason(
+                timeCap = budget.pastDeadline(
+                    HostDebugPhase.PHASE2, System.currentTimeMillis(),
+                ),
+                budgetExhausted = !budget.canSpend(HostDebugPhase.PHASE2) &&
+                    !phase2Cached,
+            )
+            if (phase2Stop != null) {
+                emit("PHASE2_STOP reason=$phase2Stop " +
+                    "planCalls=${budget.totalCalls} " +
+                    "phase2Calls=${budget.phase2Calls} " +
+                    "phase2Titles=$phase2Titles")
                 break
             }
             val title = post.title
             val t0 = System.currentTimeMillis()
-            val plan = planFor(workId, hunt = false)
+            val plan = planFor(
+                workId, hunt = false, phase = HostDebugPhase.PHASE2,
+            )
             if (plan == null) {
                 if (phase2NoneShown < totalTitles.coerceIn(1, 200)) {
                     phase2NoneShown++
                     emit("TITLE id=$workId name=${title.take(60)} plan=NONE " +
-                        "${planDiag[workId to false].orEmpty()} ms=${System.currentTimeMillis() - t0}")
+                        "${planDiag[Triple(workId, false, "")].orEmpty()} ms=${System.currentTimeMillis() - t0}")
                 }
                 continue
             }
@@ -490,17 +661,37 @@ class HostDebugRunner(
             if (contributed) phase2Titles++
         }
         val missed = expected.filter { it !in testedHosts }
-        emit("SUMMARY testedHostTitles=$tested scannedTitles=$scanned planCalls=$planCalls elapsedMs=${System.currentTimeMillis() - started}")
+        emit(
+            "SUMMARY testedHostTitles=$tested scannedTitles=$scanned " +
+                "planCalls=${budget.totalCalls} " +
+                "seedCalls=${budget.seedCalls} " +
+                "coverageCalls=${budget.coverageCalls} " +
+                "phase2Calls=${budget.phase2Calls} " +
+                "elapsedMs=${System.currentTimeMillis() - started}",
+        )
         emit("HOSTS_EXPECTED=${expected.size} hosts=$expected")
         emit("HOSTS_SEEN=${seenHosts.size} hosts=${seenHosts.sorted()}")
         emit("HOSTS_TESTED=${testedHosts.size} hosts=${testedHosts.sorted()}")
         emit("HOSTS_MISSED=${missed.size} hosts=$missed")
-        missed.forEach {
-            emit("HOST $it MISSED reason=" +
-                (if (budgetExhausted) "plan_call_budget_exhausted"
-                else "no_recipe_in_deep_scan") +
-                " scannedTitles=$scanned planCalls=$planCalls " +
-                "browseExhausted=$browseExhausted")
+        missed.forEach { host ->
+            // Both facts when they apply: seeds skipped for
+            // seed budget/time AND coverage also missed it.
+            val seedSkip = seedSkippedHosts[host]
+            emit(
+                "HOST $host MISSED reason=" +
+                    (seedSkip ?: coverageStopReason) +
+                    (if (seedSkip != null) {
+                        " coverageStopReason=$coverageStopReason"
+                    } else {
+                        ""
+                    }) +
+                    " scannedTitles=$scanned " +
+                    "coverageScannedTitles=$coverageScanned " +
+                    "planCalls=${budget.totalCalls} " +
+                    "seedCalls=${budget.seedCalls} " +
+                    "coverageCalls=${budget.coverageCalls} " +
+                    "browseExhausted=$browseExhausted",
+            )
         }
         val extra = testedHosts.filter { expected.isNotEmpty() && it !in expected }
         if (extra.isNotEmpty()) emit("HOSTS_EXTRA=${extra.size} hosts=$extra")
@@ -751,12 +942,13 @@ class HostDebugRunner(
     }
     companion object {
         const val MAX_BROWSE_PAGES = 60
-        const val MAX_SCAN_TITLES = 2000
         const val MAX_RELEASES_PER_TITLE = 24
         const val MAX_WAVES_PER_BAND = 10
         const val WAVE_BATCH_LIMIT = 6
         const val MAX_TESTS_PER_HOST = 3
-        const val MAX_PLAN_CALLS = 2500
+        // No shared MAX_PLAN_CALLS / MAX_SCAN_TITLES any more:
+        // partitioned budgets + scan cap live in HostDebugBudget
+        // / HostDebugConfig (backend-configurable, clamped).
         const val MAX_NO_NEW_HOST_PRINTS = 4
         const val MAX_PREPARE_PRINTS = 3
         const val MAX_DEPTH_RELEASES = 3

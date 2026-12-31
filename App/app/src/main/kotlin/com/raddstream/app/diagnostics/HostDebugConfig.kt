@@ -37,6 +37,16 @@ data class HostDebugConfig(
     val expectedHosts: List<String> = emptyList(),
     /** Backend host-title index seeds; empty = deep-scan fallback. */
     val hostTitles: List<HostDebugTitleSeed> = emptyList(),
+    /** Partitioned plan-call budgets (31 Dec 2026): reserved
+     *  seed/coverage/phase-2 partitions so no phase can starve
+     *  another (shared 2500 budget zeroed phase-2 in the 1537
+     *  run). Backend-configurable via host_debug, clamped in
+     *  [sanitized]; see HostDebugBudget for isolation/rollover. */
+    val seedPlanBudget: Int = 750,
+    val coveragePlanBudget: Int = 6000,
+    val phase2PlanBudget: Int = 750,
+    val scanTitleCap: Int = 2000,
+    val maxRuntimeMs: Long = 3_600_000,
 ) {
     fun sanitized(): HostDebugConfig = copy(
         titleCount = titleCount.coerceIn(1, 200),
@@ -62,6 +72,11 @@ data class HostDebugConfig(
             it.host.matches(Regex("[a-z0-9_.-]{1,40}")) &&
                 (it.workId > 0 || it.releaseId > 0)
         }.distinctBy { Triple(it.host, it.workId, it.releaseId) }.take(256),
+        seedPlanBudget = seedPlanBudget.coerceIn(100, 3000),
+        coveragePlanBudget = coveragePlanBudget.coerceIn(500, 20_000),
+        phase2PlanBudget = phase2PlanBudget.coerceIn(100, 3000),
+        scanTitleCap = scanTitleCap.coerceIn(100, 5000),
+        maxRuntimeMs = maxRuntimeMs.coerceIn(300_000, 7_200_000),
     )
 
     fun summary(): String =
@@ -69,7 +84,10 @@ data class HostDebugConfig(
             "headerVariant=$headerVariant timeoutMs=$timeoutMs " +
             "probeDepth=$probeDepth playProbe=$playProbe downloadBytes=$downloadBytes " +
             "uploadEnabled=$uploadEnabled autoUploadDefault=$autoUploadDefault " +
-            "expectedHosts=${expectedHosts.size} hostTitles=${hostTitles.size}"
+            "expectedHosts=${expectedHosts.size} hostTitles=${hostTitles.size} " +
+            "seedPlanBudget=$seedPlanBudget coveragePlanBudget=$coveragePlanBudget " +
+            "phase2PlanBudget=$phase2PlanBudget scanTitleCap=$scanTitleCap " +
+            "maxRuntimeMs=$maxRuntimeMs"
 }
 
 /** Header variant transform for debug A/B. Names/values stay in-app;
