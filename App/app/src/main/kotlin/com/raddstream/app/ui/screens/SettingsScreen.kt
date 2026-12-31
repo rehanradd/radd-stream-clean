@@ -2144,8 +2144,9 @@ internal fun SettingsContent(
                                 // 23 Dec: the debug doors were wired in
                                 // NavGraph and passed here but never
                                 // rendered. They live behind the version
-                                // tap, debug builds only; Diagnostics
-                                // also needs its bus enabled.
+                                // tap, debug builds only. The internal
+                                // Diagnostics row is NOT here: it renders
+                                // below, outside this harness.
                                 if (showDebugHarness(BuildConfig.DEBUG, showBuildDetails)) {
                                     // Debug-only forced-fallback proof:
                                     // force-fail the best host copy so
@@ -2165,18 +2166,25 @@ internal fun SettingsContent(
                                                 DebugForceFail.toggleForceFailBest()
                                         },
                                     )
-                                    if (showDiagnostics) {
-                                        SettingsNavRow(
-                                            title = "Diagnostics",
-                                            subtitle = null,
-                                            iconRes = R.drawable.ic_action_info,
-                                            actionLabel = "Diagnostics",
-                                            onClick = onOpenDiagnostics,
-                                            divider = false,
-                                        )
-                                    }
                                 }
                             }
+                        }
+                        // Internal only (31 Dec 2026): Host Debug row.
+                        // showDiagnostics is HostDebugGate.ENABLED
+                        // (NavGraph), so flipping the gate off removes
+                        // this row and the route. It must render
+                        // OUTSIDE showDebugHarness (always false) and
+                        // outside the seven-tap build-details block,
+                        // or the page is unreachable in release.
+                        if (showDiagnostics) {
+                            SettingsNavRow(
+                                title = "Diagnostics",
+                                subtitle = "Internal test",
+                                iconRes = R.drawable.ic_action_info,
+                                actionLabel = "Diagnostics",
+                                onClick = onOpenDiagnostics,
+                                divider = false,
+                            )
                         }
                     }
                 }
