@@ -511,6 +511,33 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                 }
             },
         )
+        // Crash queue retry on connectivity return: launch + consent-accept
+        // were the only flush triggers, so opening offline then going online
+        // held reports until the next launch. Consent still gates inside
+        // flush(); the in-flight guard stops a network flap stacking
+        // queued flushes (each retries with backoff) behind the mutex.
+        val internetRequest = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        connectivityManager.registerNetworkCallback(
+            internetRequest,
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (!crashFlushOnNetworkInFlight.compareAndSet(false, true)) return
+                    applicationScope.launch {
+                        try {
+                            runCatching {
+                                CrashReportUploader.flush(
+                                    this@RaddStreamApplication, apiProvider,
+                                )
+                            }
+                        } finally {
+                            crashFlushOnNetworkInFlight.set(false)
+                        }
+                    }
+                }
+            },
+        )
     }
 
     companion object {
@@ -523,6 +550,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
 
         /** The consent-accept crash-flush collector: one per process. */
         private val consentFlushWatcherStarted = AtomicBoolean(false)
+
+        /** One network-return crash flush at a time (flap guard). */
+        private val crashFlushOnNetworkInFlight = AtomicBoolean(false)
 
         /**
          * True when this process is a Robolectric unit test. The runner's
