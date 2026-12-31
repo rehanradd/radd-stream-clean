@@ -1,10 +1,10 @@
 # START HERE — Radd Stream (read this first, 60 seconds)
 
-Updated 31 Dec 2026 ~02:56 PKT · main `0673453` (maps last at `3d13432`/code `2e4e59d`) · CI 5/5 green on 0673453 to verify (rerun release job if needed) · real-signed APK publish in progress (keystore done)
+Updated 31 Dec 2026 ~10:24 PKT · main `bee3f179` · CI green · panel v50 · strict in-app host proof 14/18 = 140/200 · real-signed arm64 + armeabi-v7a APKs published (radd-stream-bee3f17-*)
 
 ## Read order
 1. **This file** — truth, rules, bug→file, feature→file, proof matrix.
-2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,609).
+2. `APP_MAP.md` — app logic + FULL RULES + every app file (1,637).
 3. `BACKEND_MAP.md` — backend logic + every backend file (1,081, 30 Dec inventory) + held dirty list.
 4. `VISUAL_MAP.md` — whole-system picture, identity chain, symptom finder.
 5. `index.json` — same index machine-readable for agents/scripts.

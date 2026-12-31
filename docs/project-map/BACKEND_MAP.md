@@ -3,7 +3,7 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1081 tracked files) at bottom · 18 proven ON + 5 conditional, backend 18/18 != phone proof (4/18), /host-testing 404, dirty held.
+Services API :18082 / Admin :18080 / code-radd.ccwu.cc · Folders · API routes · Admin modules · DB tables/migrations · Hosts/recipes/ranking/scraper · Guards · FULL RULES · EVERY FILE inventory (1081 tracked files) at bottom · 18 proven ON + 5 conditional, backend 18/18 != phone proof (strict 14/18 = 140/200 at app bee3f179, panel v50), /host-testing 404, dirty held.
 
 Checked read-only 29 Dec 2026 ~06:55 PKT, SSH `ubuntu@130.61.40.202`, `~/radd-stream-backend`, host `animepeak0-a1`.
 Git main local only (no remote), HEAD `0aa8ab1`, 41 dirty lines at check. Size ~46G (mostly backups/db/shots).
@@ -175,14 +175,14 @@ Risky held: helper_scripts whitelist removal, panel public /host-testing route, 
 12. Before destructive/irreversible delete: confirm exact scope + backup proof first. Rating target 90+, ~85 reported 29 Dec, not reached.
 13. Update these maps when file/feature/guard changes; save local + GitHub docs/project-map/ + Frankfurt + Mumbai.
 
-## EVERY BACKEND FILE — exhaustive inventory (1081 files, generated 30 Dec 2026, no file omitted)
+## EVERY BACKEND FILE — exhaustive inventory (1081 files, regenerated 31 Dec 2026 ~10:24 PKT, no file omitted)
 Purpose per folder below; feature-owning files also explained in map body above. Regenerate: app `git ls-files`, backend `git ls-files` on Frankfurt.
-
-### `(root)/` (19)
-`.gitignore`, `OWNER_QUEUE.md`, `README.md`, `RECIPE_CHECK_FAST_20261218.md`, `VM_RULES.md`, `batch_prove_all_20261218.json`, `error3986.png`, `error3987.png`, `first3987-1.png`, `first3987-2.png`, `item1-play.png`, `lim3980-launch.png`, `play-card.png`, `play-card2.png`, `playing3984.png`, `playing3986.png`, `playing3986once.png`, `playing3987.png`, `requirements.txt`
 
 ### `.github/workflows/` (1)
 `quarantine-test.yml`
+
+### `(root)/` (19)
+`.gitignore`, `OWNER_QUEUE.md`, `README.md`, `RECIPE_CHECK_FAST_20261218.md`, `VM_RULES.md`, `batch_prove_all_20261218.json`, `error3986.png`, `error3987.png`, `first3987-1.png`, `first3987-2.png`, `item1-play.png`, `lim3980-launch.png`, `play-card.png`, `play-card2.png`, `playing3984.png`, `playing3986.png`, `playing3986once.png`, `playing3987.png`, `requirements.txt`
 
 ### `admin/` (1)
 `README.md`
@@ -324,45 +324,6 @@ Purpose per folder below; feature-owning files also explained in map body above.
 
 ### `tools/` (49)
 `README.md`, `cast_fill_keyless.py`, `deterministic_miss_serving_repair.py`, `domain_doctor_checklist.py`, `domain_watch.py`, `download_primary_repair.py`, `hidden_duplicate_merged_mark.py`, `host_detail_report.py`, `host_proof_matrix.py`, `host_recipe_audit20.py`, `host_recipe_checklist.py`, `host_table.py`, `host_truth_sync.py`, `lane_audit.py`, `live_import_prepare.py`, `metadata_safe_fill.py`, `metadata_tail_fill.py`, `mobile_home_prover.py`, `mumbai_queue_slice.py`, `old_feature_checklist.py`, `per_title_emit_counts.py`, `primary_ranking_repair.py`, `probe_guards_audit.py`, `probe_settings_seed.py`, `proven_heights_repair.py`, `proven_recipe_rows.py`, `publish_guard.py`, `quality_truth_sync.py`, `ranking_apply.py`, `ranking_diversity_audit.py`, `ranking_rebuild_dryrun_dead.py`, `ranking_score_fields_audit.py`, `recheck_consumer.py`, `recheck_queue.py`, `recipe_harness.py`, `registry_lint_repair_20261224.py`, `registry_template_lint.py`, `remaining_hosts_audit.py`, `sanitized_audit_summary.py`, `series_first_air_year_repair.py`, `slice_check.py`, `smeared_size_repair.py`, `test_api_smoke.py`, `test_downloader_truth.py`, `title_downloadable_repair.py`, `title_list_100.py`, `truth_gate_repair.py`, `ui_screens_checklist.py`, `unknown_height_queue.py`
-
-### Backend dirty/untracked at 30 Dec check (held, do not apply/delete blindly)
-```
- M admin/panel/admin_v2/README.md
- M api/README.md
- M config/README.md
- M config/registries/README.md
- M db/migrations/README.md
- M ranking/README.md
- M recipes/README.md
- M scraper/README.md
- M staging/deadline2h/gen_lanes_yield.py
- M staging/deadline2h/merge_loop_unproven12.py
- M tests/test_branding_design_ads_save_doors.py
- M tests/test_control_set_save_door.py
- M tests/test_heavy_load_slot_adoption.py
- M tests/test_helper_scripts.py
- M tests/test_multimovies_field_map.py
- M tests/test_play_speed_20261223.py
- M tests/test_season_search_identity_20261224.py
- M tools/README.md
- M tools/mobile_home_prover.py
-?? .publish.lock
-?? AGENTS.md
-?? admin/panel/tests/
-?? crash_reports/
-?? debug_reports/
-?? fix_vixsrc_pattern.py
-?? recipes/hubcloud_recipe.py
-?? recipes/termux-import-20261226/
-?? shots/
-?? tests/test_admin_host_testing_page.py
-?? tests/test_apk4776_slim_panel_gate.py
-?? tests/test_metadata_api_all_use_20261225.py
-?? tools/host_diagnose.py
-?? tools/host_play_matrix.py
-?? tools/live_validate_batch.py
-?? ui_tree.sh
-```
 
 ## Update protocol
 After every milestone: update START_HERE.md + maps + index.json, copy all 5 files to local `~/workspace/project-map/`, GitHub `docs/project-map/` (main, CI green), Frankfurt `~/project-map/`, Mumbai `~/project-map/`; sha256 identical in all 4 places or not done.

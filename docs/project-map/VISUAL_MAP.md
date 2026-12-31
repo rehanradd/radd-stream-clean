@@ -3,9 +3,9 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth 4/18 vs backend 18/18 · FULL RULES · File counts: app 1609 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth strict 14/18 = 140/200 (app bee3f179, panel v50) vs backend 18/18 · FULL RULES · File counts: app 1637 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
-Updated 31 Dec 2026 ~02:56 PKT, app main 0673453. Simple words. No UI changes. Only `main` branch.
+Updated 31 Dec 2026 ~10:24 PKT, app main bee3f179 (CI green, panel v50, strict 14/18 = 140/200). Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
 **Before new work:** search this map + grep name. Duplicate feature under new name = wrong.

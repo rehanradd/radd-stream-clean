@@ -1,9 +1,9 @@
 {
  "project": "Radd Stream",
  "updated": "2026-12-31",
- "main_head": "0673453",
- "code_head": "0673453",
- "ci": "5/5 green at 2e4e59d; 0673453 to verify (rerun release job if needed after KEY_PASSWORD fix)",
+ "main_head": "bee3f179",
+ "code_head": "bee3f179",
+ "ci": "green at bee3f179 (panel v50)",
  "read_order": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -18,12 +18,12 @@
   "mumbai": "ubuntu@92.4.95.252:~/project-map/"
  },
  "counts": {
-  "app_tracked_files": 1609,
+  "app_tracked_files": 1637,
   "backend_tracked_files": 1081,
-  "host_proof_in_app": "4/18 (strict, old count; device lane running on 4461da0)",
+  "host_proof_in_app": "14/18 strict play+download = 140/200 (bee3f179, panel v50)",
   "backend_rotation": "18/18 (not host proof)",
-  "rating_target": "90+",
-  "rating_reported": "~85 on 2026-12-29, not reached"
+  "rating_target": "200 (10 pts/host strict play+download)",
+  "rating_reported": "140/200 at bee3f179"
  },
  "identity_chain": [
   "Detail",
