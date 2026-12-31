@@ -83,6 +83,23 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun exactTierBandsPaintCategoryNeverExactHeight() {
+        // Hubcloud device 31 Dec 2026: Dhurandhar sheet said 302p
+        // while the saved row said 360p; Stranger Things winner
+        // band 640p under a 720p sheet/saved label. Exact tier is
+        // mint truth only; every painted label is the category.
+        assertEquals("360p", bandDisplayName("302p"))
+        assertEquals("360p", shortBandLabel("302p"))
+        assertEquals("720p HD", bandDisplayName("640p"))
+        assertEquals("720p", shortBandLabel("640p"))
+        assertEquals("1440p", bandDisplayName("1350p"))
+        assertEquals("1440p", shortBandLabel("1350p"))
+        assertEquals("240p", shortBandLabel("200p"))
+        assertEquals("144p", shortBandLabel("120p"))
+        assertEquals("480p", shortBandLabel("540p"))
+    }
+
+    @Test
     fun bestForLineIsPlainAndNullWhenUnknown() {
         assertEquals("Sharp on big screens", bestForLine("1080p"))
         assertEquals("Best for phones", bestForLine("720p"))

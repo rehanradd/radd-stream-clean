@@ -76,9 +76,16 @@ internal fun <T> List<T>.sortedByBandHeight(band: (T) -> String): List<T> =
 /** Number + plain word, never a number alone and never a word alone. */
 fun bandDisplayName(band: String): String = when (QualityCategory.labelOf(band) ?: band.trim().lowercase()) {
     "2160p" -> "4K Ultra HD"
+    "1440p" -> "1440p"
     "1080p" -> "1080p Full HD"
     "720p" -> "720p HD"
     "480p" -> "480p"
+    // Every QualityCategory must paint here: a missing category
+    // fell to else and leaked the exact mint tier (hubcloud
+    // Dhurandhar sheet 302p vs saved 360p, 31 Dec 2026).
+    "360p" -> "360p"
+    "240p" -> "240p"
+    "144p" -> "144p"
     "sd" -> "SD"
     // A band that names no quality must not paint its wire word
     // ("unspecified") as a quality claim.
@@ -89,9 +96,13 @@ fun bandDisplayName(band: String): String = when (QualityCategory.labelOf(band) 
 /** Sheet label: quality only, no extra words (user order 13 Dec 2026). */
 fun shortBandLabel(band: String): String = when (QualityCategory.labelOf(band) ?: band.trim().lowercase()) {
     "2160p" -> "4K"
+    "1440p" -> "1440p"
     "1080p" -> "1080p"
     "720p" -> "720p"
     "480p" -> "480p"
+    "360p" -> "360p"
+    "240p" -> "240p"
+    "144p" -> "144p"
     "sd" -> "SD"
     "unspecified", "unknown", "" -> "Standard"
     else -> band.trim()
@@ -1438,7 +1449,7 @@ fun readyDownloadLabel(
     // whole-copy size reads "Copy size …" — the bare bytes priced
     // a 480p pick with the whole copy as if it were the 480p file.
     val size = option.sizeLine?.let { " · $it" }.orEmpty()
-    return "Download · ${option.band}$size"
+    return "Download · ${shortBandLabel(option.band)}$size"
 }
 
 /**
