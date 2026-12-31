@@ -81,6 +81,34 @@ class PreResolveTest {
     }
 
     @Test
+    fun `premium best playable skips a linkless top print for a playable lower print`() {
+        // 31 Dec 2026: premium returned the raw best print even with
+        // no usable client link, so Play dead-ended while a lower
+        // print could play (and Download verified server-side).
+        val layout = ReleaseLayoutBuilder.build(
+            "movie",
+            listOf(
+                ReleaseDetail(id = 22, quality = "1080p"),
+                ReleaseDetail(
+                    id = 11, quality = "720p",
+                    sources = listOf(streamSource("h720")),
+                ),
+            ),
+        )
+
+        assertEquals(
+            11,
+            bestPlayablePrintOf(layout, premiumAccess = true, freeQualityCap = "720p")?.releaseId,
+        )
+        // No playable print at all: the bare top print still returns,
+        // so playPrint can ask the server bundle by releaseId.
+        assertEquals(
+            22,
+            bestPlayablePrintOf(movieLayout(), premiumAccess = true, freeQualityCap = "720p")?.releaseId,
+        )
+    }
+
+    @Test
     fun `best playable print is null when no free print remains`() {
         val layout = ReleaseLayoutBuilder.build(
             "movie",

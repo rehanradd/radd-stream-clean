@@ -9130,14 +9130,19 @@ class DetailViewModel @Inject constructor(
             playPrint(start, external)
             return
         }
+        // 31 Dec 2026 (Dhurandhar/Ramayana/Doomsday): a print whose
+        // client links are all unusable (empty, page-dead, blank
+        // handle/address) is NOT proof nothing can play. Download
+        // verifies server-side by releaseId (prepareDownload) and
+        // started on these titles; the play bundle below is the
+        // same server-side-by-releaseId answer (fetchPlayV2Bundle).
+        // The old gate dead-ended here BEFORE that call, so Play
+        // said "Nothing playable on this print yet" while Download
+        // worked. Keep link nullable: bundle first, and only a
+        // failed/empty bundle earns the message (fallback below).
         val link = print.links.firstOrNull { it.playableHere } ?:
             print.links.firstOrNull { it.isProviderPage } ?:
             print.links.firstOrNull { it.keepable }
-        if (link == null) {
-            _uiState.update { it.copy(actionMessage = "Nothing playable on this print yet.") }
-            endPlayResolve()
-            return
-        }
         // Reverse reuse (8 Dec 2026): a copy of this print is already on the device —
         // play the file instead of paying for the bundle call. Any link of the print
         // counts: every copy of a print is the same quality, so the first downloaded
@@ -9155,7 +9160,7 @@ class DetailViewModel @Inject constructor(
             cancelWarmForLocalPlay()
             endPlayResolve()
             // MM top-10 #6: this print launched — remember it for the next visit.
-            rememberPlayedPrint(print, link)
+            link?.let { rememberPlayedPrint(print, it) }
             stageLocalPlay(localUri, print.season, print.episodeFrom)
             val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
             viewModelScope.launch {
@@ -9200,7 +9205,7 @@ class DetailViewModel @Inject constructor(
             if (cached != null && playV2Bundle(cached, print, external, generationAtStart)) {
                 crowned = true
                 // MM top-10 #6: this print launched — remember it for the next visit.
-                rememberPlayedPrint(print, link)
+                link?.let { rememberPlayedPrint(print, it) }
                 return@launch
             }
             // DT-1: the bundle call is the one slow stage — publish it
@@ -9229,7 +9234,7 @@ class DetailViewModel @Inject constructor(
             if (playedV2) {
                 crowned = true
                 // MM top-10 #6: this print launched — remember it for the next visit.
-                rememberPlayedPrint(print, link)
+                link?.let { rememberPlayedPrint(print, it) }
             }
             if (!playedV2) {
                 // Salaar (2026-11-12): a premium print the server would not
@@ -9262,7 +9267,7 @@ class DetailViewModel @Inject constructor(
                 // 3902: a launch plan the bundle path never consumed
                 // (no bundle answer at all) stages under the fallback
                 // handle instead of leaking into the next title's play.
-                (pendingManualRecipePlan ?: pendingAutoRecipePlan)?.let { plan ->
+                if (link != null) (pendingManualRecipePlan ?: pendingAutoRecipePlan)?.let { plan ->
                     // Pending launch plan came from the ladder:
                     // stamp the layout generation (Generation P1).
                     PlayerSessionStore.Instance.stageRecipePlan(
@@ -9277,6 +9282,15 @@ class DetailViewModel @Inject constructor(
                 pendingManualRecipePlan = null
                 pendingAutoRecipePlan = null
                 // MM top-10 #6: this print launched — remember it for the next visit.
+                if (link == null) {
+                    // Bundle answered nothing and there is no client
+                    // link to fall back on: now the message is true.
+                    _uiState.update {
+                        it.copy(actionMessage = "Nothing playable on this print yet.")
+                    }
+                    endPlayResolve()
+                    return@launch
+                }
                 rememberPlayedPrint(print, link)
                 crowned = true
                 playLink(link, external, print.season, print.episodeFrom, siblingBackupHandles(print, link))

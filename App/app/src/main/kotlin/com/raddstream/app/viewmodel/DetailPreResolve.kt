@@ -232,16 +232,25 @@ internal fun bestPlayablePrintOf(
     premiumAccess: Boolean,
     freeQualityCap: String,
 ): RankedPrint? {
-    if (premiumAccess) return bestPrintOf(layout)
     val all = layout?.let {
         it.workPrints +
             it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } } +
             it.seasons.flatMap { season -> season.packedPrints }
     }.orEmpty()
-    val allowed = all.filter {
+    val allowed = if (premiumAccess) all else all.filter {
         !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
     }
+    // 31 Dec 2026: playable-first for EVERY caller. Premium used to
+    // return the raw best print even when its links were all dead/
+    // unusable while a lower print could play (playPrint then said
+    // "Nothing playable on this print yet"). A print with a provider
+    // page or a keepable link outranks a bare print; the bare-print
+    // fallback stays last so playPrint can still ask the server
+    // bundle by releaseId, exactly as Download prepare does.
     return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
+        ?: allowed.filter { print ->
+            print.opensProviderPage || print.links.any { it.keepable }
+        }.maxByOrNull { it.rankKey }
         ?: allowed.maxByOrNull { it.rankKey }
 }
 
