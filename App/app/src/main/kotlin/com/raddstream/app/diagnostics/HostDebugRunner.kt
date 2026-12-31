@@ -415,6 +415,42 @@ class HostDebugRunner(
                     merged = merged?.mergedWith(next) ?: next
                 }
             }
+            // Download-prepare fetch, shared by the targeted-first
+            // and after-waves paths below. Spends one budget unit
+            // exactly like a play wave; failure = no recipes,
+            // named in the report, never a crash.
+            suspend fun fetchPrepareRecipes(): List<WireRecipe> {
+                if (budget.pastDeadline(
+                        phase, System.currentTimeMillis(),
+                    ) || !budget.trySpend(phase, unit)
+                ) {
+                    return emptyList()
+                }
+                val prepare = runCatching {
+                    catalog.prepareDownload(releaseId, legacyReleaseId = false)
+                }.onFailure { notePlanFetchError("prepare", it) }
+                    .getOrNull() ?: return emptyList()
+                return prepare.recipes +
+                    prepare.qualities.flatMap { it.recipes }
+            }
+            // F3: a targeted seed fetch must not let play waves
+            // spend the whole unit/phase budget before prepare
+            // runs — a download-only seed host (hubcloud_dl class)
+            // then never gets its prepare call on this release.
+            // Fetch prepare FIRST for a target, but hold the
+            // recipes aside and absorb them only after the waves,
+            // so a play recipe for the same host still wins the
+            // one-per-host merge and prepare only fills hosts the
+            // play plan never served. Cost: one prepare call per
+            // targeted release even when play would have found
+            // the target alone (bounded by the per-host seed cap).
+            val prepareFirst =
+                hostDebugPrepareFirst(targetHost, hunt, allowPrepare)
+            val heldPrepare = if (prepareFirst) {
+                fetchPrepareRecipes()
+            } else {
+                emptyList()
+            }
             val bands = LinkedHashSet<String?>()
             bands += null
             var bandIndex = 0
@@ -429,6 +465,13 @@ class HostDebugRunner(
                             phase, System.currentTimeMillis(),
                         ) || !budget.trySpend(phase, unit)
                     ) {
+                        // Budget/deadline stop: held prepare recipes
+                        // were already paid for — absorb before
+                        // returning or a download-only target found
+                        // by prepare is thrown away.
+                        if (heldPrepare.isNotEmpty()) {
+                            absorb(heldPrepare, null)
+                        }
                         return merged?.takeIf { it.recipes.isNotEmpty() }
                     }
                     waves++
@@ -469,7 +512,12 @@ class HostDebugRunner(
                     }
                     if (freshKeys.isEmpty()) break
                     absorb(next.recipes, next)
-                    if (huntDone(hostsInHand(), targetHost)) return merged
+                    if (huntDone(hostsInHand(), targetHost)) {
+                        if (heldPrepare.isNotEmpty()) {
+                            absorb(heldPrepare, null)
+                        }
+                        return merged
+                    }
                     if (next.hasMoreRecipes == false) break
                     val total = next.totalRecipes
                     if (total != null && total > 0 && excludeIds.size >= total) break
@@ -479,22 +527,17 @@ class HostDebugRunner(
             // vidrock_dl, gd_*) never appear in a play plan; their
             // recipes ride prepare qualities. Without this they are
             // missed by construction, however deep the play scan.
-            if (hunt && allowPrepare &&
-                !huntDone(hostsInHand(), targetHost) &&
-                !budget.pastDeadline(phase, System.currentTimeMillis()) &&
-                budget.trySpend(phase, unit)
+            // Targeted fetches already paid for prepare up front
+            // (heldPrepare); absorb it now that play recipes had
+            // first claim on the one-per-host merge. Untargeted
+            // coverage prepares here, after the waves, only while
+            // hosts are still missing.
+            if (heldPrepare.isNotEmpty()) {
+                absorb(heldPrepare, null)
+            } else if (!prepareFirst && hunt && allowPrepare &&
+                !huntDone(hostsInHand(), targetHost)
             ) {
-                val prepare = runCatching {
-                    catalog.prepareDownload(releaseId, legacyReleaseId = false)
-                }.onFailure { notePlanFetchError("prepare", it) }
-                    .getOrNull()
-                if (prepare != null) {
-                    absorb(
-                        prepare.recipes +
-                            prepare.qualities.flatMap { it.recipes },
-                        null,
-                    )
-                }
+                absorb(fetchPrepareRecipes(), null)
             }
             return merged?.takeIf { it.recipes.isNotEmpty() }
         }
@@ -547,10 +590,15 @@ class HostDebugRunner(
                 tried++
                 val before = plan?.recipes.orEmpty()
                     .map { (it.host ?: "unknown").lowercase() }.toSet()
-                // Prepare can be slow server-side: first prints only.
+                // Prepare on every print (F3): the old first-3-
+                // prints cap missed a download-only recipe living
+                // on print 4+ by construction. Cost is bounded by
+                // the caller's unit cap (per-title coverage cap /
+                // per-host seed cap) and huntDone breaks above;
+                // tradeoff is more prepare calls per title.
                 val next = fetchReleaseDeep(
                     releaseId,
-                    allowPrepare = tried <= MAX_PREPARE_PRINTS,
+                    allowPrepare = true,
                     hunt = hunt,
                     phase = phase,
                     targetHost = targetHost,
@@ -1317,12 +1365,22 @@ class HostDebugRunner(
         // partitioned budgets + scan cap live in HostDebugBudget
         // / HostDebugConfig (backend-configurable, clamped).
         const val MAX_NO_NEW_HOST_PRINTS = 4
-        const val MAX_PREPARE_PRINTS = 3
         const val MAX_DEPTH_RELEASES = 3
         const val MAX_PLAYLIST_BYTES = 1_048_576
         const val MAX_PLAN_FETCH_ERROR_LINES = 40
     }
 }
+
+/** F3 prepare ordering: only a targeted seed hunt fetches
+ *  prepare before the play waves (held aside, absorbed after),
+ *  so wave spend cannot starve the one call that can serve a
+ *  download-only seed host. Untargeted coverage keeps prepare
+ *  after the waves; depth (hunt=false) never prepares. */
+internal fun hostDebugPrepareFirst(
+    targetHost: String?,
+    hunt: Boolean,
+    allowPrepare: Boolean,
+): Boolean = hunt && allowPrepare && targetHost != null
 
 /** Hosts to exclude server-side on the next /play hunt call: every
  *  expected host already tested or already in hand for this title,

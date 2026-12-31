@@ -235,4 +235,14 @@ class HostDebugCoverageTest {
             ),
         )
     }
+
+    @Test fun prepareFirstOnlyForTargetedSeedHunt() {
+        // F3: download-only seed host must get its prepare call
+        // before play waves spend the budget; coverage/depth
+        // ordering unchanged.
+        assertTrue(hostDebugPrepareFirst("hubcloud_dl", true, true))
+        assertEquals(false, hostDebugPrepareFirst(null, true, true))
+        assertEquals(false, hostDebugPrepareFirst("hubcloud_dl", false, true))
+        assertEquals(false, hostDebugPrepareFirst("hubcloud_dl", true, false))
+    }
 }
