@@ -7656,8 +7656,15 @@ class DetailViewModel @Inject constructor(
                     fun fetch(u: String): String {
                         val startedMs = android.os.SystemClock.elapsedRealtime()
                         val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
-                        headers.forEach { (k, v) ->
-                            if (v.isNotBlank()) c.setRequestProperty(k, v)
+                        com.raddstream.app.http.HttpHeaders
+                            .sanitize(headers)
+                            .forEach { (k, v) ->
+                                c.setRequestProperty(k, v)
+                            }
+                        if ("user-agent" in com.raddstream.app.http
+                                .HttpHeaders.removedNames(headers)
+                        ) {
+                            c.setRequestProperty("User-Agent", "")
                         }
                         c.connectTimeout = 5000; c.readTimeout = 5000
                         try {
@@ -10051,6 +10058,10 @@ class DetailViewModel @Inject constructor(
             val mergedHeaders = com.raddstream.app.http.HttpHeaders.merge(
                 currentRecipe?.headers.orEmpty(),
                 winner.headers,
+                // Recipe-level removal wins over the candidate
+                // identity too, not only output removal.
+                currentRecipe?.headers.orEmpty()
+                    .filterValues { it.isBlank() },
                 currentRecipe?.outputHeaders.orEmpty()
                     .filterValues { it.isBlank() },
             )

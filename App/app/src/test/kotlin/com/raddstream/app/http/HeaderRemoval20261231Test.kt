@@ -148,9 +148,16 @@ class HeaderRemoval20261231Test {
         }
         val minted = (RecipeEngine().mint(recipe, transport)
             as RecipeOutcome.Minted).minted
-        // Step fetch: no Referer/Sec-Fetch on the wire shape.
-        assertFalse(sent.keys.any { it.equals("Referer", true) })
-        assertFalse(sent.keys.any { it.equals("Sec-Fetch-Dest", true) })
+        // Step fetch: no Referer/Sec-Fetch value on the wire
+        // shape; blank removal markers ride to the transport
+        // so Brand UA / session Cookie cannot refill them.
+        assertTrue(sent.entries.none {
+            it.key.equals("Referer", true) && it.value.isNotBlank()
+        })
+        assertTrue(sent.entries.none {
+            it.key.equals("Sec-Fetch-Dest", true) &&
+                it.value.isNotBlank()
+        })
         // Final media identity: Origin-only wire shape + markers.
         assertEquals(
             mapOf(

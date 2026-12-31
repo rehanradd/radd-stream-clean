@@ -1113,7 +1113,13 @@ class HostDebugRunner(
                 }
                 val extractor = android.media.MediaExtractor()
                 try {
-                    extractor.setDataSource(targetUrl, minted.headers)
+                    extractor.setDataSource(
+                        targetUrl,
+                        // Blank markers must not reach the wire
+                        // as empty Referer/Cookie headers.
+                        com.raddstream.app.http.HttpHeaders
+                            .sanitize(minted.headers),
+                    )
                     val tracks = (0 until extractor.trackCount).map { i ->
                         val format = extractor.getTrackFormat(i)
                         format.getString(android.media.MediaFormat.KEY_MIME) ?: "?"
@@ -1139,6 +1145,21 @@ class HostDebugRunner(
      *  re-applied per hop, same as DLBYTES), capped body. Null on
      *  any non-2xx/network failure; URL never logged. */
     /** (body, httpStatus): status 0 = network failure. */
+    /** Manual-fetch wire headers for one hop: sanitised, and
+     *  Cookie/Authorization gated to the start host exactly
+     *  like the player (raw replay leaked them cross-host on
+     *  every redirect hop and sent forbidden Host/Range). */
+    private fun hopHeaders(
+        startUrl: String,
+        hopUrl: String,
+        headers: Map<String, String>,
+    ): Map<String, String> = com.raddstream.app.http.HttpHeaders
+        .sanitize(
+            com.raddstream.app.http.HttpHeaders.forTarget(
+                headers, startUrl, hopUrl,
+            ),
+        )
+
     private fun fetchPlaylistText(
         startUrl: String,
         headers: Map<String, String>,
@@ -1151,10 +1172,12 @@ class HostDebugRunner(
             conn.instanceFollowRedirects = false
             conn.connectTimeout = cfg.timeoutMs.toInt()
             conn.readTimeout = cfg.timeoutMs.toInt()
-            headers.forEach { (k, v) ->
-                if (v.isNotBlank() && !k.equals("Range", true)) {
-                    conn.setRequestProperty(k, v)
-                }
+            hopHeaders(startUrl, url, headers)
+                .forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if ("user-agent" in com.raddstream.app.http.HttpHeaders
+                    .removedNames(headers)
+            ) {
+                conn.setRequestProperty("User-Agent", "")
             }
             val status = conn.responseCode
             if (status in 300..399) {
@@ -1212,8 +1235,14 @@ class HostDebugRunner(
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = cfg.timeoutMs.toInt()
                 conn.readTimeout = cfg.timeoutMs.toInt()
-                minted.headers.forEach { (k, v) ->
-                    if (v.isNotBlank()) conn.setRequestProperty(k, v)
+                hopHeaders(minted.fileUrl, url, minted.headers)
+                    .forEach { (k, v) ->
+                        conn.setRequestProperty(k, v)
+                    }
+                if ("user-agent" in com.raddstream.app.http
+                        .HttpHeaders.removedNames(minted.headers)
+                ) {
+                    conn.setRequestProperty("User-Agent", "")
                 }
                 conn.setRequestProperty(
                     "Range", "bytes=0-" + (cfg.downloadBytes - 1),

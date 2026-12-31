@@ -289,7 +289,13 @@ class HeaderAwareHttpDataSource(
         // never a hoster — no per-link header and no session cookie rides
         // it, even when this instance previously served a registered URI.
         val isLoopback = HttpHeaders.isLoopbackUrl(dataSpec.uri.toString())
-        val resolved = if (isLoopback) emptyMap() else HttpHeaders.sanitize(resolver(dataSpec.uri))
+        // Removal markers are identity: sanitize() here dropped
+        // them, sticky reuse then let the jar/Brand default
+        // refill a backend-removed Cookie/User-Agent on every
+        // segment leg. Keep markers in resolved/sticky; only
+        // the wire application below sanitises.
+        val resolved = if (isLoopback) emptyMap()
+            else HttpHeaders.withRemovals(resolver(dataSpec.uri))
         // Team C 24 Dec: a manifest/progressive-file open is a new
         // item boundary. If it resolves to no headers, the previous
         // item's sticky headers must not ride it (copy A's Referer
@@ -324,7 +330,17 @@ class HeaderAwareHttpDataSource(
                 runCatching { delegate.clearRequestProperty(name) }
             }
             val applied = mutableSetOf<String>()
-            for ((name, value) in headers) {
+            // Wire shape: sanitised headers, an empty User-Agent
+            // when removed (stops Bridge/OkHttpDataSource default
+            // refill; the guard strips it), plus the internal
+            // markers the guard consumes to restore an explicit
+            // Cookie over the jar / suppress a removed Cookie.
+            val wire = LinkedHashMap(HttpHeaders.sanitize(headers))
+            if ("user-agent" in HttpHeaders.removedNames(headers)) {
+                wire["User-Agent"] = ""
+            }
+            wire.putAll(wireMarkerHeaders(headers))
+            for ((name, value) in wire) {
                 runCatching { delegate.setRequestProperty(name, value) }
                 applied += name
             }

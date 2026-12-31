@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import com.raddstream.app.http.UrlHeaderRegistry
+import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
@@ -792,15 +793,12 @@ class CacheCoordinator(
                 com.raddstream.app.http.UrlHeaderRegistry.shared.resolve(url),
                 headers,
             )
+            // Same wire rule as every media path: sanitised,
+            // explicit Cookie wins over the jar, removed
+            // Cookie/User-Agent never refilled. Raw replay
+            // here let the jar overwrite an explicit Cookie.
             val request = okhttp3.Request.Builder().url(url)
-                .apply {
-                    effective.forEach { (k, v) ->
-                        if (v.isNotBlank()) header(k, v)
-                    }
-                    if (effective.keys.none { it.equals("User-Agent", true) }) {
-                        header("User-Agent", com.raddstream.app.brand.Brand.userAgent)
-                    }
-                }
+                .applyPerItemHeaders(effective, url)
                 .build()
             val startedMs = System.currentTimeMillis()
             com.raddstream.app.http.MediaHttpDataSource.directClient()

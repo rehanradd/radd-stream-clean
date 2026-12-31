@@ -38,19 +38,6 @@ data class WireRecipeStep(
     val from: String? = null,
     @SerializedName(value = "pattern", alternate = ["regex"])
     val pattern: String? = null,
-    /**
-     * Extract match index (31 Dec 2026 candidate chains): a page
-     * can carry several candidate links and the template's
-     * optional groups each bind a different one (match_index
-     * 0,1,2...) so a dead/expired first candidate falls through
-     * to the next instead of killing the copy. Null = first
-     * match, exactly as before. Capped in validate/engine.
-     */
-    @SerializedName(
-        value = "match_index",
-        alternate = ["matchIndex", "index"],
-    )
-    val matchIndex: Int? = null,
     @SerializedName(value = "out", alternate = ["output", "as"])
     val out: String? = null,
     @SerializedName(value = "ms", alternate = ["delay_ms", "wait_ms"])
@@ -648,9 +635,6 @@ data class WireRecipe(
                     if (s.pattern.isNullOrBlank()) return "step $n: extract without pattern"
                     if (s.pattern.length > MAX_PATTERN_CHARS) return "step $n: pattern too long"
                     if (s.out.isNullOrBlank()) return "step $n: extract without out"
-                    if (s.matchIndex != null && s.matchIndex !in 0..15) {
-                        return "step $n: match_index out of range"
-                    }
                     if (!isExtractSource(s.from)) return "step $n: bad extract source ${s.from}"
                     try {
                         Regex(s.pattern)
@@ -998,7 +982,11 @@ data class WireRecipe(
          * for the names that get the explicit secret verdict.
          */
         val ALLOWED_HEADERS: Set<String> = setOf(
-            "user-agent", "referer", "origin", "accept",
+            // "referrer" is the non-standard spelling some
+            // templates send; rejecting it invalidated the
+            // whole recipe. sanitizeRecipeHeaders renames it
+            // to Referer (or a Referer removal marker).
+            "user-agent", "referer", "referrer", "origin", "accept",
             "accept-language", "x-requested-with", "content-type",
             // Census 24 Dec: browser identity the checker proved
             // with — dropping these changed mint identity on

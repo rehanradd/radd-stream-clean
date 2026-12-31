@@ -106,8 +106,11 @@ object MediaHeaderResolver {
             MEDIA_SUFFIXES.any { uriPath.endsWith(it) } ||
             SUBTITLE_SUFFIXES.any { uriPath.endsWith(it) }
         if (copyLeg) return gated
-        return gated.filterKeys {
-            it.trim().lowercase() in CROSS_HOST_IDENTITY
+        // Removal markers ride too: dropping a removed-Cookie
+        // marker here let the jar refill it on this leg.
+        return gated.filter { (name, value) ->
+            name.trim().lowercase() in CROSS_HOST_IDENTITY ||
+                value.isBlank()
         }
     }
 

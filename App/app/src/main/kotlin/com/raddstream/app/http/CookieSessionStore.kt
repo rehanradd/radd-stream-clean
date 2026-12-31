@@ -58,7 +58,8 @@ class CookieSessionStore(
     fun cookiesListFor(url: String): List<Pair<String, String>> {
         pruneExpired()
         val uri = parseUri(url) ?: return emptyList()
-        val host = uri.host?.lowercase().orEmpty().ifEmpty { return emptyList() }
+        val host = uri.host?.lowercase()?.removeSuffix(".")
+            .orEmpty().ifEmpty { return emptyList() }
         val isHttps = uri.scheme?.lowercase() == "https"
         val requestPath = uri.path?.takeIf { it.isNotEmpty() } ?: "/"
         return cookies.values
@@ -120,7 +121,8 @@ class CookieSessionStore(
      */
     fun storeFromSetCookie(requestUrl: String, setCookieValues: List<String>) {
         val uri = parseUri(requestUrl) ?: return
-        val host = uri.host?.lowercase().orEmpty().ifEmpty { return }
+        val host = uri.host?.lowercase()?.removeSuffix(".")
+            .orEmpty().ifEmpty { return }
         val now = nowMillis()
         for (raw in setCookieValues) {
             val parsed = parseSetCookie(raw, now) ?: continue
@@ -220,7 +222,12 @@ class CookieSessionStore(
         // Max-Age wins over Expires (RFC 6265 §5.3); a non-positive Max-Age
         // is an instruction to delete, expressed as "already expired".
         val resolvedExpiry = when {
-            maxAgeSeconds != null -> if (maxAgeSeconds <= 0) 0L else now + maxAgeSeconds * 1000L
+            // Cap instead of overflowing into the past: a huge
+            // Max-Age wrapped negative and deleted a live cookie.
+            maxAgeSeconds != null -> if (maxAgeSeconds <= 0) 0L
+                else if (maxAgeSeconds > (Long.MAX_VALUE - now) / 1000L)
+                    Long.MAX_VALUE
+                else now + maxAgeSeconds * 1000L
             else -> expiresAtMillis
         }
         return ParsedCookie(name, value, domain, resolvedExpiry, secure, path)
@@ -250,8 +257,18 @@ class CookieSessionStore(
         /** The process-wide session: player, keeps and downloads share one jar. */
         val shared: CookieSessionStore = CookieSessionStore()
 
-        private fun domainMatches(host: String, domain: String): Boolean =
-            host == domain || host.endsWith(".$domain")
+        private fun domainMatches(host: String, domain: String): Boolean {
+            if (host == domain) return true
+            // RFC 6265: an IP host domain-matches only itself.
+            // Suffix matching let Domain=0.1 ride every x.x.0.1.
+            if (isIpLiteral(host)) return false
+            return host.endsWith(".$domain")
+        }
+
+        private fun isIpLiteral(host: String): Boolean =
+            ':' in host || host.matches(
+                Regex("""(\d{1,3}\.){3}\d{1,3}"""),
+            )
 
         /** RFC 6265 §5.1.4 path-match. */
         internal fun pathMatches(requestPath: String, cookiePath: String): Boolean =

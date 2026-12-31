@@ -174,14 +174,7 @@ object HttpHeaders {
         fun has(name: String) = out.keys.any { it.equals(name, true) }
         fun value(name: String) = out.entries
             .firstOrNull { it.key.equals(name, true) }?.value
-        fun originOf(url: String?): String? = url?.let {
-            runCatching {
-                val u = java.net.URI(it)
-                if (u.scheme == null || u.host == null) null
-                else u.scheme + "://" + u.host +
-                    if (u.port > 0) ":" + u.port else ""
-            }.getOrNull()
-        }
+        fun originOf(url: String?): String? = originOfUrl(url)
         // Standard spelling only: a lone Referrer is invisible to
         // hotlink gates; beside a real Referer it is a duplicate
         // identity and drops.
@@ -196,14 +189,19 @@ object HttpHeaders {
                 out["Referer"] = referrerValue
             }
         }
-        if (!has("Referer") && "referer" !in removed) {
+        // Removing the non-standard Referrer spelling removes
+        // the referer identity too: filling Referer from the
+        // media origin would re-invent exactly what the
+        // backend proved poisonous, under the other spelling.
+        val refererRemoved = "referer" in removed || "referrer" in removed
+        if (!has("Referer") && !refererRemoved) {
             originOf(mediaUrl)?.let { out["Referer"] = it + "/" }
         }
         // A removed Referer also suppresses the derived Origin:
         // with no page identity named, an Origin invented from
         // the media host is a different client, not a correction.
         if (!has("Origin") && "origin" !in removed &&
-            "referer" !in removed
+            !refererRemoved
         ) {
             (originOf(value("Referer")) ?: originOf(mediaUrl))
                 ?.let { out["Origin"] = it }
@@ -219,20 +217,8 @@ object HttpHeaders {
             out["Sec-Fetch-Mode"] = "no-cors"
         }
         if (!secFetchRemoved && !has("Sec-Fetch-Site")) {
-            val refHost = value("Referer")?.let {
-                runCatching { java.net.URI(it).host }.getOrNull()
-            }
-            val mediaHost = runCatching {
-                java.net.URI(mediaUrl).host
-            }.getOrNull()
             out["Sec-Fetch-Site"] =
-                if (refHost != null && mediaHost != null &&
-                    refHost.equals(mediaHost, ignoreCase = true)
-                ) {
-                    "same-origin"
-                } else {
-                    "cross-site"
-                }
+                secFetchSite(value("Referer"), mediaUrl)
         }
         // Keep the markers: player/download/registry must still
         // know these names are removed, not merely absent.
@@ -247,9 +233,50 @@ object HttpHeaders {
         return out
     }
 
-    /** True when [headers] already carries a Cookie (any casing). */
+    /** Origin (`scheme://host[:port]`) of [url], or null. IPv6
+     *  hosts keep their brackets; a bare `::1` origin is not a
+     *  URL any gate can match. */
+    fun originOfUrl(url: String?): String? = url?.let {
+        runCatching {
+            val u = java.net.URI(it.trim())
+            val host = u.host ?: return@runCatching null
+            val scheme = u.scheme?.lowercase() ?: return@runCatching null
+            val shown = if (':' in host) "[$host]" else host
+            scheme + "://" + shown +
+                if (u.port > 0) ":" + u.port else ""
+        }.getOrNull()
+    }
+
+    /**
+     * Browser Sec-Fetch-Site for a media fetch: same host is
+     * same-origin, a subdomain/parent relation is same-site
+     * (the common bridge-page -> CDN-subdomain shape), anything
+     * else cross-site. Labelling a same-site leg cross-site
+     * is a different client shape than the browser the mint
+     * was bound to, and strict gates refuse it.
+     */
+    fun secFetchSite(referer: String?, mediaUrl: String): String {
+        fun hostOf(url: String?): String? = url?.let {
+            runCatching { java.net.URI(it.trim()).host }.getOrNull()
+                ?.lowercase()?.removeSuffix(".")
+        }
+        val ref = hostOf(referer) ?: return "cross-site"
+        val media = hostOf(mediaUrl) ?: return "cross-site"
+        return when {
+            ref == media -> "same-origin"
+            ref.endsWith(".$media") || media.endsWith(".$ref") ->
+                "same-site"
+            else -> "cross-site"
+        }
+    }
+
+    /** True when [headers] carries a non-blank Cookie. A blank
+     *  Cookie is the removal marker, not a cookie. */
     fun hasCookie(headers: Map<String, String>): Boolean =
-        headers.keys.any { it.equals("Cookie", ignoreCase = true) }
+        headers.entries.any {
+            it.key.equals("Cookie", ignoreCase = true) &&
+                it.value.isNotBlank()
+        }
 
     // Batch E: credentials are bound to the host they were minted
     // for. Referer/User-Agent/Origin are identity a CDN leg needs;
@@ -264,8 +291,13 @@ object HttpHeaders {
     fun isSensitiveHeader(name: String): Boolean =
         name.trim().lowercase() in SENSITIVE_NAMES
 
+    // Removal markers survive the strip: a backend-removed
+    // Cookie must still suppress the session jar on the
+    // cross-host leg, not vanish and let the jar refill it.
     fun stripSensitive(headers: Map<String, String>): Map<String, String> =
-        headers.filterKeys { !isSensitiveHeader(it) }
+        headers.filter { (name, value) ->
+            !isSensitiveHeader(name) || value.isBlank()
+        }
 
     // True when a secret minted for fromUrl may ride toUrl: same
     // host (case and trailing dot ignored) and no downgrade from

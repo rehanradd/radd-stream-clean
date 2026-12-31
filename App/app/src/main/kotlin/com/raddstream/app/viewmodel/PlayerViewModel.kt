@@ -11168,6 +11168,12 @@ class PlayerViewModel @Inject constructor(
     private val subtitleClient: okhttp3.OkHttpClient by lazy {
         okhttp3.OkHttpClient.Builder()
             .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
+            // Same redirect/marker guard as every media client:
+            // without it an explicit subtitle Cookie was
+            // overwritten by the jar and rode cross-host on 302.
+            .addNetworkInterceptor(
+                com.raddstream.app.http.SensitiveRedirectGuard(),
+            )
             .apply { diagnosticsTimingInterceptor("subtitle")?.let { addInterceptor(it) } }
             .build()
     }
