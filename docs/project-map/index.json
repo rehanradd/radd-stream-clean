@@ -1,9 +1,9 @@
 {
  "project": "Radd Stream",
- "updated": "2026-12-31 ~12:50 PKT",
- "main_head": "2a559a7c",
- "code_head": "2a559a7c",
- "ci": "green 5/5 at 2a559a7c run 52924169635 (panel v51/code5362, real-signed arm64+v7a published)",
+ "updated": "2026-12-31 ~14:14 PKT",
+ "main_head": "4a493834",
+ "code_head": "4a493834",
+ "ci": "green 5/5 at 4a493834 run 52935381404 #1370 (panel v52/code5366 0.1.0.1370+4a49383, real-signed arm64+v7a published, download-back sha matched)",
  "read_order": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -18,12 +18,12 @@
   "mumbai": "ubuntu@92.4.95.252:~/project-map/"
  },
  "counts": {
-  "app_tracked_files": 1639,
-  "backend_tracked_files": 1081,
-  "host_proof_in_app": "15/18 strict honest play+download = 150/200 solid (2a559a7c, panel v51; vixsrc demoted, vidrift/vidraft device retest running)",
+  "app_tracked_files": 1641,
+  "backend_tracked_files": 1100,
+  "host_proof_in_app": "17/18 strict honest play+download = 170/200 solid (4a493834, panel v52; vixsrc demoted, vidbolt isolated device retest running)",
   "backend_rotation": "18/18 (not host proof)",
   "rating_target": "200 (10 pts/host strict play+download)",
-  "rating_reported": "150/200 solid at 2a559a7c"
+  "rating_reported": "170/200 solid at 4a493834"
  },
  "identity_chain": [
   "Detail",
@@ -575,11 +575,12 @@
   }
  ],
  "owed": [
-  "vidrift/vidraft device proof (strict 15/18=150/200, vixsrc demoted)",
-  "cells e2 vidbolt link111 flip+device (checker-only)",
+  "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
+  "Detail download-button device retest code5366",
   "offline airplane-mode local play",
   "tablet/foldable device proof",
   "32-bit armeabi-v7a device proof",
+  "crash decline-path",
   "backend dirty held (safe parts only, with backup)"
  ],
  "current_state_20261231_1250pkt": {
@@ -596,6 +597,24 @@
    "tablet/foldable device",
    "32-bit armeabi-v7a device",
    "backend dirty held"
+  ]
+ },
+ "current_state_20261231_1414pkt": {
+  "strict": "17/18=170/200 solid, 0 points claimed in publish/maps sync",
+  "panel": "v52/code5366 0.1.0.1370+4a49383 flipped live ~14:10 PKT, arm64 sha256 42f0f1bf02635fb41821e720d192a4261f2ec2038e2343afac7d504bb63515c2, v7a sha256 b63585b19366f8ef9eb23492711257b111f903f8c7c6a60e938ed932227b974d",
+  "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven",
+  "vidrift_vidraft": "device PASS 1248 lane (Morbius/Avengers), counted in 17/18",
+  "cells_e2": "vidbolt link111 checker-proven, template v11 Origin-only, header-removal fix 4a493834 published, isolated device retest running, no points yet",
+  "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed",
+  "volume_brightness": "PASS device visual 31 Dec opposite hand",
+  "owed": [
+   "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
+   "Detail download-button device retest code5366",
+   "offline airplane-mode local play",
+   "tablet/foldable device proof",
+   "32-bit armeabi-v7a device proof",
+   "crash decline-path",
+   "backend dirty held (safe parts only, with backup)"
   ]
  }
 }

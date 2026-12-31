@@ -3,9 +3,9 @@
 > **START HERE first:** `START_HERE.md` (60-second truth, bug→file, feature→file, proof matrix) + `index.json` (machine-readable). This map = exhaustive detail.
 
 ## INDEX (one instant look)
-Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth strict honest 15/18 = 150/200 solid (app 2a559a7c, panel v51, vixsrc demoted, vidrift/vidraft retest running) vs backend answer (not phone proof) · FULL RULES · File counts: app 1639 tracked, backend 1081 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
+Whole system picture · Screens/flows · Player rules · Images w780/w342/w500 · Host proof truth strict honest 17/18 = 170/200 solid (app 4a493834, panel v52, vixsrc demoted, vidbolt retest running) vs backend answer (not phone proof) · FULL RULES · File counts: app 1641 tracked, backend 1100 tracked (full every-file lists in APP_MAP.md + BACKEND_MAP.md bottom) · Still owed list at end.
 
-Updated 31 Dec 2026 ~12:50 PKT, app main 2a559a7c (CI 52924169635 green 5/5, panel v51/code5362, strict honest 15/18 = 150/200). Simple words. No UI changes. Only `main` branch.
+Updated 31 Dec 2026 ~14:14 PKT, app main 4a493834 (CI 52935381404 green 5/5, panel v52/code5366 `0.1.0.1370+4a49383`, strict honest 17/18 = 170/200 solid). Simple words. No UI changes. Only `main` branch.
 App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backend` · Mumbai heavy/test work.
 **Golden rule:** one copy identity survives whole journey. Unknown stays unknown. Never guess HLS/progressive/audio/subtitle/size.
 **Before new work:** search this map + grep name. Duplicate feature under new name = wrong.
@@ -13,14 +13,14 @@ App repo `rehanradd/radd-stream-clean` · Backend Frankfurt `~/radd-stream-backe
 ---
 
 ## 1. Whole system picture
-## CURRENT STATE — 31 Dec 2026 ~12:50 PKT (supersedes older owed lines below)
-- Head main `2a559a7c`, CI run 52924169635 green 5/5, panel v51 / code 5362, real-signed arm64 + armeabi-v7a published. App tracked files 1639, backend tracked 1081 (backend dirty lines held, see BACKEND_MAP).
-- Strict honest in-app host proof **15/18 = 150/200 solid** (15 solid; no points claimed in maps sync). Remaining unproven in the 18: **vidrift + vidraft** (device retest running, probe-403 stripped-identity retry in mint + re-mint landed 0c95b5f3/5dbfb8a9, consent copy 2a559a7c) and **vixsrc DEMOTED** 31 Dec ~12:28 PKT (Cloudflare 403 datacenter egress, IP-bound stream, can_play=0/status unproven, enabled hosts 17 proven + 5 conditional; do not re-enable on proxy-only proof).
-- **Cells at Work CODE BLACK E2:** real copy = vidbolt link111, extractor + checker PASS only (atlas CDN 429 on any Referer -> template v11 Origin-only, no Referer/Sec-Fetch-Dest); catalog flip + isolated device play+download still owed, E2 honestly unavailable until then. vidbolt = checker-only, no points.
-- **Crash E2E PASS** device+backend 31 Dec ~12:07 PKT (consent on, one grouped report 26->27, dedupe on repeat, no install/account/title keys); consent copy now says crash reports (2a559a7c), default OFF / no first-launch dialog intentional. Decline-path separate install still owed.
+## CURRENT STATE — 31 Dec 2026 ~14:14 PKT (supersedes older owed lines below)
+- Head main `4a493834` (vidbolt header-removal identity fix; includes 7fbe726 Detail Downloaded-pill completion fix + 258c417 32-bit RAM-tier cap), CI run 52935381404 (#1370) green 5/5, panel v52/code5366 `0.1.0.1370+4a49383` flipped live ~14:10 PKT, real-signed arm64 (23,536,743 B, sha256 42f0f1bf02635fb41821e720d192a4261f2ec2038e2343afac7d504bb63515c2) + armeabi-v7a (22,290,081 B, sha256 b63585b19366f8ef9eb23492711257b111f903f8c7c6a60e938ed932227b974d) published versioned+latest+generic+32bit, public download-back sha matched. App tracked files 1641, backend tracked 1100 (backend dirty held, see BACKEND_MAP). Maps-sync commit after flip moves head; its CI owed, panel stays v52 until next publish.
+- Strict honest in-app host proof **17/18 = 170/200 solid** (17 solid; 0 points claimed in publish/maps sync). vidrift Morbius + vidraft Avengers device PASS (1248 lane). Remaining: **vixsrc DEMOTED** 31 Dec ~12:28 PKT (Cloudflare 403 datacenter egress, IP-bound, can_play=0/unproven; do not re-enable on proxy-only proof); replacement-18th candidate **vidbolt** conditional, checker-proven only, isolated device retest running ~14:14 PKT (isolation host=vidbolt until 14:25 PKT at flip, untouched by publish), no points yet.
+- **Cells at Work CODE BLACK E2:** vidbolt link111, template v11 Origin-only (Referer/Sec-Fetch-Dest empty = removal, now honoured end-to-end by 4a493834); isolated device play+download still owed, honestly unavailable until device PASS.
+- **Crash E2E PASS** device+backend 31 Dec ~12:07 PKT (consent on, one grouped report 26->27, dedupe, no install/account/title keys); default OFF intentional. Decline-path separate install still owed.
 - **Volume/brightness PASS** device visual 31 Dec: volume left-swipe HUD RIGHT edge, brightness right-swipe HUD LEFT edge (opposite hand).
-- Still owed: vidrift/vidraft device proof, Cells E2 flip+device, offline airplane-mode local play, tablet/foldable device, 32-bit armeabi-v7a device (published, no 32-bit device; x86_64 emulators cannot prove v7a), backend dirty held. Generic shared download link arm64-only flaw noted 10:24 (32-bit user needs v7a link).
-- New app files since bee3f179: `ProbeTransientRetry20261231Test.kt`, `ReMintStrippedRetry20261231Test.kt` (1637 -> 1639). RecipeRunner/RecipeTypes stripped probe retry; AnalyticsConsentDialog/SettingsScreen crash-report consent copy.
+- Still owed: vidbolt/Cells E2 isolated device proof on 4a493834 build, Detail download-button device retest on code5366, offline airplane-mode local play, tablet/foldable fullscreen device, 32-bit armeabi-v7a real-device (published, x86_64 emulators cannot prove v7a), crash decline-path, backend dirty held.
+- New app files since 2a559a7c: `DetailDownloadButtonCompletion20261231Test.kt`, `HeaderRemoval20261231Test.kt` (1639 -> 1641).
 
 
 
@@ -209,7 +209,7 @@ flowchart LR
 | Limrun | First frame, seek, resume, download, local offline | Exact host/title/step flaw, fix that place |
 | VMs | Keep-busy timer, load Frankfurt ~2 Mumbai ~1 | Nice/quota, never disturb checker/API/admin |
 
-**Owed now (31 Dec ~12:50 PKT):** vidrift/vidraft device proof (strict 15/18=150/200, vixsrc demoted), Cells E2 vidbolt link111 checker-only flip+device, offline airplane-mode proof, tablet/foldable device, 32-bit device, backend dirty held. Crash E2E PASS + volume/brightness PASS device 31 Dec. CI 52924169635 green 5/5 at 2a559a7c.
+**Owed now (31 Dec 2026 ~14:14 PKT):** vidbolt/Cells E2 isolated device proof (strict 17/18 = 170/200 solid, vixsrc demoted), Detail download-button retest code5366, offline airplane-mode proof, tablet/foldable device, 32-bit device, crash decline-path, backend dirty held. Crash E2E PASS + volume/brightness PASS device 31 Dec. CI 52935381404 green 5/5 at 4a493834, panel v52/code5366 `0.1.0.1370+4a49383`.
 
 ---
 
