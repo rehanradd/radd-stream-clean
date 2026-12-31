@@ -1,621 +1,629 @@
 {
- "project": "Radd Stream",
- "updated": "2026-12-31 ~15:18 PKT",
- "main_head": "e48dd9d0",
- "code_head": "e48dd9d0",
- "ci": "run 52946489433 in_progress at ~15:19 PKT check for e48dd9d0 (panel v52/code5366 0.1.0.1370+4a49383 still live; publish lane owns next flip; maps commit moves head, its CI owed)",
- "read_order": [
-  "START_HERE.md",
-  "APP_MAP.md",
-  "BACKEND_MAP.md",
-  "VISUAL_MAP.md",
-  "index.json"
- ],
- "locations": {
-  "local": "~/workspace/project-map/",
-  "github": "docs/project-map/",
-  "frankfurt": "ubuntu@130.61.40.202:~/project-map/",
-  "mumbai": "ubuntu@92.4.95.252:~/project-map/"
- },
- "counts": {
-  "app_tracked_files": 1643,
-  "backend_tracked_files": 1100,
-  "host_proof_in_app": "17/18 strict honest play+download = 170/200 solid (e48dd9d0, panel v52/code5366; vixsrc demoted, vidbolt +0 checker-only, isolation OFF at 15:20 PKT read-only)",
-  "backend_rotation": "18/18 (not host proof)",
-  "rating_target": "200 (10 pts/host strict play+download)",
-  "rating_reported": "170/200 solid at e48dd9d0, 0 points claimed in maps/safety lane"
- },
- "identity_chain": [
-  "Detail",
-  "Ladder",
-  "Mint",
-  "Play/Download",
-  "Local",
-  "Resume"
- ],
- "rules": [
-  "main branch only",
-  "no sample ever, real catalog only",
-  "proof levels never merge",
-  "no UI change except user-named flaws",
-  "player look/seats locked; seekbar always-wide time seat 108dp, never shrinks (owner decision done 17c1853)",
-  "portrait controls stay, hide only fullscreen landscape",
-  "never duplicate existing feature",
-  "exact real screenshots only",
-  "backend dry-run default, backup before apply, never plain-copy WAL",
-  "/host-testing public 404",
-  "cast removed, never restore silently",
-  "never claim AI model ran without proof",
-  "update maps in all 4 places after every milestone, hash check"
- ],
- "features": [
-  {
-   "feature": "sound-only",
-   "keywords": [
-    "background audio",
-    "listen",
-    "screen off",
-    "audio only"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/PlaybackService.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt"
-   ]
+  "project": "Radd Stream",
+  "updated": "2026-12-31 ~15:56 PKT",
+  "main_head": "1189a945",
+  "code_head": "1189a945",
+  "ci": "db1e4cef run 52950177644 completed/success verified; 1189a945 run 52951103083 in_progress at ~15:57 PKT check; panel v53/code5372 0.1.0.1376+e48dd9d live, db1e4ce/1189a945 unpublished publish owed",
+  "read_order": [
+    "START_HERE.md",
+    "APP_MAP.md",
+    "BACKEND_MAP.md",
+    "VISUAL_MAP.md",
+    "index.json"
+  ],
+  "locations": {
+    "local": "~/workspace/project-map/",
+    "github": "docs/project-map/",
+    "frankfurt": "ubuntu@130.61.40.202:~/project-map/",
+    "mumbai": "ubuntu@92.4.95.252:~/project-map/"
   },
-  {
-   "feature": "pip",
-   "keywords": [
-    "picture in picture",
-    "floating",
-    "mini player"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
-   ]
+  "counts": {
+    "app_tracked_files": 1643,
+    "backend_tracked_files": 1100,
+    "host_proof_in_app": "170/300 strict solid (17 hosts x10, panel v53/code5372; vixsrc demoted, vidbolt +0 egress-IP root, different-egress retest running)",
+    "backend_rotation": "18/18 (not host proof)",
+    "rating_target": "300 (30 hosts x10 strict play+download, raised ~15:45 PKT)",
+    "rating_reported": "170/300 solid, 0 points claimed in maps lane"
   },
-  {
-   "feature": "playlist",
-   "keywords": [
-    "episodes list",
-    "all episodes",
-    "episode picker"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/EpisodeGuideNextPolicy.kt"
-   ]
+  "identity_chain": [
+    "Detail",
+    "Ladder",
+    "Mint",
+    "Play/Download",
+    "Local",
+    "Resume"
+  ],
+  "rules": [
+    "main branch only",
+    "no sample ever, real catalog only",
+    "proof levels never merge",
+    "no UI change except user-named flaws",
+    "player look/seats locked; seekbar always-wide time seat 108dp, never shrinks (owner decision done 17c1853)",
+    "portrait controls stay, hide only fullscreen landscape",
+    "never duplicate existing feature",
+    "exact real screenshots only",
+    "backend dry-run default, backup before apply, never plain-copy WAL",
+    "/host-testing public 404",
+    "cast removed, never restore silently",
+    "never claim AI model ran without proof",
+    "update maps in all 4 places after every milestone, hash check"
+  ],
+  "features": [
+    {
+      "feature": "sound-only",
+      "keywords": [
+        "background audio",
+        "listen",
+        "screen off",
+        "audio only"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/PlaybackService.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt"
+      ]
+    },
+    {
+      "feature": "pip",
+      "keywords": [
+        "picture in picture",
+        "floating",
+        "mini player"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/PipModeState.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
+      ]
+    },
+    {
+      "feature": "playlist",
+      "keywords": [
+        "episodes list",
+        "all episodes",
+        "episode picker"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerSheets.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/EpisodeGuideNextPolicy.kt"
+      ]
+    },
+    {
+      "feature": "speed",
+      "keywords": [
+        "long press",
+        "1.5x"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerGestures.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerHud.kt"
+      ]
+    },
+    {
+      "feature": "aspect",
+      "keywords": [
+        "fill",
+        "crop",
+        "stretch",
+        "zoom",
+        "fit"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/PlayerAuditPolicy.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
+      ]
+    },
+    {
+      "feature": "tracks",
+      "keywords": [
+        "audio language",
+        "subtitles",
+        "cc",
+        "hindi",
+        "dub"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/AudioTrackMatcher.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/LanguageDefaults.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/BundleSubtitles.kt"
+      ]
+    },
+    {
+      "feature": "quality",
+      "keywords": [
+        "resolution",
+        "720p",
+        "auto",
+        "band",
+        "ladder"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/QualityLadder.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/AutoDefaultQuality.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/DeviceTier.kt"
+      ]
+    },
+    {
+      "feature": "mint",
+      "keywords": [
+        "recipe",
+        "link resolve",
+        "host race",
+        "waves"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeRunner.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeEngine.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeWave.kt"
+      ]
+    },
+    {
+      "feature": "failover",
+      "keywords": [
+        "host switch",
+        "backup copy",
+        "expired link"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/player/RenditionFailover.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt"
+      ]
+    },
+    {
+      "feature": "preload",
+      "keywords": [
+        "warm",
+        "prewarm",
+        "next episode intro"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailPreResolve.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/MintWarmStarter.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/BingePreloader.kt"
+      ]
+    },
+    {
+      "feature": "download",
+      "keywords": [
+        "save offline",
+        "pill",
+        "pause",
+        "resume download"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadService.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/downloads/SegmentedDownload.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/downloads/HlsFileDownloader.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DownloadsViewModel.kt"
+      ]
+    },
+    {
+      "feature": "local-files",
+      "keywords": [
+        "offline play",
+        "downloaded",
+        "sidecars"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadedLocalResolver.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/player/OfflineSidecars.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LocalFilesScreen.kt"
+      ]
+    },
+    {
+      "feature": "resume",
+      "keywords": [
+        "continue watching",
+        "position",
+        "history"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/ResumeSeed.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/LocalResumeRepository.kt"
+      ]
+    },
+    {
+      "feature": "images",
+      "keywords": [
+        "poster",
+        "hero",
+        "thumbnail",
+        "w780",
+        "w342",
+        "w500"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/images/PosterUrlPolicy.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/images/ImageSizing.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/components/CatalogImage.kt"
+      ]
+    },
+    {
+      "feature": "home",
+      "keywords": [
+        "rails",
+        "hero carousel",
+        "sections"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/HomeViewModel.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt",
+        "api/home_section_reader.py"
+      ]
+    },
+    {
+      "feature": "search",
+      "keywords": [
+        "find",
+        "fts",
+        "suggest"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SearchViewModel.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/local/CatalogFtsDao.kt"
+      ]
+    },
+    {
+      "feature": "live-tv",
+      "keywords": [
+        "channels"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/LiveTvViewModel.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt"
+      ]
+    },
+    {
+      "feature": "kids",
+      "keywords": [
+        "pin",
+        "lock",
+        "adult filter"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/KidsLock.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/AdultPolicy.kt"
+      ]
+    },
+    {
+      "feature": "crash",
+      "keywords": [
+        "report",
+        "breadcrumb",
+        "anr",
+        "fatal"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/data/CrashRecorder.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/CrashReporting.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/data/CrashReportUploader.kt"
+      ]
+    },
+    {
+      "feature": "detail",
+      "keywords": [
+        "title page",
+        "stacked",
+        "more like this"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt"
+      ]
+    },
+    {
+      "feature": "settings",
+      "keywords": [
+        "toggle",
+        "auto-scroll"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SettingsScreen.kt",
+        "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SettingsViewModel.kt"
+      ]
+    },
+    {
+      "feature": "hosts",
+      "keywords": [
+        "proven",
+        "conditional",
+        "enable",
+        "registry"
+      ],
+      "files": [
+        "api/catalog_api.py",
+        "admin/panel/admin_v2/host_control.py"
+      ]
+    },
+    {
+      "feature": "share",
+      "keywords": [
+        "lan share"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/share/LanShareServer.kt"
+      ]
+    },
+    {
+      "feature": "update",
+      "keywords": [
+        "in-app update",
+        "version"
+      ],
+      "files": [
+        "App/app/src/main/kotlin/com/raddstream/app/update/InAppUpdate.kt"
+      ]
+    }
+  ],
+  "proof": [
+    {
+      "case": "fullscreen landscape + seek",
+      "level": "device play",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "portrait controls stay",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "speed feedback",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "all-episodes playlist",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "hindi kept episode switch",
+      "level": "device play",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "pip/sound-only + exit",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "stacked detail back one level",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "live tv fullscreen exit",
+      "level": "device play",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "track pick + next episode plays",
+      "level": "device play",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "episode selector sync",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "portrait surface no tiling",
+      "level": "device",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "ci 5/5",
+      "level": "ci",
+      "status": "PASS at 2e4e59d; 0673453 to verify",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "backend host rotation 18/18",
+      "level": "backend answer (not host proof)",
+      "status": "PASS",
+      "date": "2026-12-30"
+    },
+    {
+      "case": "host-by-host in-app strict 4/18 (device lane on 4461da0)",
+      "level": "device play+download",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "download offline airplane-mode on new APK",
+      "level": "download offline",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "crash end-to-end no duplicate (no trigger yet)",
+      "level": "device+backend",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "volume/brightness feedback sides",
+      "level": "device visual",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "tablet/foldable device (sw>=600 code 32f12c6)",
+      "level": "device",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "release keystore + real signing",
+      "level": "release",
+      "status": "DONE 892bae3",
+      "date": "2026-12-31"
+    },
+    {
+      "case": "seekbar always-wide 108dp",
+      "level": "code+goldens",
+      "status": "DONE 17c1853/4461da0",
+      "date": "2026-12-31"
+    },
+    {
+      "case": "filesunny isolated play+download",
+      "level": "device play+download",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "cells at work code black e2",
+      "level": "device play",
+      "status": "OWED",
+      "date": null
+    },
+    {
+      "case": "32-bit armeabi-v7a device proof",
+      "level": "device",
+      "status": "OWED (CI artifact 0673453)",
+      "date": null
+    },
+    {
+      "case": "backend risky dirty files held",
+      "level": "backend",
+      "status": "HELD safe parts only with backup",
+      "date": null
+    }
+  ],
+  "commands": {
+    "ci": "gh run list --repo rehanradd/radd-stream-clean --branch main --limit 3",
+    "apk": "curl -sI https://code-radd.ccwu.cc/download/radd-stream.apk",
+    "backend_health": "curl -s http://127.0.0.1:18082/health (Frankfurt)",
+    "backend_smoke": "python3 tools/test_api_smoke.py",
+    "host_testing_must_404": "curl -s -o /dev/null -w '%{http_code}' https://code-radd.ccwu.cc/host-testing"
   },
-  {
-   "feature": "speed",
-   "keywords": [
-    "long press",
-    "1.5x"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerGestures.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerHud.kt"
-   ]
+  "update_protocol": "After every milestone: update START_HERE + maps + index.json, copy 5 files to local/GitHub docs/project-map/Frankfurt/Mumbai, sha256 identical all places, report commit+CI+hashes.",
+  "device_services": {
+    "revyl": "rehanrad@gmail.com, 1200 free min, resets Jan 29",
+    "limrun": "asaanworks@gmail.com, 2000 free trial credits, no plan, overage off (old radddevelopers@gmail.com no credits)"
   },
-  {
-   "feature": "aspect",
-   "keywords": [
-    "fill",
-    "crop",
-    "stretch",
-    "zoom",
-    "fit"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/PlayerAuditPolicy.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerScreen.kt"
-   ]
-  },
-  {
-   "feature": "tracks",
-   "keywords": [
-    "audio language",
-    "subtitles",
-    "cc",
-    "hindi",
-    "dub"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/AudioTrackMatcher.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/LanguageDefaults.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/BundleSubtitles.kt"
-   ]
-  },
-  {
-   "feature": "quality",
-   "keywords": [
-    "resolution",
-    "720p",
-    "auto",
-    "band",
-    "ladder"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/QualityLadder.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/AutoDefaultQuality.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/DeviceTier.kt"
-   ]
-  },
-  {
-   "feature": "mint",
-   "keywords": [
-    "recipe",
-    "link resolve",
-    "host race",
-    "waves"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeRunner.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeEngine.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/recipe/RecipeWave.kt"
-   ]
-  },
-  {
-   "feature": "failover",
-   "keywords": [
-    "host switch",
-    "backup copy",
-    "expired link"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/player/RenditionFailover.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt"
-   ]
-  },
-  {
-   "feature": "preload",
-   "keywords": [
-    "warm",
-    "prewarm",
-    "next episode intro"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailPreResolve.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/MintWarmStarter.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/BingePreloader.kt"
-   ]
-  },
-  {
-   "feature": "download",
-   "keywords": [
-    "save offline",
-    "pill",
-    "pause",
-    "resume download"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadService.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/SegmentedDownload.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/HlsFileDownloader.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DownloadsViewModel.kt"
-   ]
-  },
-  {
-   "feature": "local-files",
-   "keywords": [
-    "offline play",
-    "downloaded",
-    "sidecars"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/data/downloads/DownloadedLocalResolver.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/player/OfflineSidecars.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LocalFilesScreen.kt"
-   ]
-  },
-  {
-   "feature": "resume",
-   "keywords": [
-    "continue watching",
-    "position",
-    "history"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/ResumeSeed.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/LocalResumeRepository.kt"
-   ]
-  },
-  {
-   "feature": "images",
-   "keywords": [
-    "poster",
-    "hero",
-    "thumbnail",
-    "w780",
-    "w342",
-    "w500"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/images/PosterUrlPolicy.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/images/ImageSizing.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/components/CatalogImage.kt"
-   ]
-  },
-  {
-   "feature": "home",
-   "keywords": [
-    "rails",
-    "hero carousel",
-    "sections"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/HomeViewModel.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt",
-    "api/home_section_reader.py"
-   ]
-  },
-  {
-   "feature": "search",
-   "keywords": [
-    "find",
-    "fts",
-    "suggest"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SearchViewModel.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/local/CatalogFtsDao.kt"
-   ]
-  },
-  {
-   "feature": "live-tv",
-   "keywords": [
-    "channels"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/LiveTvViewModel.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt"
-   ]
-  },
-  {
-   "feature": "kids",
-   "keywords": [
-    "pin",
-    "lock",
-    "adult filter"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/KidsLock.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/AdultPolicy.kt"
-   ]
-  },
-  {
-   "feature": "crash",
-   "keywords": [
-    "report",
-    "breadcrumb",
-    "anr",
-    "fatal"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/data/CrashRecorder.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/CrashReporting.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/data/CrashReportUploader.kt"
-   ]
-  },
-  {
-   "feature": "detail",
-   "keywords": [
-    "title page",
-    "stacked",
-    "more like this"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt"
-   ]
-  },
-  {
-   "feature": "settings",
-   "keywords": [
-    "toggle",
-    "auto-scroll"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SettingsScreen.kt",
-    "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SettingsViewModel.kt"
-   ]
-  },
-  {
-   "feature": "hosts",
-   "keywords": [
-    "proven",
-    "conditional",
-    "enable",
-    "registry"
-   ],
-   "files": [
-    "api/catalog_api.py",
-    "admin/panel/admin_v2/host_control.py"
-   ]
-  },
-  {
-   "feature": "share",
-   "keywords": [
-    "lan share"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/share/LanShareServer.kt"
-   ]
-  },
-  {
-   "feature": "update",
-   "keywords": [
-    "in-app update",
-    "version"
-   ],
-   "files": [
-    "App/app/src/main/kotlin/com/raddstream/app/update/InAppUpdate.kt"
-   ]
-  }
- ],
- "proof": [
-  {
-   "case": "fullscreen landscape + seek",
-   "level": "device play",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "portrait controls stay",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "speed feedback",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "all-episodes playlist",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "hindi kept episode switch",
-   "level": "device play",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "pip/sound-only + exit",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "stacked detail back one level",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "live tv fullscreen exit",
-   "level": "device play",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "track pick + next episode plays",
-   "level": "device play",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "episode selector sync",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "portrait surface no tiling",
-   "level": "device",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "ci 5/5",
-   "level": "ci",
-   "status": "PASS at 2e4e59d; 0673453 to verify",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "backend host rotation 18/18",
-   "level": "backend answer (not host proof)",
-   "status": "PASS",
-   "date": "2026-12-30"
-  },
-  {
-   "case": "host-by-host in-app strict 4/18 (device lane on 4461da0)",
-   "level": "device play+download",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "download offline airplane-mode on new APK",
-   "level": "download offline",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "crash end-to-end no duplicate (no trigger yet)",
-   "level": "device+backend",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "volume/brightness feedback sides",
-   "level": "device visual",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "tablet/foldable device (sw>=600 code 32f12c6)",
-   "level": "device",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "release keystore + real signing",
-   "level": "release",
-   "status": "DONE 892bae3",
-   "date": "2026-12-31"
-  },
-  {
-   "case": "seekbar always-wide 108dp",
-   "level": "code+goldens",
-   "status": "DONE 17c1853/4461da0",
-   "date": "2026-12-31"
-  },
-  {
-   "case": "filesunny isolated play+download",
-   "level": "device play+download",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "cells at work code black e2",
-   "level": "device play",
-   "status": "OWED",
-   "date": null
-  },
-  {
-   "case": "32-bit armeabi-v7a device proof",
-   "level": "device",
-   "status": "OWED (CI artifact 0673453)",
-   "date": null
-  },
-  {
-   "case": "backend risky dirty files held",
-   "level": "backend",
-   "status": "HELD safe parts only with backup",
-   "date": null
-  }
- ],
- "commands": {
-  "ci": "gh run list --repo rehanradd/radd-stream-clean --branch main --limit 3",
-  "apk": "curl -sI https://code-radd.ccwu.cc/download/radd-stream.apk",
-  "backend_health": "curl -s http://127.0.0.1:18082/health (Frankfurt)",
-  "backend_smoke": "python3 tools/test_api_smoke.py",
-  "host_testing_must_404": "curl -s -o /dev/null -w '%{http_code}' https://code-radd.ccwu.cc/host-testing"
- },
- "update_protocol": "After every milestone: update START_HERE + maps + index.json, copy 5 files to local/GitHub docs/project-map/Frankfurt/Mumbai, sha256 identical all places, report commit+CI+hashes.",
- "device_services": {
-  "revyl": "rehanrad@gmail.com, 1200 free min, resets Jan 29",
-  "limrun": "asaanworks@gmail.com, 2000 free trial credits, no plan, overage off (old radddevelopers@gmail.com no credits)"
- },
- "recent_commits": [
-  {
-   "sha": "2a559a7c",
-   "what": "consent copy says crash reports, pin reMint stripped crown; CI 52924169635 green 5/5 panel v51"
-  },
-  {
-   "sha": "5dbfb8a9",
-   "what": "stripped probe retry in re-mint too"
-  },
-  {
-   "sha": "0c95b5f3",
-   "what": "probe-403 stripped-identity retry (vidrift)"
-  },
-  {
-   "sha": "0673453",
-   "what": "CI upload real-signed armeabi-v7a (32-bit) APK artifact; HUD comment fix"
-  },
-  {
-   "sha": "4461da0",
-   "what": "paparazzi re-record 3 goldens for always-wide time seat"
-  },
-  {
-   "sha": "892bae3",
-   "what": "CI sign release-arm64 with real release keystore secrets (KEY_PASSWORD=PKCS12 store password); keystore done Frankfurt alias raddstream; debug-signed installs need one uninstall"
-  },
-  {
-   "sha": "e42b0fb",
-   "what": "recipe copies never load legacy stream door (filesunny 409)"
-  },
-  {
-   "sha": "17c1853",
-   "what": "always-wide seekbar time seat 108dp every duration, never shrinks (owner decision, done)"
-  },
-  {
-   "sha": "ae945d5",
-   "what": "diag log staged plan/direct/firstFrame at play start"
-  },
-  {
-   "sha": "ac52df8",
-   "what": "do not skip mint-before-stream on preloaded staged bundle (filesunny 409)"
-  },
-  {
-   "sha": "bbf387a",
-   "what": "mint recipe before stream, 403/409 same-recipe remint, minted band, seed cap/key"
-  },
-  {
-   "sha": "2f0fdb2",
-   "what": "paparazzi re-record 23 goldens for Home scrim/dark-glass badges"
-  },
-  {
-   "sha": "50ee04a",
-   "what": "legible Home top-bar scrim/search pill and dark-glass poster badges"
-  },
-  {
-   "sha": "32f12c6",
-   "what": "sync orientation on shape change, restore portrait on Detail exit, respect tablet sw>=600, guard LiveTv PiP"
-  },
-  {
-   "sha": "4dfd85f",
-   "what": "bundle Sectigo Public Server Authentication Root R46 for ZeroSSL CDN hosts"
-  }
- ],
- "owed": [
-  "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
-  "Detail download-button device retest code5366",
-  "offline airplane-mode local play",
-  "tablet/foldable device proof",
-  "32-bit armeabi-v7a device proof",
-  "crash decline-path",
-  "backend dirty held (safe parts only, with backup)"
- ],
- "current_state_20261231_1250pkt": {
-  "strict": "15/18=150/200 solid, no points claimed in maps sync",
-  "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven, enabled 17 proven+5 conditional",
-  "vidrift_vidraft": "unproven, device retest running; stripped probe retry mint+reMint 0c95b5f3/5dbfb8a9",
-  "cells_e2": "vidbolt link111 extractor+checker PASS only, template v11 Origin-only no Referer/Sec-Fetch-Dest, flip+device owed, honestly unavailable",
-  "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed; consent copy 2a559a7c",
-  "volume_brightness": "PASS device visual 31 Dec opposite hand",
+  "recent_commits": [
+    {
+      "sha": "2a559a7c",
+      "what": "consent copy says crash reports, pin reMint stripped crown; CI 52924169635 green 5/5 panel v51"
+    },
+    {
+      "sha": "5dbfb8a9",
+      "what": "stripped probe retry in re-mint too"
+    },
+    {
+      "sha": "0c95b5f3",
+      "what": "probe-403 stripped-identity retry (vidrift)"
+    },
+    {
+      "sha": "0673453",
+      "what": "CI upload real-signed armeabi-v7a (32-bit) APK artifact; HUD comment fix"
+    },
+    {
+      "sha": "4461da0",
+      "what": "paparazzi re-record 3 goldens for always-wide time seat"
+    },
+    {
+      "sha": "892bae3",
+      "what": "CI sign release-arm64 with real release keystore secrets (KEY_PASSWORD=PKCS12 store password); keystore done Frankfurt alias raddstream; debug-signed installs need one uninstall"
+    },
+    {
+      "sha": "e42b0fb",
+      "what": "recipe copies never load legacy stream door (filesunny 409)"
+    },
+    {
+      "sha": "17c1853",
+      "what": "always-wide seekbar time seat 108dp every duration, never shrinks (owner decision, done)"
+    },
+    {
+      "sha": "ae945d5",
+      "what": "diag log staged plan/direct/firstFrame at play start"
+    },
+    {
+      "sha": "ac52df8",
+      "what": "do not skip mint-before-stream on preloaded staged bundle (filesunny 409)"
+    },
+    {
+      "sha": "bbf387a",
+      "what": "mint recipe before stream, 403/409 same-recipe remint, minted band, seed cap/key"
+    },
+    {
+      "sha": "2f0fdb2",
+      "what": "paparazzi re-record 23 goldens for Home scrim/dark-glass badges"
+    },
+    {
+      "sha": "50ee04a",
+      "what": "legible Home top-bar scrim/search pill and dark-glass poster badges"
+    },
+    {
+      "sha": "32f12c6",
+      "what": "sync orientation on shape change, restore portrait on Detail exit, respect tablet sw>=600, guard LiveTv PiP"
+    },
+    {
+      "sha": "4dfd85f",
+      "what": "bundle Sectigo Public Server Authentication Root R46 for ZeroSSL CDN hosts"
+    }
+  ],
   "owed": [
-   "vidrift/vidraft device",
-   "cells e2 flip+device",
-   "offline airplane local play",
-   "tablet/foldable device",
-   "32-bit armeabi-v7a device",
-   "backend dirty held"
-  ]
- },
- "current_state_20261231_1414pkt": {
-  "strict": "17/18=170/200 solid, 0 points claimed in publish/maps sync",
-  "panel": "v52/code5366 0.1.0.1370+4a49383 flipped live ~14:10 PKT, arm64 sha256 42f0f1bf02635fb41821e720d192a4261f2ec2038e2343afac7d504bb63515c2, v7a sha256 b63585b19366f8ef9eb23492711257b111f903f8c7c6a60e938ed932227b974d",
-  "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven",
-  "vidrift_vidraft": "device PASS 1248 lane (Morbius/Avengers), counted in 17/18",
-  "cells_e2": "vidbolt link111 checker-proven, template v11 Origin-only, header-removal fix 4a493834 published, isolated device retest running, no points yet",
-  "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed",
-  "volume_brightness": "PASS device visual 31 Dec opposite hand",
-  "owed": [
-   "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
-   "Detail download-button device retest code5366",
-   "offline airplane-mode local play",
-   "tablet/foldable device proof",
-   "32-bit armeabi-v7a device proof",
-   "crash decline-path",
-   "backend dirty held (safe parts only, with backup)"
-  ]
- },
- "current_state_1518": "c625bae whole_work pill guard + ac358ee/a5b0b26/f458acd/e48dd9d MintSingleFlight+clamp landed, device retest owed on next build; offline airplane PASS, crash E2E PASS, volume/brightness PASS; backend Frankfurt 37% Mumbai 59%, backup-auto success 14:38 PKT, /host-testing public 404, backend 0 tracked-modified/19 untracked"
+    "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
+    "Detail download-button device retest code5366",
+    "offline airplane-mode local play",
+    "tablet/foldable device proof",
+    "32-bit armeabi-v7a device proof",
+    "crash decline-path",
+    "backend dirty held (safe parts only, with backup)"
+  ],
+  "current_state_20261231_1250pkt": {
+    "strict": "15/18=150/200 solid, no points claimed in maps sync",
+    "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven, enabled 17 proven+5 conditional",
+    "vidrift_vidraft": "unproven, device retest running; stripped probe retry mint+reMint 0c95b5f3/5dbfb8a9",
+    "cells_e2": "vidbolt link111 extractor+checker PASS only, template v11 Origin-only no Referer/Sec-Fetch-Dest, flip+device owed, honestly unavailable",
+    "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed; consent copy 2a559a7c",
+    "volume_brightness": "PASS device visual 31 Dec opposite hand",
+    "owed": [
+      "vidrift/vidraft device",
+      "cells e2 flip+device",
+      "offline airplane local play",
+      "tablet/foldable device",
+      "32-bit armeabi-v7a device",
+      "backend dirty held"
+    ]
+  },
+  "current_state_20261231_1414pkt": {
+    "strict": "17/18=170/200 solid, 0 points claimed in publish/maps sync",
+    "panel": "v52/code5366 0.1.0.1370+4a49383 flipped live ~14:10 PKT, arm64 sha256 42f0f1bf02635fb41821e720d192a4261f2ec2038e2343afac7d504bb63515c2, v7a sha256 b63585b19366f8ef9eb23492711257b111f903f8c7c6a60e938ed932227b974d",
+    "vixsrc": "demoted 31 Dec ~12:28 PKT, CF403 datacenter egress IP-bound, can_play=0 unproven",
+    "vidrift_vidraft": "device PASS 1248 lane (Morbius/Avengers), counted in 17/18",
+    "cells_e2": "vidbolt link111 checker-proven, template v11 Origin-only, header-removal fix 4a493834 published, isolated device retest running, no points yet",
+    "crash_e2e": "PASS device+backend 31 Dec ~12:07 PKT one report dedupe; decline-path owed",
+    "volume_brightness": "PASS device visual 31 Dec opposite hand",
+    "owed": [
+      "vidbolt/Cells E2 isolated device proof (strict 17/18=170/200, vixsrc demoted)",
+      "Detail download-button device retest code5366",
+      "offline airplane-mode local play",
+      "tablet/foldable device proof",
+      "32-bit armeabi-v7a device proof",
+      "crash decline-path",
+      "backend dirty held (safe parts only, with backup)"
+    ]
+  },
+  "current_state_1518": "c625bae whole_work pill guard + ac358ee/a5b0b26/f458acd/e48dd9d MintSingleFlight+clamp landed, device retest owed on next build; offline airplane PASS, crash E2E PASS, volume/brightness PASS; backend Frankfurt 37% Mumbai 59%, backup-auto success 14:38 PKT, /host-testing public 404, backend 0 tracked-modified/19 untracked",
+  "current_state_1556": {
+    "strict": "170/300 solid 17 hosts, 0 points maps lane",
+    "head": "1189a945 crash-consent on db1e4cef videst HLS429 cooldown+search local-resolve; CI db1e4ce 52950177644 success, 1189a945 52951103083 in_progress at check",
+    "panel": "v53/code5372 0.1.0.1376+e48dd9d, fixes unpublished, publish+flip+videst Walking Tall retest owed after hubcloud/vidbolt-egress lanes",
+    "dl_button": "PASS device 5372 Morbius pill Downloaded + re-enter, whole_work c625baed verified",
+    "vidbolt": "root=egress-IP rejection atlas 409/429 Limrun US, UA/header/storm disproven, different-egress retest running, +0, Cells E2 unavailable in-app",
+    "runbook": "~/workspace/host-matrix/1556-maps-publishprep/RUNBOOK.md"
+  }
 }
