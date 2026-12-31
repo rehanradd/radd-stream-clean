@@ -8,12 +8,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The release implementation of [Diagnostics] (review B-2): every call is a
- * no-op, `isEnabled()` is false, no destination is ever registered, nothing
- * is stored. This is the object Hilt provides in release builds, and the
- * object [DiagnosticsBus] holds before the Application installs the real
- * one — so a record call that runs before install, or in a build without
- * the debug source set, costs one dead call and records nothing.
+ * Capture-off [Diagnostics] (review B-2): every call is a no-op,
+ * `isEnabled()` is false, no destination is ever registered,
+ * nothing is stored. This was the release default until
+ * 31 Dec 2026; it is kept for tests that want capture off. The
+ * [DiagnosticsBus] default is now [ProblemRingDiagnostics], so
+ * problem events are captured in release with no screen.
  */
 object NoOpDiagnostics : Diagnostics {
 

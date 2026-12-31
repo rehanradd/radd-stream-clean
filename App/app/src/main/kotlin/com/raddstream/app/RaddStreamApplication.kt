@@ -266,8 +266,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // The recorder is not installed yet at this line, so this lands in
         // the in-memory ring only; the file starts with the install below.
         CrashRecorder.breadcrumb("launch: onCreate")
-        // Owner 28 Dec 2026: debug diagnostics/script runner removed;
-        // DiagnosticsBus keeps its safe NoOp in every build.
+        // Owner 28 Dec 2026: debug diagnostics/script runner removed.
+        // DiagnosticsBus default is the problem-only ring (31 Dec
+        // 2026): capture on, screen off, in every build.
         // Swap in the runtime brand snapshot before any screen composes. Until this runs,
         // every Brand getter falls back to its compiled BuildConfig constant, so this call
         // can only make the brand *more* current, never blank it.

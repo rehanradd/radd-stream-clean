@@ -11,14 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
  * graph, the Settings entry and `Telemetry` talk to a [Diagnostics], never
  * to an implementation.
  *
- * Two implementations, one per build type:
- * - release: [NoOpDiagnostics] — every call is a no-op, `isEnabled()` is
- *   false, no screen is ever registered.
- * - debug: the debug implementation (in `src/debug`) — the ring buffer, the
- *   redactor, the screen, the export. A single debug-only Hilt module
- *   provides it; release has no binding at all, because the only
- *   `@Inject` consumer is the debug-only ViewModel. The Application
- *   installs it into [DiagnosticsBus] reflectively, debug builds only.
+ * Implementations:
+ * - every build (default): [ProblemRingDiagnostics] — a bounded
+ *   in-memory ring of WARNING/ERROR events only, sanitized
+ *   inside [record], no screen ever registered. The debug
+ *   diagnostics screen/script runner was removed on owner order
+ *   (28 Dec 2026); capture stayed necessary because the internal
+ *   Host Debug report reads [snapshot] for its problem section.
+ * - [NoOpDiagnostics] — capture off; kept for tests. It was the
+ *   release default until 31 Dec 2026, which made the Host
+ *   Debug `diagnosticsProblems` count read 0 on published APKs.
  *
  * Redaction contract (review B-1): `record*` NEVER stores raw input. The
  * debug implementation sanitizes inside `record()` — sanitize-inside is the
@@ -28,7 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface Diagnostics {
 
-    /** False in release (NoOp); true in debug. The navigation gate. */
+    /** Debug screen/timeline gate. False in release even though
+     *  problem capture is on — see [ProblemRingDiagnostics]. */
     fun isEnabled(): Boolean
 
     /** The live event stream, newest last. Empty in release. */

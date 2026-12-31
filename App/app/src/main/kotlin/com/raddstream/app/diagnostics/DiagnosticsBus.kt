@@ -14,20 +14,24 @@ import kotlinx.coroutines.flow.StateFlow
  * `MediaSessionService`, the OkHttp interceptor is a lambda built once per
  * client, and `Telemetry` is a static object. `Telemetry`'s own KDoc says
  * exactly this about its counters. One volatile instance, read everywhere,
- * written in exactly one place: `RaddStreamApplication.onCreate`, which
- * installs the debug implementation reflectively in debug builds; in
- * release the bus keeps [NoOpDiagnostics].
+ * written in exactly one place: [install] (tests swap it and swap
+ * it back). The default instance is [ProblemRingDiagnostics] in
+ * every build — problem capture with no screen — because the
+ * debug diagnostics screen/script runner was removed on owner
+ * order (28 Dec 2026) and a NoOp default left the Host Debug
+ * report's `diagnosticsProblems` at 0 on the published APK.
  *
- * Before install — and in any build without the debug source set — the
- * instance is [NoOpDiagnostics], so every record call is a no-op and
- * nothing is ever stored. The review's call shape is literal:
+ * [NoOpDiagnostics] remains for tests that want capture off.
+ * `isEnabled()` is the debug screen/timeline gate (false in
+ * release), NOT a capture gate — never gate a problem record
+ * on it. The review's call shape is literal:
  * `DiagnosticsBus.record(...)`.
  */
 object DiagnosticsBus {
 
     /** Set once by the Application; tests swap it and swap it back. */
     @Volatile
-    var instance: Diagnostics = NoOpDiagnostics
+    var instance: Diagnostics = ProblemRingDiagnostics()
         private set
 
     /** The Application's install step. Not for call sites. */
@@ -114,7 +118,14 @@ object DiagnosticsBus {
         failureClass: String? = null,
         rangePresent: Boolean = false,
     ) {
-        if (!isEnabled()) return
+        // Problem-only in every build (31 Dec 2026): a raw-HTTP
+        // success is INFO, the release ring drops INFO, and
+        // recordAction would still breadcrumb it — building and
+        // filing successes only wastes caller-thread time. But
+        // failures must not gate on isEnabled(): that flag means
+        // "debug screen/timeline", which release does not have,
+        // and gating on it hid every raw-HTTP failure.
+        if (failureClass == null && status != null && status < 400) return
         val (reason, next) = httpReasonNextFallback(status, failureClass)
         recordAction(
             DiagnosticsType.API,
