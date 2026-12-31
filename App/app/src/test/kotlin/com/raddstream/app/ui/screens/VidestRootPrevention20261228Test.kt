@@ -38,7 +38,9 @@ class VidestRootPrevention20261228Test {
             "https://cdn.example.com/v/movie.mp4",
         )
         assertEquals("https://host.example.com/watch/1", kept["Referer"])
-        assertEquals("cross-site", kept["Sec-Fetch-Site"])
+        // host.example.com -> cdn.example.com share a registrable
+        // domain: a browser sends same-site, not cross-site.
+        assertEquals("same-site", kept["Sec-Fetch-Site"])
     }
 
     @Test fun correctedHeadersBeforeFirstProbeNotAfter403() {

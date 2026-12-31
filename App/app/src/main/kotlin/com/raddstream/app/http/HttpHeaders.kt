@@ -241,7 +241,11 @@ object HttpHeaders {
             val u = java.net.URI(it.trim())
             val host = u.host ?: return@runCatching null
             val scheme = u.scheme?.lowercase() ?: return@runCatching null
-            val shown = if (':' in host) "[$host]" else host
+            // Android's URI.host may already carry the IPv6
+            // brackets (even doubled); normalise to exactly one
+            // pair instead of stacking another pair on top.
+            val bare = host.trim().trim('[', ']')
+            val shown = if (':' in bare) "[$bare]" else bare
             scheme + "://" + shown +
                 if (u.port > 0) ":" + u.port else ""
         }.getOrNull()
@@ -262,10 +266,29 @@ object HttpHeaders {
         }
         val ref = hostOf(referer) ?: return "cross-site"
         val media = hostOf(mediaUrl) ?: return "cross-site"
+        // Sibling subdomains (bridge.example -> cdn.example) are
+        // same-site too: browsers compare the registrable domain,
+        // not just a parent/subdomain relation. IP hosts have no
+        // registrable domain, so only an exact match counts.
+        fun siteOf(host: String): String {
+            val labels = host.split('.')
+            if (labels.size < 2 || labels.all { it.all(Char::isDigit) }) {
+                return host
+            }
+            val two = labels.takeLast(2).joinToString(".")
+            val publicSecondLevel = setOf(
+                "co.uk", "org.uk", "com.au", "net.au", "co.nz",
+                "com.br", "com.pk", "co.in", "com.cn", "co.jp",
+            )
+            return if (two in publicSecondLevel && labels.size >= 3) {
+                labels.takeLast(3).joinToString(".")
+            } else {
+                two
+            }
+        }
         return when {
             ref == media -> "same-origin"
-            ref.endsWith(".$media") || media.endsWith(".$ref") ->
-                "same-site"
+            siteOf(ref) == siteOf(media) -> "same-site"
             else -> "cross-site"
         }
     }

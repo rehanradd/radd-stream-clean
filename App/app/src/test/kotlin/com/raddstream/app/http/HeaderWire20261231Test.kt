@@ -61,10 +61,20 @@ class HeaderWire20261231Test {
                 "https://cdn.example.invalid/v.mp4",
             ),
         )
+        // Sibling subdomains share a registrable domain, so a
+        // browser sends same-site; only a different registrable
+        // domain is cross-site.
+        assertEquals(
+            "same-site",
+            HttpHeaders.secFetchSite(
+                "https://other.example.invalid/",
+                "https://cdn.example.invalid/v.mp4",
+            ),
+        )
         assertEquals(
             "cross-site",
             HttpHeaders.secFetchSite(
-                "https://other.example.invalid/",
+                "https://other.example.org/",
                 "https://cdn.example.invalid/v.mp4",
             ),
         )
