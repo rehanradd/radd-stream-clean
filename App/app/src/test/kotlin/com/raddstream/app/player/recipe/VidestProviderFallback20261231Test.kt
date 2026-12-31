@@ -157,9 +157,9 @@ class VidestProviderFallback20261231Test {
     @Test
     fun `no chain keeps one expiry re-mint of the same recipe`() =
         runBlocking {
-            // Non-optional single-provider recipe: probe 403 once
-            // (expired URL), fresh mint probes clean. The legacy
-            // refreshedExpired path must survive the chain logic.
+            // Non-optional single-provider recipe: corrected probe
+            // 403 once, stripped UA-only probe crowns the same
+            // mint (31 Dec 2026 vidrift), so no re-mint is needed.
             var mediaFetches = 0
             var bridgeFetches = 0
             val transport = object : RecipeTransport {
@@ -210,7 +210,67 @@ class VidestProviderFallback20261231Test {
                 "https://cdn.example.invalid/p0/movie.mp4",
                 minted.fileUrl,
             )
-            assertEquals(2, bridgeFetches)
+            assertEquals(1, bridgeFetches)
             assertEquals(2, mediaFetches)
+        }
+
+    @Test
+    fun `no chain expiry re-mint when stripped probe also 403`() =
+        runBlocking {
+            // Corrected and stripped probes both 403 (expired
+            // URL): the legacy refreshedExpired re-mint must
+            // still fire and probe clean on the fresh mint.
+            var mediaFetches = 0
+            var bridgeFetches = 0
+            val transport = object : RecipeTransport {
+                override suspend fun fetch(
+                    request: RecipeHttpRequest,
+                ): RecipeHttpResponse =
+                    if (request.url.startsWith(
+                            "https://cdn.example.invalid/",
+                        )
+                    ) {
+                        mediaFetches++
+                        if (mediaFetches <= 2) {
+                            RecipeHttpResponse(403, emptyMap(), "gone")
+                        } else {
+                            RecipeHttpResponse(206, emptyMap(), "x")
+                        }
+                    } else {
+                        bridgeFetches++
+                        RecipeHttpResponse(
+                            200, emptyMap(),
+                            "{\"url\":\"https://cdn.example.invalid/p0/movie.mp4\"}",
+                        )
+                    }
+            }
+            val recipe = WireRecipe(
+                recipeId = "single", recipeVersion = 1, rank = 1,
+                provenAt = 1_000_000L, recipeTtlSeconds = 86_400L,
+                mintTtlSeconds = 300L,
+                steps = listOf(
+                    WireRecipeStep(
+                        type = "get",
+                        url = "https://bridge.example.invalid/one",
+                        out = "page",
+                    ),
+                    WireRecipeStep(
+                        type = "extract", from = "page.body",
+                        pattern =
+                            "https://cdn\\.example\\.invalid/[^\"<]+",
+                        out = "file_url",
+                    ),
+                ),
+            )
+            val attempt = RecipeRunner(transport = transport)
+                .mintForPlay(plan(recipe))
+            val minted =
+                (attempt as RecipeRunner.MintAttempt.Minted).minted
+            assertEquals(
+                "https://cdn.example.invalid/p0/movie.mp4",
+                minted.fileUrl,
+            )
+            assertEquals(2, bridgeFetches)
+            assertEquals(3, mediaFetches)
         }
 }

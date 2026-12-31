@@ -1239,11 +1239,11 @@ class RecipeRunner(
                                 )
                                 if (stripped.headers.size <
                                     corrected.headers.size) {
-                                    val retryProbe = probeMinted(
+                                    val strippedProbe = probeMinted(
                                         stripped, deep = deepProbe,
                                         downloadGate = downloadGate)
-                                    if (retryProbe.failure == null) {
-                                        probe = retryProbe
+                                    if (strippedProbe.failure == null) {
+                                        probe = strippedProbe
                                         probeFailure = null
                                         crowned = stripped
                                         com.raddstream.app.http
