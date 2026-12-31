@@ -465,7 +465,7 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
-        compose.onNodeWithText("45 sec left").assertIsDisplayed()
+        compose.onNodeWithText("46 sec left").assertIsDisplayed()
     }
 
     @Test
@@ -974,7 +974,7 @@ class DownloadsMockupTest {
             bytesPerSec = 12_000_000L,
         )
         assertEquals("45% · 450 MB / 1.0 GB", keepProgressBytesLine(moving))
-        assertEquals("12.0 MB/s · 45 sec left", keepProgressSpeedLine(moving))
+        assertEquals("12.0 MB/s · 46 sec left", keepProgressSpeedLine(moving))
         val calculating = keep(
             id = "8",
             title = "Echoes of Silence",

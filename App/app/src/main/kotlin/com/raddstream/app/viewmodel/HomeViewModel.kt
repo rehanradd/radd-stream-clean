@@ -963,17 +963,18 @@ data class AppUpdate(
             val suffix = if (suffixAt >= 0) url.substring(suffixAt) else ""
             val wantsV7a = "armeabi-v7a" in supportedAbis && "arm64-v8a" !in supportedAbis
             val wantsArm64 = "arm64-v8a" in supportedAbis
+            // Published file stem is the brand name slugged
+            // (BrandDrift: never hardcode the brand here).
+            val stem = Brand.name.lowercase().replace(' ', '-')
             val rewritten = when {
-                wantsV7a && path.endsWith("/radd-stream.apk") ->
-                    path.removeSuffix("/radd-stream.apk") + "/radd-stream-latest-armeabi-v7a.apk"
-                wantsV7a && path.endsWith("/radd-stream-latest-arm64.apk") ->
-                    path.removeSuffix("-arm64.apk") + "-armeabi-v7a.apk"
+                wantsV7a && path.endsWith("/$stem.apk") ->
+                    path.removeSuffix("/$stem.apk") + "/$stem-latest-armeabi-v7a.apk"
                 wantsV7a && path.endsWith("-arm64.apk") ->
                     path.removeSuffix("-arm64.apk") + "-armeabi-v7a.apk"
                 wantsV7a && (path.endsWith("/download") || path.endsWith("/download/")) ->
-                    path.removeSuffix("/") + "/radd-stream-latest-armeabi-v7a.apk"
-                wantsArm64 && path.endsWith("/radd-stream-latest-armeabi-v7a.apk") ->
-                    path.removeSuffix("/radd-stream-latest-armeabi-v7a.apk") + "/radd-stream.apk"
+                    path.removeSuffix("/") + "/$stem-latest-armeabi-v7a.apk"
+                wantsArm64 && path.endsWith("/$stem-latest-armeabi-v7a.apk") ->
+                    path.removeSuffix("/$stem-latest-armeabi-v7a.apk") + "/$stem.apk"
                 wantsArm64 && path.endsWith("-armeabi-v7a.apk") ->
                     path.removeSuffix("-armeabi-v7a.apk") + "-arm64.apk"
                 else -> path
