@@ -643,7 +643,12 @@ fun DetailScreen(
         .filter { it !in premiumLockedBands &&
             it !in state.lockedQualityBands }
         .distinct()
-    val premiumFreeEpisodes = (if (design.premiumFreeEpisodeLimit > 0)
+    // Free-episode wording is series-only: a movie lock sheet must
+    // never promise "Season 1 Episodes 1-N free" (same isSeriesLike
+    // truth the Detail body paints with; layout not yet loaded =
+    // no episode promise, free quality bands still ride along).
+    val premiumFreeEpisodes = (if (design.premiumFreeEpisodeLimit > 0 &&
+        state.layout?.isSeriesLike == true)
         listOf("Season 1 Episodes 1-${design.premiumFreeEpisodeLimit} free")
         else emptyList()) + premiumRules.freeEpisodes
         .filter { it.startsWith("$premiumTitleId:") }

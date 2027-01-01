@@ -174,6 +174,10 @@ data class DownloadPrepareRequest(
     /** Phase A/C: exact copy requested; server must never substitute. */
     @SerializedName("copy_id") val copyId: Long? = null,
     @SerializedName("episode_id") val episodeId: Int? = null,
+    // Prepare is browsing/preload, never download intent: the
+    // server must probe (audit-only), not reserve a counted
+    // slot/start. The real claim rides the claim door on tap.
+    @SerializedName("claim_probe") val claimProbe: Boolean = true,
 )
 
 data class DownloadPrepareResponse(

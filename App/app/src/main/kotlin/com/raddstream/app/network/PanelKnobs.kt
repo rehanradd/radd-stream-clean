@@ -534,6 +534,22 @@ object PanelKnobs {
                     ?.takeIf { hexRe.matches(it) } ?: "",
                 show = show(showV),
             )
+        // Ads adapter gates on the PAINT path: houseEligible alone
+        // ignored test_mode (default ON) and rollout_pct (default
+        // 0), so turning ads+house on would show the house card to
+        // everyone while AdsAdapterPolicy.eligible (no caller)
+        // said test devices / rollout bucket only. One truth now:
+        // policy decides, houseEligible only names the bound SDK.
+        val adsBound = ads != null && ads.houseEligible &&
+            com.raddstream.app.player.AdsAdapterPolicy.eligible(
+                ads,
+                rolloutBucket = com.raddstream.app.player
+                    .AdsAdapterPolicy.rolloutBucket(installKey),
+                isTestDevice = (safety?.testDevicesFirst ?: true) &&
+                    com.raddstream.app.data.ConfigSafety.isTestDevice(
+                        installKey, safety?.testDeviceHashes ?: emptyList()),
+                country = country,
+            )
         var t = d.copy(
             brandColor = hex(c.designBrandColor, d.brandColor),
             accentColor = hex(c.designAccentColor, d.accentColor),
@@ -655,7 +671,7 @@ object PanelKnobs {
             // House adapter is bound in this APK; third-party
             // providers stay unbound until their SDK lane lands,
             // so panel values alone can never paint a fake card.
-            adsProviderBound = ads?.houseEligible ?: false,
+            adsProviderBound = adsBound,
             adPlacements = run {
                 val flat = mapOf(
                     "home_slider_below" to c.adPlaceHomeSliderBelow,
@@ -708,7 +724,7 @@ object PanelKnobs {
             adShowToPremium = ads?.showToPremium ?: (c.adShowToPremium == 1),
             adShowToTrial = ads?.showToTrial ?: (c.adShowToTrial == 1),
             adNativeInventory = (ads?.hasNativeInventory ?: false) ||
-                (ads?.houseEligible ?: false),
+                adsBound,
             adRewardedInventory = ads?.hasRewardedInventory ?: false,
             adInterstitialInventory = ads?.hasInterstitialInventory ?: false,
             premiumAccessModes = mapOf(

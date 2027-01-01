@@ -1615,7 +1615,8 @@ internal fun DeviceDownloadRow(
 ) {
     val cleanTitle = displayDownloadTitle(cleanDownloadTitle(item.title), item.printLabel)
     val languageLabel =
-        downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName)
+        downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName,
+            item.metadata?.audioLanguages.orEmpty())
     val reduceMotion = rememberReduceMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = item.progress,
@@ -1983,7 +1984,8 @@ internal fun KeptItemRow(
     onUpgrade: () -> Unit = {},
 ) {
     val cleanTitle = displayDownloadTitle(cleanDownloadTitle(item.title), item.printLabel)
-    val languageLabel = downloadLanguageLabel(item.title, item.printLabel)
+    val languageLabel = downloadLanguageLabel(item.title, item.printLabel,
+        snapshotAudio = item.metadata?.audioLanguages.orEmpty())
     val reduceMotion = rememberReduceMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = item.progress,
@@ -2434,6 +2436,7 @@ internal fun downloadMetadataSegments(
  * never a bare Eng Sub. Best proof first: a language segment in
  * the print label ("720p · Hindi"), an audio sidecar
  * ("audio.hi"), an explicit title suffix ("(Hindi Dubbed)").
+ * Snapshot copy audio (tap-time truth for this copy) next.
  * English-subtitle proof (print segment or sidecar) rides beside
  * the audio only — with no audio proof it reads
  * "Original Eng Sub"; with no proof at all, "Original". A
@@ -2445,6 +2448,7 @@ internal fun downloadLanguageLabel(
     printLabel: String?,
     sidecarLabels: List<String> = emptyList(),
     fileName: String? = null,
+    snapshotAudio: List<String> = emptyList(),
 ): String {
     var englishSubtitled = false
     fun named(raw: String?): String? {
@@ -2487,6 +2491,13 @@ internal fun downloadLanguageLabel(
             named(lower.removePrefix("audio").trim('.', '-', '_', ' '))
                 ?.let { return finish(it) }
         }
+    }
+    // Snapshot copy audio (captured at download tap for THIS copy,
+    // e.g. a vidara Hindi dub whose print label named no language):
+    // proven copy truth, so it beats the "Original" fallback and
+    // the row never paints Original beside "Audio: Hindi".
+    snapshotAudio.forEach { raw ->
+        named(raw)?.let { return finish(it) }
     }
     // Explicit title/file suffixes only: "(Hindi)", "[Tamil Dubbed]",
     // "- Hindi Dubbed", trailing "Hindi Dubbed".

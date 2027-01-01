@@ -2463,7 +2463,9 @@ internal fun parsePlayErrorEnvelope(
     val text = body?.trim()?.takeIf { it.isNotEmpty() && it.length <= 65_536 }
     val parsed = text?.let {
         runCatching {
-            com.google.gson.Gson().fromJson(
+            // buildRaddGson, never plain Gson(): int-for-Boolean
+            // wire fields throw under stock Gson (Team2 flaw).
+            com.raddstream.app.network.buildRaddGson().fromJson(
                 it,
                 com.raddstream.app.network.models.WirePlayResponse::class.java,
             )
@@ -2714,7 +2716,7 @@ internal fun parsePrepareErrorEnvelope(body: String?): DownloadPrepareResponse? 
     val text = body?.trim()?.takeIf { it.isNotEmpty() && it.length <= 65_536 }
         ?: return null
     val parsed = runCatching {
-        com.google.gson.Gson().fromJson(text, DownloadPrepareResponse::class.java)
+        com.raddstream.app.network.buildRaddGson().fromJson(text, DownloadPrepareResponse::class.java)
     }.getOrNull() ?: return null
     val named = parsed.reason != null || parsed.code != null ||
         parsed.premiumPermission != null || parsed.retryAfter != null ||
