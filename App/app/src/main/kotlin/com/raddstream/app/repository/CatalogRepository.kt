@@ -2331,13 +2331,28 @@ open class CatalogRepository @Inject constructor(
             return ConditionalConfig(null, etag, true, slim)
         }
         if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
-        val body = resp.body()?.withResolvedSections()
+        val raw = resp.body()?.string()
+        val parsed = raw?.let {
+            runCatching {
+                com.google.gson.Gson().fromJson(
+                    it, VipRemoteConfig::class.java)
+            }.getOrNull()
+        }
+        val body = parsed?.withResolvedSections()
+        // v2 body binding recomputed from raw wire object;
+        // present-but-invalid refuses in the watcher.
+        val bodyValid = parsed == null ||
+            com.raddstream.app.data.ConfigSafety.configBodyValid(
+                raw, parsed.configSafety?.blockVersion,
+                parsed.configSafety?.bodySha256,
+                parsed.configSafety?.bodySignature,
+            )
         // Blank etag = no fingerprint: storing it would send an
         // empty If-None-Match next poll. Weak (W/) etags ride
         // as-is — If-None-Match uses weak comparison.
         val etag = resp.headers()["ETag"]?.trim()
             ?.takeIf { it.isNotEmpty() }
-        return ConditionalConfig(body, etag, false, slim)
+        return ConditionalConfig(body, etag, false, slim, bodyValid)
     }
 
     data class ConditionalConfig(
@@ -2345,6 +2360,7 @@ open class CatalogRepository @Inject constructor(
         val etag: String?,
         val notModified: Boolean,
         val slim: Int = 3,
+        val bodyValid: Boolean = true,
     )
 
     companion object {

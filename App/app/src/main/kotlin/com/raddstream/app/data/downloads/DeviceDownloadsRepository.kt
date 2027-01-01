@@ -3491,6 +3491,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 )
             }
         }
+        entity(id)?.takeIf { it.state == DeviceDownloadState.DOWNLOADING }
+            ?.let { reportClaim(it, "downloading") }
     }
 
     @Synchronized
@@ -3605,6 +3607,8 @@ class DeviceDownloadsRepository @Inject constructor(
                     ?: DeviceDownloadPauseKind.STOPPED,
             )
         }
+        entity(id)?.takeIf { it.state == DeviceDownloadState.PAUSED }
+            ?.let { reportClaim(it, "paused") }
     }
 
     @Synchronized
@@ -3646,6 +3650,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 failedCopyIds = failedWaveIds(it, errorKind, durableDownloadedBytes(it.bytesDownloaded, downloaded)).second,
             )
         }
+        entity(id)?.takeIf { it.state == DeviceDownloadState.FAILED }
+            ?.let { reportClaim(it, "failed") }
     }
 
     /**
@@ -3949,6 +3955,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 errorKind = null,
             )
         }
+        reportClaim(entity(id), "completed")
     }
 
     /** Smart downloader: record how many bytes of this row came from watched cache bytes. */
@@ -4007,16 +4014,31 @@ class DeviceDownloadsRepository @Inject constructor(
     internal fun nextQueuedExcluding(excluded: Set<String>): DeviceDownloadEntity? =
         nextQueuedEntry(load(), excluded)
 
+    /**
+     * F2: tell the server claim lifecycle (confirm/held/release)
+     * so delete frees the server slot at once and a held file's
+     * slot never TTL-expires. Pasted-direct rows were never
+     * claimed; their address must not leave the phone.
+     */
+    private fun reportClaim(entity: DeviceDownloadEntity?, status: String) {
+        if (entity == null || isDirectDownloadRow(entity)) return
+        premiumGate.reportClaimLifecycle(
+            entity.handle, entity.serverClaimId, status,
+        )
+    }
+
     @Synchronized
     internal fun removeEntry(id: String) {
         bumpDriveGeneration(id)
         UrlHeaderRegistry.shared.removeDownload(id)
+        val removed = load().firstOrNull { it.id == id }
         val remaining = load().filterNot { it.id == id }
         dropLiveRate(id)
         clearSegmentJournal(id)
         clearHlsFileCheckpoint(id)
         persist(remaining)
         emit(remaining)
+        reportClaim(removed, "deleted")
     }
 
 

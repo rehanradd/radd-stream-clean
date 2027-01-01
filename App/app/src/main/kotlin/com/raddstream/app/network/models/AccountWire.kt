@@ -589,6 +589,15 @@ data class DownloadClaimRequest(
     /** This phone's counted downloads + the admin limit, for shadow comparison. */
     @SerializedName("local_count") val localCount: Int? = null,
     @SerializedName("free_limit") val freeLimit: Int? = null,
+    /** F1 probe: local gate already refused; record verdict only. */
+    val probe: Boolean? = null,
+)
+
+/** Body of POST api/v2/download/state claim lifecycle (F2). */
+data class DownloadStateRequest(
+    @SerializedName("claim_id") val claimId: String,
+    /** confirmed|downloading|paused|completed|failed|deleted */
+    val status: String,
 )
 
 /** The claim block, flat on the claim answer or nested in prepare. */
@@ -620,6 +629,12 @@ data class DownloadClaimBlock(
         get() = shadow == true ||
             mode?.trim()?.lowercase() == "shadow" ||
             enforcement?.trim()?.lowercase() == "shadow"
+
+    /** F5 kill switch: counting off is an explicit allow. */
+    val isOff: Boolean
+        get() = mode?.trim()?.lowercase() == "off" ||
+            enforcement?.trim()?.lowercase() == "off" ||
+            status?.trim()?.lowercase() == "not_counted"
 
     val explicitlyAllowed: Boolean
         get() = allowed == true || granted == true || claimed == true ||
@@ -724,6 +739,7 @@ fun downloadClaimVerdict(
     ok: Boolean? = null,
     httpCode: Int? = null,
 ): DownloadClaimVerdict {
+    if (block?.isOff == true) return DownloadClaimVerdict.PROCEED
     if (block?.isShadow == true) return DownloadClaimVerdict.SHADOW_PROCEED
     if (block?.explicitlyDenied == true) return DownloadClaimVerdict.DENIED
     if (block?.explicitlyAllowed == true) return DownloadClaimVerdict.PROCEED

@@ -354,7 +354,7 @@ class RemoteConfigWatcher @Inject constructor(
         // or any body served over a cleartext fallback session,
         // never applies — last-good (or shipped premium-on
         // defaults) stands. Backend signs with the pinned key.
-        if (!server.startsWith("https://") ||
+        if (!server.startsWith("https://") || !result.bodyValid ||
             !ConfigSafety.configSignatureValid(
                 config.configSafety?.blockVersion,
                 config.configSafety?.signatureSha256,

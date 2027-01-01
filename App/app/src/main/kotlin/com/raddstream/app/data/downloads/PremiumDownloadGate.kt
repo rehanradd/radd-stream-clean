@@ -16,6 +16,7 @@ import com.raddstream.app.network.models.DownloadClaimRequest
 import com.raddstream.app.network.models.DownloadClaimResponse
 import com.raddstream.app.network.models.DownloadClaimScopeWire
 import com.raddstream.app.network.models.DownloadClaimVerdict
+import com.raddstream.app.network.models.DownloadStateRequest
 import com.raddstream.app.network.models.downloadClaimVerdict
 import com.raddstream.app.sync.DeviceTrial
 import com.raddstream.app.viewmodel.PremiumLockPolicy
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import retrofit2.HttpException
 
@@ -107,6 +109,12 @@ class PremiumDownloadGate @Inject constructor(
 
     /** Serializes server claims so a double-tap claims once. */
     private val claimMutex = Mutex()
+
+    /** F1 probe dedupe: last probe time per identity. */
+    private val lastProbeAtMs = HashMap<String, Long>()
+
+    /** Guards the durable lifecycle outbox in claim prefs. */
+    private val outboxLock = Any()
 
     /**
      * Premium-sheet notice for a denied download (same pattern as
@@ -340,6 +348,11 @@ class PremiumDownloadGate @Inject constructor(
         reclaim: Boolean = false,
     ): ClaimOutcome {
         if (!tryReserve(handle)) {
+            // F1: locally full used to deny with no network call,
+            // so shadow would_deny never recorded on one device.
+            // Probe record-only (server audit row, no slot taken,
+            // no start burned); the local denial stands either way.
+            if (serverClaim) probeLocalFull(handle, band, downloadScope, copyId)
             _premiumLimitNotice.value = System.currentTimeMillis()
             return ClaimOutcome.Denied
         }
@@ -403,6 +416,12 @@ class PremiumDownloadGate @Inject constructor(
                             claimedAtMs = System.currentTimeMillis(),
                         )
                         persistClaim(landed)
+                        // A revived claim (undo/retry after release)
+                        // must report lifecycle again, even a repeat
+                        // of the status that released it last time.
+                        landed.claimId?.takeIf { it.isNotEmpty() }?.let {
+                            claimPrefs().edit().remove("lc:$it").apply()
+                        }
                         synchronized(reservations) { claimedInFlight.add(key) }
                         ClaimOutcome.Proceed(landed)
                     }
@@ -426,6 +445,7 @@ class PremiumDownloadGate @Inject constructor(
     /** One claim call; every failure shape maps to a verdict, never throws. */
     private suspend fun requestServerClaim(
         pending: PersistedDownloadClaim,
+        probe: Boolean = false,
     ): Pair<DownloadClaimVerdict, DownloadClaimBlock?> {
         val scopeWire = DownloadClaimScopeWire(
             postId = pending.postId.takeIf { it > 0 },
@@ -461,6 +481,7 @@ class PremiumDownloadGate @Inject constructor(
                         copyId = scopeWire.copyId,
                         localCount = countedCount(),
                         freeLimit = freeDownloadLimit(),
+                        probe = probe.takeIf { it },
                     ),
                 )
             } ?: return DownloadClaimVerdict.UNAVAILABLE to null
@@ -485,6 +506,143 @@ class PremiumDownloadGate @Inject constructor(
             DownloadClaimVerdict.UNAVAILABLE to null
         } catch (_: Exception) {
             DownloadClaimVerdict.UNAVAILABLE to null
+        }
+    }
+
+    /**
+     * F1 record-only probe for a locally-full Free denial. Fresh
+     * idempotency key, never persisted: the server stores an
+     * audit row with would_deny and counts nothing, so a later
+     * real claim after a delete is untouched. Fire-and-forget;
+     * offline just loses the audit row, never blocks the sheet.
+     */
+    private fun probeLocalFull(
+        handle: String,
+        band: String?,
+        downloadScope: DownloadScope?,
+        copyId: Long?,
+    ) {
+        val key = identityKey(handle)
+        val now = System.currentTimeMillis()
+        synchronized(lastProbeAtMs) {
+            if (now - (lastProbeAtMs[key] ?: 0L) < PROBE_DEDUPE_MS) return
+            lastProbeAtMs[key] = now
+        }
+        val existing = persistedClaim(handle)
+        val pending = PersistedDownloadClaim(
+            claimId = null,
+            idempotencyKey = UUID.randomUUID().toString(),
+            handle = handle.trim(),
+            band = band?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.band,
+            postId = downloadScope?.identityPostId?.takeIf { it > 0 }
+                ?: existing?.postId ?: 0,
+            workId = downloadScope?.identityWorkId?.takeIf { it > 0L }
+                ?: existing?.workId ?: 0L,
+            workRef = downloadScope?.identityWorkRef ?: existing?.workRef,
+            season = downloadScope?.season?.takeIf { it > 0 }
+                ?: existing?.season ?: 0,
+            episode = downloadScope?.episode?.takeIf { it > 0 }
+                ?: existing?.episode ?: 0,
+            copyId = copyId ?: existing?.copyId,
+            claimedAtMs = now,
+        )
+        scope.launch { runCatching { requestServerClaim(pending, probe = true) } }
+    }
+
+    /**
+     * F2 claim lifecycle: downloading/paused confirm the claim
+     * active (reservation TTL no longer frees a held file's slot),
+     * completed marks it held, failed/deleted release the server
+     * slot at once. Durable outbox: queued in prefs first, flushed
+     * in order, dropped only on a definitive answer (2xx/404/410);
+     * offline keeps the queue for the next report/flush. Same
+     * status for the same claim is sent once. Fire-and-forget:
+     * local delete/complete never waits on the network.
+     */
+    fun reportClaimLifecycle(handle: String, claimId: String?, status: String) {
+        val id = claimId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: persistedClaim(handle)?.claimId?.takeIf { it.isNotEmpty() }
+            ?: return
+        val prefs = claimPrefs()
+        synchronized(outboxLock) {
+            if (prefs.getString("lc:$id", null) == status) return
+            val queue = runCatching {
+                JSONArray(prefs.getString(LIFECYCLE_OUTBOX, "[]"))
+            }.getOrDefault(JSONArray())
+            val next = JSONArray()
+            // A newer status for the same claim supersedes queued
+            // older ones (deleted after completed needs one call).
+            for (i in 0 until queue.length()) {
+                val item = queue.optJSONObject(i) ?: continue
+                if (item.optString("claim_id") != id) next.put(item)
+            }
+            next.put(JSONObject().put("claim_id", id).put("status", status))
+            while (next.length() > MAX_LIFECYCLE_OUTBOX) next.remove(0)
+            prefs.edit()
+                .putString(LIFECYCLE_OUTBOX, next.toString())
+                .putString("lc:$id", status)
+                .apply()
+        }
+        scope.launch { flushLifecycleOutbox() }
+    }
+
+    /** Flush queued lifecycle reports in order; stop at first transient failure. */
+    suspend fun flushLifecycleOutbox() {
+        claimMutex.withLock {
+            while (true) {
+                val head = synchronized(outboxLock) {
+                    runCatching {
+                        JSONArray(claimPrefs().getString(LIFECYCLE_OUTBOX, "[]"))
+                            .optJSONObject(0)
+                    }.getOrNull()
+                } ?: return
+                val claimId = head.optString("claim_id")
+                val status = head.optString("status")
+                if (claimId.isEmpty() || status.isEmpty()) {
+                    dropLifecycleHead(claimId)
+                    continue
+                }
+                val done = try {
+                    val authorization = runCatching {
+                        bearerHeader(settingsRepository.syncKey.first())
+                    }.getOrNull()
+                    val deviceToken = runCatching {
+                        DeviceIdentity.deviceToken(context)
+                    }.getOrNull()?.takeIf { it.isNotBlank() }
+                    withTimeoutOrNull(CLAIM_TIMEOUT_MS) {
+                        apiProvider.current().reportDownloadState(
+                            authorization = authorization,
+                            deviceToken = deviceToken,
+                            body = DownloadStateRequest(claimId, status),
+                        )
+                    } != null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (http: HttpException) {
+                    // 404/410: claim gone/expired server-side, the
+                    // slot is already free; anything else retries.
+                    http.code() == 404 || http.code() == 410
+                } catch (_: Exception) {
+                    false
+                }
+                if (!done) return
+                dropLifecycleHead(claimId)
+            }
+        }
+    }
+
+    private fun dropLifecycleHead(claimId: String) {
+        synchronized(outboxLock) {
+            val prefs = claimPrefs()
+            val queue = runCatching {
+                JSONArray(prefs.getString(LIFECYCLE_OUTBOX, "[]"))
+            }.getOrDefault(JSONArray())
+            if (queue.length() > 0 &&
+                queue.optJSONObject(0)?.optString("claim_id") == claimId
+            ) {
+                queue.remove(0)
+                prefs.edit().putString(LIFECYCLE_OUTBOX, queue.toString()).apply()
+            }
         }
     }
 
@@ -561,6 +719,9 @@ class PremiumDownloadGate @Inject constructor(
         private const val CLAIM_PREFS = "premium_download_claims"
         private const val CLAIM_TIMEOUT_MS = 10_000L
         private const val MAX_PERSISTED_CLAIMS = 200
+        private const val PROBE_DEDUPE_MS = 60_000L
+        private const val LIFECYCLE_OUTBOX = "lifecycle_outbox"
+        private const val MAX_LIFECYCLE_OUTBOX = 100
     }
 }
 

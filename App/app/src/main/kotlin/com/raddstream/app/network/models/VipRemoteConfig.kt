@@ -1304,6 +1304,10 @@ data class VipConfigSafety(
     @SerializedName("signature_sha256") val signatureSha256: String? = null,
     /** Ed25519 base64 over "radd-config:v1:<block_version>:<signature_sha256>". */
     @SerializedName("config_signature") val configSignature: String? = null,
+    /** v2 body binding: sha256 of canonical signed subset. */
+    @SerializedName("body_sha256") val bodySha256: String? = null,
+    /** Ed25519 base64 over "radd-config:v2:<block_version>:<body_sha256>". */
+    @SerializedName("body_signature") val bodySignature: String? = null,
     val serving: String? = null,
 )
 

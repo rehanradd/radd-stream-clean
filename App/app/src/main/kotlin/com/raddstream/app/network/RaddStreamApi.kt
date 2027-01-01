@@ -364,7 +364,7 @@ interface RaddStreamApi {
     suspend fun getRemoteConfig(
         @Query("slim") slim: Int = 3,
         @Header("If-None-Match") ifNoneMatch: String? = null,
-    ): retrofit2.Response<VipRemoteConfig>
+    ): retrofit2.Response<okhttp3.ResponseBody>
 
     /** Signed home-packet manifest; never cached, identity-free. */
     @GET("api/v2/packet/home/manifest")
@@ -495,6 +495,20 @@ interface RaddStreamApi {
         @Header("Authorization") authorization: String?,
         @Header("X-Device-Token") deviceToken: String?,
         @Body body: DownloadClaimRequest,
+    ): DownloadClaimResponse
+
+    /**
+     * POST /api/v2/download/state — F2 claim lifecycle: confirm
+     * (downloading/paused = active, no reservation TTL), held
+     * (completed), release (failed/deleted frees the server slot
+     * at once instead of waiting out the 2h reservation TTL).
+     * Owner + device bound server-side; release is idempotent.
+     */
+    @POST("api/v2/download/state")
+    suspend fun reportDownloadState(
+        @Header("Authorization") authorization: String?,
+        @Header("X-Device-Token") deviceToken: String?,
+        @Body body: com.raddstream.app.network.models.DownloadStateRequest,
     ): DownloadClaimResponse
 
     /**

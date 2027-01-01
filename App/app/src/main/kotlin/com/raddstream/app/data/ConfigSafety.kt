@@ -119,6 +119,119 @@ object ConfigSafety {
         )
     }
 
+    // v2 signed-body subset, exact mirror of backend
+    // api/config_signing.py SIGNED_BODY_KEYS/_SAFETY_CORE_KEYS.
+    private val signedBodyKeys = listOf(
+        "branding", "codec", "control", "premium", "premium_for_all",
+        "premium_included", "premium_locks", "premium_enabled",
+        "premium_locks_enabled", "premium_trial_enabled",
+        "premium_trial_days", "premium_free_episodes",
+        "premium_free_quality_cap", "premium_free_download_limit",
+        "premium_free_mylist_limit", "premium_free_livetv_limit",
+        "premium_price_text", "premium_model", "feature_flags",
+        "maintenance_mode", "force_update", "min_version_code",
+        "apk_update_url", "apk_update_version_code",
+        "apk_update_sha256", "free_quality_cap",
+        "free_quality_cap_setting", "config_version",
+    )
+    private val safetyCoreKeys = listOf(
+        "schema_version", "block_version", "rollout_pct",
+        "test_devices_first", "test_device_hashes", "kill_switch",
+        "apply_rule",
+    )
+
+    /** Canonical JSON mirror of backend canonical_json: sorted
+     *  keys, tight separators, int-valued numbers as ints. */
+    private fun canonicalJson(
+        el: com.google.gson.JsonElement,
+    ): String = when {
+        el.isJsonNull -> "null"
+        el.isJsonObject -> el.asJsonObject.entrySet()
+            .sortedBy { it.key }
+            .joinToString(",", "{", "}") {
+                canonicalString(it.key) + ":" +
+                    canonicalJson(it.value)
+            }
+        el.isJsonArray -> el.asJsonArray
+            .joinToString(",", "[", "]") { canonicalJson(it) }
+        el.isJsonPrimitive && el.asJsonPrimitive.isBoolean ->
+            el.asJsonPrimitive.asBoolean.toString()
+        el.isJsonPrimitive && el.asJsonPrimitive.isNumber -> {
+            val raw = el.asJsonPrimitive.asNumber.toString()
+            val bd = runCatching { java.math.BigDecimal(raw) }
+                .getOrNull()
+            when {
+                bd == null -> raw
+                bd.stripTrailingZeros().scale() <= 0 ->
+                    bd.toBigInteger().toString()
+                else -> bd.stripTrailingZeros().toPlainString()
+            }
+        }
+        else -> canonicalString(el.asString)
+    }
+
+    private fun canonicalString(v: String): String = buildString {
+        append('"')
+        for (ch in v) when (ch) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            '\b' -> append("\\b")
+            '\u000C' -> append("\\f")
+            else -> if (ch < ' ') {
+                append("\\u%04x".format(ch.code))
+            } else append(ch)
+        }
+        append('"')
+    }
+
+    /** Recomputed v2 body sha from the raw wire object, or null. */
+    fun configBodySha256(rawJson: String?): String? {
+        val root = runCatching {
+            com.google.gson.JsonParser.parseString(rawJson.orEmpty())
+        }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return null
+        val subset = com.google.gson.JsonObject()
+        for (k in signedBodyKeys) {
+            root.get(k)?.let { subset.add(k, it) }
+        }
+        root.getAsJsonObject("config_safety")?.let { safety ->
+            val core = com.google.gson.JsonObject()
+            for (k in safetyCoreKeys) {
+                safety.get(k)?.let { core.add(k, it) }
+            }
+            subset.add("config_safety", core)
+        }
+        return sha256Hex(canonicalJson(subset))
+    }
+
+    /**
+     * v2 body binding: present body_sha256/body_signature must
+     * recompute from the raw body and verify under the pinned
+     * key; a copied safety block beside a tampered premium/
+     * control body refuses whole. Absent fields (old backend)
+     * fall back to the v1 check the caller already ran.
+     */
+    fun configBodyValid(
+        rawJson: String?, blockVersion: Int?,
+        bodySha256: String?, bodySignature: String?,
+    ): Boolean {
+        val sha = bodySha256?.trim()?.lowercase().orEmpty()
+        val sigRaw = bodySignature?.trim().orEmpty()
+        if (sha.isEmpty() && sigRaw.isEmpty()) return true
+        if (!shaRe.matches(sha)) return false
+        if (configBodySha256(rawJson) != sha) return false
+        val sig = base64Bytes(sigRaw) ?: return false
+        if (sig.size != 64) return false
+        val message = "radd-config:v2:${blockVersion ?: 0}:$sha"
+        return Ed25519Verify.verify(
+            hexBytes(PINNED_PUBKEY_HEX),
+            message.toByteArray(Charsets.UTF_8), sig,
+        )
+    }
+
     /**
      * Home packet manifest signature: backend signs
      * "radd-packet:v1:home:<epoch>:<version>:<sha256>:<expires>"
