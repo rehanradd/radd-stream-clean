@@ -197,19 +197,6 @@ data class VipRemoteConfig(
     val premiumEnabled: Boolean = false,
     @SerializedName("premium_locks")
     val premiumLocks: VipPremiumLocks = VipPremiumLocks(),
-    // Premium/Free plan (1 Jan 2027): admin-controllable, absent =
-    // shipped defaults (trial 7d, free 3 episodes, 720p, 3 downloads,
-    // My List 20, Live TV 20). Nullable so absent never overwrites
-    // a control{} value; premium_locks_enabled rides premiumEnabled
-    // alternate above.
-    @SerializedName("premium_trial_days") val premiumTrialDays: Int? = null,
-    @SerializedName("premium_free_episodes") val premiumFreeEpisodes: Int? = null,
-    @SerializedName("premium_free_quality_cap") val premiumFreeQualityCap: String? = null,
-    @SerializedName("premium_free_download_limit") val premiumFreeDownloadLimit: Int? = null,
-    @SerializedName("premium_free_mylist_limit") val premiumFreeMyListLimit: Int? = null,
-    @SerializedName("premium_free_livetv_limit") val premiumFreeLiveTvLimit: Int? = null,
-    @SerializedName("premium_price_text") val premiumPriceText: String? = null,
-    @SerializedName("premium_trial_enabled") val premiumTrialEnabled: Boolean? = null,
     /** Panel control plane: 236 live keys, 204 app keys decoded here, 32 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
@@ -244,6 +231,19 @@ data class VipRemoteConfig(
     @SerializedName(value = "config_schema_version", alternate = ["schema_version"])
     val configSchemaVersionWire: JsonElement? = null,
 ) {
+    // Premium/Free plan (1 Jan 2027): body vars, NOT constructor params.
+    // Adding them to the constructor pushed it past the DEX register
+    // limit -> VerifyError crash on launch (e4182f8, Limrun logcat).
+    // Gson sets body fields reflectively the same way.
+    @SerializedName("premium_trial_days") var premiumTrialDays: Int? = null
+    @SerializedName("premium_free_episodes") var premiumFreeEpisodes: Int? = null
+    @SerializedName("premium_free_quality_cap") var premiumFreeQualityCap: String? = null
+    @SerializedName("premium_free_download_limit") var premiumFreeDownloadLimit: Int? = null
+    @SerializedName("premium_free_mylist_limit") var premiumFreeMyListLimit: Int? = null
+    @SerializedName("premium_free_livetv_limit") var premiumFreeLiveTvLimit: Int? = null
+    @SerializedName("premium_price_text") var premiumPriceText: String? = null
+    @SerializedName("premium_trial_enabled") var premiumTrialEnabled: Boolean? = null
+
     // Structured safety block wins, then top-level, then the
     // flat control knob; absent everywhere stays unknown.
     /**
@@ -276,8 +276,6 @@ data class VipRemoteConfig(
         appTuning = appTuning ?: AppTuning(),
         ranking = ranking ?: RankingTuning(),
         premiumModel = premiumModel ?: "",
-        premiumPriceText = premiumPriceText ?: "",
-        premiumFreeQualityCap = premiumFreeQualityCap ?: "",
         premiumLocks = premiumLocks ?: VipPremiumLocks(),
         control = control ?: PanelControl(),
         detail = detail ?: VipDetailConfig(),
@@ -288,7 +286,16 @@ data class VipRemoteConfig(
         rules = (rules as List<VipSafeRule?>?)?.filterNotNull() ?: emptyList(),
         helper = helper ?: VipHelperConfig(),
         regionOrder = (regionOrder as List<String?>?)?.filterNotNull() ?: emptyList(),
-    )
+    ).also {
+        it.premiumTrialDays = premiumTrialDays
+        it.premiumFreeEpisodes = premiumFreeEpisodes
+        it.premiumFreeQualityCap = premiumFreeQualityCap ?: ""
+        it.premiumFreeDownloadLimit = premiumFreeDownloadLimit
+        it.premiumFreeMyListLimit = premiumFreeMyListLimit
+        it.premiumFreeLiveTvLimit = premiumFreeLiveTvLimit
+        it.premiumPriceText = premiumPriceText ?: ""
+        it.premiumTrialEnabled = premiumTrialEnabled
+    }
 
     fun effectiveConfigVersion(): Long? =
         configSafety?.blockVersion?.toLong()
@@ -338,15 +345,6 @@ data class PanelControl(
     @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
     @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
     @SerializedName("premium_access_quality") val premiumAccessQuality: Int? = null,
-    @SerializedName("premium_trial_days") val premiumTrialDays: Int? = null,
-    @SerializedName("premium_free_episodes") val premiumFreeEpisodes: Int? = null,
-    @SerializedName("premium_free_quality_cap") val premiumFreeQualityCap: String? = null,
-    @SerializedName("premium_free_download_limit") val premiumFreeDownloadLimit: Int? = null,
-    @SerializedName("premium_free_mylist_limit") val premiumFreeMyListLimit: Int? = null,
-    @SerializedName("premium_free_livetv_limit") val premiumFreeLiveTvLimit: Int? = null,
-    @SerializedName("premium_price_text") val premiumPriceText: String? = null,
-    @SerializedName("premium_trial_enabled") val premiumTrialEnabled: Int? = null,
-    @SerializedName("premium_locks_enabled") val premiumLocksEnabled: Int? = null,
     @SerializedName("premium_access_download") val premiumAccessDownload: Int? = null,
     @SerializedName("premium_access_offline") val premiumAccessOffline: Int? = null,
     @SerializedName("premium_access_no_ads") val premiumAccessNoAds: Int? = null,
@@ -565,7 +563,19 @@ data class PanelControl(
     @SerializedName("codec_pack_sha256") val codecPackSha256: String? = null,
     @SerializedName("codec_pack_size_mb") val codecPackSizeMb: Int? = null,
     @SerializedName("codec_pack_signature") val codecPackSignature: String? = null,
-)
+) {
+    // Premium plan control keys: body vars, not ctor params (DEX
+    // register limit / VerifyError, same as VipRemoteConfig above).
+    @SerializedName("premium_trial_days") var premiumTrialDays: Int? = null
+    @SerializedName("premium_free_episodes") var premiumFreeEpisodes: Int? = null
+    @SerializedName("premium_free_quality_cap") var premiumFreeQualityCap: String? = null
+    @SerializedName("premium_free_download_limit") var premiumFreeDownloadLimit: Int? = null
+    @SerializedName("premium_free_mylist_limit") var premiumFreeMyListLimit: Int? = null
+    @SerializedName("premium_free_livetv_limit") var premiumFreeLiveTvLimit: Int? = null
+    @SerializedName("premium_price_text") var premiumPriceText: String? = null
+    @SerializedName("premium_trial_enabled") var premiumTrialEnabled: Int? = null
+    @SerializedName("premium_locks_enabled") var premiumLocksEnabled: Int? = null
+}
 
 data class AppTuning(
     @SerializedName("seek_seconds") val seekSeconds: Int? = null,
