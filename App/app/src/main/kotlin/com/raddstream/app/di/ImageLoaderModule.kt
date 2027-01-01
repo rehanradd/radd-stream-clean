@@ -9,6 +9,8 @@ import coil3.request.CachePolicy
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.images.WsrvFallbackInterceptor
+import java.util.concurrent.TimeUnit
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import dagger.Module
 import dagger.Provides
@@ -165,6 +167,21 @@ object ImageLoaderModule {
                 // app's own UA on image fetches.
                 add(OkHttpNetworkFetcherFactory(callFactory = {
                     OkHttpClient.Builder()
+                        // Perf lane E: nearly every poster rides ONE
+                        // host (wsrv.nl proxy, else image.tmdb.org), so
+                        // OkHttp's default per-host cap (5) serialised
+                        // a home screen of tiles + 32 prefetches into
+                        // batches. Same fix the media/download clients
+                        // already carry: raise the per-host cap.
+                        // Explicit timeouts: default read (10 s) killed
+                        // slow-proxy posters into the retry loop.
+                        .dispatcher(Dispatcher().apply {
+                            maxRequests = 32
+                            maxRequestsPerHost = 12
+                        })
+                        .connectTimeout(10, TimeUnit.SECONDS)
+                        .readTimeout(20, TimeUnit.SECONDS)
+                        .writeTimeout(10, TimeUnit.SECONDS)
                         .apply {
                             com.raddstream.app.network.diagnosticsTimingInterceptor("image")
                                 ?.let { addInterceptor(it) }

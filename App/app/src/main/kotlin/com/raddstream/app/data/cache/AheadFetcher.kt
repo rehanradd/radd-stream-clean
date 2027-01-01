@@ -245,6 +245,22 @@ class AheadFetcher(
         val tempFile = storage.openForWrite(task.sourceKey, totalSize.takeIf { it > 0 })
         val raf = RandomAccessFile(tempFile, "rw")
         var fetchedThisPass = 0L
+        // Perf lane D: per-pass storage headroom + persist cadence.
+        // Every 1 MiB piece used to pay the full storage gate
+        // (workspace sum + StatFs + live-file candidate list, three
+        // Room queries) and two Room writes (manifest commit + task
+        // progress, which also re-emits observeAllActive collectors)
+        // — at 10 MB/s that is ~10 gate passes and ~20 writes a
+        // second competing with the transfer. Headroom proven by
+        // one full gate pass is spent locally (bounded, with a
+        // reserve for other writers); the ledger persist rides a
+        // 4 MiB / 1 s cadence and every exit path below still
+        // persists unconditionally, so a kill loses at most one
+        // cadence of claimed ranges and resume re-fetches that
+        // tail — the manifest never claims bytes not yet written.
+        val spaceHeadroom = SpaceHeadroom()
+        var lastPersistFetchedBytes = 0L
+        var lastPersistAtMs = clock.nowElapsedRealtime()
         try {
             for (range in planRanges) {
                 coroutineContext.ensureActive()
@@ -258,7 +274,7 @@ class AheadFetcher(
                     val pieceEnd = minOf(cursor + chunkBytes, range.end)
 
                     // Gate every write: never be the reason the phone fills up.
-                    if (!ensureSpace(cursor, pieceEnd, task, downloaded)) {
+                    if (!ensureSpace(cursor, pieceEnd, task, spaceHeadroom)) {
                         persist(task, ledger, downloaded, totalSize, currentUrl)
                         return FetchOutcome.STORAGE_SUSPENDED
                     }
@@ -283,7 +299,17 @@ class AheadFetcher(
                             downloaded += wrote
                             fetchedThisPass += wrote
                             cursor += wrote
-                            persistIncremental(task.id, ledger, downloaded, totalSize, currentUrl)
+                            val persistNowMs = clock.nowElapsedRealtime()
+                            if (fetchedThisPass - lastPersistFetchedBytes >=
+                                PERSIST_EVERY_BYTES ||
+                                persistNowMs - lastPersistAtMs >= PERSIST_EVERY_MS
+                            ) {
+                                lastPersistFetchedBytes = fetchedThisPass
+                                lastPersistAtMs = persistNowMs
+                                persistIncremental(
+                                    task.id, ledger, downloaded, totalSize, currentUrl,
+                                )
+                            }
                             if (!result.rangeHonored && cursor < pieceEnd) {
                                 // streamed-from-0 fallback signalled mid-write
                                 persist(task, ledger, downloaded, totalSize, currentUrl)
@@ -350,22 +376,69 @@ class AheadFetcher(
         return FetchOutcome.WINDOW_FILLED
     }
 
-    /** Ask the pure planner whether we may add [newBytes]; returns true to proceed. */
-    private suspend fun ensureSpace(start: Long, end: Long, task: CacheTaskEntity, alreadyDownloaded: Long): Boolean {
+    /** Bytes one full gate pass proved safe to write, spent down locally. */
+    private class SpaceHeadroom {
+        var safeBytes: Long = 0L
+    }
+
+    /**
+     * Ask the pure planner whether we may add the piece; true to
+     * proceed. A piece covered by [headroom] skips the gate: the
+     * headroom was proven by the last full pass (ceiling, OS floor
+     * and keeps budget all had at least that much room, minus a
+     * reserve for other writers) and is decremented per piece, so
+     * the gate still re-runs long before any limit is approached.
+     * Eviction and refusal paths never mint headroom.
+     */
+    private suspend fun ensureSpace(
+        start: Long,
+        end: Long,
+        task: CacheTaskEntity,
+        headroom: SpaceHeadroom,
+    ): Boolean {
         val need = (end - start)
+        if (headroom.safeBytes >= need) {
+            headroom.safeBytes -= need
+            return true
+        }
+        headroom.safeBytes = 0L
+        val usedBytes = storage.workspaceUsedBytes()
+        val freeBytes = storage.osFreeBytes()
+        val limits = storage.limits()
+        val candidates = storage.currentCandidates(clock.nowElapsedRealtime())
         val decision = EvictionPlanner.admit(
             requestedBytes = need,
-            currentUsedBytes = storage.workspaceUsedBytes(),
-            osFreeBytes = storage.osFreeBytes(),
-            limits = storage.limits(),
-            candidates = storage.currentCandidates(clock.nowElapsedRealtime()),
+            currentUsedBytes = usedBytes,
+            osFreeBytes = freeBytes,
+            limits = limits,
+            candidates = candidates,
             nowElapsedRealtime = clock.nowElapsedRealtime(),
             // A promoted keep's task already carries USER_KEEP, so the write-time gate
             // enforces the keeps budget (C-5) exactly like the up-front gate does.
             incomingOrigin = task.originEnum,
         )
         return when (decision) {
-            is AdmitDecision.Admit -> true
+            is AdmitDecision.Admit -> {
+                // Admit means every deficit was zero; the tightest
+                // remaining room bounds what later pieces may spend
+                // without re-asking. The reserve absorbs other
+                // writers (device downloads, player cache) between
+                // gate passes, and the cap bounds staleness.
+                var room = minOf(
+                    limits.hardCeilingBytes - usedBytes,
+                    freeBytes - limits.lowStorageFloorBytes,
+                )
+                if (task.originEnum == CacheOrigin.USER_KEEP) {
+                    room = minOf(
+                        room,
+                        limits.keepsBudgetBytes -
+                            EvictionPlanner.keepsUsedBytes(candidates),
+                    )
+                }
+                headroom.safeBytes = (room - need - HEADROOM_RESERVE_BYTES)
+                    .coerceIn(0L, HEADROOM_MAX_BYTES)
+                true
+            }
             is AdmitDecision.EvictThenAdmit -> {
                 // Run the (already-pure, already-safe) eviction plan inline. The planner never
                 // lists protected files (user-kept / running-task), and we re-filter defensively.
@@ -477,6 +550,16 @@ class AheadFetcher(
         const val HEADER_SEED_BYTES = 2L * 1024 * 1024
         const val DEFAULT_MAX_BYTES_PER_PASS = 256L * 1024 * 1024
         const val DEFAULT_CHUNK_BYTES = 1024 * 1024              // 1 MiB pieces bound per-chunk stall
+
+        /** Ledger persist cadence inside a pass (exits always persist). */
+        private const val PERSIST_EVERY_BYTES = 4L * 1024 * 1024
+        private const val PERSIST_EVERY_MS = 1_000L
+
+        /** Proven room kept unspent for other writers between gate passes. */
+        private const val HEADROOM_RESERVE_BYTES = 64L * 1024 * 1024
+
+        /** Most proven room one gate pass may mint (staleness bound). */
+        private const val HEADROOM_MAX_BYTES = 32L * 1024 * 1024
     }
 }
 

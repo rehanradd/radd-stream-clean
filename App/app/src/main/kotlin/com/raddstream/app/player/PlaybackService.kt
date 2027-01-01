@@ -1795,9 +1795,10 @@ class PlaybackService : MediaSessionService() {
         }
         // The per-rung stall timer (3 Dec 2026, Doraemon): the same
         // failover as the watchdog, only sooner and only for a rung that
-        // produced NOTHING — no first frame and not a byte buffered after
-        // ten seconds. A load that has buffered anything is progressing,
-        // not stalled, and keeps the full fifty seconds. Armed beside the
+        // produced no first frame after the rung budget. Perf lane B:
+        // a static buffered number no longer exempts it — bytes must
+        // still be arriving (StartDeadline.isProgressing) or it hops.
+        // Armed beside the
         // watchdog on every load, so each rung of an Auto ladder gets its
         // own ten-second budget and the ladder is walked rung by rung
         // instead of burning the whole watchdog on the first rung.
@@ -1822,10 +1823,10 @@ class PlaybackService : MediaSessionService() {
                         exoNow.playWhenReady,
                     )
                 ) return@launch
-                // Buffered duration is 0 but bytes are flowing
-                // (moov/manifest phase): the rung is arriving,
-                // not stalled. Extend, bounded; a load with no
-                // byte progress is abandoned exactly as before.
+                // Bytes still flowing (moov/manifest phase, or a
+                // buffered start still fetching its cushion):
+                // the rung is arriving, not stalled. Extend,
+                // bounded; a trickle/static buffer hops.
                 val bytesNow = mediaBytesTransferred.get()
                 val localUri = rendition.playback.playUrl
                 elapsedBudgetMs += StartDeadline.PER_RUNG_STALL_MS

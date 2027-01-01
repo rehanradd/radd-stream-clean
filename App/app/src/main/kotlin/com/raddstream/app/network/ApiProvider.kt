@@ -16,6 +16,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.CertificatePinner
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -269,6 +270,11 @@ open class ApiProvider @Inject constructor(
     @Volatile
     private var cachedApi: RaddStreamApi? = null
 
+    /** Client behind [cachedApi], kept so a server switch can evict
+     *  its idle connections instead of leaking the pool (lane E). */
+    @Volatile
+    private var cachedClient: OkHttpClient? = null
+
     /**
      * The address THIS PROCESS is using instead of the saved one, and the saved
      * value the choice was made from.
@@ -306,12 +312,21 @@ open class ApiProvider @Inject constructor(
 
     /** Drop the session override, if any — the saved address is live again. */
     fun clearSessionServerUrl() {
-        sessionDecision = null
-        // The cached client was built for the overridden address; drop it so
-        // the next read answers from the saved address instead of a cleared
-        // fallback.
-        cachedBaseUrl = null
-        cachedApi = null
+        val oldClient: OkHttpClient?
+        synchronized(this) {
+            sessionDecision = null
+            // The cached client was built for the overridden address; drop it so
+            // the next read answers from the saved address instead of a cleared
+            // fallback.
+            cachedBaseUrl = null
+            cachedApi = null
+            oldClient = cachedClient
+            cachedClient = null
+        }
+        // Idle sockets of the dropped client close now; in-flight
+        // calls are untouched (evictAll only closes idle), and the
+        // dispatcher threads idle-time-out on their own.
+        oldClient?.connectionPool?.evictAll()
     }
 
     /**
@@ -364,6 +379,16 @@ open class ApiProvider @Inject constructor(
             val clientBuilder = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                // Perf lane E: every catalog call rides ONE host and
+                // Home fires its rails in parallel, so OkHttp's
+                // default per-host cap (5) queued rails behind each
+                // other. 12 matches the image client; total stays
+                // bounded so a retry storm cannot flood the server.
+                .dispatcher(Dispatcher().apply {
+                    maxRequests = 32
+                    maxRequestsPerHost = 12
+                })
                 // Feel-instant S1: the 50 MB disk cache for catalog GETs, plus
                 // the cache-freshness interceptor (added first, so a stale serve
                 // short-circuits before the timeout/UA interceptors touch the
@@ -511,8 +536,13 @@ open class ApiProvider @Inject constructor(
                 .build()
                 .create(RaddStreamApi::class.java)
 
+            val oldClient = cachedClient
             cachedBaseUrl = baseUrl
             cachedApi = api
+            cachedClient = client
+            if (oldClient != null && oldClient !== client) {
+                oldClient.connectionPool.evictAll()
+            }
             return api
         }
     }

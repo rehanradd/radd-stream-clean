@@ -38,8 +38,16 @@ class CacheEngineRunner @Inject constructor(
 
         scope.launch {
             while (isActive) {
-                runCatching { coordinator.tick() }
-                delay(TICK_MILLIS)
+                // Perf lane D: an idle engine (nothing schedulable
+                // or running) ticks at the slow cadence — the 3 s
+                // Room + connectivity query ran for the whole
+                // process lifetime, background included. Direct
+                // launches, gate wakes and playhead drives never
+                // wait for this tick; only a due retry or a network
+                // return can wait out one idle interval.
+                val busy = runCatching { coordinator.tick() }
+                    .getOrDefault(true)
+                delay(if (busy) TICK_MILLIS else IDLE_TICK_MILLIS)
             }
         }
 
@@ -62,7 +70,13 @@ class CacheEngineRunner @Inject constructor(
 
     companion object {
         private const val TICK_MILLIS = 3_000L
-        private const val SWEEP_MILLIS = 5L * 60_000L
+        private const val IDLE_TICK_MILLIS = 15_000L
+
+        // TTL windows are hours and the write-time storage gate
+        // guards low space per piece, so a 5-minute full sweep
+        // (live-file list + running ids) bought nothing; the
+        // daily WorkManager sweep covers the closed app.
+        private const val SWEEP_MILLIS = 15L * 60_000L
         private const val SWEEP_STARTUP_DELAY_MILLIS = 15_000L
     }
 }

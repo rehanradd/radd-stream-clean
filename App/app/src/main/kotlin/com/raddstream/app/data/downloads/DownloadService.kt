@@ -3434,6 +3434,26 @@ class DownloadService : Service() {
                     body.byteStream().use { input ->
                         val buffer = ByteArray(CHUNK_BYTES)
                         var lastNotify = 0L
+                        // Perf lane D: fsync used to run on every
+                        // 250 ms tick on the read thread — four
+                        // flash flushes a second stalling the socket
+                        // read, whatever the speed. Sync now rides
+                        // bytes-or-time (4 MiB, the segmented
+                        // journal's cadence, or 1 s on a slow link),
+                        // and the ledger claim never passes the
+                        // synced byte count, so the power-loss
+                        // invariant is unchanged: after power loss
+                        // the exact-length resume gate re-fetches
+                        // the unsynced tail instead of restarting
+                        // from zero. The notification still paints
+                        // real downloaded bytes every tick. A
+                        // non-file stream (MediaStore) has no fd to
+                        // sync; its claim behaves as before.
+                        var syncedBytes = downloaded
+                        var lastSyncMs = SystemClock.elapsedRealtime()
+                        // Usage counts batch to the tick instead of
+                        // a StateFlow update per 256 KB chunk.
+                        var unrecordedUsageBytes = 0L
                         while (true) {
                             coroutineContext.ensureActive()
                             // Buffering yield: single-connection
@@ -3449,18 +3469,33 @@ class DownloadService : Service() {
                             // starts at the already-saved offset and `read`
                             // is only the new bytes, so a resume never
                             // counts old bytes twice.
-                            dataUsageTracker.recordDownloaded(read.toLong())
+                            unrecordedUsageBytes += read.toLong()
                             val now = SystemClock.elapsedRealtime()
                             if (now - lastNotify >= NOTIFY_INTERVAL_MS) {
                                 lastNotify = now
-                                // Ledger may claim only durable bytes:
-                                // after power loss the exact-length
-                                // resume gate then re-fetches the tail
-                                // instead of restarting from zero.
-                                (stream as? FileOutputStream)?.fd?.sync()
-                                repo.markProgress(id, downloaded, total, generation = gen)
+                                if (unrecordedUsageBytes > 0L) {
+                                    dataUsageTracker.recordDownloaded(
+                                        unrecordedUsageBytes,
+                                    )
+                                    unrecordedUsageBytes = 0L
+                                }
+                                val fileStream = stream as? FileOutputStream
+                                if (fileStream == null) {
+                                    syncedBytes = downloaded
+                                } else if (
+                                    downloaded - syncedBytes >= SYNC_EVERY_BYTES ||
+                                    now - lastSyncMs >= SYNC_EVERY_MS
+                                ) {
+                                    fileStream.fd.sync()
+                                    syncedBytes = downloaded
+                                    lastSyncMs = now
+                                }
+                                repo.markProgress(id, syncedBytes, total, generation = gen)
                                 notifyProgress(id, entry, downloaded, total)
                             }
+                        }
+                        if (unrecordedUsageBytes > 0L) {
+                            dataUsageTracker.recordDownloaded(unrecordedUsageBytes)
                         }
                     }
                 }
@@ -4235,46 +4270,61 @@ class DownloadService : Service() {
             .setContentIntent(openAppIntent())
             .build()
 
+    // Perf lane D: progress paints every 250 ms per title (D8),
+    // and every paint rebuilt three PendingIntents — each a
+    // binder call into system_server — for intents that never
+    // change. Cache them per action+id (the open-app intent is
+    // constant); the paint rate and look are unchanged. The map
+    // dies with the service and is capped so a long session with
+    // many titles cannot grow it without bound; clearing only
+    // drops our references, posted notifications keep theirs.
+    private val pendingIntentCache = ConcurrentHashMap<String, PendingIntent>()
+
+    private fun cachedPendingIntent(
+        key: String,
+        create: () -> PendingIntent,
+    ): PendingIntent {
+        pendingIntentCache[key]?.let { return it }
+        if (pendingIntentCache.size > 64) pendingIntentCache.clear()
+        return pendingIntentCache.computeIfAbsent(key) { create() }
+    }
+
     private fun serviceIntent(action: String, id: String): PendingIntent =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PendingIntent.getForegroundService(
+        cachedPendingIntent("$action|$id") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    this,
+                    (action + id).hashCode(),
+                    Intent(this, DownloadService::class.java)
+                        .setAction(action).putExtra(EXTRA_ID, id),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            } else PendingIntent.getService(
                 this,
                 (action + id).hashCode(),
-                Intent(this, DownloadService::class.java).setAction(action).putExtra(EXTRA_ID, id),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else PendingIntent.getService(
-            this,
-            (action + id).hashCode(),
-            Intent(this, DownloadService::class.java).setAction(action).putExtra(EXTRA_ID, id),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-    private fun resumeIntent(id: String): PendingIntent =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PendingIntent.getForegroundService(
-                this,
-                (ACTION_START + id).hashCode(),
                 Intent(this, DownloadService::class.java)
-                    .setAction(ACTION_START)
-                    .putExtra(EXTRA_ID, id),
+                    .setAction(action).putExtra(EXTRA_ID, id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        } else {
-            serviceIntent(ACTION_START, id)
         }
 
-    private fun openAppIntent(): PendingIntent {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-            ?: Intent(this, MainActivity::class.java)
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            this,
-            0,
-            launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    private fun resumeIntent(id: String): PendingIntent =
+        serviceIntent(ACTION_START, id)
+
+    private fun openAppIntent(): PendingIntent =
+        cachedPendingIntent("open-app") {
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(this, MainActivity::class.java)
+            launch.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP,
+            )
+            PendingIntent.getActivity(
+                this,
+                0,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
 
     private fun finishIfIdle() {
         synchronized(pumpLock) {
@@ -4563,6 +4613,11 @@ class DownloadService : Service() {
         // notification track a moving download instead of jumping in
         // three-quarter-second steps.
         private const val NOTIFY_INTERVAL_MS = 250L
+
+        // Single-connection fsync cadence: bytes-or-time, matching
+        // the segmented journal's 4 MiB sync bound.
+        private const val SYNC_EVERY_BYTES = 4L * 1024L * 1024L
+        private const val SYNC_EVERY_MS = 1_000L
 
         /** Video filename extensions a generic-binary download may carry. */
         private val VIDEO_FILE_EXTENSIONS = setOf("mkv", "mp4", "webm", "avi", "mov", "ts", "flv")

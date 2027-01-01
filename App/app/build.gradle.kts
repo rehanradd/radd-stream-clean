@@ -556,7 +556,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.preview)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons.extended)
+    // Perf lane E: material-icons-extended removed — zero references
+    // (icons are bundled vector drawables); it only bloated dex/compile.
     implementation(libs.activity.compose)
     debugImplementation(libs.compose.ui.tooling)
 
@@ -601,7 +602,9 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
+    // Perf lane E: okhttp logging-interceptor removed — deliberately
+    // never installed (media URLs are bearer tokens, ApiProvider KDoc),
+    // so the artifact was dead weight in the APK.
 
     // ── Hilt DI ───────────────────────────────────────────────────────────────
     implementation(libs.hilt.android)

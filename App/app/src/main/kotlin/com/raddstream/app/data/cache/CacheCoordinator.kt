@@ -167,8 +167,14 @@ class CacheCoordinator(
     private val staleRetryStampsChecked =
         java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** One scheduling tick: decide who runs given priorities, cap, network, and budget. */
-    suspend fun tick() {
+    /**
+     * One scheduling tick: decide who runs given priorities, cap,
+     * network, and budget. Returns true when anything is
+     * schedulable or running, so the runner can back its cadence
+     * off while idle instead of querying Room + connectivity
+     * every 3 s for the whole process lifetime.
+     */
+    suspend fun tick(): Boolean {
         val now = clock.nowElapsedRealtime()
         // Reboot durability: a backoff stamp persisted before a reboot is
         // in the previous boot's elapsedRealtime frame and can sit days
@@ -231,6 +237,7 @@ class CacheCoordinator(
         decision.startTaskIds.forEach { id ->
             launchTask(id, priorityById[id] ?: CachePriority.USER_REQUESTED)
         }
+        return schedulable.isNotEmpty() || jobs.values.any { it.isActive }
     }
 
     /** 3864: launch check+register must be atomic (see launchTask). */

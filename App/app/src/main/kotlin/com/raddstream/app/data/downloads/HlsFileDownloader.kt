@@ -1033,13 +1033,32 @@ class HlsFileDownloader(
                         ),
                     )
                 }
+                // Perf lane D: fetched-chunk reports arrive per
+                // 256 KB from up to 6 window fetchers, and every one
+                // used to emit progress under progressLock —
+                // progress() re-sums playlist durations/exact bytes
+                // (O(segments)) and the service callback runs, all
+                // serializing the fetchers behind the lock. The
+                // in-flight map still updates per chunk; the emit
+                // rides a 200 ms cadence (the service paints at
+                // 250 ms anyway). Segment appends emit directly
+                // through emitProgress, so checkpoints never wait
+                // for this throttle, and a fetched==0 reset (retry
+                // start) emits at once so in-flight never overstates.
+                var lastFetchedEmitMs = 0L
                 fun noteFetched(segmentKey: Int, fetched: Long, segmentsDone: Int) {
                     synchronized(progressLock) {
                     synchronized(inFlightBySegment) {
                         if (fetched > 0L) inFlightBySegment[segmentKey] = fetched
                         else inFlightBySegment.remove(segmentKey)
                     }
-                    emitProgress(segmentsDone)
+                    val nowMs = clockMs()
+                    if (fetched == 0L ||
+                        nowMs - lastFetchedEmitMs >= FETCHED_EMIT_INTERVAL_MS
+                    ) {
+                        lastFetchedEmitMs = nowMs
+                        emitProgress(segmentsDone)
+                    }
                     }
                 }
                 // Init segments: every distinct EXT-X-MAP in force
@@ -2083,7 +2102,15 @@ class HlsFileDownloader(
         validate: ((ByteArray) -> Boolean)? = null,
     ): SegmentBytes {
         val headers = headersProvider.headersFor(url)
-        val collected = java.io.ByteArrayOutputStream()
+        // Perf lane D: a byte-range segment's exact length is
+        // known up front — presize instead of doubling-copying a
+        // default 32-byte stream up to megabytes per segment.
+        // Unknown-size segments start at a typical segment size;
+        // the cap check below still bounds growth.
+        val collected = java.io.ByteArrayOutputStream(
+            (range?.let { it.last - it.first + 1 } ?: (512L * 1024L))
+                .coerceIn(32L, HLS_FILE_SEGMENT_MAX_BYTES).toInt(),
+        )
         var fetchedBytes = 0L
         val streamed = try {
             fetcher.fetchBytesStreaming(url, headers, range) { chunk, length ->
@@ -2322,6 +2349,9 @@ class HlsFileDownloader(
 }
 
 internal const val HLS_SEGMENT_WINDOW: Int = 6
+
+/** In-flight fetched-chunk progress emit cadence (appends emit at once). */
+internal const val FETCHED_EMIT_INTERVAL_MS: Long = 200L
 
 /** 1531: 429 retries per fetch leg before failing honest. */
 internal const val HLS_RATE_LIMIT_MAX_RETRIES: Int = 8

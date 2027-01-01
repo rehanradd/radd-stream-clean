@@ -5548,7 +5548,7 @@ private fun DetailInlineTitlePlayer(
             null
         } else {
             ExoPlayer.Builder(context)
-                .setLoadControl(preloadLoadControl(onWifi = false))
+                .setLoadControl(preloadLoadControl(context, onWifi = false))
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(
                         DefaultDataSource.Factory(

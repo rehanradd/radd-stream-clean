@@ -94,7 +94,6 @@ compose-ui              = { group = "androidx.compose.ui", name = "ui" }
 compose-ui-preview      = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 compose-ui-tooling      = { group = "androidx.compose.ui", name = "ui-tooling" }
 compose-material3       = { group = "androidx.compose.material3", name = "material3" }
-compose-icons-extended  = { group = "androidx.compose.material", name = "material-icons-extended" }
 activity-compose        = { group = "androidx.activity", name = "activity-compose",     version.ref = "activity-compose" }
 
 # Navigation
@@ -119,7 +118,6 @@ nextlib-media3ext     = { group = "io.github.anilbeesetti", name = "nextlib-medi
 retrofit                = { group = "com.squareup.retrofit2", name = "retrofit",               version.ref = "retrofit" }
 retrofit-gson           = { group = "com.squareup.retrofit2", name = "converter-gson",         version.ref = "retrofit" }
 okhttp                  = { group = "com.squareup.okhttp3",   name = "okhttp",                 version.ref = "okhttp" }
-okhttp-logging          = { group = "com.squareup.okhttp3",   name = "logging-interceptor",    version.ref = "okhttp" }
 
 # Hilt DI
 hilt-android            = { group = "com.google.dagger", name = "hilt-android",              version.ref = "hilt" }

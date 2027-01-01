@@ -943,14 +943,24 @@ class DeviceDownloadsRepository @Inject constructor(
     // no emit can happen during construction at all; keeping the
     // maps here preserves that guarantee if a load ever moves back.
 
+    // Perf lane D: markProgress runs on each parallel download's
+    // own thread (default 2 titles) and toUi()/liveRate() read
+    // these maps from emit/notification threads, so plain HashMaps
+    // raced structurally (lost entries, resize corruption, a hang
+    // on a bucket chain). ConcurrentHashMap for the maps; each
+    // sample deque is additionally guarded by its own monitor in
+    // markProgress.
     /** Rolling progress samples per download (bytes, monotonic ms), last five only. */
-    private val speedSamples = HashMap<String, ArrayDeque<Pair<Long, Long>>>()
+    private val speedSamples =
+        java.util.concurrent.ConcurrentHashMap<String, ArrayDeque<Pair<Long, Long>>>()
 
     /** Live (speed, ETA) per download, derived from [speedSamples]. */
-    private val liveRates = HashMap<String, Pair<Long, Long?>>()
+    private val liveRates =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long?>>()
 
     /** D11: last (bytes, wall-clock ms) at which each download's byte count actually moved. */
-    private val lastBytesChange = HashMap<String, Pair<Long, Long>>()
+    private val lastBytesChange =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>()
 
     // Drive generation per download id, in memory only: the race
     // it guards (a cancelled drive writing after a resume) cannot
@@ -3515,11 +3525,15 @@ class DeviceDownloadsRepository @Inject constructor(
         // the Downloads row and the notification read the same rate, and a
         // stalled transfer reads as "calculating" instead of a frozen ETA.
         // Computed before markRunning emits, so the row never lags a tick.
-        val samples = speedSamples.getOrPut(id) { ArrayDeque() }
-        samples.addLast(effectiveDownloaded to SystemClock.elapsedRealtime())
-        val cutoff = SystemClock.elapsedRealtime() - 15_000L
-        while (samples.size > 2 && samples.first().second < cutoff) samples.removeFirst()
-        val speed = DownloadSpeed.estimateBytesPerSec(samples.toList())
+        val samples = speedSamples.computeIfAbsent(id) { ArrayDeque() }
+        val speed = synchronized(samples) {
+            samples.addLast(effectiveDownloaded to SystemClock.elapsedRealtime())
+            val cutoff = SystemClock.elapsedRealtime() - 15_000L
+            while (samples.size > 2 && samples.first().second < cutoff) {
+                samples.removeFirst()
+            }
+            DownloadSpeed.estimateBytesPerSec(samples.toList())
+        }
         // 3872: ETA denominator = frozen painted total, never raw tick.
         val frozenTotal = row?.let {
             frozenDownloadTotal(

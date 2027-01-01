@@ -2033,7 +2033,7 @@ internal fun LiveTvInlinePlayer(
     LaunchedEffect(url) {
         if (url != null && player == null) {
             player = ExoPlayer.Builder(context)
-                .setLoadControl(preloadLoadControl(onWifi = false))
+                .setLoadControl(preloadLoadControl(context, onWifi = false))
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(
                         DefaultDataSource.Factory(

@@ -118,7 +118,22 @@ class ConnectivityProbe @Inject constructor(
             caps.linkDownstreamBandwidthKbps.toLong().coerceAtLeast(0L)
         }.getOrDefault(0L)
 
-        fun isMetered(context: Context): Boolean = runCatching {
+        // Perf: every CatalogImage tile called this per recomposition
+        // (binder IPC per tile per scroll frame). Gate is per-request,
+        // so 2s TTL is inside its semantics. Fail-open unchanged.
+        @Volatile private var meteredCacheAtMs: Long = 0L
+        @Volatile private var meteredCacheValue: Boolean = false
+
+        fun isMetered(context: Context): Boolean {
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (nowMs - meteredCacheAtMs < 2_000L) return meteredCacheValue
+            val value = isMeteredUncached(context)
+            meteredCacheValue = value
+            meteredCacheAtMs = nowMs
+            return value
+        }
+
+        private fun isMeteredUncached(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

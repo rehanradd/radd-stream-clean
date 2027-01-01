@@ -156,6 +156,9 @@ fun sampleHeroWaterPalette(
             deepBackdrop = fallbackSurface,
             ambientGlow = fallbackAccent,
         )
+    } finally {
+        // Lane E: free the full-size hardware-readback copy.
+        if (readable !== bitmap) readable.recycle()
     }
 }
 
@@ -270,6 +273,9 @@ fun rememberArtworkAccent(
         // hardware-bitmap or recycled-buffer guard: never let sampling crash
         // composition — the fallback accent is always safe to draw.
         fallback
+    } finally {
+        // Lane E: free the full-size hardware-readback copy.
+        if (readable !== bitmap) readable.recycle()
     }
 }
 
@@ -284,7 +290,10 @@ fun rememberArtworkAccent(
  */
 fun posterLuminance(bitmap: Bitmap?): Float? {
     val readable = bitmap?.asReadableBitmapOrNull() ?: return null
-    if (readable.width < 4 || readable.height < 4) return null
+    if (readable.width < 4 || readable.height < 4) {
+        if (readable !== bitmap) readable.recycle()
+        return null
+    }
     return try {
         var sum = 0f
         var count = 0
@@ -308,5 +317,7 @@ fun posterLuminance(bitmap: Bitmap?): Float? {
         if (count == 0) null else sum / count
     } catch (_: Exception) {
         null
+    } finally {
+        if (readable !== bitmap) readable.recycle()
     }
 }

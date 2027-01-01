@@ -464,6 +464,18 @@ object HomePacketParser {
 internal class HomePacketStore(private val dir: File) {
     private val gson = Gson()
 
+    // Perf lane D: read() used to re-read, re-hash (sha256) and
+    // re-parse the whole packet (up to 2 MiB, 1000 cards) on
+    // every call — and preferSlimConfig() runs twice per
+    // remote-config poll (watcher + conditional fetch), so an
+    // idle app paid that parse every poll for a freshness bit.
+    // The verified packet is cached keyed by slot + sha + size +
+    // file mtime: any on-disk change misses the cache and goes
+    // through the full hash+parse verification again, so the
+    // integrity guarantee is identical; only repeats are cheap.
+    @Volatile
+    private var cachedPacket: Pair<String, StoredHomePacket>? = null
+
     fun read(): StoredHomePacket? {
         // Active slot only: falling back to the older slot after
         // corruption would break monotonic/replay protection.
@@ -545,6 +557,7 @@ internal class HomePacketStore(private val dir: File) {
     }
 
     fun clear() {
+        cachedPacket = null
         // Kill/disable deletes packet content but keeps the
         // high-water mark, so re-enable cannot replay an old
         // signed packet as if it were new.
@@ -593,10 +606,13 @@ internal class HomePacketStore(private val dir: File) {
         if (!file.isFile || file.length() != meta.sizeBytes ||
             file.length() > HomePacketParser.MAX_PACKET_BYTES
         ) return null
+        val cacheKey = "$slot|${meta.sha256}|${meta.sizeBytes}|" +
+            "${file.lastModified()}|${meta.appliedAtMs}"
+        cachedPacket?.takeIf { it.first == cacheKey }?.let { return it.second }
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
         if (HomePacketParser.sha256Hex(bytes) != meta.sha256) return null
         val sections = HomePacketParser.parsePacket(bytes) ?: return null
-        return StoredHomePacket(
+        val packet = StoredHomePacket(
             sections = sections,
             epoch = meta.epoch,
             version = meta.version,
@@ -608,6 +624,8 @@ internal class HomePacketStore(private val dir: File) {
             generation = meta.generation,
             ttlHours = meta.ttlHours,
         )
+        cachedPacket = cacheKey to packet
+        return packet
     }
 
     private fun writeAtomic(target: File, bytes: ByteArray): Boolean =
@@ -663,8 +681,14 @@ class HomePacketRepository @Inject constructor(
             meta.generation != CacheGeneration.current ||
             CacheGeneration.purging.get()
         ) return@withContext false
-        val packet = store.read() ?: return@withContext false
-        packet.isFresh(System.currentTimeMillis())
+        // Perf: freshness from meta only (no 2MB read+SHA+parse).
+        // Mirrors StoredHomePacket.freshUntilMs; paint still verifies.
+        val freshUntilMs = minOf(
+            meta.generatedAt * 1000L +
+                meta.ttlHours.coerceIn(1, 24) * 60L * 60L * 1000L,
+            meta.expiresAt * 1000L,
+        )
+        System.currentTimeMillis() < freshUntilMs
     }
 
     suspend fun eligibility(
@@ -732,20 +756,25 @@ class HomePacketRepository @Inject constructor(
                 apiProvider.current().getHomePacketManifest(),
                 HomePacketParser.MAX_MANIFEST_BYTES,
             ) ?: return@withLock if (revoked) null else existing
-            val manifest = HomePacketParser.parseManifest(manifestBytes)
+            val manifest = withContext(Dispatchers.Default) {
+                HomePacketParser.parseManifest(manifestBytes)
+            }
                 ?: return@withLock if (revoked) null else existing
             if (!manifest.enabled || manifest.kill) {
                 clear()
                 return@withLock null
             }
             val nowSec = nowMs / 1000L
-            if (manifest.epoch < cfg.epoch ||
-                manifest.generatedAt > nowSec + CLOCK_SKEW_SEC ||
-                manifest.expiresAt < nowSec - CLOCK_SKEW_SEC ||
-                !ConfigSafety.packetSignatureValid(
+            val signatureValid = withContext(Dispatchers.Default) {
+                ConfigSafety.packetSignatureValid(
                     manifest.epoch, manifest.version, manifest.sha256,
                     manifest.expiresAt, manifest.signature,
                 )
+            }
+            if (manifest.epoch < cfg.epoch ||
+                manifest.generatedAt > nowSec + CLOCK_SKEW_SEC ||
+                manifest.expiresAt < nowSec - CLOCK_SKEW_SEC ||
+                !signatureValid
             ) return@withLock if (revoked) null else existing
             val high = withContext(Dispatchers.IO) {
                 store.highWater(currentServer())
@@ -769,8 +798,11 @@ class HomePacketRepository @Inject constructor(
                 apiProvider.current().getHomePacket(manifest.version),
                 HomePacketParser.MAX_PACKET_BYTES,
             ) ?: return@withLock if (revoked) null else existing
+            val packetSha = withContext(Dispatchers.Default) {
+                HomePacketParser.sha256Hex(packetBytes)
+            }
             if (packetBytes.size.toLong() != manifest.sizeBytes ||
-                HomePacketParser.sha256Hex(packetBytes) != manifest.sha256
+                packetSha != manifest.sha256
             ) return@withLock if (revoked) null else existing
             val applied = withContext(Dispatchers.IO) {
                 store.apply(

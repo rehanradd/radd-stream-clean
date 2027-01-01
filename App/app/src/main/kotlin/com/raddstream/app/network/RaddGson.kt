@@ -31,7 +31,19 @@ import com.google.gson.stream.JsonWriter
  * Registration is by boxed hierarchy type, so it applies to the nullable Kotlin fields
  * (`Int?`, `Boolean?`, …) that the wire models use for exactly that reason.
  */
-fun buildRaddGson(): Gson = GsonBuilder()
+/**
+ * Perf lane E: one shared instance. Gson is thread-safe and every
+ * adapter below is stateless, but a fresh Gson per call (the old
+ * behaviour) starts with a cold reflective-adapter cache, so the
+ * first parse of each model type re-derives its adapter. Callers
+ * that parse per-request (error envelopes, prepare) paid that on
+ * every call. [buildRaddGson] keeps its name/API for all callers.
+ */
+private val sharedRaddGson: Gson by lazy { buildSharedRaddGson() }
+
+fun buildRaddGson(): Gson = sharedRaddGson
+
+private fun buildSharedRaddGson(): Gson = GsonBuilder()
     .registerTypeHierarchyAdapter(java.lang.Integer::class.java, LenientIntAdapter())
     .registerTypeHierarchyAdapter(java.lang.Long::class.java, LenientLongAdapter())
     .registerTypeHierarchyAdapter(java.lang.Double::class.java, LenientDoubleAdapter())

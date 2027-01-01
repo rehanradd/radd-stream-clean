@@ -43,6 +43,7 @@ import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,10 +60,14 @@ import kotlinx.coroutines.launch
 class RaddStreamApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     @Inject
-    lateinit var cacheEngineRunner: CacheEngineRunner
+    // Lane E: Provider — deferred-startup only, so its graph is
+    // not constructed during Application injection/first frame.
+    lateinit var cacheEngineRunnerProvider: Provider<CacheEngineRunner>
 
     @Inject
-    lateinit var lanShareRunner: LanShareRunner
+    // Lane E: Provider — deferred-startup only, so its graph is
+    // not constructed during Application injection/first frame.
+    lateinit var lanShareRunnerProvider: Provider<LanShareRunner>
 
     @Inject
     lateinit var keepTtlHolder: KeepTtlHolder
@@ -71,7 +76,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
     lateinit var imageSizingHolder: ImageSizingHolder
 
     @Inject
-    lateinit var syncAccountRepository: SyncAccountRepository
+    // Lane E: Provider — deferred-startup only, so its graph is
+    // not constructed during Application injection/first frame.
+    lateinit var syncAccountRepositoryProvider: Provider<SyncAccountRepository>
 
     @Inject
     lateinit var settingsRepository: ServerSettingsRepository
@@ -83,10 +90,14 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
     lateinit var remoteConfigWatcher: RemoteConfigWatcher
 
     @Inject
-    lateinit var deviceDownloadsRepository: DeviceDownloadsRepository
+    // Lane E: Provider — deferred-startup only, so its graph is
+    // not constructed during Application injection/first frame.
+    lateinit var deviceDownloadsRepositoryProvider: Provider<DeviceDownloadsRepository>
 
     @Inject
-    lateinit var probeCoordinator: ProbeCoordinator
+    // Lane E: Provider — deferred-startup only, so its graph is
+    // not constructed during Application injection/first frame.
+    lateinit var probeCoordinatorProvider: Provider<ProbeCoordinator>
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -158,11 +169,11 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
      */
     private val deferredStartup = DeferredStartup(
         listOf(
-            { cacheEngineRunner.start() },
-            { lanShareRunner.start() },
-            { syncAccountRepository.startEntitlementWatch() },
+            { cacheEngineRunnerProvider.get().start() },
+            { lanShareRunnerProvider.get().start() },
+            { syncAccountRepositoryProvider.get().startEntitlementWatch() },
             {
-                syncAccountRepository.ensureDeviceTrialAtLaunch(
+                syncAccountRepositoryProvider.get().ensureDeviceTrialAtLaunch(
                     deviceIdProvider = { DeviceIdentity.trialDeviceId(this) },
                     deviceTokenProvider = { DeviceIdentity.deviceToken(this) },
                 )
@@ -172,7 +183,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                 // never on the main thread that posted the deferred
                 // steps (or the Default fallback thread).
                 applicationScope.launch {
-                    deviceDownloadsRepository.autoResumeInterruptedOn()
+                    deviceDownloadsRepositoryProvider.get().autoResumeInterruptedOn()
                 }
             },
             // Device prober, foreground slice (design §5): the app is open
@@ -184,7 +195,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
             // below and the next launch cover them.
             {
                 applicationScope.launch {
-                    runCatching { probeCoordinator.runSessionSlice() }
+                    runCatching { probeCoordinatorProvider.get().runSessionSlice() }
                 }
             },
             {
@@ -275,15 +286,18 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // Swap in the runtime brand snapshot before any screen composes. Until this runs,
         // every Brand getter falls back to its compiled BuildConfig constant, so this call
         // can only make the brand *more* current, never blank it.
-        val crashReports = CrashRecorder.listReports(this)
-        DiagnosticsBus.recordAction(
-            com.raddstream.app.diagnostics.DiagnosticsType.APP,
-            "action app-start",
-            "debug=${BuildConfig.DEBUG} build=${BuildConfig.VERSION_CODE} " +
-                "version=${BuildConfig.VERSION_NAME} " +
-                "previousCrash=${crashReports.isNotEmpty()} " +
-                "previousCrashCount=${crashReports.size}",
-        )
+        // Perf: directory listing + diagnostics off first-frame path.
+        applicationScope.launch(Dispatchers.IO) {
+            val crashReports = CrashRecorder.listReports(this@RaddStreamApplication)
+            DiagnosticsBus.recordAction(
+                com.raddstream.app.diagnostics.DiagnosticsType.APP,
+                "action app-start",
+                "debug=${BuildConfig.DEBUG} build=${BuildConfig.VERSION_CODE} " +
+                    "version=${BuildConfig.VERSION_NAME} " +
+                    "previousCrash=${crashReports.isNotEmpty()} " +
+                    "previousCrashCount=${crashReports.size}",
+            )
+        }
         Brand.load(this)
         // Crashlytics first, Telemetry second: CrashReporting installs
         // Firebase's uncaught-exception handler, and Telemetry's handler
@@ -425,7 +439,11 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // is closed. KEEP means a reinstall of this line never duplicates the
         // work; a failure never retries, the next day or the next launch
         // covers it.
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        // Perf: six WorkManager enqueues (DB registrations) off main
+        // before first frame; KEEP + next-launch re-enqueue self-heals.
+        val app = this
+        applicationScope.launch {
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CacheSweepWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<CacheSweepWorker>(1, TimeUnit.DAYS).build(),
@@ -434,7 +452,7 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // KEEP means a reinstall of this line never duplicates the work;
         // a failure never retries, the next day covers it. Battery-not-low
         // is the only constraint — Wi-Fi is deliberately not required.
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             FollowSeriesWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             FollowSeriesWorker.request(),
@@ -445,19 +463,19 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // failure never retries, the next day covers it. Both run in the
         // overnight window (Wi-Fi + charging + idle, never on a low
         // battery), ≤ 1/day.
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CatalogWarmWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             CatalogWarmWorker.request(),
         )
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CatalogIndexSyncWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             CatalogIndexSyncWorker.request(),
         )
         // Launch index sync on any network: first install gets the
         // full local search index without waiting for overnight.
-        WorkManager.getInstance(this).enqueueUniqueWork(
+        WorkManager.getInstance(app).enqueueUniqueWork(
             CatalogIndexSyncWorker.LAUNCH_UNIQUE_NAME,
             androidx.work.ExistingWorkPolicy.KEEP,
             CatalogIndexSyncWorker.launchRequest(),
@@ -467,11 +485,12 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         // owner order. KEEP means a reinstall of this line never
         // duplicates the work; a failure never retries, the next run or
         // the next launch covers it.
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             ProbeWorker.UNIQUE_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             ProbeWorker.request(),
         )
+        }
         // Feel-instant S7 fallback: a process that never draws a frame —
         // started for `PlaybackService`, a worker, or an activity that dies
         // before its first paint — still gets the deferred half, a few

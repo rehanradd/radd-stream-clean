@@ -618,6 +618,8 @@ fun CatalogImage(
     // request, so a retry restarts the deadline with the fetch.
     var loadingTimedOut by remember(request) { mutableStateOf(false) }
     LaunchedEffect(request, loadingDeadlineMs) {
+        // Perf: memory-cache hit already loaded; no deadline coroutine.
+        if (loaded) return@LaunchedEffect
         delay(loadingDeadlineMs)
         if (!loaded) {
             loadingTimedOut = true
@@ -809,7 +811,20 @@ fun CatalogImage(
         // parent card, and the image is re-requested when the composition
         // is recreated.
         onError = {
-            if (shouldAutoRetryImage(attempt, maxAutoRetries)) attempt++ else {
+            if (shouldAutoRetryImage(attempt, maxAutoRetries)) {
+                // Perf lane E: immediate retries used to re-request
+                // with zero delay — a grid of dead posters (each also
+                // paying the wsrv->direct fallback) stormed both
+                // hosts. Short backoff, still silent; the attempt
+                // guard stops a deadline/delayed-retry increment in
+                // the meantime from double-firing this retry, and
+                // bitmapScope cancels it if the tile leaves.
+                val failedAttempt = attempt
+                bitmapScope.launch {
+                    delay(imageAutoRetryDelayMs(failedAttempt))
+                    if (attempt == failedAttempt) attempt++
+                }
+            } else {
                 loaded = false
                 failed = true
             }
@@ -874,6 +889,14 @@ internal const val MAX_IMAGE_AUTO_RETRIES = 4
 
 internal fun shouldAutoRetryImage(attempt: Int, maxAutoRetries: Int = MAX_IMAGE_AUTO_RETRIES): Boolean =
     attempt < maxAutoRetries
+
+/** Backoff before an immediate auto-retry (lane E): 0.3/0.6/1.2/2.4 s. */
+internal fun imageAutoRetryDelayMs(attempt: Int): Long = when (attempt) {
+    0 -> 300L
+    1 -> 600L
+    2 -> 1_200L
+    else -> 2_400L
+}
 
 /**
  * Video audit issue 22 (Nov 2026): the delayed retry — a re-request 20 s
@@ -975,8 +998,13 @@ internal fun blurredFillBitmap(bitmap: Bitmap, slotAspect: Float): Bitmap {
     return try {
         val width = 32
         val height = (width / slotAspect.coerceAtLeast(0.1f)).toInt().coerceAtLeast(16)
-        Bitmap.createScaledBitmap(software, width, height, true)
+        val scaled = Bitmap.createScaledBitmap(software, width, height, true)
+        // Lane E: free the full-size hardware-readback copy now
+        // instead of leaving its native memory to GC finalisation.
+        if (software !== bitmap && software !== scaled) software.recycle()
+        scaled
     } catch (_: Exception) {
+        if (software !== bitmap) software.recycle()
         bitmap
     }
 }
@@ -1008,10 +1036,18 @@ internal fun isWhiteLogoArt(bitmap: Bitmap): Boolean {
     val sampled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         bitmap.config == Bitmap.Config.HARDWARE
     ) {
-        runCatching {
-            Bitmap.createScaledBitmap(
-                bitmap.copy(Bitmap.Config.ARGB_8888, false), 32, 48, true)
-        }.getOrNull() ?: return false
+        // Lane E: recycle the full-size readback copy once scaled.
+        val copy = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }
+            .getOrNull() ?: return false
+        val scaled = runCatching {
+            Bitmap.createScaledBitmap(copy, 32, 48, true)
+        }.getOrNull()
+        if (scaled == null) {
+            copy.recycle()
+            return false
+        }
+        if (copy !== scaled) copy.recycle()
+        scaled
     } else bitmap
     return try {
         var white = 0
@@ -1109,10 +1145,18 @@ internal fun logoPlateTone(bitmap: Bitmap): LogoPlateTone {
     val sampled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         bitmap.config == Bitmap.Config.HARDWARE
     ) {
-        runCatching {
-            Bitmap.createScaledBitmap(
-                bitmap.copy(Bitmap.Config.ARGB_8888, false), 32, 32, true)
-        }.getOrNull() ?: return LogoPlateTone.Light
+        // Lane E: recycle the full-size readback copy once scaled.
+        val copy = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }
+            .getOrNull() ?: return LogoPlateTone.Light
+        val scaled = runCatching {
+            Bitmap.createScaledBitmap(copy, 32, 32, true)
+        }.getOrNull()
+        if (scaled == null) {
+            copy.recycle()
+            return LogoPlateTone.Light
+        }
+        if (copy !== scaled) copy.recycle()
+        scaled
     } else bitmap
     return try {
         var visible = 0

@@ -142,6 +142,20 @@ object PlayRaceCrown {
     /** Start the next truth wave when this wave has not crowned. */
     const val HEDGE_MS: Long = 1_200L
 
+    /**
+     * Perf lane B (2 Jan 2027): waves in flight at once. The
+     * hedge timer alone launched a new wave every 1.2 s with
+     * no concurrency cap — a normal mint+probe takes longer
+     * than that, so on a many-wave title every wave (up to
+     * 12 recipes, more truth groups) ended up minting in
+     * parallel, competing for the same link/CPU and pressing
+     * hosts into 429s, slowing the very winner it hedged for.
+     * Two waves = best+2 plus one hedge wave (<=6 recipes);
+     * a finished/failed wave frees its slot for the next
+     * wave at once, so fallbacks still start early.
+     */
+    const val MAX_CONCURRENT_WAVES: Int = 2
+
     /** Hold a lower-truth winner for an earlier pending wave. */
     const val TRUTH_GRACE_MS: Long = 300L
 

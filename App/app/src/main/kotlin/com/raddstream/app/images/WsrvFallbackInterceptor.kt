@@ -1,7 +1,9 @@
 package com.raddstream.app.images
 
 import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
 import coil3.request.ImageResult
+import kotlinx.coroutines.CancellationException
 import coil3.request.SuccessResult
 
 /**
@@ -40,6 +42,12 @@ class WsrvFallbackInterceptor : Interceptor {
         }
         val result = chain.proceed()
         if (result is SuccessResult) return result
+        // Perf lane E: a cancelled load (tile scrolled away, screen
+        // left) is not a proxy failure — retrying direct would fetch
+        // art nobody will see and compete with visible tiles.
+        if (result is ErrorResult && result.throwable is CancellationException) {
+            return result
+        }
         val direct = PosterUrlPolicy.directUrlOfWsrv(data) ?: return result
         if (PosterUrlPolicy.isWsrvUrl(direct)) return result
         return chain.withRequest(request.newBuilder().data(direct).build()).proceed()

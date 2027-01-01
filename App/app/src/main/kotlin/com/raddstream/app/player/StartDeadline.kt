@@ -90,14 +90,24 @@ object StartDeadline {
     const val PER_RUNG_STALL_MS = 6_000L
 
     /**
-     * True when a rung has produced nothing worth waiting on: no first
-     * frame and not a byte buffered after [PER_RUNG_STALL_MS]. Pure, so a
-     * unit test pins the timeout with fake elapsed times, not a
-     * wall-clock sleep — the service feeds it the player's own
-     * `totalBufferedDuration` when its stall timer fires.
+     * True when a rung has produced no first frame after
+     * [PER_RUNG_STALL_MS] and must prove it is still arriving
+     * (see [rungExtensionMs]) or be abandoned. Perf lane B
+     * (2 Jan 2027): any buffered duration used to exempt the
+     * rung forever, so a copy that buffered a fraction of a
+     * second and then hung (CDN stall, black decoder) never
+     * took the 6 s hop and sat out every watchdog extension
+     * (~63 s) on a static buffered number. Buffered media
+     * alone is not arrival: the loader keeps fetching toward
+     * the 45-120 s cushion until the buffer is full, so a
+     * healthy start still moves bytes in every window, and
+     * a full-buffer/READY black copy is exactly what the
+     * readyPlayingWithoutFrame rule already refuses to extend.
+     * [bufferedMs] stays in the signature for callers/logging;
+     * the extension check below is the progress test. Pure.
      */
     fun shouldAbandonRung(elapsedMs: Long, hasFirstFrame: Boolean, bufferedMs: Long, playWhenReady: Boolean = true): Boolean =
-        playWhenReady && !hasFirstFrame && elapsedMs >= PER_RUNG_STALL_MS && bufferedMs <= 0L
+        playWhenReady && !hasFirstFrame && elapsedMs >= PER_RUNG_STALL_MS
 
     /**
      * Paused seek/load is viewer intent, never a start failure. The frame
@@ -147,12 +157,32 @@ object StartDeadline {
      *  real flow, not silence; a silent load still hops at 6 s. */
     const val MAX_RUNG_EXTENSIONS: Int = 9
 
-    fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
-        // Any real flow is progress. The old 64 KiB/window floor and
-        // ignoring bufferedMs killed slow-but-arriving copies before
-        // first frame; bounded extensions still cap total wait, and
-        // a silent load still hops on the old 6s/9s schedule.
-        bufferedMs > 0L || bytesTransferredInWindow > 0L
+    /**
+     * Arrival proof for one extension window. Perf lane B
+     * (2 Jan 2027): "buffered > 0 OR any byte" let a trickle
+     * (one subtitle-leg fetch, a few KB then silence, a static
+     * sub-second buffer) re-earn every extension, so a hung
+     * copy held the black start for the full ~60-63 s ceiling
+     * before the hop the viewer needed at 6-9 s. Now bytes
+     * must actually move: the FIRST window accepts any byte
+     * (its average is diluted by mint/302/header wait before
+     * arrival starts, the slow-moov case Lane B measured),
+     * later windows must clear [MIN_PROGRESS_BYTES] — 64 KiB
+     * per 6-9 s is under 90 kbps, far below any playable
+     * rung and far too slow to land a multi-MB moov inside
+     * the extension ceiling, so a copy under it cannot start
+     * in time and hopping sooner is the faster picture.
+     * [bufferedMs] no longer counts on its own (see
+     * [shouldAbandonRung]); it stays for callers/logging.
+     */
+    fun isProgressing(
+        bufferedMs: Long,
+        bytesTransferredInWindow: Long,
+        extensionsUsed: Int = 0,
+    ): Boolean =
+        bytesTransferredInWindow > 0L &&
+            (extensionsUsed <= 0 ||
+                bytesTransferredInWindow >= MIN_PROGRESS_BYTES)
 
     /**
      * Known audio-only, honestly: tracks are known (non-empty) and
@@ -185,7 +215,7 @@ object StartDeadline {
         // (slow moov/manifest) keeps its extensions below.
         if (readyPlayingWithoutFrame) {
             0L
-        } else if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
+        } else if (isProgressing(bufferedMs, bytesTransferredInWindow, extensionsUsed) &&
             extensionsUsed < MAX_WATCHDOG_EXTENSIONS
         ) {
             START_WATCHDOG_MS
@@ -202,7 +232,7 @@ object StartDeadline {
         bytesTransferredInWindow: Long,
         extensionsUsed: Int,
     ): Long =
-        if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
+        if (isProgressing(bufferedMs, bytesTransferredInWindow, extensionsUsed) &&
             extensionsUsed < MAX_RUNG_EXTENSIONS
         ) {
             PER_RUNG_STALL_MS

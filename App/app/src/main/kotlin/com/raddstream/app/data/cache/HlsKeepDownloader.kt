@@ -319,6 +319,7 @@ class HlsKeepDownloader(private val context: Context) {
         var lastProgressBytes = -1L
         var lastProgressAtMs = System.currentTimeMillis()
         var pausedPolls = 0
+        var pollsSinceFreeCheck = FREE_CHECK_EVERY_POLLS
         var yieldPausedByUs = false
         try {
             while (true) {
@@ -407,9 +408,24 @@ class HlsKeepDownloader(private val context: Context) {
                         // NoOp (a keep must never be evicted), so an
                         // unknown-total HLS stream could fill the
                         // phone. Poll-time cap pauses it instead.
-                        val freeBytes = runCatching {
-                            StatFs(appContext.filesDir.absolutePath).availableBytes
-                        }.getOrNull()
+                        // Perf lane D: the byte cap judges every
+                        // poll; the StatFs free-space probe rides
+                        // every FREE_CHECK_EVERY_POLLS-th poll
+                        // instead of a syscall a second. Overshoot
+                        // past the 128 MiB reserve is bounded by a
+                        // few seconds of segments, and a write
+                        // failure still pauses the keep honestly.
+                        val freeBytes = if (
+                            ++pollsSinceFreeCheck >= FREE_CHECK_EVERY_POLLS
+                        ) {
+                            pollsSinceFreeCheck = 0
+                            runCatching {
+                                StatFs(appContext.filesDir.absolutePath)
+                                    .availableBytes
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
                         if (hlsKeepOverCap(download!!.bytesDownloaded, freeBytes)) {
                             pause(id)
                             return HlsKeepDriveOutcome.Failed("hls_storage_full")
@@ -446,6 +462,10 @@ class HlsKeepDownloader(private val context: Context) {
             remove(id)
             return HlsKeepDriveOutcome.CompletionGateFailed
         }
+        // Perf lane D: a completed keep's stale failure exception
+        // (with its stack) was retained for the process lifetime;
+        // only remove() ever cleared it.
+        lastErrors.remove(id)
         return HlsKeepDriveOutcome.Completed(download.bytesDownloaded)
     }
 
@@ -467,7 +487,10 @@ class HlsKeepDownloader(private val context: Context) {
         // Cause-chain walk, not a top-level cast: the download
         // manager wraps the HTTP refusal, and the old cast lost
         // 403/404/410/gate truth into generic hls_failed retries.
-        val code = PlaybackErrorClass.httpStatusOf(lastErrors[id])
+        // Consume the recorded exception: a later drive must
+        // classify its own failure, never this stale one, and the
+        // map must not retain stacks for finished keeps.
+        val code = PlaybackErrorClass.httpStatusOf(lastErrors.remove(id))
         val outcome = hlsKeepFailureOutcome(code, download.bytesDownloaded)
         // Log-safe: outcome class + http + bytes only, never the
         // manifest address, source key or exception message.
@@ -489,6 +512,9 @@ class HlsKeepDownloader(private val context: Context) {
         const val STOP_REASON_BUFFERING_YIELD = 2
 
         private const val POLL_INTERVAL_MS = 1_000L
+
+        /** Free-space StatFs probe cadence, in drive polls. */
+        private const val FREE_CHECK_EVERY_POLLS = 5
 
         /** How long the drive waits for the manager to register a new download (~30 s). */
         private const val MAX_NOT_STARTED_POLLS = 30

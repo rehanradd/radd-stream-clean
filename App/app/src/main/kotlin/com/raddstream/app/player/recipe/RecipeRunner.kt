@@ -988,7 +988,11 @@ class RecipeRunner(
             var heldSinceMs = 0L
 
             fun launchNext() {
+                // Perf lane B: cap waves in flight (see
+                // PlayRaceCrown.MAX_CONCURRENT_WAVES) — the 1.2 s
+                // hedge alone launched every wave in parallel.
                 if (nextToLaunch >= waves.size) return
+                if (pending.size >= PlayRaceCrown.MAX_CONCURRENT_WAVES) return
                 val index = nextToLaunch++
                 val (wave, headStart) = waves[index]
                 lastLaunchMs = System.currentTimeMillis()
@@ -1023,7 +1027,14 @@ class RecipeRunner(
                     break
                 }
                 val now = System.currentTimeMillis()
-                val hedgeWait = if (hedge && nextToLaunch < waves.size) {
+                // No hedge timer while both wave slots are busy
+                // or a winner is held for an earlier wave: a
+                // zero wait there would busy-loop, and a new
+                // lower wave cannot beat the held winner.
+                val hedgeWait = if (hedge && held == null &&
+                    nextToLaunch < waves.size &&
+                    pending.size < PlayRaceCrown.MAX_CONCURRENT_WAVES
+                ) {
                     (lastLaunchMs + PlayRaceCrown.HEDGE_MS - now)
                         .coerceAtLeast(0L)
                 } else {
@@ -1054,7 +1065,9 @@ class RecipeRunner(
                         )
                     ) {
                         result = crown(heldNow.second)
-                    } else if (hedge && nextToLaunch < waves.size &&
+                    } else if (hedge && heldNow == null &&
+                        nextToLaunch < waves.size &&
+                        pending.size < PlayRaceCrown.MAX_CONCURRENT_WAVES &&
                         PlayRaceCrown.hedgeDue(
                             System.currentTimeMillis() - lastLaunchMs,
                         )
@@ -1063,7 +1076,9 @@ class RecipeRunner(
                     } else if (heldNow != null) {
                         // Grace was the shorter wait and it elapsed.
                         result = crown(heldNow.second)
-                    } else if (hedge && nextToLaunch < waves.size) {
+                    } else if (hedge && nextToLaunch < waves.size &&
+                        pending.size < PlayRaceCrown.MAX_CONCURRENT_WAVES
+                    ) {
                         launchNext()
                     }
                     continue
@@ -1079,11 +1094,12 @@ class RecipeRunner(
                         )
                     ) {
                         result = crown(heldNow.second)
-                    } else if (pending.isEmpty() &&
-                        nextToLaunch < waves.size && heldNow == null
+                    } else if (nextToLaunch < waves.size && heldNow == null &&
+                        pending.size < PlayRaceCrown.MAX_CONCURRENT_WAVES
                     ) {
-                        // Every launched wave failed fast: next wave
-                        // now, no hedge wait.
+                        // A wave failed and freed its slot: next
+                        // wave now, no hedge wait (also covers
+                        // every launched wave failing fast).
                         launchNext()
                     }
                     continue

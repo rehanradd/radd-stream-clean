@@ -532,7 +532,8 @@ fun HeroCarousel(
 
         HorizontalPager(
             state = pagerState,
-            beyondViewportPageCount = 2,
+            // Perf: 2 composed 5 hero slides; 1 matches art prefetch.
+            beyondViewportPageCount = 1,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             pageSpacing = 0.dp,
             key = { page -> heroPagerKey(slideKeys, page) },
@@ -1061,6 +1062,10 @@ internal fun isPlaceholderHeroArt(bitmap: Bitmap): Boolean {
         heroArtSamplesArePlaceholder(samples)
     } catch (_: Exception) {
         false
+    } finally {
+        // Lane E: the hardware-readback copy is full-size; free it
+        // now instead of leaving native memory to GC finalisation.
+        if (sampled !== bitmap) sampled.recycle()
     }
 }
 
