@@ -11,6 +11,8 @@ import com.raddstream.app.network.models.DownloadPrepareRequest
 import com.raddstream.app.network.models.PrewarmBatchRequest
 import com.raddstream.app.network.models.PrewarmBatchResponse
 import com.raddstream.app.network.models.DownloadPrepareResponse
+import com.raddstream.app.network.models.DownloadClaimRequest
+import com.raddstream.app.network.models.DownloadClaimResponse
 import com.raddstream.app.network.models.EntitlementResponse
 import com.raddstream.app.network.models.VipPassResponse
 import com.raddstream.app.network.models.FavoriteRequest
@@ -463,6 +465,22 @@ interface RaddStreamApi {
         @Header("Authorization") authorization: String?,
         @Body body: com.raddstream.app.network.models.AccountCancelRequest,
     ): com.raddstream.app.network.models.AccountCancelResponse
+
+    /**
+     * POST /api/v2/account/downloads/claim — claim one server-counted
+     * free-download slot BEFORE enqueue (Jan 2027). Bearer sync key
+     * when signed in; a guest sends only the device token, the same
+     * install identity the trial route keys on, so counting works
+     * before any account exists. Shadow answers never block; an
+     * enforcing denial is a named claim block (possibly on a
+     * 402/403/409 error body), never a bare status the app guesses at.
+     */
+    @POST("api/v2/account/downloads/claim")
+    suspend fun claimDownload(
+        @Header("Authorization") authorization: String?,
+        @Header("X-Device-Token") deviceToken: String?,
+        @Body body: DownloadClaimRequest,
+    ): DownloadClaimResponse
 
     /**
      * GET /api/v2/account/favorites — the saved list, newest first.

@@ -227,7 +227,18 @@ data class DownloadPrepareResponse(
     @SerializedName("link_id") val linkId: Long? = null,
     val band: String? = null,
     @SerializedName("sole_conditional") val soleConditional: Boolean? = null,
-)
+    // Server download counting: prepare may carry the claim block
+    // (advisory at prepare time — the authoritative claim is taken
+    // at the enqueue door, so browsing Detail never counts a
+    // download). Shadow never blocks; an enforcing would-deny is
+    // carried onto each quality so no door can drop it, and the
+    // enqueue claim then denies in words + Premium sheet.
+    val claim: DownloadClaimBlock? = null,
+    @SerializedName("download_claim") val downloadClaim: DownloadClaimBlock? = null,
+) {
+    /** The prepare claim block under either spelling, if served. */
+    val claimBlock: DownloadClaimBlock? get() = downloadClaim ?: claim
+}
 
 data class VerifiedDownloadQuality(
     /** "720p" — the quality label, the picker's row key, in the server's best-first order. */
@@ -329,7 +340,12 @@ data class VerifiedDownloadQuality(
     @SerializedName("mint_band") val mintBand: String? = null,
     @SerializedName("exact_band") val exactBand: String? = null,
     @SerializedName("quality_truth") val qualityTruth: String? = null,
+    /** Prepare claim block copied from the answer top level. */
+    val claim: DownloadClaimBlock? = null,
+    @SerializedName("download_claim") val downloadClaim: DownloadClaimBlock? = null,
 ) {
+    val claimBlock: DownloadClaimBlock? get() = downloadClaim ?: claim
+
     // Phase A serving truth plus contract proof: explicit
     // conflict/disabled/dead never serves, and when proof is
     // present it decides -- link/host unproven, level D, or a

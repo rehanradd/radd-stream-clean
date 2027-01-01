@@ -12,6 +12,7 @@ import com.raddstream.app.data.cache.KeepSourceFactory
 import com.raddstream.app.data.cache.KeepsBudgetStatus
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.UptimeClock
+import com.raddstream.app.data.downloads.ClaimOutcome
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.PremiumDownloadGate
 import com.raddstream.app.data.downloads.downloadProtocolVerdict
@@ -46,6 +47,9 @@ sealed class KeepOutcome {
 
     /** Free download limit full: this keep would be one download too many. */
     object PremiumLimit : KeepOutcome()
+
+    /** Free server claim unreachable offline: nothing enqueued. */
+    object Offline : KeepOutcome()
 }
 
 /**
@@ -286,7 +290,18 @@ class CacheRepository @Inject constructor(
                 episode = s?.episode?.takeIf { it > 0 },
             )
         ) return KeepOutcome.PremiumLimit
-        if (!premiumGate.tryReserve(handle)) return KeepOutcome.PremiumLimit
+        // Server claim before enqueue (shadow proceeds, deny =
+        // Premium sheet + no row, offline Free blocked honestly).
+        when (premiumGate.claimBeforeEnqueue(
+            handle = handle,
+            band = band,
+            downloadScope = s ?: DownloadScope(postId = postId),
+            copyId = recipePlan?.remintRecipe()?.copyId,
+        )) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied -> return KeepOutcome.PremiumLimit
+            ClaimOutcome.Offline -> return KeepOutcome.Offline
+        }
         try {
             return enqueueGated(handle, title, sizeBytes, resumable, printLabel, priority, mayEvictForAdmission, firstSeed, seedBytesCap, postId, incomingOrigin, scope, recipePlan, band, protocol)
         } finally {
@@ -477,7 +492,17 @@ class CacheRepository @Inject constructor(
                 episode = task.episode.takeIf { it > 0 },
             )
         ) return false
-        if (!premiumGate.tryReserve(handle)) return false
+        // FAILED revive claims again with the same idempotency
+        // key; deny/offline starts nothing (caller says why).
+        when (premiumGate.claimBeforeEnqueue(
+            handle = handle,
+            band = task.band,
+            downloadScope = task.downloadScope(),
+            reclaim = true,
+        )) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied, ClaimOutcome.Offline -> return false
+        }
         try {
             coordinator.startTask(task.sourceKey)
             return true

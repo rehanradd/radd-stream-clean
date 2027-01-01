@@ -1006,6 +1006,7 @@ fun RaddStreamNavGraph(
     /** The viewer's own autoplay-previews switch (plan §5 step 10): either it or the operator's hero flag being off stops the carousel. */
     autoplayPreviews: Boolean = true,
     premiumLimitNotice: Long = 0L,
+    downloadPremiumLimitNotice: Long = 0L,
     openRequest: LocalVideoOpen? = null,
     onOpenConsumed: () -> Unit = {},
     deepLinkRequest: DeepLink? = null,
@@ -1047,6 +1048,33 @@ fun RaddStreamNavGraph(
                 },
             ),
             onDismiss = { premiumLimitSheet = false },
+            onOpenPremium = {
+                navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true }
+            },
+        )
+    }
+    // Server/local download-limit denial: same Premium sheet,
+    // download wording. Stale-notice guard mirrors My List above.
+    var downloadPremiumSheet by remember { mutableStateOf(false) }
+    val initialDownloadNotice = remember { downloadPremiumLimitNotice }
+    LaunchedEffect(downloadPremiumLimitNotice) {
+        if (downloadPremiumLimitNotice > 0L &&
+            downloadPremiumLimitNotice != initialDownloadNotice
+        ) downloadPremiumSheet = true
+    }
+    if (downloadPremiumSheet) {
+        com.raddstream.app.ui.components.PremiumLockSheet(
+            state = com.raddstream.app.viewmodel.PremiumLockSheetState(
+                title = "Premium",
+                message = "Free downloads are full. Delete a download " +
+                    "or get Premium for unlimited downloads.",
+                freeOptions = if (design.premiumFreeDownloadLimit > 0) {
+                    listOf("${design.premiumFreeDownloadLimit} free downloads")
+                } else {
+                    emptyList()
+                },
+            ),
+            onDismiss = { downloadPremiumSheet = false },
             onOpenPremium = {
                 navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true }
             },

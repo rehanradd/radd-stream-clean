@@ -4443,6 +4443,12 @@ class DetailViewModel @Inject constructor(
                             com.raddstream.app.data.downloads
                                 .PremiumDownloadGate.LIMIT_MESSAGE)
                     }
+                DeviceResumeOutcome.Offline ->
+                    _uiState.update {
+                        it.copy(actionMessage =
+                            com.raddstream.app.data.downloads
+                                .PremiumDownloadGate.OFFLINE_MESSAGE)
+                    }
                 DeviceResumeOutcome.Started, DeviceResumeOutcome.NotResumable -> Unit
             }
         }

@@ -1,19 +1,42 @@
 package com.raddstream.app.data.downloads
 
+import android.content.Context
 import com.raddstream.app.data.AppDesignTokens
+import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.cache.CachePriority
 import com.raddstream.app.data.cache.CacheTaskDao
 import com.raddstream.app.data.cache.CacheTaskState
 import com.raddstream.app.di.CacheScope
+import com.raddstream.app.network.ApiProvider
+import com.raddstream.app.network.bearerHeader
+import com.raddstream.app.network.models.DownloadClaimBlock
+import com.raddstream.app.network.models.DownloadClaimRequest
+import com.raddstream.app.network.models.DownloadClaimResponse
+import com.raddstream.app.network.models.DownloadClaimScopeWire
+import com.raddstream.app.network.models.DownloadClaimVerdict
+import com.raddstream.app.network.models.downloadClaimVerdict
 import com.raddstream.app.sync.DeviceTrial
 import com.raddstream.app.viewmodel.PremiumLockPolicy
 import com.raddstream.app.viewmodel.premiumLockRules
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import retrofit2.HttpException
 
 /**
  * The one free-download limit gate, at the enqueue doors themselves.
@@ -38,7 +61,14 @@ import kotlinx.coroutines.launch
  * already counted (duplicate tap, preparing row adopting, pause/
  * resume of a counted row) always passes and takes no second slot.
  *
- * Premium/trial/master-off/premium-for-all never reserve: the same
+ * Server counting (Jan 2027): a Free enqueue first claims one
+ * counted slot from POST /api/v2/account/downloads/claim
+ * ([claimBeforeEnqueue]) — the local count alone reset on reinstall
+ * / second phone. Shadow answers proceed, an enforcing denial
+ * enqueues nothing and raises the Premium sheet, and a Free claim
+ * that cannot reach the server blocks honestly instead of silently
+ * downloading uncounted. Premium/trial/master-off/premium-for-all
+ * never reserve and never claim: the same
  * [PremiumLockPolicy.locksVisible] truth the UI paints with, read
  * from the stored panel design + stored entitlement + device trial
  * exactly as the app root resolves the viewer. Admin values ride
@@ -47,8 +77,10 @@ import kotlinx.coroutines.launch
  */
 @Singleton
 class PremiumDownloadGate @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val settingsRepository: ServerSettingsRepository,
     private val taskDao: CacheTaskDao,
+    private val apiProvider: ApiProvider,
     @CacheScope private val scope: CoroutineScope,
 ) {
     /** Panel + viewer snapshot; defaults = master off = no gate. */
@@ -68,6 +100,20 @@ class PremiumDownloadGate @Inject constructor(
 
     /** In-flight reservations by identity key, refcounted for nested doors. */
     private val reservations = HashMap<String, Int>()
+
+    /** Identities whose server claim already passed in this tap pipeline. */
+    private val claimedInFlight = HashSet<String>()
+
+    /** Serializes server claims so a double-tap claims once. */
+    private val claimMutex = Mutex()
+
+    /**
+     * Premium-sheet notice for a denied download (same pattern as
+     * the My List limit notice): the nav graph paints the existing
+     * PremiumLockSheet when this moves. UI look unchanged.
+     */
+    private val _premiumLimitNotice = MutableStateFlow(0L)
+    val premiumLimitNotice: StateFlow<Long> = _premiumLimitNotice.asStateFlow()
 
     init {
         scope.launch {
@@ -243,7 +289,243 @@ class PremiumDownloadGate @Inject constructor(
         val key = identityKey(handle)
         synchronized(reservations) {
             val left = (reservations[key] ?: 0) - 1
-            if (left <= 0) reservations.remove(key) else reservations[key] = left
+            if (left <= 0) {
+                reservations.remove(key)
+                claimedInFlight.remove(key)
+            } else {
+                reservations[key] = left
+            }
+        }
+    }
+
+    /**
+     * Claim one server-counted slot before enqueue, on top of the
+     * local reservation. Contract mirrors [tryReserve]/[release]:
+     * [ClaimOutcome.Proceed] means the reservation is HELD and the
+     * caller must [release] it once the row lands or the attempt
+     * fails; Denied/Offline have already given the reservation back
+     * and the caller must enqueue nothing.
+     *
+     * Order: local slot first (a locally-full Free plan denies with
+     * the sheet and no network call), then the server claim with a
+     * persisted idempotency key + scope. Premium/trial/master-off/
+     * premium-for-all proceed unclaimed; [serverClaim] false is the
+     * pasted-direct door, whose address must never leave the phone
+     * (counted locally only). A download whose claim already passed
+     * in this pipeline (nested doors) or is persisted with a claim
+     * id (duplicate tap / counted row) proceeds without re-claiming;
+     * a FAILED revive re-presents the same idempotency key so the
+     * server dedupes instead of double-counting.
+     */
+    suspend fun claimBeforeEnqueue(
+        handle: String,
+        band: String? = null,
+        downloadScope: DownloadScope? = null,
+        copyId: Long? = null,
+        serverClaim: Boolean = true,
+        reclaim: Boolean = false,
+    ): ClaimOutcome {
+        if (!tryReserve(handle)) {
+            _premiumLimitNotice.value = System.currentTimeMillis()
+            return ClaimOutcome.Denied
+        }
+        if (!limitsApply() || !serverClaim) {
+            return ClaimOutcome.Proceed(persistedClaim(handle))
+        }
+        val key = identityKey(handle)
+        synchronized(reservations) {
+            if (key in claimedInFlight) {
+                return ClaimOutcome.Proceed(persistedClaim(handle))
+            }
+        }
+        try {
+            return claimMutex.withLock {
+                synchronized(reservations) {
+                    if (key in claimedInFlight) {
+                        return@withLock ClaimOutcome.Proceed(persistedClaim(handle))
+                    }
+                }
+                val existing = persistedClaim(handle)
+                // Revive/undo passes reclaim: re-present the same
+                // idempotency key so a server-released claim counts
+                // again and a still-counted one dedupes.
+                if (!reclaim && !existing?.claimId.isNullOrBlank()) {
+                    synchronized(reservations) { claimedInFlight.add(key) }
+                    return@withLock ClaimOutcome.Proceed(existing)
+                }
+                // Persist idempotency + scope BEFORE the call: a
+                // crash or lost answer retries with the same key.
+                val pending = (existing ?: PersistedDownloadClaim(
+                    claimId = null,
+                    idempotencyKey = UUID.randomUUID().toString(),
+                    handle = handle.trim(),
+                    claimedAtMs = System.currentTimeMillis(),
+                )).copy(
+                    band = band?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.band,
+                    postId = downloadScope?.identityPostId?.takeIf { it > 0 }
+                        ?: existing?.postId ?: 0,
+                    workId = downloadScope?.identityWorkId?.takeIf { it > 0L }
+                        ?: existing?.workId ?: 0L,
+                    workRef = downloadScope?.identityWorkRef ?: existing?.workRef,
+                    season = downloadScope?.season?.takeIf { it > 0 }
+                        ?: existing?.season ?: 0,
+                    episode = downloadScope?.episode?.takeIf { it > 0 }
+                        ?: existing?.episode ?: 0,
+                    copyId = copyId ?: existing?.copyId,
+                )
+                persistClaim(pending)
+                val verdict = requestServerClaim(pending)
+                when (verdict.first) {
+                    DownloadClaimVerdict.PROCEED,
+                    DownloadClaimVerdict.SHADOW_PROCEED -> {
+                        val landed = pending.copy(
+                            claimId = verdict.second?.claimId
+                                ?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: pending.claimId,
+                            mode = verdict.second?.mode
+                                ?: if (verdict.first ==
+                                    DownloadClaimVerdict.SHADOW_PROCEED
+                                ) "shadow" else pending.mode,
+                            claimedAtMs = System.currentTimeMillis(),
+                        )
+                        persistClaim(landed)
+                        synchronized(reservations) { claimedInFlight.add(key) }
+                        ClaimOutcome.Proceed(landed)
+                    }
+                    DownloadClaimVerdict.DENIED -> {
+                        release(handle)
+                        _premiumLimitNotice.value = System.currentTimeMillis()
+                        ClaimOutcome.Denied
+                    }
+                    DownloadClaimVerdict.UNAVAILABLE -> {
+                        release(handle)
+                        ClaimOutcome.Offline
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            release(handle)
+            throw cancelled
+        }
+    }
+
+    /** One claim call; every failure shape maps to a verdict, never throws. */
+    private suspend fun requestServerClaim(
+        pending: PersistedDownloadClaim,
+    ): Pair<DownloadClaimVerdict, DownloadClaimBlock?> {
+        val scopeWire = DownloadClaimScopeWire(
+            postId = pending.postId.takeIf { it > 0 },
+            workId = pending.workId.takeIf { it > 0L },
+            workRef = pending.workRef,
+            season = pending.season.takeIf { it > 0 },
+            episode = pending.episode.takeIf { it > 0 },
+            band = pending.band,
+            copyId = pending.copyId,
+        )
+        return try {
+            val authorization = runCatching {
+                bearerHeader(settingsRepository.syncKey.first())
+            }.getOrNull()
+            val deviceToken = runCatching {
+                DeviceIdentity.deviceToken(context)
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+            val answer = withTimeoutOrNull(CLAIM_TIMEOUT_MS) {
+                apiProvider.current().claimDownload(
+                    authorization = authorization,
+                    deviceToken = deviceToken,
+                    body = DownloadClaimRequest(
+                        idempotencyKey = pending.idempotencyKey,
+                        handle = pending.handle,
+                        streamId = pending.handle,
+                        scope = scopeWire,
+                        postId = scopeWire.postId,
+                        workId = scopeWire.workId,
+                        workRef = scopeWire.workRef,
+                        season = scopeWire.season,
+                        episode = scopeWire.episode,
+                        band = scopeWire.band,
+                        copyId = scopeWire.copyId,
+                        localCount = countedCount(),
+                        freeLimit = freeDownloadLimit(),
+                    ),
+                )
+            } ?: return DownloadClaimVerdict.UNAVAILABLE to null
+            val block = answer.claimBlock()
+            downloadClaimVerdict(block, ok = answer.ok) to block
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (http: HttpException) {
+            // An enforcing denial may ride an error status; read
+            // its claim block instead of guessing from the status.
+            val parsed = runCatching {
+                val text = http.response()?.errorBody()?.string()
+                    ?.trim()?.takeIf { it.isNotEmpty() && it.length <= 65_536 }
+                text?.let {
+                    com.google.gson.Gson()
+                        .fromJson(it, DownloadClaimResponse::class.java)
+                }
+            }.getOrNull()
+            val block = parsed?.claimBlock()
+            downloadClaimVerdict(block, ok = parsed?.ok, httpCode = http.code()) to block
+        } catch (_: IOException) {
+            DownloadClaimVerdict.UNAVAILABLE to null
+        } catch (_: Exception) {
+            DownloadClaimVerdict.UNAVAILABLE to null
+        }
+    }
+
+    /** The persisted claim for [handle], if one was ever made. */
+    fun persistedClaim(handle: String): PersistedDownloadClaim? =
+        runCatching {
+            val raw = claimPrefs().getString(identityKey(handle), null)
+                ?: return null
+            val json = JSONObject(raw)
+            PersistedDownloadClaim(
+                claimId = json.optString("claim_id").takeIf { it.isNotEmpty() },
+                idempotencyKey = json.optString("idempotency_key"),
+                handle = json.optString("handle", handle.trim()),
+                band = json.optString("band").takeIf { it.isNotEmpty() },
+                postId = json.optInt("post_id"),
+                workId = json.optLong("work_id"),
+                workRef = json.optString("work_ref").takeIf { it.isNotEmpty() },
+                season = json.optInt("season"),
+                episode = json.optInt("episode"),
+                copyId = json.optLong("copy_id").takeIf { it > 0L },
+                mode = json.optString("mode").takeIf { it.isNotEmpty() },
+                claimedAtMs = json.optLong("claimed_at_ms"),
+            ).takeIf { it.idempotencyKey.isNotEmpty() }
+        }.getOrNull()
+
+    private fun claimPrefs() =
+        context.getSharedPreferences(CLAIM_PREFS, Context.MODE_PRIVATE)
+
+    /** Persist claim_id + idempotency + scope for one identity. */
+    private fun persistClaim(claim: PersistedDownloadClaim) {
+        runCatching {
+            val json = JSONObject()
+                .put("claim_id", claim.claimId ?: "")
+                .put("idempotency_key", claim.idempotencyKey)
+                .put("handle", claim.handle)
+                .put("band", claim.band ?: "")
+                .put("post_id", claim.postId)
+                .put("work_id", claim.workId)
+                .put("work_ref", claim.workRef ?: "")
+                .put("season", claim.season)
+                .put("episode", claim.episode)
+                .put("copy_id", claim.copyId ?: 0L)
+                .put("mode", claim.mode ?: "")
+                .put("claimed_at_ms", claim.claimedAtMs)
+            val prefs = claimPrefs()
+            val editor = prefs.edit()
+                .putString(identityKey(claim.handle), json.toString())
+            // Bound the ledger: oldest claims beyond the cap go.
+            val keys = prefs.all.keys
+            if (keys.size > MAX_PERSISTED_CLAIMS) {
+                keys.filter { it != identityKey(claim.handle) }
+                    .take(keys.size - MAX_PERSISTED_CLAIMS)
+                    .forEach { editor.remove(it) }
+            }
+            editor.apply()
         }
     }
 
@@ -256,5 +538,58 @@ class PremiumDownloadGate @Inject constructor(
         /** The refusal words every door shares. */
         const val LIMIT_MESSAGE =
             "Free downloads are full. Delete a download or get Premium for unlimited downloads."
+
+        /** Free + server unreachable: blocked honestly, never uncounted. */
+        const val OFFLINE_MESSAGE =
+            "You're offline. Free downloads need a connection to check " +
+                "your download limit — reconnect and try again."
+
+        private const val CLAIM_PREFS = "premium_download_claims"
+        private const val CLAIM_TIMEOUT_MS = 10_000L
+        private const val MAX_PERSISTED_CLAIMS = 200
     }
+}
+
+/** What [PremiumDownloadGate.claimBeforeEnqueue] decided. */
+sealed interface ClaimOutcome {
+    /** Claim passed (or not needed); reservation held, caller releases. */
+    data class Proceed(val claim: PersistedDownloadClaim?) : ClaimOutcome
+
+    /** Free limit full (local or server-enforced): no enqueue, sheet raised. */
+    data object Denied : ClaimOutcome
+
+    /** Free claim could not reach the server: no enqueue, honest words. */
+    data object Offline : ClaimOutcome
+}
+
+/**
+ * One persisted server claim: claim_id + idempotency key + scope,
+ * keyed by download identity in the gate's ledger and stamped onto
+ * device rows, so retry/resume/undo re-present the same claim
+ * instead of counting one download twice.
+ */
+data class PersistedDownloadClaim(
+    val claimId: String?,
+    val idempotencyKey: String,
+    val handle: String,
+    val band: String? = null,
+    val postId: Int = 0,
+    val workId: Long = 0L,
+    val workRef: String? = null,
+    val season: Int = 0,
+    val episode: Int = 0,
+    val copyId: Long? = null,
+    val mode: String? = null,
+    val claimedAtMs: Long = 0L,
+) {
+    /** Scope as one JSON string for row stamping. */
+    fun scopeJson(): String = JSONObject()
+        .put("post_id", postId)
+        .put("work_id", workId)
+        .put("work_ref", workRef ?: "")
+        .put("season", season)
+        .put("episode", episode)
+        .put("band", band ?: "")
+        .put("copy_id", copyId ?: 0L)
+        .toString()
 }

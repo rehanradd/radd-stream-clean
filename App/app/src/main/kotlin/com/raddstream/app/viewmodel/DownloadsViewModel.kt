@@ -1455,6 +1455,12 @@ class DownloadsViewModel @Inject constructor(
                             com.raddstream.app.data.downloads
                                 .PremiumDownloadGate.LIMIT_MESSAGE)
                     }
+                DeviceResumeOutcome.Offline ->
+                    _uiState.update { s ->
+                        s.copy(statusMessage =
+                            com.raddstream.app.data.downloads
+                                .PremiumDownloadGate.OFFLINE_MESSAGE)
+                    }
                 DeviceResumeOutcome.NotResumable ->
                     _uiState.update { s ->
                         s.copy(statusMessage = "That download cannot be resumed. Remove it and download it again.")
@@ -1587,15 +1593,17 @@ class DownloadsViewModel @Inject constructor(
             }
             return
         }
-        val title = deviceDownloads.undoRemove()
-        _uiState.update { s ->
-            s.copy(
-                statusMessage = if (title != null) {
-                    "Downloading $title again."
-                } else {
-                    "Could not start that download again."
-                },
-            )
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val title = runCatching { deviceDownloads.undoRemove() }.getOrNull()
+            _uiState.update { s ->
+                s.copy(
+                    statusMessage = if (title != null) {
+                        "Downloading $title again."
+                    } else {
+                        "Could not start that download again."
+                    },
+                )
+            }
         }
     }
 

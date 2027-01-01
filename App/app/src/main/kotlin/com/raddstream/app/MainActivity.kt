@@ -112,6 +112,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var favoritesRepository: com.raddstream.app.repository.FavoritesRepository
 
+    @Inject
+    lateinit var premiumDownloadGate:
+        com.raddstream.app.data.downloads.PremiumDownloadGate
+
     /**
      * A file another app asked us to play, waiting for the graph that can route it. It is
      * composition state on the activity, not a local in [setContent], because the cold-start
@@ -370,6 +374,8 @@ class MainActivity : ComponentActivity() {
             }
             val autoplayPreviews by autoplayPreviewsPreference.collectAsState(initial = true)
             val premiumLimitNotice by favoritesRepository.premiumLimitNotice.collectAsState()
+            val downloadPremiumLimitNotice by
+                premiumDownloadGate.premiumLimitNotice.collectAsState()
 
             // Data Saver mode (Dec 2026): the hero's autoplay is also gated
             // by Data Saver — on mobile data with Data Saver on, the hero
@@ -534,6 +540,8 @@ class MainActivity : ComponentActivity() {
                                     design = panelControlState.design,
                                     autoplayPreviews = autoplayPreviewsEffective,
                                     premiumLimitNotice = premiumLimitNotice,
+                                    downloadPremiumLimitNotice =
+                                        downloadPremiumLimitNotice,
                                     cardAudioPreference = cardAudioPreference,
                                     kidsMode = kidsModeActive == true,
                                     openRequest = pendingLocalOpen,

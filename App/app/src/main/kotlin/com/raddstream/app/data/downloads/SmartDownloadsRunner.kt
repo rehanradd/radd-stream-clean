@@ -466,7 +466,7 @@ class SmartDownloadsRunner @Inject constructor(
                 // start, and let the pass try the next series.
                 is KeepOutcome.AlreadyKept -> SeriesOutcome.Skipped
                 is KeepOutcome.NoSpace -> SeriesOutcome.LowSpace
-                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit ->
+                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit, KeepOutcome.Offline ->
                     SeriesOutcome.Skipped
             }
         }
@@ -496,7 +496,7 @@ class SmartDownloadsRunner @Inject constructor(
                 }
                 is KeepOutcome.AlreadyKept -> SeriesOutcome.Skipped
                 is KeepOutcome.NoSpace -> SeriesOutcome.LowSpace
-                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit ->
+                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit, KeepOutcome.Offline ->
                     SeriesOutcome.Skipped
             }
         } else {

@@ -136,6 +136,8 @@ class OfflineCacheEngine @Inject constructor(
                 return KeepResult.Failed("This title cannot be downloaded right now.")
             KeepOutcome.PremiumLimit ->
                 return KeepResult.Failed(PremiumDownloadGate.LIMIT_MESSAGE)
+            KeepOutcome.Offline ->
+                return KeepResult.Failed(PremiumDownloadGate.OFFLINE_MESSAGE)
             is KeepOutcome.Enqueued, is KeepOutcome.AlreadyKept -> Unit
         }
         // THE PIN. The row now exists — created just now, or already holding the bytes this viewer

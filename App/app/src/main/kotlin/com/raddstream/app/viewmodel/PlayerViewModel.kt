@@ -11707,6 +11707,8 @@ class PlayerViewModel @Inject constructor(
                     "Not enough free space to download Episode ${deleted.episode} again."
                 KeepOutcome.PremiumLimit ->
                     "Free downloads are full — delete a download to save Episode ${deleted.episode} again."
+                KeepOutcome.Offline ->
+                    "You're offline — reconnect to save Episode ${deleted.episode} again."
                 else -> "Could not start Episode ${deleted.episode} again — its copy is gone."
             }
             _events.emit(PlayerEvent.Message(message))

@@ -2617,6 +2617,11 @@ internal fun copyPrepareTopLevelTruth(
         band = quality.band ?: top(response.band),
         reason = quality.reason ?: response.reason,
         code = quality.code ?: response.code,
+        // Claim block names the whole answer (counting state), so
+        // it rides every quality like reason/code; the quality's
+        // own block, when served, wins.
+        claim = quality.claim ?: response.claim,
+        downloadClaim = quality.downloadClaim ?: response.downloadClaim,
         retryAfter = quality.retryAfter ?: response.retryAfter,
         requestId = quality.requestId ?: response.requestId,
     )
@@ -2633,7 +2638,7 @@ internal fun parsePrepareErrorEnvelope(body: String?): DownloadPrepareResponse? 
     }.getOrNull() ?: return null
     val named = parsed.reason != null || parsed.code != null ||
         parsed.premiumPermission != null || parsed.retryAfter != null ||
-        parsed.requestId != null
+        parsed.requestId != null || parsed.claimBlock != null
     if (!named) return null
     return parsed.copy(ok = false, qualities = emptyList(), recipes = emptyList())
 }

@@ -26,6 +26,7 @@ import com.raddstream.app.data.PlaybackBeacon
  *   POST api/v2/account/progress/remove     -> {removed}
  *   POST api/v2/account/payment             -> payment{payment_id, status, plan, amount_pkr, method, submitted_at}
  *   GET  api/v2/account/entitlement         -> entitlement{vip, vip_until, pending}
+ *   POST api/v2/account/downloads/claim     -> claim{claim_id, allowed, mode, used, limit}
  *   (Coins/share removed 23 Dec 2026 by owner decision: no coin
  *   wire models are decoded; a served coins key is ignored.)
  *
@@ -433,3 +434,203 @@ data class AccountProblem(
     val detail: String? = null,
     @SerializedName("retry_after") val retryAfter: Int = 0,
 )
+
+/**
+ * Server download counting (Jan 2027): POST api/v2/account/downloads/claim.
+ *
+ * The free-download limit used to live only on this phone, so deleting
+ * the app / using a second phone reset it. Now a Free download claims
+ * one counted slot from the server BEFORE it is enqueued. The claim
+ * names the download by our own opaque handle plus its catalog scope
+ * (work/season/episode/band/copy) — never a title, never an upstream
+ * address, and a pasted direct link is never claimed at all (it is
+ * counted locally only; its address must not leave the phone).
+ *
+ * `idempotency_key` is minted once per download identity and persisted
+ * on the phone before the first call, so a retry / resume / undo of
+ * the same download re-presents the same key and the server dedupes
+ * it instead of counting one download twice.
+ *
+ * Rollout is shadow-first: while the server answers `mode: "shadow"`
+ * the claim is recorded server-side but a would-be denial must NOT
+ * block the download ([DownloadClaimVerdict.SHADOW_PROCEED]). Only an
+ * enforcing denial blocks, and it answers with the Premium sheet.
+ * Field aliases are read tolerantly (flat or nested under `claim` /
+ * `download_claim`) so a server wording change cannot crash or
+ * silently un-gate the door; an answer that names neither allow nor
+ * deny is unavailable, never guessed as allowed.
+ */
+data class DownloadClaimScopeWire(
+    @SerializedName("post_id") val postId: Int? = null,
+    @SerializedName("work_id") val workId: Long? = null,
+    @SerializedName("work_ref") val workRef: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val band: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+)
+
+/** Body of POST api/v2/account/downloads/claim. */
+data class DownloadClaimRequest(
+    @SerializedName("idempotency_key") val idempotencyKey: String,
+    /** Our own opaque stream handle — the download's identity. */
+    val handle: String,
+    @SerializedName("stream_id") val streamId: String,
+    val scope: DownloadClaimScopeWire,
+    @SerializedName("post_id") val postId: Int? = null,
+    @SerializedName("work_id") val workId: Long? = null,
+    @SerializedName("work_ref") val workRef: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val band: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    /** This phone's counted downloads + the admin limit, for shadow comparison. */
+    @SerializedName("local_count") val localCount: Int? = null,
+    @SerializedName("free_limit") val freeLimit: Int? = null,
+)
+
+/** The claim block, flat on the claim answer or nested in prepare. */
+data class DownloadClaimBlock(
+    @SerializedName(value = "claim_id", alternate = ["id"])
+    val claimId: String? = null,
+    val allowed: Boolean? = null,
+    val granted: Boolean? = null,
+    val claimed: Boolean? = null,
+    val accepted: Boolean? = null,
+    @SerializedName("can_download") val canDownload: Boolean? = null,
+    @SerializedName("would_deny") val wouldDeny: Boolean? = null,
+    val decision: String? = null,
+    val status: String? = null,
+    /** "shadow" while counting rolls out; "enforce" once it gates. */
+    val mode: String? = null,
+    val enforcement: String? = null,
+    val shadow: Boolean? = null,
+    @SerializedName(value = "used", alternate = ["count", "claimed_count"])
+    val used: Int? = null,
+    @SerializedName(value = "limit", alternate = ["free_limit"])
+    val limit: Int? = null,
+    @SerializedName("idempotency_key") val idempotencyKey: String? = null,
+    val code: String? = null,
+    val reason: String? = null,
+    val scope: DownloadClaimScopeWire? = null,
+) {
+    val isShadow: Boolean
+        get() = shadow == true ||
+            mode?.trim()?.lowercase() == "shadow" ||
+            enforcement?.trim()?.lowercase() == "shadow"
+
+    val explicitlyAllowed: Boolean
+        get() = allowed == true || granted == true || claimed == true ||
+            accepted == true || canDownload == true ||
+            decision?.trim()?.lowercase() in
+                setOf("allow", "allowed", "granted", "claimed", "accepted", "ok") ||
+            status?.trim()?.lowercase() in
+                setOf("granted", "claimed", "accepted", "allowed", "active")
+
+    val explicitlyDenied: Boolean
+        get() = allowed == false || granted == false || claimed == false ||
+            accepted == false || canDownload == false || wouldDeny == true ||
+            decision?.trim()?.lowercase() in
+                setOf("deny", "denied", "refused", "limit_reached", "premium_required") ||
+            status?.trim()?.lowercase() in
+                setOf("denied", "refused", "limit_reached") ||
+            code?.trim()?.lowercase()?.let {
+                it.contains("download_limit") || it.contains("premium_required") ||
+                    it == "limit_reached"
+            } == true
+}
+
+/** Answer of POST api/v2/account/downloads/claim (flat and/or nested). */
+data class DownloadClaimResponse(
+    val ok: Boolean? = null,
+    @SerializedName(value = "claim_id", alternate = ["id"])
+    val claimId: String? = null,
+    val allowed: Boolean? = null,
+    val granted: Boolean? = null,
+    val claimed: Boolean? = null,
+    val accepted: Boolean? = null,
+    @SerializedName("can_download") val canDownload: Boolean? = null,
+    @SerializedName("would_deny") val wouldDeny: Boolean? = null,
+    val decision: String? = null,
+    val status: String? = null,
+    val mode: String? = null,
+    val enforcement: String? = null,
+    val shadow: Boolean? = null,
+    @SerializedName(value = "used", alternate = ["count", "claimed_count"])
+    val used: Int? = null,
+    @SerializedName(value = "limit", alternate = ["free_limit"])
+    val limit: Int? = null,
+    @SerializedName("idempotency_key") val idempotencyKey: String? = null,
+    val code: String? = null,
+    val reason: String? = null,
+    val scope: DownloadClaimScopeWire? = null,
+    val claim: DownloadClaimBlock? = null,
+    @SerializedName("download_claim") val downloadClaim: DownloadClaimBlock? = null,
+) {
+    /** One merged block: nested wins field-by-field, flat fills gaps. */
+    fun claimBlock(): DownloadClaimBlock {
+        val nested = downloadClaim ?: claim
+        val flat = DownloadClaimBlock(
+            claimId = claimId, allowed = allowed, granted = granted,
+            claimed = claimed, accepted = accepted, canDownload = canDownload,
+            wouldDeny = wouldDeny, decision = decision, status = status,
+            mode = mode, enforcement = enforcement, shadow = shadow,
+            used = used, limit = limit, idempotencyKey = idempotencyKey,
+            code = code, reason = reason, scope = scope,
+        )
+        if (nested == null) return flat
+        return DownloadClaimBlock(
+            claimId = nested.claimId ?: flat.claimId,
+            allowed = nested.allowed ?: flat.allowed,
+            granted = nested.granted ?: flat.granted,
+            claimed = nested.claimed ?: flat.claimed,
+            accepted = nested.accepted ?: flat.accepted,
+            canDownload = nested.canDownload ?: flat.canDownload,
+            wouldDeny = nested.wouldDeny ?: flat.wouldDeny,
+            decision = nested.decision ?: flat.decision,
+            status = nested.status ?: flat.status,
+            mode = nested.mode ?: flat.mode,
+            enforcement = nested.enforcement ?: flat.enforcement,
+            shadow = nested.shadow ?: flat.shadow,
+            used = nested.used ?: flat.used,
+            limit = nested.limit ?: flat.limit,
+            idempotencyKey = nested.idempotencyKey ?: flat.idempotencyKey,
+            code = nested.code ?: flat.code,
+            reason = nested.reason ?: flat.reason,
+            scope = nested.scope ?: flat.scope,
+        )
+    }
+}
+
+/** What one claim answer means for the enqueue door. Pure. */
+enum class DownloadClaimVerdict {
+    /** Enforcing allow: enqueue, persist the claim. */
+    PROCEED,
+
+    /** Shadow counting: recorded, never blocks — even a would-deny. */
+    SHADOW_PROCEED,
+
+    /** Enforcing denial: no enqueue, Premium sheet. */
+    DENIED,
+
+    /** No usable verdict (offline, 5xx, unnamed answer): block honestly. */
+    UNAVAILABLE,
+}
+
+fun downloadClaimVerdict(
+    block: DownloadClaimBlock?,
+    ok: Boolean? = null,
+    httpCode: Int? = null,
+): DownloadClaimVerdict {
+    if (block?.isShadow == true) return DownloadClaimVerdict.SHADOW_PROCEED
+    if (block?.explicitlyDenied == true) return DownloadClaimVerdict.DENIED
+    if (block?.explicitlyAllowed == true) return DownloadClaimVerdict.PROCEED
+    // A named claim on an ok answer is an allow even when the server
+    // did not repeat the word; a bare ok with no claim names nothing.
+    if (ok == true && !block?.claimId.isNullOrBlank()) {
+        return DownloadClaimVerdict.PROCEED
+    }
+    // 402 is the one status that itself means "Premium required".
+    if (httpCode == 402) return DownloadClaimVerdict.DENIED
+    return DownloadClaimVerdict.UNAVAILABLE
+}

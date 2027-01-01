@@ -434,6 +434,8 @@ sealed interface DeviceResumeOutcome {
     data object Exhausted : DeviceResumeOutcome
     /** The fresh resolve failed — the row stays exactly as it was. */
     data object ResolveFailed : DeviceResumeOutcome
+    /** Free revive could not claim a server slot offline — nothing started. */
+    data object Offline : DeviceResumeOutcome
 }
 
 /**
@@ -763,6 +765,12 @@ data class DeviceDownloadEntity(
     val selectedSubtitleLanguage: String? = null,
     /** Packed coverage JSON; Gson old rows decode null. */
     val coverageJson: String? = null,
+    // Server download counting: the claim this row was enqueued
+    // under (claim_id + idempotency + scope JSON), stamped from
+    // PremiumDownloadGate's ledger. Gson old rows decode null.
+    val serverClaimId: String? = null,
+    val serverClaimIdempotencyKey: String? = null,
+    val serverClaimScopeJson: String? = null,
 ) {
     fun httpValidator(): HttpValidator? =
         httpValidatorFromHeaders(httpEtag, httpLastModified)
@@ -1245,11 +1253,26 @@ class DeviceDownloadsRepository @Inject constructor(
                     DeviceResumeOutcome.PremiumLimit -> DeviceDownloadResult.Refused(
                         PremiumDownloadGate.LIMIT_MESSAGE,
                     )
+                    DeviceResumeOutcome.Offline -> DeviceDownloadResult.Refused(
+                        PremiumDownloadGate.OFFLINE_MESSAGE,
+                    )
                     DeviceResumeOutcome.ResolveFailed, DeviceResumeOutcome.NotResumable ->
                         DeviceDownloadResult.Refused(
                             "Could not connect just now — try again.",
                         )
                 }
+        }
+    }
+
+    /** Stamp the gate's persisted claim onto a landed row. */
+    private fun stampServerClaim(rowId: String, handle: String) {
+        val claim = premiumGate.persistedClaim(handle) ?: return
+        update(rowId) {
+            it.copy(
+                serverClaimId = claim.claimId ?: it.serverClaimId,
+                serverClaimIdempotencyKey = claim.idempotencyKey,
+                serverClaimScopeJson = claim.scopeJson(),
+            )
         }
     }
 
@@ -1501,14 +1524,28 @@ class DeviceDownloadsRepository @Inject constructor(
             return DeviceDownloadResult.Refused(
                 "This quality or episode is part of Premium.")
         }
-        if (!premiumGate.tryReserve(handle)) {
-            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        // Server claim before enqueue: deny/offline enqueues
+        // nothing (preparing row removed, sheet raised on deny).
+        when (premiumGate.claimBeforeEnqueue(handle, band, scope, copyId)) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied -> {
+                removePreparingDownload(preparingId)
+                return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+            }
+            ClaimOutcome.Offline -> {
+                removePreparingDownload(preparingId)
+                return DeviceDownloadResult.Refused(PremiumDownloadGate.OFFLINE_MESSAGE)
+            }
         }
         try {
-            return enqueueGated(handle, title, printLabel, posterUrl, backupHandles,
+            val result = enqueueGated(handle, title, printLabel, posterUrl, backupHandles,
                 fileName, band, resolvedMeta, scope, preparingId, recipePlan, protocol,
                 copyId, recipeId, sizeBytes, metadata, selectedAudioLanguage,
                 selectedSubtitleLanguage, coverageJson)
+            if (result is DeviceDownloadResult.Enqueued) {
+                stampServerClaim(result.download.id, handle)
+            }
+            return result
         } finally {
             premiumGate.release(handle)
         }
@@ -1626,8 +1663,14 @@ class DeviceDownloadsRepository @Inject constructor(
         val handle = directDownloadHandle(url.trim())
         // Paste door: free-download limit enforced here in the
         // repository (not UI-only), counted with both ledgers.
-        if (!premiumGate.tryReserve(handle)) {
-            return@withContext DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        // No server claim: a pasted address must never leave the
+        // phone, so this door is local-counted only.
+        when (premiumGate.claimBeforeEnqueue(handle, serverClaim = false)) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied -> return@withContext DeviceDownloadResult.Refused(
+                PremiumDownloadGate.LIMIT_MESSAGE)
+            ClaimOutcome.Offline -> return@withContext DeviceDownloadResult.Refused(
+                PremiumDownloadGate.OFFLINE_MESSAGE)
         }
         try {
             return@withContext enqueueDirectUrlGated(url, title)
@@ -2136,14 +2179,26 @@ class DeviceDownloadsRepository @Inject constructor(
             return DeviceDownloadResult.Refused(
                 "This quality or episode is part of Premium.")
         }
-        if (!premiumGate.tryReserve(handle)) {
-            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        when (premiumGate.claimBeforeEnqueue(handle, band, scope, copyId)) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied -> {
+                removePreparingDownload(preparingId)
+                return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+            }
+            ClaimOutcome.Offline -> {
+                removePreparingDownload(preparingId)
+                return DeviceDownloadResult.Refused(PremiumDownloadGate.OFFLINE_MESSAGE)
+            }
         }
         try {
-            return enqueueHlsFileGated(handle, title, printLabel, posterUrl, fileName,
+            val result = enqueueHlsFileGated(handle, title, printLabel, posterUrl, fileName,
                 band, headers, resolvedMeta, scope, preparingId, recipePlan, copyId,
                 recipeId, sizeBytes, metadata, selectedAudioLanguage,
                 selectedSubtitleLanguage, protocol, coverageJson)
+            if (result is DeviceDownloadResult.Enqueued) {
+                stampServerClaim(result.download.id, handle)
+            }
+            return result
         } finally {
             premiumGate.release(handle)
         }
@@ -2595,11 +2650,27 @@ class DeviceDownloadsRepository @Inject constructor(
         if (row.state != DeviceDownloadState.FAILED) {
             return requestResumeGated(id, manualRetry)
         }
-        if (!premiumGate.tryReserve(row.handle)) {
-            return DeviceResumeOutcome.PremiumLimit
+        // Reviving a FAILED row is a new counted download: claim
+        // again with the same persisted idempotency key (server
+        // dedupes). A pasted direct row never claims server-side.
+        when (premiumGate.claimBeforeEnqueue(
+            handle = row.handle,
+            band = row.band,
+            downloadScope = row.downloadScope(),
+            copyId = row.copyId,
+            serverClaim = !isDirectDownloadRow(row),
+            reclaim = true,
+        )) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied -> return DeviceResumeOutcome.PremiumLimit
+            ClaimOutcome.Offline -> return DeviceResumeOutcome.Offline
         }
         try {
-            return requestResumeGated(id, manualRetry)
+            val outcome = requestResumeGated(id, manualRetry)
+            if (outcome == DeviceResumeOutcome.Started) {
+                stampServerClaim(id, row.handle)
+            }
+            return outcome
         } finally {
             premiumGate.release(row.handle)
         }
@@ -3169,29 +3240,42 @@ class DeviceDownloadsRepository @Inject constructor(
      * null when there is nothing restorable (no handle and no recipe
      * plan — re-queueing that would be a dead row).
      */
-    @Synchronized
-    internal fun undoRemove(): String? {
+    internal suspend fun undoRemove(): String? {
         val removed = lastRemovedEntity ?: return null
         // Undo re-downloads from scratch: it is a new download and
         // must fit the free limit again (delete, fill the slots,
-        // undo was a bypass). Snapshot stays, so Undo can succeed
-        // after another download is deleted.
-        if (!premiumGate.tryReserve(removed.handle)) return null
-        val restored = undoneDownloadEntity(
-            removed,
-            java.util.UUID.randomUUID().toString(),
-            System.currentTimeMillis(),
-        ) ?: run {
-            premiumGate.release(removed.handle)
-            return null
+        // undo was a bypass) — server claim included, same
+        // idempotency key. Snapshot stays, so Undo can succeed
+        // after another download is deleted / back online.
+        when (premiumGate.claimBeforeEnqueue(
+            handle = removed.handle,
+            band = removed.band,
+            downloadScope = removed.downloadScope(),
+            copyId = removed.copyId,
+            serverClaim = !isDirectDownloadRow(removed),
+            reclaim = true,
+        )) {
+            is ClaimOutcome.Proceed -> Unit
+            ClaimOutcome.Denied, ClaimOutcome.Offline -> return null
         }
-        lastRemovedEntity = null
-        val entries = load() + restored
-        persist(entries, durable = true)
-        emit(entries)
-        premiumGate.release(removed.handle)
-        runCatching { DownloadService.start(context, restored.id) }
-        return restored.title
+        try {
+            val restored = undoneDownloadEntity(
+                removed,
+                java.util.UUID.randomUUID().toString(),
+                System.currentTimeMillis(),
+            ) ?: return null
+            synchronized(this) {
+                lastRemovedEntity = null
+                val entries = load() + restored
+                persist(entries, durable = true)
+                emit(entries)
+            }
+            stampServerClaim(restored.id, removed.handle)
+            runCatching { DownloadService.start(context, restored.id) }
+            return restored.title
+        } finally {
+            premiumGate.release(removed.handle)
+        }
     }
 
     /** One full READY reconcile at a time; see [reconcileReadyFiles]. */
