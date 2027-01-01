@@ -45,6 +45,7 @@ class DataStoreDownloadAdPolicy @Inject constructor(
             ) { design, entitlement, trialSeconds, trialRecordedAt, rewardedExpiresAt ->
                 val viewer = AdViewerFacts(
                     serverVip = entitlement?.vip == true,
+                    vipUntilSeconds = entitlement?.vipUntil ?: 0.0,
                     trialStoredSeconds = trialSeconds,
                     trialRecordedAtMs = trialRecordedAt,
                     rewardedExpiresAtMs = rewardedExpiresAt,
@@ -55,7 +56,7 @@ class DataStoreDownloadAdPolicy @Inject constructor(
                     },
                     // VIP (trial included: it is VIP server-side) and
                     // the rewarded ad-free pass never see a download ad.
-                    adFree = entitlement?.vip == true || viewer.adFreeRewarded,
+                    adFree = viewer.isPremium || viewer.isTrial || viewer.adFreeRewarded,
                 )
             }.first()
         }

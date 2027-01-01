@@ -1471,22 +1471,18 @@ class RecipeEngine(
                 optionalGroupCount = optionalGroupCount,
                 audioUrl = audioUrl,
                 subtitleUrl = subtitleUrl,
-                // Honest minted band: seed truth above the wanted
-                // category labels as its own category, so warm
-                // join / locked Auto / pill never call a 1080 file
-                // AUTO720 (or join it under a 720 ceiling).
+                // Honest minted band: the seed actually asked of
+                // the host labels the mint, above OR below the
+                // wanted category. Seed-below used to keep the
+                // wanted label (a 540p file minted for a 720p pick
+                // labelled 720p), so pill/player/staging all
+                // claimed a quality that was not playing. Same
+                // category seeds (540 for 480) label as that
+                // category, which is the pick's own name.
                 band = forcedSeedBand ?: run {
                     val seed = mintBandFor(recipe, band)
-                    val seedLabel = com.raddstream.app.data.QualityCategory
-                        .labelOf(seed)
-                    val wantedLabel = com.raddstream.app.data.QualityCategory
-                        .labelOf(band)
-                    val seedH = com.raddstream.app.data.QualityCategory
-                        .heightOf(seedLabel) ?: 0
-                    val wantedH = com.raddstream.app.data.QualityCategory
-                        .heightOf(wantedLabel) ?: 0
-                    if (seedLabel != null && seedH > wantedH) seedLabel
-                    else band ?: recipe.band
+                    com.raddstream.app.data.QualityCategory.labelOf(seed)
+                        ?: band ?: recipe.band
                 },
             ),
         )

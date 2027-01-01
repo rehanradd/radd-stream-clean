@@ -248,8 +248,12 @@ fun LiveTvScreen(
             .indexOfFirst { it.id == channel.id && it.streamId == channel.streamId }
         // Fallback/deep-link channel not in the list: index -1
         // must fail closed, never read as first/free channel.
-        if (channelIndex < 0 && PremiumLockPolicy.locksVisible(
-                design.premiumEnabled, premiumIsVip, design.premiumForAll) ||
+        // Limit 0 means zero free channels (every index locks), the
+        // same semantics as My List/downloads/episodes — never
+        // "unlimited". The sheet then offers no free option at all
+        // instead of a meaningless "First 0 channels".
+        if ((channelIndex < 0 && PremiumLockPolicy.locksVisible(
+                design.premiumEnabled, premiumIsVip, design.premiumForAll)) ||
             PremiumLockPolicy.liveChannelLocked(
                 design.premiumEnabled, premiumIsVip, design.premiumForAll,
                 channelIndex, design.premiumFreeLiveTvLimit)) {
@@ -259,7 +263,11 @@ fun LiveTvScreen(
                 premiumForAll = design.premiumForAll,
                 locked = true,
                 what = "This channel",
-                freeOptions = listOf("First ${design.premiumFreeLiveTvLimit} channels"))
+                freeOptions = if (design.premiumFreeLiveTvLimit > 0) {
+                    listOf("First ${design.premiumFreeLiveTvLimit} channels")
+                } else {
+                    emptyList()
+                })
             return
         }
         // Panel mirror: live-inline OFF = tap opens the player
@@ -327,7 +335,10 @@ fun LiveTvScreen(
         inlineChannel = inlineChannel,
         inlineUrl = inlineUrl,
         inlineResolveFailed = inlineResolveFailed,
-        onInlineRetry = { DiagnosticsBus.recordScreenAction("live", "inline-retry"); inlineChannel?.let { selectInline(it) } },
+        // Retry re-enters through openChannel so the premium lock is
+        // re-judged (entitlement may have lapsed since the first tap),
+        // never straight back into the inline player.
+        onInlineRetry = { DiagnosticsBus.recordScreenAction("live", "inline-retry"); inlineChannel?.let { openChannel(it) } },
         // Same inline player expands fullscreen; no second player.
         onFullscreenChannel = {},
         onBackClick = onBackClick,

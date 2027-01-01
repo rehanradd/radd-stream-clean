@@ -1,6 +1,7 @@
 package com.raddstream.app.sync
 
 import com.google.gson.Gson
+import com.raddstream.app.data.AdViewerFacts
 import com.raddstream.app.data.PlaybackBeacons
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.Telemetry
@@ -644,12 +645,49 @@ class SyncAccountRepository @Inject constructor(
             // pass counts it again, and the card says how many are still
             // unknown. Bounded like the push pass, and never a report back
             // to the server: the row is already there.
+            // The pull is an add like any other: a free viewer's list
+            // must not grow past the free My List limit just because
+            // the rows arrived by sync (a second device, a lapsed
+            // trial's old list). Rows already here never count; rows
+            // over the limit stay unknown on this device and are
+            // counted as such in the report, so a later Premium sync
+            // still pulls them. Entitlement was refreshed above, and
+            // the trial counts down from its anchor (never raw).
+            val syncDesign = runCatching {
+                settingsRepository.panelControl.first().design
+            }.getOrNull()
+            val syncEnt = _entitlement.value
+            val syncViewer = AdViewerFacts(
+                serverVip = syncEnt?.vip == true,
+                vipUntilSeconds = syncEnt?.vipUntil ?: 0.0,
+                trialStoredSeconds = runCatching {
+                    settingsRepository.trialSecondsRemaining.first()
+                }.getOrDefault(0.0),
+                trialRecordedAtMs = runCatching {
+                    settingsRepository.trialRecordedAtMs.first()
+                }.getOrDefault(0L),
+                rewardedExpiresAtMs = 0L,
+            ).stateAt(System.currentTimeMillis())
+            var localFavoriteCount = local.size
             var favoritesPulled = 0
             for (ref in plan.unknownRefs.take(MAX_WRITES_PER_PASS)) {
                 val post = runCatching {
                     api.getPosts(workRef = ref, page = 1, limit = 1).results.firstOrNull()
                 }.getOrNull() ?: continue
+                val alreadyHere = favoriteDao.findById(post.id) != null
+                if (!alreadyHere && syncDesign != null &&
+                    com.raddstream.app.viewmodel.PremiumLockPolicy.limitReached(
+                        syncDesign.premiumEnabled,
+                        syncViewer.isPremium || syncViewer.isTrial,
+                        syncDesign.premiumForAll,
+                        localFavoriteCount,
+                        syncDesign.premiumFreeMyListLimit,
+                    )
+                ) {
+                    continue
+                }
                 favoriteDao.insert(FavoritePost.fromPost(post))
+                if (!alreadyHere) localFavoriteCount++
                 // The server listed this post in this very response, so a
                 // refusal recorded against it earlier no longer stands.
                 unavailableDao.clear(post.id)

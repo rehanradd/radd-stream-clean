@@ -571,6 +571,9 @@ fun sheetRowsFor(
     freeQualityCap: String,
     selectedBand: String? = null,
     selectedAudio: String? = null,
+    // Resolver's Auto start band (see videoQualityTextFor): the
+    // Auto row names the band Play locks, not the server pointer.
+    autoStartBand: String? = null,
 ): List<QualitySheetRow> {
     // The star marks the CURRENT pick: BROWSE the selected band,
     // DOWNLOAD the viewer's pick when saveable (downloadRecommendedBand,
@@ -608,17 +611,24 @@ fun sheetRowsFor(
             // "Auto" beside a lone 720p row read as a second mystery copy.
             // Team B: Auto paint caps at 720 — "Auto · up to 2160p"
             // promised a band Auto never starts at (APK4430).
-            title = effectiveAutoOption.band
-                ?.takeIf { bandHeight(it) > 0 }
-                ?.let {
-                    if (effectiveAutoOption !== ladder.autoOption) {
-                        // Selected-audio copy above Auto ceiling: name
-                        // its real band, never capped paint.
-                        "Auto · ${shortBandLabel(it)}"
-                    } else {
-                        "Auto · up to ${shortBandLabel(AutoLabelTruth.capBandLabel(it) ?: it)}"
-                    }
-                } ?: "Auto",
+            title = when {
+                // Resolver truth first: this is the band the Auto
+                // tap starts and locks (slow link / Data Saver /
+                // settings default already inside it).
+                autoStartBand != null && bandHeight(autoStartBand) > 0 ->
+                    "Auto · ${shortBandLabel(autoStartBand)}"
+                else -> effectiveAutoOption.band
+                    .takeIf { bandHeight(it) > 0 }
+                    ?.let {
+                        if (effectiveAutoOption !== ladder.autoOption) {
+                            // Selected-audio copy above Auto ceiling: name
+                            // its real band, never capped paint.
+                            "Auto · ${shortBandLabel(it)}"
+                        } else {
+                            "Auto · up to ${shortBandLabel(AutoLabelTruth.capBandLabel(it) ?: it)}"
+                        }
+                    } ?: "Auto"
+            },
             sizeLine = effectiveAutoOption.sizeLine,
             dataPerHour = null,
             bestFor = null,
@@ -1150,6 +1160,12 @@ fun videoQualityTextFor(
     ladder: LadderForScope,
     selectedBand: String?,
     dataSaverCapped: Boolean = false,
+    // The band Auto will actually start/lock on, from the one
+    // resolver staging uses (settings default, slow link, Data
+    // Saver, free cap already applied by the caller). Naming the
+    // server auto pointer "up to X" promised a start the resolver
+    // never makes (slow/Data-Saver starts read 720, played 480).
+    autoStartBand: String? = null,
 ): String? {
     val playable = ladder.options.filter { it.hasPlayableCopy }
     if (playable.isEmpty()) return null
@@ -1157,6 +1173,9 @@ fun videoQualityTextFor(
         ?.let { band -> playable.firstOrNull { sameBand(it.band, band) } }
     // 27 Dec: never paint wire jargon ("unspecified") as quality.
     if (picked != null) return shortBandLabel(picked.band)
+    if (autoStartBand != null) {
+        return "Auto · ${shortBandLabel(autoStartBand)}"
+    }
     val best = ladder.effectiveAutoBand ?: playable.first().band
     // Team B: Auto paint caps at 720, never "up to 1080p/2160p".
     val capped = AutoLabelTruth.capBandLabel(best) ?: best
@@ -2036,7 +2055,7 @@ fun firstTapOption(ladder: LadderForScope): QualityOption? {
 fun selectedRungFor(ladder: LadderForScope, band: String?): QualityOption? {
     // Auto/null is not a pick: instant-start rung, never server-best 2160p.
     if (band == null || band == LadderForScope.AUTO) return firstTapOption(ladder)
-    val option = ladder.optionFor(band) ?: return null
+    val option = exactBandOption(ladder.options, band) ?: return null
     return option.takeIf { it.hasPlayableCopy }
 }
 
@@ -2385,7 +2404,7 @@ fun qualityChipsFor(
     .filter { it.hasPlayableCopy }
     .distinctBy { QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase() }
     .map { option ->
-        val cap = freeQualityCap ?: "480p"
+        val cap = freeQualityCap ?: "720p"
         QualityChip(
             band = option.band,
             option = option,

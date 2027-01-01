@@ -388,14 +388,14 @@ fun resolveStagedStart(
  * returns null — an unknown band pins nothing rather than guessing a size.
  */
 fun maxVideoHeightForBand(band: String?): Int? {
-    val clean = band?.trim()?.lowercase() ?: return null
-    return when (clean) {
-        "2160p" -> 2160
-        "1080p" -> 1080
-        "720p" -> 720
-        "480p", "sd" -> 480
-        else -> clean.removeSuffix("p").toIntOrNull()?.takeIf { it in 144..4320 }
-    }
+    // Word bands are picks too: "4K"/"UHD"/"FHD"/"HD" used to parse
+    // to null here, so a manual 4K pick installed NO pin and Media3
+    // ABR could drop to 480p under a 4K label. One category table
+    // (QualityCategory.heightOf) names every band spelling; an
+    // unknown band still pins nothing rather than guessing.
+    val height = com.raddstream.app.data.QualityCategory.heightOf(band)
+        ?: return null
+    return height.takeIf { it in 144..4320 }
 }
 
 /**

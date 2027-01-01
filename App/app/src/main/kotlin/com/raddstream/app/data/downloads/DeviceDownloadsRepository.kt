@@ -427,6 +427,8 @@ sealed interface DeviceResumeOutcome {
     data object Started : DeviceResumeOutcome
     /** The row is gone, or in a state Resume cannot move — nothing started. */
     data object NotResumable : DeviceResumeOutcome
+    /** Free download limit full: reviving a FAILED row must fit again. */
+    data object PremiumLimit : DeviceResumeOutcome
     /** The row already used all six tries — there is no seventh. */
     data object Exhausted : DeviceResumeOutcome
     /** The fresh resolve failed — the row stays exactly as it was. */
@@ -845,6 +847,7 @@ class DeviceDownloadsRepository @Inject constructor(
     @ApplicationContext val context: Context,
     private val apiProvider: ApiProvider,
     private val syncAccountRepository: SyncAccountRepository,
+    private val premiumGate: PremiumDownloadGate,
 ) {
     private val gson: Gson = buildRaddGson()
 
@@ -862,6 +865,19 @@ class DeviceDownloadsRepository @Inject constructor(
 
     private val _downloads = MutableStateFlow<List<DeviceDownload>>(emptyList())
     val downloads: StateFlow<List<DeviceDownload>> = _downloads.asStateFlow()
+
+    /**
+     * Counted row identities for the free-download gate, refreshed
+     * on every emit (the one ledger-change door). Volatile snapshot:
+     * the gate reads it under its own lock, so no ledger lock is
+     * ever taken inside the gate lock.
+     */
+    @Volatile
+    private var countedKeysCache: Set<String> = emptySet()
+
+    init {
+        premiumGate.registerDeviceKeysProvider { countedKeysCache }
+    }
 
     // Progress-tick cost guards (30 Dec 2026, see
     // DownloadProgressPerf): ONE shared ledger-flush throttle for
@@ -1189,6 +1205,9 @@ class DeviceDownloadsRepository @Inject constructor(
                     DeviceResumeOutcome.Exhausted -> DeviceDownloadResult.Refused(
                         "No tries left for this download — remove it in Downloads and try again.",
                     )
+                    DeviceResumeOutcome.PremiumLimit -> DeviceDownloadResult.Refused(
+                        PremiumDownloadGate.LIMIT_MESSAGE,
+                    )
                     DeviceResumeOutcome.ResolveFailed, DeviceResumeOutcome.NotResumable ->
                         DeviceDownloadResult.Refused(
                             "Could not connect just now — try again.",
@@ -1253,6 +1272,11 @@ class DeviceDownloadsRepository @Inject constructor(
         ) {
             return null
         }
+        // Free limit at tap time: the preparing row is counted, so
+        // a batch/double-tap cannot promise more rows than the
+        // plan allows. Null = no row; the enqueue door then refuses
+        // in words instead of starting past the limit.
+        if (!premiumGate.tryReserve(handle)) return null
         val cleanTitle = title.trim().ifBlank { "Video" }.let {
             if (it.equals(printLabel.trim(), ignoreCase = true)) "Video" else it
         }
@@ -1305,6 +1329,8 @@ class DeviceDownloadsRepository @Inject constructor(
         persist(updated)
         emit(updated)
         synchronized(preparingInFlight) { preparingInFlight.add(entry.id) }
+        // The preparing row counts itself now; give the slot back.
+        premiumGate.release(handle)
         return entry.id
     }
 
@@ -1433,6 +1459,68 @@ class DeviceDownloadsRepository @Inject constructor(
         selectedSubtitleLanguage: String? = null,
         coverageJson: String? = null,
     ): DeviceDownloadResult {
+        if (!premiumGate.tryReserve(handle)) {
+            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        }
+        try {
+            return enqueueGated(handle, title, printLabel, posterUrl, backupHandles,
+                fileName, band, resolvedMeta, scope, preparingId, recipePlan, protocol,
+                copyId, recipeId, sizeBytes, metadata, selectedAudioLanguage,
+                selectedSubtitleLanguage, coverageJson)
+        } finally {
+            premiumGate.release(handle)
+        }
+    }
+
+        private suspend fun enqueueGated(
+        handle: String,
+        title: String,
+        printLabel: String,
+        posterUrl: String? = null,
+        backupHandles: List<String> = emptyList(),
+        // Verified-only downloads (Dec 2026): the prepare answer's own
+        // filename for this copy — used verbatim (see [verbatimFileName]),
+        // never rebuilt from the title + label. Null for every enqueue
+        // that did not come from a prepare answer, which keeps the old
+        // derived name.
+        fileName: String? = null,
+        // 7 Dec 2026 (flaky failed-load retry, Defect C): the picked
+        // band ("720p") — a same-quality failover substitution is
+        // acceptable against it. Null when the caller never named one:
+        // the strict 1-2 rule stands. Defect C remainder (8 Dec 2026):
+        // the band is now STORED on the row ([DeviceDownloadEntity.band]),
+        // so a resume after a restart can judge a substitution too —
+        // and season keeps and Smart Downloads name it (their plan's
+        // best print's resolution), so their rows fail over the same way.
+        band: String? = null,
+        // Reuse-proven-play-link (Dec 2026): a descriptor the caller
+        // already fetched for this handle — the detail keep's resolve,
+        // or the player's own descriptor for the handle it is streaming
+        // now. When given, the metadata ask below is skipped: one tap
+        // costs one ask instead of two. Null for every caller that
+        // never asked, which keeps the old ask. The pairing is the
+        // caller's contract: the descriptor must name this handle (the
+        // server mints fresh handles per resolve, so the descriptor
+        // carries no field that names the asked handle, and a
+        // mismatched descriptor would download the wrong file). The
+        // substitution check below is the backstop for server-named
+        // substitutions only.
+        resolvedMeta: StreamResponse? = null,
+        scope: DownloadScope? = null,
+        // 3714: the tap-time preparing row to adopt in place (see
+        // [beginPreparingDownload]). Null for callers that never
+        // wrote one, which keeps the old create-a-row behaviour.
+        preparingId: String? = null,
+        recipePlan: RecipePlan? = null,
+        protocol: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
+        sizeBytes: Long? = null,
+        metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
+        coverageJson: String? = null,
+    ): DeviceDownloadResult {
         // DASH gate, the main door (Detail single/batch, Player,
         // Smart all land here): proven DASH has no saver and is
         // refused before any row/byte; a mixed hls+dash plan
@@ -1492,6 +1580,19 @@ class DeviceDownloadsRepository @Inject constructor(
      * failed direct row can resume the same file.
      */
     suspend fun enqueueDirectUrl(url: String, title: String): DeviceDownloadResult =
+        withContext(Dispatchers.IO) {
+        val handle = directDownloadHandle(url.trim())
+        if (!premiumGate.tryReserve(handle)) {
+            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        }
+        try {
+            return enqueueDirectUrlGated(url, title)
+        } finally {
+            premiumGate.release(handle)
+        }
+    }
+
+        private suspend fun enqueueDirectUrlGated(url: String, title: String): DeviceDownloadResult =
         withContext(Dispatchers.IO) {
             val pasted = classifyPastedText(url)
             if (pasted !is PastedText.DirectVideo) {
@@ -1986,6 +2087,41 @@ class DeviceDownloadsRepository @Inject constructor(
         selectedSubtitleLanguage: String? = null,
         protocol: String? = null,
         coverageJson: String? = null,
+    ): DeviceDownloadResult {
+        if (!premiumGate.tryReserve(handle)) {
+            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+        }
+        try {
+            return enqueueHlsFileGated(handle, title, printLabel, posterUrl, fileName,
+                band, headers, resolvedMeta, scope, preparingId, recipePlan, copyId,
+                recipeId, sizeBytes, metadata, selectedAudioLanguage,
+                selectedSubtitleLanguage, protocol, coverageJson)
+        } finally {
+            premiumGate.release(handle)
+        }
+    }
+
+        private suspend fun enqueueHlsFileGated(
+        handle: String,
+        title: String,
+        printLabel: String,
+        posterUrl: String? = null,
+        fileName: String? = null,
+        band: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        resolvedMeta: StreamResponse? = null,
+        scope: DownloadScope? = null,
+        // 3714: adopt the tap-time preparing row, as in [enqueue].
+        preparingId: String? = null,
+        recipePlan: RecipePlan? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
+        sizeBytes: Long? = null,
+        metadata: DownloadMetadataSnapshot? = null,
+        selectedAudioLanguage: String? = null,
+        selectedSubtitleLanguage: String? = null,
+        protocol: String? = null,
+        coverageJson: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -2391,6 +2527,29 @@ class DeviceDownloadsRepository @Inject constructor(
      * answered by the caller's own check before it calls here.)
      */
     suspend fun requestResume(
+        id: String,
+        manualRetry: Boolean = false,
+    ): DeviceResumeOutcome {
+        val row = load().firstOrNull { it.id == id }
+            ?: return DeviceResumeOutcome.NotResumable
+        // A counted row (PAUSED/PARTIAL/QUEUED/DOWNLOADING) already
+        // holds its slot; a FAILED row holds none, so reviving it
+        // is a new download and must fit the free limit again —
+        // manual retry and automatic re-drive alike.
+        if (row.state != DeviceDownloadState.FAILED) {
+            return requestResumeGated(id, manualRetry)
+        }
+        if (!premiumGate.tryReserve(row.handle)) {
+            return DeviceResumeOutcome.PremiumLimit
+        }
+        try {
+            return requestResumeGated(id, manualRetry)
+        } finally {
+            premiumGate.release(row.handle)
+        }
+    }
+
+        private suspend fun requestResumeGated(
         id: String,
         manualRetry: Boolean = false,
     ): DeviceResumeOutcome {
@@ -2957,15 +3116,24 @@ class DeviceDownloadsRepository @Inject constructor(
     @Synchronized
     internal fun undoRemove(): String? {
         val removed = lastRemovedEntity ?: return null
+        // Undo re-downloads from scratch: it is a new download and
+        // must fit the free limit again (delete, fill the slots,
+        // undo was a bypass). Snapshot stays, so Undo can succeed
+        // after another download is deleted.
+        if (!premiumGate.tryReserve(removed.handle)) return null
         val restored = undoneDownloadEntity(
             removed,
             java.util.UUID.randomUUID().toString(),
             System.currentTimeMillis(),
-        ) ?: return null
+        ) ?: run {
+            premiumGate.release(removed.handle)
+            return null
+        }
         lastRemovedEntity = null
         val entries = load() + restored
         persist(entries, durable = true)
         emit(entries)
+        premiumGate.release(removed.handle)
         runCatching { DownloadService.start(context, restored.id) }
         return restored.title
     }
@@ -4076,6 +4244,7 @@ class DeviceDownloadsRepository @Inject constructor(
         emit(updated)
     }
 
+    @Volatile
     private var memory: List<DeviceDownloadEntity>? = null
 
     @Synchronized
@@ -4245,6 +4414,10 @@ class DeviceDownloadsRepository @Inject constructor(
     }
 
     private fun emit(entries: List<DeviceDownloadEntity>) {
+        countedKeysCache = entries
+            .filter { it.state != DeviceDownloadState.FAILED }
+            .map { PremiumDownloadGate.identityKey(it.handle) }
+            .toSet()
         // The decode cache must not outgrow the ledger it serves.
         rowDecodeCache.retain(entries.map { it.id }.toSet())
         synchronized(percentFloors) {

@@ -20,43 +20,138 @@ object VipQualityGate {
     /** The sentence the detail screen shows when a tap hits a locked rung. */
     const val LOCKED_MESSAGE = "4K and 1080p sources are part of VIP. Upgrade to unlock them."
 
-    private val PREMIUM_BANDS = setOf("2160p", "4k", "uhd", "1080p", "fullhd", "fhd")
-    private val PREMIUM_LABEL_HINTS = listOf("2160", "1080", "4k", "uhd", "full hd", "fullhd", "fhd")
-
-    /** The 720p rungs, premium only when the operator capped free at 480p. */
-    private val CAP_480P_BANDS = setOf("720p", "hd")
-    private val CAP_480P_LABEL_HINTS = listOf("720")
+    /**
+     * The one entitlement truth (leak fix): a VIP flag whose
+     * `vip_until` has passed is a stale trial/premium and entitles
+     * nothing, however long the cached answer sits unrefreshed.
+     * `vip_until <= 0` is the server's no-expiry shape and stays
+     * entitled, as every existing reader already treated it.
+     * Evaluated at read time, so expiry while the app stays open
+     * flips the answer without waiting for the next poll.
+     */
+    fun entitled(vip: Boolean, vipUntilSec: Double, nowMs: Long): Boolean =
+        vip && (vipUntilSec <= 0.0 || vipUntilSec * 1000.0 > nowMs.toDouble())
 
     /**
-     * The sentence for a locked rung under this free cap. The shipped cap is
-     * 480p, so the 720p wording is the only other one — a cap the server
-     * never sends reads as 480p, the standing launch default.
+     * A live device trial entitles exactly like premium (owner
+     * plan: trial is full Premium). The stored countdown decays
+     * from its recorded instant — the raw stored seconds alone
+     * stayed positive forever after expiry (stale trial). A
+     * countdown with no recorded instant proves nothing.
      */
-    fun lockedMessage(freeQualityCap: String): String = when (freeQualityCap) {
-        "480p" -> "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them."
-        "1080p" -> "4K sources are part of VIP. Upgrade to unlock them."
+    fun trialEntitled(
+        trialStoredSeconds: Double,
+        trialRecordedAtMs: Long,
+        nowMs: Long,
+    ): Boolean {
+        if (trialRecordedAtMs <= 0L) return false
+        if (!trialStoredSeconds.isFinite() || trialStoredSeconds <= 0.0) return false
+        val elapsedSec = (nowMs - trialRecordedAtMs).coerceAtLeast(0L) / 1000.0
+        return trialStoredSeconds - elapsedSec > 0.0
+    }
+
+    /** Premium or trial, whichever fact is live; neither stale. */
+    fun viewerEntitled(
+        vip: Boolean,
+        vipUntilSec: Double,
+        trialStoredSeconds: Double,
+        trialRecordedAtMs: Long,
+        nowMs: Long,
+    ): Boolean = entitled(vip, vipUntilSec, nowMs) ||
+        trialEntitled(trialStoredSeconds, trialRecordedAtMs, nowMs)
+
+    /** Free cap height; an unrecognised cap reads as the shipped 720p. */
+    fun freeCapHeight(freeQualityCap: String?): Int = when (
+        freeQualityCap?.trim()?.lowercase(Locale.ROOT)
+    ) {
+        "480p", "480", "sd" -> 480
+        "1080p", "1080", "fhd", "fullhd" -> 1080
+        else -> 720
+    }
+
+    /**
+     * Auto race ceiling for a free viewer, one mapping everywhere
+     * (Detail/Player/MintWarm disagreed): 480 cap races the 480
+     * category (<=600, so a 540p copy still starts), 720 cap races
+     * 720, and a 1080 free cap still races Auto at the 720
+     * first-frame ceiling — the old `else -> 600` silently capped
+     * a 1080-cap viewer's Auto at 480-category. Manual picks
+     * never read this and stay exact.
+     */
+    fun autoRaceCapHeight(freeQualityCap: String?): Int =
+        if (freeCapHeight(freeQualityCap) == 480) 600 else 720
+
+    /** Category height of a band, or null when the band names no size. */
+    fun bandCategoryHeight(band: String?): Int? {
+        val key = band?.trim()?.lowercase(Locale.ROOT)
+            ?.replace(" ", "")?.replace("-", "") ?: return null
+        val height = when (key) {
+            "sd" -> 480
+            "hd" -> 720
+            "fhd", "fullhd" -> 1080
+            "uhd", "4k" -> 2160
+            "2k" -> 1440
+            else -> key.removeSuffix("p").toIntOrNull()
+                ?.takeIf { it in 144..4320 } ?: return null
+        }
+        // Category truth, same boundaries as QualityCategory:
+        // 540p is the 480 class, 800p is the 720 class, 1000p is
+        // the 1080 class — the label height alone mis-gated all
+        // three against a 480/720 cap.
+        return when {
+            height <= 600 -> 480
+            height <= 900 -> 720
+            height <= 1260 -> 1080
+            height <= 1800 -> 1440
+            else -> 2160
+        }
+    }
+
+    /**
+     * The sentence for a locked rung under this free cap. The
+     * shipped cap is 720p (Free plan); 480/1080 are admin options.
+     */
+    fun lockedMessage(freeQualityCap: String): String = when (freeCapHeight(freeQualityCap)) {
+        480 -> "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them."
+        1080 -> "4K sources are part of VIP. Upgrade to unlock them."
         else -> LOCKED_MESSAGE
     }
 
     fun isPremiumResolution(resolution: Resolution): Boolean =
-        resolution == Resolution.R2160 || resolution == Resolution.R1080
+        isPremiumResolution(resolution, "720p")
 
-    /** The same, under the operator's free cap: at 480p, 720p is premium too. */
+    /**
+     * The same, under the operator's free cap. UNKNOWN is premium
+     * for a free viewer (leak fix): a print whose size nobody
+     * recorded was assumed <= cap and played free at whatever
+     * height it really was. Unknown quality is never faked as a
+     * free band; premium/trial and gate-off viewers are
+     * unaffected because every caller passes premiumAccess.
+     */
     fun isPremiumResolution(resolution: Resolution, freeQualityCap: String): Boolean =
-        if (freeQualityCap == "1080p") resolution == Resolution.R2160
-        else isPremiumResolution(resolution) ||
-            (freeQualityCap == "480p" && resolution == Resolution.R720)
+        when (resolution) {
+            Resolution.UNKNOWN -> true
+            Resolution.R2160 -> true
+            Resolution.R1080 -> freeCapHeight(freeQualityCap) < 1080
+            Resolution.R720 -> freeCapHeight(freeQualityCap) < 720
+            else -> false
+        }
 
     /** A canonical rung band (`2160p`, `1080p`) or the shorthand the switch may carry. */
     fun isPremiumBand(band: String?): Boolean = isPremiumBand(band, "720p")
 
-    /** The same, under the operator's free cap: at 480p, 720p is premium too. */
+    /**
+     * The same, under the operator's free cap. An unknown or
+     * unparseable band is premium for a free viewer (see
+     * [isPremiumResolution]); `auto` is a selection, not a rung,
+     * and is never premium by itself — it resolves to the best
+     * free rung or to nothing.
+     */
     fun isPremiumBand(band: String?, freeQualityCap: String): Boolean {
         val key = band?.trim()?.lowercase(Locale.ROOT)?.replace(" ", "").orEmpty()
-        if (key.isEmpty()) return false
-        if (freeQualityCap == "1080p") return key in setOf("2160p", "4k", "uhd")
-        if (key in PREMIUM_BANDS) return true
-        return freeQualityCap == "480p" && key in CAP_480P_BANDS
+        if (key == "auto") return false
+        val category = bandCategoryHeight(band) ?: return true
+        return category > freeCapHeight(freeQualityCap)
     }
 
     /** The fallback when a rung has no canonical band: the server's own words for the picture. */
@@ -66,9 +161,11 @@ object VipQualityGate {
     fun isPremiumLabel(label: String?, freeQualityCap: String): Boolean {
         val key = label?.trim()?.lowercase(Locale.ROOT) ?: return false
         if (key.isEmpty()) return false
-        if (freeQualityCap == "1080p") return listOf("2160", "4k", "uhd").any { it in key }
-        if (PREMIUM_LABEL_HINTS.any { it in key }) return true
-        return freeQualityCap == "480p" && CAP_480P_LABEL_HINTS.any { it in key }
+        val cap = freeCapHeight(freeQualityCap)
+        if (listOf("2160", "4k", "uhd").any { it in key }) return true
+        if (listOf("1080", "full hd", "fullhd", "fhd").any { it in key }) return cap < 1080
+        if ("720" in key) return cap < 720
+        return false
     }
 
     /**
@@ -202,7 +299,11 @@ object PremiumLockPolicy {
     ) {
         companion object {
             val NONE = Rules()
-            fun from(locks: com.raddstream.app.network.models.VipPremiumLocks): Rules = Rules(
+            fun from(
+                locks: com.raddstream.app.network.models.VipPremiumLocks,
+                freeEpisodeLimit: Int = -1,
+            ): Rules = Rules(
+                freeEpisodeLimit = freeEpisodeLimit,
                 lockedTitleIds = locks.lockedTitleIds.toSet(),
                 freeTitleIds = locks.freeTitleIds.toSet(),
                 lockedSeasons = locks.lockedSeasons.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
@@ -294,8 +395,71 @@ object PremiumLockPolicy {
         val key = normBand(band)
         if (key.isEmpty() || key == "auto") return false
         if (key in rules.freeQualities) return false
+        // Unknown quality is not free quality: a rung nobody sized
+        // locks for a free viewer instead of playing at any height.
+        if (VipQualityGate.bandCategoryHeight(band) == null) return true
         return key in rules.lockedQualities
     }
+
+    /**
+     * Whole-season pack lock: the pack file holds EVERY episode of
+     * the season, so it is locked when ANY episode inside it is
+     * locked. Judging it by the season alone leaked Season 1: the
+     * season reads free (episodes 1..freeEpisodeLimit are free)
+     * while the pack also carries the locked episodes after them,
+     * for both play and download. A proven episode range is judged
+     * episode by episode (a pack of only free episodes stays free);
+     * an unknown range is the whole season, so under the
+     * free-episodes plan it locks unless the admin freed the season
+     * or title outright. Season null is a movie/whole-work print
+     * (title rule only — the episode plan never locks a movie);
+     * season 0 is a series pack whose season is unknown, which
+     * still carries locked episodes under the plan.
+     */
+    fun packLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int, season: Int?,
+        episodeFrom: Int? = null, episodeTo: Int? = null,
+    ): Boolean {
+        if (!locksVisible(masterEnabled, isVip, premiumForAll)) return false
+        if (season == null) {
+            return titleLocked(masterEnabled, isVip, premiumForAll, rules, titleId)
+        }
+        if (season <= 0) {
+            return titleLocked(masterEnabled, isVip, premiumForAll, rules, titleId) ||
+                rules.freeEpisodeLimit >= 0
+        }
+        if ("$titleId:$season" in rules.freeSeasons) return false
+        if (episodeFrom != null && episodeTo != null &&
+            episodeFrom > 0 && episodeTo >= episodeFrom
+        ) {
+            return (episodeFrom..episodeTo).any { episode ->
+                episodeLocked(
+                    masterEnabled, isVip, premiumForAll,
+                    rules, titleId, season, episode,
+                )
+            }
+        }
+        if (seasonLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season)) {
+            return true
+        }
+        if (rules.lockedEpisodes.any { it.startsWith("$titleId:$season:") }) return true
+        // Season 1 under the free-episodes plan: episodes past the
+        // free count are locked and the unknown-range pack holds them.
+        return rules.freeEpisodeLimit >= 0
+    }
+
+    /**
+     * Free-download limit for [extra] NEW downloads against the
+     * honest counted total (both ledgers): the batch/double-tap
+     * form of [limitReached], so N new rows must all fit, not one.
+     */
+    fun downloadLimitReached(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        counted: Int, extra: Int, limit: Int,
+    ): Boolean = extra > 0 && limitReached(
+        masterEnabled, isVip, premiumForAll, counted + extra - 1, limit,
+    )
 
     /** Count-limit lock (downloads/My List): limit<0 off, else count>=limit locks a NEW add. */
     fun limitReached(
@@ -368,3 +532,31 @@ data class PremiumLockSheetState(
         }
     }
 }
+
+
+/**
+ * Panel lock rules from the design tokens' saved comma lists — the
+ * one parser UI paint and the download gate both read, so a rule
+ * the admin set can never paint locked but download free (or the
+ * reverse).
+ */
+fun com.raddstream.app.data.AppDesignTokens.premiumLockRules(): PremiumLockPolicy.Rules =
+    PremiumLockPolicy.Rules(
+        lockedTitleIds = premiumLockedTitles.splitPremiumIds(),
+        freeTitleIds = premiumFreeTitles.splitPremiumIds(),
+        lockedSeasons = premiumLockedSeasons.splitPremiumKeys(),
+        freeSeasons = premiumFreeSeasons.splitPremiumKeys(),
+        lockedEpisodes = premiumLockedEpisodes.splitPremiumKeys(),
+        freeEpisodes = premiumFreeEpisodes.splitPremiumKeys(),
+        lockedQualities = premiumLockedQualities.splitPremiumKeys()
+            .map { it.lowercase().replace(" ", "") }.toSet(),
+        freeQualities = premiumFreeQualities.splitPremiumKeys()
+            .map { it.lowercase().replace(" ", "") }.toSet(),
+        freeEpisodeLimit = premiumFreeEpisodeLimit,
+    )
+
+private fun String.splitPremiumIds(): Set<Int> =
+    split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+
+private fun String.splitPremiumKeys(): Set<String> =
+    split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()

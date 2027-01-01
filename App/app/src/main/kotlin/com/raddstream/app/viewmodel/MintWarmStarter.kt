@@ -592,11 +592,22 @@ class MintWarmStarter @Inject constructor(
             settingsRepository.qualityGateEnabled.first()
         }.getOrDefault(true)
         val freeCap = runCatching { settingsRepository.freeQualityCap.first() }
-            .getOrDefault("480p")
+            .getOrDefault("720p")
+        val ent = syncAccountRepository.entitlement.value
         val premium = VipQualityGate.premiumAccess(
             gateEnabled,
             qualityVipAccess(
-                syncAccountRepository.entitlement.value?.vip == true,
+                VipQualityGate.viewerEntitled(
+                    vip = ent?.vip == true,
+                    vipUntilSec = ent?.vipUntil ?: 0.0,
+                    trialStoredSeconds = runCatching {
+                        settingsRepository.trialSecondsRemaining.first()
+                    }.getOrDefault(0.0),
+                    trialRecordedAtMs = runCatching {
+                        settingsRepository.trialRecordedAtMs.first()
+                    }.getOrDefault(0L),
+                    nowMs = System.currentTimeMillis(),
+                ),
                 syncAccountRepository.hasLiveVipPass(),
             ),
         )

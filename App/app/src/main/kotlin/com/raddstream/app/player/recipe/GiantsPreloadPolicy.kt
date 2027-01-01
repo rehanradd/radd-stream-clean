@@ -41,7 +41,14 @@ internal object GiantsPreloadPolicy {
     const val DETAIL_SEED_BYTES_PER_TITLE: Long = 64L * 1024
 
     fun startBandCapHeight(premium: Boolean, freeCap: String?): Int =
-        if (premium || freeCap == "720p") START_BAND_CAP_HEIGHT else 600
+        // Same mapping as VipQualityGate.autoRaceCapHeight: a
+        // 1080 free cap races Auto at 720, never 600; only a 480
+        // cap lowers the race to the 480 category.
+        if (premium || freeCap?.trim()?.lowercase() !in setOf("480p", "480", "sd")) {
+            START_BAND_CAP_HEIGHT
+        } else {
+            600
+        }
 
     /** One Search prewarm pass: how many titles, how parallel, seed cap. */
     data class SearchPassPlan(

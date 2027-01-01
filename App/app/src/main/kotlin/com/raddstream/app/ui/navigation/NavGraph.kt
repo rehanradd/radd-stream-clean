@@ -38,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +107,7 @@ import com.raddstream.app.viewmodel.KidsPinOutcome
 import com.raddstream.app.viewmodel.PlayerViewModel
 import com.raddstream.app.viewmodel.PosterPrefetchViewModel
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.raddstream.app.ui.screens.ActorScreen
 import com.raddstream.app.ui.screens.BrowseScreen
@@ -1036,7 +1038,13 @@ fun RaddStreamNavGraph(
                 title = "Premium",
                 message = "Free My List holds ${design.premiumFreeMyListLimit} titles. " +
                     "Premium removes the limit.",
-                freeOptions = listOf("${design.premiumFreeMyListLimit} free titles"),
+                // Limit 0 = zero free titles, not unlimited; offer no
+                // free option rather than "0 free titles".
+                freeOptions = if (design.premiumFreeMyListLimit > 0) {
+                    listOf("${design.premiumFreeMyListLimit} free titles")
+                } else {
+                    emptyList()
+                },
             ),
             onDismiss = { premiumLimitSheet = false },
             onOpenPremium = {
@@ -1262,11 +1270,89 @@ fun RaddStreamNavGraph(
         onOpenConsumed()
     }
 
-    // NAV-5: a parsed deep link routes exactly once, the same way. Stream links
-    // also match the player route's own navDeepLink, so the NavController may
-    // already be there — launchSingleTop makes the second navigate a no-op,
-    // not a duplicate player. Detail and Browse have no navDeepLink pattern,
-    // so this effect is their only way in.
+    // Premium gate for stream deep links: a radd://stream handle may
+    // be a Live TV channel past the free limit, and the player route
+    // alone cannot tell a channel from a movie. When locks are
+    // visible the link waits for the channel list: a locked channel
+    // lands on Live TV (its sheet explains), anything else — a free
+    // channel, a movie handle not in the list — plays as before.
+    // Entitled (premium or trial) / master OFF / premium-for-all
+    // never wait. The player destination carries no navDeepLink
+    // pattern any more, so this effect is the only stream-link door.
+    val liveTvGateViewModel: com.raddstream.app.viewmodel.LiveTvViewModel =
+        hiltViewModel()
+    val liveTvGateState by liveTvGateViewModel.uiState.collectAsState()
+    val premiumGateIsVip =
+        com.raddstream.app.ui.components.premiumViewerIsVip()
+    var pendingStreamLink by remember { mutableStateOf<DeepLink.Stream?>(null) }
+    LaunchedEffect(
+        pendingStreamLink, liveTvGateState.channels,
+        liveTvGateState.isLoading, premiumGateIsVip, kidsMode,
+        design.premiumEnabled, design.premiumForAll,
+        design.premiumFreeLiveTvLimit,
+    ) {
+        val pending = pendingStreamLink ?: return@LaunchedEffect
+        if (kidsMode) {
+            pendingStreamLink = null
+            return@LaunchedEffect
+        }
+        val locksVisible = com.raddstream.app.viewmodel.PremiumLockPolicy
+            .locksVisible(design.premiumEnabled, premiumGateIsVip, design.premiumForAll)
+        if (!locksVisible) {
+            pendingStreamLink = null
+            navController.navigate(
+                Screen.Player.createRoute(pending.streamId, pending.title),
+            ) { launchSingleTop = true }
+            return@LaunchedEffect
+        }
+        if (liveTvGateState.channels.isNotEmpty()) {
+            val channelIndex = liveTvGateState.channels
+                .distinctBy { "${it.id}|${it.streamId}" }
+                .indexOfFirst { it.streamId == pending.streamId }
+            pendingStreamLink = null
+            if (channelIndex >= 0 &&
+                com.raddstream.app.viewmodel.PremiumLockPolicy.liveChannelLocked(
+                    design.premiumEnabled, premiumGateIsVip,
+                    design.premiumForAll, channelIndex,
+                    design.premiumFreeLiveTvLimit)
+            ) {
+                navController.navigate(
+                    Screen.LiveTv.createRoute(pending.streamId),
+                ) { launchSingleTop = true }
+            } else {
+                navController.navigate(
+                    Screen.Player.createRoute(pending.streamId, pending.title),
+                ) { launchSingleTop = true }
+            }
+        } else if (!liveTvGateState.isLoading) {
+            // Channel list unavailable: cannot prove this handle is a
+            // free channel, so fail closed onto Live TV (which loads
+            // its own list and judges there) instead of the player.
+            pendingStreamLink = null
+            navController.navigate(
+                Screen.LiveTv.createRoute(pending.streamId),
+            ) { launchSingleTop = true }
+        }
+    }
+    // A channel list that never answers must not strand the link:
+    // after a bounded wait, fail closed onto Live TV the same way.
+    LaunchedEffect(pendingStreamLink) {
+        val pending = pendingStreamLink ?: return@LaunchedEffect
+        delay(10_000L)
+        if (pendingStreamLink == pending) {
+            pendingStreamLink = null
+            if (!kidsMode) {
+                navController.navigate(
+                    Screen.LiveTv.createRoute(pending.streamId),
+                ) { launchSingleTop = true }
+            }
+        }
+    }
+
+    // NAV-5: a parsed deep link routes exactly once, the same way.
+    // Detail and Browse have no navDeepLink pattern, and the player
+    // pattern was removed for the premium gate above, so this effect
+    // is the only way in for every parsed link.
     LaunchedEffect(deepLinkRequest) {
         val request = deepLinkRequest ?: return@LaunchedEffect
         when (request) {
@@ -1285,10 +1371,12 @@ fun RaddStreamNavGraph(
             // Kids Lock: a shared stream handle carries no genre to
             // vet, so it never opens the player in kids mode. Detail
             // and Browse deep links still land — both self-filter.
-            is DeepLink.Stream -> if (!kidsMode) navController.navigate(
-                Screen.Player.createRoute(request.streamId, request.title),
-            ) {
-                launchSingleTop = true
+            is DeepLink.Stream -> if (!kidsMode) {
+                // Judged by the premium gate above before any player
+                // navigation; ensureLoaded only fires for a stream
+                // link, never on ordinary graph composition.
+                liveTvGateViewModel.ensureLoaded()
+                pendingStreamLink = request
             }
             is DeepLink.Browse -> navController.navigate(Screen.Browse.createRoute(request.type)) {
                 launchSingleTop = true
@@ -1712,13 +1800,14 @@ fun RaddStreamNavGraph(
                     // hidden and this door stays shut regardless).
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
-                            // APK4634: panel live-inline ON = land on Live TV
-                            // playing inline; OFF keeps the old direct player.
-                            if (design.featureShown("live_inline")) {
-                                navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
-                            } else {
-                                navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
-                            }
+                            // Always through the Live TV route, inline
+                            // ON or OFF: LiveTvScreen.openChannel is
+                            // the one premium-lock judge (free-channel
+                            // limit), and it alone decides inline vs
+                            // direct player after the lock check. The
+                            // old inline-OFF branch jumped straight to
+                            // the player and bypassed the limit.
+                            navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
                         }
                     },
                     onDownloadsClick = {
@@ -1898,11 +1987,12 @@ fun RaddStreamNavGraph(
                     onOpenProfile = { navController.navigateToTabRoot(Screen.Profile.route) },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
-                            if (design.featureShown("live_inline")) {
-                                navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
-                            } else {
-                                navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
-                            }
+                            // Same door as Home: the Live TV route
+                            // judges the premium free-channel limit
+                            // first, then plays inline or in the
+                            // player per the panel switch. Direct-to-
+                            // player here bypassed that limit.
+                            navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
                         }
                     },
                     // Round 6 motion infra: the shared-transition scopes —
@@ -2538,12 +2628,12 @@ fun RaddStreamNavGraph(
                         defaultValue = ""
                     },
                 ),
-                deepLinks = listOf(
-                    // radd://stream/<handle>/<title> — a shared link opens the
-                    // player for one handle, with the same args the in-app
-                    // route carries, so the decode below is identical.
-                    androidx.navigation.navDeepLink { uriPattern = Brand.deepLinkUri("stream/{streamId}/{title}") },
-                ),
+                // No navDeepLink pattern here on purpose: a stream
+                // link must pass the premium Live TV gate in the
+                // deepLinkRequest effect above, and a pattern on this
+                // destination let Navigation open the player directly,
+                // bypassing that judge (and the kids gate had to
+                // re-check for the same reason).
             ) { backStackEntry ->
                 // Navigation percent-decoded these path arguments
                 // once already; decodeStreamId/decodeTitle pass them

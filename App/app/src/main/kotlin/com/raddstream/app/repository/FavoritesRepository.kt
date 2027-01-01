@@ -1,5 +1,6 @@
 package com.raddstream.app.repository
 
+import com.raddstream.app.data.AdViewerFacts
 import com.raddstream.app.data.CrashRecorder
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.viewmodel.PremiumLockPolicy
@@ -69,13 +70,23 @@ class FavoritesRepository @Inject constructor(
             settingsRepository.panelControl.first().design
         }.getOrNull() ?: return false
         val ent = syncAccountRepository.entitlement.value
-        val nowSec = System.currentTimeMillis() / 1000.0
-        val trialLeft = runCatching {
-            settingsRepository.trialSecondsRemaining.first()
-        }.getOrDefault(0.0)
-        val isVip = (ent?.vip == true &&
-            (ent.vipUntil <= 0.0 || ent.vipUntil > nowSec)) ||
-            trialLeft > 0.0
+        // One entitlement truth (AdViewerFacts): the trial value in
+        // the store is the seconds left WHEN IT WAS READ, so it must
+        // count down from its anchor — reading it raw kept an expired
+        // trial entitled here forever. vip_until expiry rides the
+        // same resolve, so a lapsed membership stops unlocking too.
+        val viewer = AdViewerFacts(
+            serverVip = ent?.vip == true,
+            vipUntilSeconds = ent?.vipUntil ?: 0.0,
+            trialStoredSeconds = runCatching {
+                settingsRepository.trialSecondsRemaining.first()
+            }.getOrDefault(0.0),
+            trialRecordedAtMs = runCatching {
+                settingsRepository.trialRecordedAtMs.first()
+            }.getOrDefault(0L),
+            rewardedExpiresAtMs = 0L,
+        ).stateAt(System.currentTimeMillis())
+        val isVip = viewer.isPremium || viewer.isTrial
         val count = favoriteDao.getAllFavorites().first().size
         val reached = PremiumLockPolicy.limitReached(
             design.premiumEnabled, isVip, design.premiumForAll,
@@ -164,7 +175,13 @@ class FavoritesRepository @Inject constructor(
      * ordinary save: the row is back on the device, so the server
      * should hear about it again.
      */
-    suspend fun restoreFavorite(row: FavoritePost) = writeMutex.withLock { restoreFavoriteLocked(row) }
+    suspend fun restoreFavorite(row: FavoritePost) = writeMutex.withLock {
+        // Undo is an add like any other: remove -> save another title
+        // up to the free limit -> Undo must not grow the list past it.
+        // A row still present (REPLACE of itself) never counts, and a
+        // refusal bumps the same premium notice a refused save does.
+        if (!myListLimitReached(row.id)) restoreFavoriteLocked(row)
+    }
 
     private suspend fun restoreFavoriteLocked(row: FavoritePost) {
         favoriteDao.insert(row)

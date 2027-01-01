@@ -306,6 +306,51 @@ class PlayerSessionStore(
         dataSaverUserSetting = enabled
     }
 
+    /**
+     * Premium episode guard staged by the player VM (design +
+     * entitlement truth) so the SERVICE pack auto-seek at episode
+     * end obeys the same lock as a Next tap. Defaults are the
+     * shipped plan — master on, first 3 episodes free, not
+     * entitled — so a service that starts before any VM collect
+     * fails closed, never open.
+     */
+    @Volatile
+    var premiumGuardMasterEnabled: Boolean = true
+        private set
+
+    @Volatile
+    var premiumGuardEntitled: Boolean = false
+        private set
+
+    @Volatile
+    var premiumGuardForAll: Boolean = false
+        private set
+
+    @Volatile
+    var premiumGuardFreeEpisodeLimit: Int = 3
+        private set
+
+    fun stagePremiumEpisodeGuard(
+        masterEnabled: Boolean,
+        entitled: Boolean,
+        premiumForAll: Boolean,
+        freeEpisodeLimit: Int,
+    ) {
+        premiumGuardMasterEnabled = masterEnabled
+        premiumGuardEntitled = entitled
+        premiumGuardForAll = premiumForAll
+        premiumGuardFreeEpisodeLimit = freeEpisodeLimit
+    }
+
+    /** True when [season]/[episode] is premium-locked for this viewer. */
+    fun premiumEpisodeLocked(season: Int, episode: Int): Boolean {
+        if (!premiumGuardMasterEnabled || premiumGuardEntitled || premiumGuardForAll) {
+            return false
+        }
+        val limit = premiumGuardFreeEpisodeLimit
+        return limit >= 0 && !(season == 1 && episode in 1..limit)
+    }
+
     fun stageNextPreload(
         handle: String?,
         title: String = "",

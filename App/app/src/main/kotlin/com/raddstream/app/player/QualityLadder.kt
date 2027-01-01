@@ -680,7 +680,11 @@ data class LadderForScope(
     val effectiveAutoBand: String? get() = autoOption?.band
 
     fun optionFor(band: String?): QualityOption? =
-        if (band == null || band == AUTO) autoOption else options.firstOrNull { it.band == band }
+        if (band == null || band == AUTO) autoOption
+        // Category match, never exact spelling: a 720p pick on a
+        // ladder serving "HD"/"692p" is that rung, not a miss that
+        // silently falls back to Auto/first-tap.
+        else options.firstOrNull { QualityCategory.sameCategory(it.band, band) }
 
     /**
      * The handle the player is told: Auto resolves to the server's best playable rung, and a

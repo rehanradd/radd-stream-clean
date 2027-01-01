@@ -314,7 +314,13 @@ fun SeasonScreen(
         }
     }
     fun guardPremiumPack(action: () -> Unit) {
-        if (premiumSeasonLocked(seasonNumber)) {
+        // The pack holds every episode: Season 1's free episodes
+        // never unlock the whole file (seasonLocked alone leaked it).
+        if (PremiumLockPolicy.packLocked(
+                design.premiumEnabled, premiumIsVip,
+                design.premiumForAll, premiumRules,
+                premiumTitleId, seasonNumber)
+        ) {
             showPremiumSheet(
                 "Season $seasonNumber",
                 premiumFreeEpisodes +
@@ -748,8 +754,14 @@ fun SeasonScreen(
                                 onPlay = { guardPremiumPack { viewModel.playPrint(packPrint) } },
                                 onKeep = {
                                     guardPremiumPack {
-                                        downloadWithStoragePermission {
-                                            viewModel.keepPrint(packPrint)
+                                        if (premiumDownloadLimitReached()) {
+                                            showPremiumSheet(
+                                                "Free downloads full (${design.premiumFreeDownloadLimit})",
+                                                listOf("${design.premiumFreeDownloadLimit} free downloads"))
+                                        } else {
+                                            downloadWithStoragePermission {
+                                                viewModel.keepPrint(packPrint)
+                                            }
                                         }
                                     }
                                 },
@@ -928,6 +940,13 @@ fun SeasonScreen(
                                     premiumTitleId,
                                     sheet.wholeSeasonNumber ?: sheet.season,
                                     sheet.episode) ||
+                                (sheet.wholeSeasonNumber != null &&
+                                    sheet.episode == null &&
+                                    PremiumLockPolicy.packLocked(
+                                        design.premiumEnabled, premiumIsVip,
+                                        design.premiumForAll, premiumRules,
+                                        premiumTitleId,
+                                        sheet.wholeSeasonNumber)) ||
                                 premiumDownloadLimitReached()
                             ) {
                                 showPremiumSheet(
@@ -941,7 +960,16 @@ fun SeasonScreen(
                         },
                         onSeriesRow = { kind ->
                             guardPremiumSeason {
-                                viewModel.downloadSeriesRow(kind)
+                                if (kind ==
+                                    com.raddstream.app.viewmodel.SeriesDownloadKind.NEXT_EPISODE &&
+                                    premiumDownloadLimitReached()
+                                ) {
+                                    showPremiumSheet(
+                                        "Free downloads full (${design.premiumFreeDownloadLimit})",
+                                        listOf("${design.premiumFreeDownloadLimit} free downloads"))
+                                } else {
+                                    viewModel.downloadSeriesRow(kind)
+                                }
                             }
                         },
                         onLockedRow = {

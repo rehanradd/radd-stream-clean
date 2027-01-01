@@ -14,9 +14,11 @@ import com.raddstream.app.brand.Brand
  * against our own redirector at playback time.
  *
  * [parse] is the contract check: it answers what a URI means, so a test can
- * pin the shapes the NavGraph patterns implement. [MainActivity] calls it for
+ * pin the shapes the NavGraph implements. [MainActivity] calls it for
  * every incoming `radd://` VIEW intent, and the graph routes what it returns —
- * or the dead-link destination when it returns nothing.
+ * or the dead-link destination when it returns nothing. A stream link is
+ * routed by the graph's deep-link effect (premium Live TV gate first),
+ * never by a navDeepLink pattern on the player destination.
  */
 sealed interface DeepLink {
     data class Detail(val postId: Int) : DeepLink

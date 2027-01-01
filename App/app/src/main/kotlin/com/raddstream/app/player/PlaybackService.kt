@@ -3746,6 +3746,29 @@ class PlaybackService : MediaSessionService() {
         )
         when (action) {
             is NextEpisodeAction.InFileSeek -> {
+                // Premium pack guard: episode end must not auto-seek
+                // a free viewer into a locked episode inside the
+                // same file. Hand it to the VM as a next-bundle
+                // request instead — the Next button then answers
+                // with the premium message. A downloaded pack is
+                // the viewer's own file and stays open.
+                val packSeason = active.coverage.season.takeIf { it > 0 }
+                    ?: bundle.target.season
+                val isLocalPack = active.playback.streamId == "local"
+                if (!isLocalPack &&
+                    store.premiumEpisodeLocked(packSeason, action.nextEpisode)) {
+                    runCatching { beaconRecorder.finishCurrent()?.let { recordBeacon(it) } }
+                    store.awaitNextEpisode(
+                        NextEpisodeAction.NextBundleRequest(
+                            workKey = bundle.target.workKey,
+                            postId = bundle.target.id.takeIf { it > 0 },
+                            season = packSeason,
+                            nextEpisode = action.nextEpisode,
+                            episodeId = null,
+                        ),
+                    )
+                    return
+                }
                 // Same file, new episode identity: retarget bundle + staged
                 // scopes while preserving the active rendition. Without this
                 // title/resume/Next stayed scoped to the episode that ended.

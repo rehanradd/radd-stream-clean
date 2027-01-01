@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
                     ) { entitlement, trialSeconds, trialRecordedAt, rewardedExpiresAt ->
                         AdViewerFacts(
                             serverVip = entitlement?.vip == true,
+                            vipUntilSeconds = entitlement?.vipUntil ?: 0.0,
                             trialStoredSeconds = trialSeconds,
                             trialRecordedAtMs = trialRecordedAt,
                             rewardedExpiresAtMs = rewardedExpiresAt,

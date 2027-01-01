@@ -1338,6 +1338,13 @@ class DownloadsViewModel @Inject constructor(
                 return@launch
             }
             runCatching { cacheRepository.resume(taskId) }
+                .onSuccess { started ->
+                    if (!started) {
+                        _uiState.update { s -> s.copy(statusMessage =
+                            com.raddstream.app.data.downloads
+                                .PremiumDownloadGate.LIMIT_MESSAGE) }
+                    }
+                }
                 .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") } }
         }
     }
@@ -1442,6 +1449,12 @@ class DownloadsViewModel @Inject constructor(
                 }
                 // Lane 5 silent dead tap: READY/gone rows answered
                 // with nothing at all.
+                DeviceResumeOutcome.PremiumLimit ->
+                    _uiState.update { s ->
+                        s.copy(statusMessage =
+                            com.raddstream.app.data.downloads
+                                .PremiumDownloadGate.LIMIT_MESSAGE)
+                    }
                 DeviceResumeOutcome.NotResumable ->
                     _uiState.update { s ->
                         s.copy(statusMessage = "That download cannot be resumed. Remove it and download it again.")

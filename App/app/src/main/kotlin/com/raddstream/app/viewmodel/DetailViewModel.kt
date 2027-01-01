@@ -1497,6 +1497,8 @@ class DetailViewModel @Inject constructor(
      * here. Null in hand-built tests = device rows only, as before.
      */
     private val cacheRepository: CacheRepository? = null,
+    /** Free-plan download gate; null in hand-built tests. */
+    private val premiumGate: com.raddstream.app.data.downloads.PremiumDownloadGate? = null,
 ) : ViewModel() {
 
     /**
@@ -1692,7 +1694,24 @@ class DetailViewModel @Inject constructor(
     // below init and was still JVM-default null when qualityChipsFor read
     // it, which killed the process on the first Detail open of a cold
     // process. NEVER declare a field read on the init path below init.
-    private var serverVip: Boolean = false
+    // Entitlement facts, evaluated at read time (leak fix): a
+    // cached vip=true whose vip_until passed (stale trial), or a
+    // trial countdown that has decayed to zero, entitles nothing
+    // — the old `serverVip = earned?.vip == true` kept both live
+    // until the next poll happened to land. A live trial entitles
+    // exactly like premium, even before the entitlement refresh
+    // that would also say vip=true.
+    private var entitlementVip: Boolean = false
+    private var entitlementVipUntilSec: Double = 0.0
+    private var trialStoredSeconds: Double = 0.0
+    private var trialRecordedAtMs: Long = 0L
+    private var vipPassWarmInFlight: Boolean = false
+    private val serverVip: Boolean
+        get() = VipQualityGate.viewerEntitled(
+            entitlementVip, entitlementVipUntilSec,
+            trialStoredSeconds, trialRecordedAtMs,
+            System.currentTimeMillis(),
+        )
 
     /**
      * The operator's switch, not this screen's opinion. OFF is the shipped default
@@ -1700,7 +1719,7 @@ class DetailViewModel @Inject constructor(
      * is hidden from a free viewer. [premiumAccess] is what every gate call passes.
      */
     private var qualityGateEnabled: Boolean = false
-    private var freeQualityCap: String = "480p" // shipped default everywhere; 720 painted a wrong cap on first frame (3669)
+    private var freeQualityCap: String = "720p" // Free plan cap; Player/settings shipped 720, Detail alone seeded 480 (auto cap mismatch)
     /** Data Saver and Wi-Fi-only downloads — both on by default, both the viewer's own choice. */
     private var dataSaver: Boolean = true
     private var wifiOnlyDownloads: Boolean = true
@@ -1888,7 +1907,10 @@ class DetailViewModel @Inject constructor(
                         .toSet(),
                 )
                 // Count must never go stale behind the handle gate.
-                val liveCount = rows.count { it.state != DeviceDownloadState.FAILED }
+                // Both ledgers: HLS keeps count toward the free
+                // download limit exactly like device files (they
+                // were invisible here, so the UI limit never saw them).
+                val liveCount = countedDownloadKeys(rows).size
                 if (liveCount != _uiState.value.savedDownloadCount) {
                     _uiState.update { it.copy(savedDownloadCount = liveCount) }
                 }
@@ -1909,9 +1931,7 @@ class DetailViewModel @Inject constructor(
                     }
                     _uiState.update {
                         it.copy(
-                            savedDownloadCount = rows.count { row ->
-                                row.state != DeviceDownloadState.FAILED
-                            },
+                            savedDownloadCount = countedDownloadKeys(rows).size,
                             downloadedHandles = snapshot.downloadedHandles,
                             downloadingHandles = snapshot.downloadingHandles,
                             downloadedLocalUris = snapshot.downloadedLocalUris,
@@ -1944,9 +1964,69 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             repo.tasksFlow().collect { tasks ->
                 latestKeepTasks = tasks
+                // Keep ticks move the free-download count too.
+                val liveCount = countedDownloadKeys(latestDownloadRows).size
+                if (liveCount != _uiState.value.savedDownloadCount) {
+                    _uiState.update { it.copy(savedDownloadCount = liveCount) }
+                }
                 publishDownloadProgress()
             }
         }
+    }
+
+    /**
+     * Counted download identities across both ledgers, deduped by
+     * handle: device rows not FAILED + viewer-asked keeps not
+     * FAILED/EXPIRED/DELETED. The same rule PremiumDownloadGate
+     * enforces at the enqueue doors, so UI and gate never disagree.
+     */
+    private fun countedDownloadKeys(rows: List<DeviceDownload>): Set<String> {
+        val device = rows
+            .filter { it.state != DeviceDownloadState.FAILED }
+            .map {
+                com.raddstream.app.data.downloads.PremiumDownloadGate
+                    .identityKey(it.handle)
+            }
+        val keeps = latestKeepTasks
+            .filter { task ->
+                task.priorityEnum ==
+                    com.raddstream.app.data.cache.CachePriority.USER_REQUESTED &&
+                    task.stateEnum !=
+                    com.raddstream.app.data.cache.CacheTaskState.FAILED &&
+                    task.stateEnum !=
+                    com.raddstream.app.data.cache.CacheTaskState.EXPIRED &&
+                    task.stateEnum !=
+                    com.raddstream.app.data.cache.CacheTaskState.DELETED
+            }
+            .map { task ->
+                task.resourceId?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let {
+                        com.raddstream.app.data.downloads.PremiumDownloadGate
+                            .identityKey(it)
+                    } ?: "keep:${task.id}"
+            }
+        return (device + keeps).toSet()
+    }
+
+    /**
+     * Season-pack premium guard for every play/keep door below the
+     * UI (pack row, pack-only season sheet, fallback print): the
+     * pack holds every episode, so Season 1's free episodes never
+     * unlock it. A pack already downloaded is the viewer's own
+     * file and is never gated.
+     */
+    private fun packPremiumLocked(print: RankedPrint): Boolean {
+        if (!print.isPacked) return false
+        val gate = premiumGate ?: return false
+        val downloaded = _uiState.value.downloadedHandles
+        if (print.links.any { it.streamId.isNotBlank() && it.streamId in downloaded }) {
+            return false
+        }
+        val titleId = _uiState.value.post?.id?.takeIf { it > 0 }
+            ?: resolvedPostId.takeIf { it > 0 } ?: 0
+        val season = print.season
+            ?: if (_uiState.value.layout?.isSeriesLike == true) 0 else null
+        return gate.packLocked(titleId, season, print.episodeFrom, print.episodeTo)
     }
 
     /**
@@ -2214,11 +2294,50 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Trial/premium quality needs the live VIP pass in hand
+     * (qualityVipAccess), and a cold start holds none: the pass
+     * is in-memory only, so an entitled trial viewer saw the
+     * free ladder until some other door fetched it. Fetch it
+     * here and republish; a failed fetch leaves the free ladder
+     * (the stream would refuse the gated band anyway), never a
+     * painted-but-unplayable premium rung.
+     */
+    private fun warmVipPassIfEntitled() {
+        if (!serverVip || syncAccountRepository.hasLiveVipPass()) return
+        if (vipPassWarmInFlight) return
+        vipPassWarmInFlight = true
+        viewModelScope.launch {
+            try {
+                runCatching { syncAccountRepository.currentVipPass() }
+                publishViewerContent()
+            } finally {
+                vipPassWarmInFlight = false
+            }
+        }
+    }
+
     private fun observeEntitlement() {
         viewModelScope.launch {
             syncAccountRepository.entitlement.collect { earned ->
-                serverVip = earned?.vip == true
+                entitlementVip = earned?.vip == true
+                entitlementVipUntilSec = earned?.vipUntil ?: 0.0
                 publishViewerContent()
+                warmVipPassIfEntitled()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.trialSecondsRemaining.collect { seconds ->
+                trialStoredSeconds = seconds
+                publishViewerContent()
+                warmVipPassIfEntitled()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.trialRecordedAtMs.collect { recordedAt ->
+                trialRecordedAtMs = recordedAt
+                publishViewerContent()
+                warmVipPassIfEntitled()
             }
         }
         // N-05 (APP-03): no rewarded-pass collector here — the pass gates nothing on
@@ -2854,7 +2973,12 @@ class DetailViewModel @Inject constructor(
                     // default — the footer then honestly reads 480P and
                     // the button looks like a lie. An Auto tap reads
                     // without a band, like the HLS branch below it.
-                    val band = selectedRungFor(episodeLadder, resolvedBand)?.band
+                    // Explicit pick only: selectedRungFor(AUTO) is
+                    // the first-tap rung, and naming it promised a
+                    // band the Auto resolver/race may not start
+                    // (slow link, Data Saver, mint fallback).
+                    val band = resolvedBand.takeIf { it != LadderForScope.AUTO }
+                        ?.let { selectedRungFor(episodeLadder, it)?.band }
                     playLabel = if (band != null) "Play S$season E$episode · ${shortBandLabel(band)}" else "Play S$season E$episode"
                 }
             }
@@ -2872,7 +2996,8 @@ class DetailViewModel @Inject constructor(
                 // the 480p default, so the player footer honestly read
                 // 480P against a 1080p promise. An Auto tap reads plain
                 // "Play", like the HLS branch above it.
-                val band = selectedRungFor(state.ladder, resolvedBand)?.band
+                val band = resolvedBand.takeIf { it != LadderForScope.AUTO }
+                    ?.let { selectedRungFor(state.ladder, it)?.band }
                 playLabel = if (band != null) "Play · ${shortBandLabel(band)}" else "Play"
             }
         }
@@ -2905,6 +3030,13 @@ class DetailViewModel @Inject constructor(
                     ?: videoLadder.options.firstOrNull { it.hasPlayableCopy }?.band
                 best != null &&
                     DataSaver.capBand(best, videoLadder.options.map { it.band }, dataSaver, onWifi) != best
+            },
+            // Auto names the resolver's locked start band, the
+            // same answer staging/initialPlayBand send to Play.
+            autoStartBand = if (resolvedBand == LadderForScope.AUTO) {
+                autoStartBandForLadder(videoLadder)
+            } else {
+                null
             },
         )
         // APP-02: the Download button names the picked band — and its
@@ -3442,15 +3574,40 @@ class DetailViewModel @Inject constructor(
             // keeps the same place. No pick (or a pick this episode
             // cannot play) resumes the print as before.
             val resumeLadder = ladderForEpisode(primaryResume.season, primaryResume.episode)
-            val picked = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
-                ?.let { band ->
-                    resumeLadder.options.firstOrNull {
-                        it.band == band && it.hasPlayableCopy
-                    }
-                }
+            val wantedBand = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
+            // Category match (720p pick, "HD" rung): exact spelling
+            // missed and silently resumed at another quality.
+            val picked = wantedBand?.let { band ->
+                exactBandOption(
+                    resumeLadder.options.filter { it.hasPlayableCopy }, band,
+                )
+            }
             beginPlayResolve()
             if (picked != null) {
                 playLadder(picked, ladder = resumeLadder, season = primaryResume.season, episode = primaryResume.episode, explicitPick = true)
+            } else if (wantedBand != null) {
+                // Pick cannot play on this episode (absent, dead or
+                // premium-gated): nearest playable band, pinned,
+                // with clear words — never a silent resume quality.
+                val playable = resumeLadder.options.filter { it.hasPlayableCopy }
+                val fallbackBand = lowestPlayableBandAtOrAbove(
+                    wantedBand, playable.map { it.band },
+                ) ?: playable.maxByOrNull { bandHeight(it.band) }?.band
+                val fallback = fallbackBand?.let { exactBandOption(playable, it) }
+                if (fallback != null) {
+                    _uiState.update {
+                        it.copy(actionMessage = qualityFallbackMessage(wantedBand, fallback.band))
+                    }
+                    playLadder(fallback, ladder = resumeLadder, season = primaryResume.season, episode = primaryResume.episode, explicitPick = true)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            actionMessage = "Selected ${bandDisplayName(wantedBand)} " +
+                                "is not available for this episode.",
+                        )
+                    }
+                    playResume()
+                }
             } else {
                 playResume()
             }
@@ -3502,20 +3659,27 @@ class DetailViewModel @Inject constructor(
             // steps to the LOWEST playable band at/above the pick
             // and PLAYS — dead-ending Play read as "title does not
             // play", and the old highest-lower-else-max shape jumped
-            // a lowest-band pick straight to 1080p (P1-7). No
-            // playable band at/above the pick: fall through to
-            // Auto below (manifest playBest / first-tap rung),
-            // never force the max band.
+            // a lowest-band pick straight to 1080p (P1-7).
+            // ANY explicit pick that cannot play here — absent
+            // from this title, dead, or premium-gated out of the
+            // ladder (trial expired, remembered 1080p): nearest
+            // playable band (lowest at/above, else highest below),
+            // pinned as the explicit start so ABR cannot move it
+            // again, and named in clear words. The old shape only
+            // fell back when the dead band was still listed, and
+            // did so silently as Auto.
             val unplayablePick = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
-                ?.takeIf { band -> ladder.options.any { sameBand(it.band, band) } }
             if (unplayablePick != null) {
                 val fallbackBand = lowestPlayableBandAtOrAbove(
                     unplayablePick, playable.map { it.band },
-                )
+                ) ?: playable.maxByOrNull { bandHeight(it.band) }?.band
                 val fallback = fallbackBand?.let { exactBandOption(playable, it) }
                 if (fallback != null) {
+                    _uiState.update {
+                        it.copy(actionMessage = qualityFallbackMessage(unplayablePick, fallback.band))
+                    }
                     beginPlayResolve()
-                    playLadder(fallback, explicitPick = false)
+                    playLadder(fallback, explicitPick = true)
                     return
                 }
             }
@@ -3604,6 +3768,28 @@ class DetailViewModel @Inject constructor(
             beginPlayResolve()
             playLadder(picked, ladder = ladder, season = season, episode = episode, explicitPick = true)
             return
+        }
+        // Explicit pick this episode cannot play, and no manifest
+        // copy that could carry it as a variant: nearest playable
+        // band, pinned, named — never silent Auto/print quality.
+        // (Manifest scope keeps the print path: initialPlayBand
+        // sends the pick and stageBundleLadder names any winner
+        // that lands on a different band.)
+        if (explicitBand != null && playable.isNotEmpty() &&
+            playable.none { isManifestOption(it) }
+        ) {
+            val fallbackBand = lowestPlayableBandAtOrAbove(
+                explicitBand, playable.map { it.band },
+            ) ?: playable.maxByOrNull { bandHeight(it.band) }?.band
+            val fallback = fallbackBand?.let { exactBandOption(playable, it) }
+            if (fallback != null) {
+                _uiState.update {
+                    it.copy(actionMessage = qualityFallbackMessage(explicitBand, fallback.band))
+                }
+                beginPlayResolve()
+                playLadder(fallback, ladder = ladder, season = season, episode = episode, explicitPick = true)
+                return
+            }
         }
         // Manifest bypass only when a print actually exists for
         // this episode/language; otherwise the ladder below is
@@ -3816,6 +4002,11 @@ class DetailViewModel @Inject constructor(
                         ladder, mode, premiumAccess, freeQualityCap,
                         selectedBand ?: _uiState.value.selectedBand,
                         selectedAudio = effectiveDetailAudioPick(),
+                        autoStartBand = if (mode == QualitySheetMode.DOWNLOAD) {
+                            null
+                        } else {
+                            autoStartBandForLadder(ladder)
+                        },
                     ),
                     title = _uiState.value.post?.let { post -> post.cleanTitle ?: post.title },
                 ),
@@ -3841,7 +4032,9 @@ class DetailViewModel @Inject constructor(
         _uiState.update { it.copy(qualitySheet = null) }
         if (band == LadderForScope.AUTO) {
             if (_uiState.value.selectedBand == LadderForScope.AUTO) return // no-op, warm stays
-            _uiState.update { it.copy(selectedBand = LadderForScope.AUTO) }
+            _uiState.update {
+                it.copy(selectedBand = LadderForScope.AUTO, inlinePreview = null)
+            }
             DetailManualBandMemory.remember(
                 DetailManualBandMemory.key(postId, workId), LadderForScope.AUTO,
             )
@@ -3873,7 +4066,10 @@ class DetailViewModel @Inject constructor(
         }
         val category = com.raddstream.app.data.QualityCategory.labelOf(band) ?: band
         if (sameBand(_uiState.value.selectedBand, category)) return // no-op, warm stays
-        _uiState.update { it.copy(selectedBand = category) }
+        // The inline mint was raced for the old pick: clear it so
+        // its band/audio never paints over the new selection while
+        // the re-resolve for this band is in flight.
+        _uiState.update { it.copy(selectedBand = category, inlinePreview = null) }
         DetailManualBandMemory.remember(
             DetailManualBandMemory.key(postId, workId), category,
         )
@@ -4177,6 +4373,15 @@ class DetailViewModel @Inject constructor(
                     return@launch
                 }
                 runCatching { cacheRepository?.resume(taskId) }
+                    .onSuccess { started ->
+                        if (started == false) {
+                            _uiState.update {
+                                it.copy(actionMessage =
+                                    com.raddstream.app.data.downloads
+                                        .PremiumDownloadGate.LIMIT_MESSAGE)
+                            }
+                        }
+                    }
                     .onFailure {
                         _uiState.update {
                             it.copy(actionMessage = "Couldn't connect just now — try again.")
@@ -4200,6 +4405,12 @@ class DetailViewModel @Inject constructor(
                 DeviceResumeOutcome.ResolveFailed ->
                     _uiState.update {
                         it.copy(actionMessage = "Couldn't connect just now — try again.")
+                    }
+                DeviceResumeOutcome.PremiumLimit ->
+                    _uiState.update {
+                        it.copy(actionMessage =
+                            com.raddstream.app.data.downloads
+                                .PremiumDownloadGate.LIMIT_MESSAGE)
                     }
                 DeviceResumeOutcome.Started, DeviceResumeOutcome.NotResumable -> Unit
             }
@@ -7262,10 +7473,59 @@ class DetailViewModel @Inject constructor(
             ?.replace("480p_or_lower", "480p")
 
     /**
+     * The band an Auto Play on [ladder] starts and locks: the one
+     * resolver (settings default, phone/tablet/slow auto default,
+     * Data Saver cap) over this ladder's playable bands — the same
+     * inputs [initialPlayBand] and stageAutoLadder resolve with, so
+     * pill/sheet/Video row and the player cannot name different
+     * Auto qualities. Null when nothing playable is on the ladder.
+     * A mint race that then fails at this band falls back honestly
+     * (stageBundleLadder names the actual winner); this is the
+     * start the viewer is promised before the tap.
+     */
+    private fun autoStartBandForLadder(ladder: LadderForScope): String? {
+        val rungBands = ladder.options.filter { it.hasPlayableCopy }
+            .map { it.band }.filter { it.isNotBlank() }
+        if (rungBands.isEmpty()) return null
+        val autoDefault = AutoDefaultQuality.clampToLadder(
+            AutoDefaultQuality.autoDefaultBand(
+                isTablet = AutoDefaultQuality.isTablet(
+                    appContext.resources.configuration.smallestScreenWidthDp,
+                ),
+                isSlowNetwork = AutoDefaultQuality.isSlowNetwork(
+                    connectivityProbe.downstreamBandwidthKbps(),
+                ),
+            ),
+            rungBands,
+        )
+        return resolveStagedStart(
+            stagedStartBand = ladder.effectiveAutoBand,
+            stagedAuto = true,
+            stagedExplicit = false,
+            defaultBand = defaultQualityBand,
+            defaultBandSet = defaultQualitySet,
+            autoDefaultBand = autoDefault,
+            rungBands = rungBands,
+            dataSaver = dataSaver,
+            onWifi = onWifi,
+        ).band
+    }
+
+    /** Clear words for the one allowed quality change: unavailable/premium. */
+    private fun qualityFallbackMessage(wanted: String, actual: String): String =
+        if (!premiumAccess &&
+            VipQualityGate.isPremiumBand(wanted, freeQualityCap)
+        ) {
+            "Selected ${bandDisplayName(wanted)} is premium - " +
+                "playing ${bandDisplayName(actual)} instead."
+        } else {
+            "Selected ${bandDisplayName(wanted)} is not available - " +
+                "playing ${bandDisplayName(actual)} instead."
+        }
+
+    /**
      * The band initial Play will actually start on (Auto locks once):
-     * an explicit pick, else the same single resolver staging uses —
-     * Auto default is the 480p category fitted to this ladder, a
-     * Settings default/manual band is honoured, Data Saver caps Auto.
+     * an explicit pick, else the same single resolver staging uses.
      * The play call must send THIS as quality; sending nothing (or the
      * best print's band) minted/served the top rung under an
      * Auto/480p label.
@@ -7324,7 +7584,7 @@ class DetailViewModel @Inject constructor(
         }
         if (dataSaver && !onWifi) cap = minOf(cap, 600)
         if (!premiumAccess) {
-            cap = minOf(cap, if (freeQualityCap == "720p") 720 else 600) // APK4414: align Player/Home 720, 800 crowned below 480
+            cap = minOf(cap, VipQualityGate.autoRaceCapHeight(freeQualityCap))
         }
         return cap
     }
@@ -9260,7 +9520,13 @@ class DetailViewModel @Inject constructor(
         // Settings default still resolves bare inside the resolver.
         stageAutoLadder(
             effective, ladder,
-            explicitStart = explicitPick && effective == option,
+            // Explicit means explicit: a recipe-only rung staged
+            // under its local handle is a copy() of the option, and
+            // a premium step-down is a different rung — both used
+            // to fail `effective == option`, stage as Auto, and let
+            // the director/ABR move away from the band the viewer
+            // was told is playing.
+            explicitStart = explicitPick,
         )
         // Screenshot pass 4 (1 Dec 2026): this is the one play path that
         // never wrote a watch-history row. The v2-bundle path writes it
@@ -9646,6 +9912,12 @@ class DetailViewModel @Inject constructor(
     /** Play the best link this print offers. The server already ranked them. */
     fun playPrint(print: RankedPrint, external: Boolean = false) {
         if (futurePlayBlocked()) return
+        if (packPremiumLocked(print)) {
+            _uiState.update {
+                it.copy(actionMessage = "This season pack is part of Premium.")
+            }
+            return
+        }
         val resolveToken = episodeResolveGate.capture()
         if (dropStaleEpisodeResolve(
                 resolveToken, print.season, print.episodeFrom, "playPrint",
@@ -10020,6 +10292,44 @@ class DetailViewModel @Inject constructor(
     private fun stageBundleLadder(scopeLadder: LadderForScope, print: RankedPrint, directKey: String? = null, winnerBand: String? = null) {
         val pending = pendingExplicitPlayBand
         pendingExplicitPlayBand = null
+        // Winner truth beats the wish: when the mint/inline winner
+        // landed on a different band than the explicit pick (pick
+        // tier absent/dead on every copy, alt-tier mint), stage
+        // and pin the ACTUAL band and say so in clear words. The
+        // old shape staged a fabricated rung relabelled with the
+        // pick, so the player claimed 720p over a 480p file.
+        val wantedBand = pending ?: _uiState.value.selectedBand
+            ?.takeIf { it != LadderForScope.AUTO }
+        if (winnerBand != null && wantedBand != null &&
+            !sameBand(winnerBand, wantedBand)
+        ) {
+            _uiState.update {
+                it.copy(actionMessage = qualityFallbackMessage(wantedBand, winnerBand))
+            }
+            val actualOption = exactBandOption(scopeLadder.options, winnerBand)
+                ?: (rungForBand(scopeLadder, print.resolution.wire) ?: scopeLadder.autoOption)
+                    ?.let { it.copy(band = winnerBand, title = bandDisplayName(winnerBand), sizeBytes = null, backupHandles = emptyList(), recipePlan = it.recipePlan?.copy(band = winnerBand)) }
+            if (actualOption != null) {
+                stageAutoLadder(actualOption, scopeLadder, explicitStart = true, directKey = directKey, extraBackupHandles = fallbackPrintHandles(print))
+                return
+            }
+        }
+        // Auto winner truth: the race crowned a band other than
+        // the resolver start the pill/sheet promised (that band
+        // failed on every copy). Name the actual band; the locked
+        // winner staging below already pins it.
+        if (winnerBand != null && wantedBand == null) {
+            val promised = autoStartBandForLadder(scopeLadder)
+            if (promised != null && !sameBand(winnerBand, promised)) {
+                _uiState.update {
+                    it.copy(
+                        actionMessage = "Auto: ${bandDisplayName(promised)} " +
+                            "is not available - playing " +
+                            "${bandDisplayName(winnerBand)} instead.",
+                    )
+                }
+            }
+        }
         val explicitOption = pending?.let { band ->
             exactBandOption(scopeLadder.options, band)
                 ?: (rungForBand(scopeLadder, print.resolution.wire) ?: scopeLadder.autoOption)
@@ -10675,6 +10985,12 @@ class DetailViewModel @Inject constructor(
 
     fun keepPrint(print: RankedPrint) {
         if (futurePlayBlocked()) return
+        if (packPremiumLocked(print)) {
+            _uiState.update {
+                it.copy(actionMessage = "This season pack is part of Premium.")
+            }
+            return
+        }
         // MX #7 — Kids Lock: downloads are a locked surface.
         if (_uiState.value.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }

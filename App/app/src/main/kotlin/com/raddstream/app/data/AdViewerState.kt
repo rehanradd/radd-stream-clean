@@ -47,14 +47,26 @@ data class AdViewerState(
             trialSecondsLeft: Double,
             rewardedExpiresAtMs: Long,
             nowMs: Long,
+            vipUntilSeconds: Double = 0.0,
         ): AdViewerState {
             val trial = trialSecondsLeft.isFinite() && trialSecondsLeft > 0.0
             val rewarded = rewardedExpiresAtMs > nowMs
+            // A cached VIP answer is only as good as its end instant:
+            // vip_until <= 0 is the ledger's no-expiry (lifetime) shape,
+            // a past vip_until is a lapsed membership — including a
+            // trial account, whose vip_until IS the trial end. Without
+            // this, a stored vip=true outlived the trial forever
+            // whenever the entitlement refresh could not land.
+            val vipLive = serverVip &&
+                (vipUntilSeconds <= 0.0 || vipUntilSeconds * 1000.0 > nowMs)
             val changes = mutableListOf<Long>()
             if (trial) changes += nowMs + (trialSecondsLeft * 1000.0).toLong()
             if (rewarded) changes += rewardedExpiresAtMs
+            if (vipLive && vipUntilSeconds > 0.0) {
+                changes += (vipUntilSeconds * 1000.0).toLong()
+            }
             return AdViewerState(
-                isPremium = serverVip && !trial,
+                isPremium = vipLive && !trial,
                 isTrial = trial,
                 adFreeRewarded = rewarded,
                 known = true,
@@ -67,6 +79,8 @@ data class AdViewerState(
 /** The stored facts the root collects; [stateAt] is the pure read. */
 data class AdViewerFacts(
     val serverVip: Boolean,
+    /** Ledger end instant (epoch seconds); <= 0 = no expiry. */
+    val vipUntilSeconds: Double = 0.0,
     val trialStoredSeconds: Double,
     val trialRecordedAtMs: Long,
     val rewardedExpiresAtMs: Long,
@@ -80,5 +94,6 @@ data class AdViewerFacts(
         },
         rewardedExpiresAtMs = rewardedExpiresAtMs,
         nowMs = nowMs,
+        vipUntilSeconds = vipUntilSeconds,
     )
 }

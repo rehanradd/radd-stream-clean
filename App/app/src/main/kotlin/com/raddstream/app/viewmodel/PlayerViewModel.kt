@@ -804,7 +804,60 @@ class PlayerViewModel @Inject constructor(
      * in a suspending context. It is the ledger's answer and nothing else — a rewarded
      * device pass is a separate fact and is read where it is stored.
      */
-    private var syncEntitled: Boolean = false
+    // Entitlement facts evaluated at read time (leak fix): the
+    // old boolean was stamped at collect time, so a trial that
+    // expired mid-playback stayed entitled for quality and for
+    // Next until the next entitlement emit, and a live trial
+    // whose entitlement had not landed yet entitled nothing.
+    // A live trial countdown entitles exactly like premium.
+    private var entitlementVip: Boolean = false
+    private var entitlementVipUntilSec: Double = 0.0
+    private var trialStoredSeconds: Double = 0.0
+    private var trialRecordedAtMs: Long = 0L
+    private val syncEntitled: Boolean
+        get() = VipQualityGate.viewerEntitled(
+            entitlementVip, entitlementVipUntilSec,
+            trialStoredSeconds, trialRecordedAtMs,
+            System.currentTimeMillis(),
+        )
+
+    /** Stage the episode guard for the service's pack auto-seek. */
+    private fun stagePremiumEpisodeGuard() {
+        val design = premiumDesign
+        store.stagePremiumEpisodeGuard(
+            masterEnabled = design?.premiumEnabled ?: true,
+            entitled = syncEntitled,
+            premiumForAll = design?.premiumForAll ?: false,
+            freeEpisodeLimit = design?.premiumFreeEpisodeLimit ?: 3,
+        )
+    }
+
+    /**
+     * Premium episode lock, fail-closed (leak fix): a design that
+     * has not been collected yet (`premiumDesign == null`) used
+     * to skip the lock entirely, so Next/Prev/playlist opened
+     * S1E4+ / S2 free in that window. Null now reads as the
+     * shipped plan — master on, first 3 episodes free — until
+     * the panel answer lands and says otherwise. A loaded design
+     * with the master off still unlocks everything.
+     */
+    private fun premiumEpisodeLocked(postId: Int, season: Int, episode: Int): Boolean {
+        val design = premiumDesign
+        return PremiumLockPolicy.episodeLocked(
+            design?.premiumEnabled ?: true,
+            syncEntitled,
+            design?.premiumForAll ?: false,
+            PremiumLockPolicy.Rules(
+                freeEpisodeLimit = design?.premiumFreeEpisodeLimit ?: 3),
+            postId, season, episode,
+        )
+    }
+
+    private fun premiumEpisodeMessage(season: Int, episode: Int): String {
+        val limit = premiumDesign?.premiumFreeEpisodeLimit ?: 3
+        return "Season $season Episode $episode is Premium. " +
+            "Free: Season 1 Episodes 1-$limit."
+    }
 
     /**
      * The operator's 1080p/4K switch, mirrored from remote config. OFF is the shipped
@@ -889,11 +942,25 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             syncAccountRepository.entitlement.collect { earned ->
-                syncEntitled = earned?.vip == true &&
-                    (earned.vipUntil <= 0.0 ||
-                        earned.vipUntil > System.currentTimeMillis() / 1000.0)
+                entitlementVip = earned?.vip == true
+                entitlementVipUntilSec = earned?.vipUntil ?: 0.0
+                stagePremiumEpisodeGuard()
                 // A membership approved mid-playback should make its rungs selectable now,
                 // not after the next episode.
+                armQualityChoices()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.trialSecondsRemaining.collect { seconds ->
+                trialStoredSeconds = seconds
+                stagePremiumEpisodeGuard()
+                armQualityChoices()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.trialRecordedAtMs.collect { recordedAt ->
+                trialRecordedAtMs = recordedAt
+                stagePremiumEpisodeGuard()
                 armQualityChoices()
             }
         }
@@ -932,6 +999,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
                 premiumDesign = panel.design
+                stagePremiumEpisodeGuard()
                 panelRaceHosts = panel.raceHosts
                 panelSpeedMax = panel.speedMax
                 panelPrewarmNext = panel.prewarmNextEnabled
@@ -3997,7 +4065,7 @@ class PlayerViewModel @Inject constructor(
             cap = minOf(cap, 600)
         }
         if (!premiumAccess) {
-            cap = minOf(cap, if (freeQualityCap == "720p") 720 else 600)
+            cap = minOf(cap, VipQualityGate.autoRaceCapHeight(freeQualityCap))
         }
         return cap
     }
@@ -4504,6 +4572,20 @@ class PlayerViewModel @Inject constructor(
         // that lapsed mid-session could still hand us a premium rung. The player applies the
         // same rule at the point the switch is built, so no premium choice is ever offered.
         val rungs = staged.rungs.filter { VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap) }
+        // Explicit start filtered out here (membership/trial
+        // lapsed between Detail and player): the re-resolve below
+        // would silently start another quality. Name the premium
+        // cap once; the actual start band paints in the pill.
+        if (staged.explicitStart && staged.startBand != null &&
+            rungs.none { sameBand(it.band, staged.startBand) } &&
+            staged.rungs.any { sameBand(it.band, staged.startBand) }
+        ) {
+            qualityNoticeOnce(
+                "premium-cap:${staged.startBand}",
+                "Selected ${staged.startBand} is premium - " +
+                    "playing the best free quality instead.",
+            )
+        }
         if (rungs.isEmpty()) {
             ladderPlan = null
             ladderPlanHandle = null
@@ -4526,7 +4608,10 @@ class PlayerViewModel @Inject constructor(
         // from the active print. Only unresolved (legacy/deep-link) plans
         // resolve here, through the same helper Detail uses.
         if (staged.resolvedStart && staged.startBand != null &&
-            rungs.any { it.band == staged.startBand }
+            // Category match: a resolved 720p start on an "HD"
+            // rung is resolved, not a cue to re-resolve into a
+            // different (settings/Auto) quality.
+            rungs.any { sameBand(it.band, staged.startBand) }
         ) {
             val wasPreservingManual = preserveManualBandOnNextArm
             val preservedManual = if (wasPreservingManual) {
@@ -8031,6 +8116,24 @@ class PlayerViewModel @Inject constructor(
 
     /** Same-file pack navigation: retarget identity, preserve rendition/manual quality. */
     private fun openPackEpisode(season: Int, episode: Int, positionMs: Long) {
+        // Pack seek is an episode open (leak fix): it bypassed
+        // openNextEpisode's premium lock, so a free viewer in a
+        // season pack crossed E3 -> E4 inside one file. A
+        // downloaded pack is the viewer's own file and stays open.
+        val isCurrent = season == _ui.value.currentSeason &&
+            episode == _ui.value.currentEpisode
+        if (!isCurrent && !isDownloadedLocalNow()) {
+            val postId = store.bundle.value?.target?.id?.takeIf { it > 0 }
+                ?: store.currentSyncScope()?.postId ?: 0
+            if (premiumEpisodeLocked(postId, season, episode)) {
+                premiumNextBlocked = true
+                viewModelScope.launch {
+                    _events.emit(PlayerEvent.Message(
+                        premiumEpisodeMessage(season, episode)))
+                }
+                return
+            }
+        }
         rememberResume()
         if (!store.retargetBundleEpisode(season, episode)) return
         val scope = store.currentSyncScope()
@@ -8326,6 +8429,21 @@ class PlayerViewModel @Inject constructor(
                         nextEpisodePosterUrl = null,
                     )
                 }
+            }
+            return
+        }
+        // Locked successor: name it so the Next button answers
+        // with the premium message, but never look it up or
+        // prefetch its bytes for a free viewer.
+        if (!isDownloadedLocalNow() &&
+            premiumEpisodeLocked(postId, season, episode + 1)) {
+            _ui.update {
+                it.copy(
+                    nextEpisodeTitle = it.pendingTitle,
+                    nextEpisodeSeason = season,
+                    nextEpisodeEpisode = episode + 1,
+                    hasNextEpisode = true,
+                )
             }
             return
         }
@@ -9032,21 +9150,15 @@ class PlayerViewModel @Inject constructor(
         // Premium next/prev lock (online only; downloaded local
         // above is the viewer's own file). Retry of the episode
         // already playing is not a new unlock.
-        val design = premiumDesign
         val isCurrent = season == _ui.value.currentSeason &&
             episode == _ui.value.currentEpisode
-        if (design != null && !isCurrent &&
-            PremiumLockPolicy.episodeLocked(
-                design.premiumEnabled, syncEntitled, design.premiumForAll,
-                PremiumLockPolicy.Rules(
-                    freeEpisodeLimit = design.premiumFreeEpisodeLimit),
+        if (!isCurrent && premiumEpisodeLocked(
                 postId?.takeIf { it > 0 }
                     ?: store.currentSyncScope()?.postId ?: 0,
                 season, episode)) {
             premiumNextBlocked = true
             _events.emit(PlayerEvent.Message(
-                "Season $season Episode $episode is Premium. " +
-                    "Free: Season 1 Episodes 1-${design.premiumFreeEpisodeLimit}."))
+                premiumEpisodeMessage(season, episode)))
             return false
         }
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
@@ -9082,16 +9194,11 @@ class PlayerViewModel @Inject constructor(
         if (dropStaleEpisodeResolve(resolveToken, prepared.season, prepared.episode, "openNextEpisode")) {
             return true
         }
-        val design2 = premiumDesign
-        if (design2 != null && (prepared.season != season || prepared.episode != episode) &&
-            PremiumLockPolicy.episodeLocked(
-                design2.premiumEnabled, syncEntitled, design2.premiumForAll,
-                PremiumLockPolicy.Rules(
-                    freeEpisodeLimit = design2.premiumFreeEpisodeLimit),
-                cachePostId, prepared.season, prepared.episode)) {
+        if ((prepared.season != season || prepared.episode != episode) &&
+            premiumEpisodeLocked(cachePostId, prepared.season, prepared.episode)) {
             premiumNextBlocked = true
             _events.emit(PlayerEvent.Message(
-                "Season ${prepared.season} Episode ${prepared.episode} is Premium."))
+                premiumEpisodeMessage(prepared.season, prepared.episode)))
             return false
         }
         if (!exactOnly) {
@@ -9889,6 +9996,14 @@ class PlayerViewModel @Inject constructor(
      * and for a local file — a pin from one title never leaks into the next.
      */
     private var manualVideoBand: String? = null
+    /** Last quality-change notice key: each forced change speaks once. */
+    private var lastQualityNoticeKey: String? = null
+
+    private fun qualityNoticeOnce(key: String, message: String) {
+        if (lastQualityNoticeKey == key) return
+        lastQualityNoticeKey = key
+        viewModelScope.launch { _events.emit(PlayerEvent.Message(message)) }
+    }
     /** Last tracks report, for exact in-manifest variant pinning. */
     private var lastTracks: Tracks? = null
     private var preserveManualBandOnNextArm: Boolean = false
@@ -9902,12 +10017,31 @@ class PlayerViewModel @Inject constructor(
      * override, the audio-only toggle, the stereo cap — so the pin never
      * fights those, and they never clear it.
      */
+    /**
+     * Free-viewer ABR ceiling (leak fix): an unknown-band or
+     * unlocked-Auto manifest pinned nothing, so Media3 could
+     * climb to 1080/4K inside one file under a free label. The
+     * ceiling is the free cap's category top (720 cap -> 900, so
+     * a 768/800 variant in the 720 class still plays; 480 cap
+     * -> 600). Premium/trial and a downloaded local file (the
+     * viewer's own) have no ceiling here.
+     */
+    private fun freeAbrCeilingHeight(): Int? =
+        if (premiumAccess || isDownloadedLocalNow()) null
+        else categoryCeilingHeightForBand(freeQualityCap)
+            ?: VipQualityGate.freeCapHeight(freeQualityCap)
+
     private fun applyVideoSizeConstraint(size: Pair<Int, Int>?) {
         val c = controller ?: return
         val params = c.trackSelectionParameters
         // One ABR owner: every VM cap write passes the SW ceiling,
         // so no caller can install a taller cap in software mode.
-        val capped = DecoderMode.cappedConstraint(decoderMode, size)
+        val freeCeiling = freeAbrCeilingHeight()
+        val freeCapped = if (freeCeiling == null) size else {
+            val height = minOf(size?.second ?: freeCeiling, freeCeiling)
+            (size?.first ?: Int.MAX_VALUE) to height
+        }
+        val capped = DecoderMode.cappedConstraint(decoderMode, freeCapped)
         val wantWidth = capped?.first ?: Format.NO_VALUE
         val wantHeight = capped?.second ?: Format.NO_VALUE
         if (params.maxVideoWidth == wantWidth && params.maxVideoHeight == wantHeight) return
@@ -9972,7 +10106,50 @@ class PlayerViewModel @Inject constructor(
         } else {
             categoryExact
         }
-        if (exact != null) {
+        // Forced-change words, once per band+cause: software
+        // decoding caps a manual >720p pick at 720p, and a copy
+        // with no variant in the picked category can only play
+        // below it under the cap. Both used to change the picture
+        // silently under the picked label.
+        if (band != null && height != null) {
+            if (decoderMode == DecoderMode.SOFTWARE &&
+                height > DecoderMode.SOFTWARE_MAX_HEIGHT
+            ) {
+                qualityNoticeOnce(
+                    "sw-cap:$band",
+                    "Software decoding plays up to 720p - " +
+                        "selected $band is capped.",
+                )
+            } else if (exact == null && lastTracks != null) {
+                val heights = InManifestVariant.supportedHeights(lastTracks!!)
+                val category = com.raddstream.app.data.QualityCategory
+                    .labelForHeight(height)
+                val below = heights.filter {
+                    com.raddstream.app.data.QualityCategory
+                        .labelForHeight(it) != category && it < height
+                }.maxOrNull()
+                if (heights.isNotEmpty() && below != null &&
+                    heights.none {
+                        com.raddstream.app.data.QualityCategory
+                            .labelForHeight(it) == category
+                    }
+                ) {
+                    val actual = com.raddstream.app.data.QualityCategory
+                        .labelForHeight(below) ?: "${below}p"
+                    qualityNoticeOnce(
+                        "no-variant:$band:$actual",
+                        "Selected $band is not available in this copy - " +
+                            "playing $actual instead.",
+                    )
+                }
+            }
+        }
+        val freeCeiling = freeAbrCeilingHeight()
+        val exactAllowed = exact != null &&
+            (freeCeiling == null ||
+                (height != null &&
+                    (categoryCeilingHeightForBand(band) ?: height) <= freeCeiling))
+        if (exact != null && exactAllowed) {
             // 3831 audit: manual pick pins the exact variant, not a
             // max cap Media3 can adapt below. No-op when already set.
             val params = c.trackSelectionParameters
@@ -11528,6 +11705,8 @@ class PlayerViewModel @Inject constructor(
                     "Downloading Episode ${deleted.episode} again."
                 is KeepOutcome.NoSpace ->
                     "Not enough free space to download Episode ${deleted.episode} again."
+                KeepOutcome.PremiumLimit ->
+                    "Free downloads are full — delete a download to save Episode ${deleted.episode} again."
                 else -> "Could not start Episode ${deleted.episode} again — its copy is gone."
             }
             _events.emit(PlayerEvent.Message(message))

@@ -730,7 +730,7 @@ internal fun playStartPrint(
     premiumAccess: Boolean,
     freeQualityCap: String,
 ): RankedPrint? =
-    if (VipQualityGate.allowsResolution(print.resolution, premiumAccess)) print
+    if (VipQualityGate.allowsResolution(print.resolution, premiumAccess, freeQualityCap)) print
     else stepDownPrint(layout, print, premiumAccess, freeQualityCap)
 
 /**

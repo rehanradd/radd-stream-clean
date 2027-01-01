@@ -42,6 +42,7 @@ import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.PremiumLockPolicy
 import com.raddstream.app.viewmodel.PremiumLockSheetState
+import com.raddstream.app.viewmodel.premiumLockRules
 
 /**
  * Premium lock badge + sheet (owner 22:46-22:52 PKT).
@@ -56,32 +57,19 @@ import com.raddstream.app.viewmodel.PremiumLockSheetState
  */
 
 /** Panel lock rules from the design tokens' saved comma lists. */
-fun AppDesignTokens.premiumRules(): PremiumLockPolicy.Rules =
-    PremiumLockPolicy.Rules(
-        lockedTitleIds = premiumLockedTitles.splitIds(),
-        freeTitleIds = premiumFreeTitles.splitIds(),
-        lockedSeasons = premiumLockedSeasons.splitKeys(),
-        freeSeasons = premiumFreeSeasons.splitKeys(),
-        lockedEpisodes = premiumLockedEpisodes.splitKeys(),
-        freeEpisodes = premiumFreeEpisodes.splitKeys(),
-        lockedQualities = premiumLockedQualities.splitKeys()
-            .map { it.lowercase().replace(" ", "") }.toSet(),
-        freeQualities = premiumFreeQualities.splitKeys()
-            .map { it.lowercase().replace(" ", "") }.toSet(),
-        freeEpisodeLimit = premiumFreeEpisodeLimit,
-    )
-
-private fun String.splitIds(): Set<Int> =
-    split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
-
-private fun String.splitKeys(): Set<String> =
-    split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+fun AppDesignTokens.premiumRules(): PremiumLockPolicy.Rules = premiumLockRules()
 
 /** Viewer premium truth for lock paint: premium or trial unlocks. */
 @Composable
 fun premiumViewerIsVip(): Boolean {
     val viewer = LocalAdViewer.current
-    return viewer.isPremium || viewer.isTrial
+    // Unknown (store has not answered yet) reads premium for ADS —
+    // never show a card to a viewer who may have paid — but for a
+    // premium LOCK that same default is fail-open: a cold-start
+    // deep link / first tap would unlock before entitlement loads.
+    // Locks fail closed until the viewer is known; trial counts as
+    // entitled everywhere a lock is painted.
+    return viewer.known && (viewer.isPremium || viewer.isTrial)
 }
 
 /** True when this title wears a lock badge for this viewer. */

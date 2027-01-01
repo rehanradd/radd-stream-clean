@@ -13,6 +13,7 @@ import com.raddstream.app.data.cache.KeepsBudgetStatus
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.UptimeClock
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.PremiumDownloadGate
 import com.raddstream.app.data.downloads.downloadProtocolVerdict
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.http.UrlHeaderRegistry
@@ -42,6 +43,9 @@ sealed class KeepOutcome {
 
     /** The handle could not be turned into one of our own redirector sources. */
     object Unavailable : KeepOutcome()
+
+    /** Free download limit full: this keep would be one download too many. */
+    object PremiumLimit : KeepOutcome()
 }
 
 /**
@@ -68,6 +72,7 @@ class CacheRepository @Inject constructor(
     private val factory: KeepSourceFactory,
     private val storage: StorageGate,
     private val clock: UptimeClock,
+    private val premiumGate: PremiumDownloadGate,
 ) {
 
     /** Every keep that has not been auto-deleted or cancelled, newest first — the list UI feeds on. */
@@ -250,6 +255,41 @@ class CacheRepository @Inject constructor(
         band: String? = null,
         protocol: String? = null,
     ): KeepOutcome {
+        // Free limit at the keep door: HLS keeps were never counted
+        // by the old UI check, so Smart Downloads and HLS downloads
+        // ran past the limit. Viewer-asked keeps reserve a slot;
+        // silent previews (AUTO_PREVIEW) never count and never gate.
+        // An already-counted handle passes (duplicate tap / counted
+        // row re-arm); a FAILED or preview row reviving must fit.
+        if (priority != CachePriority.USER_REQUESTED) {
+            return enqueueGated(handle, title, sizeBytes, resumable, printLabel, priority, mayEvictForAdmission, firstSeed, seedBytesCap, postId, incomingOrigin, scope, recipePlan, band, protocol)
+        }
+        if (!premiumGate.tryReserve(handle)) return KeepOutcome.PremiumLimit
+        try {
+            return enqueueGated(handle, title, sizeBytes, resumable, printLabel, priority, mayEvictForAdmission, firstSeed, seedBytesCap, postId, incomingOrigin, scope, recipePlan, band, protocol)
+        } finally {
+            premiumGate.release(handle)
+        }
+    }
+
+        private suspend fun enqueueGated(
+        handle: String,
+        title: String,
+        sizeBytes: Long?,
+        resumable: Boolean,
+        printLabel: String,
+        priority: CachePriority,
+        mayEvictForAdmission: Boolean,
+        firstSeed: Boolean = false,
+        seedBytesCap: Long? = null,
+        postId: Int = 0,
+        /** Origin the write will carry — a USER_KEEP also competes for the keeps budget. */
+        incomingOrigin: CacheOrigin = CacheOrigin.AUTO_PREVIEW,
+        scope: DownloadScope? = null,
+        recipePlan: RecipePlan? = null,
+        band: String? = null,
+        protocol: String? = null,
+    ): KeepOutcome {
         // DASH gate, keep door: this engine saves HLS only and
         // there is no DASH saver, so a proven-DASH plan never
         // becomes a keep row (mixed hls+dash keeps as hls; the
@@ -390,10 +430,26 @@ class CacheRepository @Inject constructor(
     /** Live transfer rate for one keep, or 0 while calculating or stalled. */
     fun liveRateBytesPerSec(taskId: Long): Long = coordinator.liveRateBytesPerSec(taskId)
 
-    /** Re-drive a keep the engine parked (paused after a storage suspension or a retry backoff). */
-    suspend fun resume(taskId: Long) {
-        val task = taskDao.getById(taskId) ?: return
-        coordinator.startTask(task.sourceKey)
+    /**
+     * Re-drive a keep the engine parked (paused after a storage
+     * suspension or a retry backoff). False = nothing started: a
+     * FAILED keep holds no free-download slot, so reviving it must
+     * fit the limit again, exactly like a fresh download.
+     */
+    suspend fun resume(taskId: Long): Boolean {
+        val task = taskDao.getById(taskId) ?: return false
+        if (task.stateEnum != CacheTaskState.FAILED) {
+            coordinator.startTask(task.sourceKey)
+            return true
+        }
+        val handle = task.resourceId?.takeIf { it.isNotBlank() } ?: task.sourceKey
+        if (!premiumGate.tryReserve(handle)) return false
+        try {
+            coordinator.startTask(task.sourceKey)
+            return true
+        } finally {
+            premiumGate.release(handle)
+        }
     }
 
     /**

@@ -85,6 +85,7 @@ class SmartDownloadsRunner @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val cacheRepository: CacheRepository,
     private val deviceDownloads: DeviceDownloadsRepository,
+    private val premiumGate: PremiumDownloadGate,
     private val watchHistoryDao: WatchHistoryDao,
     private val connectivityProbe: ConnectivityProbe,
     private val storage: StorageGate,
@@ -232,22 +233,23 @@ class SmartDownloadsRunner @Inject constructor(
         val kept = keptHandles()
         // Premium plan: Smart Downloads must not bypass the free
         // download limit or fetch a locked episode in background.
+        // Fail-closed (leak fix): a design read that fails used
+        // to skip both checks; null now reads as the shipped
+        // plan (master on, first 3 episodes free, 3 downloads).
+        // Entitlement is the one truth: live premium OR live
+        // trial countdown, never a stale vip flag.
         val design = runCatching {
             settingsRepository.panelControl.first().design
         }.getOrNull()
-        if (design != null) {
-            val ent = syncAccountRepository.entitlement.value
-            val isVip = ent?.vip == true &&
-                (ent.vipUntil <= 0.0 ||
-                    ent.vipUntil > System.currentTimeMillis() / 1000.0)
-            val count = deviceDownloads.downloads.value.count {
-                it.state != com.raddstream.app.data.downloads.DeviceDownloadState.FAILED
-            }
-            if (com.raddstream.app.viewmodel.PremiumLockPolicy.limitReached(
-                    design.premiumEnabled, isVip, design.premiumForAll,
-                    count, design.premiumFreeDownloadLimit)) {
-                return SeriesOutcome.Skipped
-            }
+        val entitled = viewerEntitledNow()
+        // Both ledgers: HLS keeps count too, or every pass
+        // added past the limit (its enqueues made no device row).
+        val count = premiumGate.countedCount()
+        if (com.raddstream.app.viewmodel.PremiumLockPolicy.limitReached(
+                design?.premiumEnabled ?: true, entitled,
+                design?.premiumForAll ?: false,
+                count, design?.premiumFreeDownloadLimit ?: 3)) {
+            return SeriesOutcome.Skipped
         }
         val candidate = SmartDownloadsPlanner.nextEpisode(
             seasons = layout.seasons,
@@ -271,18 +273,13 @@ class SmartDownloadsRunner @Inject constructor(
                 }.getOrNull(),
             ),
         ) ?: return SeriesOutcome.Skipped
-        if (design != null) {
-            val ent2 = syncAccountRepository.entitlement.value
-            val isVip2 = ent2?.vip == true &&
-                (ent2.vipUntil <= 0.0 ||
-                    ent2.vipUntil > System.currentTimeMillis() / 1000.0)
-            if (com.raddstream.app.viewmodel.PremiumLockPolicy.episodeLocked(
-                    design.premiumEnabled, isVip2, design.premiumForAll,
-                    com.raddstream.app.viewmodel.PremiumLockPolicy.Rules(
-                        freeEpisodeLimit = design.premiumFreeEpisodeLimit),
-                    postId, candidate.season, candidate.episode)) {
-                return SeriesOutcome.Skipped
-            }
+        if (com.raddstream.app.viewmodel.PremiumLockPolicy.episodeLocked(
+                design?.premiumEnabled ?: true, entitled,
+                design?.premiumForAll ?: false,
+                com.raddstream.app.viewmodel.PremiumLockPolicy.Rules(
+                    freeEpisodeLimit = design?.premiumFreeEpisodeLimit ?: 3),
+                postId, candidate.season, candidate.episode)) {
+            return SeriesOutcome.Skipped
         }
         // REA #5: the budget is checked per candidate, not per pass — a
         // candidate that does not fit is skipped, and a later series with
@@ -338,11 +335,35 @@ class SmartDownloadsRunner @Inject constructor(
         )
     }
 
-    private suspend fun premiumAccess(): Boolean =
-        VipQualityGate.premiumAccess(
-            settingsRepository.qualityGateEnabled.first(),
-            syncAccountRepository.entitlement.value?.vip == true,
+    /** Live premium or live trial; a stale vip flag entitles nothing. */
+    private suspend fun viewerEntitledNow(): Boolean {
+        val ent = syncAccountRepository.entitlement.value
+        return VipQualityGate.viewerEntitled(
+            vip = ent?.vip == true,
+            vipUntilSec = ent?.vipUntil ?: 0.0,
+            trialStoredSeconds = runCatching {
+                settingsRepository.trialSecondsRemaining.first()
+            }.getOrDefault(0.0),
+            trialRecordedAtMs = runCatching {
+                settingsRepository.trialRecordedAtMs.first()
+            }.getOrDefault(0L),
+            nowMs = System.currentTimeMillis(),
         )
+    }
+
+    private suspend fun premiumAccess(): Boolean {
+        val gate = runCatching {
+            settingsRepository.qualityGateEnabled.first()
+        }.getOrDefault(true)
+        if (!gate) return true
+        if (!viewerEntitledNow()) return false
+        // Quality needs the live VIP pass in hand (same rule as
+        // Detail); fetch it instead of silently planning the
+        // free band for an entitled trial viewer.
+        return syncAccountRepository.hasLiveVipPass() ||
+            runCatching { syncAccountRepository.currentVipPass() }
+                .getOrNull() != null
+    }
 
     /** Handles already kept or downloading, by either keep route. */
     private suspend fun keptHandles(): Set<String> {
@@ -441,9 +462,12 @@ class SmartDownloadsRunner @Inject constructor(
                 band = recipePlan.band ?: candidate.band, protocol = "hls",
             )) {
                 is KeepOutcome.Enqueued -> { recordFetch(candidate, postId); SeriesOutcome.Enqueued(rowTitle) }
-                is KeepOutcome.AlreadyKept -> SeriesOutcome.Enqueued(rowTitle)
+                // Already held: not a fresh fetch — never claim a
+                // start, and let the pass try the next series.
+                is KeepOutcome.AlreadyKept -> SeriesOutcome.Skipped
                 is KeepOutcome.NoSpace -> SeriesOutcome.LowSpace
-                KeepOutcome.Unavailable -> SeriesOutcome.Skipped
+                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit ->
+                    SeriesOutcome.Skipped
             }
         }
         val resolved = runCatching { catalogRepository.resolveStream(candidate.handle) }.getOrNull()
@@ -470,10 +494,10 @@ class SmartDownloadsRunner @Inject constructor(
                     recordFetch(candidate, postId)
                     SeriesOutcome.Enqueued(rowTitle)
                 }
-                is KeepOutcome.AlreadyKept ->
-                    SeriesOutcome.Enqueued(rowTitle)
+                is KeepOutcome.AlreadyKept -> SeriesOutcome.Skipped
                 is KeepOutcome.NoSpace -> SeriesOutcome.LowSpace
-                KeepOutcome.Unavailable -> SeriesOutcome.Skipped
+                KeepOutcome.Unavailable, KeepOutcome.PremiumLimit ->
+                    SeriesOutcome.Skipped
             }
         } else {
             // D10: the series poster rides along, so the device-file row

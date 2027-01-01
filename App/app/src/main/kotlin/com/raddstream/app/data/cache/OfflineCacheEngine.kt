@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import android.util.Log
+import com.raddstream.app.data.downloads.PremiumDownloadGate
 import com.raddstream.app.di.CacheScope
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.streamRedirectUrl
@@ -133,6 +134,8 @@ class OfflineCacheEngine @Inject constructor(
                 return KeepResult.StorageFull(requiredBytes = outcome.requiredBytes, availableBytes = outcome.availableBytes)
             KeepOutcome.Unavailable ->
                 return KeepResult.Failed("This title cannot be downloaded right now.")
+            KeepOutcome.PremiumLimit ->
+                return KeepResult.Failed(PremiumDownloadGate.LIMIT_MESSAGE)
             is KeepOutcome.Enqueued, is KeepOutcome.AlreadyKept -> Unit
         }
         // THE PIN. The row now exists — created just now, or already holding the bytes this viewer

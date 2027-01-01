@@ -1313,16 +1313,36 @@ fun DetailScreen(
                 // episodes — the inline pack row plays / keeps it through
                 // the same print calls the season sub-page used.
                 onPlayPack = { print ->
-                    guardPremiumPrimary(
-                        localPlay = false,
-                        targetSeason = print.season,
-                    ) { viewModel.playPrint(print) }
+                    // The pack holds every episode: Season 1's free
+                    // episodes never unlock the whole file.
+                    if (PremiumLockPolicy.packLocked(
+                            design.premiumEnabled, premiumIsVip,
+                            design.premiumForAll, premiumRules,
+                            premiumTitleId, print.season ?: 0,
+                            print.episodeFrom, print.episodeTo)
+                    ) {
+                        showPremiumSheet(
+                            "This season pack",
+                            premiumFreeEpisodes +
+                                premiumFreeBands.map { "$it quality" })
+                    } else {
+                        viewModel.playPrint(print)
+                    }
                 },
                 onDownloadPack = { print ->
-                    guardPremiumDownload(
-                        controllingExistingAllowed = false,
-                        targetSeason = print.season,
+                    if (PremiumLockPolicy.packLocked(
+                            design.premiumEnabled, premiumIsVip,
+                            design.premiumForAll, premiumRules,
+                            premiumTitleId, print.season ?: 0,
+                            print.episodeFrom, print.episodeTo)
                     ) {
+                        showPremiumSheet(
+                            "This season pack",
+                            premiumFreeEpisodes +
+                                premiumFreeBands.map { "$it quality" })
+                    } else if (premiumDownloadLimitReached()) {
+                        showDownloadLimitSheet()
+                    } else {
                         downloadWithStoragePermission { viewModel.keepPrint(print) }
                     }
                 },
@@ -1527,7 +1547,12 @@ fun DetailScreen(
                         design.premiumForAll, premiumRules,
                         premiumTitleId,
                         sheet.wholeSeasonNumber ?: sheet.season,
-                        sheet.episode)
+                        sheet.episode) ||
+                    (sheet.wholeSeasonNumber != null && sheet.episode == null &&
+                        PremiumLockPolicy.packLocked(
+                            design.premiumEnabled, premiumIsVip,
+                            design.premiumForAll, premiumRules,
+                            premiumTitleId, sheet.wholeSeasonNumber))
                 ) {
                     showPremiumSheet(
                         "This quality",
@@ -1542,9 +1567,18 @@ fun DetailScreen(
             },
             onSeriesRow = { kind ->
                 // Opens the next choice sheet; the notification
-                // prompt rides the actual start inside it.
+                // prompt rides the actual start inside it. The
+                // next-episode row can also keep directly (one
+                // band), so the free limit answers here too; the
+                // whole-season row's batch start checks its total.
                 guardPremiumDownload(controllingExistingAllowed = false) {
-                    viewModel.downloadSeriesRow(kind)
+                    if (kind == SeriesDownloadKind.NEXT_EPISODE &&
+                        premiumDownloadLimitReached()
+                    ) {
+                        showDownloadLimitSheet()
+                    } else {
+                        viewModel.downloadSeriesRow(kind)
+                    }
                 }
             },
             onLockedRow = {
@@ -2538,9 +2572,34 @@ internal fun DetailContent(
     val realAudioLabel = playerTruth?.second ?: detailMintedAudioLabel(
         selectedAudio, inlinePreview?.provenAudioLanguages.orEmpty(),
     )
+    // Pill truth: a remembered/settings pick this title cannot
+    // play (band absent, dead, or premium-locked for this viewer)
+    // must not paint as the selected quality — Play would fall
+    // back, so the pill falls back first (minted band, else Auto)
+    // and the play tap names the fallback. While options are
+    // still loading the pick paints (pick feedback). The minted
+    // band is scoped to the selected episode, like playerTruth:
+    // another episode's mint never names this episode's quality.
+    val pillSelectedBand = selectedBand?.takeIf { pick ->
+        pick == LadderForScope.AUTO || qualityOptions.isEmpty() ||
+            qualityOptions.any { option ->
+                option.winnerHandlePlayable &&
+                    com.raddstream.app.data.QualityCategory
+                        .sameCategory(option.band, pick) &&
+                    lockedQualityBands.none { locked ->
+                        com.raddstream.app.data.QualityCategory
+                            .sameCategory(locked, option.band)
+                    }
+            }
+    } ?: LadderForScope.AUTO
+    val pillMintedBand = inlinePreview?.takeIf { preview ->
+        !isSeries ||
+            (preview.season == detailSelectedSeason?.number &&
+                preview.episode == selectedEpisode)
+    }?.band
     val qualityPillLabel = detailQualityPillLabel(
-        selectedBand = selectedBand,
-        mintedBand = inlinePreview?.band,
+        selectedBand = pillSelectedBand,
+        mintedBand = pillMintedBand,
         playerHeight = playerTruth?.first,
     )
     val audioPillLabel = detailAudioPillLabel(
@@ -7144,10 +7203,17 @@ internal const val DETAIL_UNKNOWN_AUDIO_LABEL = "Original"
  * Pure.
  */
 internal fun detailRealQualityLabel(playerHeight: Int?, mintedBand: String?): String? {
-    playerHeight?.takeIf { it > 0 }?.let { return upgradeBandShortName("${it}p") }
+    // Category names, never raw heights: a 692p variant IS the
+    // 720p pick and a 1040p variant IS 1080p — painting the raw
+    // height read as a different quality from the one selected.
+    playerHeight?.takeIf { it > 0 }?.let { height ->
+        com.raddstream.app.data.QualityCategory.labelForHeight(height)
+            ?.let { return upgradeBandShortName(it) }
+    }
     val band = mintedBand?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
     if (!Regex("""(\d{3,4}p|4k|uhd|fhd|fullhd|hd|sd)""").matches(band)) return null
-    return upgradeBandShortName(band)
+    val category = com.raddstream.app.data.QualityCategory.labelOf(band) ?: band
+    return upgradeBandShortName(category)
 }
 
 /**
