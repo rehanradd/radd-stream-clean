@@ -1006,13 +1006,15 @@ fun DetailScreen(
                 },
                 actions = {
                     if (premiumTitleLocked ||
-                        premiumLockedBands.isNotEmpty()
+                        premiumLockedBands.isNotEmpty() ||
+                        state.lockedQualityBands.isNotEmpty()
                     ) {
                         PremiumLockBadge(onClick = {
                             showPremiumSheet(
                                 if (premiumTitleLocked) "This title"
                                 else "This quality",
-                                premiumFreeEpisodes +
+                                if (premiumTitleLocked) emptyList()
+                                else premiumFreeEpisodes +
                                     premiumFreeBands.map {
                                         "$it quality"
                                     })
@@ -4331,7 +4333,7 @@ internal fun EpisodeQuickChips(
                         )
                         if (locked) {
                             Text(
-                                text = "\u265b",
+                                text = "\u265b ${upgradeBandShortName(band)}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = brandSp(11), lineHeight = brandSp(13),
                                 ),
@@ -8262,7 +8264,7 @@ internal fun DetailQualitySelector(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "\u265b",
+                        text = "\u265b ${upgradeBandShortName(band)}",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = brandSp(14), lineHeight = brandSp(20),
                         ),

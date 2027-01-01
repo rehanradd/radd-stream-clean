@@ -1722,6 +1722,7 @@ class DetailViewModel @Inject constructor(
      * is hidden from a free viewer. [premiumAccess] is what every gate call passes.
      */
     private var qualityGateEnabled: Boolean = true
+    private var premiumForAll: Boolean = false
     private var freeQualityCap: String = "720p" // Free plan cap; Player/settings shipped 720, Detail alone seeded 480 (auto cap mismatch)
     /** Data Saver and Wi-Fi-only downloads — both on by default, both the viewer's own choice. */
     private var dataSaver: Boolean = true
@@ -2384,6 +2385,7 @@ class DetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
+                premiumForAll = panel.design.premiumForAll
                 panelDownloadDefaultQuality = panel.downloadDefaultQuality
                 // Perf (30 Dec 2026): the panel download default
                 // moves only the primary-action labels, never the
@@ -3391,7 +3393,7 @@ class DetailViewModel @Inject constructor(
         if (state.downloadedUri != null) return false
         val access = (state.post ?: state.optimisticDetail)?.access
             ?.trim()?.lowercase()
-        if (access != "premium" || premiumAccess) return false
+        if (access != "premium" || serverVip || premiumForAll) return false
         _uiState.update {
             it.copy(
                 playPending = false,
@@ -4117,7 +4119,7 @@ class DetailViewModel @Inject constructor(
 
     /** A sheet row tapped in PLAY mode: close the sheet, start the copy. */
     fun playSheetOption(option: QualityOption) {
-        if (futurePlayBlocked()) return
+        if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet ?: return
         _uiState.update { it.copy(qualitySheet = null) }
         // Season quality switch (Dec 2026): a band picked from an
@@ -4144,7 +4146,7 @@ class DetailViewModel @Inject constructor(
 
     /** A sheet row tapped in DOWNLOAD mode: close the sheet, start the keep. */
     fun downloadSheetOption(option: QualityOption) {
-        if (futurePlayBlocked()) return
+        if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val sheet = _uiState.value.qualitySheet
         // Preflight before Start (28 Dec): unsaveable copy answers
         // on the sheet, sheet stays open for another quality —
@@ -4865,7 +4867,7 @@ class DetailViewModel @Inject constructor(
 
     /** Start ticked episodes in-app at the remembered/default quality. */
     fun startBatchDownload(band: String, rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
-        if (futurePlayBlocked()) return
+        if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
         if (targets.isEmpty()) return
@@ -10294,7 +10296,7 @@ class DetailViewModel @Inject constructor(
      * finds nothing says so instead of navigating anywhere.
      */
     fun playEpisode(season: Int, episode: Int) {
-        if (futurePlayBlocked()) return
+        if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val print = episodePlayPrint(
             _uiState.value.layout, season, episode,
             requestedOpenAudio ?: effectiveDetailAudioPick(),

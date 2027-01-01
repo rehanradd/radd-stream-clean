@@ -543,13 +543,14 @@ internal fun SkipSegmentButton(
     onSkip: () -> Unit,
     onDismiss: () -> Unit = {},
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        val compactPane = maxHeight < 300.dp
         Surface(
             color = RaddCurrent500,
             shape = MaterialTheme.shapes.small,
             // PL-3: 120 dp clears the subtitle zone and the slimmer bottom
             // bar (see the seat note above).
-            modifier = Modifier.padding(end = 16.dp, bottom = 120.dp),
+            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) 62.dp else 120.dp),
         ) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -622,12 +623,13 @@ internal fun NextEpisodePill(
     onClick: () -> Unit,
     onDismiss: () -> Unit = {},
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        val compactPane = maxHeight < 300.dp
         Surface(
             color = Color.Black.copy(alpha = 0.55f),
             shape = RoundedCornerShape(999.dp),
             border = androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f)),
-            modifier = Modifier.padding(end = 16.dp, bottom = nextEpisodePillBottomDp(bottomPadding)),
+            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) (if (bottomPadding > 100.dp) 118.dp else 62.dp) else nextEpisodePillBottomDp(bottomPadding)),
         ) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
