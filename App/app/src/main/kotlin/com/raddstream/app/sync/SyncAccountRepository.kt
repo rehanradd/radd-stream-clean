@@ -265,7 +265,7 @@ class SyncAccountRepository @Inject constructor(
             // No key from this answer and none on the device: there is nothing to spend the days
             // with, so the honest outcome is "no trial", not a countdown the UI cannot honour.
             if (currentKey() == null) return DeviceTrialOutcome.Refused(TrialRefusal.UNAVAILABLE)
-            settingsRepository.saveDeviceTrial(read.secondsRemaining, System.currentTimeMillis())
+            settingsRepository.saveDeviceTrial(read.secondsRemaining, com.raddstream.app.data.TrustedClock.nowMs())
             // The trial account IS a VIP account on the server (vip_until = now
             // + 3 days), so the entitlement this device holds must learn that
             // at once. The old code never re-read it here, so the Membership
@@ -930,9 +930,9 @@ class SyncAccountRepository @Inject constructor(
      *  A trial account's vip_until IS the trial end. */
     internal fun entitledNow(
         read: AccountEntitlement? = _entitlement.value,
-    ): Boolean = read?.vip == true &&
+    ): Boolean = read?.vip == true && com.raddstream.app.data.TrustedClock.entitlementFresh() &&
         (read.vipUntil <= 0.0 ||
-            read.vipUntil * 1000.0 > System.currentTimeMillis())
+            read.vipUntil * 1000.0 > com.raddstream.app.data.TrustedClock.nowMs())
 
     /** In-memory pass for service reads; never persisted. */
     internal fun cachedVipPassSync(): String? =
@@ -961,7 +961,7 @@ class SyncAccountRepository @Inject constructor(
     private fun cachedLivePass(): String? {
         val pass = cachedVipPass
         return if (!pass.isNullOrBlank() &&
-            System.currentTimeMillis() < cachedVipPassExpiresAtMs - 60_000L
+            com.raddstream.app.data.TrustedClock.nowMs() < cachedVipPassExpiresAtMs - 60_000L
         ) {
             pass
         } else {

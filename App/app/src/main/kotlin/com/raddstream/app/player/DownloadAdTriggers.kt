@@ -49,7 +49,7 @@ class DataStoreDownloadAdPolicy @Inject constructor(
                     trialStoredSeconds = trialSeconds,
                     trialRecordedAtMs = trialRecordedAt,
                     rewardedExpiresAtMs = rewardedExpiresAt,
-                ).stateAt(System.currentTimeMillis())
+                ).stateAt(com.raddstream.app.data.TrustedClock.nowMs())
                 Facts(
                     allowed = DOWNLOAD_PLACEMENTS.associateWith {
                         design.adPlacementVisible(it, viewer)

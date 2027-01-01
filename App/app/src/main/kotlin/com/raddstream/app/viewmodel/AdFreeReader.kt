@@ -26,7 +26,7 @@ class AdFreeReader @Inject constructor(
     private val settings: ServerSettingsRepository,
 ) {
 
-    suspend fun isAdFree(nowMs: Long = System.currentTimeMillis()): Boolean {
+    suspend fun isAdFree(nowMs: Long = com.raddstream.app.data.TrustedClock.nowMs()): Boolean {
         val rewardedExpiresAt = try {
             settings.rewardedVipExpiresAt.first()
         } catch (_: Exception) {

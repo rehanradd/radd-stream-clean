@@ -2099,7 +2099,7 @@ class ServerSettingsRepository @Inject constructor(
         val safeHours = hours.coerceIn(1, MAX_REWARDED_VIP_HOURS)
         val addedMs = safeHours * 60L * 60_000L
         dataStore.edit { preferences ->
-            val now = System.currentTimeMillis()
+            val now = TrustedClock.nowMs()
             val current = preferences[REWARDED_VIP_EXPIRES_AT_KEY] ?: 0L
             preferences[REWARDED_VIP_EXPIRES_AT_KEY] = maxOf(now, current) + addedMs
         }
@@ -2107,7 +2107,7 @@ class ServerSettingsRepository @Inject constructor(
 
     /** Whether a rewarded-ad pass is live right now. Suspends while DataStore loads. */
     suspend fun isRewardedVipActive(): Boolean =
-        rewardedVipExpiresAt.first() > System.currentTimeMillis()
+        rewardedVipExpiresAt.first() > TrustedClock.nowMs()
 
     companion object {
         private val SERVER_URL_KEY = stringPreferencesKey("server_url")

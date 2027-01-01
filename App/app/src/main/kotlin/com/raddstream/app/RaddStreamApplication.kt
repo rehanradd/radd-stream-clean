@@ -254,6 +254,9 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
 
     override fun onCreate() {
         super.onCreate()
+        // TrustedClock first: entitlement/expiry reads must never
+        // trust a rolled-back wall clock (clock-rollback residual).
+        com.raddstream.app.data.TrustedClock.init(this)
         // Codec pack (Lane1): System.load installed pack .so files
         // before anything can probe NextLib FfmpegLibrary, whose
         // isAvailable answer is cached for the process. No pack

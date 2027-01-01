@@ -334,7 +334,7 @@ class MainActivity : ComponentActivity() {
                         .catch { emit(null) }
                 }
             val adViewerFacts by adViewerFactsPreference.collectAsState(initial = null)
-            var adViewerClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            var adViewerClockMs by remember { mutableStateOf(com.raddstream.app.data.TrustedClock.nowMs()) }
             val adViewer = adViewerFacts?.stateAt(adViewerClockMs)
                 ?: AdViewerState.Unknown
             // Trial/rewarded expiry while the app stays open flips the
@@ -342,9 +342,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(adViewer.nextChangeAtMs) {
                 val next = adViewer.nextChangeAtMs
                 if (next > 0L) {
-                    val waitMs = next - System.currentTimeMillis()
+                    val waitMs = next - com.raddstream.app.data.TrustedClock.nowMs()
                     if (waitMs > 0L) delay(waitMs + 250L)
-                    adViewerClockMs = System.currentTimeMillis()
+                    adViewerClockMs = com.raddstream.app.data.TrustedClock.nowMs()
                 }
             }
 

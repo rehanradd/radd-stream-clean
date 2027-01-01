@@ -4,6 +4,7 @@ import android.content.Context
 import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.data.TrustedClock
 import com.raddstream.app.data.cache.CachePriority
 import com.raddstream.app.data.cache.CacheTaskDao
 import com.raddstream.app.data.cache.CacheTaskState
@@ -122,8 +123,16 @@ class PremiumDownloadGate @Inject constructor(
                 settingsRepository.storedEntitlement,
                 settingsRepository.trialSecondsRemaining,
                 settingsRepository.trialRecordedAtMs,
-            ) { panel, entitlement, trialSeconds, trialRecordedAt ->
-                val nowMs = System.currentTimeMillis()
+                // Ticker: expiry must flip while the app stays open
+                // offline, not only on the next store write.
+                kotlinx.coroutines.flow.flow {
+                    while (true) {
+                        emit(Unit)
+                        kotlinx.coroutines.delay(60_000L)
+                    }
+                },
+            ) { panel, entitlement, trialSeconds, trialRecordedAt, _ ->
+                val nowMs = TrustedClock.nowMs()
                 val trialLeft = if (trialRecordedAt > 0L) {
                     DeviceTrial.secondsRemaining(trialSeconds, trialRecordedAt, nowMs)
                 } else {
@@ -132,7 +141,12 @@ class PremiumDownloadGate @Inject constructor(
                 val serverVip = entitlement?.vip == true &&
                     (entitlement.vipUntil <= 0.0 ||
                         entitlement.vipUntil > nowMs / 1000.0)
-                panel.design to (serverVip || (trialLeft.isFinite() && trialLeft > 0.0))
+                // Cached entitlement past the offline grace (no server
+                // contact for 30d of device-on time) entitles nothing
+                // until refreshed — bounds rollback+reboot+offline.
+                val fresh = TrustedClock.entitlementFresh()
+                panel.design to (fresh &&
+                    (serverVip || (trialLeft.isFinite() && trialLeft > 0.0)))
             }.collect { (newDesign, vip) ->
                 design = newDesign
                 isVip = vip

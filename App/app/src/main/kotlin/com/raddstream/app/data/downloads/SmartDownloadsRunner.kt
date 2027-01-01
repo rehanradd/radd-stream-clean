@@ -347,7 +347,7 @@ class SmartDownloadsRunner @Inject constructor(
             trialRecordedAtMs = runCatching {
                 settingsRepository.trialRecordedAtMs.first()
             }.getOrDefault(0L),
-            nowMs = System.currentTimeMillis(),
+            nowMs = com.raddstream.app.data.TrustedClock.nowMs(),
         )
     }
 

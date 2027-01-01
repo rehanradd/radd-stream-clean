@@ -376,6 +376,23 @@ open class ApiProvider @Inject constructor(
                 // cache-freshness interceptor — a refused request must never be
                 // served stale from the cache either, and never leave the phone.
                 .addInterceptor(cleartextAuthGuardInterceptor(isFallbackSession))
+                // TrustedClock server anchor: our API's Date header
+                // (TLS) corrects a rolled-back phone clock and resets
+                // the offline-entitlement grace budget. Stale cached
+                // dates are rejected inside observeServerMs.
+                .addInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    runCatching {
+                        // Network responses only: a cached Date is
+                        // stale and must never move trusted time.
+                        if (response.networkResponse != null) {
+                            response.headers.getDate("Date")?.time?.let {
+                                com.raddstream.app.data.TrustedClock.observeServerMs(it)
+                            }
+                        }
+                    }
+                    response
+                }
                 .apply { cacheFreshnessInterceptor?.let { addInterceptor(it) } }
                 // Screenshot-fix (2026-11-16): the 15 s read timeout is a
                 // per-read silence budget, and the big catalog bodies do

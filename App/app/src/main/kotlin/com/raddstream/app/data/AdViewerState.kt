@@ -101,6 +101,6 @@ data class AdViewerFacts(
 /** Entitled at read time: vip with a past vip_until (expired
  *  trial/membership) is NOT premium, wherever it is read. */
 fun com.raddstream.app.network.models.AccountEntitlement?.entitledNow(
-    nowMs: Long = System.currentTimeMillis(),
-): Boolean = this?.vip == true &&
+    nowMs: Long = TrustedClock.nowMs(),
+): Boolean = this?.vip == true && TrustedClock.entitlementFresh() &&
     (vipUntil <= 0.0 || vipUntil * 1000.0 > nowMs)

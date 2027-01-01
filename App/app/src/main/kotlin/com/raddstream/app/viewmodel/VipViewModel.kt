@@ -79,10 +79,10 @@ enum class VipMethod(val wireName: String, val label: String) {
 object RewardedVipPass {
     const val DEFAULT_HOURS = ServerSettingsRepository.DEFAULT_REWARDED_VIP_HOURS
 
-    fun remainingMs(expiresAt: Long, now: Long = System.currentTimeMillis()): Long =
+    fun remainingMs(expiresAt: Long, now: Long = com.raddstream.app.data.TrustedClock.nowMs()): Long =
         (expiresAt - now).coerceAtLeast(0L)
 
-    fun isActive(expiresAt: Long, now: Long = System.currentTimeMillis()): Boolean =
+    fun isActive(expiresAt: Long, now: Long = com.raddstream.app.data.TrustedClock.nowMs()): Boolean =
         remainingMs(expiresAt, now) > 0L
 
     /** `3h 59m 58s`, or `59m 58s` under an hour. Rounds up so it never shows 0s early. */
@@ -214,7 +214,7 @@ data class VipUiState(
     /** Had Premium/trial, now ended. Cached vip=true past vipUntil counts. */
     val isExpired: Boolean get() = !isVip && (
         (entitlement?.vipUntil ?: 0.0) > 0.0 &&
-            (entitlement?.vipUntil ?: 0.0) * 1000.0 <= System.currentTimeMillis() ||
+            (entitlement?.vipUntil ?: 0.0) * 1000.0 <= com.raddstream.app.data.TrustedClock.nowMs() ||
             (trialSecondsLeft != null && trialSecondsLeft <= 0.0)
         )
 
@@ -279,7 +279,7 @@ class VipViewModel @Inject constructor(
                 val seconds = if (recordedAtMs <= 0L) null else DeviceTrial.secondsRemaining(
                     storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
                     storedAtMs = recordedAtMs,
-                    nowMs = System.currentTimeMillis(),
+                    nowMs = com.raddstream.app.data.TrustedClock.nowMs(),
                 )
                 _uiState.update { it.copy(trialSecondsLeft = seconds) }
             }
@@ -373,7 +373,7 @@ class VipViewModel @Inject constructor(
     }
 
     /** The state the screen renders, evaluated against the current wall clock. */
-    fun isRewardedVipActive(now: Long = System.currentTimeMillis()): Boolean =
+    fun isRewardedVipActive(now: Long = com.raddstream.app.data.TrustedClock.nowMs()): Boolean =
         RewardedVipPass.isActive(_uiState.value.rewardedVipExpiresAt, now)
 
     /** Fetches live prices and handles. A failure keeps the quoted defaults and offers retry. */

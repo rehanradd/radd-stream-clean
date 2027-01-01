@@ -1713,7 +1713,7 @@ class DetailViewModel @Inject constructor(
         get() = VipQualityGate.viewerEntitled(
             entitlementVip, entitlementVipUntilSec,
             trialStoredSeconds, trialRecordedAtMs,
-            System.currentTimeMillis(),
+            com.raddstream.app.data.TrustedClock.nowMs(),
         )
 
     /**

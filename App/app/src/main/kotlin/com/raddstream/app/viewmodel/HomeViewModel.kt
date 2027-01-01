@@ -2586,7 +2586,7 @@ class HomeViewModel @Inject constructor(
                     DeviceTrial.secondsRemaining(
                         storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
                         storedAtMs = recordedAtMs,
-                        nowMs = System.currentTimeMillis(),
+                        nowMs = com.raddstream.app.data.TrustedClock.nowMs(),
                     )
                 }
                 trialNoteDaysRemaining(seconds, isVip = entitlement.entitledNow(), dismissed = dismissed)

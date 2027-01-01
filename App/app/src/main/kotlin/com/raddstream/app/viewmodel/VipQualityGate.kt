@@ -57,8 +57,9 @@ object VipQualityGate {
         trialStoredSeconds: Double,
         trialRecordedAtMs: Long,
         nowMs: Long,
-    ): Boolean = entitled(vip, vipUntilSec, nowMs) ||
-        trialEntitled(trialStoredSeconds, trialRecordedAtMs, nowMs)
+    ): Boolean = com.raddstream.app.data.TrustedClock.entitlementFresh() &&
+        (entitled(vip, vipUntilSec, nowMs) ||
+            trialEntitled(trialStoredSeconds, trialRecordedAtMs, nowMs))
 
     /** Free cap height; an unrecognised cap reads as the shipped 720p. */
     fun freeCapHeight(freeQualityCap: String?): Int = when (
