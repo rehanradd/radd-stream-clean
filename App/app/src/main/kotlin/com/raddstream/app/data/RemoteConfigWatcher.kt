@@ -538,8 +538,13 @@ class RemoteConfigWatcher @Inject constructor(
             ),
         )
         // Panel beacon kill switch rides the same config apply;
-        // OFF purges the pending queue at this moment.
-        PlaybackBeacons.setPanelTracking(config.control.futureTrackingEnabled == 1)
+        // OFF purges the pending queue at this moment. Ranking
+        // beacons ride ranking_beacon_enabled (backend default 1),
+        // not future_tracking alone (live 0 starved ranking);
+        // viewer consent still gates in PlaybackBeacons.
+        PlaybackBeacons.setPanelTracking(
+            PanelKnobs.beaconPanelAllowed(config.control, config.ranking.beaconEnabled),
+        )
         // Helper pack: master OFF/kill/no pack or user OFF deletes
         // any installed pack (zero access); ON installs only a newer
         // verified pin. IO off the poll thread; failure keeps last

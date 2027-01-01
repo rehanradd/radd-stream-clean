@@ -284,7 +284,9 @@ object PlaybackBeacons {
     private var queue: PlaybackBeaconQueue? = null
 
     // Panel kill switch, fail-closed until persisted config loads.
-    // Beacons need BOTH viewer consent AND panel future_tracking.
+    // Beacons need BOTH viewer consent AND the panel leg
+    // (ranking_beacon_enabled == 1, or legacy future_tracking == 1;
+    // see PanelKnobs.beaconPanelAllowed). Consent default unchanged.
     @Volatile private var panelTrackingEnabled = false
 
     fun gateOpen(): Boolean = gateOpen(Telemetry.consentAccepted, panelTrackingEnabled)

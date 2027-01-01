@@ -6,9 +6,9 @@ import com.raddstream.app.network.models.VipRemoteConfig
 
 /**
  * Exact admin control contract, verified against live Frankfurt
- * control_settings + keys injected by remote-config = 276 live keys.
+ * control_settings + keys injected by remote-config = 277 live keys.
  *
- * App keys (238) decode in [PanelControl], resolve here with live
+ * App keys (239) decode in [PanelControl], resolve here with live
  * defaults/clamps, persist in PanelControlState, and name a consumer in
  * [consumerByKey]. Server-only keys (38) are not decoded here: the server,
  * scraper or ranking side owns them, so an app field would be a lie.
@@ -25,7 +25,7 @@ object PanelKnobs {
         "ad_preroll_gap_min", "ad_native_every_posters", "ad_daily_cap", "rewarded_vip_hours",
         "kill_switch_play", "kill_switch_download",
         "premium_access_quality", "premium_access_download", "premium_access_offline", "premium_access_no_ads", "premium_access_early", "premium_access_uhd_hdr", "premium_access_live_sports", "premium_access_ai_dub_sub", "premium_access_request_title", "premium_access_priority_support", "premium_access_download_720", "premium_access_download_1080", "premium_access_audio_boost", "premium_access_video_enhance", "premium_access_subtitle_style", "premium_access_prewarm_next", "premium_access_fast_start", "audio_boost_max_pct", "video_enhance_default", "subtitle_style_default", "prewarm_next_enabled", "download_quality_cap_free",
-        "future_tracking_enabled", "future_login_enabled", "future_login_otp_enabled", "future_sms_retriever_enabled", "future_sms_user_consent_enabled", "future_permissions_enabled", "future_permission_notifications_enabled", "future_permission_media_enabled", "future_permission_location_enabled", "future_permission_contacts_enabled", "future_permission_camera_mic_enabled",
+        "future_tracking_enabled", "ranking_beacon_enabled", "future_login_enabled", "future_login_otp_enabled", "future_sms_retriever_enabled", "future_sms_user_consent_enabled", "future_permissions_enabled", "future_permission_notifications_enabled", "future_permission_media_enabled", "future_permission_location_enabled", "future_permission_contacts_enabled", "future_permission_camera_mic_enabled",
         "ad_place_home_slider_below", "ad_place_home_rails", "ad_place_continue_watching", "ad_place_poster_grid", "ad_place_search_results", "ad_place_browse_grid", "ad_place_detail", "ad_place_detail_related", "ad_place_player_preroll", "ad_place_player_pause", "ad_place_player_midroll", "ad_place_next_episode", "ad_place_downloads", "ad_place_live_tv", "ad_place_my_list", "ad_place_profile", "ad_place_person", "ad_place_app_open", "ad_place_rewarded_vip", "ad_place_download_click", "ad_place_download_started", "ad_place_rewarded_download", "ad_home_rails_every", "ad_search_every_posters", "ad_browse_every_posters", "ad_detail_related_every", "ad_midroll_every_minutes", "ad_downloads_every_items", "ad_live_tv_every_channels", "ad_max_per_hour", "ad_max_per_session", "ad_min_session_min", "ad_app_open_gap_min", "ad_skip_after_seconds", "ad_show_to_premium", "ad_show_to_trial", "premium_access_live_tv", "premium_access_pure_cinema",
         "design_brand_color", "design_accent_color", "design_background_color", "design_surface_color", "design_text_color", "design_muted_color", "design_on_brand_color", "design_button_height_dp", "design_button_min_width_dp", "design_button_padding_h_dp", "design_button_text_sp", "design_button_radius_dp", "design_card_radius_dp", "design_poster_radius_dp", "design_poster_aspect_x100", "design_spacing_scale_pct", "design_font_scale_pct", "design_hero_height_dp", "design_rail_title_sp", "design_bottom_bar_height_dp", "design_icon_size_dp", "design_chip_radius_dp", "ui_bottom_bar_show", "ui_tab_home_show", "ui_tab_search_show", "ui_tab_live_tv_show", "ui_tab_downloads_show", "ui_tab_profile_show", "ui_tab_labels_show", "ui_tab_icons_show", "ui_tab_home_label", "ui_tab_search_label", "ui_tab_live_tv_label", "ui_tab_downloads_label", "ui_tab_profile_label", "ui_tab_order", "feature_show_play", "feature_show_download", "feature_show_trailer", "feature_show_my_list", "feature_show_search", "feature_show_live_tv", "feature_show_profile", "feature_show_continue_watching", "feature_show_more_like_this", "feature_show_quality", "feature_show_audio", "feature_show_subtitles", "feature_show_next_episode", "feature_show_shiny_buttons", "feature_show_live_inline", "feature_show_onboarding_cards", "feature_show_swipe_tabs", "feature_show_detail_inline", "feature_show_language_cards", "feature_show_language_badge", "feature_show_home_live_header", "feature_show_detail_like_share", "feature_show_score", "feature_show_short_drama", "ui_icon_tab_home", "ui_icon_tab_home_url", "ui_icon_tab_home_color", "ui_icon_tab_home_show", "ui_icon_tab_search", "ui_icon_tab_search_url", "ui_icon_tab_search_color", "ui_icon_tab_search_show", "ui_icon_tab_live_tv", "ui_icon_tab_live_tv_url", "ui_icon_tab_live_tv_color", "ui_icon_tab_live_tv_show", "ui_icon_tab_downloads", "ui_icon_tab_downloads_url", "ui_icon_tab_downloads_color", "ui_icon_tab_downloads_show", "ui_icon_tab_profile", "ui_icon_tab_profile_url", "ui_icon_tab_profile_color", "ui_icon_tab_profile_show", "ui_icon_btn_play", "ui_icon_btn_play_url", "ui_icon_btn_play_color", "ui_icon_btn_play_show", "ui_icon_btn_download", "ui_icon_btn_download_url", "ui_icon_btn_download_color", "ui_icon_btn_download_show", "ui_icon_btn_trailer", "ui_icon_btn_trailer_url", "ui_icon_btn_trailer_color", "ui_icon_btn_trailer_show", "ui_icon_btn_my_list", "ui_icon_btn_my_list_url", "ui_icon_btn_my_list_color", "ui_icon_btn_my_list_show", "helper_mode_enabled", "helper_default_on", "helper_wifi_only_default", "helper_charging_only_default", "helper_daily_cap", "helper_data_mb_day", "helper_battery_min_pct", "helper_task_link_proving", "helper_task_cache_refresh", "helper_task_metadata_refresh", "helper_task_host_feedback", "helper_reward_enabled", "helper_reward_premium_hours_day", "helper_reward_required_tasks_day", "helper_reward_required_minutes_day", "premium_for_all_enabled", "script_engine_enabled", "script_test_mode", "script_version", "script_kill_switch", "brand_app_name", "brand_header_title", "brand_tagline", "brand_about_text", "brand_support_text", "brand_support_url", "brand_privacy_text", "brand_terms_text", "text_empty", "text_welcome", "text_update", "text_maintenance", "text_play_label", "text_download_label", "config_schema_version", "config_version", "config_rollout_pct", "config_test_device", "config_kill_switch", "codec_pack_enabled", "codec_pack_version", "codec_pack_url", "codec_pack_sha256", "codec_pack_size_mb", "codec_pack_signature",
     )
@@ -97,7 +97,8 @@ object PanelKnobs {
         "subtitle_style_default" to "PanelKnobs.subtitleStyleDefault",
         "prewarm_next_enabled" to "PanelKnobs.prewarmNextEnabled",
         "download_quality_cap_free" to "PanelKnobs.downloadQualityCapFree",
-        "future_tracking_enabled" to "PanelKnobs.trackingAllowed (panel+user consent)",
+        "future_tracking_enabled" to "PanelKnobs.trackingAllowed legacy beacon fallback (panel+user consent)",
+        "ranking_beacon_enabled" to "PanelKnobs.beaconPanelAllowed/trackingAllowed (panel+user consent)",
         "future_login_enabled" to "PanelKnobs.loginAllowed",
         "future_login_otp_enabled" to "PanelKnobs.smsOtpMode manual fallback",
         "future_sms_retriever_enabled" to "PanelKnobs.smsOtpMode SMS_RETRIEVER first",
@@ -361,7 +362,19 @@ object PanelKnobs {
     fun downloadQualityCapFree(c: PanelControl) = (c.downloadQualityCapFree ?: 1080).coerceIn(480, 2160)
     /** Future toggles fail closed: only exact panel 1 enables; null/0/other = off. */
     fun futureToggle(value: Int?) = value == 1
-    fun trackingAllowed(c: PanelControl, userConsented: Boolean) = futureToggle(c.futureTrackingEnabled) && userConsented
+    /**
+     * Ranking-beacon panel leg: exact 1 on ranking_beacon_enabled
+     * (backend default 1) OR legacy future_tracking_enabled. The
+     * ranking{} beacon_enabled mirror only fills in when control{}
+     * omits the key, so an explicit panel 0 still kills beacons.
+     * Viewer consent is still required on top (see trackingAllowed
+     * and PlaybackBeacons.gateOpen); consent default unchanged.
+     */
+    fun beaconPanelAllowed(c: PanelControl, rankingBeacon: Int? = null) =
+        (c.rankingBeaconEnabled ?: rankingBeacon) == 1 ||
+            futureToggle(c.futureTrackingEnabled)
+    fun trackingAllowed(c: PanelControl, userConsented: Boolean, rankingBeacon: Int? = null) =
+        beaconPanelAllowed(c, rankingBeacon) && userConsented
     fun loginAllowed(c: PanelControl) = futureToggle(c.futureLoginEnabled)
     enum class SmsOtpMode { OFF, MANUAL, SMS_RETRIEVER, SMS_USER_CONSENT }
     /** Retriever first, User Consent second, manual OTP fallback; all panel-off by default. */

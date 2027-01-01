@@ -171,7 +171,12 @@ object PanelControlPolicy {
             "future_permissions_enabled" to ((control.futurePermissionsEnabled ?: 0) != 0),
             "future_sms_retriever_enabled" to ((control.futureSmsRetrieverEnabled ?: 0) != 0),
             "future_sms_user_consent_enabled" to ((control.futureSmsUserConsentEnabled ?: 0) != 0),
-            "future_tracking_enabled" to ((control.futureTrackingEnabled ?: 0) != 0),
+            "future_tracking_enabled" to (control.futureTrackingEnabled == 1),
+            // Persisted so a cold start before the first poll keeps
+            // the last panel beacon verdict; ranking{} mirror only
+            // fills in when control{} omits the key (explicit 0 kills).
+            "ranking_beacon_enabled" to
+                ((control.rankingBeaconEnabled ?: ranking?.beaconEnabled) == 1),
         ),
         design = run {
             val cal = java.util.Calendar.getInstance()

@@ -351,9 +351,10 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
                 // offline failure keeps the queue for next launch.
                 runCatching { CrashReportUploader.flush(this@RaddStreamApplication, apiProvider) }
                 runCatching {
+                    val panel = settingsRepository.panelControl.first()
                     PlaybackBeacons.setPanelTracking(
-                        settingsRepository.panelControl.first()
-                            .futureGateEnabled("future_tracking_enabled"),
+                        panel.futureGateEnabled("ranking_beacon_enabled") ||
+                            panel.futureGateEnabled("future_tracking_enabled"),
                     )
                 }
             }

@@ -370,6 +370,9 @@ data class PanelControl(
     @SerializedName("prewarm_next_enabled") val prewarmNextEnabled: Int? = null,
     @SerializedName("download_quality_cap_free") val downloadQualityCapFree: Int? = null,
     @SerializedName("future_tracking_enabled") val futureTrackingEnabled: Int? = null,
+    // Ranking beacons (2 Jan 2027): backend default 1, separate from
+    // future_tracking (live 0) which starved link ranking of beacons.
+    @SerializedName("ranking_beacon_enabled") val rankingBeaconEnabled: Int? = null,
     @SerializedName("future_login_enabled") val futureLoginEnabled: Int? = null,
     @SerializedName("future_login_otp_enabled") val futureLoginOtpEnabled: Int? = null,
     @SerializedName("future_sms_retriever_enabled") val futureSmsRetrieverEnabled: Int? = null,
@@ -594,6 +597,7 @@ data class RankingTuning(
     @SerializedName("quorum_networks") val quorumNetworks: Int? = null,
     @SerializedName("recipe_batch_size") val recipeBatchSize: Int? = null,
     @SerializedName("prewarm_count") val prewarmCount: Int? = null,
+    @SerializedName("beacon_enabled") val beaconEnabled: Int? = null,
     @SerializedName("decay_days") val decayDays: Int? = null,
 )
 
