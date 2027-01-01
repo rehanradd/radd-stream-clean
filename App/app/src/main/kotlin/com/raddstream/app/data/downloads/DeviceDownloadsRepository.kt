@@ -1583,10 +1583,10 @@ class DeviceDownloadsRepository @Inject constructor(
         withContext(Dispatchers.IO) {
         val handle = directDownloadHandle(url.trim())
         if (!premiumGate.tryReserve(handle)) {
-            return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
+            return@withContext DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
         }
         try {
-            return enqueueDirectUrlGated(url, title)
+            return@withContext enqueueDirectUrlGated(url, title)
         } finally {
             premiumGate.release(handle)
         }
