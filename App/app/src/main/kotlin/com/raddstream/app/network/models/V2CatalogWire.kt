@@ -349,6 +349,7 @@ data class WireDetailEpisode(
     @SerializedName("season_number")
     val seasonNumber: Int? = null,
     val title: String? = null,
+    val overview: String? = null,
     @SerializedName("air_date")
     val airDate: String? = null,
     @SerializedName("runtime_minutes")
@@ -417,6 +418,7 @@ data class WireEpisodeGuideEntry(
     @SerializedName("audio_truth") val audioTruth: String? = null,
     @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
     @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
+    val overview: String? = null,
 )
 
 /** A print's coverage block (`_print_view.coverage`). */
@@ -879,6 +881,9 @@ data class WireWorkDetailResponse(
                     subtitleTruth = entry.subtitleTruth,
                     nextAvailable = entry.nextAvailable,
                     airDate = entry.airDate,
+                    overview = entry.overview?.trim()
+                        ?.replace(Regex("\\s+"), " ")
+                        ?.takeIf { it.isNotBlank() }?.take(600),
                 )
             },
             optionGroups = buildOptionGroups(prints, baseUrl),

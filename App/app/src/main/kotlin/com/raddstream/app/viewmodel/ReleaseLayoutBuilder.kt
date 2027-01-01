@@ -288,6 +288,10 @@ data class EpisodeGroup(
     val guideSubtitleLanguages: List<String> = emptyList(),
     val guideAudioTruth: String? = null,
     val guideSubtitleTruth: String? = null,
+    /** Team2: real episode overview/runtime/air-date from guide. */
+    val overview: String? = null,
+    val runtimeMinutes: Int? = null,
+    val airDate: String? = null,
 ) {
     val bestPrint: RankedPrint? get() = prints.maxByOrNull { it.rankKey }
     val onlyPacked: Boolean get() = prints.isNotEmpty() && prints.all { it.isPacked }
@@ -593,6 +597,9 @@ object ReleaseLayoutBuilder {
                         .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct(),
                     guideAudioTruth = guide?.audioTruth,
                     guideSubtitleTruth = guide?.subtitleTruth,
+                    overview = guide?.overview,
+                    runtimeMinutes = guide?.runtimeMinutes,
+                    airDate = guide?.airDate,
                 )
             }
             SeasonGroup(

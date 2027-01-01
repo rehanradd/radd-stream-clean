@@ -11113,6 +11113,24 @@ internal fun episodeRowTitle(episode: EpisodeGroup): String {
     return "$base \u00b7 $title"
 }
 
+/** Team2: "45 min · 12 Jan 2026" from real guide data only. */
+internal fun episodeMetaLine(episode: EpisodeGroup): String? {
+    val parts = mutableListOf<String>()
+    episode.runtimeMinutes?.takeIf { it in 3..600 }?.let { mins ->
+        parts.add(if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "$mins min")
+    }
+    val raw = episode.airDate?.trim().orEmpty()
+    val seg = raw.split("-")
+    val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+    val y = seg.getOrNull(0)?.toIntOrNull()
+    val m = seg.getOrNull(1)?.toIntOrNull()
+    val d = seg.getOrNull(2)?.take(2)?.toIntOrNull()
+    if (y != null && m != null && d != null && m in 1..12 && d in 1..31) {
+        parts.add("$d ${months[m - 1]} $y")
+    }
+    return parts.joinToString(" \u00b7 ").ifBlank { null }
+}
+
 @Composable
 internal fun EpisodeListRow(
     episode: EpisodeGroup,
@@ -11298,6 +11316,25 @@ internal fun EpisodeListRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                )
+            }
+            // Team2: runtime + air date, then real episode overview
+            // (was DB/API 100%, app 0% shown). Absent = no line.
+            episodeMetaLine(episode)?.let { meta ->
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            episode.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                Text(
+                    text = overview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

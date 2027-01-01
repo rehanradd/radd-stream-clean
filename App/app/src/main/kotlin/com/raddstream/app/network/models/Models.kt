@@ -1050,6 +1050,9 @@ data class EpisodeGuideEntry(
     @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
     // APK4740: this episode's own air date (season year truth).
     @SerializedName("air_date") val airDate: String? = null,
+    // Team2: episode overview was DB/API 100% but app DTO had no
+    // field, so 0% shown. Real server text only, never invented.
+    val overview: String? = null,
 )
 
 /** Server-proved successor of one guide row (season/episode/unit). */
