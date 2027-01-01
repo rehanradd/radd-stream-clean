@@ -47,6 +47,26 @@ internal fun isOwnRedirectorUri(uri: String?): Boolean {
 internal fun terminalRedirectorDelayMs(responseCode: Int?, uri: String?): Long? =
     if (isOwnRedirectorUri(uri)) redirectorRetryDelayMs(responseCode) else null
 
+/**
+ * Before the first frame, a terminal HTTP answer from ANY host is
+ * final for this copy: Media3's default retries a dead upstream
+ * 403/404/410/429 (minimum 3 loadable retries, exponential delay)
+ * for seconds before onPlayerError, so fast failover sat behind
+ * loader retries of an address that will not heal -- the next
+ * ranked copy / same-recipe re-mint is the faster move, and the
+ * failover machine owns the band walk (selected quality stays
+ * exact, no silent ABR variant drop pre-frame). After the first
+ * frame the 3819 rule stands: an upstream segment refusal keeps
+ * Media3 retry + ABR fallback, because a transient segment or a
+ * Referer-gated variant can heal/drop inside the same copy.
+ * Pure.
+ */
+internal fun preFirstFrameTerminalDelayMs(
+    responseCode: Int?,
+    firstFrameSeen: Boolean,
+): Long? =
+    if (!firstFrameSeen) redirectorRetryDelayMs(responseCode) else null
+
 /** 502 stuck: Media3 default retries 5xx forever, starving onPlayerError
  *  host failover. Cap server errors at 3 attempts, any URI. */
 internal fun serverErrorRetryDelayMs(responseCode: Int?, errorCount: Int): Long? =
@@ -67,13 +87,19 @@ internal fun serverErrorRetryDelayMs(responseCode: Int?, errorCount: Int): Long?
 // LoadErrorHandlingPolicy supertype. Marking the class propagates the
 // instability to its users instead of hiding it.
 @UnstableApi
-class RedirectorLoadErrorPolicy : LoadErrorHandlingPolicy {
+class RedirectorLoadErrorPolicy(
+    /** Rendered-first-frame truth from the owning player; the
+     *  default keeps the old always-after-frame behaviour for
+     *  callers that cannot supply it (Live TV, previews). */
+    private val firstFrameSeen: () -> Boolean = { true },
+) : LoadErrorHandlingPolicy {
 
     private val fallback = DefaultLoadErrorHandlingPolicy()
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val code = invalidResponseCode(loadErrorInfo.exception)
         val terminal = terminalRedirectorDelayMs(code, loadErrorInfo.loadEventInfo.uri.toString())
+            ?: preFirstFrameTerminalDelayMs(code, firstFrameSeen())
             ?: serverErrorRetryDelayMs(code, loadErrorInfo.errorCount)
         if (terminal != null) return terminal
         return fallback.getRetryDelayMsFor(loadErrorInfo)
@@ -87,6 +113,10 @@ class RedirectorLoadErrorPolicy : LoadErrorHandlingPolicy {
         // location/track of the same redirector URL — the failover machine
         // owns the next move. Everything else keeps the default's fallback.
         if (terminalRedirectorDelayMs(invalidResponseCode(loadErrorInfo.exception), loadErrorInfo.loadEventInfo.uri.toString()) != null) return null
+        // Pre-frame terminal upstream answer: no ABR variant drop
+        // either -- the failover machine walks hosts/bands in rank
+        // order instead of the loader silently changing quality.
+        if (preFirstFrameTerminalDelayMs(invalidResponseCode(loadErrorInfo.exception), firstFrameSeen()) != null) return null
         return fallback.getFallbackSelectionFor(fallbackOptions, loadErrorInfo)
     }
 

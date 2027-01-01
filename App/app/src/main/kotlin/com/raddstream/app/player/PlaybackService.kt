@@ -872,7 +872,9 @@ class PlaybackService : MediaSessionService() {
                 // on every load; stream loads pass through untouched.
                 OfflineSidecarMediaSourceFactory(
                     DefaultMediaSourceFactory(dataFactory, buildSchemeAwarePlayerExtractorsFactory())
-                        .setLoadErrorHandlingPolicy(RedirectorLoadErrorPolicy()),
+                        .setLoadErrorHandlingPolicy(
+                            RedirectorLoadErrorPolicy { firstFrameSeen },
+                        ),
                     sidecarsForUri = { uri -> offlineSidecarsFor(uri) },
                     localDelegate = DefaultMediaSourceFactory(
                         localDataFactory, buildSchemeAwarePlayerExtractorsFactory(),
@@ -1768,17 +1770,16 @@ class PlaybackService : MediaSessionService() {
             }
             val exo = player ?: return@launch
             if (tryLocalStartRecovery(bundle, rendition)) return@launch
+            // Beacon truth first: a fallback load finalises this
+            // session synchronously, so noting the timeout after it
+            // left the hung copy "abandoned" and poisoned the next
+            // copy's session with a timeout it never had.
+            beaconRecorder.noteWatchdogTimeout()
             // 3864: start timeout = try next host/band, not only machine hops.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "start timed out", preferNextRecipe = true)
-            ) {
-                beaconRecorder.noteWatchdogTimeout()
-                return@launch
-            }
-            if (trySoleCopyStartRecovery(bundle, rendition)) {
-                beaconRecorder.noteWatchdogTimeout()
-                return@launch
-            }
+            ) return@launch
+            if (trySoleCopyStartRecovery(bundle, rendition)) return@launch
             val machine = failover ?: return@launch
             val decision = machine.onFailure(
                 "start timed out after ${StartDeadline.START_WATCHDOG_MS / 1_000} s with no first frame",
@@ -1790,9 +1791,6 @@ class PlaybackService : MediaSessionService() {
                 beforeFirstFrame = true,
                 isLocalCopyAttempt = lastLoadedWasLocalCopy,
             )
-            // The beacon counts a hung start as a failure of this load; the
-            // session finalises when the hop replaces it.
-            beaconRecorder.noteWatchdogTimeout()
             applyDecision(bundle, decision, preservePositionMs = lastKnownPositionMs)
         }
         // The per-rung stall timer (3 Dec 2026, Doraemon): the same
@@ -1858,6 +1856,11 @@ class PlaybackService : MediaSessionService() {
             }
             player ?: return@launch
             if (tryLocalStartRecovery(bundle, rendition)) return@launch
+            // Same beacon truth as the watchdog: a rung abandoned
+            // silent at 6 s is a failed start, not "abandoned" --
+            // this path noted nothing, so ranking never learned
+            // the copy hung. Note before any fallback load.
+            beaconRecorder.noteWatchdogTimeout()
             // 3864: rung stall = try next host/band first.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "rung stalled", preferNextRecipe = true)
@@ -2313,6 +2316,39 @@ class PlaybackService : MediaSessionService() {
             beaconRecorder.finishCurrent()
         }
         finished?.let { recordBeacon(it) }
+    }
+
+    private var earlyBeaconJob: Job? = null
+
+    /**
+     * Early played proof for ranking: first frame alone can be one
+     * frozen frame, so wait until the playhead has really advanced
+     * (~3 s of media), then send the played snapshot at once -- the
+     * next viewer should rank this copy high within seconds, not
+     * when this session eventually ends. Two checks (6 s, +12 s)
+     * cover a slow first buffer; a paused viewer simply never
+     * triggers it and the final beacon still reports at the end.
+     * A hop to another copy re-arms via its own first frame; the
+     * recorder's once-per-session latch keeps it to one snapshot.
+     */
+    private fun scheduleEarlyPlayedBeacon() {
+        earlyBeaconJob?.cancel()
+        val startPositionMs = runCatching { player?.currentPosition ?: 0L }
+            .getOrDefault(0L)
+        earlyBeaconJob = scope.launch {
+            for (waitMs in longArrayOf(6_000L, 12_000L)) {
+                delay(waitMs)
+                val exo = player ?: return@launch
+                if (!firstFrameSeen) return@launch
+                val advancedMs = runCatching { exo.currentPosition }
+                    .getOrDefault(0L) - startPositionMs
+                if (advancedMs >= 3_000L) {
+                    beaconRecorder.earlyPlayedBeacon()
+                        ?.let { recordBeacon(it) }
+                    return@launch
+                }
+            }
+        }
     }
 
     /** Record one finished beacon + its log-safe diagnostic line. */
@@ -2944,6 +2980,15 @@ class PlaybackService : MediaSessionService() {
         // load — up to 6.4 s of backoff — cannot fire a second failover
         // for the same stall.
         midPlayWatchdog.resetProgress()
+        // Beacon truth: this copy froze mid-play. Without a note it
+        // finalised as clean "played" (first frame seen, no error),
+        // so ranking kept promoting a copy that stalls. Note before
+        // the fallback load finalises the session. An early played
+        // beacon may already have ridden -- played-then-froze is
+        // both truths, same sid.
+        beaconRecorder.noteError(
+            com.raddstream.app.data.PlaybackBeaconErrors.TIMEOUT,
+        )
         val active = store.activeRendition()
         val stallSummary = if (voiceFreeze) "Voice playing, video frame frozen" else "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
         if (!midPlayWatchdog.noteWatchdogFailover()) {
@@ -3188,6 +3233,7 @@ class PlaybackService : MediaSessionService() {
         }
         disarmStartWatchdog()
         beaconRecorder.noteFirstFrame()
+        scheduleEarlyPlayedBeacon()
         beaconRecorder.noteBufferingEnded()
         store.autoQuality.noteBufferingEnded(SystemClock.elapsedRealtime())
         // Session 155: the start error (if any) is spent — a later
@@ -3448,6 +3494,9 @@ class PlaybackService : MediaSessionService() {
                 )
             ) {
                 nativeSubtitleLegDropped = true
+                // The noted error was the subtitle leg's; the video
+                // copy must not finalise as failed for it.
+                beaconRecorder.clearError()
                 val active = store.activeRendition()
                 if (active != null) {
                     pendingResumeMs = lastKnownPositionMs
@@ -3729,6 +3778,12 @@ class PlaybackService : MediaSessionService() {
         // episode. Failover it as a failed start (guard preserved)
         // instead of offering the next episode over a black screen.
         if (!firstFrameSeen) {
+            // Beacon truth: ended with no frame = failed start
+            // (truncated/empty copy), not "abandoned". Note before
+            // any fallback load finalises the session.
+            beaconRecorder.noteError(
+                com.raddstream.app.data.PlaybackBeaconErrors.PARSE,
+            )
             // 3872: ended-before-frame is a refused copy — next host first.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "ended before first frame", preferNextRecipe = true)

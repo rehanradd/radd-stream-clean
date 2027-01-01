@@ -646,6 +646,16 @@ class FailoverStateMachine(
         const val MAX_HOP_BACKOFF_MS: Long = 6_400L
 
         /**
+         * Pre-first-frame hop cap: the viewer is staring at black,
+         * so the doubling wait (0.8/1.6/3.2/6.4 s) must not stack
+         * ~13 s of pure waiting across a dead ladder. 1.6 s still
+         * spaces redirector presses (the 429 bucket is per-minute
+         * and max_ranks bounds the walk); mid-play hops keep the
+         * full cap, where a picture is already on screen.
+         */
+        const val MAX_START_HOP_BACKOFF_MS: Long = 1_600L
+
+        /**
          * 9 Dec 2026 (re-mint, G2): how many times one rendition may be
          * re-minted in one play session before the machine gives up on this
          * copy and advances to the next rank (EXPIRED_LINK handoff only when
@@ -723,10 +733,12 @@ class FailoverStateMachine(
      * inside the 50 s start watchdog — a hop must never wait so long the
      * watchdog fires first. Hop 1 waits backoffMs, hop 2 twice that, and so on.
      */
-    private fun nextHopBackoffMs(): Long {
+    private fun nextHopBackoffMs(beforeFirstFrame: Boolean = false): Long {
         hops += 1
         val multiplier = 1L shl minOf(hops - 1, 4)
-        return minOf(policy.backoffMs * multiplier, MAX_HOP_BACKOFF_MS)
+        val cap = if (beforeFirstFrame) MAX_START_HOP_BACKOFF_MS
+            else MAX_HOP_BACKOFF_MS
+        return minOf(policy.backoffMs * multiplier, cap)
     }
 
     /**
@@ -734,9 +746,14 @@ class FailoverStateMachine(
      * (1-based) — the policy backoff, doubling per attempt, capped like a
      * hop so a re-mint never waits past the start watchdog.
      */
-    private fun nextReMintBackoffMs(usedSoFar: Int): Long {
+    private fun nextReMintBackoffMs(
+        usedSoFar: Int,
+        beforeFirstFrame: Boolean = false,
+    ): Long {
         val multiplier = 1L shl minOf(usedSoFar - 1, 4)
-        return minOf(policy.backoffMs * multiplier, MAX_HOP_BACKOFF_MS)
+        val cap = if (beforeFirstFrame) MAX_START_HOP_BACKOFF_MS
+            else MAX_HOP_BACKOFF_MS
+        return minOf(policy.backoffMs * multiplier, cap)
     }
 
     /** Index chosen at bundle load time, or null when no candidate is directly playable. */
@@ -934,7 +951,7 @@ class FailoverStateMachine(
                 _log.add(reMintRecord)
                 return FailoverDecision.ReMint(
                     index,
-                    nextReMintBackoffMs(usedSoFar),
+                    nextReMintBackoffMs(usedSoFar, beforeFirstFrame),
                     reMintRecord,
                 )
             }
@@ -942,7 +959,10 @@ class FailoverStateMachine(
             // still play. Advance to next rank; handoff only
             // when no candidate remains (advanceToNextRank).
             val record = FailoverRecord(current.rank, current.releaseId, current.displayLabel(), displaySummary, "expired")
-            return advanceToNextRank(index, displaySummary, record, HandoffWhy.EXPIRED_LINK)
+            return advanceToNextRank(
+                index, displaySummary, record, HandoffWhy.EXPIRED_LINK,
+                beforeFirstFrame = beforeFirstFrame,
+            )
         }
         if (isGateRefusal) {
             // The gate refused the whole rung: no retry, no same-rung hop — the next
@@ -951,7 +971,10 @@ class FailoverStateMachine(
                 current.rank, current.releaseId, current.displayLabel(),
                 displaySummary, "gate refused this rung",
             )
-            return advanceToNextRank(index, displaySummary, record, HandoffWhy.GATE_REFUSED)
+            return advanceToNextRank(
+                index, displaySummary, record, HandoffWhy.GATE_REFUSED,
+                beforeFirstFrame = beforeFirstFrame,
+            )
         }
         if (isRateLimited && index !in rateLimitRetryUsedByIndex) {
             // Batch5 instant: one silent wait+retry (bucket refills)
@@ -1067,10 +1090,13 @@ class FailoverStateMachine(
                         streamId = backup.first,
                         playUrl = backup.second,
                         record = record.copy(action = "hopped to a runner-up of this rung"),
-                        backoffMs = nextHopBackoffMs(),
+                        backoffMs = nextHopBackoffMs(beforeFirstFrame),
                     )
                 }
-                advanceToNextRank(index, displaySummary, record)
+                advanceToNextRank(
+                    index, displaySummary, record,
+                    beforeFirstFrame = beforeFirstFrame,
+                )
             }
         }
     }
@@ -1085,6 +1111,7 @@ class FailoverStateMachine(
         displaySummary: String,
         record: FailoverRecord,
         handoffWhy: HandoffWhy = HandoffWhy.NO_CANDIDATE_LEFT,
+        beforeFirstFrame: Boolean = false,
     ): FailoverDecision {
         ranksBurned += 1
         // Batch D: failover never climbs silently. A known higher
@@ -1137,7 +1164,7 @@ class FailoverStateMachine(
             probe != null && ranksBurned < policy.maxRanks -> {
                 activeIndex = probe
                 val target = renditions[probe]
-                FailoverDecision.Advance(probe, target.displayLabel(), record, backoffMs = nextHopBackoffMs())
+                FailoverDecision.Advance(probe, target.displayLabel(), record, backoffMs = nextHopBackoffMs(beforeFirstFrame))
             }
             probe != null && ranksBurned >= policy.maxRanks -> {
                 // §5: never beyond max_ranks, even if a later rank looks alive.

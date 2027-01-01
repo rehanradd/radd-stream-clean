@@ -65,6 +65,13 @@ data class PlaybackBeacon(
      *  treats a "played" claim without it as a mint claim, never a
      *  play, so it cannot move ranking. */
     @SerializedName("first_frame_ms") val firstFrameMs: Long? = null,
+    /** True for the early "this copy really played" snapshot sent
+     *  seconds after the first frame (same sid as the final beacon
+     *  for the session, when one follows). Ranking must count a
+     *  sid once: the early beacon proves the play promptly so the
+     *  next viewer ranks this copy high; a later final beacon with
+     *  the same sid only adds how it ended (stalls/error). */
+    @SerializedName("early") val early: Boolean = false,
 ) {
     /**
      * The store's form: Gson, not the framework's `org.json` — the framework

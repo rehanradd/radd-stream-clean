@@ -55,6 +55,7 @@ class PlaybackBeaconRecorder(
         var firstFrameMs: Long? = null,
         var errorCode: String? = null,
         var httpStatus: Int = 0,
+        var earlySent: Boolean = false,
     )
 
     private var current: Session? = null
@@ -129,6 +130,29 @@ class PlaybackBeaconRecorder(
         }
     }
 
+    /**
+     * Early played proof: a first frame landed, no error, and the
+     * caller verified the playhead really advanced. Returns the
+     * snapshot beacon once per session (same sid as the final), or
+     * null when not proven / already sent. Without this the only
+     * "played" signal was finishCurrent() at load end, so a copy
+     * watched for an hour taught ranking nothing until it ended —
+     * and nothing at all if the process died first.
+     */
+    fun earlyPlayedBeacon(): PlaybackBeacon? {
+        val session = current ?: return null
+        if (!session.firstFrameSeen || session.errorCode != null) return null
+        if (session.earlySent) return null
+        session.earlySent = true
+        return snapshot(session, PlaybackBeaconOutcomes.PLAYED, early = true)
+    }
+
+    /** Retract a noted error: it belonged to a leg that was dropped
+     *  (native subtitle sidecar), not to the copy being ranked. */
+    fun clearError() {
+        current?.let { it.errorCode = null; it.httpStatus = 0 }
+    }
+
     /** A start timeout: the load hung with no first frame. Counts as a failure. */
     fun noteWatchdogTimeout() {
         noteError(PlaybackBeaconErrors.TIMEOUT)
@@ -149,7 +173,19 @@ class PlaybackBeaconRecorder(
             session.firstFrameSeen -> PlaybackBeaconOutcomes.PLAYED
             else -> PlaybackBeaconOutcomes.ABANDONED
         }
-        return PlaybackBeacon(
+        // Clean play already proven by the early beacon: a second
+        // identical "played" would double-count the sid on a server
+        // that does not dedupe. A final still rides when something
+        // happened after the proof (error, stall, rebuffer) — that
+        // is new truth about how the copy ended.
+        if (session.earlySent && outcome == PlaybackBeaconOutcomes.PLAYED &&
+            session.stalls == 0 && session.rebufferMs == 0L
+        ) return null
+        return snapshot(session, outcome, early = false)
+    }
+
+    private fun snapshot(session: Session, outcome: String, early: Boolean) =
+        PlaybackBeacon(
             sid = session.sid,
             streamId = session.streamId,
             band = session.band,
@@ -164,8 +200,8 @@ class PlaybackBeaconRecorder(
             net = session.net,
             httpStatus = session.httpStatus,
             firstFrameMs = session.firstFrameMs,
+            early = early,
         )
-    }
 }
 
 /**
