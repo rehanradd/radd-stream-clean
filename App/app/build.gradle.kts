@@ -173,10 +173,15 @@ android {
         // Stable debug identity: same key every CI run, so a new
         // candidate installs over the old one (no package conflict).
         getByName("debug") {
-            storeFile = rootProject.file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // debug.keystore was removed from the repo (7d370e7); only use
+            // it when present, otherwise AGP's generated debug key applies.
+            val debugKeystore = rootProject.file("debug.keystore")
+            if (debugKeystore.exists()) {
+                storeFile = debugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
         create("release") {
             val keystoreBase64 = System.getenv("KEYSTORE_BASE64") ?: ""
