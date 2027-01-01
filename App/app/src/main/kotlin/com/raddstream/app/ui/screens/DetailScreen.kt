@@ -2667,15 +2667,11 @@ internal fun DetailContent(
                     onNextEpisode = if (playEnabled) {
                         nextEpisodeTarget?.let { target ->
                             {
-                                guardPremiumPrimary(
-                                    localPlay = false,
-                                    targetSeason = target.first,
-                                    targetEpisode = target.second,
-                                ) {
-                                    onSelectEpisodeRowSeason(target.first)
-                                    selectedEpisodeState = target.second
-                                    onPlayEpisode(target.first, target.second)
-                                }
+                                // onPlayEpisode caller guards Premium
+                                // episode lock (guardPremiumEpisode).
+                                onSelectEpisodeRowSeason(target.first)
+                                selectedEpisodeState = target.second
+                                onPlayEpisode(target.first, target.second)
                             }
                         }
                     } else {
