@@ -998,14 +998,20 @@ object PanelKnobs {
             codecPromptButton = clean(t.codecPromptButton, 40),
             codecPromptLater = clean(t.codecPromptLater, 40),
         ).also {
-            it.premiumTrialDays = t.premiumTrialDays
-            it.premiumFreeEpisodeLimit = t.premiumFreeEpisodeLimit
-            it.premiumFreeQualityCap = t.premiumFreeQualityCap
-            it.premiumFreeDownloadLimit = t.premiumFreeDownloadLimit
-            it.premiumFreeMyListLimit = t.premiumFreeMyListLimit
-            it.premiumFreeLiveTvLimit = t.premiumFreeLiveTvLimit
-            it.premiumPriceText = t.premiumPriceText
-            it.premiumTrialEnabled = t.premiumTrialEnabled
+            // Codec/rule copy() chain drops body-var plan fields:
+            // recompute from panel params, never from t (defaults).
+            it.premiumTrialDays = (premiumTrialDays ?: c.premiumTrialDays ?: d.premiumTrialDays).coerceIn(0, 90)
+            it.premiumFreeEpisodeLimit = (premiumFreeEpisodes ?: c.premiumFreeEpisodes ?: d.premiumFreeEpisodeLimit).coerceIn(0, 100)
+            it.premiumFreeQualityCap = (premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
+                ?: c.premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
+                ?: d.premiumFreeQualityCap)
+                .trim().lowercase().takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+            it.premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000)
+            it.premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000)
+            it.premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000)
+            it.premiumPriceText = (premiumPriceText?.takeIf { x -> x.isNotBlank() }
+                ?: c.premiumPriceText?.takeIf { x -> x.isNotBlank() } ?: "").trim().take(80)
+            it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
         }
     }
 }
