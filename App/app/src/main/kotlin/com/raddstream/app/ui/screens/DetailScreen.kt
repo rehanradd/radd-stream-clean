@@ -756,7 +756,7 @@ fun DetailScreen(
             design.premiumFreeDownloadLimit)
     fun showDownloadLimitSheet() {
         showPremiumSheet(
-            "More than ${design.premiumFreeDownloadLimit} downloads",
+            "Free downloads full (${design.premiumFreeDownloadLimit})",
             listOf("${design.premiumFreeDownloadLimit} free downloads"))
     }
     LaunchedEffect(Unit) { viewModel.onDetailVisible() }
@@ -2667,9 +2667,15 @@ internal fun DetailContent(
                     onNextEpisode = if (playEnabled) {
                         nextEpisodeTarget?.let { target ->
                             {
-                                onSelectEpisodeRowSeason(target.first)
-                                selectedEpisodeState = target.second
-                                onPlayEpisode(target.first, target.second)
+                                guardPremiumPrimary(
+                                    localPlay = false,
+                                    targetSeason = target.first,
+                                    targetEpisode = target.second,
+                                ) {
+                                    onSelectEpisodeRowSeason(target.first)
+                                    selectedEpisodeState = target.second
+                                    onPlayEpisode(target.first, target.second)
+                                }
                             }
                         }
                     } else {
@@ -7235,8 +7241,11 @@ private fun DetailLanguageDropdown(
             label.startsWith("${chip.label} ", ignoreCase = true) ||
             label.startsWith("${chip.label}(", ignoreCase = true)
     }
-    val sheetCurrentLabel = liveTrackTrimmed?.takeIf { !liveTrackMatchesChip }
-        ?: label.takeIf { !pillMatchesChip }
+    val sheetCurrentLabel = if (liveTrackTrimmed != null) {
+        liveTrackTrimmed.takeIf { !liveTrackMatchesChip }
+    } else {
+        label.takeIf { !pillMatchesChip }
+    }
     val showLiveTrackRow = sheetCurrentLabel != null
     val selectedFill = androidx.compose.ui.graphics.lerp(
         MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -7340,9 +7349,14 @@ private fun DetailLanguageDropdown(
                     }
                 }
                 chips.forEach { chip ->
-                    val isSelected = !showLiveTrackRow && detailLanguageChipSelected(
-                        chip, chips, selectedAudio,
-                    )
+                    val isSelected = when {
+                        liveTrackMatchesChip -> liveTrackTrimmed != null && (
+                            liveTrackTrimmed.equals(chip.label, true) ||
+                            liveTrackTrimmed.startsWith("${chip.label} ", true) ||
+                            liveTrackTrimmed.startsWith("${chip.label}(", true))
+                        showLiveTrackRow -> false
+                        else -> detailLanguageChipSelected(chip, chips, selectedAudio)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -9167,7 +9181,9 @@ internal fun DetailQualitySheetContent(
                                 onClick = { pickedMovieBand = null },
                                 label = {
                                     Text(
-                                        text = (sheet.recommendedBand ?: selectedMovieRow?.band)?.let {
+                                        text = (sheet.recommendedBand?.takeIf { it !in premiumLockedBands }
+                                            ?: selectedMovieRow?.band?.takeIf { it !in premiumLockedBands }
+                                            ?: liveMovieRows.firstOrNull { it.band !in premiumLockedBands }?.band)?.let {
                                             "Auto \u00b7 " + com.raddstream.app.viewmodel.shortBandLabel(it)
                                         } ?: "Auto",
                                         style = raddChipTextStyle(), maxLines = 1)

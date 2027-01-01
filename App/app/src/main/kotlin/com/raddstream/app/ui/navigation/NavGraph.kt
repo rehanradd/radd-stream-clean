@@ -1023,8 +1023,12 @@ fun RaddStreamNavGraph(
     posterPrefetchViewModel: PosterPrefetchViewModel = hiltViewModel(),
 ) {
     var premiumLimitSheet by remember { mutableStateOf(false) }
+    // Stale-sheet guard: a notice from before this composition
+    // (rotation / re-entry) must not replay the sheet.
+    val initialPremiumNotice = remember { premiumLimitNotice }
     LaunchedEffect(premiumLimitNotice) {
-        if (premiumLimitNotice > 0L) premiumLimitSheet = true
+        if (premiumLimitNotice > 0L &&
+            premiumLimitNotice != initialPremiumNotice) premiumLimitSheet = true
     }
     if (premiumLimitSheet) {
         com.raddstream.app.ui.components.PremiumLockSheet(

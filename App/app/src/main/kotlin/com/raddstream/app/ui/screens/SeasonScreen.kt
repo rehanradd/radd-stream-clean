@@ -908,7 +908,19 @@ fun SeasonScreen(
                             }
                         },
                         onDownloadOption = { option ->
-                            if (option.band in premiumLockedBands ||
+                            if (premiumDownloadLimitReached() &&
+                                option.band !in premiumLockedBands &&
+                                !premiumTitleLocked &&
+                                !PremiumLockPolicy.targetLocked(
+                                    design.premiumEnabled, premiumIsVip,
+                                    design.premiumForAll, premiumRules,
+                                    premiumTitleId,
+                                    sheet.wholeSeasonNumber ?: sheet.season,
+                                    sheet.episode)) {
+                                showPremiumSheet(
+                                    "Free downloads full (${design.premiumFreeDownloadLimit})",
+                                    listOf("${design.premiumFreeDownloadLimit} free downloads"))
+                            } else if (option.band in premiumLockedBands ||
                                 premiumTitleLocked ||
                                 PremiumLockPolicy.targetLocked(
                                     design.premiumEnabled, premiumIsVip,
@@ -955,7 +967,17 @@ fun SeasonScreen(
                         episodeDownloadable = viewModel::episodeHasDownloadCopy,
                         onSelectEpisodes = viewModel::openBatchDownloadSheet,
                         onStartBatch = { band, targets ->
-                            if (band in premiumLockedBands || premiumTitleLocked ||
+                            if (premiumDownloadLimitReached(targets.size) &&
+                                band !in premiumLockedBands && !premiumTitleLocked &&
+                                !PremiumLockPolicy.batchLocked(
+                                    design.premiumEnabled, premiumIsVip,
+                                    design.premiumForAll, premiumRules,
+                                    premiumTitleId,
+                                    targets.map { it.season to it.episode })) {
+                                showPremiumSheet(
+                                    "Free downloads full (${design.premiumFreeDownloadLimit})",
+                                    listOf("${design.premiumFreeDownloadLimit} free downloads"))
+                            } else if (band in premiumLockedBands || premiumTitleLocked ||
                                 PremiumLockPolicy.batchLocked(
                                     design.premiumEnabled, premiumIsVip,
                                     design.premiumForAll, premiumRules,

@@ -68,7 +68,14 @@ class FavoritesRepository @Inject constructor(
         val design = runCatching {
             settingsRepository.panelControl.first().design
         }.getOrNull() ?: return false
-        val isVip = syncAccountRepository.entitlement.value?.vip == true
+        val ent = syncAccountRepository.entitlement.value
+        val nowSec = System.currentTimeMillis() / 1000.0
+        val trialLeft = runCatching {
+            settingsRepository.trialSecondsRemaining.first()
+        }.getOrDefault(0.0)
+        val isVip = (ent?.vip == true &&
+            (ent.vipUntil <= 0.0 || ent.vipUntil > nowSec)) ||
+            trialLeft > 0.0
         val count = favoriteDao.getAllFavorites().first().size
         val reached = PremiumLockPolicy.limitReached(
             design.premiumEnabled, isVip, design.premiumForAll,

@@ -821,6 +821,8 @@ class PlayerViewModel @Inject constructor(
     private var wifiOnlyDownloads: Boolean = true
     // Lane10 dead knobs, live from panelControl collect below.
     private var panelRaceHosts: Int = RecipeWavePolicy.BATCH_LIMIT
+    private var premiumDesign: com.raddstream.app.data.AppDesignTokens? = null
+    private var premiumNextBlocked: Boolean = false
     private var panelSpeedMax: Float = 4f
     private var panelPrewarmNext: Boolean = true
     private var panelAudioBoostMaxPct: Int = 200
@@ -887,7 +889,9 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             syncAccountRepository.entitlement.collect { earned ->
-                syncEntitled = earned?.vip == true
+                syncEntitled = earned?.vip == true &&
+                    (earned.vipUntil <= 0.0 ||
+                        earned.vipUntil > System.currentTimeMillis() / 1000.0)
                 // A membership approved mid-playback should make its rungs selectable now,
                 // not after the next episode.
                 armQualityChoices()
@@ -927,6 +931,7 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
+                premiumDesign = panel.design
                 panelRaceHosts = panel.raceHosts
                 panelSpeedMax = panel.speedMax
                 panelPrewarmNext = panel.prewarmNextEnabled
@@ -8196,7 +8201,9 @@ class PlayerViewModel @Inject constructor(
             val fallbackPostId = target.id.takeIf { it > 0 } ?: scopeForNext?.postId?.takeIf { it > 0 }
             // Skip notice fires in openNextEpisode once the real
             // successor is known — never before, never twice.
+            premiumNextBlocked = false
             if (openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true, resolveToken = resolveToken)) return@launch
+            if (premiumNextBlocked) return@launch
             _events.emit(
                 PlayerEvent.PlayNextEpisode(
                     workKey = target.workKey,
@@ -9022,6 +9029,26 @@ class PlayerViewModel @Inject constructor(
                 return true
             }
         }
+        // Premium next/prev lock (online only; downloaded local
+        // above is the viewer's own file). Retry of the episode
+        // already playing is not a new unlock.
+        val design = premiumDesign
+        val isCurrent = season == _ui.value.currentSeason &&
+            episode == _ui.value.currentEpisode
+        if (design != null && !isCurrent &&
+            PremiumLockPolicy.episodeLocked(
+                design.premiumEnabled, syncEntitled, design.premiumForAll,
+                PremiumLockPolicy.Rules(
+                    freeEpisodeLimit = design.premiumFreeEpisodeLimit),
+                postId?.takeIf { it > 0 }
+                    ?: store.currentSyncScope()?.postId ?: 0,
+                season, episode)) {
+            premiumNextBlocked = true
+            _events.emit(PlayerEvent.Message(
+                "Season $season Episode $episode is Premium. " +
+                    "Free: Season 1 Episodes 1-${design.premiumFreeEpisodeLimit}."))
+            return false
+        }
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
         // Lane C final: Prev/Retry are exact — the probe-up lookup
         // reopened the episode already playing (Prev E7->E6 missing
@@ -9054,6 +9081,18 @@ class PlayerViewModel @Inject constructor(
         // Lookup finished after a newer tap: stale identity dropped.
         if (dropStaleEpisodeResolve(resolveToken, prepared.season, prepared.episode, "openNextEpisode")) {
             return true
+        }
+        val design2 = premiumDesign
+        if (design2 != null && (prepared.season != season || prepared.episode != episode) &&
+            PremiumLockPolicy.episodeLocked(
+                design2.premiumEnabled, syncEntitled, design2.premiumForAll,
+                PremiumLockPolicy.Rules(
+                    freeEpisodeLimit = design2.premiumFreeEpisodeLimit),
+                cachePostId, prepared.season, prepared.episode)) {
+            premiumNextBlocked = true
+            _events.emit(PlayerEvent.Message(
+                "Season ${prepared.season} Episode ${prepared.episode} is Premium."))
+            return false
         }
         if (!exactOnly) {
             PlayerAuditPolicy.episodeSkipNotice(season, episode, prepared.season, prepared.episode)

@@ -546,13 +546,18 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
+    // Hero migration (1 Jan 2027): old builds persisted the old
+    // default false, freezing the hero forever even with panel
+    // hero_autoplay=true. v2 key ignores that stored false; a
+    // viewer who turns it off now writes v2 and is honoured.
     val autoplayPreviews: Flow<Boolean> = dataStore.safeData().map { preferences ->
-        preferences[AUTOPLAY_PREVIEWS_KEY] ?: true
+        preferences[AUTOPLAY_PREVIEWS_V2_KEY] ?: true
     }
 
     suspend fun saveAutoplayPreviews(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[AUTOPLAY_PREVIEWS_KEY] = enabled
+            preferences[AUTOPLAY_PREVIEWS_V2_KEY] = enabled
         }
     }
 
@@ -1281,14 +1286,14 @@ class ServerSettingsRepository @Inject constructor(
      */
     val freeQualityCap: Flow<String> = dataStore.safeData().map { preferences ->
         (preferences[FREE_QUALITY_CAP_KEY] ?: "720p")
-            .takeIf { it == "480p" || it == "720p" } ?: "720p"
+            .takeIf { it in setOf("480p", "720p", "1080p") } ?: "720p"
     }.distinctUntilChanged()
 
     /** Record one received free quality cap, from the same successful poll as [saveTheme]. */
     suspend fun saveFreeQualityCap(cap: String) {
         dataStore.edit { preferences ->
             preferences[FREE_QUALITY_CAP_KEY] =
-                cap.takeIf { it == "480p" || it == "720p" } ?: "720p"
+                cap.takeIf { it in setOf("480p", "720p", "1080p") } ?: "720p"
         }
     }
 
@@ -2167,6 +2172,7 @@ class ServerSettingsRepository @Inject constructor(
         private val AUTOPLAY_NEXT_KEY = booleanPreferencesKey("player_autoplay_next")
         private val AUTO_PIP_KEY = booleanPreferencesKey("player_auto_pip")
         private val AUTOPLAY_PREVIEWS_KEY = booleanPreferencesKey("player_autoplay_previews")
+        private val AUTOPLAY_PREVIEWS_V2_KEY = booleanPreferencesKey("player_autoplay_previews_v2")
         private val DEFAULT_QUALITY_KEY = stringPreferencesKey("player_default_quality")
         private val PLAYBACK_SPEED_KEY = floatPreferencesKey("player_playback_speed")
         private val ASPECT_MODE_KEY = stringPreferencesKey("player_aspect_mode")

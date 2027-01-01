@@ -246,7 +246,11 @@ fun LiveTvScreen(
         val channelIndex = state.channels
             .distinctBy { "${it.id}|${it.streamId}" }
             .indexOfFirst { it.id == channel.id && it.streamId == channel.streamId }
-        if (PremiumLockPolicy.liveChannelLocked(
+        // Fallback/deep-link channel not in the list: index -1
+        // must fail closed, never read as first/free channel.
+        if (channelIndex < 0 && PremiumLockPolicy.locksVisible(
+                design.premiumEnabled, premiumIsVip, design.premiumForAll) ||
+            PremiumLockPolicy.liveChannelLocked(
                 design.premiumEnabled, premiumIsVip, design.premiumForAll,
                 channelIndex, design.premiumFreeLiveTvLimit)) {
             premiumSheet = PremiumLockSheetState.forLock(

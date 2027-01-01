@@ -289,11 +289,11 @@ data class VipRemoteConfig(
     ).also {
         it.premiumTrialDays = premiumTrialDays
         it.premiumFreeEpisodes = premiumFreeEpisodes
-        it.premiumFreeQualityCap = premiumFreeQualityCap ?: ""
+        it.premiumFreeQualityCap = premiumFreeQualityCap
         it.premiumFreeDownloadLimit = premiumFreeDownloadLimit
         it.premiumFreeMyListLimit = premiumFreeMyListLimit
         it.premiumFreeLiveTvLimit = premiumFreeLiveTvLimit
-        it.premiumPriceText = premiumPriceText ?: ""
+        it.premiumPriceText = premiumPriceText
         it.premiumTrialEnabled = premiumTrialEnabled
     }
 

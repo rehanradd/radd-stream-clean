@@ -230,6 +230,25 @@ class SmartDownloadsRunner @Inject constructor(
         val watched = episodeProgressFor(watchedRows)
             .filterValues { it.watched }.keys
         val kept = keptHandles()
+        // Premium plan: Smart Downloads must not bypass the free
+        // download limit or fetch a locked episode in background.
+        val design = runCatching {
+            settingsRepository.panelControl.first().design
+        }.getOrNull()
+        if (design != null) {
+            val ent = syncAccountRepository.entitlement.value
+            val isVip = ent?.vip == true &&
+                (ent.vipUntil <= 0.0 ||
+                    ent.vipUntil > System.currentTimeMillis() / 1000.0)
+            val count = deviceDownloads.downloads.value.count {
+                it.state != com.raddstream.app.data.downloads.DeviceDownloadState.FAILED
+            }
+            if (com.raddstream.app.viewmodel.PremiumLockPolicy.limitReached(
+                    design.premiumEnabled, isVip, design.premiumForAll,
+                    count, design.premiumFreeDownloadLimit)) {
+                return SeriesOutcome.Skipped
+            }
+        }
         val candidate = SmartDownloadsPlanner.nextEpisode(
             seasons = layout.seasons,
             watched = watched,
@@ -252,6 +271,19 @@ class SmartDownloadsRunner @Inject constructor(
                 }.getOrNull(),
             ),
         ) ?: return SeriesOutcome.Skipped
+        if (design != null) {
+            val ent2 = syncAccountRepository.entitlement.value
+            val isVip2 = ent2?.vip == true &&
+                (ent2.vipUntil <= 0.0 ||
+                    ent2.vipUntil > System.currentTimeMillis() / 1000.0)
+            if (com.raddstream.app.viewmodel.PremiumLockPolicy.episodeLocked(
+                    design.premiumEnabled, isVip2, design.premiumForAll,
+                    com.raddstream.app.viewmodel.PremiumLockPolicy.Rules(
+                        freeEpisodeLimit = design.premiumFreeEpisodeLimit),
+                    postId, candidate.season, candidate.episode)) {
+                return SeriesOutcome.Skipped
+            }
+        }
         // REA #5: the budget is checked per candidate, not per pass — a
         // candidate that does not fit is skipped, and a later series with
         // a smaller (or unstated) size may still fit.

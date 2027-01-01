@@ -32,19 +32,19 @@ object VipQualityGate {
      * 480p, so the 720p wording is the only other one — a cap the server
      * never sends reads as 480p, the standing launch default.
      */
-    fun lockedMessage(freeQualityCap: String): String =
-        if (freeQualityCap == "480p") {
-            "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them."
-        } else {
-            LOCKED_MESSAGE
-        }
+    fun lockedMessage(freeQualityCap: String): String = when (freeQualityCap) {
+        "480p" -> "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them."
+        "1080p" -> "4K sources are part of VIP. Upgrade to unlock them."
+        else -> LOCKED_MESSAGE
+    }
 
     fun isPremiumResolution(resolution: Resolution): Boolean =
         resolution == Resolution.R2160 || resolution == Resolution.R1080
 
     /** The same, under the operator's free cap: at 480p, 720p is premium too. */
     fun isPremiumResolution(resolution: Resolution, freeQualityCap: String): Boolean =
-        isPremiumResolution(resolution) ||
+        if (freeQualityCap == "1080p") resolution == Resolution.R2160
+        else isPremiumResolution(resolution) ||
             (freeQualityCap == "480p" && resolution == Resolution.R720)
 
     /** A canonical rung band (`2160p`, `1080p`) or the shorthand the switch may carry. */
@@ -54,6 +54,7 @@ object VipQualityGate {
     fun isPremiumBand(band: String?, freeQualityCap: String): Boolean {
         val key = band?.trim()?.lowercase(Locale.ROOT)?.replace(" ", "").orEmpty()
         if (key.isEmpty()) return false
+        if (freeQualityCap == "1080p") return key in setOf("2160p", "4k", "uhd")
         if (key in PREMIUM_BANDS) return true
         return freeQualityCap == "480p" && key in CAP_480P_BANDS
     }
@@ -65,6 +66,7 @@ object VipQualityGate {
     fun isPremiumLabel(label: String?, freeQualityCap: String): Boolean {
         val key = label?.trim()?.lowercase(Locale.ROOT) ?: return false
         if (key.isEmpty()) return false
+        if (freeQualityCap == "1080p") return listOf("2160", "4k", "uhd").any { it in key }
         if (PREMIUM_LABEL_HINTS.any { it in key }) return true
         return freeQualityCap == "480p" && CAP_480P_LABEL_HINTS.any { it in key }
     }

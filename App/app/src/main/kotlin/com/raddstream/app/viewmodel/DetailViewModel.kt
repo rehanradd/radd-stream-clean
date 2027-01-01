@@ -1887,6 +1887,11 @@ class DetailViewModel @Inject constructor(
                         }
                         .toSet(),
                 )
+                // Count must never go stale behind the handle gate.
+                val liveCount = rows.count { it.state != DeviceDownloadState.FAILED }
+                if (liveCount != _uiState.value.savedDownloadCount) {
+                    _uiState.update { it.copy(savedDownloadCount = liveCount) }
+                }
                 if (downloadTickNeedsRepublish(lastDownloadHandleSnapshot, snapshot)) {
                     lastDownloadHandleSnapshot = snapshot
                     // 3941 flaw 1: stage each READY row's audio/subtitle

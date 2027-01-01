@@ -621,18 +621,6 @@ object PanelKnobs {
             premiumFreeEpisodes = premiumLocks?.freeEpisodes?.joinToString(",") ?: "",
             premiumLockedQualities = premiumLocks?.lockedQualities?.joinToString(",") ?: "",
             premiumFreeQualities = premiumLocks?.freeQualities?.joinToString(",") ?: "",
-            // Plan: top-level remote key wins, control{} mirror next,
-            // shipped default last. 0 limit = unlimited is NOT assumed:
-            // admin sets a high number; 0 means none free.
-            premiumTrialDays = (premiumTrialDays ?: c.premiumTrialDays ?: d.premiumTrialDays).coerceIn(0, 90),
-            premiumFreeEpisodeLimit = (premiumFreeEpisodes ?: c.premiumFreeEpisodes ?: d.premiumFreeEpisodeLimit).coerceIn(0, 100),
-            premiumFreeQualityCap = (premiumFreeQualityCap ?: c.premiumFreeQualityCap ?: d.premiumFreeQualityCap)
-                .trim().lowercase().takeIf { it == "480p" || it == "720p" } ?: "720p",
-            premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000),
-            premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000),
-            premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000),
-            premiumPriceText = (premiumPriceText ?: c.premiumPriceText ?: "").trim().take(80),
-            premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { it != 0 } ?: d.premiumTrialEnabled,
             trailerEnabled = detail?.trailerEnabled ?: true,
             trailerAutoplay = detail?.trailerAutoplay ?: true,
             trailerMuted = detail?.trailerMuted ?: true,
@@ -832,7 +820,23 @@ object PanelKnobs {
             codecPromptText = codec?.promptText?.trim()?.take(300) ?: "",
             codecPromptButton = codec?.promptButton?.trim()?.take(40) ?: "",
             codecPromptLater = codec?.promptLater?.trim()?.take(40) ?: "",
-        ).let { flat ->
+        ).also {
+            // Plan body vars (DEX): top-level key wins, control{}
+            // mirror next, shipped default last. Blank top-level
+            // (sanitized absent) must not shadow the mirror.
+            it.premiumTrialDays = (premiumTrialDays ?: c.premiumTrialDays ?: d.premiumTrialDays).coerceIn(0, 90)
+            it.premiumFreeEpisodeLimit = (premiumFreeEpisodes ?: c.premiumFreeEpisodes ?: d.premiumFreeEpisodeLimit).coerceIn(0, 100)
+            it.premiumFreeQualityCap = (premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
+                ?: c.premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
+                ?: d.premiumFreeQualityCap)
+                .trim().lowercase().takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+            it.premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000)
+            it.premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000)
+            it.premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000)
+            it.premiumPriceText = (premiumPriceText?.takeIf { t -> t.isNotBlank() }
+                ?: c.premiumPriceText?.takeIf { t -> t.isNotBlank() } ?: "").trim().take(80)
+            it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
+        }.let { flat ->
             // Lane3: panel serves codec{} structured (flat codec_* keys
             // are stripped from control{} server-side), so structured
             // values win when the block is present.
@@ -993,6 +997,15 @@ object PanelKnobs {
             codecPromptText = clean(t.codecPromptText, 300),
             codecPromptButton = clean(t.codecPromptButton, 40),
             codecPromptLater = clean(t.codecPromptLater, 40),
-        )
+        ).also {
+            it.premiumTrialDays = t.premiumTrialDays
+            it.premiumFreeEpisodeLimit = t.premiumFreeEpisodeLimit
+            it.premiumFreeQualityCap = t.premiumFreeQualityCap
+            it.premiumFreeDownloadLimit = t.premiumFreeDownloadLimit
+            it.premiumFreeMyListLimit = t.premiumFreeMyListLimit
+            it.premiumFreeLiveTvLimit = t.premiumFreeLiveTvLimit
+            it.premiumPriceText = t.premiumPriceText
+            it.premiumTrialEnabled = t.premiumTrialEnabled
+        }
     }
 }

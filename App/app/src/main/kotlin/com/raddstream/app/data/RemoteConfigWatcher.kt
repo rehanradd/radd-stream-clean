@@ -473,7 +473,7 @@ class RemoteConfigWatcher @Inject constructor(
             searchEnabled = flags.search,
             pureCinemaEnabled = flags.pureCinema,
             // Premium master OFF (default) = no quality lock either.
-            qualityGateEnabled = (config.premiumEnabled || config.control.premiumLocksEnabled == 1),
+            qualityGateEnabled = !config.premiumForAll && (flags.qualityGate || config.premiumEnabled || config.control.premiumLocksEnabled == 1),
             adsEnabled = config.ads.enabled,
         )
         // The theme rides the same successful body: a failed poll leaves the

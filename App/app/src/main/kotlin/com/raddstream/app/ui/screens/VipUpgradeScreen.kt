@@ -211,7 +211,8 @@ fun VipUpgradeScreen(
             } else {
                 VipHero()
             }
-            PremiumPlanCard()
+            if (LocalAppDesign.current.premiumEnabled &&
+                !LocalAppDesign.current.premiumForAll) PremiumPlanCard()
             EntitlementCard(
                 state = state,
                 onCancelClick = { showCancelConfirmDialog = true },

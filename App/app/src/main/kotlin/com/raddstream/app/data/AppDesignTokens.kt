@@ -79,15 +79,6 @@ data class AppDesignTokens(
     val premiumFreeEpisodes: String = "",
     val premiumLockedQualities: String = "",
     val premiumFreeQualities: String = "",
-    // Premium/Free plan defaults (admin overrides via remote config).
-    val premiumTrialDays: Int = 7,
-    val premiumFreeEpisodeLimit: Int = 3,
-    val premiumFreeQualityCap: String = "720p",
-    val premiumFreeDownloadLimit: Int = 3,
-    val premiumFreeMyListLimit: Int = 20,
-    val premiumFreeLiveTvLimit: Int = 20,
-    val premiumPriceText: String = "",
-    val premiumTrialEnabled: Boolean = true,
     // Lane 4: Detail trailer hero (panel detail{}; default backdrop).
     val trailerEnabled: Boolean = true,
     val trailerAutoplay: Boolean = true,
@@ -195,6 +186,20 @@ data class AppDesignTokens(
      */
     val codecPacks: String = "",
 ) {
+    // Premium/Free plan: body vars, NOT ctor params. This class
+    // already carries ~137 ctor params; +8 pushed copy()/ctor
+    // invocation toward the DEX register limit (same VerifyError
+    // class as VipRemoteConfig e4182f8). Defaults shipped; admin
+    // overrides assigned by PanelKnobs/decode after construction.
+    var premiumTrialDays: Int = 7
+    var premiumFreeEpisodeLimit: Int = 3
+    var premiumFreeQualityCap: String = "720p"
+    var premiumFreeDownloadLimit: Int = 3
+    var premiumFreeMyListLimit: Int = 20
+    var premiumFreeLiveTvLimit: Int = 20
+    var premiumPriceText: String = ""
+    var premiumTrialEnabled: Boolean = true
+
     fun featureShown(key: String): Boolean = features[key] != false
 
     /** Owner-removed pieces (home Live header, Detail Like/Share):
@@ -479,14 +484,6 @@ data class AppDesignTokens(
                 premiumFreeEpisodes = m["prem_fe"] ?: "",
                 premiumLockedQualities = m["prem_lq"] ?: "",
                 premiumFreeQualities = m["prem_fq"] ?: "",
-                premiumTrialDays = n("prem_trial_d", 7).coerceIn(0, 90),
-                premiumFreeEpisodeLimit = n("prem_free_ep", 3).coerceIn(0, 100),
-                premiumFreeQualityCap = s("prem_free_q", "720p").takeIf { it == "480p" || it == "720p" } ?: "720p",
-                premiumFreeDownloadLimit = n("prem_free_dl", 3).coerceIn(0, 1000),
-                premiumFreeMyListLimit = n("prem_free_ml", 20).coerceIn(0, 10000),
-                premiumFreeLiveTvLimit = n("prem_free_live", 20).coerceIn(0, 10000),
-                premiumPriceText = (m["prem_price"] ?: "").take(80),
-                premiumTrialEnabled = b("prem_trial_on", true),
                 trailerEnabled = b("tren", true),
                 trailerAutoplay = b("trauto", false),
                 trailerMuted = b("trmute", true),
@@ -567,7 +564,17 @@ data class AppDesignTokens(
                 codecPromptText = (m["codecprompttext"] ?: "").take(300),
                 codecPromptButton = (m["codecpromptbtn"] ?: "").take(40),
                 codecPromptLater = (m["codecpromptlater"] ?: "").take(40),
-            )
+            ).also {
+                it.premiumTrialDays = n("prem_trial_d", 7).coerceIn(0, 90)
+                it.premiumFreeEpisodeLimit = n("prem_free_ep", 3).coerceIn(0, 100)
+                it.premiumFreeQualityCap = s("prem_free_q", "720p")
+                    .takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+                it.premiumFreeDownloadLimit = n("prem_free_dl", 3).coerceIn(0, 1000)
+                it.premiumFreeMyListLimit = n("prem_free_ml", 20).coerceIn(0, 10000)
+                it.premiumFreeLiveTvLimit = n("prem_free_live", 20).coerceIn(0, 10000)
+                it.premiumPriceText = (m["prem_price"] ?: "").take(80)
+                it.premiumTrialEnabled = b("prem_trial_on", true)
+            }
         }
     }
 }
