@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.data.ServerSettingsRepository
@@ -337,7 +338,7 @@ class AccountViewModel @Inject constructor(
                         )
                         else -> it.copy(
                             isLoading = false,
-                            isVip = entitlement?.vip ?: it.isVip,
+                            isVip = if (entitlement != null) entitlement.entitledNow() else it.isVip,
                             vipUntil = entitlement?.vipUntil ?: it.vipUntil,
                             createdAt = info?.createdAt ?: it.createdAt,
                             lastSeenAt = info?.lastSeenAt ?: it.lastSeenAt,

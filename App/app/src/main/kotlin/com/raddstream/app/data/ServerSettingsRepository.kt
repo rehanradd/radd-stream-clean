@@ -333,17 +333,30 @@ class ServerSettingsRepository @Inject constructor(
             if (legacyMigrationStarted.compareAndSet(false, true)) {
                 ioScope.launch { migrateLegacySyncKey(stored) }
             }
-            stored
+            // Do not hand plaintext back into the app: migration
+            // re-emits ciphertext, until then signed-out.
+            null
         }
     }
 
     suspend fun saveSyncKey(key: String?) {
         val clean = key?.trim()?.takeIf { it.isNotEmpty() }
+        // Never plaintext (minSdk 24 has Keystore AES-GCM): if
+        // encryption is unavailable the key is not stored at all
+        // and the install stays signed out, rather than leaking
+        // the credential into prefs/backup.
+        val encrypted = clean?.let { value ->
+            syncKeyKey?.let {
+                runCatching { SyncKeyCrypto.encrypt(value, it) }.getOrNull()
+            }
+        }
+        if (clean != null && encrypted == null) {
+            dataStore.edit { preferences -> preferences.remove(SYNC_KEY_KEY) }
+            return
+        }
         dataStore.edit { preferences ->
             if (clean == null) preferences.remove(SYNC_KEY_KEY)
-            else preferences[SYNC_KEY_KEY] = syncKeyKey?.let {
-                    runCatching { SyncKeyCrypto.encrypt(clean, it) }.getOrNull()
-                } ?: clean
+            else encrypted?.let { preferences[SYNC_KEY_KEY] = it }
         }
         // Kids recovery follows the account: a sign-in or account switch
         // re-mints the salted-hash verifier from the new code (hash only,
@@ -714,7 +727,7 @@ class ServerSettingsRepository @Inject constructor(
      * either way, so a stored `true` means the server positively said on.
      */
     val qualityGateEnabled: Flow<Boolean> = dataStore.safeData().map { preferences ->
-        preferences[FEATURE_QUALITY_GATE_KEY] ?: false
+        preferences[FEATURE_QUALITY_GATE_KEY] ?: true
     }.distinctUntilChanged()
 
     /**
@@ -908,6 +921,53 @@ class ServerSettingsRepository @Inject constructor(
                                 preferences[PANEL_DESIGN_KEY]))
                 }
                 else -> {
+                    // Premium/security fields are not design: they
+                    // apply NOW, never next cold start. Staging the
+                    // master switch/locks/plan left the whole first
+                    // session (and every session until restart after
+                    // a panel change) on the old, possibly free,
+                    // rules. First-ever config applies whole.
+                    if (decision ==
+                        ConfigSafety.Decision.APPLY_NEXT_COLD_START
+                    ) {
+                        val activeRaw = preferences[PANEL_DESIGN_KEY]
+                        if (activeRaw.isNullOrBlank()) {
+                            preferences[PANEL_DESIGN_KEY] =
+                                state.design.encode()
+                        } else {
+                            val d = state.design
+                            val merged = AppDesignTokens.decode(activeRaw)
+                                .copy(
+                                    premiumEnabled = d.premiumEnabled,
+                                    premiumForAll = d.premiumForAll,
+                                    premiumLockedTitles = d.premiumLockedTitles,
+                                    premiumFreeTitles = d.premiumFreeTitles,
+                                    premiumLockedSeasons = d.premiumLockedSeasons,
+                                    premiumFreeSeasons = d.premiumFreeSeasons,
+                                    premiumLockedEpisodes = d.premiumLockedEpisodes,
+                                    premiumFreeEpisodes = d.premiumFreeEpisodes,
+                                    premiumLockedQualities = d.premiumLockedQualities,
+                                    premiumFreeQualities = d.premiumFreeQualities,
+                                    configSignature = d.configSignature,
+                                ).also {
+                                    it.premiumTrialDays = d.premiumTrialDays
+                                    it.premiumFreeEpisodeLimit =
+                                        d.premiumFreeEpisodeLimit
+                                    it.premiumFreeQualityCap =
+                                        d.premiumFreeQualityCap
+                                    it.premiumFreeDownloadLimit =
+                                        d.premiumFreeDownloadLimit
+                                    it.premiumFreeMyListLimit =
+                                        d.premiumFreeMyListLimit
+                                    it.premiumFreeLiveTvLimit =
+                                        d.premiumFreeLiveTvLimit
+                                    it.premiumPriceText = d.premiumPriceText
+                                    it.premiumTrialEnabled =
+                                        d.premiumTrialEnabled
+                                }
+                            preferences[PANEL_DESIGN_KEY] = merged.encode()
+                        }
+                    }
                     // Only a differing APPLY body stages. A reverted,
                     // invalid, newer-schema or rollout-out body
                     // clears any older staged design instead of

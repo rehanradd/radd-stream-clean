@@ -2077,6 +2077,16 @@ fun selectedCopyOption(
     if (playable.isEmpty()) return null
     if (selectedBand != null && selectedBand != LadderForScope.AUTO) {
         playable.firstOrNull { sameBand(it.band, selectedBand) }?.let { return it }
+        // Exact selected, never step up: highest rung at/below
+        // the pick, or nothing — never a higher substitute.
+        val pickHeight = VipQualityGate.bandHeightRaw(selectedBand)
+            ?: return null
+        return playable
+            .mapNotNull { option ->
+                VipQualityGate.bandHeightRaw(option.band)
+                    ?.takeIf { it <= pickHeight }?.let { option to it }
+            }
+            .maxByOrNull { it.second }?.first
     }
     return firstTapOption(LadderForScope(playable, null, emptyList()))
 }

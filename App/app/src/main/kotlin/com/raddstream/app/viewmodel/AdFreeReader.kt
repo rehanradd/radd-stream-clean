@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import com.raddstream.app.data.ServerSettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +33,7 @@ class AdFreeReader @Inject constructor(
             0L
         }
         val serverVip = try {
-            settings.storedEntitlement.first()?.vip == true
+            settings.storedEntitlement.first().entitledNow()
         } catch (_: Exception) {
             false
         }

@@ -138,7 +138,15 @@ class RemoteConfigWatcher @Inject constructor(
                     CacheGeneration.generationOfStamp(coldState.first)
             }
             runCatching { catalogRepository.lastGoodRemoteConfig() }
-                .getOrNull()?.let { lastGood ->
+                .getOrNull()?.takeIf { lastGood ->
+                    // A stored body from before signing (or tampered
+                    // on disk) never republishes unsigned.
+                    ConfigSafety.configSignatureValid(
+                        lastGood.config.configSafety?.blockVersion,
+                        lastGood.config.configSafety?.signatureSha256,
+                        lastGood.config.configSafety?.configSignature,
+                    )
+                }?.let { lastGood ->
                     if (_lastConfig.value == null) {
                         // Present-but-empty is a real generation
                         // (backend "" = no isolation); only absent
@@ -335,6 +343,19 @@ class RemoteConfigWatcher @Inject constructor(
         // operator's real values with defaults — the fail-open the server's
         // own docstring warns about. Keep the last good config instead.
         if (config.settingsUnavailable) return false
+        // Signed config, fail closed: an unsigned/wrong-key body,
+        // or any body served over a cleartext fallback session,
+        // never applies — last-good (or shipped premium-on
+        // defaults) stands. Backend signs with the pinned key.
+        if (!server.startsWith("https://") ||
+            !ConfigSafety.configSignatureValid(
+                config.configSafety?.blockVersion,
+                config.configSafety?.signatureSha256,
+                config.configSafety?.configSignature,
+            )
+        ) {
+            return false
+        }
         // Host-isolation generation: observe BEFORE busy-staging.
         // The purge is urgent even while playing/downloading
         // (currently-playing copy is untouched by it); the rest

@@ -78,6 +78,21 @@ class CacheRepository @Inject constructor(
     /** Every keep that has not been auto-deleted or cancelled, newest first — the list UI feeds on. */
     fun tasksFlow(): Flow<List<CacheTaskEntity>> = taskDao.observeAllActive()
 
+    /** Offline keep play lock after entitlement ends. */
+    suspend fun localPlayLocked(taskId: String): Boolean {
+        val rows = list().filter {
+            it.originEnum == CacheOrigin.USER_KEEP &&
+                it.stateEnum != CacheTaskState.FAILED
+        }.sortedBy { it.createdAtWallClock }
+        val row = rows.firstOrNull { it.id == taskId } ?: return false
+        return premiumGate.localPlayLocked(
+            countedRank = rows.indexOf(row), band = row.band,
+            titleId = row.postId,
+            season = row.season.takeIf { it > 0 },
+            episode = row.episode.takeIf { it > 0 },
+        )
+    }
+
     /** A one-shot snapshot of the same list, for callers that are not observing. */
     suspend fun list(): List<CacheTaskEntity> = taskDao.listAllActive()
 
@@ -264,6 +279,13 @@ class CacheRepository @Inject constructor(
         if (priority != CachePriority.USER_REQUESTED) {
             return enqueueGated(handle, title, sizeBytes, resumable, printLabel, priority, mayEvictForAdmission, firstSeed, seedBytesCap, postId, incomingOrigin, scope, recipePlan, band, protocol)
         }
+        val s = scope?.normalized()
+        if (premiumGate.downloadLocked(
+                band = band, titleId = s?.identityPostId ?: postId,
+                season = s?.season?.takeIf { it > 0 },
+                episode = s?.episode?.takeIf { it > 0 },
+            )
+        ) return KeepOutcome.PremiumLimit
         if (!premiumGate.tryReserve(handle)) return KeepOutcome.PremiumLimit
         try {
             return enqueueGated(handle, title, sizeBytes, resumable, printLabel, priority, mayEvictForAdmission, firstSeed, seedBytesCap, postId, incomingOrigin, scope, recipePlan, band, protocol)
@@ -438,11 +460,23 @@ class CacheRepository @Inject constructor(
      */
     suspend fun resume(taskId: Long): Boolean {
         val task = taskDao.getById(taskId) ?: return false
+        if (premiumGate.downloadLocked(
+                band = task.band, titleId = task.postId,
+                season = task.season.takeIf { it > 0 },
+                episode = task.episode.takeIf { it > 0 },
+            )
+        ) return false
         if (task.stateEnum != CacheTaskState.FAILED) {
             coordinator.startTask(task.sourceKey)
             return true
         }
         val handle = task.resourceId?.takeIf { it.isNotBlank() } ?: task.sourceKey
+        if (premiumGate.downloadLocked(
+                band = task.band, titleId = task.postId,
+                season = task.season.takeIf { it > 0 },
+                episode = task.episode.takeIf { it > 0 },
+            )
+        ) return false
         if (!premiumGate.tryReserve(handle)) return false
         try {
             coordinator.startTask(task.sourceKey)

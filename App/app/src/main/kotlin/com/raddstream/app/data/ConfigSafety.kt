@@ -38,8 +38,11 @@ object ConfigSafety {
             tokens.spacingScalePct in 50..200 &&
             (tokens.configApplyRule.isEmpty() ||
                 tokens.configApplyRule == "next_cold_start") &&
-            (tokens.configSignature.isEmpty() ||
-                shaRe.matches(tokens.configSignature)) &&
+            // Signed config only: Ed25519 base64 (88 chars) over
+            // the canonical config string; unsigned/invalid bodies
+            // never stage or apply (last-good stands).
+            tokens.configSignature.matches(
+                Regex("^[A-Za-z0-9+/]{86}==$")) &&
             httpsOrEmpty(tokens.headerLogoUrl) &&
             httpsOrEmpty(tokens.privacyUrl) &&
             httpsOrEmpty(tokens.termsUrl) &&
@@ -54,14 +57,84 @@ object ConfigSafety {
                 (tokens.codecPackVersionName.isNotBlank() &&
                     ((tokens.codecPackUrl.startsWith("https://") &&
                         shaRe.matches(tokens.codecPackSha256) &&
+                        tokens.codecPackSignature.isNotBlank() &&
                         (tokens.codecPackSizeBytes > 0 ||
                             tokens.codecPackSizeMb > 0)) ||
                         CodecPack.parsePacks(tokens.codecPacks)
                             .isNotEmpty()))) &&
             CodecPack.parsePacks(tokens.codecPacks).all { pack ->
                 pack.url.startsWith("https://") &&
-                    shaRe.matches(pack.sha256) && pack.sizeBytes > 0
+                    shaRe.matches(pack.sha256) && pack.sizeBytes > 0 &&
+                    pack.signature.isNotBlank()
             }
+
+    // Pinned Ed25519 public key (raw 32B hex), same key as the
+    // codec pack (CodecPackWorker.PINNED_PUBLIC_KEY_B64 DER).
+    private const val PINNED_PUBKEY_HEX =
+        "dcc02d7c17fe35cb0ba9dbaf62cfae4170971f299863346ff66d9458df286e31"
+
+    private fun hexBytes(hex: String): ByteArray =
+        ByteArray(hex.length / 2) {
+            hex.substring(it * 2, it * 2 + 2).toInt(16).toByte()
+        }
+
+    private fun base64Bytes(raw: String): ByteArray? {
+        val alphabet =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val clean = raw.trim().trimEnd('=')
+        if (clean.isEmpty() || clean.any { it !in alphabet }) return null
+        val out = java.io.ByteArrayOutputStream()
+        var acc = 0; var bits = 0
+        for (ch in clean) {
+            acc = (acc shl 6) or alphabet.indexOf(ch); bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out.write((acc shr bits) and 0xff)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * Signed remote config: backend signs
+     * "radd-config:v1:<block_version>:<signature_sha256>" with the
+     * pinned Ed25519 key. Unsigned, malformed, or wrong-key bodies
+     * are refused whole — last-good config stands, premium never
+     * relaxes on an unsigned word.
+     */
+    fun configSignatureValid(
+        blockVersion: Int?, signatureSha256: String?,
+        configSignature: String?,
+    ): Boolean {
+        val sha = signatureSha256?.trim()?.lowercase().orEmpty()
+        if (!shaRe.matches(sha)) return false
+        val sig = configSignature?.trim()
+            ?.takeIf { it.isNotEmpty() }?.let(::base64Bytes)
+            ?: return false
+        if (sig.size != 64) return false
+        val message = "radd-config:v1:${blockVersion ?: 0}:$sha"
+        return Ed25519Verify.verify(
+            hexBytes(PINNED_PUBKEY_HE),
+            message.toByteArray(Charsets.UTF_8), sig,
+        )
+    }
+
+    /** Gateway discovery signature over the published node list. */
+    fun gatewaySignatureValid(
+        version: String?, primary: String?,
+        backups: List<String>, signature: String?,
+    ): Boolean {
+        val sig = signature?.trim()
+            ?.takeIf { it.isNotEmpty() }?.let(::base64Bytes)
+            ?: return false
+        if (sig.size != 64) return false
+        val message = "radd-gateway:v1:${version.orEmpty()}:" +
+            listOfNotNull(primary).plus(backups).joinToString("|")
+        return Ed25519Verify.verify(
+            hexBytes(PINNED_PUBKEY_HE),
+            message.toByteArray(Charsets.UTF_8), sig,
+        )
+    }
 
     fun sha256Hex(text: String): String =
         java.security.MessageDigest.getInstance("SHA-256")
@@ -207,9 +280,11 @@ object CodecPack {
             if (f.size < 4) return@mapNotNull null
             val abi = f[0].trim()
             val size = f[2].trim().toLongOrNull() ?: 0L
-            if (abi !in KNOWN_ABIS || size <= 0L) return@mapNotNull null
-            Pack(abi, f[1].trim(), size, f[3].trim().lowercase(),
-                f.getOrElse(4) { "" }.trim())
+            val sig = f.getOrElse(4) { "" }.trim()
+            if (abi !in KNOWN_ABIS || size <= 0L || sig.isBlank()) {
+                return@mapNotNull null
+            }
+            Pack(abi, f[1].trim(), size, f[3].trim().lowercase(), sig)
         }.toList()
 
     /**
@@ -228,6 +303,7 @@ object CodecPack {
         }
         if (packs.isNotEmpty()) return null
         if (tokens.codecPackUrl.isBlank() ||
+            tokens.codecPackSignature.isBlank() ||
             !tokens.codecPackSha256.matches(Regex("^[0-9a-f]{64}$"))
         ) return null
         val named = KNOWN_ABIS.firstOrNull {
@@ -262,6 +338,7 @@ object CodecPack {
         // must give https URL + sha256 + version for this phone ABI.
         val pack = selectPack(tokens, supportedAbis)
         if (!tokens.codecPackEnabled || pack == null ||
+            pack.signature.isBlank() ||
             tokens.codecPackVersion <= 0 ||
             !pack.url.startsWith("https://")
         ) {
@@ -298,10 +375,10 @@ object CodecPack {
         expectedSizeBytes: Long, actualSizeBytes: Long,
         signaturePresent: Boolean, signatureValid: Boolean,
     ): Boolean =
-        (expectedSha256.isBlank() ||
-            expectedSha256.equals(actualSha256, ignoreCase = true)) &&
-            (expectedSizeBytes <= 0 || expectedSizeBytes == actualSizeBytes) &&
-            (!signaturePresent || signatureValid)
+        expectedSha256.isNotBlank() &&
+            expectedSha256.equals(actualSha256, ignoreCase = true) &&
+            expectedSizeBytes > 0 && expectedSizeBytes == actualSizeBytes &&
+            signaturePresent && signatureValid
 
     /** Resume offset: keep partial file, ask server for the rest. */
     fun resumeOffset(partialBytes: Long, totalBytes: Long): Long =

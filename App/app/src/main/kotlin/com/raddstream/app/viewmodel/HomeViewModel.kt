@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -2543,7 +2544,7 @@ class HomeViewModel @Inject constructor(
                         nowMs = System.currentTimeMillis(),
                     )
                 }
-                trialNoteDaysRemaining(seconds, isVip = entitlement?.vip == true, dismissed = dismissed)
+                trialNoteDaysRemaining(seconds, isVip = entitlement.entitledNow(), dismissed = dismissed)
             }.collect { days ->
                 _uiState.update { it.copy(trialDaysRemaining = days) }
             }
@@ -2605,7 +2606,8 @@ class HomeViewModel @Inject constructor(
         } catch (_: Exception) {
             UserRegion.DEFAULT
         }
-        val isVip = syncAccountRepository.entitlement.value?.vip
+        val isVip = syncAccountRepository.entitlement.value
+            ?.let { it.entitledNow() }
         val keysBefore = _uiState.value.sections.map { it.key }.toSet()
         _uiState.update { state ->
             val (sections, broadcasts) = mergePanelFeed(

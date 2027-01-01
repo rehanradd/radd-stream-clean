@@ -147,11 +147,25 @@ object VipQualityGate {
      * and is never premium by itself — it resolves to the best
      * free rung or to nothing.
      */
+    /** Raw named height (800p -> 800), null when unnamed. */
+    fun bandHeightRaw(band: String?): Int? {
+        val key = band?.trim()?.lowercase(Locale.ROOT)
+            ?.replace(" ", "")?.replace("-", "") ?: return null
+        return when (key) {
+            "sd" -> 480; "hd" -> 720; "fhd", "fullhd" -> 1080
+            "uhd", "4k" -> 2160; "2k" -> 1440
+            else -> key.removeSuffix("p").toIntOrNull()
+                ?.takeIf { it in 144..4320 }
+        }
+    }
+
     fun isPremiumBand(band: String?, freeQualityCap: String): Boolean {
         val key = band?.trim()?.lowercase(Locale.ROOT)?.replace(" ", "").orEmpty()
         if (key == "auto") return false
-        val category = bandCategoryHeight(band) ?: return true
-        return category > freeCapHeight(freeQualityCap)
+        // Exact height cap: 800p under a 720p cap is premium,
+        // category rounding (800 = "720 class") leaked it free.
+        val height = bandHeightRaw(band) ?: return true
+        return height > freeCapHeight(freeQualityCap)
     }
 
     /** The fallback when a rung has no canonical band: the server's own words for the picture. */
@@ -163,7 +177,11 @@ object VipQualityGate {
         if (key.isEmpty()) return false
         val cap = freeCapHeight(freeQualityCap)
         if (listOf("2160", "4k", "uhd").any { it in key }) return true
-        if (listOf("1080", "full hd", "fullhd", "fhd").any { it in key }) return cap < 1080
+        if (listOf("full hd", "fullhd", "fhd").any { it in key }) return cap < 1080
+        val named = Regex("(\\d{3,4})\\s*p").find(key)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        if (named != null) return named > cap
+        if ("1080" in key) return cap < 1080
         if ("720" in key) return cap < 720
         return false
     }
@@ -296,6 +314,8 @@ object PremiumLockPolicy {
         val freeQualities: Set<String> = emptySet(),
         /** First N episodes of a series free (S1E1..N); -1 = rule off (legacy callers). */
         val freeEpisodeLimit: Int = -1,
+        /** Free quality cap band; exact height above it locks. */
+        val freeQualityCap: String = "720p",
     ) {
         companion object {
             val NONE = Rules()
@@ -398,7 +418,11 @@ object PremiumLockPolicy {
         // Unknown quality is not free quality: a rung nobody sized
         // locks for a free viewer instead of playing at any height.
         if (VipQualityGate.bandCategoryHeight(band) == null) return true
-        return key in rules.lockedQualities
+        if (key in rules.lockedQualities) return true
+        // Panel quality enforcement is not UI-only and not only
+        // the locked list: exact height above the free cap locks
+        // at every door that asks this policy.
+        return VipQualityGate.isPremiumBand(band, rules.freeQualityCap)
     }
 
     /**
@@ -553,6 +577,7 @@ fun com.raddstream.app.data.AppDesignTokens.premiumLockRules(): PremiumLockPolic
         freeQualities = premiumFreeQualities.splitPremiumKeys()
             .map { it.lowercase().replace(" ", "") }.toSet(),
         freeEpisodeLimit = premiumFreeEpisodeLimit,
+        freeQualityCap = premiumFreeQualityCap,
     )
 
 private fun String.splitPremiumIds(): Set<Int> =

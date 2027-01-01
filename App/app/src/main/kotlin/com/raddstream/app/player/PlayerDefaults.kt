@@ -429,11 +429,10 @@ fun manualVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
  * Top category (2160p) has no ceiling: null, the override pins it.
  */
 fun lockedVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
-    if (auto) {
-        categoryCeilingHeightForBand(band)?.let { Int.MAX_VALUE to it }
-    } else {
-        maxVideoSizeForBand(band)
-    }
+    // Exact selected height for manual AND locked Auto: a
+    // category ceiling (720 -> 900) stepped the picture up past
+    // the selected/free-capped height.
+    maxVideoSizeForBand(band)
 
 /**
  * Auto-quality-lock (owner rule): Auto chooses ONCE at start, then the
@@ -531,11 +530,7 @@ fun abrConstraint(
         directorBand = directorBand,
     )
     val autoLockedOnly = manualBand == null && refusedBand == null && band != null
-    val bandCeiling = if (autoLockedOnly) {
-        categoryCeilingHeightForBand(band)
-    } else {
-        maxVideoHeightForBand(band)
-    }
+    val bandCeiling = maxVideoHeightForBand(band)
     return AbrConstraint(
         band = band,
         maxHeight = DecoderMode.cappedHeight(decoderMode, bandCeiling),

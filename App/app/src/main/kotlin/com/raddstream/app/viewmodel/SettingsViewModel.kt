@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.data.DataUsageTracker
@@ -489,7 +490,7 @@ class SettingsViewModel @Inject constructor(
             syncAccountRepository.entitlement.collect { entitlement ->
                 _uiState.update {
                     it.copy(
-                        planIsVip = entitlement?.vip == true,
+                        planIsVip = entitlement.entitledNow(),
                         planVipUntilMillis = ((entitlement?.vipUntil ?: 0.0) * 1000).toLong(),
                         planPaymentPending = entitlement?.pending == true,
                     )

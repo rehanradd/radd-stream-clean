@@ -1698,6 +1698,14 @@ class DownloadsViewModel @Inject constructor(
      * handle rather than opening a player on bytes that are not there.
      */
     suspend fun playRoute(item: KeptItem): KeepRoute {
+        if (runCatching { cacheRepository.localPlayLocked(item.id) }
+                .getOrDefault(false)
+        ) {
+            _uiState.update { it.copy(statusMessage =
+                "This download is part of Premium now. " +
+                "It stays saved on this phone.") }
+            return KeepRoute.NothingPlayable
+        }
         val complete = item.state == KeepState.READY || item.state == KeepState.EXPIRING
         val local = if (complete) {
             runCatching { cacheEngine.playableUriForSourceKey(item.sourceKey) }.getOrNull()
@@ -1735,6 +1743,17 @@ class DownloadsViewModel @Inject constructor(
     }
 
     /** The row said Play and nothing behind it is playable any more — say so instead of idling. */
+    /** Offline expiry lock: true = show Premium, do not play. */
+    fun localPlayLocked(download: DeviceDownload): Boolean {
+        val locked = deviceDownloads.localPlayLocked(download.id)
+        if (locked) {
+            _uiState.update { it.copy(statusMessage =
+                "This download is part of Premium now. " +
+                "It stays saved on this phone.") }
+        }
+        return locked
+    }
+
     fun reportUnplayable() {
         _uiState.update { it.copy(statusMessage = "That download is no longer on this phone. Refresh, then try again.") }
     }

@@ -189,7 +189,7 @@ class CodecPackWorker(
         // Signature: base64 Ed25519 over the SHA-256 hex text,
         // verified against the pinned key. A supplied signature
         // that does not verify fails closed.
-        val sigOk = signature.isBlank() ||
+        val sigOk = signature.isNotBlank() &&
             verifyEd25519(signature, actual)
         return CodecPack.verify(
             sha, actual, expectedBytes,

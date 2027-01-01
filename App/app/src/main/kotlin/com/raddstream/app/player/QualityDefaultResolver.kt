@@ -16,7 +16,17 @@ object QualityDefaultResolver {
         val remembered = rememberedBand?.trim()
             ?.takeIf { it.isNotEmpty() && !it.equals(LadderForScope.AUTO, ignoreCase = true) }
         if (remembered != null) {
-            bands.firstOrNull { QualityCategory.sameCategory(it, remembered) }?.let { return it }
+            // Remembered quality: exact or lower, never step up
+            // within the category (720 remembered, 900 served).
+            val pick = com.raddstream.app.viewmodel.VipQualityGate
+                .bandHeightRaw(remembered)
+            if (pick != null) {
+                bands.mapNotNull { band ->
+                    com.raddstream.app.viewmodel.VipQualityGate
+                        .bandHeightRaw(band)
+                        ?.takeIf { it <= pick }?.let { band to it }
+                }.maxByOrNull { it.second }?.let { return it.first }
+            }
         }
         val target = AutoDefaultQuality.autoDefaultBand(isTablet = false, isSlowNetwork = false)
         // Category first: 540p is the 480 class even though its nominal

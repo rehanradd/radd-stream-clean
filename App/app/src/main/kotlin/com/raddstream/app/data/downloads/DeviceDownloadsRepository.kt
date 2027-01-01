@@ -23,6 +23,7 @@ import com.raddstream.app.network.downloadRedirectUrl
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.withVipPass
+import com.raddstream.app.network.stripBearerParams
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.OfflineSidecarKind
 import com.raddstream.app.player.classifyOfflineSidecar
@@ -876,7 +877,43 @@ class DeviceDownloadsRepository @Inject constructor(
     private var countedKeysCache: Set<String> = emptySet()
 
     init {
-        premiumGate.registerDeviceKeysProvider { countedKeysCache }
+        premiumGate.registerDeviceKeysProvider {
+            // Before the startup pass emits, the cache is empty
+            // while the ledger on disk is full: load it here so
+            // a first-session download cannot undercount.
+            if (memory == null) {
+                countedKeysCache = load()
+                    .filter { it.state != DeviceDownloadState.FAILED }
+                    .map { PremiumDownloadGate.identityKey(it.handle) }
+                    .toSet()
+            }
+            countedKeysCache
+        }
+    }
+
+    /** Offline play lock for a landed row (expiry re-judge). */
+    fun localPlayLocked(id: String): Boolean {
+        val rows = load().filter {
+            it.state != DeviceDownloadState.FAILED && !it.localOnly
+        }.sortedBy { it.enqueuedAt }
+        val row = rows.firstOrNull { it.id == id } ?: return false
+        return premiumGate.localPlayLocked(
+            countedRank = rows.indexOf(row), band = row.band,
+            titleId = row.postId,
+            season = row.season.takeIf { it > 0 },
+            episode = row.episode.takeIf { it > 0 },
+        )
+    }
+
+    /** Repository premium lock (quality/episode/pack) for a door. */
+    private fun premiumLocked(band: String?, scope: DownloadScope?): Boolean {
+        val s = scope?.normalized()
+        return premiumGate.downloadLocked(
+            band = band,
+            titleId = s?.identityPostId ?: 0,
+            season = s?.season?.takeIf { it > 0 },
+            episode = s?.episode?.takeIf { it > 0 },
+        )
     }
 
     // Progress-tick cost guards (30 Dec 2026, see
@@ -1276,6 +1313,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // a batch/double-tap cannot promise more rows than the
         // plan allows. Null = no row; the enqueue door then refuses
         // in words instead of starting past the limit.
+        if (premiumLocked(band, scope)) return null
         if (!premiumGate.tryReserve(handle)) return null
         val cleanTitle = title.trim().ifBlank { "Video" }.let {
             if (it.equals(printLabel.trim(), ignoreCase = true)) "Video" else it
@@ -1459,6 +1497,10 @@ class DeviceDownloadsRepository @Inject constructor(
         selectedSubtitleLanguage: String? = null,
         coverageJson: String? = null,
     ): DeviceDownloadResult {
+        if (premiumLocked(band, scope)) {
+            return DeviceDownloadResult.Refused(
+                "This quality or episode is part of Premium.")
+        }
         if (!premiumGate.tryReserve(handle)) {
             return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
         }
@@ -1582,6 +1624,8 @@ class DeviceDownloadsRepository @Inject constructor(
     suspend fun enqueueDirectUrl(url: String, title: String): DeviceDownloadResult =
         withContext(Dispatchers.IO) {
         val handle = directDownloadHandle(url.trim())
+        // Paste door: free-download limit enforced here in the
+        // repository (not UI-only), counted with both ledgers.
         if (!premiumGate.tryReserve(handle)) {
             return@withContext DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
         }
@@ -2088,6 +2132,10 @@ class DeviceDownloadsRepository @Inject constructor(
         protocol: String? = null,
         coverageJson: String? = null,
     ): DeviceDownloadResult {
+        if (premiumLocked(band, scope)) {
+            return DeviceDownloadResult.Refused(
+                "This quality or episode is part of Premium.")
+        }
         if (!premiumGate.tryReserve(handle)) {
             return DeviceDownloadResult.Refused(PremiumDownloadGate.LIMIT_MESSAGE)
         }
@@ -2536,6 +2584,14 @@ class DeviceDownloadsRepository @Inject constructor(
         // holds its slot; a FAILED row holds none, so reviving it
         // is a new download and must fit the free limit again —
         // manual retry and automatic re-drive alike.
+        if (premiumGate.downloadLocked(
+                band = row.band, titleId = row.postId,
+                season = row.season.takeIf { it > 0 },
+                episode = row.episode.takeIf { it > 0 },
+            )
+        ) {
+            return DeviceResumeOutcome.PremiumLimit
+        }
         if (row.state != DeviceDownloadState.FAILED) {
             return requestResumeGated(id, manualRetry)
         }
@@ -3247,8 +3303,15 @@ class DeviceDownloadsRepository @Inject constructor(
         }
     }
 
-    internal fun entity(id: String): DeviceDownloadEntity? =
-        load().firstOrNull { it.id == id }
+    internal fun entity(id: String): DeviceDownloadEntity? {
+        val row = load().firstOrNull { it.id == id } ?: return null
+        // VIP pass rides in memory only, never the persisted
+        // ledger: re-add the live pass at service read time.
+        val pass = syncAccountRepository.cachedVipPassSync()
+        return if (pass != null && !row.localOnly) {
+            row.copy(url = withVipPass(stripBearerParams(row.url), pass))
+        } else row
+    }
 
     /**
      * Probe-proven exact total (recipe progressive rows enqueue with
@@ -4254,7 +4317,16 @@ class DeviceDownloadsRepository @Inject constructor(
     }
 
     @Synchronized
-    private fun persist(entries: List<DeviceDownloadEntity>, durable: Boolean = false) {
+    private fun persist(entriesIn: List<DeviceDownloadEntity>, durable: Boolean = false) {
+        // Never persist a bearer credential in the ledger:
+        // catalog rows store the bare redirector URL; the live
+        // VIP pass is re-added in memory by entity(). Pasted
+        // direct rows keep their own address (documented
+        // exception: it IS the file address, private ledger).
+        val entries = entriesIn.map { row ->
+            if (row.localOnly) row
+            else row.copy(url = stripBearerParams(row.url))
+        }
         memory = entries
         val editor = prefs.edit().putString(KEY_ENTRIES, gson.toJson(entries))
         if (durable) editor.commit() else editor.apply()

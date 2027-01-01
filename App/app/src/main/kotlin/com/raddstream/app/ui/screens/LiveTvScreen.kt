@@ -286,7 +286,28 @@ fun LiveTvScreen(
         if (channel.id in state.deadChannelIds) {
             viewModel.recheckDeadChannel(channel) { streamId, _ ->
                 val resolved = state.channels.firstOrNull { it.streamId == streamId } ?: channel
-                open(resolved)
+                // Re-judge the RESOLVED channel: a recheck that
+                // lands on a different (locked) channel must not
+                // inherit the tapped channel's free verdict.
+                val resolvedIndex = state.channels
+                    .distinctBy { "${it.id}|${it.streamId}" }
+                    .indexOfFirst { it.id == resolved.id && it.streamId == resolved.streamId }
+                if ((resolvedIndex < 0 && PremiumLockPolicy.locksVisible(
+                        design.premiumEnabled, premiumIsVip, design.premiumForAll)) ||
+                    PremiumLockPolicy.liveChannelLocked(
+                        design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                        resolvedIndex, design.premiumFreeLiveTvLimit)) {
+                    premiumSheet = PremiumLockSheetState.forLock(
+                        masterEnabled = design.premiumEnabled,
+                        isVip = premiumIsVip,
+                        premiumForAll = design.premiumForAll,
+                        locked = true, what = "This channel",
+                        freeOptions = if (design.premiumFreeLiveTvLimit > 0) {
+                            listOf("First ${design.premiumFreeLiveTvLimit} channels")
+                        } else emptyList())
+                } else {
+                    open(resolved)
+                }
             }
         } else {
             open(channel)
@@ -309,9 +330,16 @@ fun LiveTvScreen(
         // autostart and NO warm resolve before tap. Preview +
         // slider stay until the viewer taps a channel.
     }
-    LaunchedEffect(initialStreamId, state.channels) {
+    LaunchedEffect(
+        initialStreamId, state.channels, premiumIsVip,
+        design.premiumEnabled, design.premiumForAll,
+        design.premiumFreeLiveTvLimit,
+    ) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        if (initialConsumed == wanted) return@LaunchedEffect
+        // Re-judge when entitlement/design lands after arrival
+        // (Home/Search tap before config): a lock sheet shown
+        // under unknown facts retries once facts are known.
+        if (initialConsumed == wanted && premiumSheet == null) return@LaunchedEffect
         val channel = state.channels.firstOrNull { it.streamId == wanted }
             ?: return@LaunchedEffect
         initialConsumed = wanted

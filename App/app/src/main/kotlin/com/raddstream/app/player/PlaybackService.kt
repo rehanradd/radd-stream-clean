@@ -526,12 +526,24 @@ class PlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo,
                 ): MediaSession.ConnectionResult {
+                    // Minimal commands for every controller: an
+                    // external app must not set/replace media,
+                    // change speed/shuffle/repeat, or skip items.
+                    // Play/pause/stop/seek-in-current + getters
+                    // only (notification/PiP/lock-screen needs).
                     val playerCommands =
-                        MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                            .remove(Player.COMMAND_SEEK_TO_PREVIOUS)
-                            .remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                            .remove(Player.COMMAND_SEEK_TO_NEXT)
-                            .remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                        androidx.media3.common.Player.Commands.Builder()
+                            .add(Player.COMMAND_PLAY_PAUSE)
+                            .add(Player.COMMAND_PREPARE)
+                            .add(Player.COMMAND_STOP)
+                            .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                            .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
+                            .add(Player.COMMAND_GET_TIMELINE)
+                            .add(Player.COMMAND_GET_METADATA)
+                            .add(Player.COMMAND_GET_TRACKS)
+                            .add(Player.COMMAND_GET_AUDIO_ATTRIBUTES)
+                            .add(Player.COMMAND_GET_VOLUME)
+                            .add(Player.COMMAND_GET_DEVICE_VOLUME)
                             .build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                         .setAvailablePlayerCommands(playerCommands)

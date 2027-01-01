@@ -215,6 +215,7 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.network.streamRedirectUrl
 import com.raddstream.app.network.withVipPass
+import com.raddstream.app.network.stripBearerParams
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.FavoritesRepository
@@ -864,7 +865,7 @@ class PlayerViewModel @Inject constructor(
      * default (feature_quality_gate=0 live): until remote config positively says on,
      * no rung is hidden. [premiumAccess] is what the gate is handed at every site.
      */
-    private var qualityGateEnabled: Boolean = false
+    private var qualityGateEnabled: Boolean = true
     private var freeQualityCap: String = "720p"
     /** Data Saver — on by default, so mobile-data titles start at 480p. */
     private var dataSaver: Boolean = true
@@ -10028,8 +10029,7 @@ class PlayerViewModel @Inject constructor(
      */
     private fun freeAbrCeilingHeight(): Int? =
         if (premiumAccess || isDownloadedLocalNow()) null
-        else categoryCeilingHeightForBand(freeQualityCap)
-            ?: VipQualityGate.freeCapHeight(freeQualityCap)
+        else VipQualityGate.freeCapHeight(freeQualityCap)
 
     private fun applyVideoSizeConstraint(size: Pair<Int, Int>?) {
         val c = controller ?: return

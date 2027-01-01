@@ -285,6 +285,9 @@ open class ApiProvider @Inject constructor(
      * [resolveSessionUrl] is exact.
      */
     fun useSessionServerUrl(savedUrl: String, sessionUrl: String) {
+        // No cleartext session fallback: discovery/config/auth
+        // must never ride plain HTTP on a switched server.
+        if (!sessionUrl.trim().startsWith("https://")) return
         sessionDecision = SessionDecision(
             savedUrl = normalizeServerUrl(savedUrl),
             sessionUrl = normalizeServerUrl(sessionUrl),
@@ -581,6 +584,21 @@ fun downloadRedirectUrl(baseUrl: String, streamId: String, quality: String? = nu
  * in cleartext: there the pass is dropped and the press answers 402 instead
  * of leaking it. Any other URL is untouched.
  */
+/** Strip bearer credentials before a URL leaves the app. */
+fun stripBearerParams(url: String): String {
+    val q = url.indexOf('?')
+    if (q < 0) return url
+    val base = url.substring(0, q)
+    val kept = url.substring(q + 1).split('&').filter { part ->
+        val name = part.substringBefore('=').lowercase(Locale.ROOT)
+        name !in setOf(
+            "vip", "token", "access_token", "authorization",
+            "auth", "key", "api_key", "signature", "sig",
+        )
+    }
+    return if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")
+}
+
 fun withVipPass(url: String, pass: String?): String {
     if (pass.isNullOrBlank()) return url
     if (isFallbackCleartextUrl(url)) return url

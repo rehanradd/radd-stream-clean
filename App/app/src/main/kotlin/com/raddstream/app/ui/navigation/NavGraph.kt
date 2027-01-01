@@ -1319,9 +1319,17 @@ fun RaddStreamNavGraph(
                 navController.navigate(
                     Screen.LiveTv.createRoute(pending.streamId),
                 ) { launchSingleTop = true }
-            } else {
+            } else if (channelIndex >= 0) {
                 navController.navigate(
                     Screen.Player.createRoute(pending.streamId, pending.title),
+                ) { launchSingleTop = true }
+            } else {
+                // Not a proven free channel: a bare stream handle
+                // carries no title/episode/quality proof, so under
+                // visible locks it never opens the player direct
+                // (locked title/episode/quality deep-link bypass).
+                navController.navigate(
+                    Screen.LiveTv.createRoute(pending.streamId),
                 ) { launchSingleTop = true }
             }
         } else if (!liveTvGateState.isLoading) {

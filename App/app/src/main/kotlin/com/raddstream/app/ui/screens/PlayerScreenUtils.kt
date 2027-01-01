@@ -266,7 +266,7 @@ internal fun isPipAllowedBySystem(context: Context): Boolean {
 private fun openExternally(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(url), "video/*")
+            setDataAndType(Uri.parse(com.raddstream.app.network.stripBearerParams(url)), "video/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.player_chooser)))

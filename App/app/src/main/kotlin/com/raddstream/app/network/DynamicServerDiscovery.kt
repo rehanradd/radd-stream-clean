@@ -116,6 +116,8 @@ open class DynamicServerDiscovery @Inject constructor(
             Regex(""""((?:[^"\\]|\\.)*)"""")
         private val JSON_VERSION_REGEX =
             Regex(""""v"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+        private val JSON_SIG_REGEX =
+            Regex(""""sig"\s*:\s*"((?:[^"\\]|\\.)*)"""")
 
         /** Gateway payload version that predates the sample-default order. */
         const val STALE_GATEWAY_VERSION: String = "1.0.0"
@@ -341,6 +343,11 @@ open class DynamicServerDiscovery @Inject constructor(
      */
     open suspend fun fetchPublishedNodes(gatewayUrl: String = Brand.gatewayDiscoveryUrl): DiscoveryResult = withContext(Dispatchers.IO) {
         val targetUrl = gatewayUrl.trim().ifBlank { "https://rehan-radd.blogspot.com/" }
+        // Gateway itself must be HTTPS; a cleartext gateway can
+        // be rewritten by anyone on the path.
+        if (!targetUrl.startsWith("https://")) {
+            return@withContext DiscoveryResult(null, emptyList(), null)
+        }
         val gatewayHost = hostOf(targetUrl)
         val rawBody = try {
             val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
@@ -360,11 +367,22 @@ open class DynamicServerDiscovery @Inject constructor(
         }
 
         val (primary, backups) = parsePublishedNodes(rawBody)
+        val version = parseGatewayVersion(rawBody)
+        val sig = JSON_SIG_REGEX.find(rawBody.take(MAX_GATEWAY_BODY_BYTES))
+            ?.groupValues?.get(1)?.let(::unescapeJsonString)?.trim()
+        val signed = com.raddstream.app.data.ConfigSafety
+            .gatewaySignatureValid(version, primary, backups, sig)
+        // Unsigned discovery may only point at hosts already
+        // pinned in the brand file; a signed payload (pinned
+        // Ed25519 key) may name a new HTTPS host. Cleartext
+        // candidates are refused outright — no session fallback.
         val candidates = (listOfNotNull(primary) + backups)
             .distinct()
             .filter { !isPlaceholderCandidate(it) }
             .filter { it.length <= MAX_CANDIDATE_URL_CHARS }
             .filter { hostOf(it) != null && hostOf(it) != gatewayHost }
+            .filter { isPersistableCandidate(it) }
+            .filter { signed || isOurServer(it) }
             .take(MAX_GATEWAY_CANDIDATES)
         var working: String? = null
         for (candidate in candidates) {
@@ -374,7 +392,11 @@ open class DynamicServerDiscovery @Inject constructor(
             }
         }
 
-        DiscoveryResult(primary, backups, working, parseGatewayVersion(rawBody))
+        DiscoveryResult(
+            primary?.takeIf { it in candidates },
+            backups.filter { it in candidates },
+            working, version,
+        )
     }
 
     /**
@@ -494,11 +516,8 @@ open class DynamicServerDiscovery @Inject constructor(
             if (!gatewayAppliesOnLaunch(result.version)) return@withContext null
             val working = result.verifiedWorkingUrl ?: return@withContext null
             if (working.trimEnd('/') == savedUrl.trimEnd('/')) return@withContext working
-            if (isPersistableCandidate(working)) {
-                settingsRepository.saveServerUrl(working)
-            } else {
-                apiProvider.useSessionServerUrl(savedUrl, working)
-            }
+            if (!isPersistableCandidate(working)) return@withContext null
+            settingsRepository.saveServerUrl(working)
             working
         } catch (_: Exception) {
             null
@@ -531,11 +550,8 @@ open class DynamicServerDiscovery @Inject constructor(
             lastRecoveryAttemptMs = nowMs
             val working = fetchPublishedNodes(gatewayUrl).verifiedWorkingUrl
                 ?: return@withContext null
-            if (isPersistableCandidate(working)) {
-                settingsRepository.saveServerUrl(working)
-            } else {
-                apiProvider.useSessionServerUrl(savedUrl, working)
-            }
+            if (!isPersistableCandidate(working)) return@withContext null
+            settingsRepository.saveServerUrl(working)
             working
         } catch (_: Exception) {
             null

@@ -1718,7 +1718,7 @@ class DetailViewModel @Inject constructor(
      * (feature_quality_gate=0 live): until remote config positively says on, no rung
      * is hidden from a free viewer. [premiumAccess] is what every gate call passes.
      */
-    private var qualityGateEnabled: Boolean = false
+    private var qualityGateEnabled: Boolean = true
     private var freeQualityCap: String = "720p" // Free plan cap; Player/settings shipped 720, Detail alone seeded 480 (auto cap mismatch)
     /** Data Saver and Wi-Fi-only downloads — both on by default, both the viewer's own choice. */
     private var dataSaver: Boolean = true
@@ -4844,6 +4844,28 @@ class DetailViewModel @Inject constructor(
         if (_uiState.value.kidsMode) {
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
             return
+        }
+        // Batch premium gate below the sheet: a batch containing
+        // any locked episode/quality refuses whole, never saves
+        // the locked part under the free episodes' cover. The
+        // repository doors re-judge every episode regardless.
+        val batchGate = premiumGate
+        if (batchGate != null) {
+            val titleId = _uiState.value.post?.id?.takeIf { it > 0 }
+                ?: resolvedPostId.takeIf { it > 0 } ?: 0
+            if (targets.any { target ->
+                    batchGate.downloadLocked(
+                        band = band, titleId = titleId,
+                        season = target.season, episode = target.episode,
+                    )
+                }
+            ) {
+                _uiState.update {
+                    it.copy(actionMessage =
+                        "Some episodes in this batch are part of Premium.")
+                }
+                return
+            }
         }
         // Optional rewarded gate, fail-open and never awaited.
         downloadAd { rewardedDownloadGate() }

@@ -68,8 +68,11 @@ class FavoritesRepository @Inject constructor(
         if (favoriteDao.isFavorite(newId).first()) return false
         val design = runCatching {
             settingsRepository.panelControl.first().design
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: com.raddstream.app.data.AppDesignTokens()
         val ent = syncAccountRepository.entitlement.value
+            ?: runCatching {
+                settingsRepository.storedEntitlement.first()
+            }.getOrNull()
         // One entitlement truth (AdViewerFacts): the trial value in
         // the store is the seconds left WHEN IT WAS READ, so it must
         // count down from its anchor — reading it raw kept an expired

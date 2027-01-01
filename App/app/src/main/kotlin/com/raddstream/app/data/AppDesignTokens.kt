@@ -69,7 +69,9 @@ data class AppDesignTokens(
     val helperRewardRequiredMinutes: Int = 0,
     val premiumForAll: Boolean = false,
     /** Master premium switch; OFF = all locks hidden/free (22:47). */
-    val premiumEnabled: Boolean = false,
+    // Fail closed before first config: shipped plan limits apply
+    // until a signed panel body positively turns premium off.
+    val premiumEnabled: Boolean = true,
     /** Saved lock rules, comma lists; inactive while master OFF. */
     val premiumLockedTitles: String = "",
     val premiumFreeTitles: String = "",
@@ -475,7 +477,7 @@ data class AppDesignTokens(
                 helperRewardRequiredTasks = n("hrew_t", 10),
                 helperRewardRequiredMinutes = n("hrew_m", 0),
                 premiumForAll = b("pall", false),
-                premiumEnabled = b("prem_on", false),
+                premiumEnabled = b("prem_on", true),
                 premiumLockedTitles = m["prem_lt"] ?: "",
                 premiumFreeTitles = m["prem_ft"] ?: "",
                 premiumLockedSeasons = m["prem_ls"] ?: "",
@@ -552,7 +554,7 @@ data class AppDesignTokens(
                 myListLabel = (m["tmylist"] ?: "").take(24),
                 retryLabel = (m["tretry"] ?: "").take(24),
                 searchHint = (m["tsearchhint"] ?: "").take(24),
-                configSignature = (m["cfgsig"] ?: "").take(64),
+                configSignature = (m["cfgsig"] ?: "").take(512),
                 configApplyRule = (m["cfgapply"] ?: "").take(32),
                 codecPackVersionName = (m["codecvername"] ?: "").take(32),
                 codecAutoBackground = b("codecauto", true),

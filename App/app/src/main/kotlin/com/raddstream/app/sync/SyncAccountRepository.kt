@@ -616,8 +616,36 @@ class SyncAccountRepository @Inject constructor(
             }
             val plan = SyncContract.favoritePlan(local = local, server = remoteFavorites.asServerList())
 
+            // Push cap mirrors pull: sync must not grow a free
+            // viewer's server list past the My List limit (the
+            // second device would pull the bypass back). Rows
+            // already on the server never count against pushes.
+            val pushDesign = runCatching {
+                settingsRepository.panelControl.first().design
+            }.getOrNull() ?: com.raddstream.app.data.AppDesignTokens()
+            val pushViewer = AdViewerFacts(
+                serverVip = _entitlement.value?.vip == true,
+                vipUntilSeconds = _entitlement.value?.vipUntil ?: 0.0,
+                trialStoredSeconds = runCatching {
+                    settingsRepository.trialSecondsRemaining.first()
+                }.getOrDefault(0.0),
+                trialRecordedAtMs = runCatching {
+                    settingsRepository.trialRecordedAtMs.first()
+                }.getOrDefault(0L),
+                rewardedExpiresAtMs = 0L,
+            ).stateAt(System.currentTimeMillis())
+            var serverFavoriteCount = remoteFavorites.size
             var pushed = 0
             for (row in plan.needsWriting.take(MAX_WRITES_PER_PASS)) {
+                if (com.raddstream.app.viewmodel.PremiumLockPolicy
+                        .limitReached(
+                            pushDesign.premiumEnabled,
+                            pushViewer.isPremium || pushViewer.isTrial,
+                            pushDesign.premiumForAll,
+                            serverFavoriteCount,
+                            pushDesign.premiumFreeMyListLimit,
+                        )
+                ) break
                 val ref = row.workRef ?: continue
                 val ack = attempt(hadWorkRef = true) { api2, auth2 ->
                     api2.addFavorite(auth2, FavoriteRequest(workRef = ref))
@@ -625,6 +653,7 @@ class SyncAccountRepository @Inject constructor(
                 if (ack == SyncAck.WRITTEN) {
                     favoriteDao.markSynced(row.postId, System.currentTimeMillis())
                     pushed++
+                    serverFavoriteCount++
                 } else {
                     // A pause or a sign-out mid-pass stops the rest of it.
                     break
@@ -858,7 +887,9 @@ class SyncAccountRepository @Inject constructor(
                 // The pass itself is good for six hours at most, capped at
                 // the membership end, and the app re-asks when it refreshes
                 // its entitlement.
-                if (read.vip) refreshVipPass(key)
+                if (entitledNow(read)) refreshVipPass(key) else {
+                    cachedVipPass = null; cachedVipPassExpiresAtMs = 0L
+                }
                 _entitlement.value = read
                 // Mirror the server's answer so the next cold start has it before any network
                 // call can fail. The ledger remains the only authority; this is its cache.
@@ -895,15 +926,31 @@ class SyncAccountRepository @Inject constructor(
      * pass is worse than none: the server would read it as "not VIP" anyway,
      * and the URL would carry a dead credential for nothing).
      */
+    /** Entitled at read time: expired trial is not premium.
+     *  A trial account's vip_until IS the trial end. */
+    internal fun entitledNow(
+        read: AccountEntitlement? = _entitlement.value,
+    ): Boolean = read?.vip == true &&
+        (read.vipUntil <= 0.0 ||
+            read.vipUntil * 1000.0 > System.currentTimeMillis())
+
+    /** In-memory pass for service reads; never persisted. */
+    internal fun cachedVipPassSync(): String? =
+        if (entitledNow()) cachedLivePass() else null
+
     suspend fun currentVipPass(): String? {
+        if (_entitlement.value != null && !entitledNow()) {
+            cachedVipPass = null; cachedVipPassExpiresAtMs = 0L
+            return null
+        }
         cachedLivePass()?.let { return it }
         val key = currentKey() ?: return null
-        if (_entitlement.value?.vip != true) {
+        if (!entitledNow()) {
             // The entitlement may simply not have been read yet this session:
             // one refresh decides, and a failure there keeps the answer null.
             // A fresh VIP read warms the pass itself (see refreshEntitlement),
             // so the cache is checked again before asking directly.
-            if (refreshEntitlement()?.vip != true) return null
+            if (!entitledNow(refreshEntitlement())) return null
             cachedLivePass()?.let { return it }
         }
         refreshVipPass(key)

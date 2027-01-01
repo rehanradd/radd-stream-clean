@@ -109,6 +109,7 @@ internal object InManifestVariant {
                 val format = group.getTrackFormat(i)
                 val height = listOf(format.width, format.height).filter { it > 0 }.minOrNull() ?: continue
                 if (QualityCategory.labelForHeight(height) != category) continue
+                if (height > targetHeight) continue // never step up
                 val distance = abs(height - targetHeight)
                 if (distance < bestDistance || (distance == bestDistance && format.bitrate > bestBitrate)) {
                     bestDistance = distance

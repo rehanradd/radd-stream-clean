@@ -78,6 +78,18 @@ class HostDebugViewModel @Inject constructor(
         _running.value = true
         _log.value = "network=${networkType()}\n"
         viewModelScope.launch {
+            // Diagnostics is internal: probing/uploading needs a
+            // registered test device (or debug build). The page
+            // still shows the id so registration can bootstrap.
+            if (!com.raddstream.app.BuildConfig.DEBUG &&
+                !runCatching { settings.testDeviceRegistered() }
+                    .getOrDefault(false)
+            ) {
+                _log.value = "Diagnostics locked: register this " +
+                    "test device id in the panel first."
+                _running.value = false
+                return@launch
+            }
             try {
                 // Backend-driven knobs only; failure = defaults,
                 // but NEVER silent: the report must name the
@@ -235,6 +247,13 @@ class HostDebugViewModel @Inject constructor(
     private suspend fun uploadNow() {
         if (!HostDebugGate.ENABLED || !lastUploadEnabled) {
             _uploadStatus.value = "upload disabled (gate/backend)"
+            return
+        }
+        if (!com.raddstream.app.BuildConfig.DEBUG &&
+            !runCatching { settings.testDeviceRegistered() }
+                .getOrDefault(false)
+        ) {
+            _uploadStatus.value = "upload locked: unregistered device"
             return
         }
         if (lastRunId.isBlank()) {

@@ -594,6 +594,9 @@ class MainActivity : ComponentActivity() {
     // forever), and the consent gate still applies to the upload.
     // Remove the trigger once crash E2E is proven on device.
     private fun maybeTestCrash(source: Intent?) {
+        // Debug builds only: a release extra any app can send is
+        // a crash/DoS door, however bounded.
+        if (!com.raddstream.app.BuildConfig.DEBUG) return
         if (source?.getBooleanExtra(TEST_CRASH_EXTRA, false) != true) return
         val prefs = getSharedPreferences("crash-trigger", MODE_PRIVATE)
         val key = "fires-" + BuildConfig.VERSION_CODE
@@ -648,6 +651,9 @@ class MainActivity : ComponentActivity() {
                 val raw = (data.lastPathSegment ?: "local-video.mp4").substringAfterLast("/")
                 val safe = raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "local-video.mp4" }
                 val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
+                // One staged file only, pruned BEFORE copying:
+                // keeping 3 near-disk-sized copies filled storage.
+                dir.listFiles()?.forEach { runCatching { it.delete() } }
                 val out = java.io.File(dir, "$nonce-$safe")
                 // Crash scan: never stage a file that fills storage.
                 // Keep a 256 MB reserve; past it, fall back to the
@@ -658,11 +664,19 @@ class MainActivity : ComponentActivity() {
                         out.outputStream().use { sink ->
                             val buf = ByteArray(64 * 1024)
                             var copied = 0L
+                            // Absolute cap too: a hostile/huge
+                            // provider stream must not stage
+                            // unbounded bytes; past cap play the
+                            // original URI instead.
+                            val cap = minOf(
+                                dir.usableSpace - reserve,
+                                4L * 1024 * 1024 * 1024,
+                            )
                             while (true) {
                                 val n = inp.read(buf)
                                 if (n < 0) break
                                 copied += n
-                                if (copied > dir.usableSpace - reserve) {
+                                if (copied > cap) {
                                     out.delete()
                                     error("not enough space to stage local video")
                                 }
@@ -670,8 +684,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } ?: error("no stream")
-                dir.listFiles()?.sortedByDescending { it.lastModified() }
-                    ?.drop(3)?.forEach { runCatching { it.delete() } }
+                dir.listFiles()?.filter { it != out }
+                    ?.forEach { runCatching { it.delete() } }
                 Uri.fromFile(out)
             }.getOrDefault(data)
             runOnUiThread {

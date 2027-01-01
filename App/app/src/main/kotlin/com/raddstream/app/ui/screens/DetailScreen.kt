@@ -11490,13 +11490,13 @@ internal fun detailBackdropCandidates(post: PostDetail): List<String> =
 internal fun openInExternalPlayer(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(url), "video/*")
+            setDataAndType(Uri.parse(com.raddstream.app.network.stripBearerParams(url)), "video/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(Intent.createChooser(intent, "Play with…"))
     } catch (_: Exception) {
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.raddstream.app.network.stripBearerParams(url))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
             Toast.makeText(context, "No player or browser installed", Toast.LENGTH_SHORT).show()
         }

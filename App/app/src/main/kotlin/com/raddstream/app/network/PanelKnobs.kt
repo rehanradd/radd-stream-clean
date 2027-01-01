@@ -785,8 +785,8 @@ object PanelKnobs {
                     installKey, safety?.testDeviceHashes ?: emptyList()),
             configKillSwitch = safety?.killSwitch
                 ?: (c.configKillSwitch == 1),
-            configSignature = safety?.signatureSha256?.trim()
-                ?.lowercase()?.take(64) ?: "",
+            configSignature = safety?.configSignature?.trim()
+                ?.take(512) ?: "",
             configApplyRule = safety?.applyRule?.trim()?.take(32) ?: "",
             // Codec pack: structured codec{} wins.
             codecPackEnabled = codec?.enabled
@@ -872,7 +872,8 @@ object PanelKnobs {
                             ?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }
                         val size = (p.packSizeBytes ?: 0L)
                             .coerceIn(0L, 209_715_200L)
-                        if (url == null || sha == null || size <= 0L) null
+                        if (url == null || sha == null || size <= 0L ||
+                            p.packSignature.isNullOrBlank()) null
                         else listOf(abi, url, size.toString(), sha,
                             p.packSignature?.trim()?.take(512) ?: "")
                             .joinToString("|")

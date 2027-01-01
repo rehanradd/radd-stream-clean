@@ -137,6 +137,61 @@ class PremiumDownloadGate @Inject constructor(
             design.premiumLockRules(), titleId, season, episodeFrom, episodeTo,
         )
 
+    /**
+     * Repository-level premium lock for one download/play target:
+     * panel locked quality + exact free-cap height + title/season/
+     * episode/pack rules, judged below the UI so player, paste,
+     * batch, Smart, resume and deep-link doors cannot bypass a
+     * lock the screen painted. Unknown band locks for free
+     * viewers (never guessed free); a scope with no title id
+     * (paste/direct) is judged on quality only by callers that
+     * pass a band.
+     */
+    fun downloadLocked(
+        band: String?, titleId: Int = 0,
+        season: Int? = null, episode: Int? = null,
+        episodeFrom: Int? = null, episodeTo: Int? = null,
+    ): Boolean {
+        if (!limitsApply()) return false
+        val rules = design.premiumLockRules()
+        if (band != null && PremiumLockPolicy.qualityLocked(
+                design.premiumEnabled, isVip, design.premiumForAll,
+                rules, band,
+            )
+        ) return true
+        if (titleId <= 0) return false
+        if (episodeFrom != null || episodeTo != null) {
+            return packLocked(titleId, season, episodeFrom, episodeTo)
+        }
+        return PremiumLockPolicy.targetLocked(
+            design.premiumEnabled, isVip, design.premiumForAll,
+            rules, titleId, season, episode,
+        )
+    }
+
+    /**
+     * Offline playback after entitlement ends: a file downloaded
+     * under Premium/trial is not permanent free playback. Locked
+     * when its quality/episode locks, or its counted rank is past
+     * the free download limit. Files are never deleted by this.
+     */
+    fun localPlayLocked(
+        countedRank: Int, band: String?, titleId: Int = 0,
+        season: Int? = null, episode: Int? = null,
+    ): Boolean {
+        if (!limitsApply()) return false
+        if (downloadLocked(band, titleId, season, episode)) return true
+        return countedRank >= design.premiumFreeDownloadLimit
+    }
+
+    /** Live-TV channel lock from the same snapshot. */
+    fun liveChannelLocked(index: Int): Boolean =
+        index < 0 && limitsApply() ||
+            PremiumLockPolicy.liveChannelLocked(
+                design.premiumEnabled, isVip, design.premiumForAll,
+                index, design.premiumFreeLiveTvLimit,
+            )
+
     /** Every counted identity right now: both ledgers + live reservations. */
     fun countedKeys(): Set<String> {
         val device = runCatching { deviceKeysProvider() }.getOrDefault(emptySet())

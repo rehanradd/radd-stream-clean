@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -1170,7 +1171,7 @@ class SearchViewModel @Inject constructor(
             // free viewer would cost them the filter, while a VIP viewer
             // sees it vanish the moment their tier loads.
             syncAccountRepository.entitlement.collect { entitlement ->
-                _uiState.update { it.copy(isVip = entitlement?.vip == true) }
+                _uiState.update { it.copy(isVip = entitlement.entitledNow()) }
             }
         }
         // F14 (Batch B): the empty state's trending row, loaded once. A

@@ -668,6 +668,7 @@ fun DownloadsScreen(
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
                                 DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
+                                if (!viewModel.localPlayLocked(row.download)) {
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -695,6 +696,7 @@ fun DownloadsScreen(
                                     )
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
+                                }
                             },
                             onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
                             onResume = { DiagnosticsBus.recordScreenAction("downloads", "continue-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },
@@ -761,6 +763,7 @@ fun DownloadsScreen(
                             isDeferred = row.download.id in state.deferredDownloadIds,
                             onPlay = {
                                 DiagnosticsBus.recordScreenAction("downloads", "play-tap", "state=${row.download.state}")
+                                if (!viewModel.localPlayLocked(row.download)) {
                                 row.download.localUri?.let { uri ->
                                     // Carry the title's scope (staged under
                                     // the download handle at Detail time)
@@ -788,6 +791,7 @@ fun DownloadsScreen(
                                     )
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
+                                }
                             },
                             onPause = { DiagnosticsBus.recordScreenAction("downloads", "pause-tap", "state=${row.download.state}"); viewModel.pauseDownload(row.download) },
                             onResume = { DiagnosticsBus.recordScreenAction("downloads", "continue-tap", "resumeOffset=${row.download.bytesDownloaded} state=${row.download.state}"); viewModel.resumeDownload(row.download) },

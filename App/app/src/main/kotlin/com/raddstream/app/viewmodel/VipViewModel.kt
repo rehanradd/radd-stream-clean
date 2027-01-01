@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.data.entitledNow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.data.ServerSettingsRepository
@@ -201,7 +202,7 @@ data class VipUiState(
         get() = VipMethod.entries.filter { handleFor(it).isNotBlank() }
 
     /** Server-side membership only. A rewarded device pass is deliberately not VIP here. */
-    val isVip: Boolean get() = entitlement?.vip == true
+    val isVip: Boolean get() = entitlement.entitledNow()
 
     /** The zone the server published, if any. */
     val hasRewardedZone: Boolean get() = rewardedZoneId.isNotBlank()

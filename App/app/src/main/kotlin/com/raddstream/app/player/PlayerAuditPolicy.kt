@@ -34,14 +34,11 @@ object PlayerAuditPolicy {
             }
         }
         if (options.isEmpty()) return null
-        options.filter { it.third == manualCat }
-            .maxByOrNull { it.second }?.let { return it.first }
-        options.filter { it.third < manualCat }
-            .maxWithOrNull(compareBy<Triple<String, Int, Int>> { it.third }.thenBy { it.second })
-            ?.let { return it.first }
-        return options.filter { it.third > manualCat }
-            .minWithOrNull(compareBy<Triple<String, Int, Int>> { it.third }.thenByDescending { it.second })
-            ?.first
+        // Exact selected, never step up: same height first, else
+        // the highest height BELOW the pick. A higher rung is a
+        // different (possibly premium) quality than selected.
+        return options.filter { it.second <= manualHeight }
+            .maxByOrNull { it.second }?.first
     }
 
     fun bandHeight(band: String?): Int? {

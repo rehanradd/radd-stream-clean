@@ -1240,6 +1240,8 @@ data class VipConfigSafety(
     @SerializedName("kill_switch") val killSwitch: Boolean? = null,
     @SerializedName("apply_rule") val applyRule: String? = null,
     @SerializedName("signature_sha256") val signatureSha256: String? = null,
+    /** Ed25519 base64 over "radd-config:v1:<block_version>:<signature_sha256>". */
+    @SerializedName("config_signature") val configSignature: String? = null,
     val serving: String? = null,
 )
 
