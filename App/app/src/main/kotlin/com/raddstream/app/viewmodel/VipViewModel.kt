@@ -11,6 +11,7 @@ import com.raddstream.app.network.models.AccountEntitlement
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.player.RewardedAdProvider
 import com.raddstream.app.repository.CatalogRepository
+import com.raddstream.app.sync.DeviceTrial
 import com.raddstream.app.sync.PaymentFiled
 import com.raddstream.app.sync.Refusal
 import com.raddstream.app.sync.SyncAccountRepository
@@ -19,6 +20,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -160,6 +162,8 @@ data class VipUiState(
     val signedIn: Boolean = false,
     /** The server's own answer, or null while it has never been read on this device. */
     val entitlement: AccountEntitlement? = null,
+    /** Trial seconds left; null = never granted, <=0 = ran out. */
+    val trialSecondsLeft: Double? = null,
     /** A submission is in flight, so the button cannot be pressed into a second claim. */
     val isSubmitting: Boolean = false,
     /** Whether a VIP cancellation request is pending local confirmation from the server. */
@@ -204,6 +208,16 @@ data class VipUiState(
     /** Server-side membership only. A rewarded device pass is deliberately not VIP here. */
     val isVip: Boolean get() = entitlement.entitledNow()
 
+    val isTrial: Boolean get() = (trialSecondsLeft ?: 0.0) > 0.0
+    val trialDaysLeft: Int? get() = trialSecondsLeft?.takeIf { it > 0.0 }
+        ?.let { DeviceTrial.daysRemaining(it) }
+    /** Had Premium/trial, now ended. Cached vip=true past vipUntil counts. */
+    val isExpired: Boolean get() = !isVip && (
+        (entitlement?.vipUntil ?: 0.0) > 0.0 &&
+            (entitlement?.vipUntil ?: 0.0) * 1000.0 <= System.currentTimeMillis() ||
+            (trialSecondsLeft != null && trialSecondsLeft <= 0.0)
+        )
+
     /** The zone the server published, if any. */
     val hasRewardedZone: Boolean get() = rewardedZoneId.isNotBlank()
 
@@ -246,6 +260,7 @@ class VipViewModel @Inject constructor(
         observePending()
         observeRewardedVip()
         observeAccount()
+        observeTrial()
         observePendingCancel()
         loadConfig()
     }
@@ -254,6 +269,19 @@ class VipViewModel @Inject constructor(
         viewModelScope.launch {
             syncAccountRepository.vipPendingCancel.collect { pending ->
                 _uiState.update { it.copy(isCancelPending = pending) }
+            }
+        }
+    }
+
+    private fun observeTrial() {
+        viewModelScope.launch {
+            settingsRepository.trialRecordedAtMs.collect { recordedAtMs ->
+                val seconds = if (recordedAtMs <= 0L) null else DeviceTrial.secondsRemaining(
+                    storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
+                    storedAtMs = recordedAtMs,
+                    nowMs = System.currentTimeMillis(),
+                )
+                _uiState.update { it.copy(trialSecondsLeft = seconds) }
             }
         }
     }

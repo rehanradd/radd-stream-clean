@@ -421,7 +421,7 @@ internal fun TopBar(
             if (qualityLabel != null) {
                 Text(
                     // b3753 exact-copy: rung only ("720P"); Auto stays in sheet/description.
-                    qualityLabel.substringAfter("·").trim().uppercase(), // Gemini mockup pill: rung only 720P
+                    qualityLabel.substringAfterLast(" ").trim().uppercase(), // pill: playing rung only
                     color = PlayerOnVideo.text,
                     fontSize = brandSp(11),
                     fontWeight = FontWeight.SemiBold,
@@ -1155,6 +1155,12 @@ internal fun HorizontalPlayerControls(
     // does not restart a LaunchedEffect — so scrubbing/tapping
     // never reset the 5s hide and chrome faded mid-reach.
     interactTick: Long = 0L,
+    onSkipBack: () -> Unit = {},
+    onSkipForward: () -> Unit = {},
+    onShowSubtitleSheet: () -> Unit = {},
+    onShowAudioSheet: () -> Unit = {},
+    onShowQualitySheet: () -> Unit = {},
+    onShowSpeedSheet: () -> Unit = {},
     // Seekbar-drag target while held; labels follow the thumb.
     scrubPreviewMs: Long? = null,
 ) {
@@ -1365,6 +1371,37 @@ internal fun HorizontalPlayerControls(
                             Icon(painterResource(if (icon == HorizontalCentreIcon.PAUSE) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
                         }
                     }
+                }
+            }
+            // Portrait tool row: always visible (only centre play
+            // hides while playing). Skip/CC/audio/quality/speed.
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f)
+                    .fillMaxWidth().padding(bottom = 54.dp, start = 8.dp, end = 8.dp)
+                    .testTag("horizontal-player-tool-row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onSkipBack() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Skip back" }) {
+                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onSkipForward() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Skip forward" }) {
+                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onShowSubtitleSheet() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Subtitles" }) {
+                    Icon(painterResource(R.drawable.ic_player_subtitles), contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onShowAudioSheet() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Audio" }) {
+                    Icon(painterResource(R.drawable.ic_player_audiotrack), contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onShowQualitySheet() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Quality" }) {
+                    Icon(painterResource(R.drawable.ic_player_quality), contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = { if (!state.locked) { userRequested = true; activityTick++; onShowSpeedSheet() } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Speed" }) {
+                    Text(
+                        text = if (state.speed == 1f) "1x" else "${state.speed}x",
+                        color = Color.White, fontSize = brandSp(13), fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             Row(

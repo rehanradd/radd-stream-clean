@@ -164,7 +164,7 @@ fun VipUpgradeScreen(
                 .padding(horizontal = maxOf(RaddTokens.Space.Gutter, ResponsiveLayout.readableSidePaddingDp(LocalConfiguration.current.screenWidthDp).dp), vertical = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            val premiumGateOn = LocalAppDesign.current.premiumEnabled
+            val premiumGateOn = LocalAppDesign.current.premiumEnabled && !LocalAppDesign.current.premiumForAll
             if (!premiumGateOn) {
                 // Gate OFF = everything free. Say so first, in jade,
                 // with the guest note and a restore door. No prices,
@@ -208,12 +208,11 @@ fun VipUpgradeScreen(
                         }
                     }
                 }
-            } else {
+            } else if (!state.isVip) {
                 VipHero()
             }
-            if (LocalAppDesign.current.premiumEnabled &&
-                !LocalAppDesign.current.premiumForAll) PremiumPlanCard()
-            EntitlementCard(
+            if (premiumGateOn) PremiumPlanCard(state = state)
+            if (premiumGateOn) EntitlementCard(
                 state = state,
                 onCancelClick = { showCancelConfirmDialog = true },
                 onResumeClick = viewModel::resumePass,
@@ -229,7 +228,7 @@ fun VipUpgradeScreen(
                     onActivatePass = viewModel::requestRewardedPass,
                 )
             }
-            if (premiumGateOn) when {
+            if (premiumGateOn && !state.isVip) when {
                 state.isLoading -> LoadingCard()
                 state.loadError != null -> LoadErrorCard(
                     message = state.loadError.orEmpty(),
@@ -277,7 +276,7 @@ fun VipUpgradeScreen(
 
 /** Free vs Premium, from admin remote config (defaults shipped). */
 @Composable
-private fun PremiumPlanCard() {
+private fun PremiumPlanCard(state: VipUiState) {
     val design = LocalAppDesign.current
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -291,7 +290,7 @@ private fun PremiumPlanCard() {
         ) {
             Text("Free vs Premium", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            if (design.premiumTrialEnabled && design.premiumTrialDays > 0) {
+            if (design.premiumTrialEnabled && design.premiumTrialDays > 0 && !state.isVip && !state.isExpired) {
                 Text(
                     "New users get Premium free for ${design.premiumTrialDays} days.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -340,15 +339,19 @@ private fun EntitlementCard(
     onCancelClick: () -> Unit,
     onResumeClick: () -> Unit,
 ) {
-    val earned = state.entitlement ?: return
+    val earned = state.entitlement
     val until = state.vipUntilMillis
-    if (!earned.vip && !earned.pending) return
+    if (!state.isVip && earned?.pending != true && !state.isExpired) return
 
-    val planName = "Premium"
+    val planName = when {
+        state.isTrial && state.isVip -> "Free trial"
+        state.isExpired -> if (state.trialSecondsLeft != null) "Trial ended" else "Premium expired"
+        else -> "Premium"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
-            color = if (earned.vip) {
+            color = if (state.isVip) {
                 RaddSignalGold.copy(alpha = 0.14f)
             } else {
                 MaterialTheme.colorScheme.surface
@@ -362,21 +365,37 @@ private fun EntitlementCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        painterResource(if (earned.vip) R.drawable.ic_action_check else R.drawable.ic_action_info),
+                        painterResource(if (state.isVip) R.drawable.ic_action_check else R.drawable.ic_action_info),
                         contentDescription = null,
-                        tint = if (earned.vip) RaddSignalGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (state.isVip) RaddSignalGold else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (earned.vip) planName else "Checking your payment",
+                        if (state.isVip || state.isExpired) planName else "Checking your payment",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                 }
 
-                if (earned.vip) {
+                if (state.isExpired) {
+                    Text(
+                        if (until > 0L) "Ended " + validThroughLabel(until).removePrefix("Valid Through ")
+                        else "Your Premium has ended. Renew to unlock everything again.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                } else if (state.isVip) {
+                    if (state.isTrial) {
+                        val days = state.trialDaysLeft ?: 0
+                        Text(
+                            "Free trial — " + if (days == 1) "1 day left" else "$days days left",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                     if (until > 0L) {
                         Text(
                             validThroughLabel(until),
@@ -385,7 +404,7 @@ private fun EntitlementCard(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    Text(
+                    if (!state.isTrial) Text(
                         "Paid once — no auto payment",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -440,7 +459,7 @@ private fun EntitlementCard(
         }
 
         // [Cancel Premium] outlined button below the card
-        if (earned.vip && !state.isCancelled) {
+        if (state.isVip && !state.isTrial && !state.isCancelled) {
             OutlinedButton(
                 onClick = onCancelClick,
                 enabled = !state.isCancelling,

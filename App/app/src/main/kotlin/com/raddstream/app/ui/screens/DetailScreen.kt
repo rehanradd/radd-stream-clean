@@ -5401,6 +5401,12 @@ private fun DetailOnePlayerSurface(
             onDoubleTapSideSeek = { deltaMs, zone ->
                 if (playerViewModel.seekBy(deltaMs)) playerViewModel.showRipple(zone, deltaMs)
             },
+            onSkipBack = { playerViewModel.seekBy(-state.seekStepMs) },
+            onSkipForward = { playerViewModel.seekBy(state.seekStepMs) },
+            onShowSubtitleSheet = { playerViewModel.showSubtitleSheet() },
+            onShowAudioSheet = { playerViewModel.showTracksSheet() },
+            onShowQualitySheet = { playerViewModel.showQualitySheet() },
+            onShowSpeedSheet = { playerViewModel.showSpeedSheet() },
         )
         DoubleTapRipple(state)
         if (errorMessage != null && visual == DetailHorizontalPlayVisual.ERROR) {

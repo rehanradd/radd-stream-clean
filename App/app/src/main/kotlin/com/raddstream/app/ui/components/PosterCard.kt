@@ -372,8 +372,9 @@ fun PosterCard(
         else TileAudioBadges.forPost(post, cardAudioPreference)
     // Premium lock badge (24 Dec): master OFF = never locked, no
     // badge; ON + locked title + free viewer = small lock pill.
-    val premiumLocked = premiumTitleLocked(
-        (post.workId ?: post.id.toLong()).toInt())
+    val premiumLocked = premiumTitleLocked(post.id) ||
+        (post.isPremiumTitleAccess && !premiumViewerIsVip() &&
+            !com.raddstream.app.ui.theme.LocalAppDesign.current.premiumForAll)
     // The spoken sentence keeps the old shape — "2024 · Movie" — and the
     // rating arrives once, as "rating 8.6 out of 10" below, so a screen
     // reader never hears the number twice.

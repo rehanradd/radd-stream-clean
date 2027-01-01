@@ -52,14 +52,21 @@ object AutoLabelTruth {
             ?.let { QualityCategory.labelForHeight(it)?.uppercase() }
         val band = bandLabel?.takeIf { it.isNotBlank() && it != "DOWNLOADED" }
         return if (qualityAuto) {
-            val capped = capHeightLabel(actualHeight)?.uppercase()
-                ?: capBandLabel(band)?.uppercase()
-                // Non-numeric honest bands (HD/SD) paint as themselves;
-                // they never claim a height above the ceiling.
-                ?: band?.takeIf { QualityCategory.heightOf(it) == null }
-            if (capped != null) "Auto · $capped" else "Auto"
+            // Selected = Auto; playing = real height once known,
+            // never capped paint (1080 playing must not read 720).
+            if (actual != null) "Auto · playing $actual"
+            else {
+                val capped = capBandLabel(band)?.uppercase()
+                    ?: band?.takeIf { QualityCategory.heightOf(it) == null }
+                if (capped != null) "Auto · up to $capped" else "Auto"
+            }
         } else {
-            actual ?: band
+            // Selected vs playing both named when they differ.
+            when {
+                band != null && actual != null &&
+                    !band.equals(actual, ignoreCase = true) -> "$band · playing $actual"
+                else -> actual ?: band
+            }
         }
     }
 

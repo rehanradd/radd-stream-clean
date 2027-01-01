@@ -65,6 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
+import com.raddstream.app.ui.components.premiumRules
+import com.raddstream.app.ui.components.premiumViewerIsVip
+import com.raddstream.app.ui.theme.LocalAppDesign
+import com.raddstream.app.viewmodel.PremiumLockPolicy
 import com.raddstream.app.player.AutoLabelTruth
 import com.raddstream.app.player.AudioTrackLabelPolicy
 import com.raddstream.app.player.AudioTrackMatcher
@@ -529,6 +533,11 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
         val actualRungExists = actualBand != null && state.qualitySheetRows.any { (rung, _) ->
             com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
         }
+        val premiumDesign = LocalAppDesign.current
+        val premiumIsVip = premiumViewerIsVip()
+        fun bandLocked(band: String?): Boolean = PremiumLockPolicy.qualityLocked(
+            premiumDesign.premiumEnabled, premiumIsVip,
+            premiumDesign.premiumForAll, premiumDesign.premiumRules(), band)
         Column(Modifier.padding(bottom = 12.dp)) {
             SheetTitle(stringResource(R.string.player_quality_title), onDismiss = { vm.hideQualitySheet() })
             Column(
@@ -550,15 +559,15 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                 state.qualitySheetRows.forEach { (rung, label) ->
                     QualityRow(
                         // 3849: rung + host, so Change quality shows which
-                        // host each copy is on.
-                        title = label,
+                        // host each copy is on. Crown = Premium-locked rung.
+                        title = if (bandLocked(rung.band)) "$label \u265b" else label,
                         // Honest size, else the plain unknown — same
                         // words as the Detail download cards.
                         sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
                             ?.let { "≈ " + QualityOption.formatBytes(it) }
                             ?: if (sizeExpired) null
                             else stringResource(R.string.player_quality_size_checking),
-                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label, dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
+                        badgeText = if (bandLocked(rung.band)) "Premium" else playerQualityBadge(isAuto = false, bandLabel = label, dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.
@@ -582,8 +591,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     state.qualitySheetRows.map { it.first.band },
                 ).filter { !it.available }.forEach { option ->
                     QualityRow(
-                        title = option.label,
-                        sizeText = stringResource(R.string.detail_sheet_no_working_link),
+                        title = if (bandLocked(option.label)) "${option.label} \u265b" else option.label,
+                        sizeText = if (bandLocked(option.label)) "Premium" else stringResource(R.string.detail_sheet_no_working_link),
+                        badgeText = if (bandLocked(option.label)) "Premium" else null,
                         selected = option.label.equals(
                             state.pendingQualityBand, ignoreCase = true,
                         ),
