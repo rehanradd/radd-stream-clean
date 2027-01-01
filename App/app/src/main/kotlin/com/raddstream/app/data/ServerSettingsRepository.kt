@@ -1345,15 +1345,16 @@ class ServerSettingsRepository @Inject constructor(
      * their own default.
      */
     val freeQualityCap: Flow<String> = dataStore.safeData().map { preferences ->
-        (preferences[FREE_QUALITY_CAP_KEY] ?: "720p")
-            .takeIf { it in setOf("480p", "720p", "1080p") } ?: "720p"
+        com.raddstream.app.network.PanelKnobs.normalizeFreeQualityCap(
+            preferences[FREE_QUALITY_CAP_KEY])
     }.distinctUntilChanged()
 
     /** Record one received free quality cap, from the same successful poll as [saveTheme]. */
     suspend fun saveFreeQualityCap(cap: String) {
         dataStore.edit { preferences ->
             preferences[FREE_QUALITY_CAP_KEY] =
-                cap.takeIf { it in setOf("480p", "720p", "1080p") } ?: "720p"
+                com.raddstream.app.network.PanelKnobs
+                    .normalizeFreeQualityCap(cap)
         }
     }
 

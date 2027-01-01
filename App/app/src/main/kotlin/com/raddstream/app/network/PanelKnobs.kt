@@ -327,6 +327,18 @@ object PanelKnobs {
         return if (pick in setOf("480p", "720p", "1080p", "2160p")) pick else "480p"
     }
 
+    /** Live wire sends the free cap as an int (720) at top level and
+     *  in control{}, but as "720p" in free_quality_cap/premium{}.
+     *  Gson reads the int into the String field as "720"; rejecting
+     *  the bare form silently reset an admin 480/1080 cap to 720p.
+     *  One normaliser for every spelling; unknown stays 720p. */
+    fun normalizeFreeQualityCap(raw: String?): String =
+        when (raw?.trim()?.lowercase()) {
+            "480", "480p", "sd" -> "480p"
+            "1080", "1080p", "fhd", "fullhd" -> "1080p"
+            else -> "720p"
+        }
+
     fun searchMinChars(c: PanelControl) = (c.searchMinChars ?: 1).coerceIn(1, 5)
     fun searchResultLimit(c: PanelControl, userPick: Int? = null) = userPick ?: (c.searchResultLimit ?: 20).coerceIn(5, 100)
     fun searchPersonsEnabled(c: PanelControl) = (c.searchPersonsEnabled ?: 1) != 0
@@ -847,7 +859,7 @@ object PanelKnobs {
             it.premiumFreeQualityCap = (premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
                 ?: c.premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
                 ?: d.premiumFreeQualityCap)
-                .trim().lowercase().takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+                .let { normalizeFreeQualityCap(it) }
             it.premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000)
             it.premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000)
             it.premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000)
@@ -1029,7 +1041,7 @@ object PanelKnobs {
             it.premiumFreeQualityCap = (premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
                 ?: c.premiumFreeQualityCap?.takeIf { q -> q.isNotBlank() }
                 ?: d.premiumFreeQualityCap)
-                .trim().lowercase().takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+                .let { normalizeFreeQualityCap(it) }
             it.premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000)
             it.premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000)
             it.premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000)

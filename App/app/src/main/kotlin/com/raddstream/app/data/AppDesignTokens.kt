@@ -584,8 +584,9 @@ data class AppDesignTokens(
             ).also {
                 it.premiumTrialDays = n("prem_trial_d", 7).coerceIn(0, 90)
                 it.premiumFreeEpisodeLimit = n("prem_free_ep", 3).coerceIn(0, 100)
-                it.premiumFreeQualityCap = s("prem_free_q", "720p")
-                    .takeIf { q -> q in setOf("480p", "720p", "1080p") } ?: "720p"
+                it.premiumFreeQualityCap =
+                    com.raddstream.app.network.PanelKnobs
+                        .normalizeFreeQualityCap(s("prem_free_q", "720p"))
                 it.premiumFreeDownloadLimit = n("prem_free_dl", 3).coerceIn(0, 1000)
                 it.premiumFreeMyListLimit = n("prem_free_ml", 20).coerceIn(0, 10000)
                 it.premiumFreeLiveTvLimit = n("prem_free_live", 20).coerceIn(0, 10000)
