@@ -201,6 +201,12 @@ data class AppDesignTokens(
     var premiumFreeLiveTvLimit: Int = 20
     var premiumPriceText: String = ""
     var premiumTrialEnabled: Boolean = true
+    // Ads adapter body vars (DEX, same reason as plan vars above).
+    var adsKillSwitch: Boolean = false
+    var adsEligible: Boolean = false
+    var adsProvider: String = ""
+    var houseAdTitle: String = ""
+    var houseAdSubtitle: String = ""
 
     fun featureShown(key: String): Boolean = features[key] != false
 
@@ -247,7 +253,9 @@ data class AppDesignTokens(
         // show-to-premium/trial switches never break it.
         if (viewer.adFreeRewarded) return false
         if (!adsProviderBound) return false
-        if (!adsMasterEnabled) return false
+        if (!adsMasterEnabled || adsKillSwitch || !adsEligible) {
+            return false
+        }
         if (adsOverride == false) return false
         if (adPlacements[placement] != true) return false
         if (placement == "player_midroll") return false
@@ -348,6 +356,12 @@ data class AppDesignTokens(
         put("adnat", if (adNativeInventory) 1 else 0)
         put("adrew", if (adRewardedInventory) 1 else 0)
         put("adint", if (adInterstitialInventory) 1 else 0)
+        put("adbound", if (adsProviderBound) 1 else 0)
+        put("adkill", if (adsKillSwitch) 1 else 0)
+        put("adelig", if (adsEligible) 1 else 0)
+        put("adprov", adsProvider.take(32))
+        put("adhouse_t", houseAdTitle.take(80))
+        put("adhouse_s", houseAdSubtitle.take(120))
         premiumAccessModes.forEach { (k, v) ->
             put("premmode_$k", v.coerceIn(0, 3))
         }
@@ -503,6 +517,7 @@ data class AppDesignTokens(
                 adNativeInventory = b("adnat", false),
                 adRewardedInventory = b("adrew", false),
                 adInterstitialInventory = b("adint", false),
+                adsProviderBound = b("adbound", false),
                 premiumAccessModes = m.filterKeys { it.startsWith("premmode_") }
                     .mapKeys { it.key.removePrefix("premmode_") }
                     .mapValues { (it.value.toIntOrNull() ?: 0).coerceIn(0, 3) },
@@ -576,6 +591,11 @@ data class AppDesignTokens(
                 it.premiumFreeLiveTvLimit = n("prem_free_live", 20).coerceIn(0, 10000)
                 it.premiumPriceText = (m["prem_price"] ?: "").take(80)
                 it.premiumTrialEnabled = b("prem_trial_on", true)
+                it.adsKillSwitch = b("adkill", false)
+                it.adsEligible = b("adelig", false)
+                it.adsProvider = (m["adprov"] ?: "").take(32)
+                it.houseAdTitle = (m["adhouse_t"] ?: "").take(80)
+                it.houseAdSubtitle = (m["adhouse_s"] ?: "").take(120)
             }
         }
     }

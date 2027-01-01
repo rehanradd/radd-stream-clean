@@ -627,6 +627,10 @@ object PanelKnobs {
             detailHeroMode = (detail?.heroMode ?: 1).coerceIn(0, 2),
             homeHeroTrailer = detail?.homeHeroTrailer ?: false,
             adsMasterEnabled = ads?.enabled ?: false,
+            // House adapter is bound in this APK; third-party
+            // providers stay unbound until their SDK lane lands,
+            // so panel values alone can never paint a fake card.
+            adsProviderBound = ads?.houseEligible ?: false,
             adPlacements = run {
                 val flat = mapOf(
                     "home_slider_below" to c.adPlaceHomeSliderBelow,
@@ -678,7 +682,8 @@ object PanelKnobs {
             // to flat ad_show_to_* == 1; absent both = hide (false).
             adShowToPremium = ads?.showToPremium ?: (c.adShowToPremium == 1),
             adShowToTrial = ads?.showToTrial ?: (c.adShowToTrial == 1),
-            adNativeInventory = ads?.hasNativeInventory ?: false,
+            adNativeInventory = (ads?.hasNativeInventory ?: false) ||
+                (ads?.houseEligible ?: false),
             adRewardedInventory = ads?.hasRewardedInventory ?: false,
             adInterstitialInventory = ads?.hasInterstitialInventory ?: false,
             premiumAccessModes = mapOf(
@@ -836,6 +841,11 @@ object PanelKnobs {
             it.premiumPriceText = (premiumPriceText?.takeIf { t -> t.isNotBlank() }
                 ?: c.premiumPriceText?.takeIf { t -> t.isNotBlank() } ?: "").trim().take(80)
             it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
+            it.adsKillSwitch = ads?.killSwitch ?: false
+            it.adsEligible = ads?.eligibleToShow ?: false
+            it.adsProvider = ads?.adapterProvider?.take(32) ?: ""
+            it.houseAdTitle = ads?.house?.title?.trim()?.take(80) ?: ""
+            it.houseAdSubtitle = ads?.house?.subtitle?.trim()?.take(120) ?: ""
         }.let { flat ->
             // Lane3: panel serves codec{} structured (flat codec_* keys
             // are stripped from control{} server-side), so structured
@@ -1013,6 +1023,11 @@ object PanelKnobs {
             it.premiumPriceText = (premiumPriceText?.takeIf { x -> x.isNotBlank() }
                 ?: c.premiumPriceText?.takeIf { x -> x.isNotBlank() } ?: "").trim().take(80)
             it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
+            it.adsKillSwitch = ads?.killSwitch ?: false
+            it.adsEligible = ads?.eligibleToShow ?: false
+            it.adsProvider = ads?.adapterProvider?.take(32) ?: ""
+            it.houseAdTitle = ads?.house?.title?.trim()?.take(80) ?: ""
+            it.houseAdSubtitle = ads?.house?.subtitle?.trim()?.take(120) ?: ""
         }
     }
 }

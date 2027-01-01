@@ -137,11 +137,18 @@ fun PanelAdCard(
             // no placement word ("Home", "Movies") repeating it.
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Advertisement",
+                    text = design.houseAdTitle.ifBlank { "Advertisement" },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (design.houseAdSubtitle.isNotBlank()) {
+                    Text(
+                        text = design.houseAdSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

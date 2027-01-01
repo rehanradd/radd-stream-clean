@@ -936,8 +936,29 @@ data class VipRemoteAds(
     val maxPerSession: Int = 0,
     @SerializedName("show_to_premium") val showToPremium: Boolean? = null,
     @SerializedName("show_to_trial") val showToTrial: Boolean? = null,
+    // Adapter layer (2 Jan 2027): absent = fail-closed defaults.
+    @SerializedName("kill_switch") val killSwitch: Boolean = false,
+    @SerializedName("rollout_pct") val rolloutPct: Int = 0,
+    @SerializedName("test_mode") val testMode: Boolean = true,
+    @SerializedName("gates_pass") val gatesPass: Boolean = false,
+    @SerializedName("eligible_to_show") val eligibleToShow: Boolean = false,
+    @SerializedName("consent_mode") val consentMode: String = "no_ads",
+    @SerializedName("country_allow") val countryAllow: List<String> = emptyList(),
+    @SerializedName("country_block") val countryBlock: List<String> = emptyList(),
+    val adapter: VipRemoteAdAdapter = VipRemoteAdAdapter(),
+    val house: VipRemoteHouseAd = VipRemoteHouseAd(),
 ) {
-    fun placementOn(place: String): Boolean = enabled && placements[place] == true
+    /** Normalized registry id; legacy provider name is fallback. */
+    val adapterProvider: String
+        get() = adapter.provider.ifBlank { provider }
+    val houseEligible: Boolean
+        get() = enabled && !killSwitch && eligibleToShow &&
+            adapter.sdkIntegrated && house.title.isNotBlank() &&
+            com.raddstream.app.player.AdsAdapterRegistry
+                .normalize(adapterProvider) == "house"
+    fun placementOn(place: String): Boolean =
+        enabled && !killSwitch && eligibleToShow &&
+            placements[place] == true
 
     /** True when the rewarded slot has a zone to request; an empty id means "no inventory". */
     /** Effective unit ids: generic panel key wins, legacy id is fallback. */
@@ -961,6 +982,25 @@ data class VipRemoteAds(
     val hasNativeInventory: Boolean
         get() = effectiveNativeUnitId.isNotBlank()
 }
+
+/** Adapter truth from backend ads_policy.adapter_wire. */
+data class VipRemoteAdAdapter(
+    val provider: String = "",
+    val label: String = "",
+    @SerializedName("sdk_integrated") val sdkIntegrated: Boolean = false,
+    @SerializedName("requires_sdk_build")
+    val requiresSdkBuild: Boolean = false,
+    @SerializedName("third_party") val thirdParty: Boolean = false,
+    val formats: List<String> = emptyList(),
+    val status: String = "off",
+)
+
+/** House creative (own Premium promotion) from admin. */
+data class VipRemoteHouseAd(
+    val title: String = "",
+    val subtitle: String = "",
+    val target: String = "premium",
+)
 
 /**
  * The engagement pillar's read projection — `Fast_Fetch/engagement.py:remote_view()`, published
