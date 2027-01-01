@@ -920,7 +920,7 @@ class SyncAccountRepository @Inject constructor(
      * decides. Sign-out / throttle side effects follow the same
      * [verdictOf] rules as every account route.
      */
-    private fun manualPaymentError(error: Exception): String {
+    private suspend fun manualPaymentError(error: Exception): String {
         val http = error as? HttpException
         val code = http?.code() ?: 0
         val slug = runCatching {
