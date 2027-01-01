@@ -1761,6 +1761,39 @@ open class CatalogRepository @Inject constructor(
         batchLimit: Int? = null,
         excludeHosts: List<String> = emptyList(),
     ): PlayV2Outcome {
+        val first = playV2OutcomeOnce(
+            releaseId, prefer, legacyReleaseId, copyId, quality,
+            excludeRecipeIds, batchLimit, excludeHosts,
+        )
+        // Premium-band step-down (2 Jan Chor Nikal title 48,
+        // Revyl v83): an expired-trial/Free identity asking a
+        // remembered 1080p got 403 premium_locked_quality and
+        // every caller collapsed it to null, so Play buffered
+        // retrying the same locked band. Retry ONCE with no
+        // quality: the server retargets Auto to the free cap
+        // (720p live) and serves the same title playable.
+        // Other refusals (episode/title locks, bans) never retry.
+        if (quality.isNullOrBlank() ||
+            !isPremiumQualityRefusal(first)
+        ) {
+            return first
+        }
+        return playV2OutcomeOnce(
+            releaseId, prefer, legacyReleaseId, copyId, null,
+            excludeRecipeIds, batchLimit, excludeHosts,
+        )
+    }
+
+    private suspend fun playV2OutcomeOnce(
+        releaseId: Int,
+        prefer: String? = null,
+        legacyReleaseId: Boolean = true,
+        copyId: Long? = null,
+        quality: String? = null,
+        excludeRecipeIds: List<String> = emptyList(),
+        batchLimit: Int? = null,
+        excludeHosts: List<String> = emptyList(),
+    ): PlayV2Outcome {
         val wireQuality = com.raddstream.app.data.QualityCategory.wireQualityOrNull(quality)
         // Recipe cache + coalesce (24 Dec follow-up): warm,
         // Detail pre-resolve and Play asked the identical
@@ -2334,7 +2367,14 @@ open class CatalogRepository @Inject constructor(
         val raw = resp.body()?.string()
         val parsed = raw?.let {
             runCatching {
-                com.google.gson.Gson().fromJson(
+                // MUST be buildRaddGson(), never plain Gson(): the
+                // slim=3 items{} Post rows send INTEGER 0/1 for
+                // Boolean? flags (is_animated/subtitled/
+                // english_subtitled/hindi_dubbed), which stock Gson
+                // throws on -- parsed=null, payment page load fails
+                // and the watcher never applies config. The lenient
+                // adapters in RaddGson.kt exist for exactly this.
+                com.raddstream.app.network.buildRaddGson().fromJson(
                     it, VipRemoteConfig::class.java)
             }.getOrNull()
         }
@@ -2405,6 +2445,14 @@ sealed interface PlayV2Outcome {
     ) : PlayV2Outcome
     data class Transient(val errorKind: String) : PlayV2Outcome
 }
+
+/** True only for the free-cap quality lock, the one refusal a
+ *  no-quality (server-capped Auto) retry can cure. Episode,
+ *  title and ban refusals stay refused. Pure. */
+internal fun isPremiumQualityRefusal(outcome: PlayV2Outcome): Boolean =
+    outcome is PlayV2Outcome.Refused &&
+        (outcome.code == "premium_locked_quality" ||
+            outcome.reason == "premium_locked_quality")
 
 /** Parse an HTTP play error body into its envelope, pure. An
  *  unparseable body is still a refusal named by status alone. */

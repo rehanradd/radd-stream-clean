@@ -572,6 +572,23 @@ data class DownloadClaimScopeWire(
     @SerializedName("copy_id") val copyId: Long? = null,
 )
 
+/**
+ * One claimed scope in the backend's own claim shape
+ * (`_dl_parse_items` reads items[]/title_id/season_number/
+ * episode_number/quality only). The flat post_id/work_id/season/
+ * episode/band fields below are NOT read by the claim door: a
+ * claim without items[] was refused 400 invalid_download_claim,
+ * and that deny-shaped error (can_download=false, mode named
+ * download_counting_mode) was misread as an enforcing limit
+ * denial — "Free downloads are full" at 0 downloads, in shadow.
+ */
+data class DownloadClaimItemWire(
+    @SerializedName("title_id") val titleId: Long,
+    @SerializedName("season_number") val seasonNumber: Int? = null,
+    @SerializedName("episode_number") val episodeNumber: Int? = null,
+    val quality: String? = null,
+)
+
 /** Body of POST api/v2/account/downloads/claim. */
 data class DownloadClaimRequest(
     @SerializedName("idempotency_key") val idempotencyKey: String,
@@ -591,6 +608,8 @@ data class DownloadClaimRequest(
     @SerializedName("free_limit") val freeLimit: Int? = null,
     /** F1 probe: local gate already refused; record verdict only. */
     val probe: Boolean? = null,
+    /** Backend claim shape; without it the door cannot name a scope. */
+    val items: List<DownloadClaimItemWire>? = null,
 )
 
 /** Body of POST api/v2/download/state claim lifecycle (F2). */
@@ -612,7 +631,12 @@ data class DownloadClaimBlock(
     @SerializedName("would_deny") val wouldDeny: Boolean? = null,
     val decision: String? = null,
     val status: String? = null,
-    /** "shadow" while counting rolls out; "enforce" once it gates. */
+    /** "shadow" while counting rolls out; "enforce" once it gates.
+     * Deny payloads name it download_counting_mode, not mode. */
+    @SerializedName(
+        value = "mode",
+        alternate = ["download_counting_mode", "counting_mode"],
+    )
     val mode: String? = null,
     val enforcement: String? = null,
     val shadow: Boolean? = null,
@@ -670,6 +694,10 @@ data class DownloadClaimResponse(
     @SerializedName("would_deny") val wouldDeny: Boolean? = null,
     val decision: String? = null,
     val status: String? = null,
+    @SerializedName(
+        value = "mode",
+        alternate = ["download_counting_mode", "counting_mode"],
+    )
     val mode: String? = null,
     val enforcement: String? = null,
     val shadow: Boolean? = null,
@@ -741,7 +769,23 @@ fun downloadClaimVerdict(
 ): DownloadClaimVerdict {
     if (block?.isOff == true) return DownloadClaimVerdict.PROCEED
     if (block?.isShadow == true) return DownloadClaimVerdict.SHADOW_PROCEED
-    if (block?.explicitlyDenied == true) return DownloadClaimVerdict.DENIED
+    // Only a named limit/premium denial is "full". Every backend
+    // error payload carries can_download=false, so a bare
+    // explicitlyDenied read invalid_download_claim /
+    // account_required (400/401, even in shadow before the mode
+    // alias above) as an enforcing limit denial at 0 downloads.
+    // Those are UNAVAILABLE (blocked, honest words), never full.
+    val code = block?.code?.trim()?.lowercase()
+    if (code != null && (code.contains("download_limit") ||
+            code.contains("premium_locked") ||
+            code.contains("premium_required") ||
+            code == "limit_reached")
+    ) {
+        return DownloadClaimVerdict.DENIED
+    }
+    if (code == null && block?.explicitlyDenied == true) {
+        return DownloadClaimVerdict.DENIED
+    }
     if (block?.explicitlyAllowed == true) return DownloadClaimVerdict.PROCEED
     // A named claim on an ok answer is an allow even when the server
     // did not repeat the word; a bare ok with no claim names nothing.

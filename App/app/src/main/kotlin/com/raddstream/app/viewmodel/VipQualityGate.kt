@@ -202,6 +202,33 @@ object VipQualityGate {
     fun allowsBand(band: String?, isVip: Boolean, freeQualityCap: String): Boolean =
         isVip || !isPremiumBand(band, freeQualityCap)
 
+    /**
+     * Start band a non-premium viewer may actually send to /play
+     * (2 Jan Chor Nikal title 48, Revyl v83): a remembered/
+     * selected/print band of 1080p survived trial expiry, the
+     * server answered 403 premium_locked_quality, and Play sat
+     * buffering retrying the same band. A premium band steps
+     * down to the best free rung on this ladder, else the cap
+     * itself (the server retargets Auto to the same cap).
+     * Premium viewers and free bands pass through exact.
+     */
+    fun freeCappedStartBand(
+        band: String?,
+        rungBands: List<String>,
+        premiumAccess: Boolean,
+        freeQualityCap: String,
+    ): String? {
+        if (premiumAccess || band.isNullOrBlank() ||
+            !isPremiumBand(band, freeQualityCap)
+        ) {
+            return band
+        }
+        return rungBands
+            .filter { !isPremiumBand(it, freeQualityCap) }
+            .maxByOrNull { bandHeightRaw(it) ?: 0 }
+            ?: "${freeCapHeight(freeQualityCap)}p"
+    }
+
     fun allowsResolution(resolution: Resolution, isVip: Boolean): Boolean =
         allowsResolution(resolution, isVip, "720p")
 
@@ -499,12 +526,18 @@ object PremiumLockPolicy {
         masterEnabled, isVip, premiumForAll, counted + extra - 1, limit,
     )
 
-    /** Count-limit lock (downloads/My List): limit<0 off, else count>=limit locks a NEW add. */
+    /**
+     * Count-limit lock (downloads/My List): limit<=0 = no limit
+     * (backend/admin contract: premium_free_download_limit
+     * 0 = unlimited; a stored/parsed 0 must never read as
+     * "0 allowed = full at 0 downloads"), else count>=limit
+     * locks a NEW add.
+     */
     fun limitReached(
         masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
         count: Int, limit: Int,
     ): Boolean = locksVisible(masterEnabled, isVip, premiumForAll) &&
-        limit >= 0 && count >= limit
+        limit > 0 && count >= limit
 
     /** Live TV: channels past the free count (server order index) lock. */
     fun liveChannelLocked(

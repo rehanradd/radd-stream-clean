@@ -7622,19 +7622,27 @@ class DetailViewModel @Inject constructor(
      * Auto/480p label.
      */
     private fun initialPlayBand(print: RankedPrint): String? {
-        pendingExplicitPlayBand?.let { return it }
         val scopeLadder = if (print.season != null && print.episodeFrom != null && !print.isPacked) {
             ladderForEpisode(print.season, print.episodeFrom)
         } else {
             _uiState.value.ladder
         }
         val rungBands = scopeLadder.options.map { it.band }.filter { it.isNotBlank() }
-        if (rungBands.isEmpty()) return printBand(print)
+        // Expired-trial/Free cap (Chor Nikal v83): every start
+        // source below (explicit/selected/remembered/print band)
+        // can name 1080p after entitlement ends; sending it made
+        // /play 403 premium_locked_quality and Play buffered.
+        // Step down to the best free rung before the call.
+        fun capped(band: String?): String? = VipQualityGate.freeCappedStartBand(
+            band, rungBands, premiumAccess, freeQualityCap,
+        )
+        pendingExplicitPlayBand?.let { return capped(it) }
+        if (rungBands.isEmpty()) return capped(printBand(print))
         // Manual quality pick warms/plays that exact band.
         _uiState.value.selectedBand
             ?.takeIf { it != LadderForScope.AUTO }
             ?.let { picked -> rungBands.firstOrNull { sameBand(it, picked) } }
-            ?.let { return it }
+            ?.let { return capped(it) }
         val autoDefault = AutoDefaultQuality.clampToLadder(
             AutoDefaultQuality.autoDefaultBand(
                 isTablet = AutoDefaultQuality.isTablet(
@@ -7646,17 +7654,19 @@ class DetailViewModel @Inject constructor(
             ),
             rungBands,
         )
-        return resolveStagedStart(
-            stagedStartBand = printBand(print),
-            stagedAuto = true,
-            stagedExplicit = false,
-            defaultBand = defaultQualityBand,
-            defaultBandSet = defaultQualitySet,
-            autoDefaultBand = autoDefault,
-            rungBands = rungBands,
-            dataSaver = dataSaver,
-            onWifi = onWifi,
-        ).band
+        return capped(
+            resolveStagedStart(
+                stagedStartBand = printBand(print),
+                stagedAuto = true,
+                stagedExplicit = false,
+                defaultBand = defaultQualityBand,
+                defaultBandSet = defaultQualitySet,
+                autoDefaultBand = autoDefault,
+                rungBands = rungBands,
+                dataSaver = dataSaver,
+                onWifi = onWifi,
+            ).band,
+        )
     }
 
     /**

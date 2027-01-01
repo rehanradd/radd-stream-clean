@@ -12,6 +12,7 @@ import com.raddstream.app.di.CacheScope
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.bearerHeader
 import com.raddstream.app.network.models.DownloadClaimBlock
+import com.raddstream.app.network.models.DownloadClaimItemWire
 import com.raddstream.app.network.models.DownloadClaimRequest
 import com.raddstream.app.network.models.DownloadClaimResponse
 import com.raddstream.app.network.models.DownloadClaimScopeWire
@@ -249,7 +250,10 @@ class PremiumDownloadGate @Inject constructor(
     ): Boolean {
         if (!limitsApply()) return false
         if (downloadLocked(band, titleId, season, episode)) return true
-        return countedRank >= design.premiumFreeDownloadLimit
+        // Limit 0 = unlimited (backend/admin contract), never
+        // "every rank is past a zero limit".
+        return design.premiumFreeDownloadLimit > 0 &&
+            countedRank >= design.premiumFreeDownloadLimit
     }
 
     /** Live-TV channel lock from the same snapshot. */
@@ -482,6 +486,27 @@ class PremiumDownloadGate @Inject constructor(
                         localCount = countedCount(),
                         freeLimit = freeDownloadLimit(),
                         probe = probe.takeIf { it },
+                        // Backend claim shape (items[]/title_id):
+                        // post_id is the catalog title id, work_id
+                        // names the same title (prepare door reads
+                        // work_id as title_id). No known title =
+                        // no item; the verdict rules then keep a
+                        // shadow answer proceeding, never "full".
+                        items = (pending.postId.takeIf { it > 0 }
+                            ?.toLong()
+                            ?: pending.workId.takeIf { it > 0L })
+                            ?.let { titleId ->
+                                listOf(
+                                    DownloadClaimItemWire(
+                                        titleId = titleId,
+                                        seasonNumber = pending.season
+                                            .takeIf { it > 0 },
+                                        episodeNumber = pending.episode
+                                            .takeIf { it > 0 },
+                                        quality = pending.band,
+                                    ),
+                                )
+                            },
                     ),
                 )
             } ?: return DownloadClaimVerdict.UNAVAILABLE to null
