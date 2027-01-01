@@ -114,7 +114,7 @@ object ConfigSafety {
         if (sig.size != 64) return false
         val message = "radd-config:v1:${blockVersion ?: 0}:$sha"
         return Ed25519Verify.verify(
-            hexBytes(PINNED_PUBKEY_HE),
+            hexBytes(PINNED_PUBKEY_HEX),
             message.toByteArray(Charsets.UTF_8), sig,
         )
     }
@@ -131,7 +131,7 @@ object ConfigSafety {
         val message = "radd-gateway:v1:${version.orEmpty()}:" +
             listOfNotNull(primary).plus(backups).joinToString("|")
         return Ed25519Verify.verify(
-            hexBytes(PINNED_PUBKEY_HE),
+            hexBytes(PINNED_PUBKEY_HEX),
             message.toByteArray(Charsets.UTF_8), sig,
         )
     }
