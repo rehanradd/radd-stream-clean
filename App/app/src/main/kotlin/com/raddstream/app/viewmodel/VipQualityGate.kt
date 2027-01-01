@@ -210,6 +210,19 @@ object VipQualityGate {
         isVip || !isPremiumResolution(resolution, freeQualityCap)
 
     /**
+     * Adaptive print truth (Revyl v79): a print labelled 1080p whose
+     * quality_options carry 720/480 rungs is playable free at the cap;
+     * gating by the print label alone removed every version and Play
+     * died with "No versions". Unknown bands never free a print.
+     */
+    fun allowsPrint(print: RankedPrint, isVip: Boolean, freeQualityCap: String): Boolean =
+        isVip || !isPremiumResolution(print.resolution, freeQualityCap) ||
+            print.qualityBands.any { !isPremiumBand(it, freeQualityCap) }
+
+    fun isPremiumPrint(print: RankedPrint, freeQualityCap: String): Boolean =
+        !allowsPrint(print, false, freeQualityCap)
+
+    /**
      * The ladder a non-VIP viewer may actually choose from. A premium band disappears together
      * with its `auto` pointer and its download-only listing; when nothing is left the ladder is
      * empty, which is the honest answer — there is no free picture to offer on this scope.
@@ -244,17 +257,17 @@ object VipQualityGate {
     fun gate(layout: ReleaseLayout, isVip: Boolean, freeQualityCap: String): ReleaseLayout {
         if (isVip) return layout
         val workPrints = layout.workPrints.filterNot {
-            isPremiumResolution(it.resolution, freeQualityCap)
+            isPremiumPrint(it, freeQualityCap)
         }
         val seasons = layout.seasons.mapNotNull { season ->
             val episodes = season.episodes.mapNotNull { episode ->
                 val prints = episode.prints.filterNot {
-                    isPremiumResolution(it.resolution, freeQualityCap)
+                    isPremiumPrint(it, freeQualityCap)
                 }
                 if (prints.isEmpty()) null else episode.copy(prints = prints)
             }
             val packedPrints = season.packedPrints.filterNot {
-                isPremiumResolution(it.resolution, freeQualityCap)
+                isPremiumPrint(it, freeQualityCap)
             }
             if (episodes.isEmpty() && packedPrints.isEmpty()) null
             else season.copy(episodes = episodes, packedPrints = packedPrints)

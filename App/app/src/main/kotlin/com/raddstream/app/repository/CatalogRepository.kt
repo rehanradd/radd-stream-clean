@@ -387,13 +387,15 @@ open class CatalogRepository @Inject constructor(
         // v3 namespace (2026-12-13): pre-v3 rows can carry placeholder
         // backdrop/poster art the server now gates out — never serve them.
         // The v1/v2 segment stays: post ids and work ids share numbers.
+        // v5: rows before quality_options parsed gate adaptive
+        // 1080p prints out for free viewers (Revyl v79 No versions).
         // Length-prefixed server/audio (v4): a server URL or
         // audio word containing '|' must not collide splits.
         is DetailCacheKey.V1 ->
-            "detail:v4:v1:${key.postId}|${key.server.length}:${key.server}" +
+            "detail:v5:v1:${key.postId}|${key.server.length}:${key.server}" +
                 "|${key.audio.orEmpty().length}:${key.audio.orEmpty()}"
         is DetailCacheKey.V2 ->
-            "detail:v4:v2:${key.workId}|${key.server.length}:${key.server}" +
+            "detail:v5:v2:${key.workId}|${key.server.length}:${key.server}" +
                 "|${key.audio.orEmpty().length}:${key.audio.orEmpty()}"
     }
 

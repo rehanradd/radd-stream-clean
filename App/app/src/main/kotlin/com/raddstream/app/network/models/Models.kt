@@ -1096,6 +1096,9 @@ data class ReleaseDetail(
     val size: String? = null,
     /** Audio languages of the print (TEXT, e.g. "English" or "Hindi|Tamil"). */
     val languages: String? = null,
+    /** Adaptive rungs inside this print (1080p print, 720/480 inside). */
+    @SerializedName("quality_options")
+    val qualityOptions: List<String?>? = null,
     val sources: List<SourceDetail> = emptyList(),
 ) {
     /**

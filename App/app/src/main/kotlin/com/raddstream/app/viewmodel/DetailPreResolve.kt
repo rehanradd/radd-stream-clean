@@ -238,7 +238,7 @@ internal fun bestPlayablePrintOf(
             it.seasons.flatMap { season -> season.packedPrints }
     }.orEmpty()
     val allowed = if (premiumAccess) all else all.filter {
-        !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+        !VipQualityGate.isPremiumPrint(it, freeQualityCap)
     }
     // 31 Dec 2026: playable-first for EVERY caller. Premium used to
     // return the raw best print even when its links were all dead/
@@ -290,7 +290,7 @@ internal fun preferredPrintOf(
     }.orEmpty()
     val print = all.firstOrNull { it.releaseId == remembered.releaseId } ?: return null
     if (!print.playableHere) return null
-    if (!premiumAccess && VipQualityGate.isPremiumResolution(print.resolution, freeQualityCap)) return null
+    if (!premiumAccess && VipQualityGate.isPremiumPrint(print, freeQualityCap)) return null
     return print
 }
 
@@ -351,7 +351,7 @@ internal fun bestScopedPlayablePrintOf(
 ): RankedPrint? {
     val scoped = scopedDetailPrints(layout, scope, audioLanguage)
     val allowed = if (premiumAccess) scoped else scoped.filter {
-        !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+        !VipQualityGate.isPremiumPrint(it, freeQualityCap)
     }
     return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
         ?: allowed.maxByOrNull { it.rankKey }
@@ -571,7 +571,7 @@ internal fun stepDownPrint(
     }.orEmpty()
     val allowed = all.filter {
         it.releaseId != failedPrint.releaseId &&
-            !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+            !VipQualityGate.isPremiumPrint(it, freeQualityCap)
     }
     return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
         ?: allowed.maxByOrNull { it.rankKey }
@@ -630,7 +630,7 @@ internal fun bestPrintOfBand(
     if (band.isEmpty()) return null
     if (premiumAccess) return band.maxByOrNull { it.rankKey }
     val allowed = band.filter {
-        !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+        !VipQualityGate.isPremiumPrint(it, freeQualityCap)
     }
     return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
         ?: allowed.maxByOrNull { it.rankKey }
@@ -679,7 +679,7 @@ internal fun downloadPreparePrint(
         // (server verifies), never cross to another episode/work print.
         val scoped = if (wanted == null) episodePrints else episodePrints.filter { resolutionMatchesBand(it.resolution, wanted) }
         return bestEpisodePrintForDownload(scoped, premiumAccess, freeQualityCap)
-            ?: scoped.filter { premiumAccess || !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap) }
+            ?: scoped.filter { premiumAccess || !VipQualityGate.isPremiumPrint(it, freeQualityCap) }
                 .maxByOrNull { it.rankKey }
             ?: bestEpisodePrintForDownload(episodePrints, premiumAccess, freeQualityCap)
     }
@@ -709,7 +709,7 @@ internal fun bestEpisodePrintForDownload(
     val keepable = prints.filter { print -> print.links.any { it.keepable } }
     if (premiumAccess) return keepable.maxByOrNull { it.rankKey }
     val allowed = keepable.filter {
-        !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+        !VipQualityGate.isPremiumPrint(it, freeQualityCap)
     }
     return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
         ?: allowed.maxByOrNull { it.rankKey }
@@ -730,7 +730,7 @@ internal fun playStartPrint(
     premiumAccess: Boolean,
     freeQualityCap: String,
 ): RankedPrint? =
-    if (VipQualityGate.allowsResolution(print.resolution, premiumAccess, freeQualityCap)) print
+    if (VipQualityGate.allowsPrint(print, premiumAccess, freeQualityCap)) print
     else stepDownPrint(layout, print, premiumAccess, freeQualityCap)
 
 /**
@@ -1152,7 +1152,7 @@ internal fun movieFallbackPrints(
         .filter { print -> print.links.any { it.keepable } }
         .filter {
             premiumAccess ||
-                !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+                !VipQualityGate.isPremiumPrint(it, freeQualityCap)
         }
         .distinctBy { it.releaseId }
         .sortedWith(compareBy<RankedPrint> { when(it.resolution.name){"R720"->0;"R480"->1;"R1080"->2;else->3} }.thenByDescending{it.rankKey})

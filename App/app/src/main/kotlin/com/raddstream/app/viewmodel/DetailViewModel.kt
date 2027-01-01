@@ -969,7 +969,7 @@ internal fun deadEndKeepPrint(
     premiumAccess: Boolean,
     freeQualityCap: String,
 ): RankedPrint? = prints
-    .filter { VipQualityGate.allowsResolution(it.resolution, premiumAccess, freeQualityCap) }
+    .filter { VipQualityGate.allowsPrint(it, premiumAccess, freeQualityCap) }
     .filter { print -> print.links.any { it.keepable } }
     .maxByOrNull { it.rankKey }
 
@@ -1012,12 +1012,12 @@ internal fun seasonKeepPlan(
             // keeps from its own banner, as onlyPacked already said).
             !print.isPacked &&
                 !((print.episodeFrom ?: 0) > 0 && (print.episodeTo ?: 0) > (print.episodeFrom ?: 0)) &&
-                VipQualityGate.allowsResolution(print.resolution, premiumAccess, freeQualityCap) &&
+                VipQualityGate.allowsPrint(print, premiumAccess, freeQualityCap) &&
                 print.links.any { it.streamId.isNotBlank() && !it.isPageLink }
         }
         val best = eligible.maxByOrNull { it.rankKey } ?: run {
             if (episode.prints.isNotEmpty() && episode.prints.all {
-                    !VipQualityGate.allowsResolution(it.resolution, premiumAccess, freeQualityCap)
+                    !VipQualityGate.allowsPrint(it, premiumAccess, freeQualityCap)
                 }
             ) locked++
             return@mapNotNull null
@@ -1105,7 +1105,7 @@ internal fun seasonPackKeepPrint(
         }
         .distinctBy { it.releaseId }
         .filter { print ->
-            VipQualityGate.allowsResolution(print.resolution, premiumAccess, freeQualityCap) &&
+            VipQualityGate.allowsPrint(print, premiumAccess, freeQualityCap) &&
                 print.links.any { it.streamId.isNotBlank() && !it.isPageLink }
         }
         .maxByOrNull { it.rankKey }
@@ -2815,8 +2815,21 @@ class DetailViewModel @Inject constructor(
         val workRef = _uiState.value.post?.workRef ?: rawDetail?.workRef
         val key = expandedScopeKey(season, episode)
         val bands = PlayerSessionStore.Instance.peekExpandedBands(key)
-        val merged = if (bands.isEmpty()) ladder
-            else mergeExpandedQualityBands(ladder, bands)
+        // Revyl v79: server quality_options are the adaptive rungs
+        // inside a 1080p-labelled print; without them a free viewer
+        // saw only a locked 1080p chip and no 720p choice pre-play.
+        val detailBands = rawDetail?.releases.orEmpty()
+            .filter { release ->
+                season == null || (release.seasonNumber == season &&
+                    (release.episodeNumber == null ||
+                        release.episodeNumber == episode))
+            }
+            .flatMap { it.qualityOptions.orEmpty() }
+            .filterNotNull().map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }.distinct()
+        val allBands = (detailBands + bands).distinct()
+        val merged = if (allBands.isEmpty()) ladder
+            else mergeExpandedQualityBands(ladder, allBands)
         // Team B (APK4480): proven tiers inside the copy join
         // before first play too, so Detail/Play/Download offer
         // the same 480/720/1080 choice for the same copy.
@@ -10144,7 +10157,7 @@ class DetailViewModel @Inject constructor(
                 // empty bundle is a transient or dead print, and the
                 // fallback link is the right second chance for them.
                 if (!serverVip &&
-                    VipQualityGate.isPremiumResolution(print.resolution, freeQualityCap)
+                    VipQualityGate.isPremiumPrint(print, freeQualityCap)
                 ) {
                     val lower = stepDownPrint(
                         _uiState.value.layout, print, premiumAccess, freeQualityCap,
@@ -11076,7 +11089,7 @@ class DetailViewModel @Inject constructor(
         }
         // The viewer's real free cap, not the 480p default: the pack
         // plan/banner offered this print under freeQualityCap.
-        if (!VipQualityGate.allowsResolution(print.resolution, premiumAccess, freeQualityCap)) {
+        if (!VipQualityGate.allowsPrint(print, premiumAccess, freeQualityCap)) {
             _uiState.update { it.copy(actionMessage = VipQualityGate.lockedMessage(freeQualityCap)) }
             return
         }

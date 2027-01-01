@@ -156,6 +156,8 @@ data class RankedPrint(
     val links: List<RankedLink>,
     /** Guide unit id when this print was materialised from episode_guide. */
     val guideUnitId: Int? = null,
+    /** Adaptive bands inside this print, server quality_options. */
+    val qualityBands: List<String> = emptyList(),
 ) {
     val resolution: Resolution get() = descriptor.resolution
     val sourceTag: SourceTag get() = descriptor.sourceTag
@@ -785,6 +787,9 @@ object ReleaseLayoutBuilder {
             episodeFrom = singleEpisode ?: rangeFrom.takeIf { it != 0 },
             episodeTo = singleEpisode ?: rangeTo.takeIf { it != 0 },
             links = release.sources.map { toLink(it) },
+            qualityBands = release.qualityOptions.orEmpty()
+                .filterNotNull().map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }.distinct(),
         )
     }
 

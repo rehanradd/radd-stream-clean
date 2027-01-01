@@ -627,6 +627,8 @@ data class WireDetailPrint(
     val counts: WireDetailCounts? = null,
     @SerializedName("created_at")
     val createdAt: String? = null,
+    @SerializedName("quality_options")
+    val qualityOptions: List<String?>? = null,
     val links: List<WireDetailLink> = emptyList(),
 ) {
     /**
@@ -649,6 +651,7 @@ data class WireDetailPrint(
         codec = codec,
         size = sizeBytes?.let { formatBytes(it) },
         languages = audio?.languages?.filterNotNull()?.joinToString("|"),
+        qualityOptions = qualityOptions,
         sources = links.map { it.toSourceDetail(baseUrl, releaseId, band().takeIf { b -> b != "unspecified" }) },
     )
 

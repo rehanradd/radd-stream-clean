@@ -180,7 +180,7 @@ object SmartDownloadsPlanner {
             if (episode.onlyPacked) continue
             if (episode.prints.flatMap { it.links }.any { it.streamId in keptHandles }) continue
             val allowed = episode.prints.filter {
-                VipQualityGate.allowsResolution(it.resolution, premiumAccess, freeQualityCap)
+                VipQualityGate.allowsPrint(it, premiumAccess, freeQualityCap)
             }
             if (allowed.isEmpty()) continue
             val best = pickPreferredPrint(allowed, preferredBand) ?: continue
