@@ -24,6 +24,8 @@ import com.raddstream.app.network.models.AccountProblem
 import com.raddstream.app.network.models.DeviceTrialRequest
 import com.raddstream.app.network.models.FavoriteEntry
 import com.raddstream.app.network.models.FavoriteRequest
+import com.raddstream.app.network.models.ManualPaymentItem
+import com.raddstream.app.network.models.ManualPaymentRequest
 import com.raddstream.app.network.models.PaymentReceipt
 import com.raddstream.app.network.models.PaymentRequest
 import com.raddstream.app.network.models.ProfileLinkRequest
@@ -863,6 +865,105 @@ class SyncAccountRepository @Inject constructor(
     }
 
     /**
+     * POST /api/v2/payments/manual/submit — file a manual payment
+     * (plan, method, TID, exact amount, sender, paid time, screenshot)
+     * for human checking. Same rules as [submitPayment]: auth is the
+     * sync key, nothing retries, nothing unlocks locally, and a filed
+     * row is only `pending`. Errors come back as our own plain
+     * sentences (mapped from the HTTP status / error code slug, never
+     * the server's raw text) so the screen can show them as-is.
+     */
+    suspend fun submitManualPayment(request: ManualPaymentRequest): ManualPaymentFiled {
+        val key = currentKey() ?: return ManualPaymentFiled.Refused(
+            "Sign in first, then send the payment. Premium is added to your account.",
+        )
+        return try {
+            val answer = apiProvider.current()
+                .submitManualPayment(bearerHeader(key), request)
+            val row = answer.resolved()
+                ?: return ManualPaymentFiled.Refused(
+                    "The server answer could not be read, so we cannot say the payment " +
+                        "was received. Check \"My payments\" below before sending again.",
+                )
+            refreshEntitlement(force = true)
+            ManualPaymentFiled.Accepted(row)
+        } catch (error: Exception) {
+            ManualPaymentFiled.Refused(manualPaymentError(error))
+        }
+    }
+
+    /**
+     * GET /api/v2/payments/manual/mine — this account's manual
+     * payments with their checking status. When any row is approved,
+     * entitlement is re-read right away so Premium turns on from the
+     * server's answer, not from the payment row alone.
+     */
+    suspend fun myManualPayments(): ManualPaymentsRead {
+        val key = currentKey() ?: return ManualPaymentsRead.Refused(
+            "Sign in to see your payments.",
+        )
+        return try {
+            val rows = apiProvider.current()
+                .myManualPayments(bearerHeader(key)).resolved()
+            if (rows.any { it.statusWire == "approved" }) {
+                refreshEntitlement(force = true)
+            }
+            ManualPaymentsRead.Loaded(rows)
+        } catch (error: Exception) {
+            ManualPaymentsRead.Refused(manualPaymentError(error))
+        }
+    }
+
+    /**
+     * One plain sentence for a manual-payment failure. Known error
+     * code slugs get their exact meaning; otherwise the HTTP status
+     * decides. Sign-out / throttle side effects follow the same
+     * [verdictOf] rules as every account route.
+     */
+    private fun manualPaymentError(error: Exception): String {
+        val http = error as? HttpException
+        val code = http?.code() ?: 0
+        val slug = runCatching {
+            http?.response()?.errorBody()?.string()
+        }.getOrNull()?.let { body ->
+            Regex("\"(?:error|code|detail)\"\\s*:\\s*\"([a-z0-9_]{1,60})\"")
+                .find(body)?.groupValues?.get(1)
+        }
+        when (verdictOf(error, hadWorkRef = false)) {
+            ServerVerdict.SIGN_OUT -> signOutLocally()
+            ServerVerdict.PAUSE_SESSION -> pausedByThrottle = true
+            else -> Unit
+        }
+        return when {
+            slug != null && slug.contains("duplicate") || code == 409 ->
+                "This payment number was already sent. Do not send it again — " +
+                    "check \"My payments\" below for its status."
+            slug != null && slug.contains("amount") ->
+                "The amount does not match the plan price. Send the exact amount " +
+                    "shown for the plan, then submit again."
+            slug != null && (slug.contains("screenshot") || slug.contains("image")) || code == 413 ->
+                "The screenshot was not accepted. Pick a clear payment screenshot and try again."
+            slug != null && slug.contains("tid") ->
+                "That payment number does not look right for this payment way. " +
+                    "Check the number in your SMS and try again."
+            code == 401 || code == 403 ->
+                "Your sign-in did not work. Sign in again on the Settings tab, then send the payment."
+            code == 404 ->
+                "Payment checking is not available yet. Try again later — nothing was sent."
+            code == 429 ->
+                "Too many tries. Wait a few minutes, then send again."
+            code == 400 || code == 422 ->
+                "Some payment details were not accepted. Check the payment number, " +
+                    "sender number and amount, then try again."
+            code in 500..599 ->
+                "The server had a problem. Your payment was not filed — try again in a little while."
+            else ->
+                "Could not connect. Check your internet and try again — " +
+                    "nothing was sent, and Premium was not changed."
+        }
+    }
+
+    /**
      * GET api/v2/account/entitlement — the only call that can turn "paid" into "VIP".
      *
      * A signed-out device never asks (that would be a 401 burst against a key that does not
@@ -1184,6 +1285,18 @@ class SyncAccountRepository @Inject constructor(
          * reason to send the same question to the server twice in a minute. */
         const val ENTITLEMENT_MIN_INTERVAL_MS = 60L * 1000L
     }
+}
+
+/** What a manual-payment submission did; [Refused.message] is plain and showable as-is. */
+sealed class ManualPaymentFiled {
+    data class Accepted(val row: ManualPaymentItem) : ManualPaymentFiled()
+    data class Refused(val message: String) : ManualPaymentFiled()
+}
+
+/** Reading "my manual payments": the rows, or one plain sentence why not. */
+sealed class ManualPaymentsRead {
+    data class Loaded(val rows: List<ManualPaymentItem>) : ManualPaymentsRead()
+    data class Refused(val message: String) : ManualPaymentsRead()
 }
 
 /** What a payment submission did, in the screen's own vocabulary. */

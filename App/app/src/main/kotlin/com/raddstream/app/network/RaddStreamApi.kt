@@ -18,6 +18,9 @@ import com.raddstream.app.network.models.VipPassResponse
 import com.raddstream.app.network.models.FavoriteRequest
 import com.raddstream.app.network.models.FavoriteWriteResponse
 import com.raddstream.app.network.models.FavoritesResponse
+import com.raddstream.app.network.models.ManualPaymentRequest
+import com.raddstream.app.network.models.ManualPaymentSubmitResponse
+import com.raddstream.app.network.models.ManualPaymentsResponse
 import com.raddstream.app.network.models.PaymentRequest
 import com.raddstream.app.network.models.PaymentSubmitResponse
 import com.raddstream.app.network.models.LiveFillRequest
@@ -572,6 +575,26 @@ interface RaddStreamApi {
         @Header("Authorization") authorization: String?,
         @Body body: PaymentRequest,
     ): PaymentSubmitResponse
+
+    /**
+     * POST /api/v2/payments/manual/submit — file a manual JazzCash /
+     * Easypaisa / Raast payment for human checking, with sender
+     * details and the payment screenshot. Auth is the sync key, same
+     * bearer form as every account route. The answer is a `pending`
+     * row, never an unlock: Premium arrives only after approval and
+     * a fresh entitlement read.
+     */
+    @POST("api/v2/payments/manual/submit")
+    suspend fun submitManualPayment(
+        @Header("Authorization") authorization: String?,
+        @Body body: ManualPaymentRequest,
+    ): ManualPaymentSubmitResponse
+
+    /** GET /api/v2/payments/manual/mine — this account's manual payments and their status. */
+    @GET("api/v2/payments/manual/mine")
+    suspend fun myManualPayments(
+        @Header("Authorization") authorization: String?,
+    ): ManualPaymentsResponse
 
     /**
      * GET /api/v2/account/entitlement — the only question that answers "am I VIP?".

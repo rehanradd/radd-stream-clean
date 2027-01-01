@@ -1007,17 +1007,30 @@ data class VipRemotePricing(
 )
 
 data class VipRemotePayments(
+    /**
+     * Manual-payment master switch. Null = older config that never said:
+     * a published number then means enabled (previous behaviour). An
+     * explicit false hides the whole payment section even if numbers
+     * are still present in the block.
+     */
+    val enabled: Boolean? = null,
     val jazzcash: VipRemoteJazzCash = VipRemoteJazzCash(),
     val easypaisa: VipRemoteEasyPaisa = VipRemoteEasyPaisa(),
     val raast: VipRemoteRaast = VipRemoteRaast(),
 ) {
-    /** True when at least one destination exists, so a submission has something to point at. */
+    /** True when at least one enabled destination exists to pay to. */
     val hasAnyHandle: Boolean
-        get() = jazzcash.tillId.isNotBlank() || jazzcash.mobileAccount.isNotBlank() ||
-            easypaisa.mobileNumber.isNotBlank() || raast.instantId.isNotBlank()
+        get() = enabled != false && (
+            (jazzcash.enabled != false &&
+                (jazzcash.tillId.isNotBlank() || jazzcash.mobileAccount.isNotBlank())) ||
+                (easypaisa.enabled != false && easypaisa.mobileNumber.isNotBlank()) ||
+                (raast.enabled != false && raast.instantId.isNotBlank())
+            )
 }
 
 data class VipRemoteJazzCash(
+    /** Null = not said, number present means enabled; false hides JazzCash. */
+    val enabled: Boolean? = null,
     @SerializedName("till_id")
     val tillId: String = "",
     @SerializedName("mobile_account")
@@ -1025,11 +1038,13 @@ data class VipRemoteJazzCash(
 )
 
 data class VipRemoteEasyPaisa(
+    val enabled: Boolean? = null,
     @SerializedName("mobile_number")
     val mobileNumber: String = "",
 )
 
 data class VipRemoteRaast(
+    val enabled: Boolean? = null,
     @SerializedName("instant_id")
     val instantId: String = "",
 )

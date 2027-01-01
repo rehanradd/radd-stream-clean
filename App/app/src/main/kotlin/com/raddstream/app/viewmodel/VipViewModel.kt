@@ -8,14 +8,20 @@ import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.VipPendingSubmission
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.AccountEntitlement
+import com.raddstream.app.network.models.ManualPaymentItem
+import com.raddstream.app.network.models.ManualPaymentRequest
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.player.RewardedAdProvider
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.sync.DeviceTrial
+import com.raddstream.app.sync.ManualPaymentFiled
+import com.raddstream.app.sync.ManualPaymentsRead
 import com.raddstream.app.sync.PaymentFiled
 import com.raddstream.app.sync.Refusal
 import com.raddstream.app.sync.SyncAccountRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,10 +153,30 @@ data class VipUiState(
     val jazzCashMobileAccount: String = "",
     val easyPaisaMobile: String = "",
     val raastInstantId: String = "",
+    /** Manual payments master switch from config; false hides the section. */
+    val paymentsEnabled: Boolean = true,
+    val jazzCashEnabled: Boolean = true,
+    val easyPaisaEnabled: Boolean = true,
+    val raastEnabled: Boolean = true,
     val selectedPlan: VipPlan = VipPlan.MONTHLY,
     val selectedMethod: VipMethod? = null,
     val transactionId: String = "",
     val tidError: String? = null,
+    /** Number the payment was sent FROM (manual checking needs it). */
+    val senderNumber: String = "",
+    val senderNumberError: String? = null,
+    val senderName: String = "",
+    /** Optional "yyyy-MM-dd HH:mm" the payment was made; blank = now. */
+    val paidAtText: String = "",
+    val paidAtError: String? = null,
+    /** Picked screenshot label/size; the base64 itself stays in the VM. */
+    val screenshotName: String? = null,
+    val screenshotBytes: Int = 0,
+    val screenshotError: String? = null,
+    /** This account's manual payments from the server, newest as sent. */
+    val myPayments: List<ManualPaymentItem> = emptyList(),
+    val myPaymentsLoading: Boolean = false,
+    val myPaymentsError: String? = null,
     val pending: VipPendingSubmission? = null,
     val statusMessage: String? = null,
     val rewardedVipExpiresAt: Long = 0L,
@@ -176,10 +202,9 @@ data class VipUiState(
     fun priceFor(plan: VipPlan): Int =
         if (plan == VipPlan.MONTHLY) monthlyPkr else yearlyPkr
 
-    /** A payment destination must exist before a reference can mean anything. */
+    /** A payment destination must exist (and be enabled) before a reference can mean anything. */
     val hasPaymentHandle: Boolean
-        get() = jazzCashTillId.isNotBlank() || jazzCashMobileAccount.isNotBlank() ||
-            easyPaisaMobile.isNotBlank() || raastInstantId.isNotBlank()
+        get() = paymentsEnabled && offeredMethods.isNotEmpty()
 
     /**
      * Submit is live only for a loaded screen that has somewhere to pay
@@ -190,15 +215,23 @@ data class VipUiState(
      */
     val canSubmit: Boolean
         get() = !isLoading && loadError == null && hasPaymentHandle &&
-            priceFor(selectedPlan) > 0 &&
-            pending == null && !isSubmitting
+            priceFor(selectedPlan) > 0 && !isSubmitting
 
-    /** The handle for one channel, blank when the operator has not published that one. */
-    fun handleFor(method: VipMethod): String = when (method) {
-        VipMethod.JAZZCASH -> listOf(jazzCashTillId, jazzCashMobileAccount)
-            .firstOrNull { it.isNotBlank() }.orEmpty()
-        VipMethod.EASYPAISA -> easyPaisaMobile
-        VipMethod.RAAST -> raastInstantId
+    fun methodEnabled(method: VipMethod): Boolean = paymentsEnabled && when (method) {
+        VipMethod.JAZZCASH -> jazzCashEnabled
+        VipMethod.EASYPAISA -> easyPaisaEnabled
+        VipMethod.RAAST -> raastEnabled
+    }
+
+    /** The handle for one channel, blank when unpublished or disabled. */
+    fun handleFor(method: VipMethod): String {
+        if (!methodEnabled(method)) return ""
+        return when (method) {
+            VipMethod.JAZZCASH -> listOf(jazzCashTillId, jazzCashMobileAccount)
+                .firstOrNull { it.isNotBlank() }.orEmpty()
+            VipMethod.EASYPAISA -> easyPaisaMobile
+            VipMethod.RAAST -> raastInstantId
+        }
     }
 
     /** The channels this server can actually be paid through, in the guide's order. */
@@ -254,6 +287,9 @@ class VipViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(VipUiState())
     val uiState = _uiState.asStateFlow()
+
+    /** Compressed screenshot base64, kept out of UI state (it is ~MBs). */
+    private var screenshotBase64: String? = null
 
     init {
         _uiState.update { it.copy(rewardedProviderAvailable = rewardedAdProvider.isAvailable) }
@@ -311,6 +347,7 @@ class VipViewModel @Inject constructor(
         viewModelScope.launch {
             syncAccountRepository.signedIn.collect { signed ->
                 _uiState.update { it.copy(signedIn = signed) }
+                if (signed) loadMyPayments()
             }
         }
         viewModelScope.launch {
@@ -399,7 +436,8 @@ class VipViewModel @Inject constructor(
                     return@launch
                 }
                 _uiState.update { current -> current.withConfig(config) }
-                resubmitStoredDraft()
+                prefillStoredDraft()
+                loadMyPayments()
             } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
@@ -412,29 +450,44 @@ class VipViewModel @Inject constructor(
     }
 
     /**
-     * A reference kept on this device that never reached the ledger is the one case where
-     * local persistence is not a lie: it says "this was typed and it was not sent". So the
-     * next load that can reach the server files it, and a claim the server already holds
-     * clears the draft instead of duplicating it.
+     * An old TID-only draft kept on this device cannot be filed to the
+     * manual endpoint by itself: that contract also needs the sender
+     * number and the payment screenshot, which a draft never held.
+     * So the draft only pre-fills plan/method/TID; the viewer adds
+     * the rest and submits. Nothing is auto-sent and nothing is
+     * reported as filed.
      */
-    private suspend fun resubmitStoredDraft() {
+    private fun prefillStoredDraft() {
         val current = _uiState.value
         val draft = current.pending ?: return
-        if (!current.signedIn) return
-        val method = VipMethod.fromWire(draft.method) ?: return
-        val plan = VipPlan.fromWire(draft.plan) ?: return
-        if (current.entitlement?.pending == true) {
-            // The operator's queue already has this claim; the draft is a filing that landed
-            // while the app was dying. Keep the one copy that has a receipt behind it.
-            settingsRepository.clearVipPendingSubmission()
-            return
+        if (current.transactionId.isNotBlank()) return
+        val method = VipMethod.fromWire(draft.method)
+        val plan = VipPlan.fromWire(draft.plan)
+        _uiState.update {
+            it.copy(
+                transactionId = draft.transactionId,
+                selectedPlan = plan ?: it.selectedPlan,
+                selectedMethod = method?.takeIf { m -> it.handleFor(m).isNotBlank() }
+                    ?: it.selectedMethod,
+            )
         }
-        _uiState.update { it.copy(isSubmitting = true) }
-        val filed = syncAccountRepository.submitPayment(plan.wireName, method.wireName, draft.transactionId)
-        _uiState.update { it.copy(isSubmitting = false) }
-        if (filed is PaymentFiled.Accepted) {
-            settingsRepository.clearVipPendingSubmission()
-            _uiState.update { it.copy(statusMessage = VipSubmission.outcome(filed).message) }
+    }
+
+    /** GET /api/v2/payments/manual/mine into state; approved rows refresh entitlement in the repository. */
+    fun loadMyPayments() {
+        if (!_uiState.value.signedIn || _uiState.value.myPaymentsLoading) return
+        _uiState.update { it.copy(myPaymentsLoading = true, myPaymentsError = null) }
+        viewModelScope.launch {
+            when (val read = syncAccountRepository.myManualPayments()) {
+                is ManualPaymentsRead.Loaded -> _uiState.update {
+                    it.copy(myPayments = read.rows, myPaymentsLoading = false, myPaymentsError = null)
+                }
+                is ManualPaymentsRead.Refused -> _uiState.update {
+                    it.copy(myPaymentsLoading = false, myPaymentsError = read.message)
+                }
+            }
+            // Approval may have landed since the last entitlement read.
+            syncAccountRepository.refreshEntitlement(force = true)
         }
     }
 
@@ -450,64 +503,150 @@ class VipViewModel @Inject constructor(
         _uiState.update { it.copy(transactionId = value, tidError = null) }
     }
 
+    fun onSenderNumberChanged(value: String) {
+        _uiState.update { it.copy(senderNumber = value, senderNumberError = null) }
+    }
+
+    fun onSenderNameChanged(value: String) {
+        _uiState.update { it.copy(senderName = value) }
+    }
+
+    fun onPaidAtChanged(value: String) {
+        _uiState.update { it.copy(paidAtText = value, paidAtError = null) }
+    }
+
+    /** Screenshot already compressed to <=2MB JPEG by the picker helper. */
+    fun onScreenshotPicked(displayName: String, base64: String, jpegBytes: Int) {
+        screenshotBase64 = base64
+        _uiState.update {
+            it.copy(screenshotName = displayName, screenshotBytes = jpegBytes, screenshotError = null)
+        }
+    }
+
+    fun onScreenshotError(message: String) {
+        screenshotBase64 = null
+        _uiState.update {
+            it.copy(screenshotName = null, screenshotBytes = 0, screenshotError = message)
+        }
+    }
+
+    fun clearScreenshot() {
+        screenshotBase64 = null
+        _uiState.update { it.copy(screenshotName = null, screenshotBytes = 0, screenshotError = null) }
+    }
+
     /**
-     * Send the reference to the operator's ledger.
-     *
-     * The claim goes to the server, which stores it as `pending` beside the price IT charges
-     * for that plan; nothing here flips a VIP flag, and a reference the server refuses is not
-     * quietly kept as a "success" on the device. Only an unreachable server leaves a draft
-     * behind, and the message says which of those happened.
+     * File the manual payment: POST /api/v2/payments/manual/submit
+     * with plan, method, TID, the exact quoted amount, sender
+     * number/name, paid time and the screenshot. The row comes back
+     * `pending`; Premium is never unlocked here — it turns on only
+     * after approval, when entitlement is re-read from the server.
+     * A failure keeps every field so the viewer can fix and resend;
+     * no local draft of the screenshot is kept.
      */
     fun submitTransaction() {
         val current = _uiState.value
         val tid = VipTid.normalize(current.transactionId)
-        val error = VipTid.validationError(tid)
-        if (error != null) {
-            _uiState.update { it.copy(tidError = error) }
+        val tidError = VipTid.validationError(tid)
+        val sender = current.senderNumber.filter { it.isDigit() || it == '+' }
+        val senderError = when {
+            sender.isBlank() -> "Enter the number you sent the money from."
+            sender.count { it.isDigit() } !in 10..15 ->
+                "That sender number does not look right. Enter the full mobile number."
+            else -> null
+        }
+        val paidAt = parsePaidAt(current.paidAtText)
+        val paidAtError = if (paidAt == null) {
+            "Write the paid date like 2027-01-02 14:30, or leave it empty."
+        } else null
+        val shotError = if (screenshotBase64.isNullOrBlank()) {
+            "Add the payment screenshot. We need it to check the payment."
+        } else null
+        if (tidError != null || senderError != null || paidAtError != null || shotError != null) {
+            _uiState.update {
+                it.copy(
+                    tidError = tidError,
+                    senderNumberError = senderError,
+                    paidAtError = paidAtError,
+                    screenshotError = shotError,
+                )
+            }
             return
         }
         if (!current.canSubmit) return
-        val method = current.selectedMethod ?: current.offeredMethods.firstOrNull()
+        val method = current.selectedMethod?.takeIf { current.handleFor(it).isNotBlank() }
+            ?: current.offeredMethods.firstOrNull()
         if (method == null) {
             _uiState.update { it.copy(statusMessage = "Payment numbers are not added yet. Try later.") }
             return
         }
-        val plan = current.selectedPlan
-        viewModelScope.launch {
-            if (!current.signedIn) {
-                // The ledger keys a claim to an account, so a signed-out submission has
-                // nowhere to arrive. Keeping the reference here is not a fake success: the
-                // message says it was not sent, and the next load files it once there is a key.
-                settingsRepository.saveVipPendingSubmission(
-                    draftOf(current, plan, method, tid),
-                )
-                _uiState.update {
-                    it.copy(
-                        transactionId = "",
-                        tidError = null,
-                        statusMessage = VipSubmission.outcome(PaymentFiled.Refused(Refusal.SIGNED_OUT)).message,
-                    )
-                }
-                return@launch
-            }
-            _uiState.update { it.copy(isSubmitting = true) }
-            val filed = syncAccountRepository.submitPayment(plan.wireName, method.wireName, tid)
-            val outcome = VipSubmission.outcome(filed)
-            _uiState.update { it.copy(isSubmitting = false) }
-            if (filed is PaymentFiled.Accepted) {
-                settingsRepository.clearVipPendingSubmission()
-            } else if (outcome.keepDraft) {
-                settingsRepository.saveVipPendingSubmission(draftOf(current, plan, method, tid))
-            }
+        if (!current.signedIn) {
             _uiState.update {
                 it.copy(
-                    transactionId = if (outcome.clearField) "" else it.transactionId,
-                    tidError = outcome.tidError,
-                    statusMessage = outcome.message,
+                    statusMessage = "Sign in on the Settings tab first, then send the payment. " +
+                        "Premium is added to your account, not to this phone. " +
+                        "Your details stay filled here.",
                 )
             }
-            syncAccountRepository.refreshEntitlement(force = filed is PaymentFiled.Accepted)
+            return
         }
+        val plan = current.selectedPlan
+        val request = ManualPaymentRequest(
+            plan = plan.wireName,
+            method = method.wireName,
+            tid = tid,
+            amountPkr = current.priceFor(plan),
+            senderNumber = sender,
+            senderName = current.senderName.trim(),
+            paidAt = paidAt!!,
+            screenshotBase64 = screenshotBase64.orEmpty(),
+        )
+        _uiState.update { it.copy(isSubmitting = true) }
+        viewModelScope.launch {
+            val filed = syncAccountRepository.submitManualPayment(request)
+            when (filed) {
+                is ManualPaymentFiled.Accepted -> {
+                    settingsRepository.clearVipPendingSubmission()
+                    screenshotBase64 = null
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            transactionId = "",
+                            tidError = null,
+                            paidAtText = "",
+                            paidAtError = null,
+                            screenshotName = null,
+                            screenshotBytes = 0,
+                            screenshotError = null,
+                            statusMessage = "Payment sent for checking. It is pending now — " +
+                                "Premium turns on by itself once we confirm it. " +
+                                "See \"My payments\" below.",
+                        )
+                    }
+                    loadMyPayments()
+                }
+                is ManualPaymentFiled.Refused -> _uiState.update {
+                    it.copy(isSubmitting = false, statusMessage = filed.message)
+                }
+            }
+        }
+    }
+
+    /** Blank = now; "yyyy-MM-dd HH:mm" local time; null = unreadable/future. ISO-8601 out. */
+    private fun parsePaidAt(raw: String): String? {
+        val text = raw.trim()
+        val millis = if (text.isEmpty()) {
+            System.currentTimeMillis()
+        } else {
+            val parsed = runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                    .apply { isLenient = false }
+                    .parse(text)?.time
+            }.getOrNull() ?: return null
+            if (parsed > System.currentTimeMillis() + 24L * 60L * 60L * 1000L) return null
+            parsed
+        }
+        return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date(millis))
     }
 
     fun cancelPending() {
@@ -575,19 +714,6 @@ class VipViewModel @Inject constructor(
 
     /** Re-run the remote-config fetch after a transient failure. */
     fun retry() = loadConfig()
-
-    private fun draftOf(
-        current: VipUiState,
-        plan: VipPlan,
-        method: VipMethod,
-        tid: String,
-    ) = VipPendingSubmission(
-        transactionId = tid,
-        plan = plan.wireName,
-        method = method.wireName,
-        amountPkr = current.priceFor(plan),
-        submittedAt = System.currentTimeMillis(),
-    )
 
     companion object {
         /**
@@ -674,6 +800,10 @@ private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
         jazzCashMobileAccount = config.payments.jazzcash.mobileAccount.trim(),
         easyPaisaMobile = config.payments.easypaisa.mobileNumber.trim(),
         raastInstantId = config.payments.raast.instantId.trim(),
+        paymentsEnabled = config.payments.enabled != false,
+        jazzCashEnabled = config.payments.jazzcash.enabled != false,
+        easyPaisaEnabled = config.payments.easypaisa.enabled != false,
+        raastEnabled = config.payments.raast.enabled != false,
         rewardedZoneId = config.ads.monetagRewardedZoneId.trim(),
     )
     // A channel the viewer already picked stays picked; otherwise the first one the

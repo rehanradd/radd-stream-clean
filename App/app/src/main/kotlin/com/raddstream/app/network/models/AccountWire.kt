@@ -363,6 +363,108 @@ data class PaymentSubmitResponse(
 )
 
 /**
+ * Body of POST /api/v2/payments/manual/submit (manual JazzCash /
+ * Easypaisa / Raast checking). Unlike the old TID-only claim, this
+ * contract carries the exact amount the screen quoted, who sent it,
+ * when, and the payment screenshot as base64 JPEG (compressed on the
+ * phone to at most 2 MB before encoding). The server still decides:
+ * a filed row is `pending` until a human approves it, and nothing in
+ * this body can unlock Premium by itself.
+ */
+data class ManualPaymentRequest(
+    @SerializedName("plan") val plan: String,
+    @SerializedName("method") val method: String,
+    @SerializedName("tid") val tid: String,
+    @SerializedName("amount_pkr") val amountPkr: Int,
+    @SerializedName("sender_number") val senderNumber: String,
+    @SerializedName("sender_name") val senderName: String,
+    /** ISO-8601 with offset, e.g. 2027-01-02T01:30:00+05:00. */
+    @SerializedName("paid_at") val paidAt: String,
+    @SerializedName("screenshot_base64") val screenshotBase64: String,
+)
+
+/**
+ * One manual-payment row as GET /api/v2/payments/manual/mine returns
+ * it. Field spellings are read tolerantly (id/payment_id,
+ * created_at/submitted_at, note/reason/rejection_reason) because the
+ * backend lane is landing in parallel; unknown extra keys are ignored
+ * by Gson. `status` is one of pending / approved / rejected /
+ * refunded / expired — anything else is shown as-is, never guessed.
+ * Date fields stay strings: the server may send ISO text or epoch
+ * seconds, and the screen formats either without inventing a date.
+ */
+data class ManualPaymentItem(
+    val id: Long = 0L,
+    @SerializedName("payment_id") val paymentId: Long = 0L,
+    val plan: String? = null,
+    val method: String? = null,
+    val tid: String? = null,
+    @SerializedName("amount_pkr") val amountPkr: Int = 0,
+    @SerializedName("sender_number") val senderNumber: String? = null,
+    @SerializedName("sender_name") val senderName: String? = null,
+    @SerializedName("paid_at") val paidAt: String? = null,
+    val status: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("submitted_at") val submittedAt: String? = null,
+    @SerializedName("reviewed_at") val reviewedAt: String? = null,
+    val note: String? = null,
+    val reason: String? = null,
+    @SerializedName("rejection_reason") val rejectionReason: String? = null,
+) {
+    val rowId: Long get() = if (id > 0L) id else paymentId
+    val statusWire: String get() = status?.trim()?.lowercase().orEmpty()
+    val displayNote: String?
+        get() = listOf(rejectionReason, reason, note)
+            .firstOrNull { !it.isNullOrBlank() }?.trim()
+    val submittedWire: String?
+        get() = listOf(createdAt, submittedAt, paidAt)
+            .firstOrNull { !it.isNullOrBlank() }?.trim()
+}
+
+/**
+ * POST /api/v2/payments/manual/submit answer. The row may arrive
+ * nested under `payment` or flat at the top level; [resolved]
+ * accepts either and returns null when neither carries a row, so a
+ * body we cannot read is never reported as a filed payment.
+ */
+data class ManualPaymentSubmitResponse(
+    val success: Boolean? = null,
+    val payment: ManualPaymentItem? = null,
+    val id: Long = 0L,
+    @SerializedName("payment_id") val paymentId: Long = 0L,
+    val status: String? = null,
+    val plan: String? = null,
+    val method: String? = null,
+    @SerializedName("amount_pkr") val amountPkr: Int = 0,
+) {
+    fun resolved(): ManualPaymentItem? {
+        payment?.let { if (it.rowId > 0L || !it.status.isNullOrBlank()) return it }
+        if (id > 0L || paymentId > 0L || !status.isNullOrBlank()) {
+            return ManualPaymentItem(
+                id = id, paymentId = paymentId, status = status,
+                plan = plan, method = method, amountPkr = amountPkr,
+            )
+        }
+        return null
+    }
+}
+
+/** GET /api/v2/payments/manual/mine answer: list under payments/items/data. */
+data class ManualPaymentsResponse(
+    val success: Boolean? = null,
+    val payments: List<ManualPaymentItem>? = null,
+    val items: List<ManualPaymentItem>? = null,
+    val data: List<ManualPaymentItem>? = null,
+) {
+    @Suppress("UNCHECKED_CAST")
+    fun resolved(): List<ManualPaymentItem> =
+        listOf(payments, items, data)
+            .firstOrNull { it != null }
+            ?.let { (it as List<ManualPaymentItem?>).filterNotNull() }
+            ?: emptyList()
+}
+
+/**
  * GET api/v2/account/entitlement — "am I VIP yet?".
  *
  * `vip` is `vip_until > now` on the SERVER's clock, `vip_until` is its expiry in epoch

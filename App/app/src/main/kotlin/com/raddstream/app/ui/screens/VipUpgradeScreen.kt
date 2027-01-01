@@ -1,5 +1,7 @@
 package com.raddstream.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
@@ -64,6 +67,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.VipPendingSubmission
+import com.raddstream.app.network.models.ManualPaymentItem
 import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.showRaddSnackbar
@@ -242,7 +246,11 @@ fun VipUpgradeScreen(
                 // while the config is still being read.
                 !state.hasPaymentHandle -> ComingSoonCard()
                 else -> {
+                    // Manual payment, in order: plan, payment way, exact
+                    // amount + account to copy, pay there, then submit
+                    // TID + sender number + screenshot for checking.
                     PricingSection(state = state, onSelect = viewModel::selectPlan)
+                    MethodSection(state = state, onSelect = viewModel::selectMethod)
                     PaymentSection(
                         state = state,
                         onCopy = { label, value ->
@@ -250,7 +258,6 @@ fun VipUpgradeScreen(
                             scope.launch { snackbarHostState.showRaddSnackbar("$label copied") }
                         },
                     )
-                    MethodSection(state = state, onSelect = viewModel::selectMethod)
                     val pending = state.pending
                     if (pending != null) {
                         PendingCard(
@@ -258,17 +265,24 @@ fun VipUpgradeScreen(
                             currency = state.currency,
                             onCancel = viewModel::cancelPending,
                         )
-                    } else {
-                        VerificationSection(state = state, viewModel = viewModel)
                     }
+                    VerificationSection(state = state, viewModel = viewModel)
                     Text(
                         "Payment numbers are given by ${Brand.name}. " +
-                            "This app never sees your money: it sends only the payment number you type " +
-                            "here, for checking.",
+                            "This app never sees your money: it sends the payment details " +
+                            "and screenshot you add here, for checking. Premium turns on " +
+                            "only after we confirm the payment.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            // My payments stays visible after approval too (when the
+            // form above hides), so pending -> approved is seeable.
+            if (premiumGateOn && state.signedIn &&
+                (state.myPayments.isNotEmpty() || state.myPaymentsLoading || state.myPaymentsError != null)
+            ) {
+                MyPaymentsSection(state = state, onRefresh = viewModel::loadMyPayments)
             }
         }
     }
@@ -481,7 +495,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
     val offered = state.offeredMethods
     if (offered.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("I paid through")
+        SectionLabel("Choose payment way")
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -538,9 +552,9 @@ private fun VipHero() {
                 )
             }
             Text(
-                "Pick a plan, send the amount to one of the accounts below, then submit " +
-                    "the payment number from your SMS. JazzCash, EasyPaisa and Raast " +
-                    "are all accepted.",
+                "Pick a plan and payment way, send the exact amount to the account " +
+                    "shown, then submit the payment number, sender number and screenshot " +
+                    "for checking. JazzCash, EasyPaisa and Raast are all accepted.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -754,17 +768,22 @@ internal fun ComingSoonCard() {
 @Composable
 internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: String) -> Unit) {
     val amount = amountLabel(state.currency, state.priceFor(state.selectedPlan))
+    val method = state.selectedMethod?.takeIf { state.handleFor(it).isNotBlank() }
+        ?: state.offeredMethods.firstOrNull()
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("manual-payment-account"),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionLabel("Send $amount to one of these accounts")
-            if (!state.hasPaymentHandle) {
+            SectionLabel(
+                if (method == null) "Send $amount"
+                else "Send exactly $amount by ${method.label}",
+            )
+            if (method == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painterResource(R.drawable.ic_action_info),
@@ -780,33 +799,44 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            } else {
+                // Only the chosen way's account: paying a different
+                // account than the method you submit is how a real
+                // payment gets refused.
+                when (method) {
+                    VipMethod.JAZZCASH -> {
+                        if (state.jazzCashTillId.isNotBlank()) PaymentHandleRow(
+                            label = "JazzCash Till ID",
+                            value = state.jazzCashTillId,
+                            onCopy = onCopy,
+                        )
+                        if (state.jazzCashMobileAccount.isNotBlank()) PaymentHandleRow(
+                            label = "JazzCash mobile account",
+                            value = state.jazzCashMobileAccount,
+                            onCopy = onCopy,
+                        )
+                    }
+                    VipMethod.EASYPAISA -> PaymentHandleRow(
+                        label = "EasyPaisa mobile number",
+                        value = state.easyPaisaMobile,
+                        onCopy = onCopy,
+                    )
+                    VipMethod.RAAST -> PaymentHandleRow(
+                        label = "Raast ID",
+                        value = state.raastInstantId,
+                        onCopy = onCopy,
+                    )
+                }
+                Text(
+                    "1. Copy the number above.\n" +
+                        "2. Open ${method.label} and send exactly $amount to it. " +
+                        "Check the name shown there before you confirm.\n" +
+                        "3. Come back here and submit the payment number (TID), " +
+                        "the number you sent from, and the payment screenshot below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            PaymentHandleRow(
-                label = "JazzCash number",
-                value = state.jazzCashTillId,
-                onCopy = onCopy,
-            )
-            PaymentHandleRow(
-                label = "JazzCash mobile number",
-                value = state.jazzCashMobileAccount,
-                onCopy = onCopy,
-            )
-            PaymentHandleRow(
-                label = "EasyPaisa number",
-                value = state.easyPaisaMobile,
-                onCopy = onCopy,
-            )
-            PaymentHandleRow(
-                label = "Raast number",
-                value = state.raastInstantId,
-                onCopy = onCopy,
-            )
-            Text(
-                "Tap the copy icon, then paste the number into your banking app before " +
-                    "sending. Check the name shown there before you confirm.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -857,38 +887,129 @@ internal fun PaymentHandleRow(
 
 @Composable
 private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("Confirm your payment")
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var picking by remember { mutableStateOf(false) }
+    val screenshotPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        picking = true
+        scope.launch {
+            val (picked, error) = compressManualScreenshot(context.contentResolver, uri)
+            picking = false
+            if (picked != null) {
+                viewModel.onScreenshotPicked(picked.displayName, picked.base64, picked.jpegBytes)
+            } else {
+                viewModel.onScreenshotError(
+                    error ?: "That screenshot could not be read. Pick it again.",
+                )
+            }
+        }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.testTag("manual-payment-form"),
+    ) {
+        SectionLabel("Submit payment for checking")
         Text(
-            "After you send money, copy the payment number from the SMS and " +
-                "enter it below.",
+            "After you send the money, enter the payment number (TID) from the SMS, " +
+                "the number you sent from, and add the payment screenshot.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = state.transactionId,
             onValueChange = viewModel::onTransactionIdChanged,
-            label = { Text("Payment number from SMS") },
+            label = { Text("Payment number (TID) from SMS") },
             placeholder = { Text("e.g. 8123498172") },
             singleLine = true,
             isError = state.tidError != null,
-            supportingText = if (state.tidError != null) {
-                { Text(state.tidError) }
-            } else {
-                null
-            },
+            supportingText = if (state.tidError != null) { { Text(state.tidError.orEmpty()) } } else null,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("manual-payment-tid"),
+        )
+        OutlinedTextField(
+            value = state.senderNumber,
+            onValueChange = viewModel::onSenderNumberChanged,
+            label = { Text("Number you sent from") },
+            placeholder = { Text("e.g. 03001234567") },
+            singleLine = true,
+            isError = state.senderNumberError != null,
+            supportingText = if (state.senderNumberError != null) { { Text(state.senderNumberError.orEmpty()) } } else null,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("manual-payment-sender"),
+        )
+        OutlinedTextField(
+            value = state.senderName,
+            onValueChange = viewModel::onSenderNameChanged,
+            label = { Text("Sender name (optional)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.paidAtText,
+            onValueChange = viewModel::onPaidAtChanged,
+            label = { Text("Paid date and time (optional)") },
+            placeholder = { Text("2027-01-02 14:30 — empty means now") },
+            singleLine = true,
+            isError = state.paidAtError != null,
+            supportingText = if (state.paidAtError != null) { { Text(state.paidAtError.orEmpty()) } } else null,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Ascii,
                 imeAction = ImeAction.Done,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedButton(
+            onClick = { screenshotPicker.launch("image/*") },
+            enabled = !picking && !state.isSubmitting,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("manual-payment-screenshot"),
+        ) {
+            Text(
+                when {
+                    picking -> "Preparing screenshot…"
+                    state.screenshotName != null -> "Change screenshot"
+                    else -> "Add payment screenshot"
+                },
+            )
+        }
+        if (state.screenshotName != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "${state.screenshotName} · ${screenshotSizeLabel(state.screenshotBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = viewModel::clearScreenshot) { Text("Remove") }
+            }
+        }
+        if (state.screenshotError != null) {
+            Text(
+                state.screenshotError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Button(
             shape = RaddTokens.Shape.Pill,
             onClick = viewModel::submitTransaction,
-            enabled = state.canSubmit && state.transactionId.isNotBlank() &&
-                state.selectedMethod != null,
-            modifier = Modifier.fillMaxWidth(),
+            enabled = state.canSubmit && !picking && state.selectedMethod != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("manual-payment-submit"),
         ) {
             if (state.isSubmitting) {
                 CircularProgressIndicator(
@@ -897,24 +1018,150 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Sending…")
+                Text("Sending for checking…")
             } else {
                 Text("Send for checking")
             }
         }
         Text(
             if (!state.signedIn) {
-                "This phone is not signed in, so a payment number sent now is saved " +
-                    "here and sent when you sign in on the Settings tab. We " +
-                    "add a payment to an account, not to a phone."
+                "Sign in on the Settings tab first, then send. Premium is added " +
+                    "to your account, not to this phone — nothing is sent while signed out."
             } else {
-                "Your payment is being checked. Premium turns on once " +
-                    "we confirm the payment — this app does not turn it on by itself."
+                "After sending, your payment shows as Pending below. Premium turns on " +
+                    "once we confirm it — this app does not turn it on by itself."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun screenshotSizeLabel(bytes: Int): String = when {
+    bytes <= 0 -> ""
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+}
+
+/**
+ * "My payments": every manual payment this account filed, with the
+ * server's status in plain words. Refresh re-reads the list (and,
+ * through the repository/ViewModel, entitlement after an approval).
+ * Nothing here unlocks anything locally.
+ */
+@Composable
+private fun MyPaymentsSection(state: VipUiState, onRefresh: () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.testTag("manual-my-payments"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            SectionLabel("My payments")
+            TextButton(onClick = onRefresh, enabled = !state.myPaymentsLoading) {
+                Text(if (state.myPaymentsLoading) "Checking…" else "Refresh")
+            }
+        }
+        if (state.myPaymentsLoading && state.myPayments.isEmpty()) {
+            Text(
+                "Loading your payments…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state.myPaymentsError != null) {
+            Text(
+                state.myPaymentsError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        state.myPayments.forEach { row ->
+            ManualPaymentRow(row = row, currency = state.currency)
+        }
+    }
+}
+
+@Composable
+private fun ManualPaymentRow(row: ManualPaymentItem, currency: String) {
+    val (statusLabel, statusText) = when (row.statusWire) {
+        "pending" -> "Pending" to "We are checking this payment. Premium turns on once it is confirmed."
+        "approved" -> "Approved" to "Payment confirmed. Premium is on for this account."
+        "rejected" -> "Rejected" to "This payment was not accepted. Check the details and send again if you paid."
+        "refunded" -> "Refunded" to "This payment was sent back to you."
+        "expired" -> "Expired" to "This payment request is too old and was closed. Send a new one if you still want Premium."
+        "" -> "Status unknown" to "The server did not say the status. Tap Refresh."
+        else -> row.statusWire.replaceFirstChar { it.uppercase() } to
+            "Tap Refresh for the latest status."
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    statusLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when (row.statusWire) {
+                        "approved" -> MaterialTheme.colorScheme.primary
+                        "rejected", "expired" -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                if (row.amountPkr > 0) Text(
+                    amountLabel(currency, row.amountPkr),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(statusText, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val detail = listOfNotNull(
+                VipPlan.fromWire(row.plan)?.label ?: row.plan?.takeIf { it.isNotBlank() },
+                VipMethod.fromWire(row.method)?.label ?: row.method?.takeIf { it.isNotBlank() },
+                row.tid?.takeIf { it.isNotBlank() }?.let { "TID $it" },
+                row.submittedWire?.let { manualDateLabel(it) },
+            ).joinToString(" · ")
+            if (detail.isNotBlank()) Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (row.displayNote != null) Text(
+                row.displayNote.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** ISO text stays readable; epoch seconds/millis become a local date; junk is dropped. */
+private fun manualDateLabel(raw: String): String? {
+    val text = raw.trim()
+    val epoch = text.toDoubleOrNull()
+    if (epoch != null && epoch > 0.0) {
+        val millis = if (epoch > 1e12) epoch.toLong() else (epoch * 1000.0).toLong()
+        return submittedLabel(millis)
+    }
+    // 2027-01-02T14:30:00+05:00 -> 2027-01-02 14:30
+    val match = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})""").find(text)
+    return if (match != null) "${match.groupValues[1]} ${match.groupValues[2]}" else null
 }
 
 @Composable
@@ -1006,9 +1253,9 @@ private fun PendingCard(
                 )
             }
             Text(
-                "This payment number could not be sent yet, so it is saved on this phone and " +
-                    "sent again next time this screen opens with internet. Removing it " +
-                    "does not cancel money you have already sent.",
+                "This payment number was saved on this phone only and was never sent. " +
+                    "It is filled in the form above — add the sender number and screenshot, " +
+                    "then send for checking. Removing it does not cancel money you have already sent.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
