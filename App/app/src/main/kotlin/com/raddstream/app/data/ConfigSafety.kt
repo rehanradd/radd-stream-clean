@@ -101,13 +101,24 @@ object ConfigSafety {
      * design's stable mark and could never roll back.
      */
     fun designFingerprint(tokens: AppDesignTokens): String {
+        // copy() drops body-var premium plan fields; carry them or
+        // a plan-only panel change fingerprints equal and never stages.
         val canonical = tokens.copy(
             hiddenSections = tokens.hiddenSections.toSortedSet(),
             configVersion = 0, configRolloutPct = 100,
             configTestDevice = false, configKillSwitch = false,
             configSignature = "", configApplyRule = "",
             codecPackRolloutPct = 100,
-        ).encode().split(";").sorted().joinToString(";")
+        ).also {
+            it.premiumTrialDays = tokens.premiumTrialDays
+            it.premiumFreeEpisodeLimit = tokens.premiumFreeEpisodeLimit
+            it.premiumFreeQualityCap = tokens.premiumFreeQualityCap
+            it.premiumFreeDownloadLimit = tokens.premiumFreeDownloadLimit
+            it.premiumFreeMyListLimit = tokens.premiumFreeMyListLimit
+            it.premiumFreeLiveTvLimit = tokens.premiumFreeLiveTvLimit
+            it.premiumPriceText = tokens.premiumPriceText
+            it.premiumTrialEnabled = tokens.premiumTrialEnabled
+        }.encode().split(";").sorted().joinToString(";")
         return sha256Hex(canonical)
     }
 
