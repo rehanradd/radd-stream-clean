@@ -302,6 +302,8 @@ data class DetailUiState(
      * [downloadedHandles], collected in the same pass.
      */
     val downloadingHandles: Set<String> = emptySet(),
+    /** Saved/active downloads on this device (Premium free-limit count). */
+    val savedDownloadCount: Int = 0,
     /** The latest scope this device stopped in, if any — the Resume button. */
     val resume: ResumePoint? = null,
     /** True when the Resume button has a print to play; false shows plain Play. */
@@ -1902,6 +1904,9 @@ class DetailViewModel @Inject constructor(
                     }
                     _uiState.update {
                         it.copy(
+                            savedDownloadCount = rows.count { row ->
+                                row.state != DeviceDownloadState.FAILED
+                            },
                             downloadedHandles = snapshot.downloadedHandles,
                             downloadingHandles = snapshot.downloadingHandles,
                             downloadedLocalUris = snapshot.downloadedLocalUris,
@@ -5902,12 +5907,17 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Could not save this title right now.") }
             return
         }
+        val wasFavorite = _uiState.value.isFavorite
         viewModelScope.launch {
             val isNowFav = favoritesRepository.toggleFavorite(currentPost)
             _uiState.update {
                 it.copy(
                     isFavorite = isNowFav,
-                    actionMessage = if (isNowFav) "Added to My List" else "Removed from My List",
+                    actionMessage = when {
+                        isNowFav -> "Added to My List"
+                        wasFavorite -> "Removed from My List"
+                        else -> "Free My List is full. Premium removes the limit."
+                    },
                 )
             }
         }

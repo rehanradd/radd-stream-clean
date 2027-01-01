@@ -211,6 +211,7 @@ fun VipUpgradeScreen(
             } else {
                 VipHero()
             }
+            PremiumPlanCard()
             EntitlementCard(
                 state = state,
                 onCancelClick = { showCancelConfirmDialog = true },
@@ -268,6 +269,55 @@ fun VipUpgradeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Free vs Premium, from admin remote config (defaults shipped). */
+@Composable
+private fun PremiumPlanCard() {
+    val design = LocalAppDesign.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("premium-plan-card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Free vs Premium", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            if (design.premiumTrialEnabled && design.premiumTrialDays > 0) {
+                Text(
+                    "New users get Premium free for ${design.premiumTrialDays} days.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                "Free: first ${design.premiumFreeEpisodeLimit} episodes, " +
+                    "up to ${design.premiumFreeQualityCap}, " +
+                    "${design.premiumFreeDownloadLimit} downloads, " +
+                    "My List ${design.premiumFreeMyListLimit}, " +
+                    "first ${design.premiumFreeLiveTvLimit} Live TV channels.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Premium: every episode, best quality, unlimited downloads, " +
+                    "unlimited My List and all Live TV channels.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (design.premiumPriceText.isNotBlank()) {
+                Text(design.premiumPriceText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = RaddSignalGold)
             }
         }
     }

@@ -547,7 +547,7 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     val autoplayPreviews: Flow<Boolean> = dataStore.safeData().map { preferences ->
-        preferences[AUTOPLAY_PREVIEWS_KEY] ?: false
+        preferences[AUTOPLAY_PREVIEWS_KEY] ?: true
     }
 
     suspend fun saveAutoplayPreviews(enabled: Boolean) {
@@ -1280,15 +1280,15 @@ class ServerSettingsRepository @Inject constructor(
      * their own default.
      */
     val freeQualityCap: Flow<String> = dataStore.safeData().map { preferences ->
-        (preferences[FREE_QUALITY_CAP_KEY] ?: "480p")
-            .takeIf { it == "480p" || it == "720p" } ?: "480p"
+        (preferences[FREE_QUALITY_CAP_KEY] ?: "720p")
+            .takeIf { it == "480p" || it == "720p" } ?: "720p"
     }.distinctUntilChanged()
 
     /** Record one received free quality cap, from the same successful poll as [saveTheme]. */
     suspend fun saveFreeQualityCap(cap: String) {
         dataStore.edit { preferences ->
             preferences[FREE_QUALITY_CAP_KEY] =
-                cap.takeIf { it == "480p" || it == "720p" } ?: "480p"
+                cap.takeIf { it == "480p" || it == "720p" } ?: "720p"
         }
     }
 

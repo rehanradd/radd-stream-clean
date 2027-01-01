@@ -68,6 +68,7 @@ fun AppDesignTokens.premiumRules(): PremiumLockPolicy.Rules =
             .map { it.lowercase().replace(" ", "") }.toSet(),
         freeQualities = premiumFreeQualities.splitKeys()
             .map { it.lowercase().replace(" ", "") }.toSet(),
+        freeEpisodeLimit = premiumFreeEpisodeLimit,
     )
 
 private fun String.splitIds(): Set<Int> =

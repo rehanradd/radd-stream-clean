@@ -109,6 +109,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var connectivityProbe: ConnectivityProbe
 
+    @Inject
+    lateinit var favoritesRepository: com.raddstream.app.repository.FavoritesRepository
+
     /**
      * A file another app asked us to play, waiting for the graph that can route it. It is
      * composition state on the activity, not a local in [setContent], because the cold-start
@@ -362,9 +365,10 @@ class MainActivity : ComponentActivity() {
             // Home hero alongside the operator's theme flag — either one off stops the
             // carousel. Seeded on, matching the hero's own default.
             val autoplayPreviewsPreference: Flow<Boolean> = remember(serverSettingsRepository) {
-                serverSettingsRepository.autoplayPreviews.catch { emit(false) }
+                serverSettingsRepository.autoplayPreviews.catch { emit(true) }
             }
-            val autoplayPreviews by autoplayPreviewsPreference.collectAsState(initial = false)
+            val autoplayPreviews by autoplayPreviewsPreference.collectAsState(initial = true)
+            val premiumLimitNotice by favoritesRepository.premiumLimitNotice.collectAsState()
 
             // Data Saver mode (Dec 2026): the hero's autoplay is also gated
             // by Data Saver — on mobile data with Data Saver on, the hero
@@ -395,11 +399,11 @@ class MainActivity : ComponentActivity() {
             val networkClass by networkClassFlow.collectAsState(
                 initial = initialNetworkClass,
             )
-            val autoplayPreviewsEffective = DataSaver.autoplayAllowed(
-                autoplayOn = autoplayPreviews,
-                dataSaver = dataSaver,
-                onWifi = networkClass == NetworkClass.WIFI,
-            )
+            // Hero auto-slide is poster paging, not a video preview:
+            // Data Saver / mobile data must not freeze it (owner
+            // 1 Jan 2027). Page-auto-scroll + theme hero_autoplay
+            // are the only gates; touch/scroll pause lives in Home.
+            val autoplayPreviewsEffective = autoplayPreviews
 
             // MX #7 — Kids Lock: whether Kids Mode is on. UNKNOWN (null)
             // until DataStore answers: seeding false painted the adult
@@ -528,6 +532,7 @@ class MainActivity : ComponentActivity() {
                                     theme = operatorTheme,
                                     design = panelControlState.design,
                                     autoplayPreviews = autoplayPreviewsEffective,
+                                    premiumLimitNotice = premiumLimitNotice,
                                     cardAudioPreference = cardAudioPreference,
                                     kidsMode = kidsModeActive == true,
                                     openRequest = pendingLocalOpen,

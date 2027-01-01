@@ -257,7 +257,9 @@ fun SeasonScreen(
         .filter { it !in premiumLockedBands &&
             it !in state.lockedQualityBands }
         .distinct()
-    val premiumFreeEpisodes = premiumRules.freeEpisodes
+    val premiumFreeEpisodes = (if (design.premiumFreeEpisodeLimit > 0)
+        listOf("Season 1 Episodes 1-${design.premiumFreeEpisodeLimit} free")
+        else emptyList()) + premiumRules.freeEpisodes
         .filter { it.startsWith("$premiumTitleId:") }
         .map { key ->
             val parts = key.split(":")
@@ -321,6 +323,11 @@ fun SeasonScreen(
             action()
         }
     }
+    fun premiumDownloadLimitReached(extra: Int = 1): Boolean =
+        PremiumLockPolicy.limitReached(
+            design.premiumEnabled, premiumIsVip, design.premiumForAll,
+            state.savedDownloadCount + extra - 1,
+            design.premiumFreeDownloadLimit)
     premiumSheet?.let { sheetState ->
         PremiumLockSheet(
             state = sheetState,
@@ -902,7 +909,14 @@ fun SeasonScreen(
                         },
                         onDownloadOption = { option ->
                             if (option.band in premiumLockedBands ||
-                                premiumTitleLocked
+                                premiumTitleLocked ||
+                                PremiumLockPolicy.targetLocked(
+                                    design.premiumEnabled, premiumIsVip,
+                                    design.premiumForAll, premiumRules,
+                                    premiumTitleId,
+                                    sheet.wholeSeasonNumber ?: sheet.season,
+                                    sheet.episode) ||
+                                premiumDownloadLimitReached()
                             ) {
                                 showPremiumSheet(
                                     "This quality",
@@ -941,7 +955,13 @@ fun SeasonScreen(
                         episodeDownloadable = viewModel::episodeHasDownloadCopy,
                         onSelectEpisodes = viewModel::openBatchDownloadSheet,
                         onStartBatch = { band, targets ->
-                            if (band in premiumLockedBands || premiumTitleLocked) {
+                            if (band in premiumLockedBands || premiumTitleLocked ||
+                                PremiumLockPolicy.batchLocked(
+                                    design.premiumEnabled, premiumIsVip,
+                                    design.premiumForAll, premiumRules,
+                                    premiumTitleId,
+                                    targets.map { it.season to it.episode }) ||
+                                premiumDownloadLimitReached(targets.size)) {
                                 showPremiumSheet(
                                     "This quality",
                                     premiumFreeBands.map { "$it quality" })

@@ -1002,7 +1002,8 @@ fun RaddStreamNavGraph(
     design: com.raddstream.app.data.AppDesignTokens =
         com.raddstream.app.data.AppDesignTokens(),
     /** The viewer's own autoplay-previews switch (plan §5 step 10): either it or the operator's hero flag being off stops the carousel. */
-    autoplayPreviews: Boolean = false,
+    autoplayPreviews: Boolean = true,
+    premiumLimitNotice: Long = 0L,
     openRequest: LocalVideoOpen? = null,
     onOpenConsumed: () -> Unit = {},
     deepLinkRequest: DeepLink? = null,
@@ -1021,6 +1022,24 @@ fun RaddStreamNavGraph(
     kidsLockViewModel: KidsLockViewModel = hiltViewModel(),
     posterPrefetchViewModel: PosterPrefetchViewModel = hiltViewModel(),
 ) {
+    var premiumLimitSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(premiumLimitNotice) {
+        if (premiumLimitNotice > 0L) premiumLimitSheet = true
+    }
+    if (premiumLimitSheet) {
+        com.raddstream.app.ui.components.PremiumLockSheet(
+            state = com.raddstream.app.viewmodel.PremiumLockSheetState(
+                title = "Premium",
+                message = "Free My List holds ${design.premiumFreeMyListLimit} titles. " +
+                    "Premium removes the limit.",
+                freeOptions = listOf("${design.premiumFreeMyListLimit} free titles"),
+            ),
+            onDismiss = { premiumLimitSheet = false },
+            onOpenPremium = {
+                navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true }
+            },
+        )
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     var lastBackPopAtMs by remember { mutableStateOf(0L) }

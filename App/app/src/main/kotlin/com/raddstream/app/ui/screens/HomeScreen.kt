@@ -2225,7 +2225,7 @@ internal fun HomeContent(
                 .fillMaxWidth()
                 .drawBehind {
                     if (chromeScrolled) {
-                        drawRect(color = headerSurfaceBg.copy(alpha = 0.94f))
+                        drawRect(color = headerSurfaceBg) // opaque: scrolled poster text must not ghost through header
                         drawRect(
                             brush = Brush.horizontalGradient(
                                 0f to waterPrimary.copy(alpha = 0.24f),

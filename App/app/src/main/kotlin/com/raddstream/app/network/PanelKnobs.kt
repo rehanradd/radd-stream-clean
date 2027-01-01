@@ -477,6 +477,14 @@ object PanelKnobs {
         premiumForAll: Boolean = false,
         premiumEnabled: Boolean = false,
         premiumLocks: com.raddstream.app.network.models.VipPremiumLocks? = null,
+        premiumTrialDays: Int? = null,
+        premiumFreeEpisodes: Int? = null,
+        premiumFreeQualityCap: String? = null,
+        premiumFreeDownloadLimit: Int? = null,
+        premiumFreeMyListLimit: Int? = null,
+        premiumFreeLiveTvLimit: Int? = null,
+        premiumPriceText: String? = null,
+        premiumTrialEnabled: Boolean? = null,
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
         val tabIds = listOf("home", "live_tv", "downloads", "my_list", "profile")
@@ -613,6 +621,18 @@ object PanelKnobs {
             premiumFreeEpisodes = premiumLocks?.freeEpisodes?.joinToString(",") ?: "",
             premiumLockedQualities = premiumLocks?.lockedQualities?.joinToString(",") ?: "",
             premiumFreeQualities = premiumLocks?.freeQualities?.joinToString(",") ?: "",
+            // Plan: top-level remote key wins, control{} mirror next,
+            // shipped default last. 0 limit = unlimited is NOT assumed:
+            // admin sets a high number; 0 means none free.
+            premiumTrialDays = (premiumTrialDays ?: c.premiumTrialDays ?: d.premiumTrialDays).coerceIn(0, 90),
+            premiumFreeEpisodeLimit = (premiumFreeEpisodes ?: c.premiumFreeEpisodes ?: d.premiumFreeEpisodeLimit).coerceIn(0, 100),
+            premiumFreeQualityCap = (premiumFreeQualityCap ?: c.premiumFreeQualityCap ?: d.premiumFreeQualityCap)
+                .trim().lowercase().takeIf { it == "480p" || it == "720p" } ?: "720p",
+            premiumFreeDownloadLimit = (premiumFreeDownloadLimit ?: c.premiumFreeDownloadLimit ?: d.premiumFreeDownloadLimit).coerceIn(0, 1000),
+            premiumFreeMyListLimit = (premiumFreeMyListLimit ?: c.premiumFreeMyListLimit ?: d.premiumFreeMyListLimit).coerceIn(0, 10000),
+            premiumFreeLiveTvLimit = (premiumFreeLiveTvLimit ?: c.premiumFreeLiveTvLimit ?: d.premiumFreeLiveTvLimit).coerceIn(0, 10000),
+            premiumPriceText = (premiumPriceText ?: c.premiumPriceText ?: "").trim().take(80),
+            premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { it != 0 } ?: d.premiumTrialEnabled,
             trailerEnabled = detail?.trailerEnabled ?: true,
             trailerAutoplay = detail?.trailerAutoplay ?: true,
             trailerMuted = detail?.trailerMuted ?: true,

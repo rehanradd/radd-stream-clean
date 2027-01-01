@@ -473,7 +473,7 @@ class RemoteConfigWatcher @Inject constructor(
             searchEnabled = flags.search,
             pureCinemaEnabled = flags.pureCinema,
             // Premium master OFF (default) = no quality lock either.
-            qualityGateEnabled = config.premiumEnabled && flags.qualityGate,
+            qualityGateEnabled = (config.premiumEnabled || config.control.premiumLocksEnabled == 1),
             adsEnabled = config.ads.enabled,
         )
         // The theme rides the same successful body: a failed poll leaves the
@@ -494,8 +494,16 @@ class RemoteConfigWatcher @Inject constructor(
                 detail = config.detail,
                 ads = config.ads,
                 premiumForAll = config.premiumForAll,
-                premiumEnabled = config.premiumEnabled,
+                premiumEnabled = config.premiumEnabled || config.control.premiumLocksEnabled == 1,
                 premiumLocks = config.premiumLocks,
+                premiumTrialDays = config.premiumTrialDays,
+                premiumFreeEpisodes = config.premiumFreeEpisodes,
+                premiumFreeQualityCap = config.premiumFreeQualityCap,
+                premiumFreeDownloadLimit = config.premiumFreeDownloadLimit,
+                premiumFreeMyListLimit = config.premiumFreeMyListLimit,
+                premiumFreeLiveTvLimit = config.premiumFreeLiveTvLimit,
+                premiumPriceText = config.premiumPriceText,
+                premiumTrialEnabled = config.premiumTrialEnabled,
                 ranking = config.ranking,
             ),
         )
@@ -545,7 +553,7 @@ class RemoteConfigWatcher @Inject constructor(
         // The free quality cap rides the same body, under the same rule: a
         // failed poll leaves the last good cap in place, and a body that
         // carries no cap (an older deployment) stores the shipped "480p".
-        settings.saveFreeQualityCap(config.freeQualityCap)
+        settings.saveFreeQualityCap(config.premiumFreeQualityCap?.takeIf { it.isNotBlank() } ?: config.control.premiumFreeQualityCap?.takeIf { it.isNotBlank() } ?: config.freeQualityCap)
         // The prober block rides the same body, under the same rule — but
         // only when the body actually carried one. An older deployment
         // that never publishes `probe` must leave the stored config

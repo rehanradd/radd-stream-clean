@@ -636,7 +636,9 @@ fun DetailScreen(
         .filter { it !in premiumLockedBands &&
             it !in state.lockedQualityBands }
         .distinct()
-    val premiumFreeEpisodes = premiumRules.freeEpisodes
+    val premiumFreeEpisodes = (if (design.premiumFreeEpisodeLimit > 0)
+        listOf("Season 1 Episodes 1-${design.premiumFreeEpisodeLimit} free")
+        else emptyList()) + premiumRules.freeEpisodes
         .filter { it.startsWith("$premiumTitleId:") }
         .map { key ->
             val parts = key.split(":")
@@ -746,6 +748,16 @@ fun DetailScreen(
         } else {
             action()
         }
+    }
+    fun premiumDownloadLimitReached(extra: Int = 1): Boolean =
+        PremiumLockPolicy.limitReached(
+            design.premiumEnabled, premiumIsVip, design.premiumForAll,
+            state.savedDownloadCount + extra - 1,
+            design.premiumFreeDownloadLimit)
+    fun showDownloadLimitSheet() {
+        showPremiumSheet(
+            "More than ${design.premiumFreeDownloadLimit} downloads",
+            listOf("${design.premiumFreeDownloadLimit} free downloads"))
     }
     LaunchedEffect(Unit) { viewModel.onDetailVisible() }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1520,6 +1532,8 @@ fun DetailScreen(
                     showPremiumSheet(
                         "This quality",
                         premiumFreeBands.map { "$it quality" })
+                } else if (premiumDownloadLimitReached()) {
+                    showDownloadLimitSheet()
                 } else {
                     downloadWithStoragePermission {
                         viewModel.downloadSheetOption(option)
@@ -1574,6 +1588,8 @@ fun DetailScreen(
                     showPremiumSheet(
                         "This quality",
                         premiumFreeBands.map { "$it quality" })
+                } else if (premiumDownloadLimitReached(targets.size)) {
+                    showDownloadLimitSheet()
                 } else downloadWithStoragePermission {
                     viewModel.startBatchDownload(band, targets)
                 }
@@ -7211,7 +7227,17 @@ private fun DetailLanguageDropdown(
             liveTrackTrimmed.startsWith("${chip.label} ", ignoreCase = true) ||
             liveTrackTrimmed.startsWith("${chip.label}(", ignoreCase = true)
     }
-    val showLiveTrackRow = liveTrackTrimmed != null && !liveTrackMatchesChip
+    // Pill/sheet truth: pill may read Original (track not confirmed)
+    // while catalog chips name Hindi. Sheet must tick what pill
+    // says, never a different language (screenshot 009).
+    val pillMatchesChip = chips.any { chip ->
+        label.equals(chip.label, ignoreCase = true) ||
+            label.startsWith("${chip.label} ", ignoreCase = true) ||
+            label.startsWith("${chip.label}(", ignoreCase = true)
+    }
+    val sheetCurrentLabel = liveTrackTrimmed?.takeIf { !liveTrackMatchesChip }
+        ?: label.takeIf { !pillMatchesChip }
+    val showLiveTrackRow = sheetCurrentLabel != null
     val selectedFill = androidx.compose.ui.graphics.lerp(
         MaterialTheme.colorScheme.surfaceContainerHigh,
         MaterialTheme.colorScheme.primary,
@@ -7247,7 +7273,7 @@ private fun DetailLanguageDropdown(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (showLiveTrackRow && liveTrackTrimmed != null) {
+                if (showLiveTrackRow && sheetCurrentLabel != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -7264,7 +7290,7 @@ private fun DetailLanguageDropdown(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = liveTrackTrimmed,
+                                text = sheetCurrentLabel,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = brandSp(14), lineHeight = brandSp(20),
                                 ),
@@ -7274,7 +7300,8 @@ private fun DetailLanguageDropdown(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Current video track",
+                                text = if (liveTrackTrimmed != null) "Current video track"
+                                    else "Not confirmed yet",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -8889,7 +8916,9 @@ internal fun DetailQualitySheetContent(
                             onClick = { pickedBand = null },
                             label = {
                                 Text(
-                                    text = "Auto",
+                                    text = seasonAutoBand?.let {
+                                        "Auto \u00b7 " + com.raddstream.app.viewmodel.shortBandLabel(it)
+                                    } ?: "Auto",
                                     style = raddChipTextStyle(),
                                     maxLines = 1,
                                 )
@@ -9136,7 +9165,13 @@ internal fun DetailQualitySheetContent(
                             FilterChip(
                                 selected = pickedMovieBand == null,
                                 onClick = { pickedMovieBand = null },
-                                label = { Text("Auto", style = raddChipTextStyle(), maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = (sheet.recommendedBand ?: selectedMovieRow?.band)?.let {
+                                            "Auto \u00b7 " + com.raddstream.app.viewmodel.shortBandLabel(it)
+                                        } ?: "Auto",
+                                        style = raddChipTextStyle(), maxLines = 1)
+                                },
                             )
                         }
                         items(

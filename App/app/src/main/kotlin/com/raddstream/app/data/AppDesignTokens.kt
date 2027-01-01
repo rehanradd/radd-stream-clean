@@ -79,6 +79,15 @@ data class AppDesignTokens(
     val premiumFreeEpisodes: String = "",
     val premiumLockedQualities: String = "",
     val premiumFreeQualities: String = "",
+    // Premium/Free plan defaults (admin overrides via remote config).
+    val premiumTrialDays: Int = 7,
+    val premiumFreeEpisodeLimit: Int = 3,
+    val premiumFreeQualityCap: String = "720p",
+    val premiumFreeDownloadLimit: Int = 3,
+    val premiumFreeMyListLimit: Int = 20,
+    val premiumFreeLiveTvLimit: Int = 20,
+    val premiumPriceText: String = "",
+    val premiumTrialEnabled: Boolean = true,
     // Lane 4: Detail trailer hero (panel detail{}; default backdrop).
     val trailerEnabled: Boolean = true,
     val trailerAutoplay: Boolean = true,
@@ -315,6 +324,10 @@ data class AppDesignTokens(
         put("prem_ls", premiumLockedSeasons); put("prem_fs", premiumFreeSeasons)
         put("prem_le", premiumLockedEpisodes); put("prem_fe", premiumFreeEpisodes)
         put("prem_lq", premiumLockedQualities); put("prem_fq", premiumFreeQualities)
+        put("prem_trial_d", premiumTrialDays); put("prem_free_ep", premiumFreeEpisodeLimit)
+        put("prem_free_q", premiumFreeQualityCap); put("prem_free_dl", premiumFreeDownloadLimit)
+        put("prem_free_ml", premiumFreeMyListLimit); put("prem_free_live", premiumFreeLiveTvLimit)
+        put("prem_price", premiumPriceText); put("prem_trial_on", if (premiumTrialEnabled) 1 else 0)
         put("tren", if (trailerEnabled) 1 else 0)
         put("trauto", if (trailerAutoplay) 1 else 0)
         put("trmute", if (trailerMuted) 1 else 0)
@@ -466,6 +479,14 @@ data class AppDesignTokens(
                 premiumFreeEpisodes = m["prem_fe"] ?: "",
                 premiumLockedQualities = m["prem_lq"] ?: "",
                 premiumFreeQualities = m["prem_fq"] ?: "",
+                premiumTrialDays = n("prem_trial_d", 7).coerceIn(0, 90),
+                premiumFreeEpisodeLimit = n("prem_free_ep", 3).coerceIn(0, 100),
+                premiumFreeQualityCap = s("prem_free_q", "720p").takeIf { it == "480p" || it == "720p" } ?: "720p",
+                premiumFreeDownloadLimit = n("prem_free_dl", 3).coerceIn(0, 1000),
+                premiumFreeMyListLimit = n("prem_free_ml", 20).coerceIn(0, 10000),
+                premiumFreeLiveTvLimit = n("prem_free_live", 20).coerceIn(0, 10000),
+                premiumPriceText = (m["prem_price"] ?: "").take(80),
+                premiumTrialEnabled = b("prem_trial_on", true),
                 trailerEnabled = b("tren", true),
                 trailerAutoplay = b("trauto", false),
                 trailerMuted = b("trmute", true),

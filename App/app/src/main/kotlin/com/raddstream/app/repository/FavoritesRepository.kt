@@ -1,6 +1,8 @@
 package com.raddstream.app.repository
 
 import com.raddstream.app.data.CrashRecorder
+import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.viewmodel.PremiumLockPolicy
 
 import com.raddstream.app.data.local.FavoriteDao
 import com.raddstream.app.data.local.FavoritePost
@@ -17,6 +19,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -52,7 +57,25 @@ class FavoritesRepository @Inject constructor(
     private val unavailableDao: UnavailableWorkDao,
     private val catalogRepository: CatalogRepository,
     private val syncAccountRepository: SyncAccountRepository,
+    private val settingsRepository: ServerSettingsRepository,
 ) {
+    /** Bumped when a save is refused by the free My List limit; UI prompts Premium. */
+    private val _premiumLimitNotice = MutableStateFlow(0L)
+    val premiumLimitNotice: StateFlow<Long> = _premiumLimitNotice.asStateFlow()
+
+    private suspend fun myListLimitReached(newId: Int): Boolean {
+        if (favoriteDao.isFavorite(newId).first()) return false
+        val design = runCatching {
+            settingsRepository.panelControl.first().design
+        }.getOrNull() ?: return false
+        val isVip = syncAccountRepository.entitlement.value?.vip == true
+        val count = favoriteDao.getAllFavorites().first().size
+        val reached = PremiumLockPolicy.limitReached(
+            design.premiumEnabled, isVip, design.premiumForAll,
+            count, design.premiumFreeMyListLimit)
+        if (reached) _premiumLimitNotice.value = System.currentTimeMillis()
+        return reached
+    }
 
     /**
      * App-lifetime by design: a favorite report outlives the screen that
@@ -89,7 +112,9 @@ class FavoritesRepository @Inject constructor(
     fun observeRefusedIds(): Flow<Set<Int>> =
         unavailableDao.observeRefusedIds().map { it.toSet() }
 
-    suspend fun addFavorite(post: Post) = writeMutex.withLock { addFavoriteLocked(post) }
+    suspend fun addFavorite(post: Post) = writeMutex.withLock {
+        if (!myListLimitReached(post.id)) addFavoriteLocked(post)
+    }
 
     private suspend fun addFavoriteLocked(post: Post) {
         favoriteDao.insert(FavoritePost.fromPost(post))
@@ -103,7 +128,9 @@ class FavoritesRepository @Inject constructor(
         report(post.id, post.workRef, removal = false)
     }
 
-    suspend fun addFavorite(detail: PostDetail) = writeMutex.withLock { addFavoriteLocked(detail) }
+    suspend fun addFavorite(detail: PostDetail) = writeMutex.withLock {
+        if (!myListLimitReached(detail.id)) addFavoriteLocked(detail)
+    }
 
     private suspend fun addFavoriteLocked(detail: PostDetail) {
         favoriteDao.insert(FavoritePost.fromPostDetail(detail))
@@ -144,6 +171,8 @@ class FavoritesRepository @Inject constructor(
         val currentlyFavorite = favoriteDao.isFavorite(detail.id).first()
         if (currentlyFavorite) {
             removeFavoriteLocked(detail.id)
+            false
+        } else if (myListLimitReached(detail.id)) {
             false
         } else {
             addFavoriteLocked(detail)

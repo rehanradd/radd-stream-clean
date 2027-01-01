@@ -92,6 +92,14 @@ object PanelControlPolicy {
         premiumForAll: Boolean = false,
         premiumEnabled: Boolean = false,
         premiumLocks: com.raddstream.app.network.models.VipPremiumLocks? = null,
+        premiumTrialDays: Int? = null,
+        premiumFreeEpisodes: Int? = null,
+        premiumFreeQualityCap: String? = null,
+        premiumFreeDownloadLimit: Int? = null,
+        premiumFreeMyListLimit: Int? = null,
+        premiumFreeLiveTvLimit: Int? = null,
+        premiumPriceText: String? = null,
+        premiumTrialEnabled: Boolean? = null,
         ranking: com.raddstream.app.network.models.RankingTuning? = null,
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
@@ -180,6 +188,14 @@ object PanelControlPolicy {
                 installKey = installKey,
                 detail = detail, ads = ads, premiumForAll = premiumForAll,
                 premiumEnabled = premiumEnabled, premiumLocks = premiumLocks,
+                premiumTrialDays = premiumTrialDays,
+                premiumFreeEpisodes = premiumFreeEpisodes,
+                premiumFreeQualityCap = premiumFreeQualityCap,
+                premiumFreeDownloadLimit = premiumFreeDownloadLimit,
+                premiumFreeMyListLimit = premiumFreeMyListLimit,
+                premiumFreeLiveTvLimit = premiumFreeLiveTvLimit,
+                premiumPriceText = premiumPriceText,
+                premiumTrialEnabled = premiumTrialEnabled,
             )
         },
     )

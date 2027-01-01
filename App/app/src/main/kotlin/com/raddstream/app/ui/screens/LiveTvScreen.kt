@@ -134,6 +134,10 @@ import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.LiveTvLoadingSkeleton
 import com.raddstream.app.ui.components.RaddChip
+import com.raddstream.app.ui.components.PremiumLockSheet
+import com.raddstream.app.ui.components.premiumViewerIsVip
+import com.raddstream.app.viewmodel.PremiumLockPolicy
+import com.raddstream.app.viewmodel.PremiumLockSheetState
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.LogoPlateTone
@@ -216,6 +220,8 @@ fun LiveTvScreen(
     // resolving", so the inline spinner ran forever with no error
     // and a dead Retry. Failure is its own state now.
     var inlineResolveFailed by remember { mutableStateOf(false) }
+    var premiumSheet by remember { mutableStateOf<PremiumLockSheetState?>(null) }
+    val premiumIsVip = premiumViewerIsVip()
     fun selectInline(channel: LiveTvChannel, muted: Boolean = false) {
         DiagnosticsBus.recordScreenAction("live", "inline-play", "muted=$muted")
         inlineMuted = muted
@@ -237,6 +243,21 @@ fun LiveTvScreen(
     }
     fun openChannel(channel: LiveTvChannel) {
         DiagnosticsBus.recordScreenAction("live", "channel-tap", "dead=${channel.id in state.deadChannelIds}")
+        val channelIndex = state.channels
+            .distinctBy { "${it.id}|${it.streamId}" }
+            .indexOfFirst { it.id == channel.id && it.streamId == channel.streamId }
+        if (PremiumLockPolicy.liveChannelLocked(
+                design.premiumEnabled, premiumIsVip, design.premiumForAll,
+                channelIndex, design.premiumFreeLiveTvLimit)) {
+            premiumSheet = PremiumLockSheetState.forLock(
+                masterEnabled = design.premiumEnabled,
+                isVip = premiumIsVip,
+                premiumForAll = design.premiumForAll,
+                locked = true,
+                what = "This channel",
+                freeOptions = listOf("First ${design.premiumFreeLiveTvLimit} channels"))
+            return
+        }
         // Panel mirror: live-inline OFF = tap opens the player
         // directly (the old behaviour); ON = same-screen play.
         fun open(resolved: LiveTvChannel) {
@@ -283,6 +304,13 @@ fun LiveTvScreen(
             ?: return@LaunchedEffect
         initialConsumed = wanted
         openChannel(channel)
+    }
+    premiumSheet?.let { sheetState ->
+        PremiumLockSheet(
+            state = sheetState,
+            onDismiss = { premiumSheet = null },
+            onOpenPremium = onPremiumClick,
+        )
     }
     LiveTvContent(
         state = state,

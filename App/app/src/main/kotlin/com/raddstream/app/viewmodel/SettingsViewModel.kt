@@ -96,7 +96,7 @@ data class UserPreferences(
     /** Play the next episode on its own when this one ends (plan §5 step 10, D4: on). */
     val autoplayNext: Boolean = true,
     /** Let the Home hero move on its own (plan §5 step 10); off stops the carousel. */
-    val autoplayPreviews: Boolean = false,
+    val autoplayPreviews: Boolean = true,
     /** PL-10: keep playing in a small window when the viewer leaves the player. On by default (VOD only). */
     val autoPip: Boolean = true,
     /** The rung a new title starts on when Play was Auto; "auto" = no default. */

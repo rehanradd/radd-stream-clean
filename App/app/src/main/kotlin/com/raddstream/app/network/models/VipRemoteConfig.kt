@@ -50,7 +50,7 @@ data class VipRemoteConfig(
      * decodes but is treated as "480p" by the gate.
      */
     @SerializedName("free_quality_cap")
-    val freeQualityCap: String = "480p",
+    val freeQualityCap: String = "720p",
     /**
      * The version code of the APK the operator published, or 0 when they
      * published no code. The update notice compares it against this build;
@@ -197,6 +197,19 @@ data class VipRemoteConfig(
     val premiumEnabled: Boolean = false,
     @SerializedName("premium_locks")
     val premiumLocks: VipPremiumLocks = VipPremiumLocks(),
+    // Premium/Free plan (1 Jan 2027): admin-controllable, absent =
+    // shipped defaults (trial 7d, free 3 episodes, 720p, 3 downloads,
+    // My List 20, Live TV 20). Nullable so absent never overwrites
+    // a control{} value; premium_locks_enabled rides premiumEnabled
+    // alternate above.
+    @SerializedName("premium_trial_days") val premiumTrialDays: Int? = null,
+    @SerializedName("premium_free_episodes") val premiumFreeEpisodes: Int? = null,
+    @SerializedName("premium_free_quality_cap") val premiumFreeQualityCap: String? = null,
+    @SerializedName("premium_free_download_limit") val premiumFreeDownloadLimit: Int? = null,
+    @SerializedName("premium_free_mylist_limit") val premiumFreeMyListLimit: Int? = null,
+    @SerializedName("premium_free_livetv_limit") val premiumFreeLiveTvLimit: Int? = null,
+    @SerializedName("premium_price_text") val premiumPriceText: String? = null,
+    @SerializedName("premium_trial_enabled") val premiumTrialEnabled: Boolean? = null,
     /** Panel control plane: 236 live keys, 204 app keys decoded here, 32 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
@@ -242,7 +255,7 @@ data class VipRemoteConfig(
     @Suppress("UNNECESSARY_SAFE_CALL", "UNCHECKED_CAST")
     fun sanitized(): VipRemoteConfig = copy(
         currency = currency ?: "PKR",
-        freeQualityCap = freeQualityCap ?: "480p",
+        freeQualityCap = freeQualityCap ?: "720p",
         apkUpdateUrl = apkUpdateUrl ?: "",
         forceUpdate = forceUpdate ?: ForceUpdate(),
         vip = vip ?: VipRemotePricing(),
@@ -263,6 +276,8 @@ data class VipRemoteConfig(
         appTuning = appTuning ?: AppTuning(),
         ranking = ranking ?: RankingTuning(),
         premiumModel = premiumModel ?: "",
+        premiumPriceText = premiumPriceText ?: "",
+        premiumFreeQualityCap = premiumFreeQualityCap ?: "",
         premiumLocks = premiumLocks ?: VipPremiumLocks(),
         control = control ?: PanelControl(),
         detail = detail ?: VipDetailConfig(),
@@ -323,6 +338,15 @@ data class PanelControl(
     @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
     @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
     @SerializedName("premium_access_quality") val premiumAccessQuality: Int? = null,
+    @SerializedName("premium_trial_days") val premiumTrialDays: Int? = null,
+    @SerializedName("premium_free_episodes") val premiumFreeEpisodes: Int? = null,
+    @SerializedName("premium_free_quality_cap") val premiumFreeQualityCap: String? = null,
+    @SerializedName("premium_free_download_limit") val premiumFreeDownloadLimit: Int? = null,
+    @SerializedName("premium_free_mylist_limit") val premiumFreeMyListLimit: Int? = null,
+    @SerializedName("premium_free_livetv_limit") val premiumFreeLiveTvLimit: Int? = null,
+    @SerializedName("premium_price_text") val premiumPriceText: String? = null,
+    @SerializedName("premium_trial_enabled") val premiumTrialEnabled: Int? = null,
+    @SerializedName("premium_locks_enabled") val premiumLocksEnabled: Int? = null,
     @SerializedName("premium_access_download") val premiumAccessDownload: Int? = null,
     @SerializedName("premium_access_offline") val premiumAccessOffline: Int? = null,
     @SerializedName("premium_access_no_ads") val premiumAccessNoAds: Int? = null,
@@ -715,7 +739,7 @@ data class PanelTheme(
      *  operator publishes true — a rotating banner made Watch Now a moving
      *  target and pushed the first content row out of reach. The viewer's
      *  own autoplay-previews switch still gates it when it is on. */
-    val heroAutoplay: Boolean = false,
+    val heroAutoplay: Boolean = true,
     @SerializedName("hero_interval_s")
     /** 3797: 7 s default/floor — 3 s rotated before a tap landed. */
     val heroIntervalS: Int = 5,

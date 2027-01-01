@@ -177,7 +177,7 @@ fun HeroCarousel(
      *  operator opts into rotation — a rotating banner yanked the slide
      *  away under the viewer's finger and pushed the first content row out
      *  of reach. False pauses the auto-advance; the interval is in ms. */
-    autoplay: Boolean = false,
+    autoplay: Boolean = true,
     /** Home-level touch/scroll pause: any finger on the feed (not
      *  just on the hero) holds rotation, and release restarts the
      *  full interval instead of advancing on a stale clock. */

@@ -385,7 +385,7 @@ fun ProfileContent(
                     ProfileIdentityHeroCard(
                         title = "Guest account",
                         badgeLabel = if (!state.paywallVisible) "OPEN ACCESS" else "GUEST",
-                        subtitle = "All qualities & downloads ready. Sync from Settings.",
+                        subtitle = if (!state.paywallVisible) "All qualities & downloads ready. Sync from Settings." else "Free plan. Premium unlocks everything. Sync from Settings.",
                         actionLabel = "Sign in",
                         onAction = onOpenSettings,
                         fontScale = profileFontScale,
