@@ -4333,7 +4333,7 @@ internal fun EpisodeQuickChips(
                         )
                         if (locked) {
                             Text(
-                                text = "\u265b ${upgradeBandShortName(band)}",
+                                text = "\u265b",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = brandSp(11), lineHeight = brandSp(13),
                                 ),
