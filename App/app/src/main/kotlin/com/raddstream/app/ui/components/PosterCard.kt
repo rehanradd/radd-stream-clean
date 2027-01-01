@@ -729,21 +729,19 @@ fun PosterCard(
             // every saved tile. It lives in the text row now, beside the
             // title, on the page background; the image corner is art-only.
 
-            // Bottom scrim: a poster's lower edge is whatever the artwork happens to be, and
-            // the progress bar below has to stay visible against it.
-            if (progressFraction != null || (rank != null && rank in 1..10)) Box(
+            // Bottom scrim: smooth 3-stop transition for progress bar & bottom badges.
+            if (progressFraction != null || (rank != null && rank in 1..10) || (homeRailStyle && post.displayRatingOrNull != null)) Box(
                 Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                            )
-                        )
+                            0f to androidx.compose.ui.graphics.Color.Transparent,
+                            0.50f to MaterialTheme.colorScheme.background.copy(alpha = 0.24f),
+                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f),
+                        ),
                     )
-                    .height(36.dp), // token-exempt: bottom-scrim height, fixed component geometry
+                    .height(40.dp), // token-exempt: bottom-scrim height, fixed component geometry
             )
 
             progressFraction?.let { fraction ->
@@ -1007,31 +1005,44 @@ fun PosterCard(
                     }
                 }
             }
-            if (gridStyle) {
+            if (gridStyle || homeRailStyle) {
                 post.displayRatingOrNull?.let { rating ->
+                    val compactHomePill = homeRailStyle && !gridStyle
+                    val bottomOffsetDp = when {
+                        compactHomePill && isInMyList -> 34
+                        compactHomePill -> 6
+                        else -> posterRatingBottomPaddingDp(
+                            hasBottomEndControl = onRemove != null ||
+                                (onToggleMyList != null && !homeRailStyle) ||
+                                (homeRailStyle && isInMyList),
+                        )
+                    }
                     Text(
                         text = "\u2605 $rating",
                         color = RaddSignalGold,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(14)),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = brandSp(if (compactHomePill) 10 else 11),
+                            lineHeight = brandSp(if (compactHomePill) 13 else 14),
+                        ),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(
-                                end = RaddTokens.Space.Sm,
-                                // Lift clear of a bottom-end control
-                                // (remove/toggle disc, saved check)
-                                // instead of painting over it.
-                                bottom = posterRatingBottomPaddingDp(
-                                    hasBottomEndControl = onRemove != null ||
-                                        (onToggleMyList != null && !homeRailStyle) ||
-                                        (homeRailStyle && isInMyList),
-                                ).dp,
+                                end = if (compactHomePill) 6.dp else RaddTokens.Space.Sm,
+                                bottom = bottomOffsetDp.dp,
                             )
                             .clip(RaddTokens.Shape.Pill)
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f))
-                            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
-                            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f))
+                            .border(
+                                RaddTokens.Border.Hairline,
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
+                                RaddTokens.Shape.Pill,
+                            )
+                            .padding(
+                                horizontal = if (compactHomePill) 6.dp else RaddTokens.Space.Sm,
+                                vertical = if (compactHomePill) 2.dp else RaddTokens.Space.Micro,
+                            )
                             .clearAndSetSemantics { },
                     )
                 }

@@ -2593,13 +2593,16 @@ class DeviceDownloadsRepository @Inject constructor(
         if (!meta.substitutionAcceptableFor(current.handle, current.band)) return@withContext false
         if (!isSameFileAsRow(meta, current)) return@withContext false
         val downloadUrl = freshDownloadUrl(current.handle, meta, downloadQualityParam(current.band, current.printLabel)) ?: return@withContext false
+        val boundHeaders = meta.headers.ifEmpty { current.httpHeaders }
         update(id) {
             it.copy(
                 url = downloadUrl,
+                httpHeaders = boundHeaders,
                 error = null,
                 errorKind = null,
             )
         }
+        UrlHeaderRegistry.shared.registerForDownload(id, downloadUrl, boundHeaders)
         true
     }
 

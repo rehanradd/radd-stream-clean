@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,6 +92,7 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.displayRatingOrNull
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.isUsableArtUrl
+import com.raddstream.app.ui.theme.HeroWaterPalette
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddGlassHairline
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
@@ -98,6 +101,7 @@ import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
+import com.raddstream.app.ui.theme.sampleHeroWaterPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -186,6 +190,7 @@ fun HeroCarousel(
      */
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onWaterPaletteChange: ((HeroWaterPalette) -> Unit)? = null,
 ) {
     // 3496: exclude no-art / placeholder / logo-only slides here too,
     // not only in Home's selection - any caller (a re-dealt section, a
@@ -253,6 +258,9 @@ fun HeroCarousel(
     // re-anchor the pager to its new index whenever the slide set
     // changes; only a dropped shown slide falls back to the clamp.
     val slideKeys = slides.map { heroSlideKey(it) }
+    val waterSurface = MaterialTheme.colorScheme.background
+    val waterFallbackAccent = MaterialTheme.colorScheme.primary
+    val waterPaletteBySlide = remember(usableIds) { mutableStateMapOf<String, HeroWaterPalette>() }
     var shownSlideKey by remember(usableIds) { mutableStateOf<String?>(null) }
     var anchoredKeys by remember(usableIds) { mutableStateOf<List<String>?>(null) }
     // Re-anchor BEFORE recording the shown key for a new slide set:
@@ -438,11 +446,15 @@ fun HeroCarousel(
             .clipToBounds()
             .onGloballyPositioned { coords ->
                 val top = coords.positionInWindow().y
+                var root: androidx.compose.ui.layout.LayoutCoordinates = coords
+                while (root.parentLayoutCoordinates != null) {
+                    root = root.parentLayoutCoordinates ?: break
+                }
+                val winHeight = root.size.height.toFloat()
                 heroOnScreenFraction = heroVisibleFraction(
                     topPx = top,
                     heightPx = coords.size.height.toFloat(),
-                    windowHeightPx = coords.parentLayoutCoordinates?.size?.height?.toFloat()
-                        ?: (top + coords.size.height),
+                    windowHeightPx = if (winHeight > 0f) winHeight else (top + coords.size.height),
                 )
             }
             // 2027 Home fix: the press-hold observer — it watches the
@@ -486,49 +498,50 @@ fun HeroCarousel(
                 }
             },
     ) {
+        val dominantIndex = heroPlayPage(
+            currentPage = pagerState.currentPage,
+            targetPage = pagerState.targetPage,
+            isScrolling = pagerState.isScrollInProgress,
+            count = slides.size,
+        )
+        val dominantPost = slides.getOrNull(dominantIndex)
+        val heroPost = heroClickPost(pressedHeroPost, dominantPost)
+        val activeSlideKey = heroPost?.let { heroSlideKey(it) }
+        val activeWaterPalette = (activeSlideKey?.let { waterPaletteBySlide[it] })
+            ?: HeroWaterPalette(
+                topPrimary = waterFallbackAccent,
+                topSecondary = waterFallbackAccent.copy(alpha = 0.72f),
+                deepBackdrop = waterSurface,
+                ambientGlow = waterFallbackAccent,
+            )
+        LaunchedEffect(activeWaterPalette, onWaterPaletteChange) {
+            onWaterPaletteChange?.invoke(activeWaterPalette)
+        }
+        val waterColorSpec = if (reduceMotion) snap<Color>() else tween<Color>(620, easing = FastOutSlowInEasing)
+        val animWaterPrimary by animateColorAsState(activeWaterPalette.topPrimary, waterColorSpec, label = "heroWaterPrimary")
+        val animWaterSecondary by animateColorAsState(activeWaterPalette.topSecondary, waterColorSpec, label = "heroWaterSecondary")
+        val animWaterDeep by animateColorAsState(activeWaterPalette.deepBackdrop, waterColorSpec, label = "heroWaterDeep")
+
         HeroAmbientGlow(
+            primary = animWaterPrimary,
+            secondary = animWaterSecondary,
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Context (art must match the title/meta overlay): no previous
-        // slide's art behind the pager — that painted the WRONG title's
-        // picture under this slide's words while its art loaded. The
-        // slide's own poster fill (same title) covers the wait; charcoal
-        // is the floor, never another work's art, never blank green.
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
 
-        // P1-5: edge-to-edge — no inset, square corners. The pager used
-        // to be sized to the inset card (16dp margins, 16dp corners);
-        // the next slide is cut exactly at the screen edge now, and the
-        // scrim's bottom fade blends the art into the page canvas.
         HorizontalPager(
             state = pagerState,
-            // F28 (Batch B): the pager composes only the current page by
-            // default, so every auto-advance started a fresh image load and
-            // the hero read as empty mid-load (the Batch 0/1 empty-hero
-            // shots). One page of lookahead keeps the next slide's art
-            // warm, so an advance lands on a painted slide.
-            // Frame-audit H3: two pages of lookahead — the art takes
-            // seconds to arrive, so the next slide needs a full interval
-            // (3 s) plus one more to warm, not just the current dwell.
             beyondViewportPageCount = 2,
-            // Lane A: one page = 100% width. No content padding, no
-            // page spacing — either one lets the next slide peek in.
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             pageSpacing = 0.dp,
-            // b3718: page composition follows slide identity, so a
-            // dropped/re-dealt slide never reuses another title's
-            // composition (art state) at the same index.
             key = { page -> heroPagerKey(slideKeys, page) },
-            modifier = Modifier.fillMaxSize().align(Alignment.TopStart).clipToBounds(), // approved mockup: hero art 100% width, no peek
+            modifier = Modifier.fillMaxSize().blockParentTabSwipe().align(Alignment.TopStart).clipToBounds(),
         ) { page ->
             val post = slides.getOrNull(heroSlideIndexForPage(page, slides.size)) ?: return@HorizontalPager
             val pageOffset = pagerState.getOffsetDistanceInPages(page)
-            // The loop duplicate is a decorative copy of slide 0:
-            // clear its semantics so the title is announced once
-            // (real slide 0); pointer tap still works, and settling
-            // on the duplicate snaps straight to page 0.
             val isLoopDuplicate = slides.size > 1 && page == slides.size
+            val slideIdentityKey = heroSlideKey(post)
             Box(
                 Modifier.fillMaxSize().clipToBounds().then(
                     if (isLoopDuplicate) Modifier.clearAndSetSemantics { } else Modifier,
@@ -537,9 +550,6 @@ fun HeroCarousel(
             HeroSlide(
                 modifier = Modifier.graphicsLayer {
                     if (!reduceMotion) {
-                        // Subtle art parallax: the picture drifts a
-                        // fraction of the page travel and sits slightly
-                        // enlarged so the drift never exposes an edge.
                         val drift = heroParallaxFraction(pageOffset)
                         scaleX = HERO_PARALLAX_SCALE
                         scaleY = HERO_PARALLAX_SCALE
@@ -547,23 +557,13 @@ fun HeroCarousel(
                     }
                 },
                 post = post,
-                // 3487: every usable candidate, widest first - a failed
-                // backdrop swaps to the next backdrop / the poster, and
-                // only a slide with nothing left is dropped (above).
                 artCandidates = (listOfNotNull(backdropFor(post)) + heroArtCandidates(post))
                     .map { it.trim() }
                     .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
                     .distinct(),
                 onArtFailed = {
-                    // Bundled seed art ships in the APK: a decode
-                    // failure there is not a dead remote slide, and
-                    // dropping it only swaps the hero title for the
-                    // next bundled slide. Keep it; the fallback frame
-                    // paints under the title/play overlay.
                     val bundledOnly = heroArtCandidates(post)
                         .all { isBundledHeroArtUrl(it) }
-                    // 3963 atomic keep-one: simultaneous failures must
-                    // never drop every slide (hero+overlay vanished).
                     val key = heroSlideKey(post)
                     if (!bundledOnly &&
                         (failedSlideIds + key).size < usablePosts.size
@@ -571,8 +571,15 @@ fun HeroCarousel(
                         failedSlideIds = failedSlideIds + key
                     }
                 },
-                // 3797: a tap belongs to the slide shown at press-down,
-                // even if rotation moved the pager before release.
+                onArtBitmap = { bitmap ->
+                    if (bitmap != null && !isPlaceholderHeroArt(bitmap)) {
+                        waterPaletteBySlide[slideIdentityKey] = sampleHeroWaterPalette(
+                            bitmap = bitmap,
+                            fallbackSurface = waterSurface,
+                            fallbackAccent = waterFallbackAccent,
+                        )
+                    }
+                },
                 onClick = { onPostClick(heroClickPost(pressedHeroPost, post) ?: post) },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -580,63 +587,29 @@ fun HeroCarousel(
             }
         }
 
-        // Visual overhaul (13 Dec 2026): title/meta/actions ride a
-        // charcoal gradient scrim at the bottom-start, OUTSIDE the pager
-        // and bound to the settling page (heroPlayPage) — a tap during
-        // rotation is never eaten by the pager's scroll, and the words
-        // always name the slide rotating into view. Play is a filled
-        // pill, Info a ghost pill; the scrim area itself opens Detail.
-        val dominantIndex = heroPlayPage(
-                // b3718: dominant page (currentPage flips at the
-                // halfway point, with the dominant art). Settled page
-                // kept the old title/Play over the incoming art for
-                // the whole rotation, so a tap on what the viewer saw
-                // opened the previous title.
-                currentPage = pagerState.currentPage,
-                targetPage = pagerState.targetPage,
-                isScrolling = pagerState.isScrollInProgress,
-                count = slides.size,
-            )
-        val dominantPost = slides.getOrNull(dominantIndex)
-        // P0-7: while a finger is down the overlay (title, meta,
-        // Play, Info) stays on the post captured at press-down, even
-        // if rotation/a drop moves the dominant page under it.
-        val heroPost = heroClickPost(pressedHeroPost, dominantPost)
-        // MovieBox benchmark (24 Dec 2026): art melts into the page
-        // background itself (not a black band) through a bottom
-        // gradient; no website-style glass card over the poster.
-        // Paint-only, below actions.
         val pageBackground = MaterialTheme.colorScheme.background
-        // Approved mockup melt: light top scrim so the glass header/tabs
-        // read over art, art stays bright through the middle, bottom
-        // melts into the page. No heavy mid wash, no black band.
+        // 2027 water-tinted atmospheric vignette: light adaptive wash at top so
+        // header & tabs read cleanly over artwork without a heavy black block,
+        // and silky horizon melt into the page canvas at the foot.
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxSize()
                 .background(
-                    // Exact Home gradients (26 Dec): top rgba(14,17,16)
-                    // .85 0% / .60 18% / 0 35%; bottom 0 45% / .65 75%
-                    // / #0E1110 100%. pageBackground is that charcoal.
                     Brush.verticalGradient(
-                        0f to pageBackground.copy(alpha = 0.85f),
-                        0.18f to pageBackground.copy(alpha = 0.60f),
-                        0.35f to Color.Transparent,
-                        0.45f to Color.Transparent,
-                        0.75f to pageBackground.copy(alpha = 0.65f),
+                        0f to animWaterDeep.copy(alpha = 0.32f),
+                        0.14f to animWaterPrimary.copy(alpha = 0.12f),
+                        0.28f to Color.Transparent,
+                        0.50f to Color.Transparent,
+                        0.72f to animWaterDeep.copy(alpha = 0.56f),
+                        0.90f to pageBackground.copy(alpha = 0.90f),
                         1f to pageBackground,
                     ),
                 ),
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            // Peek card follows the same press freeze as the main
-            // card: computed from dominantIndex alone, a rotation
-            // between press-down and release recomposed the peek
-            // onto the following title and its tap opened that one.
             val nextPost = heroPeekPost(slides, dominantIndex, pressedHeroPost)
-            // Approved layout info carousel, no dots: 82% glass card, next card
-            // peek, small poster overlaps card top, normal 15sp title.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -644,9 +617,6 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card; width cap keeps tablet title off the full bleed
             ) {
-                // No language pill above the title: the info card
-                // meta already names year + language once. Duplicate
-                // pill labels are banned (26 Dec).
                 if (heroName.isNotBlank()) {
                     Text(
                         text = heroName,
@@ -656,6 +626,9 @@ fun HeroCarousel(
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = RaddTokens.Elevation.TextShadow.HeroTitle,
+                        ),
                         modifier = Modifier.clickable { onPostClick(heroPost) },
                     )
                 }
@@ -666,16 +639,16 @@ fun HeroCarousel(
                     .fillMaxWidth()
                     .padding(bottom = HeroMockupContentBottomPadding),
             ) {
-                // Rehan: 65% width, next card peeks more; capped on
-                // tablet/foldable so the card is not a slab and the
-                // peek card stays on-screen (phone value unchanged).
                 val cardWidth = minOf(maxWidth * 0.65f, com.raddstream.app.ui.layout.ResponsiveLayout.heroInfoCardMaxWidthDp().dp)
                 if (nextPost != null && nextPost !== heroPost) {
+                    val peekPalette = waterPaletteBySlide[heroSlideKey(nextPost)] ?: activeWaterPalette
                     HeroInfoCard(
                         post = nextPost,
                         title = heroTitle(nextPost),
                         onOpen = { onPostClick(nextPost) },
                         onPlay = null,
+                        waterAccent = peekPalette.ambientGlow,
+                        deepBackdrop = peekPalette.deepBackdrop,
                         modifier = Modifier
                             .offset(x = 12.dp + cardWidth + 34.dp) // token-exempt: peek gap
                             .width(cardWidth),
@@ -684,8 +657,11 @@ fun HeroCarousel(
                 HeroInfoCard(
                     post = heroPost,
                     title = heroName,
+                    showTitle = false,
                     onOpen = { onPostClick(heroPost) },
                     onPlay = { (onPlayClick ?: onPostClick)(heroPost) },
+                    waterAccent = activeWaterPalette.ambientGlow,
+                    deepBackdrop = animWaterDeep,
                     modifier = Modifier
                         .padding(start = 12.dp) // token-exempt: best-target margin
                         .width(cardWidth),
@@ -705,27 +681,58 @@ private fun HeroInfoCard(
     onOpen: () -> Unit,
     onPlay: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
+    waterAccent: Color = MaterialTheme.colorScheme.primary,
+    deepBackdrop: Color = MaterialTheme.colorScheme.surface,
 ) {
     val preference = LocalCardAudioPreference.current
-    // APK4776 approved info card: year \u2022 language only. No star
-    // (the 5.9 placeholder painted here), no genre, no type word;
-    // an empty-language row shows the year alone, never "Original".
+    // 2027 refined hero info card: year • language • honest rating.
+    val rating = post.displayRatingOrNull
     val meta1 = listOfNotNull(
         post.yearLabel,
         TileAudioBadges.labelOrNull(post, preference),
-    ).joinToString(" \u00b7 ")
+        rating?.let { "★ $it" },
+    ).joinToString(" · ")
+    val activeEyebrow = post.genres
+        ?.trim()
+        ?.removePrefix("[")
+        ?.removeSuffix("]")
+        ?.split(",")
+        ?.firstOrNull { it.isNotBlank() }
+        ?.trim()
+        ?.trim('"', '\'')
+        ?.takeIf { it.isNotBlank() }
+        ?: post.contentType
+            ?.replace('_', ' ')
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.replaceFirstChar { it.uppercase() }
+    val cardShape = RoundedCornerShape(12.dp) // token-exempt: modern glass hero card radius
     Box(modifier = modifier.height(66.dp)) { // token-exempt: card 58 + poster overlap 8
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .heightIn(min = 58.dp) // token-exempt: info card, 6dp smaller; grows when title wraps
-                .clip(RoundedCornerShape(9.dp)) // token-exempt: smaller info radius
-                .background(Color.White.copy(alpha = 0.10f))
+                .clip(cardShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            deepBackdrop.copy(alpha = 0.58f),
+                            Color.White.copy(alpha = 0.08f),
+                        ),
+                    ),
+                )
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                    RoundedCornerShape(9.dp), // token-exempt: thin lighting border
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            waterAccent.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.08f),
+                        ),
+                    ),
+                    cardShape,
                 )
                 .clickable(onClick = onOpen)
                 .semantics {
@@ -737,25 +744,49 @@ private fun HeroInfoCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = brandSp(12),
-                    lineHeight = brandSp(14),
-                    fontWeight = FontWeight.Bold,
-                    // Critical title wraps to two lines in the card.
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (meta1.isNotBlank()) {
+                if (showTitle) {
                     Text(
-                        text = meta1,
-                        color = RaddMockupMuted,
-                        fontSize = brandSp(9),
-                        lineHeight = brandSp(11),
+                        text = title,
+                        color = Color.White,
+                        fontSize = brandSp(12),
+                        lineHeight = brandSp(14),
+                        fontWeight = FontWeight.Bold,
+                        // Critical title wraps to two lines in the card.
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (meta1.isNotBlank()) {
+                        Text(
+                            text = meta1,
+                            color = RaddMockupMuted,
+                            fontSize = brandSp(9),
+                            lineHeight = brandSp(11),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    if (meta1.isNotBlank()) {
+                        Text(
+                            text = meta1,
+                            color = Color.White,
+                            fontSize = brandSp(12),
+                            lineHeight = brandSp(15),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!activeEyebrow.isNullOrBlank()) {
+                        Text(
+                            text = activeEyebrow,
+                            color = RaddMockupMuted,
+                            fontSize = brandSp(10),
+                            lineHeight = brandSp(13),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (onPlay != null) {
@@ -796,14 +827,23 @@ private fun HeroInfoCard(
                 }
             }
         }
-        // Jade top shine hairline on the glass card.
+        // Specular top sheen hairline tinted with the slide's water accent.
         Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 12.dp, end = 12.dp, bottom = 57.dp) // token-exempt: shine inset
                 .fillMaxWidth()
                 .height(1.dp) // token-exempt: shine hairline
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.20f),
+                            waterAccent.copy(alpha = 0.28f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
         )
         CatalogImage(
             url = post.posterUrl,
@@ -1334,22 +1374,25 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
  * No animation remains, so reduced motion needs no special case here.
  */
 @Composable
-private fun HeroAmbientGlow(modifier: Modifier = Modifier) {
-    val jade = MaterialTheme.colorScheme.primary
+private fun HeroAmbientGlow(
+    primary: Color = MaterialTheme.colorScheme.primary,
+    secondary: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier.drawBehind {
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.22f), jade.copy(alpha = 0f)),
-                    center = Offset(size.width * 0.30f, size.height * 0.20f),
-                    radius = size.maxDimension * 0.72f,
+                    colors = listOf(primary.copy(alpha = 0.28f), primary.copy(alpha = 0f)),
+                    center = Offset(size.width * 0.26f, size.height * 0.22f),
+                    radius = size.maxDimension * 0.74f,
                 ),
             )
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.16f), jade.copy(alpha = 0f)),
-                    center = Offset(size.width * 0.84f, size.height * 0.66f),
-                    radius = size.maxDimension * 0.58f,
+                    colors = listOf(secondary.copy(alpha = 0.22f), secondary.copy(alpha = 0f)),
+                    center = Offset(size.width * 0.82f, size.height * 0.60f),
+                    radius = size.maxDimension * 0.62f,
                 ),
             )
         },
@@ -1363,6 +1406,7 @@ private fun HeroSlide(
     onClick: () -> Unit,
     /** 3487: every candidate failed - the carousel drops this slide. */
     onArtFailed: (() -> Unit)? = null,
+    onArtBitmap: ((Bitmap?) -> Unit)? = null,
     modifier: Modifier = Modifier,
     /**
      * Round 6 (motion): the shared-element scopes — see [HeroCarousel].
@@ -1444,7 +1488,11 @@ private fun HeroSlide(
                 loadingContent = { HeroFallbackFrame() },
                 errorContent = { HeroFallbackFrame() },
                 onBitmap = { bitmap ->
-                    if (bitmap != null && isPlaceholderHeroArt(bitmap)) posterFillBadState = true
+                    if (bitmap != null && isPlaceholderHeroArt(bitmap)) {
+                        posterFillBadState = true
+                    } else if (bitmap != null && backdropUrl.isNullOrBlank()) {
+                        onArtBitmap?.invoke(bitmap)
+                    }
                 },
                 maxAutoRetries = 1,
                 delayedRetryEnabled = false,
@@ -1504,6 +1552,8 @@ private fun HeroSlide(
                         // never becomes the art behind the pager.
                         if (isPlaceholderHeroArt(bitmap)) {
                             failedArtUrls = failedArtUrls + backdropUrl
+                        } else {
+                            onArtBitmap?.invoke(bitmap)
                         }
                     }
                 },

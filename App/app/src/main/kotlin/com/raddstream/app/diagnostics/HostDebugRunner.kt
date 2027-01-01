@@ -1163,10 +1163,7 @@ class HostDebugRunner(
                 try {
                     extractor.setDataSource(
                         targetUrl,
-                        // Blank markers must not reach the wire
-                        // as empty Referer/Cookie headers.
-                        com.raddstream.app.http.HttpHeaders
-                            .sanitize(minted.headers),
+                        hopHeaders(minted.fileUrl, targetUrl, minted.headers),
                     )
                     val tracks = (0 until extractor.trackCount).map { i ->
                         val format = extractor.getTrackFormat(i)

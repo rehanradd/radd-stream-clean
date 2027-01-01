@@ -397,8 +397,11 @@ open class ApiProvider @Inject constructor(
                         chain.proceed(chain.request())
                     } catch (e: IOException) {
                         val req = chain.request()
-                        if (!isRetryableCatalogGet(req.method, req.url.encodedPath)) throw e
-                        Thread.sleep(600)
+                        if (chain.call().isCanceled() ||
+                            e is java.io.InterruptedIOException ||
+                            !isRetryableCatalogGet(req.method, req.url.encodedPath)
+                        ) throw e
+                        Thread.sleep(400)
                         chain.proceed(req)
                     }
                 }

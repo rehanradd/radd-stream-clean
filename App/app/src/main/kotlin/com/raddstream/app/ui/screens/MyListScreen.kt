@@ -1,12 +1,15 @@
 package com.raddstream.app.ui.screens
 import com.raddstream.app.viewmodel.HomeFilter
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,40 +18,48 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,35 +71,62 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
+import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.WorkType
+import com.raddstream.app.network.models.displayRatingOrNull
+import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.components.AdPlacements
-import com.raddstream.app.ui.components.CatalogGridColumns
+import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.ChipRowSkeleton
 import com.raddstream.app.ui.components.EmptyState
+import com.raddstream.app.ui.components.ImageFallbackCard
+import com.raddstream.app.ui.components.LocalCardAudioPreference
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterGridSkeleton
-import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.RaddSnackbarHost
-import com.raddstream.app.ui.components.ScrollingChipRow
+import com.raddstream.app.ui.components.TileAudioBadges
+import com.raddstream.app.ui.components.UserWords
+import com.raddstream.app.ui.components.cleanQualityBadge
+import com.raddstream.app.ui.components.posterCandidateUrls
+import com.raddstream.app.ui.components.pressPrefetch
+import com.raddstream.app.ui.components.progressLabelForFontScale
+import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.components.sharedPosterModifier
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.LocalAppDesign
+import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddPlaceholderLow
+import com.raddstream.app.ui.theme.RaddSignalGold
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
+import com.raddstream.app.ui.theme.pressScale
+import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.ListSort
 import com.raddstream.app.viewmodel.MyListFilter
 import com.raddstream.app.viewmodel.MyListUiState
@@ -184,11 +222,21 @@ fun MyListScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onPremiumClick)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
                 MyListTopBar(
                     onBackClick = onBackClick,
                     onOpenWatchHistory = onOpenWatchHistory,
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
                 )
             }
         },
@@ -304,43 +352,59 @@ internal fun MyListTopBar(
     onBackClick: (() -> Unit)?,
     onOpenWatchHistory: () -> Unit,
 ) {
-    // Double header compact: MainPageHeader above already carries
-    // search/tabs, so this page line is one 48dp row, not a second
-    // 64dp TopAppBar. Title is paint, not a second announcement.
     Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp)
-            .padding(start = RaddTokens.Space.Xs, end = RaddTokens.Space.Xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(horizontal = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         onBackClick?.let { back ->
-            IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = back, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
                 Icon(
                     painterResource(R.drawable.ic_action_arrow_left),
                     contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
         }
         Text(
             "My List",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            modifier = Modifier.weight(1f)
-                .padding(start = if (onBackClick == null) RaddTokens.Space.Sm else 0.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onBackClick == null) RaddTokens.Space.Md else RaddTokens.Space.Xs)
                 .clearAndSetSemantics { },
         )
-        // Design lane 25 Dec: History visible, not buried in overflow.
         IconButton(
             onClick = onOpenWatchHistory,
-            modifier = Modifier.testTag(MyListHistoryMenuItemTag).size(48.dp),
+            modifier = Modifier
+                .testTag(MyListHistoryMenuItemTag)
+                .size(RaddTokens.Touch.MinTarget),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_action_history),
-                contentDescription = "History",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(RaddTokens.Icon.Lg),
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(
+                        RaddTokens.Border.Hairline,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_history),
+                    contentDescription = "History",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(RaddTokens.Icon.Md),
+                )
+            }
         }
     }
 }
@@ -464,6 +528,7 @@ private const val MyListRemoveExitDelayMs = 300L
  * Internal so the mockup test can pin the count and the progress words
  * without the Hilt ViewModel.
  */
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun MyListLoadedContent(
     state: MyListUiState,
@@ -472,46 +537,15 @@ internal fun MyListLoadedContent(
     onSort: (ListSort) -> Unit,
     isFavorite: (Post) -> Boolean,
     onToggleFavorite: (Post) -> Unit,
-    /** L1 (round 2): the filter chip tap. Defaults to no-op like onSort. */
     onFilter: (MyListFilter) -> Unit = {},
-    /** L4 (round 2): the inline rails-retry tap. Defaults to no-op. */
     onRetryRails: () -> Unit = {},
-    /**
-     * Round 3: the filtered-empty state's way out — the same Browse
-     * button the full empty state has. Defaults to no-op so existing
-     * callers (and the mockup tests) keep compiling.
-     */
     onBrowseClick: () -> Unit = {},
     modifier: Modifier = Modifier,
-    /**
-     * Round 6 (§4): the shared-element scopes — passed to the grid's
-     * PosterCards and the starter shelf's rail, so a poster can fly to
-     * the Detail hero. Null until the infra wires the
-     * SharedTransitionLayout.
-     */
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
-    // Round 6 (§4): the staggered entrance — each tile enters with the
-    // expressive spatial spring from MaterialTheme.motionScheme (fade +
-    // scale), staggered by position and capped. The per-item visibility
-    // lives in the grid item below, keyed on the filter, so the stagger
-    // re-runs on a filter change, not just on first load. Inspection
-    // mode (Paparazzi, previews) renders the final state with no
-    // animation: a golden must pin the settled grid, and no golden
-    // proves motion anyway.
     val inPreview = LocalInspectionMode.current
-    // Round 6 (§4): the ids that have completed their entrance. The set
-    // lives here (not in the item), keyed on the filter, so scrolling
-    // away and back does not replay an entrance — the id is already in
-    // the set — and a filter change resets it, so the stagger re-runs
-    // for the new set.
     var enteredIds by remember(state.filter) { mutableStateOf(setOf<Int>()) }
-    // Round 6 (§4): the remove-item exit — the ids currently animating
-    // out. Tapping × marks the row removing (it fades + scales out on
-    // the expressive effects spec) and the ViewModel removal follows
-    // after the exit, so the row is seen leaving instead of vanishing.
-    // The grid reflows with the spring placement in animateItem below.
     var removingIds by remember { mutableStateOf(setOf<Int>()) }
     val removalScope = rememberCoroutineScope()
     val onRemoveWithExit: (Int) -> Unit = { id ->
@@ -524,48 +558,129 @@ internal fun MyListLoadedContent(
             }
         }
     }
-    // The count names every saved title, hidden ones included — a row
-    // this build may not draw is still saved, and the notice below says
-    // how many are hidden.
     val totalSaved = state.favorites.size + state.hiddenCount
+    val gutter = maxOf(
+        16.dp,
+        com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+        ).dp,
+    )
+    val movieCount = remember(state.favorites) {
+        state.favorites.count { WorkType.fromContentType(it.contentType, it.isAnimated) == WorkType.MOVIE }
+    }
+    val seriesCount = remember(state.favorites) {
+        state.favorites.count { WorkType.fromContentType(it.contentType, it.isAnimated).isSeriesFamily }
+    }
+    val downloadedCount = remember(state.favorites, state.downloadedPostIds) {
+        state.favorites.count { it.id != 0 && it.id in state.downloadedPostIds }
+    }
+
     Column(modifier = modifier) {
         state.hiddenNotice?.let { notice ->
             Text(
                 text = notice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = maxOf(16.dp, com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp), vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = gutter, vertical = 6.dp),
             )
         }
-        // L5 (round 2): the count line is a designed line now — title
-        // weight with tabular numerals, so "12 titles" never jitters when
-        // a save lands and the hierarchy reads at a glance. The text is
-        // unchanged (it names the whole list, hidden rows included — the
-        // filter scopes the view, not the count).
-        Text(
-            text = if (totalSaved == 1) {
-                stringResource(R.string.mylist_count_one)
-            } else {
-                stringResource(R.string.mylist_count_many, totalSaved)
-            },
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = maxOf(16.dp, com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp), vertical = 2.dp),
-        )
-        // The sync/status line is gone on purpose (mockup, Nov
-        // 2026): syncing happens silently, and a line about it is
-        // operator chrome on a screen about the viewer's list.
-        // The sync itself is untouched — only its sentence is.
+        // Summary bar: count + honest breakdown pills (Movies / Series / Offline).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = gutter, vertical = RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RaddTokens.Shape.Pill)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(
+                        RaddTokens.Border.Hairline,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        RaddTokens.Shape.Pill,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Text(
+                    text = if (totalSaved == 1) {
+                        stringResource(R.string.mylist_count_one)
+                    } else {
+                        stringResource(R.string.mylist_count_many, totalSaved)
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            val breakdown = remember(movieCount, seriesCount) {
+                buildList {
+                    if (movieCount > 0) add(if (movieCount == 1) "1 Movie" else "$movieCount Movies")
+                    if (seriesCount > 0) add(if (seriesCount == 1) "1 Series" else "$seriesCount Series")
+                }.joinToString(" · ")
+            }
+            if (breakdown.isNotBlank()) {
+                Text(
+                    text = breakdown,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (downloadedCount > 0) {
+                Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                        .border(
+                            RaddTokens.Border.Hairline,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            RaddTokens.Shape.Pill,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_action_check),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = "$downloadedCount Offline",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
         MyListFilterRow(
             filter = state.filter,
             sort = state.sort,
             onFilter = onFilter,
             onSort = onSort,
-            modifier = Modifier.padding(vertical = 4.dp),
+            horizontalPadding = gutter,
+            modifier = Modifier.padding(bottom = RaddTokens.Space.Xs),
         )
-        // L1 (round 2): the grid cross-fades to the filtered set instead
-        // of snapping — the filter's award lift, on the shipped default
-        // spring. The switch also resets the scroll, as a new list should.
+
         AnimatedContent(
             targetState = state.filter,
             label = "myListFilter",
@@ -576,218 +691,543 @@ internal fun MyListLoadedContent(
             }
             val adDesign = LocalAppDesign.current
             val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-            LazyVerticalGrid(
-                columns = CatalogGridColumns,
-                modifier = Modifier.fillMaxSize().testTag(MyListGridTag),
-                contentPadding = PaddingValues(
-                    top = RaddTokens.Space.Sm,
-                    bottom = RaddTokens.Space.BottomClearance,
-                    // Phone gutter 12; foldable/tablet wider side
-                    // air like Search/Browse (columns are adaptive).
-                    start = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
-                    end = com.raddstream.app.ui.layout.ResponsiveLayout.gutterDp(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp).dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.RailGap),
-                // L5 (round 2): the 14dp vertical gaps were off the 8dp
-                // grid — 16dp now, the Lg token.
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
-            ) {
-                itemsIndexed(visible.distinctBy { myListTileKey(it) }, key = { _, post -> myListTileKey(post) }) { index, post ->
-                    // Round 6 (§4): the grid stagger — each tile enters
-                    // with the expressive spatial spring (fade + scale),
-                    // staggered by position and capped at 400ms. The
-                    // delay lives in this effect (a spring spec carries
-                    // no delay), and the entered set lives at the parent
-                    // level, so scrolling away and back does not replay
-                    // the entrance — the id is already in the set. In
-                    // Paparazzi the tile renders settled (no animation).
-                    val isEntered = post.id in enteredIds
-                    LaunchedEffect(filter) {
-                        if (inPreview) return@LaunchedEffect
-                        if (post.id in enteredIds) return@LaunchedEffect
-                        delay(minOf(index * 40, 400).toLong())
-                        enteredIds = enteredIds + post.id
-                    }
-                    AnimatedVisibility(
-                        visible = (isEntered || inPreview) && post.id !in removingIds,
-                        enter = fadeIn(
-                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        ) + scaleIn(
-                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                            initialScale = 0.96f,
-                        ),
-                        exit = fadeOut(
-                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        ) + scaleOut(
-                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                            targetScale = 0.9f,
-                        ),
-                        // Round 6 (§4): the grid reflows with the spring
-                        // placement when a row leaves (or a filter
-                        // changes) — the remaining tiles glide to their
-                        // new positions on the expressive spatial spec
-                        // instead of snapping.
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                            placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                            fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        ),
-                    ) {
-                        PosterCard(
-                            post = post,
-                            onClick = { onPostClick(post) },
-                            onRemove = { onRemoveWithExit(post.id) },
-                            // P2-7 (B-36): the tile is a doorway again —
-                            // no play button on it. The tile carried play
-                            // + remove × + download badge + progress at
-                            // once; the tap opens the title and Play lives
-                            // on Detail, so the button bought one saved
-                            // tap at the cost of the busiest tile in the
-                            // app. Home's rail tiles keep theirs.
-                            // L2 (round 2): the download badge — a verified
-                            // copy on the device, from the keep store.
-                            isDownloaded = post.id != 0 && state.downloadedPostIds.contains(post.id),
-                            // P1-3 (B-10): a downloaded badge may land on any
-                            // tile in this grid, so the slot stays reserved
-                            // and the grid keeps uniform heights.
-                            reserveBadgeSlot = true,
-                            savedMeta = true,
-                            // The bar paints only where a real watch row
-                            // says the viewer stopped halfway — never a
-                            // bar for a title with no position (see
-                            // MyListViewModel.myListProgressByPostId) — and
-                            // the words travel with it now ("S2:E5 · 23 min
-                            // left"), so the tile speaks its progress
-                            // instead of painting a silent grey bar.
-                            progressFraction = if (post.id != 0) state.progressByPostId[post.id] else null,
-                            progressLabel = if (post.id != 0) state.progressLabelByPostId[post.id] else null,
-                            // Round 5: at large font scale a one-line title
-                            // degrades to a single word ("Salaar:…") — the
-                            // grid tiles take a third title line, so the
-                            // full title reads; the slot grows with it, so
-                            // cards stay uniform with each other. At 1.0x
-                            // and 1.15x the one-line slot is unchanged.
-                            // Two lines are not enough here: the × beside
-                            // the title leaves a ~110dp text column, and at
-                            // 1.3x "Salaar: Part 1 – Ceasefire" needs three
-                            // ("Salaar: Part" / "1 –" / "Ceasefire") — the
-                            // two-line attempt still cut "Ceasefire" (record
-                            // 45605943675). The Search grid's wider tiles do
-                            // read the full title on two lines.
-                            // (Round 3 tried maxLines = 2 alone and it did
-                            // nothing: the exact-height slot in PosterCard
-                            // capped the layout to one line — fixed there
-                            // first, with heightIn(min = …), so the extra
-                            // lines can actually lay out.)
-                            titleMaxLines = if (LocalDensity.current.fontScale > 1.15f) 3 else 1,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
-                    }
-                }
-                // L1 (round 2): a filter that matches nothing says so in
-                // the grid instead of leaving a blank screen — the count
-                // above still names the whole list, so the line names the
-                // filter, not the list.
-                if (visible.isEmpty() && state.favorites.isNotEmpty()) {
-                    item(
-                        key = "my_list_filter_empty",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        // Round 6 (§4): the filtered-empty entrance — it
-                        // fades/scales in on the expressive effects spec
-                        // instead of appearing instantly. Keyed on the
-                        // filter, so it re-enters on each filter change.
-                        // In Paparazzi it renders settled (no animation).
-                        var emptyVisible by remember(filter) { mutableStateOf(inPreview) }
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columnsCount = if (maxWidth >= 660.dp) 2 else 1
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columnsCount),
+                    modifier = Modifier.fillMaxSize().testTag(MyListGridTag),
+                    contentPadding = PaddingValues(
+                        top = RaddTokens.Space.Sm,
+                        bottom = RaddTokens.Space.BottomClearance,
+                        start = gutter,
+                        end = gutter,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                ) {
+                    itemsIndexed(visible.distinctBy { myListTileKey(it) }, key = { _, post -> myListTileKey(post) }) { index, post ->
+                        val isEntered = post.id in enteredIds
                         LaunchedEffect(filter) {
                             if (inPreview) return@LaunchedEffect
-                            emptyVisible = true
+                            if (post.id in enteredIds) return@LaunchedEffect
+                            delay(minOf(index * 40, 400).toLong())
+                            enteredIds = enteredIds + post.id
                         }
-                        AnimatedVisibility(
-                            visible = emptyVisible,
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = (isEntered || inPreview) && post.id !in removingIds,
                             enter = fadeIn(
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             ) + scaleIn(
                                 animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                initialScale = 0.96f,
+                                initialScale = 0.97f,
+                            ),
+                            exit = fadeOut(
+                                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                            ) + scaleOut(
+                                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                targetScale = 0.94f,
+                            ),
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             ),
                         ) {
-                        // Round 3: the filtered-empty state was a bare line
-                        // over a void — it gets the same way out the full
-                        // empty state has (the Browse button), not the
-                        // starter rail: under a filter the rail would show
-                        // titles the filter just hid (L1).
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(
-                                    when (filter) {
-                                        MyListFilter.MOVIES -> R.string.mylist_filter_empty_movies
-                                        MyListFilter.SERIES -> R.string.mylist_filter_empty_series
-                                        MyListFilter.ALL -> R.string.mylist_filter_empty_movies
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = RaddTokens.Space.Step48),
+                            MyListMediaCard(
+                                post = post,
+                                onClick = { onPostClick(post) },
+                                onRemove = { onRemoveWithExit(post.id) },
+                                isDownloaded = post.id != 0 && state.downloadedPostIds.contains(post.id),
+                                progressFraction = if (post.id != 0) state.progressByPostId[post.id] else null,
+                                progressLabel = if (post.id != 0) state.progressLabelByPostId[post.id] else null,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
                             )
-                            OutlinedButton(
-                                onClick = onBrowseClick,
-                                modifier = Modifier
-                                    .testTag(MyListBrowseButtonTag)
-                                    .heightIn(min = 48.dp)
-                                    .padding(top = RaddTokens.Space.Sm),
-                            ) { Text("Browse") }
                         }
+                    }
+
+                    if (visible.isEmpty() && state.favorites.isNotEmpty()) {
+                        item(
+                            key = "my_list_filter_empty",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            var emptyVisible by remember(filter) { mutableStateOf(inPreview) }
+                            LaunchedEffect(filter) {
+                                if (inPreview) return@LaunchedEffect
+                                emptyVisible = true
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = emptyVisible,
+                                enter = fadeIn(
+                                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                ) + scaleIn(
+                                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                    initialScale = 0.96f,
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = RaddTokens.Space.Xl),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            when (filter) {
+                                                MyListFilter.MOVIES -> R.string.mylist_filter_empty_movies
+                                                MyListFilter.SERIES -> R.string.mylist_filter_empty_series
+                                                MyListFilter.ALL -> R.string.mylist_filter_empty_movies
+                                            },
+                                        ),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(RaddTokens.Space.Md))
+                                    OutlinedButton(
+                                        onClick = onBrowseClick,
+                                        shape = RaddTokens.Shape.Pill,
+                                        modifier = Modifier
+                                            .testTag(MyListBrowseButtonTag)
+                                            .heightIn(min = 48.dp),
+                                    ) { Text("Browse") }
+                                }
+                            }
+                        }
+                    }
+
+                    if (adDesign.adPlacementVisible(AdPlacements.MY_LIST, adViewer)) {
+                        item(
+                            key = "my_list_ad",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            PanelAdCard(AdPlacements.MY_LIST, adViewer)
+                        }
+                    }
+                    if (state.railsLoadFailed && state.popular.isEmpty()) {
+                        item(
+                            key = "my_list_rails_error",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            MyListRailsErrorCard(onRetry = onRetryRails)
                         }
                     }
                 }
-            // P2-8 (B-37): no starter shelf in the loaded grid. The
-            // full-span PopularRow footer dominated a nearly-empty list
-            // (at most five saves it was often taller than the list
-            // itself). Discovery at zero saves lives where it belongs —
-            // the empty state's Popular + Recent rails, which stay
-            // exactly as they are — and a list with saves in it is just
-            // the list. The rails-error card below is the only footer
-            // left, and only when the rail load failed with no titles.
-            // L4 (round 2): a failed rail load leaves the inline retry as
-            // the grid's footer — the retry needs no popular titles, and
-            // a failure has none, so the card never competes with a rail.
-            // Lane6: panel My List ad placement, footer, fail-closed.
-            if (adDesign.adPlacementVisible(AdPlacements.MY_LIST, adViewer)) {
-                item(
-                    key = "my_list_ad",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    PanelAdCard(AdPlacements.MY_LIST, adViewer)
-                }
-            }
-            if (state.railsLoadFailed && state.popular.isEmpty()) {
-                item(
-                    key = "my_list_rails_error",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    MyListRailsErrorCard(onRetry = onRetryRails)
-                }
-            }
             }
         }
     }
 }
 
 /**
- * L1 (round 2): the filter chips — All / Movies / Series —
- * the brief's filters, on top, with the sort as a visible secondary
- * control at the row's right end: one tap cycles Recently added →
- * Title A–Z → Unwatched first, no sheet. The chips keep the mockup's
- * shape (48dp tall, jade-filled when active, the same shape as
- * [HomeFilterRow]); the sort button names the order in force, so the
- * control shows its state instead of hiding it behind an icon alone.
- * Internal so the mockup test can pin the order, the selected state and
- * the 48dp height without the Hilt ViewModel.
+ * 2027 Editorial Saved Media Card: showcases full artwork unmarred by remove badges,
+ * pairs it with an artwork-tinted obsidian surface, full 2-line title, rating pill,
+ * quality & audio chips, genres/year/seasons line, watch progress bar, and a dedicated
+ * 48dp accessible remove button.
  */
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun MyListMediaCard(
+    post: Post,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    isDownloaded: Boolean,
+    progressFraction: Float?,
+    progressLabel: String?,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+    modifier: Modifier = Modifier,
+) {
+    val cardAudioPreference = LocalCardAudioPreference.current
+    val design = LocalAppDesign.current
+    val reduceMotion = rememberReduceMotion()
+    val pressSource = remember { MutableInteractionSource() }
+
+    val title = UserWords.detailTitle(
+        displayTitle = post.displayTitleWire,
+        cleanTitle = post.cleanTitle,
+        title = post.title,
+        year = post.year,
+        contentType = post.contentType,
+        languages = WireText.listOf(post.language),
+    )
+    val rating = post.displayRatingOrNull
+    val quality = post.qualityMax?.let { cleanQualityBadge(it) }
+    val languageLabel = if (design.featureShown("language_badge") && TileAudioBadges.hasLanguageTruth(post)) {
+        TileAudioBadges.labelOrNull(post, cardAudioPreference)
+    } else null
+
+    val seasonOrCountText = post.seasonsCountLabel ?: post.seasons
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?.let { raw -> if (raw.all(Char::isDigit)) if (raw == "1") "1 Season" else "$raw Seasons" else raw }
+
+    val genresText = post.genreList.take(3).joinToString(" · ").takeIf { it.isNotBlank() }
+    val primarySpecsLine = listOfNotNull(
+        post.yearLabel,
+        post.typeLabel,
+        seasonOrCountText,
+        if (post.subtitled == true && languageLabel?.contains("sub", ignoreCase = true) != true) "Subtitled" else null,
+    ).joinToString(" · ")
+
+    val posterCandidates = remember(post) { posterCandidateUrls(post) }
+    var posterIndex by remember(post.id, post.workId, posterCandidates) { mutableStateOf(0) }
+    val posterUrl = posterCandidates.getOrNull(posterIndex.coerceAtMost(posterCandidates.lastIndex.coerceAtLeast(0)))
+    var posterBitmap by remember(post.id, post.workId, posterCandidates) { mutableStateOf<Bitmap?>(null) }
+    val artworkAccent = rememberArtworkAccent(
+        bitmap = posterBitmap,
+        surface = MaterialTheme.colorScheme.surfaceContainer,
+        fallback = MaterialTheme.colorScheme.primary,
+    )
+    val animatedAccent by animateColorAsState(
+        targetValue = artworkAccent,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 360),
+        label = "myListCardAccent",
+    )
+
+    val a11y = buildString {
+        append(title)
+        rating?.let { append(", rating ").append(it).append(" out of 10") }
+        quality?.let { append(", ").append(it) }
+        languageLabel?.let { append(", ").append(it) }
+        if (primarySpecsLine.isNotBlank()) append(", ").append(primarySpecsLine)
+        if (!genresText.isNullOrBlank()) append(", ").append(genresText)
+        if (isDownloaded) append(", downloaded")
+        if (!progressLabel.isNullOrBlank()) append(", ").append(progressLabel)
+    }
+
+    val shape = RaddTokens.Shape.Group
+    val cardBg = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressPrefetch(post)
+            .pressScale(pressSource, pressedScale = 0.985f)
+            .clip(shape)
+            .clickable(
+                interactionSource = pressSource,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = a11y
+                role = Role.Button
+            },
+        shape = shape,
+        color = cardBg,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                animatedAccent.copy(alpha = 0.14f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.14f, size.height * 0.30f),
+                            radius = size.width * 0.72f,
+                        ),
+                    )
+                }
+                .border(
+                    width = RaddTokens.Border.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                    shape = shape,
+                )
+                .padding(RaddTokens.Space.Md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                verticalAlignment = Alignment.Top,
+            ) {
+                // Clean 2:3 artwork thumbnail (zero remove badges covering poster art)
+                Box(
+                    modifier = Modifier
+                        .width(86.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(RaddPlaceholderLow)
+                        .border(
+                            RaddTokens.Border.Glass,
+                            Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(10.dp),
+                        ),
+                ) {
+                    if (posterUrl == null) {
+                        ImageFallbackCard(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(sharedPosterModifier(post, sharedTransitionScope, animatedVisibilityScope)),
+                            label = null,
+                        )
+                    } else {
+                        CatalogImage(
+                            url = posterUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(sharedPosterModifier(post, sharedTransitionScope, animatedVisibilityScope)),
+                            contentScale = ContentScale.Crop,
+                            surface = ImageSurface.Rail,
+                            fallbackLabel = null,
+                            onBitmap = { posterBitmap = it },
+                            accentTint = if (posterBitmap != null) animatedAccent else null,
+                            maxAutoRetries = if (posterIndex < posterCandidates.lastIndex) 1 else 2,
+                            delayedRetryEnabled = posterIndex >= posterCandidates.lastIndex,
+                            onLoadFailed = { if (posterIndex < posterCandidates.lastIndex) posterIndex++ },
+                        )
+                    }
+                    progressFraction?.let { frac ->
+                        val animatedFrac by animateFloatAsState(
+                            targetValue = frac.coerceIn(0f, 1f),
+                            animationSpec = if (reduceMotion) snap() else RaddMotion.defaultSpatial(),
+                            label = "myListPosterBar",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(RaddTokens.ProgressBar.Poster)
+                                .background(Color.Black.copy(alpha = 0.60f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedFrac)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    }
+                }
+
+                // Editorial details column
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = 2.dp, end = 4.dp)
+                                .clearAndSetSemantics { },
+                        )
+                        IconButton(
+                            onClick = onRemove,
+                            modifier = Modifier.size(RaddTokens.Touch.MinTarget),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(
+                                        RaddTokens.Border.Hairline,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                                        RoundedCornerShape(10.dp),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_action_close),
+                                    contentDescription = "Remove $title from My List",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Key badges row: Rating, Quality, Language, Downloaded
+                    if (rating != null || quality != null || !languageLabel.isNullOrBlank() || isDownloaded) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.clearAndSetSemantics { },
+                        ) {
+                            rating?.let { r ->
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RaddTokens.Shape.Xs)
+                                        .background(RaddSignalGold.copy(alpha = 0.14f))
+                                        .border(
+                                            RaddTokens.Border.Glass,
+                                            RaddSignalGold.copy(alpha = 0.40f),
+                                            RaddTokens.Shape.Xs,
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "\u2605 $r",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = brandSp(11),
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = RaddSignalGold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            quality?.let { q ->
+                                Text(
+                                    text = q,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = brandSp(11),
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RaddTokens.Shape.Xs)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .border(
+                                            RaddTokens.Border.Glass,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                            RaddTokens.Shape.Xs,
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                )
+                            }
+                            languageLabel?.takeIf { it.isNotBlank() }?.let { lang ->
+                                Text(
+                                    text = lang,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = brandSp(11),
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RaddTokens.Shape.Xs)
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                                        .border(
+                                            RaddTokens.Border.Glass,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                            RaddTokens.Shape.Xs,
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                )
+                            }
+                            if (isDownloaded) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RaddTokens.Shape.Xs)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                        .border(
+                                            RaddTokens.Border.Glass,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                            RaddTokens.Shape.Xs,
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_action_check),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.poster_downloaded),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = brandSp(11),
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Year, Type, Seasons, Subtitles & Genres
+                    if (primarySpecsLine.isNotBlank()) {
+                        Text(
+                            text = primarySpecsLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics { },
+                        )
+                    }
+                    if (!genresText.isNullOrBlank()) {
+                        Text(
+                            text = genresText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics { },
+                        )
+                    }
+
+                    // Watch progress bar + episode/time remaining footer
+                    if (progressFraction != null || !progressLabel.isNullOrBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clearAndSetSemantics { },
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            progressFraction?.let { frac ->
+                                val barFrac by animateFloatAsState(
+                                    targetValue = frac.coerceIn(0f, 1f),
+                                    animationSpec = if (reduceMotion) snap() else RaddMotion.defaultSpatial(),
+                                    label = "myListCardProgress",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(RaddTokens.ProgressBar.Standard)
+                                        .clip(RaddTokens.Shape.Pill)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(barFrac)
+                                            .fillMaxHeight()
+                                            .clip(RaddTokens.Shape.Pill)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    )
+                                }
+                            }
+                            progressLabel?.let { label ->
+                                val displayLabel = progressLabelForFontScale(
+                                    label,
+                                    LocalDensity.current.fontScale,
+                                )
+                                Text(
+                                    text = displayLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal const val MyListFilterRowTag = "myListFilterRow"
 internal const val MyListSortButtonTag = "myListSortButton"
 
@@ -798,44 +1238,80 @@ internal fun MyListFilterRow(
     onFilter: (MyListFilter) -> Unit,
     onSort: (ListSort) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp,
 ) {
-    // A4-F3: rides ScrollingChipRow + RaddChip — the fade and the row are
-    // the shared component, not a hand-rolled copy. The fade is the scroll
-    // cue for the chip strip (S3, verified from the myListPopulated
-    // golden: the last chip dims into the edge instead of hard-clipping).
+    val fontScale = LocalDensity.current.fontScale
     Row(
-        modifier = modifier.fillMaxWidth().padding(end = 12.dp), // Sort never flush right
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        ScrollingChipRow(
-            modifier = Modifier.weight(1f),
-            rowTestTag = MyListFilterRowTag,
-        ) {
-            items(MyListFilter.entries) { entry ->
-                RaddChip(
-                    selected = entry == filter,
-                    onClick = { onFilter(entry) },
-                    label = {
-                        Text(
-                            entry.label,
-                            fontWeight = if (entry == filter) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier.testTag("myListFilterChip_${entry.name}"),
+        // Connected segmented pill track for All / Movies / Series
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .testTag(MyListFilterRowTag)
+                .clip(RaddTokens.Shape.Input)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                    RaddTokens.Shape.Input,
                 )
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MyListFilter.entries.forEach { entry ->
+                val selected = entry == filter
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "myListSegmentBg",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "myListSegmentFg",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = RaddTokens.Touch.MinTarget)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(bgColor)
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onFilter(entry) },
+                        )
+                        .testTag("myListFilterChip_${entry.name}")
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = entry.label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = if (fontScale > 1.2f) brandSp(12) else brandSp(13),
+                        ),
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        // 36dp visual chip centred in a 48dp touch seat, wearing
-        // the selected-chip family (jade tint) like the filters.
+
+        // Sleek tonal Sort pill button (48dp touch height)
         Box(
             modifier = Modifier
                 .heightIn(min = RaddTokens.Touch.MinTarget)
+                .clip(RaddTokens.Shape.Input)
                 .testTag(MyListSortButtonTag)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                .clickable(role = Role.Button) {
                     onSort(nextSort(sort))
                 }
                 .semantics(mergeDescendants = true) {
@@ -843,33 +1319,35 @@ internal fun MyListFilterRow(
                 },
             contentAlignment = Alignment.Center,
         ) {
-        Row(
-            modifier = Modifier
-                .height(RaddTokens.Component.ChipMinHeight)
-                .clip(RaddTokens.Shape.Chip)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .border(
-                    RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                    RaddTokens.Shape.Chip,
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 42.dp)
+                    .clip(RaddTokens.Shape.Input)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                    .border(
+                        RaddTokens.Border.Hairline,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        RaddTokens.Shape.Input,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_sort),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
                 )
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_action_sort),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                sort.label,
-                maxLines = 1,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+                Text(
+                    text = sort.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

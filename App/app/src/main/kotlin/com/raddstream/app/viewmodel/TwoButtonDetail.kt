@@ -309,7 +309,7 @@ fun downloadIdentityLine(option: QualityOption): String {
     } else {
         languages.joinToString(" + ") { it.replaceFirstChar { c -> c.uppercase() } }
     }
-    val size = option.sizeLine ?: "Size shown while saving"
+    val size = option.sizeLine ?: "Size unknown"
     return "$quality · $language · $size"
 }
 

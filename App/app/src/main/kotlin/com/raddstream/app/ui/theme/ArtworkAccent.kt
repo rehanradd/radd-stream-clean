@@ -1,9 +1,11 @@
 package com.raddstream.app.ui.theme
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import kotlin.math.pow
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -24,6 +26,138 @@ import kotlin.math.pow
 //   • Grayscale posters (no chroma anywhere) fall back to RaddCurrent500 —
 //     the brand is the floor, the artwork is the flavor.
 // ═════════════════════════════════════════════════════════════════════════════
+
+/** Safely copy HARDWARE bitmaps to ARGB_8888 so pixel reads work across API 26+. */
+internal fun Bitmap.asReadableBitmapOrNull(): Bitmap? {
+    if (isRecycled || width < 4 || height < 4) return null
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE) {
+        runCatching { copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+    } else {
+        this
+    }
+}
+
+/**
+ * Dual-tone adaptive "water-like" color wash sampled from the active hero backdrop/poster.
+ * Colors stay deep enough behind top-bar icons & white/emerald tabs to preserve crisp contrast
+ * while fluidly shifting hue with every hero slide.
+ */
+data class HeroWaterPalette(
+    val topPrimary: Color,
+    val topSecondary: Color,
+    val deepBackdrop: Color,
+    val ambientGlow: Color,
+) {
+    companion object {
+        val Default: HeroWaterPalette = HeroWaterPalette(
+            topPrimary = RaddCurrent500,
+            topSecondary = RaddTideIndigo,
+            deepBackdrop = RaddInk950,
+            ambientGlow = RaddCurrent500,
+        )
+    }
+}
+
+/** Sample a smooth dual-tone palette from the upper & middle regions of hero artwork. */
+fun sampleHeroWaterPalette(
+    bitmap: Bitmap?,
+    fallbackSurface: Color = RaddInk950,
+    fallbackAccent: Color = RaddCurrent500,
+): HeroWaterPalette {
+    val readable = bitmap?.asReadableBitmapOrNull()
+        ?: return HeroWaterPalette(
+            topPrimary = fallbackAccent,
+            topSecondary = lerp(fallbackAccent, fallbackSurface, 0.35f),
+            deepBackdrop = fallbackSurface,
+            ambientGlow = fallbackAccent,
+        )
+    return try {
+        var leftR = 0L; var leftG = 0L; var leftB = 0L; var leftChroma = 0
+        var rightR = 0L; var rightG = 0L; var rightB = 0L; var rightChroma = 0
+        var anyR = 0L; var anyG = 0L; var anyB = 0L; var anyCount = 0
+
+        val cols = 10
+        val rows = 8
+        for (row in 0 until rows) {
+            // Focus on upper & mid artwork (0%..68% height) where header water meets hero focal art.
+            val y = ((row + 0.4f) / rows * readable.height * 0.68f).toInt()
+                .coerceIn(0, readable.height - 1)
+            for (col in 0 until cols) {
+                val x = ((col + 0.5f) / cols * readable.width).toInt()
+                    .coerceIn(0, readable.width - 1)
+                val px = readable.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                anyR += r; anyG += g; anyB += b; anyCount++
+                val max = maxOf(r, g, b)
+                val min = minOf(r, g, b)
+                val chroma = max - min
+                if (chroma >= 22 && max >= 34) {
+                    if (col < cols / 2) {
+                        leftR += r; leftG += g; leftB += b; leftChroma++
+                    } else {
+                        rightR += r; rightG += g; rightB += b; rightChroma++
+                    }
+                }
+            }
+        }
+
+        val neutralAvg = if (anyCount > 0) {
+            Color(
+                red = anyR.toFloat() / anyCount / 255f,
+                green = anyG.toFloat() / anyCount / 255f,
+                blue = anyB.toFloat() / anyCount / 255f,
+            )
+        } else {
+            fallbackAccent
+        }
+
+        val rawPrimary = when {
+            leftChroma >= 2 -> Color(
+                red = leftR.toFloat() / leftChroma / 255f,
+                green = leftG.toFloat() / leftChroma / 255f,
+                blue = leftB.toFloat() / leftChroma / 255f,
+            )
+            rightChroma >= 2 -> Color(
+                red = rightR.toFloat() / rightChroma / 255f,
+                green = rightG.toFloat() / rightChroma / 255f,
+                blue = rightB.toFloat() / rightChroma / 255f,
+            )
+            else -> lerp(neutralAvg, fallbackAccent, 0.35f)
+        }
+
+        val rawSecondary = when {
+            rightChroma >= 2 -> Color(
+                red = rightR.toFloat() / rightChroma / 255f,
+                green = rightG.toFloat() / rightChroma / 255f,
+                blue = rightB.toFloat() / rightChroma / 255f,
+            )
+            leftChroma >= 2 -> lerp(rawPrimary, fallbackAccent, 0.25f)
+            else -> lerp(neutralAvg, RaddTideIndigo, 0.35f)
+        }
+
+        // Clamp brightness/contrast cleanly: rich deep water tones that never wash out white tabs.
+        val deepBase = lerp(fallbackSurface, lerp(rawPrimary, rawSecondary, 0.5f), 0.28f)
+        val waterPrimary = lerp(fallbackSurface, rawPrimary.boostUntilContrast(fallbackSurface, 3.2f), 0.56f)
+        val waterSecondary = lerp(fallbackSurface, rawSecondary.boostUntilContrast(fallbackSurface, 3.2f), 0.52f)
+        val glow = rawPrimary.boostUntilContrast(fallbackSurface, 4.2f)
+
+        HeroWaterPalette(
+            topPrimary = waterPrimary,
+            topSecondary = waterSecondary,
+            deepBackdrop = deepBase,
+            ambientGlow = glow,
+        )
+    } catch (_: Exception) {
+        HeroWaterPalette(
+            topPrimary = fallbackAccent,
+            topSecondary = lerp(fallbackAccent, fallbackSurface, 0.35f),
+            deepBackdrop = fallbackSurface,
+            ambientGlow = fallbackAccent,
+        )
+    }
+}
 
 /** WCAG relative luminance of an sRGB color. Shared with Theme, which picks the ink for an operator accent by the same rule. */
 internal fun luminance(c: Color): Float {
@@ -72,7 +206,8 @@ fun rememberArtworkAccent(
     surface: Color = RaddInk950,
     fallback: Color = RaddCurrent500,
 ): Color = remember(bitmap, surface, fallback) {
-    if (bitmap == null || bitmap.width < 4 || bitmap.height < 4) {
+    val readable = bitmap?.asReadableBitmapOrNull()
+    if (readable == null || readable.width < 4 || readable.height < 4) {
         fallback
     } else try {
         // 9x9 grid sample ≈ 81 pixels — enough for a dominant-chroma guess,
@@ -88,10 +223,10 @@ fun rememberArtworkAccent(
         val cols = 9
         val rows = 9
         for (row in 0 until rows) {
-            val y = ((row + 0.5f) / rows * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+            val y = ((row + 0.5f) / rows * readable.height).toInt().coerceIn(0, readable.height - 1)
             for (col in 0 until cols) {
-                val x = ((col + 0.5f) / cols * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                val px = bitmap.getPixel(x, y)
+                val x = ((col + 0.5f) / cols * readable.width).toInt().coerceIn(0, readable.width - 1)
+                val px = readable.getPixel(x, y)
                 val r = (px shr 16) and 0xFF
                 val g = (px shr 8) and 0xFF
                 val b = px and 0xFF
@@ -148,17 +283,18 @@ fun rememberArtworkAccent(
  * stays a pure measurement, not a scrim input.
  */
 fun posterLuminance(bitmap: Bitmap?): Float? {
-    if (bitmap == null || bitmap.width < 4 || bitmap.height < 4) return null
+    val readable = bitmap?.asReadableBitmapOrNull() ?: return null
+    if (readable.width < 4 || readable.height < 4) return null
     return try {
         var sum = 0f
         var count = 0
         val cols = 9
         val rows = 9
         for (row in 0 until rows) {
-            val y = ((row + 0.5f) / rows * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+            val y = ((row + 0.5f) / rows * readable.height).toInt().coerceIn(0, readable.height - 1)
             for (col in 0 until cols) {
-                val x = ((col + 0.5f) / cols * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                val px = bitmap.getPixel(x, y)
+                val x = ((col + 0.5f) / cols * readable.width).toInt().coerceIn(0, readable.width - 1)
+                val px = readable.getPixel(x, y)
                 sum += luminance(
                     Color(
                         red = ((px shr 16) and 0xFF) / 255f,

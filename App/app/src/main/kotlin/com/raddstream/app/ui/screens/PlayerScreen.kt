@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -43,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,9 +81,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.raddstream.app.ui.theme.RaddTokens
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -1842,31 +1847,94 @@ internal fun PlayerScreenContent(
 
        }
        if (horizontal && !embeddedHorizontal) {
-           // Below-video sheet fills the remaining height: title/
-           // meta on a surface, never a black void (APK4922).
+           // Below-video info panel: crisp native Android surface with
+           // offline badge, metadata row, and Back action (never a void).
            Column(
-               Modifier.fillMaxWidth().weight(1f)
-                   .background(MaterialTheme.colorScheme.surfaceContainer)
-                   .padding(12.dp),
+               modifier = Modifier
+                   .fillMaxWidth()
+                   .weight(1f)
+                   .background(MaterialTheme.colorScheme.background)
+                   .padding(RaddTokens.Space.Gutter),
+               verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
            ) {
-               Text(
-                   text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
-                   color = MaterialTheme.colorScheme.onSurface,
-                   style = MaterialTheme.typography.titleMedium,
-                   maxLines = 2,
-                   overflow = TextOverflow.Ellipsis,
-               )
-               Text(
-                   text = listOfNotNull(
-                       stringResource(R.string.player_saved_on_phone),
-                       state.displayDurationMs.takeIf { it > 0L }?.formatTime(),
-                       stringResource(R.string.player_double_tap_fullscreen),
-                   ).joinToString(" · "),
-                   color = MaterialTheme.colorScheme.onSurfaceVariant,
-                   style = MaterialTheme.typography.bodySmall,
-                   maxLines = 2,
-                   modifier = Modifier.padding(top = 6.dp),
-               )
+               Surface(
+                   shape = RaddTokens.Shape.Card,
+                   color = MaterialTheme.colorScheme.surfaceContainer,
+                   modifier = Modifier.fillMaxWidth(),
+               ) {
+                   Column(
+                       modifier = Modifier.padding(RaddTokens.Space.Md),
+                       verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                   ) {
+                       Row(
+                           verticalAlignment = Alignment.CenterVertically,
+                           horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                       ) {
+                           Text(
+                               text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: "",
+                               color = MaterialTheme.colorScheme.onSurface,
+                               style = MaterialTheme.typography.titleLarge,
+                               fontWeight = FontWeight.Bold,
+                               maxLines = 2,
+                               overflow = TextOverflow.Ellipsis,
+                               modifier = Modifier.weight(1f),
+                           )
+                       }
+                       Row(
+                           verticalAlignment = Alignment.CenterVertically,
+                           horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                       ) {
+                           Surface(
+                               shape = RaddTokens.Shape.Pill,
+                               color = MaterialTheme.colorScheme.primaryContainer,
+                           ) {
+                               Row(
+                                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                   verticalAlignment = Alignment.CenterVertically,
+                                   horizontalArrangement = Arrangement.spacedBy(4.dp),
+                               ) {
+                                   Icon(
+                                       painter = painterResource(R.drawable.ic_action_check),
+                                       contentDescription = null,
+                                       tint = MaterialTheme.colorScheme.primary,
+                                       modifier = Modifier.size(14.dp),
+                                   )
+                                   Text(
+                                       text = stringResource(R.string.player_saved_on_phone),
+                                       style = MaterialTheme.typography.labelSmall,
+                                       fontWeight = FontWeight.Bold,
+                                       color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                   )
+                               }
+                           }
+                           state.displayDurationMs.takeIf { it > 0L }?.let { dur ->
+                               Text(
+                                   text = dur.formatTime(),
+                                   style = MaterialTheme.typography.labelMedium,
+                                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                               )
+                           }
+                       }
+                       Text(
+                           text = stringResource(R.string.player_double_tap_fullscreen),
+                           color = MaterialTheme.colorScheme.onSurfaceVariant,
+                           style = MaterialTheme.typography.bodySmall,
+                       )
+                   }
+               }
+               OutlinedButton(
+                   onClick = collapseBack,
+                   shape = RaddTokens.Shape.Pill,
+                   modifier = Modifier.heightIn(min = 48.dp),
+               ) {
+                   Icon(
+                       painter = painterResource(R.drawable.ic_player_back),
+                       contentDescription = null,
+                       modifier = Modifier.size(RaddTokens.Icon.Sm),
+                   )
+                   Spacer(Modifier.width(RaddTokens.Space.Xs))
+                   Text("Back")
+               }
            }
        }
       }

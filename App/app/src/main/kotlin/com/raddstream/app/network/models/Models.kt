@@ -138,16 +138,17 @@ internal fun displayRatingOrNull(
 ): String? {
     val value = raw?.trim()?.toDoubleOrNull() ?: return null
     val onTen = when {
-        value <= 0 -> return null
+        value <= 0.0 -> return null
         value <= 10.0 -> value
         value <= 100.0 -> value / 10.0
         else -> return null
     }
-    // Rating truth: show only with at least 100 real votes behind
-    // it. No votes sent, zero, or a handful of votes can paint a
-    // fake 9.4 on a future/unknown title — hide, never guess.
-    val votes = maxOf(ratingImdbVotes ?: 0L, ratingTmdbVotes ?: 0L)
-    if (votes < 100L) return null
+    // If vote counts were explicitly sent and both are 0, it's unrated/placeholder.
+    val hasVoteData = ratingImdbVotes != null || ratingTmdbVotes != null
+    val totalVotes = maxOf(ratingImdbVotes ?: 0L, ratingTmdbVotes ?: 0L)
+    if (hasVoteData && totalVotes <= 0L) return null
+    // Discard the known scraper 5.9 placeholder when votes were not verified.
+    if (!hasVoteData && onTen in 5.85..5.95) return null
     return String.format(Locale.US, "%.1f", onTen)
 }
 

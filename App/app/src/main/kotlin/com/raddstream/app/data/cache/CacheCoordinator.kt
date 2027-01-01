@@ -2,6 +2,7 @@ package com.raddstream.app.data.cache
 
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
+import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.player.recipe.RecipePlanCodec
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
@@ -627,6 +628,7 @@ class CacheCoordinator(
                         firstSeedWindows[task.sourceKey], AHEAD_SEGMENTS)
                 else -> AHEAD_SEGMENTS
             },
+            headers = manifestHeaders,
             // A first seed is an intro preload (next episode / detail
             // open): cap it by cumulative segment duration too, so 20
             // long segments cannot preload past the 2-minute bound.
@@ -789,43 +791,87 @@ class CacheCoordinator(
             // registry fills what a plan-less keep never carried.
             // Before, this fetch sent Brand UA alone while the
             // player/probe sent the full mint identity.
-            val effective = com.raddstream.app.http.HttpHeaders.merge(
+            val merged = com.raddstream.app.http.HttpHeaders.merge(
                 com.raddstream.app.http.UrlHeaderRegistry.shared.resolve(url),
                 headers,
             )
-            // Same wire rule as every media path: sanitised,
-            // explicit Cookie wins over the jar, removed
-            // Cookie/User-Agent never refilled. Raw replay
-            // here let the jar overwrite an explicit Cookie.
-            val request = okhttp3.Request.Builder().url(url)
-                .applyPerItemHeaders(effective, url)
-                .build()
-            val startedMs = System.currentTimeMillis()
-            com.raddstream.app.http.MediaHttpDataSource.directClient()
-                .newCall(request).execute().use { response ->
-                    com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
-                        door = "cache-coordinator", method = "GET",
-                        status = response.code,
-                        durationMs = System.currentTimeMillis() - startedMs,
-                        requestHeaderNames = headers.keys,
-                        responseHeaderNames = response.headers.names(),
+            val corrected = if (merged.isEmpty()) {
+                emptyMap()
+            } else {
+                com.raddstream.app.http.HttpHeaders.correctedMediaHeaders(merged, url)
+            }
+            fun headersFor(targetUrl: String): Map<String, String> =
+                if (corrected.isEmpty()) {
+                    emptyMap()
+                } else {
+                    com.raddstream.app.http.HttpHeaders.forTarget(
+                        corrected,
+                        url,
+                        targetUrl,
+                        registeredExact = com.raddstream.app.http.UrlHeaderRegistry.shared.isExactRegistered(targetUrl),
                     )
-                    if (response.code !in 200..299) {
-                        // Status + host + header NAMES only: a
-                        // swallowed 409 (recipe_mint_required)
-                        // read as "internet stopped" for a day.
-                        android.util.Log.w(
-                            "RaddDownload",
-                            "keep playlist fetch http=" + response.code +
-                                " host=" + (runCatching {
-                                    java.net.URI(url).host
-                                }.getOrNull() ?: "?") +
-                                " headers=" + headers.keys.sorted(),
-                        )
-                        return@runCatching null
-                    }
-                    response.body?.string()
                 }
+
+            fun executeFetch(targetUrl: String, targetHeaders: Map<String, String>): String? {
+                val request = okhttp3.Request.Builder().url(targetUrl)
+                    .applyPerItemHeaders(targetHeaders, targetUrl)
+                    .build()
+                val startedMs = System.currentTimeMillis()
+                return com.raddstream.app.http.MediaHttpDataSource.directClient()
+                    .newCall(request).execute().use { response ->
+                        com.raddstream.app.http.CookieSessionStore.shared.harvestFrom(targetUrl, response)
+                        com.raddstream.app.diagnostics.DiagnosticsBus.recordRawHttp(
+                            door = "cache-coordinator", method = "GET",
+                            status = response.code,
+                            durationMs = System.currentTimeMillis() - startedMs,
+                            requestHeaderNames = targetHeaders.keys,
+                            responseHeaderNames = response.headers.names(),
+                        )
+                        if (response.code !in 200..299) {
+                            // Status + host + header NAMES only: a
+                            // swallowed 409 (recipe_mint_required)
+                            // read as "internet stopped" for a day.
+                            android.util.Log.w(
+                                "RaddDownload",
+                                "keep playlist fetch http=" + response.code +
+                                    " host=" + (runCatching {
+                                        java.net.URI(targetUrl).host
+                                    }.getOrNull() ?: "?") +
+                                    " headers=" + targetHeaders.keys.sorted(),
+                            )
+                            return@use null
+                        }
+                        com.raddstream.app.http.LegHostRegistry.shared.noteLivePlaylist(
+                            response.request.url.toString(),
+                        )
+                        response.body?.string()
+                    }
+            }
+
+            val knownSwap = com.raddstream.app.http.LegHostRegistry.shared.knownSwapFor(url)
+            if (knownSwap != null) {
+                try {
+                    return@runCatching executeFetch(knownSwap, headersFor(knownSwap))
+                } catch (e: java.io.IOException) {
+                    if (!com.raddstream.app.http.LegHostFallback.isDnsOrConnectFailure(e)) throw e
+                    return@runCatching executeFetch(url, headersFor(url)).also {
+                        com.raddstream.app.http.LegHostRegistry.shared.forgetSwap(url)
+                    }
+                }
+            }
+
+            try {
+                executeFetch(url, headersFor(url))
+            } catch (e: java.io.IOException) {
+                val fallback = if (com.raddstream.app.http.LegHostFallback.isDnsOrConnectFailure(e)) {
+                    com.raddstream.app.http.LegHostRegistry.shared.fallbackFor(url)
+                } else {
+                    null
+                } ?: throw e
+                executeFetch(fallback, headersFor(fallback)).also {
+                    com.raddstream.app.http.LegHostRegistry.shared.noteSwap(url, fallback)
+                }
+            }
         }.getOrNull()
 
     /** Progressive fallback when the host ignores Range: fetch the whole file sequentially. */

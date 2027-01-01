@@ -173,6 +173,7 @@ import com.raddstream.app.player.subtitle.OverlayCue
 import com.raddstream.app.data.cache.MediaDownloadCache
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHeaderResolver
 import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
@@ -331,7 +332,16 @@ class PlayerViewModel @Inject constructor(
      * `internal` (not private) so a test can swap in a fake provider.
      */
     internal var subtitleHeaderProvider: SubtitleHeaderProvider =
-        SubtitleHeaderProvider { store.activeRendition()?.playback?.httpHeaders.orEmpty() }
+        SubtitleHeaderProvider { subtitleUrl ->
+            val active = store.activeRendition()?.playback
+            MediaHeaderResolver.resolve(
+                uri = subtitleUrl,
+                activePlayUrl = active?.playUrl,
+                activeProtocol = active?.protocol,
+                activeHeaders = active?.httpHeaders.orEmpty(),
+                registry = UrlHeaderRegistry.shared,
+            )
+        }
 
     /**
      * G7: one parsed overlay file per bundle subtitle URL, for the life of
@@ -5406,7 +5416,11 @@ class PlayerViewModel @Inject constructor(
         var loaderError = false
         var tracksKnown = false
         var hasAudioTrack = false
-        val player = buildPreloadPlayer(rendition.playback.httpHeaders)
+        val player = buildPreloadPlayer(
+            playUrl = rendition.playback.playUrl,
+            protocol = rendition.playback.protocol,
+            headers = rendition.playback.httpHeaders,
+        )
         preloadPlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -5455,7 +5469,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** One loader build — the service player's data stack, minus everything audible/visible. */
-    private fun buildPreloadPlayer(headers: Map<String, String>): ExoPlayer {
+    private fun buildPreloadPlayer(
+        playUrl: String?,
+        protocol: String?,
+        headers: Map<String, String>,
+    ): ExoPlayer {
         // Lane B (24 Dec 2026): same OkHttp transport as the service
         // player — a preload that proves a rung must present the same
         // request the player will (see MediaHttpDataSource).
@@ -5467,7 +5485,13 @@ class PlayerViewModel @Inject constructor(
         val headerAwareHttpFactory = HeaderAwareHttpDataSourceFactory(
             delegate = httpFactory,
             resolver = { uri ->
-                headers.ifEmpty { UrlHeaderRegistry.shared.resolve(uri.toString()) }
+                MediaHeaderResolver.resolve(
+                    uri = uri.toString(),
+                    activePlayUrl = playUrl,
+                    activeProtocol = protocol,
+                    activeHeaders = headers,
+                    registry = UrlHeaderRegistry.shared,
+                )
             },
         )
         val dataFactory = DefaultDataSource.Factory(

@@ -6,6 +6,7 @@ import com.raddstream.app.network.models.displayRatingOrNull
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -321,12 +322,11 @@ private fun HomeV4ContinueCard(
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     Surface(
         onClick = onClick,
-        // 94dp mockup card; large font grows it so title + resume +
-        // progress never clip inside a fixed height.
+        // Generous card height so title, resume label, and play button never collide.
         modifier = modifier.width(cardWidth)
-            .height(continueCardHeightDp(fontScale).dp) // token-exempt: Home v4 mockup CW card height
+            .height((continueCardHeightDp(fontScale) + 12).dp) // token-exempt: CW card clearance
             .pressPrefetch(tile.post),
-        shape = RoundedCornerShape(8.dp), // token-exempt: Home v4 mockup CW radius
+        shape = RaddTokens.Shape.Card,
         color = RaddContinueCard,
     ) {
         Box {
@@ -337,7 +337,7 @@ private fun HomeV4ContinueCard(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    // Team5 lightness: 166x94dp wide card = Still
+                    // Team5 lightness: wide card = Still
                     // (342x192), not the portrait Rail default.
                     surface = ImageSurface.Still,
                     fallbackLabel = null,
@@ -346,28 +346,37 @@ private fun HomeV4ContinueCard(
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.55f to Color.Black.copy(alpha = 0.25f),
-                        1f to Color.Black.copy(alpha = 0.78f),
+                        0f to Color.Black.copy(alpha = 0.12f),
+                        0.45f to Color.Black.copy(alpha = 0.30f),
+                        1f to Color.Black.copy(alpha = 0.88f),
                     ),
                 ),
             )
             Box(
-                modifier = Modifier.align(Alignment.Center).size(25.dp) // token-exempt: Home v4 mockup CW play circle
-                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 28.dp)
+                    .size(30.dp) // token-exempt: CW play circle
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .border(
+                        RaddTokens.Border.Hairline,
+                        Color.White.copy(alpha = 0.28f),
+                        CircleShape,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_player_play_filled),
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(13.dp), // token-exempt: Home v4 mockup CW play glyph
+                    modifier = Modifier.size(14.dp), // token-exempt: CW play glyph
                 )
             }
             Column(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 7.dp), // token-exempt: Home v4 mockup CW geometry
+                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp), // token-exempt: CW geometry
             ) {
                 Text(
                     text = UserWords.detailTitle(
@@ -378,7 +387,7 @@ private fun HomeV4ContinueCard(
                         contentType = tile.post.contentType,
                         languages = emptyList(),
                     ),
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(14)),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(15)),
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     maxLines = 1,
@@ -394,7 +403,7 @@ private fun HomeV4ContinueCard(
                     )
                 }
                 tile.progressFraction?.let { fraction ->
-                    Spacer(Modifier.height(3.dp)) // token-exempt: Home v4 mockup CW geometry
+                    Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { fraction.coerceIn(0.03f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
@@ -411,12 +420,20 @@ private fun HomeV4ContinueCard(
             }
             if (onRemove != null) {
                 IconButton(onClick = onRemove, modifier = Modifier.size(48.dp).align(Alignment.TopEnd)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_action_close),
-                        contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp), // token-exempt: Home v4 mockup CW remove glyph
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp) // token-exempt: visual backing inside 48dp target
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_close),
+                            contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp), // token-exempt: CW remove glyph
+                        )
+                    }
                 }
             }
         }

@@ -11,6 +11,9 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -19,13 +22,19 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -154,6 +164,9 @@ import com.raddstream.app.diagnostics.DiagnosticsEvent
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.ui.components.prefetchPosterArt
+import com.raddstream.app.ui.components.LocalTabSwipeGuard
+import com.raddstream.app.ui.components.TabSwipeGuard
+import com.raddstream.app.ui.components.blockParentTabSwipe
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
@@ -161,6 +174,9 @@ import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
+import com.raddstream.app.ui.theme.HeroWaterPalette
+import com.raddstream.app.ui.theme.RaddCurrent200
+import com.raddstream.app.ui.theme.RaddEmerald
 import com.raddstream.app.ui.theme.RaddHomeCategoryPalettes
 import com.raddstream.app.ui.theme.RaddMockupCrownGold
 import com.raddstream.app.ui.theme.RaddGlassHairline
@@ -359,9 +375,19 @@ internal fun homeTabSwipeTarget(
     childConsumedX: Float,
     edgeOverscrollX: Float,
 ): HomeFilter {
-    // Rehan 26 Dec: swiping movies must never switch tabs.
-    // Rail gesture belongs to rail only; tabs change by tap.
-    return selected
+    // Nested horizontal scrollers (hero, poster rails, categories, networks,
+    // continue watching, live TV) always win: any consumed drag or overscroll
+    // suppresses tab switching so scrolling a rail never changes tabs.
+    if (abs(childConsumedX) > 8f || abs(edgeOverscrollX) > 8f) return selected
+    // Require a deliberate, strongly horizontal swipe (never vertical scroll).
+    if (abs(totalDx) < 140f || abs(totalDx) <= abs(totalDy) * 1.6f) return selected
+    val idx = HomeV4Tabs.indexOf(selected)
+    if (idx < 0) return selected
+    return when {
+        totalDx < 0f -> HomeV4Tabs[(idx + 1).coerceAtMost(HomeV4Tabs.lastIndex)]
+        totalDx > 0f -> HomeV4Tabs[(idx - 1).coerceAtLeast(0)]
+        else -> selected
+    }
 }
 
 
@@ -819,8 +845,8 @@ fun HomeScreen(
     liveTvViewModel: LiveTvViewModel = hiltViewModel(),
     /** The operator's hero knobs from the panel theme: 0 hides the hero slot. */
     heroMax: Int = HERO_LIMIT,
-    /** M5 (home review, Nov 2026): manual-swipe by default — see [HeroCarousel]. */
-    heroAutoplay: Boolean = false,
+    /** Hero auto-slides every interval; touch/drag pauses and releases resume. */
+    heroAutoplay: Boolean = true,
     /** 3797: 7 s floor (3 s rotated away before a tap landed). */
     heroIntervalMs: Long = 5_000L,
     /** MX #7 — Kids Lock: when on, Home shows only kid-appropriate rows
@@ -979,8 +1005,8 @@ internal fun HomeContent(
     state: HomeUiState,
     modifier: Modifier = Modifier,
     heroMax: Int = HERO_LIMIT,
-    /** M5 (home review, Nov 2026): manual-swipe by default — see [HeroCarousel]. */
-    heroAutoplay: Boolean = false,
+    /** Hero auto-slides every interval; touch/drag pauses and releases resume. */
+    heroAutoplay: Boolean = true,
     /** 3797: 7 s floor — see [HomeScreen] above. */
     heroIntervalMs: Long = 5_000L,
     onPostClick: (Post) -> Unit = {},
@@ -1593,6 +1619,14 @@ internal fun HomeContent(
     // bar (100% width, top edge), and only the floating chrome
     // carries statusBarsPadding — the crown can never sit under
     // the clock/camera, and no background strip caps the hero.
+    var heroWaterPalette by remember { mutableStateOf(HeroWaterPalette.Default) }
+    val reduceHeaderMotion = rememberReduceMotion()
+    val waterColorSpec = if (reduceHeaderMotion) snap<Color>() else tween<Color>(650, easing = FastOutSlowInEasing)
+    val waterPrimary by animateColorAsState(heroWaterPalette.topPrimary, waterColorSpec, label = "homeHeaderWaterPrimary")
+    val waterSecondary by animateColorAsState(heroWaterPalette.topSecondary, waterColorSpec, label = "homeHeaderWaterSecondary")
+    val waterDeep by animateColorAsState(heroWaterPalette.deepBackdrop, waterColorSpec, label = "homeHeaderWaterDeep")
+    val waterGlow by animateColorAsState(heroWaterPalette.ambientGlow, waterColorSpec, label = "homeHeaderWaterGlow")
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1622,7 +1656,29 @@ internal fun HomeContent(
         // consumes) decides on release via homeTabSwipeTarget.
         val swipeChildX = remember { mutableStateOf(0f) }
         val swipeEdgeX = remember { mutableStateOf(0f) }
+        val tabSwipeGuard = remember { TabSwipeGuard() }
         val latestFilter by rememberUpdatedState(filter)
+        val homeHaptics = LocalHapticFeedback.current
+        val reduceTabMotion = rememberReduceMotion()
+        val tabSlidePx = remember { Animatable(0f) }
+        val tabFadeAlpha = remember { Animatable(1f) }
+        val previousTabIndex = remember { mutableStateOf(HomeV4Tabs.indexOf(filter).coerceAtLeast(0)) }
+        LaunchedEffect(filter) {
+            val newIdx = HomeV4Tabs.indexOf(filter).coerceAtLeast(0)
+            val oldIdx = previousTabIndex.value
+            if (newIdx != oldIdx) {
+                previousTabIndex.value = newIdx
+                if (!reduceTabMotion) {
+                    val direction = if (newIdx > oldIdx) 1f else -1f
+                    tabSlidePx.snapTo(direction * 42f)
+                    tabFadeAlpha.snapTo(0.75f)
+                    kotlinx.coroutines.coroutineScope {
+                        launch { tabSlidePx.animateTo(0f, tween(durationMillis = 220, easing = FastOutSlowInEasing)) }
+                        launch { tabFadeAlpha.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing)) }
+                    }
+                }
+            }
+        }
         val tabSwipeConnection = remember {
             object : NestedScrollConnection {
                 override fun onPostScroll(
@@ -1640,17 +1696,25 @@ internal fun HomeContent(
                     Velocity.Zero
             }
         }
+        CompositionLocalProvider(LocalTabSwipeGuard provides tabSwipeGuard) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 72.dp), // token-exempt: nav 56 + 16, no double gap
-            modifier = Modifier.fillMaxSize().testTag(HomeFeedTag)
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(HomeFeedTag)
+                .graphicsLayer {
+                    translationX = tabSlidePx.value
+                    alpha = tabFadeAlpha.value
+                }
                 .nestedScroll(tabSwipeConnection)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
-                            val down = awaitPointerEvent(PointerEventPass.Final)
+                            val down = awaitPointerEvent(PointerEventPass.Initial)
                                 .changes.firstOrNull { it.pressed } ?: continue
                             homeTouched = true
+                            tabSwipeGuard.blocked = false
                             swipeChildX.value = 0f
                             swipeEdgeX.value = 0f
                             val start = down.position
@@ -1663,18 +1727,21 @@ internal fun HomeContent(
                                 last = change.position
                                 if (!change.pressed) {
                                     homeTouched = false
-                                    val next = homeTabSwipeTarget(
-                                        selected = latestFilter,
-                                        totalDx = last.x - start.x,
-                                        totalDy = last.y - start.y,
-                                        childConsumedX = swipeChildX.value,
-                                        edgeOverscrollX = swipeEdgeX.value,
-                                    )
-                                    if (next != latestFilter) {
-                                        filterName = next.name
-                                        filterPrefs.edit()
-                                            .putString("language_filter", next.name)
-                                            .apply()
+                                    if (!tabSwipeGuard.blocked) {
+                                        val next = homeTabSwipeTarget(
+                                            selected = latestFilter,
+                                            totalDx = last.x - start.x,
+                                            totalDy = last.y - start.y,
+                                            childConsumedX = swipeChildX.value,
+                                            edgeOverscrollX = swipeEdgeX.value,
+                                        )
+                                        if (next != latestFilter) {
+                                            homeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            filterName = next.name
+                                            filterPrefs.edit()
+                                                .putString("language_filter", next.name)
+                                                .apply()
+                                        }
                                     }
                                     break
                                 }
@@ -1749,6 +1816,7 @@ internal fun HomeContent(
                         intervalMs = heroIntervalMs,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onWaterPaletteChange = { heroWaterPalette = it },
                     )
                 }
                 // Screenshot-fix D7 (2026-11-16): 6dp, not 12dp — the
@@ -1845,7 +1913,7 @@ internal fun HomeContent(
                 item(key = "railSkeletonNew") {
                     HomeV4SectionHeader(title = "New Releases", onSeeAll = { onBrowseType(null, "released") }, seeAllDescription = "View all New Releases")
                     PosterRailSkeleton(
-                        showRatingPill = false, // best target: no rating badge
+                        showRatingPill = true,
                         itemWidthDp = railCardWidthDp,
                         showMetaLine = true, // title + year/type skeleton
                     )
@@ -1854,7 +1922,7 @@ internal fun HomeContent(
                 item(key = "railSkeletonTrending") {
                     HomeV4SectionHeader(title = "Trending Now", onSeeAll = { onBrowseType(null, "trending") }, seeAllDescription = "View all Trending Now")
                     PosterRailSkeleton(
-                        showRatingPill = false, // best target: no rating badge
+                        showRatingPill = true,
                         itemWidthDp = railCardWidthDp,
                         showMetaLine = true, // title + year/type skeleton
                     )
@@ -1884,6 +1952,7 @@ internal fun HomeContent(
                         seeAllDescription = "View all Continue watching",
                     )
                     LazyRow(
+                        modifier = Modifier.blockParentTabSwipe(),
                         contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup CW geometry
                         horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup CW gap
                     ) {
@@ -2017,7 +2086,7 @@ internal fun HomeContent(
             // Series, Asian Dramas, Anime, Top 10 Today, Because
             // You Watched, extra real rails, then Networks below.
             tailRows.forEachIndexed { tailIndex, section ->
-                item(key = "rail:${section.key}") {
+                item(key = "rail:${section.key}", contentType = "rail") {
                     homeRailItem(section, headRows.size + tailIndex)
                 }
             }
@@ -2140,38 +2209,63 @@ internal fun HomeContent(
         }
         }
         }
+        }
+        val headerSurfaceBg = MaterialTheme.colorScheme.background
+        val headerBorderAccent = MaterialTheme.colorScheme.primary
+        val rotatingSearchTitles = remember(displayHeroItems, displayRows) {
+            (displayHeroItems.map { it.displayTitle } + displayRows.flatMap { it.items }.map { it.displayTitle })
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+                .distinct()
+                .take(16)
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .then(
+                .drawBehind {
                     if (chromeScrolled) {
-                        // Downloads/MyList header background once
-                        // scrolled (owner 31 Dec): jade gradient +
-                        // dots, opaque so rail text never ghosts.
-                        Modifier.headerDotBackground(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
-                    } else Modifier.background(
-                        // Exact hero gradient already paints in
-                        // HeroCarousel (rgba(14,17,16) .85/.60/0 top,
-                        // 0/.65/#0E1110 bottom). No second black
-                        // scrim here: double gradient darkened art
-                        // and broke the exact values (26 Dec).
-                        Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.62f),
-                            Color.Black.copy(alpha = 0.34f),
-                            Color.Transparent,
+                        drawRect(color = headerSurfaceBg.copy(alpha = 0.94f))
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to waterPrimary.copy(alpha = 0.24f),
+                                0.55f to waterDeep.copy(alpha = 0.16f),
+                                1f to waterSecondary.copy(alpha = 0.20f),
+                            ),
                         )
+                    } else {
+                        // Adaptive "water-like" liquid canopy derived from the active hero poster:
+                        // luminous dual-tone radial water blooms + soft vertical veil so white & emerald
+                        // tabs read cleanly without a harsh flat black top bar.
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to waterDeep.copy(alpha = 0.72f),
+                                0.48f to waterPrimary.copy(alpha = 0.36f),
+                                0.82f to waterSecondary.copy(alpha = 0.14f),
+                                1f to Color.Transparent,
+                            ),
                         )
-                    ),
-                )
-                // Glass covers the status area; header content sits
-                // below it, so the crown never meets the clock.
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(waterPrimary.copy(alpha = 0.34f), Color.Transparent),
+                                center = Offset(size.width * 0.22f, size.height * 0.24f),
+                                radius = size.width * 0.74f,
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(waterSecondary.copy(alpha = 0.26f), Color.Transparent),
+                                center = Offset(size.width * 0.84f, size.height * 0.28f),
+                                radius = size.width * 0.68f,
+                            ),
+                        )
+                    }
+                }
                 .statusBarsPadding()
         ) {
             HomeHeader(
                 scrolled = chromeScrolled,
-                rotatingTitles = emptyList(), // placeholder truth: never hero title in search bar
+                rotatingTitles = rotatingSearchTitles,
                 onSearchClick = onSearchClick,
                 onProfileClick = onProfileClick,
                 onPremiumClick = onPremiumClick,
@@ -2198,8 +2292,19 @@ internal fun HomeContent(
             }
             if (chromeScrolled) {
                 Box(
-                    Modifier.fillMaxWidth().height(1.dp) // token-exempt: jade glass shine hairline
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp) // token-exempt: adaptive water glass edge hairline
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    waterGlow.copy(alpha = 0.45f),
+                                    headerBorderAccent.copy(alpha = 0.42f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
                 )
             }
         }
@@ -2285,10 +2390,17 @@ internal fun HomeHeader(
             modifier = Modifier
                 .size(36.dp) // token-exempt: approved layout R plate
                 .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout R plate
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.06f),
+                        ),
+                    ),
+                )
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    Color.White.copy(alpha = 0.14f),
                     RoundedCornerShape(10.dp), // token-exempt: approved layout R plate
                 ),
             contentAlignment = Alignment.Center,
@@ -2344,13 +2456,18 @@ internal fun HomeHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(38.dp) // token-exempt: exact search 38dp glass
-                // Rehan 17:56: very light smoke only around header
-                // search — translucent dark, hairline, no heavy blur.
                 .clip(RaddTokens.Shape.SearchGlass)
-                .background(Color.Black.copy(alpha = 0.42f))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.32f),
+                            Color.White.copy(alpha = 0.05f),
+                        ),
+                    ),
+                )
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                    Color.White.copy(alpha = 0.14f),
                     RaddTokens.Shape.SearchGlass,
                 )
                 .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
@@ -2440,14 +2557,15 @@ internal fun HomeHeader(
 /** Same header background as a Modifier, for pages whose header
  * is a Column (Home/Live/Search) instead of a Box. */
 internal fun Modifier.headerDotBackground(primary: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Modifier =
-    this.background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.18f), bg, bg)))
+    this.background(bg)
+        .background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.16f), bg, bg)))
         .drawBehind {
             val step = 26.dp.toPx() // token-exempt: pattern step
             var y = step / 2
             while (y < size.height) {
                 var x = step / 2
                 while (x < size.width) {
-                    drawCircle(primary.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
+                    drawCircle(primary.copy(alpha = 0.06f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
                     x += step
                 }
                 y += step
@@ -2462,11 +2580,13 @@ internal fun HeaderBackgroundBox(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val bg = MaterialTheme.colorScheme.background
     Box(
         modifier.fillMaxWidth()
+            .background(bg)
             .background(
                 Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background),
+                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), bg, bg),
                 ),
             )
     ) {
@@ -2629,7 +2749,7 @@ internal const val LiveTvRailTag = "homeLiveTvRail"
 private const val LIVE_TV_RAIL_LIMIT = 10
 
 /** P0-2: the rail's channel-card width — a 16:9 logo plate + name + meta. */
-private const val LIVE_TV_RAIL_CARD_WIDTH_DP = 82 // Home v4 mockup Live card width
+private const val LIVE_TV_RAIL_CARD_WIDTH_DP = 108 // Home Live rail card width for clean logo + name
 
 /**
  * P0-2 (2027 Home fix): the Live TV rail — the replacement destination
@@ -2773,7 +2893,34 @@ internal fun HomeFilterRow(
     // lost in ~200dp seats (Limrun tablet, 31 Dec 2026). Cap and
     // centre the row at the shared wide-row width, same as the
     // bottom nav; phone widths are below the cap and unchanged.
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    val tabHaptics = LocalHapticFeedback.current
+    var tabDragX by remember { mutableStateOf(0f) }
+    val latestSelected by rememberUpdatedState(selected)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (selected != null && !tabsScroll) {
+                    Modifier.pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { tabDragX = 0f },
+                            onHorizontalDrag = { _, dragAmount -> tabDragX += dragAmount },
+                            onDragCancel = { tabDragX = 0f },
+                            onDragEnd = {
+                                val cur = latestSelected ?: return@detectHorizontalDragGestures
+                                val next = nextHomeV4Tab(cur, tabDragX)
+                                tabDragX = 0f
+                                if (next != cur) {
+                                    tabHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(next)
+                                }
+                            },
+                        )
+                    }
+                } else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
     Row(
         modifier = Modifier
             .widthIn(max = ResponsiveLayout.WIDE_ROW_MAX_WIDTH_DP.dp)
@@ -2791,9 +2938,20 @@ internal fun HomeFilterRow(
             Arrangement.Start
         },
     ) {
+        val primaryColor = MaterialTheme.colorScheme.primary
         HomeV4Tabs.forEach { filter ->
             val isSelected = filter == selected
             val label = homeV4TabLabel(filter)
+            val indicatorWidth by animateDpAsState(
+                targetValue = if (isSelected) 32.dp else 0.dp,
+                animationSpec = RaddMotion.fastSpatial(),
+                label = "homeTabIndicatorWidth",
+            )
+            val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                label = "homeTabIndicatorAlpha",
+            )
             Column(
                 modifier = Modifier
                     .then(
@@ -2812,25 +2970,45 @@ internal fun HomeFilterRow(
                     fontSize = brandSp(14),
                     lineHeight = brandSp(20),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    // APK4809 hero tab contrast: muted grey vanished
-                    // over bright hero art. Near-white + shadow both states.
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.80f),
                     style = TextStyle(shadow = RaddTokens.Elevation.TextShadow.HeroTitle),
                     maxLines = 2,
                     textAlign = TextAlign.Center,
                 )
-                // Rehan: very slight thin lighting underline, selected only.
+                // 2027 luminous tapered emerald underline with ambient glow halo.
                 Box(
-                    Modifier
-                        .padding(top = 2.dp) // token-exempt: underline gap
-                        .width(18.dp) // token-exempt: slight underline
-                        .height(2.dp) // token-exempt: thin underline
-                        .clip(RoundedCornerShape(50)) // token-exempt: underline radius
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                            else Color.Transparent,
-                        ),
-                )
+                    modifier = Modifier
+                        .padding(top = 3.dp) // token-exempt: underline gap
+                        .width(indicatorWidth)
+                        .height(5.dp), // token-exempt: luminous indicator glow bounds
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (indicatorAlpha > 0.01f) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .clip(RoundedCornerShape(50))
+                                .background(primaryColor.copy(alpha = 0.34f * indicatorAlpha)),
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.5.dp) // token-exempt: crisp luminous indicator core
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            primaryColor.copy(alpha = 0.18f * indicatorAlpha),
+                                            RaddEmerald.copy(alpha = indicatorAlpha),
+                                            RaddCurrent200.copy(alpha = indicatorAlpha),
+                                            RaddEmerald.copy(alpha = indicatorAlpha),
+                                            primaryColor.copy(alpha = 0.18f * indicatorAlpha),
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
+                }
             }
         }
         // Approved layout tabs end at Anime; Live TV is bottom nav.
@@ -2859,7 +3037,7 @@ internal fun HomeV4SectionHeader(
             fontSize = brandSp(16),
             lineHeight = brandSp(20),
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             // Section title wraps instead of truncating.
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -2867,23 +3045,28 @@ internal fun HomeV4SectionHeader(
         )
         action?.invoke()
         if (onSeeAll != null) {
-            Text(
-                text = "See All ›",
-                fontSize = brandSp(12),
-                lineHeight = brandSp(16),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                softWrap = false,
+            Box(
                 modifier = Modifier
-                    .heightIn(min = 44.dp) // token-exempt: best-target See-all touch, never clipped
+                    .heightIn(min = 48.dp)
+                    .clip(RaddTokens.Shape.Pill)
                     .clickable { onSeeAll() }
-                    .padding(start = 8.dp, top = 12.dp, bottom = 12.dp) // token-exempt: best-target see-all geometry
+                    .padding(horizontal = 8.dp)
                     .semantics {
                         contentDescription = seeAllDescription
                         role = Role.Button
                     },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "See All ›",
+                    fontSize = brandSp(12),
+                    lineHeight = brandSp(16),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
     Spacer(Modifier.height(8.dp)) // token-exempt: best-target header-to-rail gap
@@ -2923,87 +3106,79 @@ internal fun HomeCategoriesRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp), // token-exempt: best-target margin
-            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: chips fit one row
-        ) {
-            val categoryArt = remember(pool) {
-                homeCategoryArtPosts(pool, HomeV4Categories)
-            }
-            HomeV4Categories.forEach { category ->
-                val isSelected = category.filter != null && category.filter == selected
-                val art = if (category.label == "All") null else {
-                    categoryArt[category.label]?.posterUrl?.takeIf { it.isNotBlank() }
-                }
-                // APK4776 overlay: approved chip ~74x25dp visual
-                // (104x44 clipped the Urdu chip); the touch box
-                // stays 44dp tall around the 25dp visual.
-                Box(
-                    modifier = Modifier
-                        .width(when (category.label) { // token-exempt: six fit 360dp with slack, Pakistan never cut
-                            "All" -> 42.dp; "Punjabi" -> 62.dp; "Hindi" -> 48.dp // token-exempt: category fit 360
-                            "Urdu" -> 44.dp; "Pakistan" -> 62.dp; else -> 48.dp // token-exempt: category fit 360
-                        })
-                        .height(44.dp) // token-exempt: chip touch height
-                        .clickable {
-                            val filter = category.filter
-                            if (filter != null) onSelect(filter)
-                            else onFacetSelected(category.genre, category.industry, null, null)
-                        }
-                        .testTag("homeCategory_${category.label}")
-                        .semantics {
-                            contentDescription = "${category.label} category"
-                            role = Role.Button
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
+        val categoriesScrollState = rememberScrollState()
+        val canScrollForward by remember { derivedStateOf { categoriesScrollState.canScrollForward } }
+        val bg = MaterialTheme.colorScheme.background
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .blockParentTabSwipe()
+                    .horizontalScroll(categoriesScrollState)
+                    .padding(horizontal = 12.dp), // token-exempt: rail margin
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                HomeV4Categories.forEach { category ->
+                    val isSelected = category.filter != null && category.filter == selected
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(25.dp) // token-exempt: approved chip visual
-                            .clip(RoundedCornerShape(8.dp)) // token-exempt: approved chip radius
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .then(
-                                if (isSelected) Modifier.border(
-                                    RaddTokens.Border.Hairline,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    RoundedCornerShape(8.dp), // token-exempt: selected chip only
-                                ) else Modifier,
-                            ),
+                            .heightIn(min = RaddTokens.Touch.MinTarget)
+                            .clickable {
+                                val filter = category.filter
+                                if (filter != null) onSelect(filter)
+                                else onFacetSelected(category.genre, category.industry, null, null)
+                            }
+                            .testTag("homeCategory_${category.label}")
+                            .semantics {
+                                contentDescription = "${category.label} category"
+                                role = Role.Button
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        // Build 5092/5103 Limrun: hiding known art while
-                        // rails load painted Categories blank/black on
-                        // first frame. Known art paints at once.
-                        if (art != null) {
-                            CatalogImage(
-                                url = art,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                surface = com.raddstream.app.images.ImageSurface.Still, // Team5: wide chip art
-                                modifier = Modifier.fillMaxSize(),
-                                fallbackLabel = null,
-                            )
-                            Box(
-                                Modifier.fillMaxSize().background(
-                                    Color.Black.copy(alpha = 0.62f),
-                                ),
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp) // token-exempt: tonal pill visual inside 48dp touch seat
+                                .clip(RaddTokens.Shape.Pill)
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                )
+                                .border(
+                                    RaddTokens.Border.Hairline,
+                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    RaddTokens.Shape.Pill,
+                                )
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = category.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
-                        Text(
-                            text = category.label,
-                            fontSize = brandSp(if (category.label.length > 6) 11 else 12),
-                            lineHeight = brandSp(14),
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
                     }
                 }
+            }
+            if (canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(36.dp)
+                        .height(RaddTokens.Touch.MinTarget)
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.65f to bg.copy(alpha = 0.6f),
+                                1f to bg,
+                            ),
+                        ),
+                )
             }
         }
     }
@@ -3462,6 +3637,7 @@ internal fun BrowseSection(
         Spacer(Modifier.height(12.dp)) // token-exempt: door-to-networks gap
         HomeV4SectionHeader(title = "Networks")
         LazyRow(
+            modifier = Modifier.blockParentTabSwipe(),
             contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup Networks geometry
             horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup Networks gap
         ) {
@@ -3471,46 +3647,47 @@ internal fun BrowseSection(
                 ]
                 Box(
                     modifier = Modifier
-                        .width(82.dp) // token-exempt: Home v4 mockup Network card
-                        .height(52.dp) // token-exempt: Home v4 mockup Network card
-                        .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup Network radius
+                        .width(104.dp) // token-exempt: unified network card width
+                        .height(58.dp) // token-exempt: unified network card height
+                        .clip(RaddTokens.Shape.Card)
                         .background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(palette.first, palette.second),
                             ),
                         )
+                        .border(
+                            RaddTokens.Border.Hairline,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            RaddTokens.Shape.Card,
+                        )
                         .clickable { onFacetSelected(chip.genre, chip.industry, chip.language, chip.network) }
-                        .padding(horizontal = 6.dp) // token-exempt: Home v4 mockup Network geometry
                         .semantics {
                             contentDescription = chip.label.substringBefore(" \u00b7")
                             role = Role.Button
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Rehan 17:56: Networks card shows network picture
-                    // (representative title art from that network,
-                    // multimovies style); gradient stays fallback.
                     val art = remember(pool, chip) { networkArtUrl(pool, chip) }
                     if (art != null) {
                         CatalogImage(
                             url = art,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            surface = com.raddstream.app.images.ImageSurface.Still, // Team5: 82x52dp card
+                            surface = com.raddstream.app.images.ImageSurface.Still,
                             modifier = Modifier.fillMaxSize(),
                             fallbackLabel = null,
                         )
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.64f)))
                     }
                     Text(
                         text = chip.label.substringBefore(" \u00b7"),
-                        fontSize = brandSp(12),
-                        lineHeight = brandSp(14),
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
             }
@@ -3799,7 +3976,7 @@ private fun HomeRailSection(
         section.loading && section.items.isEmpty() -> {
             Column {
                 HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
-                PosterRailSkeleton(showRatingPill = false, itemWidthDp = itemWidthDp, showMetaLine = true)
+                PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = true)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
                 Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
@@ -3858,7 +4035,7 @@ private fun HomeRailSection(
                     itemWidthDp = if (homeV4IsTop10(section)) itemWidthDp + 16 else itemWidthDp,
                     edgeFade = true,
                     itemGapDp = CardGeometry.HOME_RAIL_GAP_DP,
-                    autoAdvance = true,
+                    autoAdvance = false,
                 ) { post ->
                     if (homeV4IsTop10(section)) {
                         val rank = railItems.indexOf(post) + 1

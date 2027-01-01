@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.network.models.Post
@@ -321,18 +322,22 @@ fun AudioBadgeChipRow(
             color = Color.White,
             // 10sp: "Korean Eng Sub" / "Malayalam Eng Sub" must fit
             // a 112dp card whole, never truncated.
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(11), lineHeight = com.raddstream.app.ui.theme.brandSp(14)),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = com.raddstream.app.ui.theme.brandSp(10),
+                lineHeight = com.raddstream.app.ui.theme.brandSp(13),
+            ),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .clip(RaddTokens.Shape.Chip) // badge radius 8, dark glass
-                .background(Color.Black.copy(alpha = 0.58f))
+                .background(Color.Black.copy(alpha = 0.68f))
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
                     RaddTokens.Shape.Chip,
                 )
-                .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                .padding(horizontal = 6.dp, vertical = RaddTokens.Space.Micro)
                 .clearAndSetSemantics { },
         )
     }

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
@@ -300,35 +301,67 @@ fun DownloadsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
-            MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onPremiumClick)
-            // Double header compact: MainPageHeader above already
-            // carries search/tabs, so this page line is one 48dp
-            // row, not a second 64dp TopAppBar. No refresh icon:
-            // pull-to-refresh + error Retry remain.
-            Row(
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-                    .padding(start = RaddTokens.Space.Xs, end = RaddTokens.Space.Md),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .headerDotBackground(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
             ) {
-                if (showBack) IconButton(onClick = onBackClick, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_action_arrow_left),
-                        contentDescription = "Back",
-                        modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(start = RaddTokens.Space.Xs, end = RaddTokens.Space.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showBack) {
+                        IconButton(onClick = onBackClick, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_action_arrow_left),
+                                contentDescription = "Back",
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = if (showBack) 0.dp else RaddTokens.Space.Md),
+                    ) {
+                        Text(
+                            text = "Downloads",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        downloadsSummaryLabel(state.allDownloads)?.let { summary ->
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("downloadsSummary"),
+                            )
+                        }
+                    }
+                    IconButton(onClick = onHeaderSearch, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_search),
+                            contentDescription = "Search titles",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(RaddTokens.Icon.Lg),
+                        )
+                    }
                 }
-                Text(
-                    listOfNotNull("Downloads", downloadsSummaryLabel(state.allDownloads)).joinToString(" \u00b7 "),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                        .padding(start = if (showBack) 0.dp else RaddTokens.Space.Sm)
-                        .testTag("downloadsSummary"),
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
                 )
-            }
             }
         },
     ) { contentPadding ->
@@ -579,23 +612,49 @@ fun DownloadsScreen(
                     val showSectionHeader = index == 0 ||
                         downloadRowSection(sectionedRows[index - 1]) != section
                     if (showSectionHeader) {
-                        // Lane2 designer (23 Dec 2026): sections scan at a
-                        // glance with less text - the active section carries
-                        // the jade brand colour, the finished section stays
-                        // calm onSurface.
-                        Text(
-                            text = section.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = when (section) {
-                                DownloadRowSection.DOWNLOADING ->
-                                    MaterialTheme.colorScheme.primary
-                                DownloadRowSection.DOWNLOADED ->
-                                    MaterialTheme.colorScheme.onSurface
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-                        )
+                        val failedInSection = if (section == DownloadRowSection.NEEDS_ATTENTION) {
+                            sectionedRows.filterIsInstance<DownloadRow.Device>()
+                                .filter { it.download.state == DeviceDownloadState.FAILED || it.download.state == DeviceDownloadState.PARTIAL }
+                                .map { it.download }
+                        } else emptyList()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = RaddTokens.Space.Sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = section.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = when (section) {
+                                    DownloadRowSection.DOWNLOADING -> MaterialTheme.colorScheme.primary
+                                    DownloadRowSection.NEEDS_ATTENTION -> MaterialTheme.colorScheme.error
+                                    DownloadRowSection.DOWNLOADED -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (failedInSection.size >= 2) {
+                                TextButton(
+                                    onClick = { failedInSection.forEach { viewModel.resumeDownload(it) } },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("Retry all", color = MaterialTheme.colorScheme.primary)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        requestRemoval(
+                                            "${failedInSection.size} failed downloads",
+                                            "Remove",
+                                        ) { failedInSection.forEach { viewModel.removeDownload(it) } }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("Clear all", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
                     }
                     SwipeableDownloadRow(
                         swipeActions = downloadSwipeActions(row, viewModel, ::requestRemoval),
@@ -812,16 +871,25 @@ fun DownloadsScreen(
                         modifier = Modifier.fillMaxWidth()
                             .fillParentMaxHeight(0.55f)
                             .testTag("downloadsEmpty")
-                            .padding(vertical = RaddTokens.Space.Md),
+                            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xl),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm, Alignment.CenterVertically),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_action_download),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(72.dp), // token-exempt: empty-state centre icon
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_action_download),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(RaddTokens.Space.Xs))
                         Text(
                             "Nothing downloaded yet",
                             style = MaterialTheme.typography.titleMedium,
@@ -831,15 +899,18 @@ fun DownloadsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "Download a title to watch without internet.",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Save movies and episodes to watch offline without using data.",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
-                        OutlinedButton(
+                        Spacer(Modifier.height(RaddTokens.Space.Sm))
+                        Button(
                             onClick = onBrowseClick,
+                            shape = RaddTokens.Shape.Pill,
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Find titles") }
+                            contentPadding = PaddingValues(horizontal = RaddTokens.Space.Xl),
+                        ) { Text("Find titles", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -1053,9 +1124,9 @@ private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
             )
             Text(
                 if (enabled) {
-                    "Next episode on Wi-Fi."
+                    "Downloads the next episode automatically on Wi-Fi."
                 } else {
-                    "Next episode on Wi-Fi."
+                    "Off — turn on to download next episodes on Wi-Fi."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1159,7 +1230,7 @@ internal fun StorageCard(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_action_download),
+                painter = painterResource(R.drawable.ic_action_folder),
                 contentDescription = null, // decorative: "Phone space" text beside it
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(RaddTokens.Icon.Lg),
@@ -1303,18 +1374,20 @@ internal fun simpleEtaText(etaSeconds: Long?, stalled: Boolean): String? =
     else DownloadSpeed.formatEta(etaSeconds)?.removePrefix("about ")
 
 @Composable
-private fun BigPercentLine(big: String, side: String? = null) {
+private fun BigPercentLine(
+    big: String,
+    side: String? = null,
+    sideColor: Color = MaterialTheme.colorScheme.primary,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         Text(
             big,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            // Large font: status words wrap, never clip (gated row showed
-            // only "Needs" at 1.3x in record 51504083800).
             softWrap = true,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1323,9 +1396,9 @@ private fun BigPercentLine(big: String, side: String? = null) {
         side?.let {
             Text(
                 it,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = sideColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1616,16 +1689,31 @@ internal fun DeviceDownloadRow(
                             DownloadProgressBar(
                                 progress = { shownProgress },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (item.state == DeviceDownloadState.FAILED) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                         BigPercentLine(
-                            big = simplePercentText(item.percent),
-                            side = when {
+                            big = when {
+                                item.percent != null -> simplePercentText(item.percent)
                                 item.pauseKind == DeviceDownloadPauseKind.PREPARING -> "Preparing…"
+                                item.state == DeviceDownloadState.FAILED -> "Didn't start"
+                                item.state == DeviceDownloadState.PARTIAL -> "Incomplete"
+                                else -> "Paused"
+                            },
+                            side = when {
+                                item.pauseKind == DeviceDownloadPauseKind.PREPARING -> "Waiting"
                                 item.state == DeviceDownloadState.FAILED -> "Failed"
                                 item.state == DeviceDownloadState.PARTIAL -> "Half saved"
                                 else -> "Paused"
+                            },
+                            sideColor = when {
+                                item.state == DeviceDownloadState.FAILED -> MaterialTheme.colorScheme.error
+                                item.state == DeviceDownloadState.PARTIAL -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                         if (item.state == DeviceDownloadState.FAILED) {
@@ -2914,7 +3002,7 @@ private fun formatGib(bytes: Long): String = formatMiB(bytes)
 internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
     if (rows.isEmpty()) return null
     val saved = downloadsSavedBytes(rows)
-    val items = if (rows.size == 1) "1 download" else "${rows.size} downloads"
+    val items = if (rows.size == 1) "1 item" else "${rows.size} items"
     return if (saved > 0L) "$items \u2022 ${formatMiB(saved)}" else items
 }
 // One size formatter for every surface (QualityOption.formatBytes):

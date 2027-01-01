@@ -118,7 +118,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHeaderResolver
 import com.raddstream.app.http.MediaHttpDataSource
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.PlaybackErrorClass
 import com.raddstream.app.player.PlaybackCache
@@ -2735,6 +2737,7 @@ internal fun DetailContent(
                     chips = detailChips,
                     selectedAudio = selectedAudio,
                     labelOverride = audioPillLabel,
+                    playerAudioLabel = playerTruth?.second,
                     onSelectAudio = onSelectAudio,
                     modifier = Modifier.weight(1.35f),
                 )
@@ -3488,15 +3491,15 @@ private fun DetailMoreSheet(
                             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
                         ) {
-                                FilledTonalButton(
+                                OutlinedButton(
                                     onClick = { showTrailer = !showTrailer },
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 44.dp), // token-exempt: v8 button height
                                     shape = CircleShape,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        RaddTokens.Border.Hairline,
+                                        MaterialTheme.colorScheme.outlineVariant,
                                     ),
                                     contentPadding = PaddingValues(
                                         horizontal = RaddTokens.Space.Sm,
@@ -3508,7 +3511,7 @@ private fun DetailMoreSheet(
                                         modifier = Modifier.size(RaddTokens.Icon.Lg),
                                     )
                                     Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                    Text("Trailer", maxLines = 1)
+                                    Text(if (showTrailer) "Hide trailer" else "Trailer", maxLines = 1)
                                 }
                             }
                         }
@@ -5436,6 +5439,8 @@ private fun DetailInlineTitlePlayer(
         longArrayOf(-1L, 0L, 0L) // lastPos, lastProgressAt, fired
     }
     var currentHeaders by remember { mutableStateOf(preview.headers) }
+    val currentPlayUrl by rememberUpdatedState(preview.url)
+    val currentProtocol by rememberUpdatedState(preview.protocol)
     LaunchedEffect(preview.url, preview.headers) { currentHeaders = preview.headers }
     val player = remember(identityKey, preview.releaseId, preview.season, preview.episode, started) {
         if (!started) {
@@ -5454,7 +5459,15 @@ private fun DetailInlineTitlePlayer(
                                 context,
                                 HeaderAwareHttpDataSourceFactory(
                                     delegate = MediaHttpDataSource.factory(Brand.userAgent),
-                                    resolver = { currentHeaders },
+                                    resolver = { uri ->
+                                        MediaHeaderResolver.resolve(
+                                            uri = uri.toString(),
+                                            activePlayUrl = currentPlayUrl,
+                                            activeProtocol = currentProtocol,
+                                            activeHeaders = currentHeaders,
+                                            registry = UrlHeaderRegistry.shared,
+                                        )
+                                    },
                                 ),
                             ),
                         ),
@@ -5894,6 +5907,30 @@ private fun DetailInlineTitlePlayer(
         }
         DoubleTapRipple(
             com.raddstream.app.player.PlayerUiState(ripple = inlineRipple),
+        )
+        // Subtle top + bottom gradient scrims so back arrow, play ring,
+        // timestamps, scrubber, and fullscreen stay legible on bright frames.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent),
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(84.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                    ),
+                ),
         )
         // One loader only: the centre Loading. No second pill.
         // Exact player layout (screenshot 26 Dec): top-right
@@ -7160,6 +7197,7 @@ private fun DetailLanguageDropdown(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
     labelOverride: String? = null,
+    playerAudioLabel: String? = null,
     onSelectAudio: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -7167,6 +7205,18 @@ private fun DetailLanguageDropdown(
     // Video-first: caller passes minted/player truth or Loading…;
     // the chip guess below is only the no-override fallback.
     val label = labelOverride ?: detailLanguageDropdownLabel(chips, selectedAudio)
+    val liveTrackTrimmed = playerAudioLabel?.trim()?.takeIf { it.isNotBlank() }
+    val liveTrackMatchesChip = liveTrackTrimmed != null && chips.any { chip ->
+        liveTrackTrimmed.equals(chip.label, ignoreCase = true) ||
+            liveTrackTrimmed.startsWith("${chip.label} ", ignoreCase = true) ||
+            liveTrackTrimmed.startsWith("${chip.label}(", ignoreCase = true)
+    }
+    val showLiveTrackRow = liveTrackTrimmed != null && !liveTrackMatchesChip
+    val selectedFill = androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primary,
+        0.16f,
+    )
     DetailDropdownPill(
         iconRes = R.drawable.ic_player_audiotrack,
         label = label,
@@ -7197,8 +7247,73 @@ private fun DetailLanguageDropdown(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (showLiveTrackRow && liveTrackTrimmed != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RaddTokens.Shape.Input)
+                            .background(selectedFill)
+                            .border(
+                                RaddTokens.Border.Hairline,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                RaddTokens.Shape.Input,
+                            )
+                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = liveTrackTrimmed,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = brandSp(14), lineHeight = brandSp(20),
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Current video track",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: waveform geometry
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier
+                                .testTag("detail-audio-waveform")
+                                .clearAndSetSemantics { },
+                        ) {
+                            listOf(8.dp, 14.dp, 10.dp).forEach { barHeight -> // token-exempt: waveform geometry
+                                Box(
+                                    Modifier.width(3.dp).height(barHeight) // token-exempt: waveform geometry
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
+                        Icon(
+                            painterResource(R.drawable.ic_action_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(RaddTokens.Icon.Lg),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (chips.isNotEmpty()) {
+                        Text(
+                            text = "Catalog audio",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = RaddTokens.Space.Xs),
+                        )
+                    }
+                }
                 chips.forEach { chip ->
-                    val isSelected = detailLanguageChipSelected(
+                    val isSelected = !showLiveTrackRow && detailLanguageChipSelected(
                         chip, chips, selectedAudio,
                     )
                     Row(
@@ -7207,11 +7322,14 @@ private fun DetailLanguageDropdown(
                             .heightIn(min = 48.dp)
                             .clip(RaddTokens.Shape.Input)
                             .background(
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
+                                if (isSelected) selectedFill
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            )
+                            .border(
+                                RaddTokens.Border.Hairline,
+                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                RaddTokens.Shape.Input,
                             )
                             .clickable(role = Role.Button) {
                                 onSelectAudio(chip.audio)
@@ -7616,7 +7734,7 @@ private fun PrimaryActions(
             // Tap: pause a moving download, resume/retry a stopped
             // one, play the saved file offline once Downloaded
             // (DetailViewModel.onDownloadPrimary owns that truth).
-            val pillBaseColor = MaterialTheme.colorScheme.surfaceVariant
+            val pillBaseColor = MaterialTheme.colorScheme.surfaceContainerHigh
             val pillFillColor = MaterialTheme.colorScheme.primary
             val pillFill by animateFloatAsState(
                 targetValue = detailDownloadPillFill(downloadProgress, showDownloadMorph),
@@ -7651,6 +7769,11 @@ private fun PrimaryActions(
                             scaleY = downloadPulseScale
                         }
                         .clip(CircleShape)
+                        .border(
+                            RaddTokens.Border.Hairline,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            CircleShape,
+                        )
                         .drawBehind {
                             drawRect(pillBaseColor)
                             if (pillFill > 0f) {
@@ -7773,11 +7896,7 @@ private fun PrimaryActions(
                                     modifier = Modifier.size(RaddTokens.Icon.Md),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
-                                DetailDownloadPillTrailing.RETRY -> Icon(
-                                    painterResource(R.drawable.ic_action_refresh),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(RaddTokens.Icon.Md),
-                                )
+                                DetailDownloadPillTrailing.RETRY -> Unit
                                 DetailDownloadPillTrailing.NONE -> Unit
                             }
                         }
@@ -8613,38 +8732,55 @@ internal fun DetailQualitySheetContent(
                         wholeSelectableTargets.any {
                             it.numberWithinSeason == sheet.episode
                         }
-                    for ((scope, title, detail) in listOf(
-                        Triple(
-                            "this", "This Episode",
-                            listOfNotNull(
-                                sheet.episode?.let { "S$seasonNumber E$it" },
-                                if (sheet.episode in lockedEpisodeNumbers) {
-                                    "\u265b Premium"
-                                } else {
-                                    thisSize?.let { formatMiB(it) }
-                                },
-                            ).joinToString(" \u00b7 "),
-                        ),
-                        Triple(
-                            "whole", "Whole Season",
-                            listOfNotNull(
-                                if (wholeSelectableTargets.size <
-                                    seasonEpisodes.size
-                                ) {
-                                    "${wholeSelectableTargets.size} of " +
+                    val scopeTriples = if (seasonEpisodes.size <= 1) {
+                        listOf(
+                            Triple(
+                                "this", "Episode ${seasonEpisodes.firstOrNull()?.numberWithinSeason ?: 1}",
+                                listOfNotNull(
+                                    sheet.episode?.let { "S$seasonNumber E$it" },
+                                    if (sheet.episode in lockedEpisodeNumbers) {
+                                        "\u265b Premium"
+                                    } else {
+                                        thisSize?.let { formatMiB(it) }
+                                    },
+                                ).joinToString(" \u00b7 "),
+                            ),
+                        )
+                    } else {
+                        listOf(
+                            Triple(
+                                "this", "This Episode",
+                                listOfNotNull(
+                                    sheet.episode?.let { "S$seasonNumber E$it" },
+                                    if (sheet.episode in lockedEpisodeNumbers) {
+                                        "\u265b Premium"
+                                    } else {
+                                        thisSize?.let { formatMiB(it) }
+                                    },
+                                ).joinToString(" \u00b7 "),
+                            ),
+                            Triple(
+                                "whole", "Whole Season",
+                                listOfNotNull(
+                                    if (wholeSelectableTargets.size <
+                                        seasonEpisodes.size
+                                    ) {
+                                        "${wholeSelectableTargets.size} of " +
+                                            "${seasonEpisodes.size} episodes"
+                                    } else {
                                         "${seasonEpisodes.size} episodes"
-                                } else {
-                                    "${seasonEpisodes.size} episodes"
-                                },
-                                wholeSeasonChipTotal?.let { total ->
-                                    seasonDownloadScopeTotalText(
-                                        total.knownBytes, total.knownCount,
-                                        total.totalCount,
-                                    )
-                                },
-                            ).joinToString(" \u00b7 "),
-                        ),
-                    )) {
+                                    },
+                                    wholeSeasonChipTotal?.let { total ->
+                                        seasonDownloadScopeTotalText(
+                                            total.knownBytes, total.knownCount,
+                                            total.totalCount,
+                                        )
+                                    },
+                                ).joinToString(" \u00b7 "),
+                            ),
+                        )
+                    }
+                    for ((scope, title, detail) in scopeTriples) {
                         val scopeSelected = seriesTab == scope
                         Surface(
                             onClick = {
@@ -8665,14 +8801,18 @@ internal fun DetailQualitySheetContent(
                             },
                             shape = RaddTokens.Shape.ChoiceCard,
                             color = if (scopeSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                androidx.compose.ui.graphics.lerp(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    MaterialTheme.colorScheme.primary,
+                                    0.14f,
+                                )
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             border = if (scopeSelected) {
-                                androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
+                                androidx.compose.foundation.BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
                             } else {
-                                null
+                                androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                             },
                             modifier = Modifier.weight(1f)
                                 .heightIn(min = 52.dp), // token-exempt: exact scope card
@@ -8734,7 +8874,7 @@ internal fun DetailQualitySheetContent(
             if (chipBands.isNotEmpty()) {
                 Text(
                     text = "Quality",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -8792,23 +8932,28 @@ internal fun DetailQualitySheetContent(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
+                        val selectableEpisodeNumbers = wholeSeasonTargets
+                            .filter { it.numberWithinSeason !in lockedEpisodeNumbers }
+                            .map { it.numberWithinSeason }
+                            .toSet()
+                        val allSelected = selectableEpisodeNumbers.isNotEmpty() &&
+                            selectedEpisodes.containsAll(selectableEpisodeNumbers)
                         Text(
-                            text = "Select all",
+                            text = if (allSelected) "Deselect all" else "Select all",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = brandSp(14), lineHeight = brandSp(20),
                             ),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .heightIn(min = 44.dp) // token-exempt: v8 tap row
+                                .heightIn(min = 48.dp)
                                 .clickable(role = Role.Button) {
-                                    seriesTab = "whole"
-                                    selectedEpisodes = wholeSeasonTargets
-                                        .filter {
-                                            it.numberWithinSeason !in
-                                                lockedEpisodeNumbers
-                                        }
-                                        .map { it.numberWithinSeason }.toSet()
+                                    if (allSelected) {
+                                        selectedEpisodes = emptySet()
+                                    } else {
+                                        seriesTab = "whole"
+                                        selectedEpisodes = selectableEpisodeNumbers
+                                    }
                                 }
                                 .padding(
                                     start = RaddTokens.Space.Md,
@@ -8982,7 +9127,7 @@ internal fun DetailQualitySheetContent(
                 if (liveMovieRows.isNotEmpty()) {
                     Text(
                         text = "Quality",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -9032,7 +9177,7 @@ internal fun DetailQualitySheetContent(
                     if (movieLanguageChips.isNotEmpty()) {
                         Text(
                             text = "Language",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -9263,14 +9408,22 @@ internal fun DetailQualitySheetContent(
  * derived from the band only — never a size/time number (those come
  * from the row's measured sizeLine or stay unsaid). Pure.
  */
-internal fun qualityCardDataNote(band: String, isAuto: Boolean): String = when {
-    isAuto -> "Changes with your net"
-    band.contains("2160") || band.contains("4K", ignoreCase = true) ->
-        "Best picture · uses the most data"
-    band.contains("1080") -> "Best picture · uses more data"
-    band.contains("720") -> "Good picture · good for most phones"
-    band.contains("480") || band.contains("360") -> "Uses less data"
-    else -> "Good for most phones"
+internal fun qualityCardDataNote(band: String, isAuto: Boolean): String {
+    if (isAuto) return "Changes with your net"
+    val height = com.raddstream.app.player.bandHeight(band)
+    val lower = band.trim().lowercase()
+    return when {
+        height >= 2000 || lower.contains("2160") || lower.contains("4k") ->
+            "Best picture · uses the most data"
+        height >= 960 || lower.contains("1080") || lower.contains("fhd") ->
+            "Sharpest picture · uses more data"
+        height in 601..959 || lower.contains("720") ->
+            "Balanced quality · good for most phones"
+        height in 1..600 || lower.contains("540") || lower.contains("480") ||
+            lower.contains("460") || lower.contains("360") || lower == "sd" ->
+            "Smaller file · uses less data"
+        else -> "Good for most phones"
+    }
 }
 
 /** Small pill on a quality/season card: RECOMMENDED / DATA SAVER. */
@@ -9379,11 +9532,16 @@ private fun DetailQualityRowView(
     val rowPressSource = remember { MutableInteractionSource() }
     // Cards redesign (24 Dec 2026): 62dp card, 16dp radius, selected =
     // 1.5dp jade border + jade-tint fill, colour eases in 140ms.
+    val selectedFill = androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primary,
+        0.14f,
+    )
     val cardColor by animateColorAsState(
         targetValue = if (row.isRecommended) {
-            MaterialTheme.colorScheme.primaryContainer
+            selectedFill
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(140),
         label = "qualityCardColor",
@@ -9398,7 +9556,7 @@ private fun DetailQualityRowView(
         border = if (row.isRecommended) {
             BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
-            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         },
         shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
@@ -9420,6 +9578,10 @@ private fun DetailQualityRowView(
                         text = row.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (row.isLocked) {
                         Spacer(Modifier.width(RaddTokens.Space.Sm))
@@ -9432,12 +9594,15 @@ private fun DetailQualityRowView(
                     }
                     // Badge names the pick in plain words; skipped when
                     // the title already says Recommended (no repeat).
+                    val rowHeight = com.raddstream.app.player.bandHeight(row.band)
                     val badge = when {
                         row.isRecommended &&
                             !row.title.contains("Recommended", ignoreCase = true) ->
                             "RECOMMENDED"
                         !row.isRecommended && !row.isAuto &&
-                            (row.band.contains("480") || row.band.contains("360")) ->
+                            (rowHeight in 1..600 || row.band.contains("480") ||
+                                row.band.contains("540") || row.band.contains("360") ||
+                                row.band.equals("sd", ignoreCase = true)) ->
                             "DATA SAVER"
                         else -> null
                     }
@@ -9571,14 +9736,18 @@ private fun DetailQualitySeriesRow(
         interactionSource = pressSource,
         shape = RaddTokens.Shape.Group,
         color = if (emphasized) {
-            MaterialTheme.colorScheme.primaryContainer
+            androidx.compose.ui.graphics.lerp(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.primary,
+                0.14f,
+            )
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         border = if (emphasized) {
             BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
-            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         },
     ) {
         Row(
@@ -9632,11 +9801,7 @@ private fun DetailQualitySeriesRow(
                     }
                 }
                 Text(
-                    text = if (!row.sizeNamedInDetail && row.totalSizeBytes == null) {
-                        row.detail + " · Size shown while saving"
-                    } else {
-                        row.detail
-                    },
+                    text = row.detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -9761,7 +9926,7 @@ internal fun wholeSeasonChipDetail(
         knownSizeBytes != null && knownSizeBytes >= 1_000_000 && knownSizeCount > 0 ->
             "≈ ${formatMiB(knownSizeBytes)} known · " +
                 "size for $knownSizeCount of $downloadable episodes"
-        else -> "Size shown while saving"
+        else -> null
     }
     val parts = listOfNotNull(
         count,
@@ -9774,7 +9939,7 @@ internal fun wholeSeasonChipDetail(
 
 internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
     sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" }
-        ?: "Size shown while saving"
+        ?: "Size unknown"
 
 /** Choose-episodes button: count + live total, unknown named. Pure. */
 /**
@@ -10081,11 +10246,10 @@ internal fun batchDownloadFooterText(
     bandLabel: String,
     sizeBytes: Long?,
 ): String = listOfNotNull(
-    "\u21e9 Download $count episode" + if (count == 1) "" else "s",
+    "Download $count episode" + if (count == 1) "" else "s",
     bandLabel.takeIf { it.isNotBlank() },
     sizeBytes?.takeIf { it >= 1_000_000 }
-        ?.let { "\u2248 ${formatMiB(it)}" }
-        ?: "Size shown while saving",
+        ?.let { "\u2248 ${formatMiB(it)}" },
 ).joinToString(" \u00b7 ")
 
 /**
@@ -10144,11 +10308,10 @@ internal fun movieDownloadFooterText(
     bandLabel: String,
     sizeBytes: Long?,
 ): String = listOfNotNull(
-    "\u21e9 Start Download",
+    "Download",
     languageLabel?.takeIf { it.isNotBlank() },
     bandLabel.takeIf { it.isNotBlank() },
-    sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) }
-        ?: "Size shown while saving",
+    sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
 ).joinToString(" \u00b7 ")
 
 /**
@@ -10194,7 +10357,7 @@ internal fun seasonSelectButtonText(count: Int, sizes: List<Long?>): String {
         known.isNotEmpty() ->
             "$episodes · ≈ ${formatMiB(known.sum())} known · " +
                 "size for ${known.size} of $count episodes"
-        else -> "$episodes · Size shown while saving"
+        else -> episodes
     }
 }
 
@@ -10228,8 +10391,20 @@ private fun DetailQualityBatchRow(
     Surface(
         onClick = onClick,
         shape = RaddTokens.Shape.Card,
-        color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isRecommended) {
+            androidx.compose.ui.graphics.lerp(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.primary,
+                0.14f,
+            )
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = if (isRecommended) {
+            BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        },
     ) {
         Row(
             modifier = Modifier

@@ -21,13 +21,20 @@ plugins {
     // Firebase config the google-services plugin generates from
     // google-services.json). Both are apply-only here; versions live in the
     // catalog (libs.versions.toml).
-    alias(libs.plugins.google.services)
-    alias(libs.plugins.crashlytics)
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.crashlytics) apply false
     // Feel-instant S7: Baseline Profiles — the plugin that generates them
     // (the generator lives in :baselineprofile). Applied here so the
     // `baselineProfile` dependency configuration exists and the generated
     // profile ships inside the app.
     alias(libs.plugins.androidx.baselineprofile)
+}
+
+// CI decodes secrets.GOOGLE_SERVICES_JSON to App/app/google-services.json;
+// skip only when absent (e.g. local/preview builds without Firebase secrets).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -44,7 +51,8 @@ plugins {
 //       and lives under build/ so it can never be committed by accident)
 //  The same file is read by Fast_Fetch/config.py with configparser. `[section]`
 //  header lines load as empty-valued keys whose name starts with '[' — skipped.
-val brandPropsFile = File(rootDir.parentFile, "brand.properties")
+val repoRootDir = if (File(rootDir, "brand.properties").exists()) rootDir else rootDir.parentFile
+val brandPropsFile = File(repoRootDir, "brand.properties")
 if (!brandPropsFile.exists()) {
     throw GradleException("brand.properties missing at $brandPropsFile — the app cannot be branded.")
 }
@@ -133,7 +141,7 @@ val buildCommit: String = listOf("BUILD_COMMIT", "GITHUB_SHA")
     ?.take(7)
     ?: runCatching {
         val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
-            .directory(rootDir.parentFile).redirectErrorStream(true).start()
+            .directory(repoRootDir).redirectErrorStream(true).start()
         proc.inputStream.bufferedReader().readText().trim()
             .also { proc.waitFor() }
     }.getOrDefault("")

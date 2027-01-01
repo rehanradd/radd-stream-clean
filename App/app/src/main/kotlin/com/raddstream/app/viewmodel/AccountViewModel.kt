@@ -402,10 +402,16 @@ private data class DashboardCounts(
 
 /** Pure Profile summary: effective values, same words as Settings. */
 internal fun profileSettingsSummary(audio: String?, subtitle: String?, quality: String?): String {
-    val audioLabel = audio?.trim()?.takeIf { it.isNotEmpty() } ?: "Player default"
+    val audioRaw = audio?.trim()?.takeIf { it.isNotEmpty() }
+    val audioLabel = audioRaw?.let {
+        com.raddstream.app.network.models.WireText.languageDisplayName(it) ?: it
+    } ?: "Player default"
     val subtitleLabel = when (val s = subtitle?.trim()?.takeIf { it.isNotEmpty() }) {
         null -> "Subs off"
-        else -> if (s.equals("Off", true)) "Subs off" else "$s subs"
+        else -> if (s.equals("Off", true)) "Subs off" else {
+            val name = com.raddstream.app.network.models.WireText.languageDisplayName(s) ?: s
+            "$name subs"
+        }
     }
     val qualityLabel = when (val q = quality?.trim()?.lowercase()) {
         "480p", "720p", "1080p" -> q

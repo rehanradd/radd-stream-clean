@@ -1203,12 +1203,15 @@ class OkHttpSegmentFetcher(
     // bound to this download by the caller), else the registry
     // entry bound to this download id, else the plain URL entry
     // only for unbound legacy callers.
-    private fun headersFor(url: String): Map<String, String> =
-        headers.ifEmpty {
+    private fun headersFor(url: String): Map<String, String> {
+        val raw = headers.ifEmpty {
             val id = downloadId
             if (id != null) UrlHeaderRegistry.shared.resolveForDownload(id, url)
             else UrlHeaderRegistry.shared.resolve(url)
         }
+        return if (raw.isEmpty()) emptyMap()
+        else com.raddstream.app.http.HttpHeaders.correctedMediaHeaders(raw, url)
+    }
 
     override suspend fun probe(url: String): RangeProbe = probe(url, null)
 

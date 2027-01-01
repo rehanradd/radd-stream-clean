@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import com.raddstream.app.http.CookieSessionStore
+import com.raddstream.app.http.HttpHeaders
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
@@ -95,12 +96,21 @@ class RangeByteFetcher(private val client: OkHttpClient) {
         ) {
             return@withContext RangeFetchResult.HttpError(416)
         }
+        val rawHeaders = headers.ifEmpty { UrlHeaderRegistry.shared.resolve(url) }
+        val effectiveHeaders = if (rawHeaders.isEmpty()) {
+            emptyMap()
+        } else {
+            val anchor = gateUrl ?: url
+            HttpHeaders.forTarget(
+                HttpHeaders.correctedMediaHeaders(rawHeaders, anchor),
+                anchor,
+                url,
+                registeredExact = UrlHeaderRegistry.shared.isExactRegistered(url),
+            )
+        }
         val request = Request.Builder()
             .url(url)
-            .applyPerItemHeaders(
-                headers.ifEmpty { UrlHeaderRegistry.shared.resolve(url) },
-                url,
-            )
+            .applyPerItemHeaders(effectiveHeaders, url)
             .header("Range", rangeHeader(start, endExclusive))
             .build()
 

@@ -36,10 +36,10 @@ fun parseAccentHex(accent: String): Color? {
 }
 
 /**
- * The ink that stays readable on an operator accent: a light accent gets the
- * brand's dark ink, a dark accent gets white — the same 0.5 luminance rule the
- * brand's own on-primary pair follows. Pure, so a unit test can judge it
- * without a composition.
+ * The ink that stays readable on an operator accent: WCAG 2.x relative
+ * luminance crossover between dark ink and white is ~0.179 (e.g. brand jade
+ * #2BC79A has luminance 0.437, so dark ink gives 7.4:1 vs white's 2.15:1).
+ * Pure, so a unit test can judge it without a composition.
  */
 fun accentOnPrimary(accent: Color): Color =
-    if (luminance(accent) > 0.5f) RaddDeepCurrentInk else Color.White
+    if (luminance(accent) > 0.179f) RaddDeepCurrentInk else Color.White

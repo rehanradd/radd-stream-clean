@@ -346,24 +346,20 @@ internal fun RowEndFade(
  */
 internal fun rowEndFadeStops(): List<Pair<Float, Float>> = listOf(
     0f to 0f,
-    0.3f to 0.8f,
-    0.6f to 1f,
+    0.45f to 0.42f,
+    0.8f to 0.85f,
     1f to 1f,
 )
 
 /**
- * Screenshot pass 3 (30 Nov 2026): the dynamic fade's ramp — the steep
- * one [ScrollingChipRow] passes with the computed width. The strip
- * starts a peek past the last whole chip, so the partial chip's first
- * glyphs sit right at the strip's left edge: the ramp is already 75%
- * background there and fully opaque a quarter of the way in, so no
- * glyph is ever legible. The outer stops are fully opaque, as the
- * pass-2 rule requires; a unit test pins the first stop, not just the
- * comment.
+ * Smooth progressive dynamic fade ramp for scrolling chip rows so
+ * partially visible trailing chips blend naturally instead of hitting
+ * an abrupt opaque vertical wall. Outer stop stays fully opaque (1f).
  */
 internal fun rowEndFadeStopsDynamic(): List<Pair<Float, Float>> = listOf(
-    0f to 0.75f,
-    0.25f to 1f,
+    0f to 0f,
+    0.35f to 0.35f,
+    0.72f to 0.82f,
     1f to 1f,
 )
 

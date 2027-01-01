@@ -4,8 +4,10 @@ import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsEvent
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
+import com.raddstream.app.http.HttpHeaders
 import com.raddstream.app.http.LegHostFallback
 import com.raddstream.app.http.LegHostRegistry
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.PlayRaceCrown
 import kotlinx.coroutines.CancellationException
@@ -185,8 +187,14 @@ class RecipeRunner(
         raw: Map<String, String>, fileUrl: String,
     ): Map<String, String> = com.raddstream.app.diagnostics.applyHeaderVariant(
         headerVariant, raw,
-        com.raddstream.app.http.HttpHeaders.correctedMediaHeaders(raw, fileUrl),
+        HttpHeaders.correctedMediaHeaders(raw, fileUrl),
     )
+
+    private fun registerMintedHeaders(minted: MintedRecipe) {
+        UrlHeaderRegistry.shared.register(minted.fileUrl, minted.headers)
+        minted.audioUrl?.let { UrlHeaderRegistry.shared.register(it, minted.headers) }
+        minted.subtitleUrl?.let { UrlHeaderRegistry.shared.register(it, minted.headers) }
+    }
     private val probeCap: Int =
         probeSeedBytesCap.coerceIn(8 * 1024, PROBE_MAX_BODY_BYTES)
 
@@ -1274,11 +1282,7 @@ class RecipeRunner(
                                     outcome.minted.fileUrl,
                                 ),
                             )
-                            com.raddstream.app.http
-                                .UrlHeaderRegistry.shared.register(
-                                    corrected.fileUrl,
-                                    corrected.headers,
-                                )
+                            registerMintedHeaders(corrected)
                             // Probe first small piece/manifest only,
                             // with ordered identity-shape retries
                             // on 403 / Referer-poison 429.
@@ -1545,8 +1549,7 @@ class RecipeRunner(
                 probe = shapedProbe
                 probeFailure = null
                 crowned = shaped
-                com.raddstream.app.http.UrlHeaderRegistry.shared
-                    .register(shaped.fileUrl, shaped.headers)
+                registerMintedHeaders(shaped)
                 break
             }
             probe = shapedProbe
@@ -1576,10 +1579,16 @@ class RecipeRunner(
         var sentRange = !manifestFirst
         var crossHostRedirect = false
         repeat(5) {
+            val hopHeaders = HttpHeaders.forTarget(
+                minted.headers,
+                minted.fileUrl,
+                url,
+                registeredExact = UrlHeaderRegistry.shared.isExactRegistered(url),
+            )
             val headers = if (sentRange) {
-                minted.headers + ("Range" to
+                hopHeaders + ("Range" to
                     "bytes=0-" + minOf(65_535, probeCap - 1))
-            } else minted.headers
+            } else hopHeaders
             val response = try {
                 fetchProbeWithTransientRetry(RecipeHttpRequest(
                     url = url, headers = headers,
@@ -1852,10 +1861,16 @@ class RecipeRunner(
     ): Pair<Pair<String, RecipeHttpResponse>?, RecipeFailure?> {
         var current = url
         repeat(6) {
+            val hopHeaders = HttpHeaders.forTarget(
+                minted.headers,
+                minted.fileUrl,
+                current,
+                registeredExact = UrlHeaderRegistry.shared.isExactRegistered(current),
+            )
             val headers = if (range) {
-                minted.headers + ("Range" to
+                hopHeaders + ("Range" to
                     "bytes=0-" + minOf(8_191, probeCap - 1))
-            } else minted.headers
+            } else hopHeaders
             val resp = try {
                 fetchProbeWithTransientRetry(RecipeHttpRequest(
                     url = current, headers = headers,
@@ -2190,8 +2205,7 @@ class RecipeRunner(
                             outcome.minted.fileUrl,
                         ),
                     )
-                    com.raddstream.app.http.UrlHeaderRegistry.shared
-                        .register(corrected.fileUrl, corrected.headers)
+                    registerMintedHeaders(corrected)
                     // Same ordered identity shapes as a first
                     // mint: re-mint must not re-die on a
                     // poisonous Referer/Sec-Fetch identity.

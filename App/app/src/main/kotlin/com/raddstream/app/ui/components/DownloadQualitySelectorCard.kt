@@ -103,7 +103,7 @@ fun downloadQualityCardModel(
             if (it.startsWith("≈") || it.startsWith("Copy size") ||
                 it.startsWith("Full size")
             ) it else "≈ $it"
-        } ?: "Size shown while saving"
+        } ?: "Size unknown"
     }
     // Per-band size only: a whole-copy size timed a 480p pick as
     // if it saved every quality in the copy.
@@ -242,19 +242,24 @@ fun DownloadQualitySelectorCard(
     val model = downloadQualityCardModel(row, measuredBytesPerSec)
     val pressSource = remember { MutableInteractionSource() }
     var deadTapped by remember(row.band, row.title) { mutableStateOf(false) }
+    val selectedFill = androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primary,
+        0.14f,
+    )
     Surface(
         onClick = { if (model.isDead) deadTapped = true else onClick() },
         interactionSource = pressSource,
         shape = RaddTokens.Shape.Group,
         color = if (isSelected || model.isRecommended) {
-            MaterialTheme.colorScheme.primaryContainer
+            selectedFill
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         border = if (isSelected || model.isRecommended) {
             BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
-            null
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         },
         modifier = modifier
             .fillMaxWidth()
@@ -279,6 +284,7 @@ fun DownloadQualitySelectorCard(
                         text = model.qualityTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -290,13 +296,13 @@ fun DownloadQualitySelectorCard(
                             color = if (isSelected || model.isRecommended) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                         ) {
                             Text(
                                 text = badge,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false,
                                 color = if (isSelected || model.isRecommended) {

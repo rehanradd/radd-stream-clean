@@ -1,10 +1,14 @@
 package com.raddstream.app.data.cache
 
 import com.raddstream.app.http.CookieSessionStore
+import com.raddstream.app.http.HttpHeaders
+import com.raddstream.app.http.LegHostFallback
+import com.raddstream.app.http.LegHostRegistry
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.player.GATE_REFUSED_HTTP_STATUS
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -78,7 +82,12 @@ class HlsAheadBuffer(
         maxWindowDurationMs: Long? = null,
     ): Result = withContext(Dispatchers.IO) {
         if (!workDir.exists()) workDir.mkdirs()
-        val manifestHeaders = headers.ifEmpty { UrlHeaderRegistry.shared.resolve(manifestUrl) }
+        val rawManifestHeaders = headers.ifEmpty { UrlHeaderRegistry.shared.resolve(manifestUrl) }
+        val manifestHeaders = if (rawManifestHeaders.isEmpty()) {
+            emptyMap()
+        } else {
+            HttpHeaders.correctedMediaHeaders(rawManifestHeaders, manifestUrl)
+        }
         val loaded = loadMediaPlaylist(manifestUrl, manifestHeaders)
         if (loaded.gated) {
             return@withContext Result(
@@ -137,7 +146,7 @@ class HlsAheadBuffer(
                 // Buffering yield: seed segments wait out a player
                 // stall (bounded per episode, PlaybackYield).
                 com.raddstream.app.data.downloads.PlaybackBufferingGate.awaitYield()
-                outcome = downloadSegment(url, localFile, manifestHeaders)
+                outcome = downloadSegment(url, localFile, manifestHeaders, manifestUrl)
                 if (outcome == SegmentOutcome.Saved ||
                     outcome == SegmentOutcome.Cancelled
                 ) break
@@ -150,7 +159,7 @@ class HlsAheadBuffer(
                     if (i == startSegmentIndex) startDead = true
                 }
                 SegmentOutcome.Failed -> lastError = "segment_io"
-                SegmentOutcome.Cancelled -> throw kotlinx.coroutines.CancellationException("cancelled")
+                SegmentOutcome.Cancelled -> throw CancellationException("cancelled")
             }
         }
 
@@ -173,59 +182,131 @@ class HlsAheadBuffer(
 
     private enum class SegmentOutcome { Saved, Dead, Failed, Cancelled }
 
+    private fun headersForLeg(
+        targetUrl: String,
+        anchorUrl: String,
+        baseHeaders: Map<String, String>,
+    ): Map<String, String> {
+        val registered = if (UrlHeaderRegistry.shared.isExactRegistered(targetUrl)) {
+            UrlHeaderRegistry.shared.resolve(targetUrl)
+        } else {
+            emptyMap()
+        }
+        return if (registered.isNotEmpty()) {
+            HttpHeaders.correctedMediaHeaders(registered, targetUrl)
+        } else if (baseHeaders.isEmpty()) {
+            emptyMap()
+        } else {
+            HttpHeaders.forTarget(
+                HttpHeaders.correctedMediaHeaders(baseHeaders, anchorUrl),
+                anchorUrl,
+                targetUrl,
+                registeredExact = false,
+            )
+        }
+    }
+
+    private suspend fun <T> executeWithLegFallback(
+        url: String,
+        anchorUrl: String,
+        baseHeaders: Map<String, String>,
+        block: suspend (targetUrl: String, targetHeaders: Map<String, String>) -> T,
+    ): T {
+        val primaryHeaders = headersForLeg(url, anchorUrl, baseHeaders)
+        val knownSwap = LegHostRegistry.shared.knownSwapFor(url)
+        if (knownSwap != null) {
+            try {
+                return block(knownSwap, headersForLeg(knownSwap, anchorUrl, baseHeaders))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: IOException) {
+                if (!LegHostFallback.isDnsOrConnectFailure(e)) throw e
+                return block(url, primaryHeaders).also {
+                    LegHostRegistry.shared.forgetSwap(url)
+                }
+            }
+        }
+        return try {
+            block(url, primaryHeaders)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: IOException) {
+            val fallback = if (LegHostFallback.isDnsOrConnectFailure(e)) {
+                LegHostRegistry.shared.fallbackFor(url)
+            } else {
+                null
+            } ?: throw e
+            try {
+                block(fallback, headersForLeg(fallback, anchorUrl, baseHeaders)).also {
+                    LegHostRegistry.shared.noteSwap(url, fallback)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (retryError: IOException) {
+                e.addSuppressed(retryError)
+                throw e
+            }
+        }
+    }
 
     private suspend fun downloadSegment(
         url: String,
         dest: File,
         headers: Map<String, String> = emptyMap(),
+        anchorUrl: String = url,
     ): SegmentOutcome {
         val tmp = File(dest.absolutePath + ".part")
-        val request = Request.Builder().url(url)
-            .applyPerItemHeaders(headers, url)
-            .build()
-        var response: okhttp3.Response? = null
-        try {
-            response = client.newCall(request).execute()
-            CookieSessionStore.shared.harvestFrom(url, response)
-            if (response.code == 403 || response.code == 404 || response.code == 410) {
-                return SegmentOutcome.Dead
-            }
-            if (!response.isSuccessful) return SegmentOutcome.Failed
-            val input = response.body?.byteStream() ?: return SegmentOutcome.Failed
-            tmp.outputStream().use { out ->
-                val buf = ByteArray(RangeByteFetcher.CHUNK_BYTES)
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val n = input.read(buf)
-                    if (n == -1) break
-                    out.write(buf, 0, n)
+        return try {
+            executeWithLegFallback(url, anchorUrl, headers) { targetUrl, targetHeaders ->
+                val request = Request.Builder().url(targetUrl)
+                    .applyPerItemHeaders(targetHeaders, targetUrl)
+                    .build()
+                var response: okhttp3.Response? = null
+                try {
+                    response = client.newCall(request).execute()
+                    CookieSessionStore.shared.harvestFrom(targetUrl, response)
+                    if (response.code == 403 || response.code == 404 || response.code == 410) {
+                        return@executeWithLegFallback SegmentOutcome.Dead
+                    }
+                    if (!response.isSuccessful) return@executeWithLegFallback SegmentOutcome.Failed
+                    val input = response.body?.byteStream()
+                        ?: return@executeWithLegFallback SegmentOutcome.Failed
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(RangeByteFetcher.CHUNK_BYTES)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val n = input.read(buf)
+                            if (n == -1) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                    if (tmp.renameTo(dest)) SegmentOutcome.Saved else SegmentOutcome.Failed
+                } finally {
+                    try {
+                        response?.close()
+                    } catch (_: IOException) {
+                    }
+                    if (tmp.exists() && !dest.exists()) tmp.delete()
                 }
             }
-            return if (tmp.renameTo(dest)) SegmentOutcome.Saved else SegmentOutcome.Failed
-        } catch (ce: kotlinx.coroutines.CancellationException) {
+        } catch (ce: CancellationException) {
             throw ce
-        } catch (io: IOException) {
-            return SegmentOutcome.Failed
-        } finally {
-            try {
-                response?.close()
-            } catch (_: IOException) {
-            }
-            if (tmp.exists() && !dest.exists()) tmp.delete()
+        } catch (_: IOException) {
+            SegmentOutcome.Failed
         }
     }
 
     /** Fetch a media playlist; if the URL is a master, descend to the highest-bandwidth variant. */
     private suspend fun loadMediaPlaylist(url: String, headers: Map<String, String> = emptyMap()): ManifestLoad {
-        val first = fetchText(url, headers)
+        val first = fetchText(url, headers, anchorUrl = url)
         if (first.gated) return ManifestLoad(null, gated = true)
         val firstPlaylist = first.playlist ?: return ManifestLoad(null, gated = false)
         if (!HlsPlaylist.isMaster(firstPlaylist.text)) return ManifestLoad(firstPlaylist, gated = false)
         val variant = pickVariantUrl(firstPlaylist.text, firstPlaylist.finalUrl)
             ?: return ManifestLoad(firstPlaylist, gated = false)
         // The variant is a second playlist of the same link: it carries
-        // the same per-URL headers as the master.
-        val second = fetchText(variant, headers)
+        // the same per-URL headers as the master, gated by Batch E.
+        val second = fetchText(variant, headers, anchorUrl = url)
         if (second.gated) return ManifestLoad(null, gated = true)
         return ManifestLoad(second.playlist ?: firstPlaylist, gated = false)
     }
@@ -236,36 +317,49 @@ class HlsAheadBuffer(
     /** One text fetch: the playlist when the fetch succeeded, and whether it was gate-refused. */
     private data class TextFetch(val playlist: FetchedPlaylist?, val gated: Boolean)
 
-    private suspend fun fetchText(url: String, headers: Map<String, String> = emptyMap()): TextFetch {
-        val request = Request.Builder().url(url)
-            .applyPerItemHeaders(headers, url)
-            .build()
-        var response: okhttp3.Response? = null
+    private suspend fun fetchText(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        anchorUrl: String = url,
+    ): TextFetch {
         return try {
-            response = client.newCall(request).execute()
-            CookieSessionStore.shared.harvestFrom(url, response)
-            if (response.isSuccessful) {
-                val body = response.body?.string() ?: return TextFetch(null, gated = false)
-                // The URL the bytes actually came from: after our redirector's 302 this
-                // is the playlist host, and relative segment refs resolve against it.
-                TextFetch(FetchedPlaylist(body, response.request.url.toString()), gated = false)
-            } else {
-                // A 402 that arrived without a redirect is OUR gate refusing the
-                // rung; a 402 after a redirect is upstream's, and stays a plain
-                // unreachable manifest.
-                TextFetch(
-                    null,
-                    gated = response.code == GATE_REFUSED_HTTP_STATUS &&
-                        response.request.url.toString() == url,
-                )
+            executeWithLegFallback(url, anchorUrl, headers) { targetUrl, targetHeaders ->
+                val request = Request.Builder().url(targetUrl)
+                    .applyPerItemHeaders(targetHeaders, targetUrl)
+                    .build()
+                var response: okhttp3.Response? = null
+                try {
+                    response = client.newCall(request).execute()
+                    CookieSessionStore.shared.harvestFrom(targetUrl, response)
+                    val finalUrl = response.request.url.toString()
+                    if (response.isSuccessful) {
+                        LegHostRegistry.shared.noteLivePlaylist(finalUrl)
+                        val body = response.body?.string()
+                            ?: return@executeWithLegFallback TextFetch(null, gated = false)
+                        // The URL the bytes actually came from: after our redirector's 302 this
+                        // is the playlist host, and relative segment refs resolve against it.
+                        TextFetch(FetchedPlaylist(body, finalUrl), gated = false)
+                    } else {
+                        // A 402 that arrived without a redirect is OUR gate refusing the
+                        // rung; a 402 after a redirect is upstream's, and stays a plain
+                        // unreachable manifest.
+                        TextFetch(
+                            null,
+                            gated = response.code == GATE_REFUSED_HTTP_STATUS &&
+                                finalUrl == targetUrl,
+                        )
+                    }
+                } finally {
+                    try {
+                        response?.close()
+                    } catch (_: IOException) {
+                    }
+                }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: IOException) {
             TextFetch(null, gated = false)
-        } finally {
-            try {
-                response?.close()
-            } catch (_: IOException) {
-            }
         }
     }
 

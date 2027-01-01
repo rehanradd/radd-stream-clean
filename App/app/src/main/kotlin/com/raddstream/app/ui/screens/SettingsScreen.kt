@@ -39,9 +39,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
@@ -136,7 +138,6 @@ import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.share.LanShareStatus
-import com.raddstream.app.ui.components.AuroraBackground
 import com.raddstream.app.ui.components.KidsForgotPinDialog
 import com.raddstream.app.ui.components.PinPadDialog
 import com.raddstream.app.ui.components.RaddSnackbarHost
@@ -144,7 +145,6 @@ import com.raddstream.app.ui.components.RaddTextSelection
 import com.raddstream.app.ui.components.RaddDialogTitle
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.components.showRaddSnackbar
-import com.raddstream.app.ui.theme.RaddChipBorderSoft
 import com.raddstream.app.ui.theme.RaddCoral400
 import com.raddstream.app.ui.theme.RaddTextFamily
 import com.raddstream.app.ui.layout.ResponsiveLayout
@@ -334,6 +334,10 @@ internal val settingsSearchAdvancedKeywords = listOf(
 internal fun dataSaverSubtitle(on: Boolean): String =
     if (on) "On: Auto starts in low quality on mobile data. Your quality pick stays."
     else "Off: Auto may start in higher quality on mobile data."
+
+internal fun postersOnMobileDataSubtitle(on: Boolean): String =
+    if (on) "On: smaller posters on mobile data to save bandwidth."
+    else "Off: full-size posters on mobile data."
 
 internal fun autoplayNextSubtitle(on: Boolean): String =
     if (on) "On: next episode starts by itself."
@@ -782,76 +786,73 @@ internal fun SettingsContent(
 
     RaddTextSelection {
     Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
-        // CL-7: the screen's title says "Settings" and so does its nav tab —
-        // the title is paint, not a second announcement. The same treatment
-        // applies to any other screen whose TopAppBar title exactly matches its
-        // nav-tab label; Settings was the one Robo flagged.
-        // Review fix: the screen title is 24sp SemiBold (headlineSmall), not
-        // the 22sp default — the hierarchy's top rung.
         topBar = {
-            TopAppBar(
-                // b3729 large font: opaque bar + height floor + one-line
-                // title (the Profile pattern) — the transparent bar let
-                // scrolled cards paint through/over the title at 1.3x+.
-                modifier = Modifier.heightIn(min = 64.dp),
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = {
-                    Text(
-                        com.raddstream.app.ui.theme.LocalAppDesign.current
-                            .settingsTitle.ifBlank { "Settings" },
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                },
-                navigationIcon = {
-                    // P0-1: Settings is a push destination from the Profile
-                    // hub now, not a tab — a pushed Settings needs a way
-                    // back. Null keeps the old tab look for previews and
-                    // tests that render the content standalone.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = RaddTokens.Space.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     onBackClick?.let { back ->
-                        IconButton(onClick = back) {
+                        IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_arrow_left),
                                 contentDescription = "Back",
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
                             )
                         }
                     }
-                },
-            )
+                    Text(
+                        com.raddstream.app.ui.theme.LocalAppDesign.current
+                            .settingsTitle.ifBlank { "Settings" },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = if (onBackClick == null) RaddTokens.Space.Md else 0.dp)
+                            .clearAndSetSemantics { },
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
         },
     ) { contentPadding ->
-        // ST6: the error overlay lives in this Box, over the dimmed column — the J1
-        // pattern: the settings stay visible behind the scrim, never a blank screen,
-        // and the scrim eats taps so nothing behind the card can be tapped by mistake.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(contentPadding),
         ) {
-            AuroraBackground()
-            // Settings review (Nov 2026, D3): the top fade is gone. It was
-            // drawn on the scrolling column itself, so it scrolled away with
-            // the content it was meant to veil — at rest it put a veil over
-            // the top of the first heading, and while scrolling it did
-            // nothing at all. The column's 24dp top air is what keeps the
-            // sections off the app bar now.
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    // 3685: edge-to-edge + no imePadding = keyboard
-                    // covered account fields/buttons/nav.
                     .imePadding()
                     .verticalScroll(scrollState)
-                    // Phone gutter 12 (shipped); foldable/tablet centre
-                    // a readable settings column (ResponsiveLayout) so
-                    // label/value rows stay in one glance.
                     .padding(
                         start = maxOf(
                             RaddTokens.Space.Gutter,
@@ -865,20 +866,13 @@ internal fun SettingsContent(
                                 LocalConfiguration.current.screenWidthDp,
                             ).dp,
                         ),
-                        top = RaddTokens.Space.Md,
-                        bottom = 96.dp, // token-exempt: last card/Kids Lock clear nav+gesture
+                        top = RaddTokens.Space.Sm,
+                        bottom = 96.dp,
                     )
                     .onGloballyPositioned { columnTopInWindow = it.boundsInWindow().top }
                     .alpha(if (state.loadError != null) 0.38f else 1f),
-                // Launch polish (13 Dec 2026): groups breathe — 20dp
-                // between surfaces, so each group reads as one card.
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
-            // ST5: the search field — a pill with a search icon and a clear
-            // button. It filters the ~15 cards below by title + keywords;
-            // empty groups hide, and a query that matches nothing gets a
-            // no-results state with a Clear search. The placeholder is the
-            // TalkBack label — a TextField announces its placeholder as its name.
             TextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
@@ -894,7 +888,7 @@ internal fun SettingsContent(
                         painter = painterResource(R.drawable.ic_action_search),
                         contentDescription = "Search",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
@@ -912,14 +906,27 @@ internal fun SettingsContent(
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 shape = RaddTokens.Shape.Pill,
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = MaterialTheme.colorScheme.primary,
                 ),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .border(
+                        RaddTokens.Border.Hairline,
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                Color.White.copy(alpha = 0.10f),
+                            ),
+                        ),
+                        RaddTokens.Shape.Pill,
+                    ),
             )
 
             SettingsGroup(index = 0, visible = showAccountGroup) {
@@ -982,9 +989,6 @@ internal fun SettingsContent(
                     // ── The optional sync account ──────────────────────────────
                     SettingsCard(title = "Account", showTitle = false) {
                         val account = state.account
-                        // 2027 account hero: avatar tile + state in one row.
-                        // Replaces group header + intro line + card title
-                        // all saying "Account"/guest in one viewport.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -992,28 +996,47 @@ internal fun SettingsContent(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(52.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_action_user),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(26.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    if (account.signedIn) "Signed in" else "Without account",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+                                ) {
+                                    Text(
+                                        if (account.signedIn) "Signed in" else "Without account",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RaddTokens.Shape.Pill)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            if (account.signedIn) "SYNCED" else "GUEST",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10)),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
                                 Text(
                                     if (account.signedIn) {
-                                        "Signed in — your list saves to your account."
+                                        "Your list & preferences sync automatically."
                                     } else {
                                         "Works without account."
                                     },
@@ -1022,12 +1045,6 @@ internal fun SettingsContent(
                             }
                         }
 
-                        // 23 Dec: no Dashboard/Profile tiles here — the
-                        // Profile hub (where Settings is pushed from)
-                        // already owns both doors; repeating them in
-                        // the Account card was duplicate navigation.
-
-                        // ── the free days this install was granted ───────────────────────
                         account.trialSecondsLeft?.let { secondsLeft ->
                             val daysLeft = account.trialDays ?: 0
                             Text(
@@ -1044,38 +1061,35 @@ internal fun SettingsContent(
                             }
                         }
 
-
-                        // UI-fix P1-T1: progressive disclosure. A guest sees "Sign in"
-                        // and "Sign up" only — the key field, the label and the
-                        // long warnings wait behind the Sign in tap. A signed-in viewer
-                        // sees Sync / Sign out, and the key hint, label and phone+PIN
-                        // link wait behind "Account details".
                         if (!account.signedIn) {
                             if (!showSignInForm) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                                 ) {
                                     Button(
                                         shape = RaddTokens.Shape.Pill,
                                         onClick = { showSignInForm = true },
                                         enabled = !account.isBusy,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = Color(0xFF0A1F18),
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-
                                     ) {
-                                        Text("Sign in")
+                                        Text("Sign in", fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
+                                        shape = RaddTokens.Shape.Pill,
                                         onClick = actions.onCreateAccount,
                                         enabled = !account.isBusy,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-
                                     ) {
-                                        // P2 (Nov 2026): "Create account" wrapped to two
-                                        // lines ("Create / account") in this half-width
-                                        // button — "Sign up" is the same door
-                                        // (onCreateAccount), one line at any font scale.
-                                        Text("Sign up")
+                                        Text("Sign up", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             } else {
@@ -1375,79 +1389,61 @@ internal fun SettingsContent(
                     iconRes = R.drawable.ic_action_sliders,
                 )
                 if (showContentPreference) {
-                    // The region row lives in its own card under Watching, not
-                    // buried in Playback & Display: it is the one row the viewer needs
-                    // after every region change, and it must be findable without
-                    // scrolling past a dozen cards (Session 114).
-                    // F5b (Batch A): the old title "Watching region" named a setting the
-                    // card does not hold — the card picks the viewer's content
-                    // preference (which region's catalog defaults apply), not a region
-                    // to watch. The title now says what the card is.
-                    // Mockup: the card carries its globe icon at the top-right, and
-                    // the change link reads as a jade link with an arrow.
-                    // 2027: one compact nav row — value + chevron right.
                     SettingsNavRow(
                         title = "What you watch",
-                        subtitle = RegionChoices.byId(state.userRegion).preferenceLine(),
+                        subtitle = "Catalog region · ${RegionChoices.byId(state.userRegion).tagline}",
                         iconRes = R.drawable.ic_action_globe,
                         actionLabel = "Change",
                         onClick = onOpenRegionChoice,
                         value = RegionChoices.byId(state.userRegion).title,
+                        divider = false,
                     )
                 }
                 if (showLanguages) {
-                    // ── Languages ──────────────────────────────────────────────
-                    // The ONE place that shows the languages in force. The Region
-                    // card picks them, the player sheet changes them mid-title, and
-                    // the Languages screen changes them here — all three write the
-                    // same keys, and this card shows the effective values, so a
-                    // viewer never has to guess which one won.
-                    // Mockup: the card carries its translate icon at the top-right.
+                    val audioDisplay = com.raddstream.app.network.models.WireText
+                        .languageDisplayName(state.prefs.audioLanguage) ?: state.prefs.audioLanguage
+                    val subDisplay = com.raddstream.app.network.models.WireText
+                        .languageDisplayName(state.prefs.subtitleLang) ?: state.prefs.subtitleLang
                     SettingsNavRow(
                         title = "Languages",
-                        subtitle = "Sound: ${state.prefs.audioLanguage} · " +
-                            "Subtitles: ${state.prefs.subtitleLang}.",
+                        subtitle = "Audio: $audioDisplay · Subtitles: $subDisplay",
                         iconRes = R.drawable.ic_player_subtitles,
                         actionLabel = "Change languages",
                         onClick = onOpenLanguages,
+                        divider = false,
                     )
                 }
                 if (showPlaybackDisplay) {
-                    SettingsCard(title = "Screen", iconRes = R.drawable.ic_action_sun) {
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
+                    SettingsCard(title = "Display & data", iconRes = R.drawable.ic_action_sun) {
                         PreferenceRowTitle("Poster quality")
                         ChipRow(ImageQuality.entries.toList().map { it.label }, ImageQuality.entries.indexOf(state.prefs.imageQuality)) { idx ->
                             actions.onSetImageQuality(ImageQuality.entries.toList()[idx])
                         }
-                        // UI audit (Nov 2026, Settings #2): the row never said what
-                        // "Battery saver" does. It caps posters at 240px
-                        // (UserPreferences.posterMaxWidthPx) against 640px High /
-                        // 400px Medium — smaller posters, less data and battery.
                         Text(
-                            "Save battery: small posters.",
+                            text = when (state.prefs.imageQuality) {
+                                ImageQuality.AUTO -> "Adjusts automatically based on your connection."
+                                ImageQuality.HIGH -> "Sharpest posters — uses more data."
+                                ImageQuality.MEDIUM -> "Balanced poster quality and data use."
+                                ImageQuality.LOW -> "Smaller posters to save data and battery."
+                            },
                             style = settingsHelperStyle(),
                         )
 
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        // Review fix: the title above this toggle repeated its own
-                        // label ("Poster loading on mobile data" over "Load poster
-                        // images over mobile data") — the toggle stands alone now,
-                        // with a one-line helper in plain words.
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         SwitchRow(
                             checked = state.prefs.downloadOnMobileData,
                             onCheckedChange = actions.onSetDownloadOnMobileData,
                             label = "Posters on mobile data",
-                            subtitle = "Small posters only.",
+                            subtitle = postersOnMobileDataSubtitle(state.prefs.downloadOnMobileData),
                             iconRes = R.drawable.ic_action_film,
                         )
-                        // A keep is gated by the Wi-Fi-only switch in the Offline card above,
-                        // not by this one — this switch only ever governed the thumbnails.
-
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        // Review fix: same shape as the poster toggle — the "Data
-                        // saver" title repeated the switch label, and the helper
-                        // exposed server jargon ("the server is asked for its
-                        // data-saving copy"). One line, plain words.
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         SwitchRow(
                             checked = state.prefs.dataSaver,
                             onCheckedChange = actions.onSetDataSaver,
@@ -1455,53 +1451,45 @@ internal fun SettingsContent(
                             subtitle = dataSaverSubtitle(state.prefs.dataSaver),
                             iconRes = R.drawable.ic_action_bar_chart,
                         )
-                        // Data Saver mode (Dec 2026): the "Data used" readout
-                        // — this session and all time, watched vs downloaded.
-                        // A fresh install reads "0 B" everywhere, never blank.
-                        Text(
-                            "This session: ${QualityOption.formatBytes(state.dataUsage.sessionStreamedBytes)} watched · ${QualityOption.formatBytes(state.dataUsage.sessionDownloadedBytes)} downloaded",
-                            style = settingsHelperStyle(),
-                        )
-                        Text(
-                            "All time: ${QualityOption.formatBytes(state.dataUsage.totalStreamedBytes)} watched · ${QualityOption.formatBytes(state.dataUsage.totalDownloadedBytes)} downloaded",
-                            style = settingsHelperStyle(),
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.04f))
+                                .border(
+                                    RaddTokens.Border.Hairline,
+                                    Color.White.copy(alpha = 0.08f),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                )
+                                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                "This session: ${QualityOption.formatBytes(state.dataUsage.sessionStreamedBytes)} watched · ${QualityOption.formatBytes(state.dataUsage.sessionDownloadedBytes)} downloaded",
+                                style = settingsHelperStyle(),
+                            )
+                            Text(
+                                "All time: ${QualityOption.formatBytes(state.dataUsage.totalStreamedBytes)} watched · ${QualityOption.formatBytes(state.dataUsage.totalDownloadedBytes)} downloaded",
+                                style = settingsHelperStyle(),
+                            )
+                        }
 
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        // Frame-audit O2 (29 Nov 2026): the old title
-                        // read as if every download self-deletes in hours.
-                        // The TTL only ever ages auto-fetched previews — a
-                        // file the viewer explicitly kept is never
-                        // auto-deleted (TtlPolicy) — so the title says
-                        // previews, and the helper says what happens to
-                        // each kind, plainly.
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         PreferenceRowTitle("Keep short previews")
                         ChipRow(KeepTtl.entries.map { it.label }, KeepTtl.entries.indexOf(state.prefs.keepTtl)) { idx ->
                             actions.onSetKeepTtl(KeepTtl.entries.toList()[idx])
                         }
-                        // The retention is temp/cache-scoped (verified against
-                        // TtlPolicy: the sweep only ever ages AUTO_PREVIEW bytes,
-                        // and a file the viewer explicitly kept is never
-                        // auto-deleted) — so the label says what it is, plainly.
                         Text(
                             "Previews delete by themselves.",
                             style = settingsHelperStyle(),
                         )
-
                     }
                 }
                 if (showAudio) {
-                    // P1-15 (audit B-18): the 0–200% audio boost lives here
-                    // now — its own Audio card, not a row inside Playback &
-                    // display and not a slider in the player. The player only
-                    // reads the stored level; this is the one place that
-                    // writes it. Past 100% the gain is software boost, so the
-                    // warning shows only while the level is above 100%.
                     SettingsCard(title = "Sound", iconRes = R.drawable.ic_player_volume_up) {
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        // Mockup: the title and its percent share one row, the slider
-                        // runs full-width below them. The percent stays neutral (M8):
-                        // a readout is not a primary action, so it does not take jade.
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1509,83 +1497,50 @@ internal fun SettingsContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 PreferenceRowTitle("Sound level")
-                                Text(
-                                    audioLevelPercent(state.prefs.audioBoost),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                val isBoosted = state.prefs.audioBoost > 1f
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RaddTokens.Shape.Pill)
+                                        .background(
+                                            if (isBoosted) RaddCoral400.copy(alpha = 0.16f)
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        audioLevelPercent(state.prefs.audioBoost),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isBoosted) RaddCoral400 else MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
-                            // Review fix: what the slider adjusts, in one line — the
-                            // app's own playback volume, riding on the device volume.
                             Text(
-                                "With phone volume.",
+                                "With phone volume · Saved on this phone.",
                                 style = settingsHelperStyle(),
                             )
-                            // Review fix: the thumb at 100% used to sit ~16dp from
-                            // the screen edge, inside the back-gesture zone. The
-                            // track is inset 12dp inside the 16dp card padding —
-                            // 28dp from the viewport edge — and the touch area is
-                            // 48dp tall.
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                // ST-8 (Dec 2026): a drag moves the painted
-                                // level only; the store is written once, when
-                                // the thumb is released.
-                                Slider(
-                                    value = audioSliderValue.coerceIn(0f, AudioBoostUi.MAX_OFFERED_LEVEL),
-                                    onValueChange = { value ->
-                                        audioSliderValue = value
-                                        actions.onSetAudioBoostPreview(value)
-                                    },
-                                    onValueChangeFinished = { actions.onSetAudioBoost(audioSliderValue) },
-                                    valueRange = 0f..AudioBoostUi.MAX_OFFERED_LEVEL,
-                                    steps = 39, // 5% stops, 100% is a stop
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        activeTickColor = MaterialTheme.colorScheme.onPrimary,
-                                        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
-                                )
-                            }
+                            SettingsCompactSlider(
+                                value = audioSliderValue.coerceIn(0f, AudioBoostUi.MAX_OFFERED_LEVEL),
+                                onValueChange = { value ->
+                                    audioSliderValue = value
+                                    actions.onSetAudioBoostPreview(value)
+                                },
+                                onValueChangeFinished = { actions.onSetAudioBoost(audioSliderValue) },
+                                valueRange = 0f..AudioBoostUi.MAX_OFFERED_LEVEL,
+                                steps = 39,
+                                warningHighlight = audioSliderValue > 1f,
+                            )
                         }
-                        // Still worth saying: the boost rides on the viewer's own
-                        // system volume, so the caption states what is applied, not
-                        // what was asked — and the applied total is the requested
-                        // level, the part above the player's ceiling coming from the
-                        // enhancement processor.
-                        Text(
-                            AudioBoostUi.honestSummary(state.prefs.audioBoost, 1f),
-                            style = settingsHelperStyle(),
-                        )
                         if (state.prefs.audioBoost > 1f) {
                             Text(
-                                "Too loud can hurt your ears.",
+                                "${AudioBoostUi.honestSummary(state.prefs.audioBoost, 1f)} Too loud can hurt your ears.",
                                 style = settingsHelperStyle(),
+                                color = RaddCoral400,
                             )
                         }
-
-                        Text(
-                            "Saved on this phone.",
-                            style = settingsHelperStyle(),
-                        )
                     }
                 }
                 if (showPlayer) {
-                    // ── Player defaults ──────────────────────────────────────
-                    // The switches the player itself obeys (plan §5 step 10, P36): autoplay-next
-                    // gates the auto-advance, autoplay-previews gates the Home hero, default
-                    // quality is the rung a new title starts on when Play was Auto, and subtitle
-                    // size is the same number the player sheet's slider writes.
                     SettingsCard(title = "Player", iconRes = R.drawable.ic_player_play) {
                         SwitchRow(
                             checked = state.prefs.autoplayNext,
@@ -1594,6 +1549,10 @@ internal fun SettingsContent(
                             subtitle = autoplayNextSubtitle(state.prefs.autoplayNext),
                             iconRes = R.drawable.ic_player_skip_next,
                         )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         SwitchRow(
                             checked = state.prefs.autoplayPreviews,
                             onCheckedChange = actions.onSetAutoplayPreviews,
@@ -1601,9 +1560,10 @@ internal fun SettingsContent(
                             subtitle = autoplayPreviewsSubtitle(state.prefs.autoplayPreviews),
                             iconRes = R.drawable.ic_player_play,
                         )
-                        // P2-5 (B-23): auto-enter picture-in-picture, on by
-                        // default for VOD. The system setting still wins at
-                        // entry time, and live never auto-enters.
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         SwitchRow(
                             checked = state.prefs.autoPip,
                             onCheckedChange = actions.onSetAutoPip,
@@ -1612,82 +1572,65 @@ internal fun SettingsContent(
                             iconRes = R.drawable.ic_player_pip,
                         )
 
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         PreferenceRowTitle("Quality")
                         val qualityBands = listOf("auto", "480p", "720p", "1080p", "2160p")
                         val qualityLabels = listOf("Auto", "480p", "720p", "1080p", "4K")
                         ChipRow(qualityLabels, qualityBands.indexOf(state.prefs.defaultQuality).coerceAtLeast(0)) { idx ->
                             actions.onSetDefaultQuality(qualityBands[idx])
                         }
-                        // UI audit (Nov 2026, Settings #3): "Auto lets the player
-                        // pick" never said what Auto starts at on Wi-Fi. Player-side
-                        // confirmation (PlayerPolicyBridge.configure, Start-low):
-                        // Auto arms on the cheapest rung and climbs on measured
-                        // throughput — so Auto starts low. A fixed choice keeps its
-                        // band exactly.
                         Text(
                             "Auto fits your internet.",
                             style = settingsHelperStyle(),
                         )
 
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        PreferenceRowTitle("Subtitle size")
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                "${state.prefs.subtitleSizePercent}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            // Parent fixup (Nov 2026): the same edge hazard the
-                            // Audio slider had — the thumb at 100% sat ~16dp from
-                            // the screen edge, inside the back-gesture zone. Same
-                            // fix: the track is inset 12dp inside the 16dp card
-                            // padding (28dp from the viewport edge) and the touch
-                            // area is 48dp tall. The % label keeps its place at the
-                            // row's start; only the slider moves.
+                            PreferenceRowTitle("Subtitle size")
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                contentAlignment = Alignment.Center,
+                                    .clip(RaddTokens.Shape.Pill)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
                             ) {
-                                // ST-8 (Dec 2026): same as the audio slider —
-                                // preview while dragging, persist on release.
-                                Slider(
-                                    value = subtitleSliderValue,
-                                    onValueChange = { value ->
-                                        subtitleSliderValue = value
-                                        actions.onSetSubtitleSizePreview(value.toInt())
-                                    },
-                                    onValueChangeFinished = {
-                                        actions.onSetSubtitleSize(subtitleSliderValue.toInt())
-                                    },
-                                    valueRange = 50f..200f,
-                                    steps = 29, // 5% stops
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        activeTickColor = MaterialTheme.colorScheme.onPrimary,
-                                        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
+                                Text(
+                                    "${state.prefs.subtitleSizePercent}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
+                        SettingsCompactSlider(
+                            value = subtitleSliderValue,
+                            onValueChange = { value ->
+                                subtitleSliderValue = value
+                                actions.onSetSubtitleSizePreview(value.toInt())
+                            },
+                            onValueChangeFinished = {
+                                actions.onSetSubtitleSize(subtitleSliderValue.toInt())
+                            },
+                            valueRange = 50f..200f,
+                            steps = 29,
+                        )
                         Text(
                             "Starts from next video.",
                             style = settingsHelperStyle(),
                         )
-                        // APK4634: style beside size — black plate
-                        // was player-sheet only, Settings showed
-                        // size alone. Same store as the sheet.
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                            thickness = RaddTokens.Divider.Hairline,
+                        )
                         SwitchRow(
                             checked = state.prefs.subtitleBackground,
                             onCheckedChange = actions.onSetSubtitleBackground,
@@ -1696,10 +1639,6 @@ internal fun SettingsContent(
                             iconRes = R.drawable.ic_player_subtitles,
                         )
                     }
-
-                    // MX #7 — Kids Lock: the parent PIN + mode. Its card owns the
-                    // whole flow (setup, enter, exit, change, remove); the pad is
-                    // PinPadDialog, the decisions are KidsLockViewModel's.
                 }
                 if (showKidsLock) {
                     // ST-5 (Dec 2026): the deep-link target from Profile's
@@ -1743,7 +1682,6 @@ internal fun SettingsContent(
                                 "Downloads and phone space.",
                                 style = settingsHelperStyle(),
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
                             SwitchRow(
                                 checked = state.prefs.wifiOnlyDownloads,
                                 onCheckedChange = actions.onSetWifiOnlyDownloads,
@@ -1751,7 +1689,10 @@ internal fun SettingsContent(
                                 subtitle = wifiOnlyDownloadsSubtitle(state.prefs.wifiOnlyDownloads),
                                 iconRes = R.drawable.ic_action_download,
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                                thickness = RaddTokens.Divider.Hairline,
+                            )
                             SwitchRow(
                                 checked = state.prefs.autoDeleteWatched,
                                 onCheckedChange = actions.onSetAutoDeleteWatched,
@@ -1759,7 +1700,10 @@ internal fun SettingsContent(
                                 subtitle = "Finished downloads delete themselves.",
                                 iconRes = R.drawable.ic_action_history,
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                                thickness = RaddTokens.Divider.Hairline,
+                            )
                             SwitchRow(
                                 checked = state.prefs.smartDownloadsEnabled,
                                 onCheckedChange = actions.onSetSmartDownloadsEnabled,
@@ -1767,7 +1711,10 @@ internal fun SettingsContent(
                                 subtitle = "Next episode saves on Wi-Fi.",
                                 iconRes = R.drawable.ic_action_star,
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                                thickness = RaddTokens.Divider.Hairline,
+                            )
                             SwitchRow(
                                 checked = state.prefs.smartDownloadScheduleEnabled,
                                 onCheckedChange =
@@ -1778,15 +1725,10 @@ internal fun SettingsContent(
                                 ),
                                 iconRes = R.drawable.ic_action_history,
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
-                            // REA #5 (Netflix, Nov 2026): the Downloads For You
-                            // budget — how much space the automatic downloads may
-                            // use. The runner counts only episodes still on the
-                            // device, and an episode whose size the server never
-                            // stated counts as nothing, never as a guess.
-                            // UI audit (Nov 2026, Settings #4): the budget label was
-                            // a grey 12sp caption while every other ChipRow title
-                            // uses PreferenceRowTitle — the chips looked untitled.
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                                thickness = RaddTokens.Divider.Hairline,
+                            )
                             PreferenceRowTitle("Most auto downloads")
                             ChipRow(
                                 options = DOWNLOADS_FOR_YOU_CAP_OPTIONS_GB.map { "$it GB" },
@@ -1801,14 +1743,14 @@ internal fun SettingsContent(
                                 "Full? Delete an episode or allow more.",
                                 style = settingsHelperStyle(),
                             )
-                            Spacer(Modifier.height(RaddTokens.Space.Sm))
                             SettingsNavRow(
                                 title = "View downloads",
                                 subtitle = null,
                                 iconRes = R.drawable.ic_action_folder,
                                 actionLabel = "View downloads",
                                 onClick = onOpenDownloads,
-                                divider = false,
+                                divider = true,
+                                inCard = true,
                             )
                         }
                     }
@@ -1941,7 +1883,7 @@ internal fun SettingsContent(
                                 "videos on your internet so broken " +
                                 "ones get fixed. No personal data. " +
                                 "Works on Wi-Fi and mobile data. A small " +
-                                "small file (under 256 KB) " +
+                                "file (under 256 KB) " +
                                 "may download; turning this OFF " +
                                 "deletes it. Turn it off anytime.",
                             style = settingsHelperStyle(),
@@ -1966,7 +1908,7 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.probeEnabled,
                             onCheckedChange = actions.onSetProbeEnabled,
-                            label = "Help fix broken videos",
+                            label = "Enable link checks",
                             iconRes = R.drawable.ic_action_check,
                         )
                         if (state.helperPackVersion > 0) {
@@ -2034,69 +1976,69 @@ internal fun SettingsContent(
                         Text(
                             when {
                                 codecBundled ->
-                                    "More video types: ready"
+                                    "Extra audio & video codecs: ready"
                                 design.codecPackEnabled ->
                                     design.codecSetupText.ifBlank {
                                         com.raddstream.app.data.CodecPack
                                             .SETUP_TEXT
                                     }
-                                else -> "More video types: " +
-                                    "normal videos ready"
+                                else -> "Extra codecs: standard formats ready"
                             },
                             style = settingsHelperStyle(),
                         )
-                        Row {
-                            // Scope B: deleting the pack (recursive
-                            // library delete) and enqueueing setup
-                            // (panel-config write) are file I/O, so
-                            // they run on IO in the same order as
-                            // before — delete first, then enqueue —
-                            // and only the toast returns to Main.
-                            TextButton(
+                        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                            OutlinedButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RaddTokens.Shape.Pill,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.90f)),
                                 onClick = {
-                                snackbarScope.launch(
-                                    kotlinx.coroutines.Dispatchers.IO) {
-                                    com.raddstream.app.work.CodecPackWorker
-                                        .deletePack(settingsContext)
-                                    kotlinx.coroutines.withContext(
-                                        kotlinx.coroutines.Dispatchers.Main) {
-                                        android.widget.Toast.makeText(
-                                            settingsContext,
-                                            "More video types removed",
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                    snackbarScope.launch(
+                                        kotlinx.coroutines.Dispatchers.IO) {
+                                        com.raddstream.app.work.CodecPackWorker
+                                            .deletePack(settingsContext)
+                                        kotlinx.coroutines.withContext(
+                                            kotlinx.coroutines.Dispatchers.Main) {
+                                            android.widget.Toast.makeText(
+                                                settingsContext,
+                                                "Extra codecs removed",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
-                                }
-                            }) { Text("Remove") }
-                            TextButton(
+                                },
+                            ) { Text("Remove codecs") }
+                            OutlinedButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RaddTokens.Shape.Pill,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                                 onClick = {
-                                snackbarScope.launch(
-                                    kotlinx.coroutines.Dispatchers.IO) {
-                                    com.raddstream.app.work.CodecPackWorker
-                                        .deletePack(settingsContext)
-                                    val started = com.raddstream.app.work
-                                        .CodecPackWorker
-                                        .enqueue(settingsContext, design)
-                                    kotlinx.coroutines.withContext(
-                                        kotlinx.coroutines.Dispatchers.Main) {
-                                        android.widget.Toast.makeText(
-                                            settingsContext,
-                                            if (started) {
-                                                design.codecSetupText.ifBlank {
-                                                    com.raddstream.app.data
-                                                        .CodecPack.SETUP_TEXT
-                                                }
-                                            } else {
-                                                "More video types: " +
-                                                    "normal videos ready"
-                                            },
-                                            android.widget.Toast.LENGTH_LONG,
-                                        ).show()
+                                    snackbarScope.launch(
+                                        kotlinx.coroutines.Dispatchers.IO) {
+                                        com.raddstream.app.work.CodecPackWorker
+                                            .deletePack(settingsContext)
+                                        val started = com.raddstream.app.work
+                                            .CodecPackWorker
+                                            .enqueue(settingsContext, design)
+                                        kotlinx.coroutines.withContext(
+                                            kotlinx.coroutines.Dispatchers.Main) {
+                                            android.widget.Toast.makeText(
+                                                settingsContext,
+                                                if (started) {
+                                                    design.codecSetupText.ifBlank {
+                                                        com.raddstream.app.data
+                                                            .CodecPack.SETUP_TEXT
+                                                    }
+                                                } else {
+                                                    "Extra codecs: standard formats ready"
+                                                },
+                                                android.widget.Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
                                     }
-                                }
-                            }) { Text("Repair") }
+                                },
+                            ) { Text("Repair codecs") }
                         }
                         // Limrun 3472: the painted line carries version
                         // name AND build number — "Version 0.1.0" alone
@@ -2192,6 +2134,8 @@ internal fun SettingsContent(
                                             forceFailBest =
                                                 DebugForceFail.toggleForceFailBest()
                                         },
+                                        divider = true,
+                                        inCard = true,
                                     )
                                 }
                             }
@@ -2210,7 +2154,8 @@ internal fun SettingsContent(
                                 iconRes = R.drawable.ic_action_info,
                                 actionLabel = "Diagnostics",
                                 onClick = onOpenDiagnostics,
-                                divider = false,
+                                divider = true,
+                                inCard = true,
                             )
                         }
                     }
@@ -2441,68 +2386,37 @@ private fun SettingsGroupHeader(
     @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
 ) {
-    // 2027 redesign: a quiet small-caps section label, not a second card
-    // title. The word itself is unchanged (search/tests read it); the
-    // tracking + jade tile carry the hierarchy. 34dp tile, one line.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xs)
+            .padding(
+                start = RaddTokens.Space.Xs,
+                top = 16.dp,
+                bottom = 6.dp,
+            )
             .semantics { heading() },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp) // token-exempt: header tile aligns with row tiles (34+12)
-                .clip(RaddTokens.Shape.Thumb) // Lane9: 34dp header tile, Thumb tier
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(RaddTokens.Icon.Lg),
-            )
-        }
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+        )
         Text(
-            text,
-            style = settingsGroupTitleStyle,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = text.uppercase(),
+            style = settingsGroupTitleStyle.copy(
+                fontSize = brandSp(12),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = brandSp(1.1),
+            ),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
             modifier = Modifier.weight(1f),
         )
     }
 }
 
-/**
- * ST1/ST2 (round 2): one group — its staggered entrance + its
- * AnimatedVisibility live here, so the body reads as five group calls.
- * The entrance is Home's rail pattern: in inspection mode the group
- * renders immediately, because Paparazzi never advances its frozen clock
- * — in a golden every group would otherwise stay invisible. On a phone
- * each group fades + slides in [SettingsGroupStaggerMs] after the previous
- * one; under reduced motion there is no stagger and no slide, only an
- * instant fade.
- *
- * P1-14 (B-39): the mega-card is gone. The group is ONE flat surface
- * (surfaceContainer, no border, no radius step) and the cards inside it
- * are transparent rows separated by dividers — the ramp used to read
- * background -> shell (surfaceContainerHigh + 1dp outlineVariant border)
- * -> card (surfaceContainerHighest), three tonal steps with double 16dp
- * insets. The [visible] flag is the search filter, and it is INSTANT
- * now: a filtered-out group is NOT emitted at all (see the early return
- * below), so it takes no layout space and leaves no column gap — the
- * old shape kept the group's AnimatedVisibility in the column with an
- * empty `if (visible)` inside it, and the wrapper kept layout height
- * (DIAG3: a no-match query left the no-results card at y=435..470,
- * clipped at the viewport edge, so the test read it as not displayed).
- * The AnimatedVisibility below is the entrance only (keyed on `entered`,
- * which never flips back), so the filter can never replay the entrance
- * slide on keystroke — and `entered` is remembered ABOVE the early
- * return, so hiding a group and showing it again does not replay its
- * entrance either.
- */
 @Composable
 private fun SettingsGroup(
     index: Int,
@@ -2512,10 +2426,6 @@ private fun SettingsGroup(
 ) {
     val inInspectionMode = LocalInspectionMode.current
     val reduceMotion = rememberReduceMotion()
-    // Round 6: the entrance runs on the theme's motionScheme — the
-    // expressive spatial spring (which overshoots and settles) for the
-    // slide and the expressive effects spring for the fade. Same token
-    // values RaddMotion carried, now read from the M3 contract itself.
     val motionScheme = MaterialTheme.motionScheme
     var entered by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -2523,15 +2433,9 @@ private fun SettingsGroup(
         delay(minOf(index, 4) * SettingsGroupStaggerMs)
         entered = true
     }
-    // P1-14 fixup 3 (B-39): a filtered-out group is not emitted — no
-    // AnimatedVisibility wrapper, no column gap, no layout height. The
-    // early return sits AFTER the entrance state above, so `entered`
-    // survives a hide/show cycle and the entrance never replays.
     if (!visible) return
     AnimatedVisibility(
         visible = entered,
-        // Batch6: fade only — the slide overshot over the group/header
-        // above and read as header overlap while scrolling.
         enter = fadeIn(
             animationSpec = if (reduceMotion) snap() else motionScheme.defaultEffectsSpec(),
         ),
@@ -2548,53 +2452,45 @@ private fun SettingsGroup(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Lane9: Group 24dp — the same grouped-card family as
-                // Profile/Search. The old 28dp literal (comment said
-                // 20dp) made Settings the odd screen out.
-                .clip(RaddTokens.Shape.Card)
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f))
-                .border(
-                    RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    RaddTokens.Shape.Card,
-                )
-                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             content()
         }
     }
 }
 
-/** 2027 redesign: the one icon tile every settings row/card leads with. */
+/** 2027 redesign: crisp glowing icon container inside interactive rows. */
 @Composable
-private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 34.dp) { // MovieBox: 34 tile + 12 gap = divider's 46dp start
+private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 36.dp) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RaddTokens.Shape.Input) // Lane9 grouped family, was 12dp literal
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                    ),
+                ),
+            )
+            .border(
+                RaddTokens.Border.Hairline,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(21.dp) // family icon in 34 tile,
+            modifier = Modifier.size(19.dp),
         )
     }
 }
 
-/**
- * 2027 redesign: one tappable destination as a compact 60dp icon-led row —
- * icon tile, title + one-line subtitle, current value and chevron on the
- * right. Replaces the stacked text block + full-width outline button shape
- * (Content preference, Languages, Help, ...). [actionLabel] is the spoken
- * action ("Change languages"); the painted title stays the setting's name.
- * No fixed height: heightIn(min) only, so large fonts grow the row.
- */
 @Composable
 private fun SettingsNavRow(
     title: String,
@@ -2603,24 +2499,50 @@ private fun SettingsNavRow(
     actionLabel: String,
     onClick: () -> Unit,
     value: String? = null,
-    divider: Boolean = true,
+    divider: Boolean = false,
+    inCard: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
+    val rowModifier = if (inCard) {
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = actionLabel) { onClick() }
+            .padding(vertical = RaddTokens.Space.Sm)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF161C24).copy(alpha = 0.76f),
+                        Color(0xFF0F141C).copy(alpha = 0.82f),
+                    ),
+                ),
+            )
+            .border(
+                RaddTokens.Border.Hairline,
+                Color.White.copy(alpha = 0.10f),
+                androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            )
+            .clickable(role = Role.Button, onClickLabel = actionLabel) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        if (divider) {
+        if (inCard && divider) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
                 thickness = RaddTokens.Divider.Hairline,
-                modifier = Modifier.padding(start = 46.dp) // token-exempt: 34 icon tile + 12 gap,
+                modifier = Modifier.padding(start = 46.dp),
             )
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(RaddTokens.Shape.Card) // Lane9: 16dp row family, was 14dp literal
-                .clickable(role = Role.Button, onClickLabel = actionLabel) { onClick() }
-                .padding(vertical = RaddTokens.Space.Sm),
+            modifier = rowModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
@@ -2641,12 +2563,7 @@ private fun SettingsNavRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // APK4757 large font: value rides under the title
-                // instead of squeezing it into overlap/truncation.
-                if (value != null &&
-                    androidx.compose.ui.platform.LocalDensity.current
-                        .fontScale > 1.15f
-                ) {
+                if (value != null && density.fontScale > 1.15f) {
                     Text(
                         value,
                         style = MaterialTheme.typography.bodyMedium,
@@ -2657,26 +2574,29 @@ private fun SettingsNavRow(
                     )
                 }
             }
-            if (value != null &&
-                androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
-            ) {
-                // Large font: the value wraps inside its own share
-                // instead of squeezing the title to a stub.
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 112.dp), // value never squeezes title
-                )
+            if (value != null && density.fontScale <= 1.15f) {
+                Box(
+                    modifier = Modifier
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 104.dp),
+                    )
+                }
             }
             Icon(
                 painter = painterResource(R.drawable.ic_action_chevron_right),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -2687,55 +2607,65 @@ private fun SettingsCard(
     title: String,
     modifier: Modifier = Modifier,
     @DrawableRes iconRes: Int? = null,
-    // The Account hero carries its own heading, so its card paints none —
-    // the old screen said "Account" three times in one viewport.
     showTitle: Boolean = true,
-    // Kept for call-site compatibility; size animation is deliberately
-    // NOT applied any more (see below).
     animateSize: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // 2027 redesign + 3685 overlap root fix: this card used to carry
-    // animateContentSize (spatial spring, overshoot) AROUND content that
-    // itself expands via AnimatedVisibility/expandVertically. Two nested
-    // size animations meant the card's animated height lagged the real
-    // content height, clipping it into a collapsed-height block where
-    // labels/fields painted over each other (Settings > Account details).
-    // One animation owner only: AnimatedVisibility animates the door,
-    // the card always measures at full content height. No fixed heights.
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF161C24).copy(alpha = 0.76f),
+                        Color(0xFF0F141C).copy(alpha = 0.82f),
+                    ),
+                ),
+            )
+            .border(
+                RaddTokens.Border.Hairline,
+                Color.White.copy(alpha = 0.10f),
+                androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            thickness = RaddTokens.Divider.Hairline,
-            modifier = Modifier.padding(start = if (iconRes != null) 46.dp else 0.dp) // token-exempt: 34 icon tile + 12 gap,
-        )
-        Column(
-            modifier = Modifier.padding(top = RaddTokens.Space.Md, bottom = RaddTokens.Space.Md),
-            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        ) {
-            if (showTitle) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                ) {
-                    if (iconRes != null) SettingsIconTile(iconRes)
-                    Text(
-                        title,
-                        style = settingsRowTitleStyle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+        if (showTitle) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (iconRes != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
+                Text(
+                    title,
+                    style = settingsRowTitleStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            // Content keeps the full card width (chips/sliders/fields
-            // need it on small phones); the icon tile + inset divider
-            // carry the grouping, not a deep indent.
-            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                content()
-            }
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.08f),
+                thickness = RaddTokens.Divider.Hairline,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+            content()
         }
     }
 }
@@ -3228,10 +3158,6 @@ internal fun SwitchRow(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(next)
             },
-            // ST2 (round 2): the M3 Expressive thumb — a check in the thumb
-            // when on, and the whole switch scaled 1.12× ("big soft thumbs").
-            // The old mockup kept the thumb plain; the check is the state,
-            // readable without the track colour alone.
             thumbContent = if (checked) {
                 {
                     Icon(
@@ -3241,6 +3167,14 @@ internal fun SwitchRow(
                     )
                 }
             } else null,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedIconColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = Color(0xFF9EA3AF),
+                uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
+                uncheckedBorderColor = Color.White.copy(alpha = 0.20f),
+            ),
             modifier = Modifier
                 .semantics { contentDescription = label }
                 .scale(switchScale),
@@ -3327,58 +3261,160 @@ internal fun AccountNavRow(
 /** b3729: side-by-side doors stack once fonts grow past this. Pure. */
 internal fun settingsStackDoors(fontScale: Float): Boolean = fontScale >= 1.3f
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsCompactSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    warningHighlight: Boolean = false,
+) {
+    val activeColor = if (warningHighlight) RaddCoral400 else MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val thumbRingColor = MaterialTheme.colorScheme.surfaceContainer
+    val sliderState = remember(steps, valueRange) {
+        androidx.compose.material3.SliderState(value, steps, valueRange)
+    }
+    LaunchedEffect(value) {
+        if (!sliderState.isDragging && sliderState.value != value) {
+            sliderState.value = value
+        }
+    }
+    Slider(
+        state = sliderState,
+        onValueChange = { next ->
+            sliderState.value = next
+            onValueChange(next)
+        },
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(activeColor)
+                    .border(2.5.dp, thumbRingColor, CircleShape),
+            )
+        },
+        track = { state ->
+            val fraction = state.coercedValueAsFraction.coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RaddTokens.Shape.Pill)
+                    .background(inactiveColor),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(activeColor),
+                )
+            }
+        },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChipRow(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    // Audit #46: a plain Row clipped the longest chip ("Battery saver") on a
-    // narrow phone — and a chip label must never break mid-word. A FlowRow
-    // wraps the group to a second line instead, each chip sizing to its
-    // own words (the contact categories below already wrap for the same
-    // reason).
-    //
-    // Review fix, two parts. (1) Visible height: the audit read the chips
-    // as ~32dp tall with a 48dp touch target (Audit #54) — that reading
-    // was wrong. M3 applies the caller's modifier to the chip's Surface
-    // (SelectableChip), so the pre-existing heightIn(min = 48.dp) already
-    // stretched the pill itself; the new golden measures the pill at
-    // ~48dp (57px at 1.173 px/dp on PIXEL_5). The label keeps its 12dp
-    // vertical padding as a floor: the content is 44dp (20sp text +
-    // 24dp) inside the 48dp pill, so the pill stays tall even if the
-    // heightIn is ever dropped. (2) Selected state: verified against
-    // was a borderless dark-green fill (primaryContainer) while the
-    // unselected chips carried bright 1dp outlines, so the unselected
-    // state outweighed the selected one. Selected now gets a crisp
-    // 1.5dp jade border + 16% jade tint fill with a white label;
-    // unselected softens to #787878 / #B3B3B3. UI audit (Nov 2026,
-    // Settings #1) raised the border #333333 → #6E6E6E → #787878: the
-    // #333333 border was 1.38:1 vs the card, and #6E6E6E measured 2.94:1
-    // on the round-2 primaryContainer fill — both under the M3 3:1 bar.
-    // The token is Settings-only in practice (its one use is this border),
-    // so raising it moves no other screen's chips.
-    // Internal so the review test can pin the height and the selection.
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEachIndexed { idx, label ->
-            SettingsChip(
-                label = label,
-                selected = idx == selectedIndex,
-                onClick = { onSelect(idx) },
-            )
+    val density = LocalDensity.current
+    val useSegmentedBar = density.fontScale < 1.25f &&
+        options.size in 2..5 &&
+        options.maxOf { it.length } <= 8
+
+    if (useSegmentedBar) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    Color.White.copy(alpha = 0.09f),
+                    androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                )
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            options.forEachIndexed { idx, label ->
+                val isSelected = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                        .background(
+                            if (isSelected) {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    ),
+                                )
+                            } else {
+                                androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+                            },
+                        )
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(
+                                    RaddTokens.Border.Hairline,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(9.dp),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(idx) },
+                        )
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            Color.White
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    } else {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { idx, label ->
+                SettingsChip(
+                    label = label,
+                    selected = idx == selectedIndex,
+                    onClick = { onSelect(idx) },
+                )
+            }
         }
     }
 }
 
-/**
- * Round 6: one chip — its press state lives here so each chip owns its
- * own interaction source (a remember inside the FlowRow loop would mix
- * states up when the options change). Pressed, the pill scales to 0.96x
- * on the expressive effects spring and springs back on release; at rest
- * it is exactly 1.0x, so no golden moves. Under reduced motion there is
- * no press scale at all.
- */
 @Composable
 private fun SettingsChip(
     label: String,
@@ -3395,26 +3431,32 @@ private fun SettingsChip(
         label = "chipPress",
     )
     FilterChip(
+        shape = RaddTokens.Shape.Input,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
-            // P2-10: scheme role, not a fixed paint — the old fixed #B3B3B3
-            // measured 1.57:1 on the light card fill (unreadable in light).
-            // onSurfaceVariant is 6.54:1 dark / 5.09:1 light on the card.
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.primary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = RaddChipBorderSoft,
-            selectedBorderColor = MaterialTheme.colorScheme.primary,
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             borderWidth = RaddTokens.Border.Hairline,
             selectedBorderWidth = RaddTokens.Border.Selected,
         ),
         selected = selected,
         onClick = onClick,
-        label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp)) },
+        label = {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        },
         interactionSource = interactionSource,
         modifier = Modifier.heightIn(min = 48.dp).scale(chipScale),
     )

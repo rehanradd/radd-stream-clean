@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -263,15 +264,7 @@ fun ProfileContent(
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        // Limrun 3472: Sign out was the last row of the scrolling hub
-        // column — below the fold on a phone, half-clipped by the
-        // bottom nav at rest. It is a sticky bar now: always fully
-        // visible above the nav (NavHost pads tab content by the bar
-        // height; a pushed Profile pads by the system nav inset), and
-        // Scaffold reserves its height in contentPadding so the hub
-        // rows scroll clear of it.
         bottomBar = {
-            // Kids: no PIN-less sign-out door.
             if (state.signedIn && !kidsMode) {
                 Box(
                     modifier = Modifier
@@ -279,8 +272,6 @@ fun ProfileContent(
                         .background(MaterialTheme.colorScheme.background)
                         .then(if (isTab) Modifier else Modifier.navigationBarsPadding())
                         .padding(
-                            // Aligns with the hub column below at
-                            // every width (phone gutter 12 shipped).
                             start = maxOf(
                                 RaddTokens.Space.Gutter,
                                 ResponsiveLayout.readableSidePaddingDp(
@@ -297,9 +288,6 @@ fun ProfileContent(
                             bottom = RaddTokens.Space.Lg,
                         ),
                 ) {
-                    // ST-2: the tap only opens the confirm dialog.
-                    // Outlined, not solid jade: a destructive exit,
-                    // never the primary action. 48dp tap target.
                     OutlinedButton(
                         shape = RaddTokens.Shape.Pill,
                         onClick = { showSignOutConfirm = true },
@@ -311,32 +299,47 @@ fun ProfileContent(
             }
         },
         topBar = {
-            TopAppBar(
-                // b3718: opaque bar + one-line title + height floor —
-                // at large font scales the fixed-height bar's title
-                // overflowed over the "Premium member" card below.
-                modifier = Modifier.heightIn(min = RaddTokens.Component.ProfileTopBarMinHeight),
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = {
-                    Text(
-                        "Your profile",
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    // P0-1: a tab root has no back arrow; a pushed Profile
-                    // (from Settings or Dashboard) keeps it.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = RaddTokens.Space.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (!isTab) {
-                        IconButton(onClick = onBackClick) {
-                            Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
+                        IconButton(onClick = onBackClick, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_action_arrow_left),
+                                contentDescription = "Back",
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                            )
                         }
                     }
-                },
-            )
+                    Text(
+                        "Your profile",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = if (isTab) RaddTokens.Space.Md else 0.dp),
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
+                )
+            }
         },
     ) { contentPadding ->
         Column(
@@ -346,8 +349,6 @@ fun ProfileContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    // Phone gutter 12 (shipped); foldable/tablet centre
-                    // a readable hub column (ResponsiveLayout).
                     start = maxOf(
                         RaddTokens.Space.Gutter,
                         ResponsiveLayout.readableSidePaddingDp(
@@ -361,28 +362,12 @@ fun ProfileContent(
                         ).dp,
                     ),
                     top = RaddTokens.Space.Md,
-                    // BottomClearance + Scaffold's reserved bottom-bar
-                    // height: Browse Titles scrolls fully clear of the
-                    // pinned Sign out at font 2.0, never half-cut under it.
                     bottom = RaddTokens.Space.BottomClearance,
                 ),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            // Rerate 10 (Nov 2026): the profile had no empty/failure renders —
-            // loading was a bare text line, a failed load a bare error line
-            // at the bottom, and the signed-out state a bare line too. The
-            // three states now use the app's shared renders, in the same
-            // shape as Live TV (Audit #13): the error owns the screen only
-            // when there is nothing to show — a signed-in profile keeps its
-            // card and the failure stays a stale-data notice at the bottom
-            // (the ViewModel's copy already says "showing what was last
-            // read"). All three renders are fillScreen = false: this Column
-            // scrolls, and a fillMaxSize state inside it would size to the
-            // whole scroll height — the hub rows below stay reachable.
             when {
                 state.isLoading && !state.signedIn -> {
-                    // UI2027: a skeleton in the profile's own shape, not a
-                    // lone spinner — the wait reads as content on its way.
                     ProfileSkeleton(modifier = Modifier.fillMaxWidth())
                 }
                 state.loadError != null && !state.signedIn -> {
@@ -397,150 +382,48 @@ fun ProfileContent(
                     )
                 }
                 !state.signedIn -> {
-                    // Guest, clean: one inset card, big avatar, two short lines.
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RaddTokens.Shape.Card)
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(RaddTokens.Space.Md),
-                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(RaddTokens.Component.ProfileAvatarSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_action_user),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(RaddTokens.Component.ProfileAvatarGlyphSize),
-                            )
-                        }
-                        Text(
-                            "Guest · ${Brand.name} free for everyone",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = profileLargeFontMaxLines(profileFontScale),
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "All qualities and downloads included. Sign in in Settings to sync.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            shape = RaddTokens.Shape.Pill,
-                            onClick = onOpenSettings,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.ProfileGuestActionMinHeight),
-                        ) {
-                            Text(
-                                "Open Settings",
-                                maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                        }
-                    }
+                    ProfileIdentityHeroCard(
+                        title = "Guest account",
+                        badgeLabel = if (!state.paywallVisible) "OPEN ACCESS" else "GUEST",
+                        subtitle = "All qualities & downloads ready. Sync from Settings.",
+                        actionLabel = "Sign in",
+                        onAction = onOpenSettings,
+                        fontScale = profileFontScale,
+                    )
                 }
                 else -> {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = RaddTokens.Shape.Card,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        Modifier.padding(RaddTokens.Space.Md),
-                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // P0-1: the hub's avatar — the account has no
-                            // name or photo, so the mark is a person glyph
-                            // on the primary container, never an invented
-                            // initial or picture.
-                            Box(
-                                modifier = Modifier
-                                    .size(RaddTokens.Component.ProfileAvatarSize)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_action_user),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(RaddTokens.Component.ProfileAvatarGlyphSize),
-                                )
-                            }
-                            Spacer(Modifier.width(RaddTokens.Space.Lg))
-                            // Weighted so a long label wraps inside the
-                            // card instead of pushing past its edge.
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
-                            ) {
-                                Text(
-                                    // Free launch: gate OFF means every viewer is
-                                    // premium, so the line says Premium, not Free.
-                                    if (!state.paywallVisible) "Free for everyone"
-                                    else if (state.isVip) "Premium" else "Free account",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    // 1.3x font: "Premium member" (gate
-                                    // off) ellipsised in the weighted
-                                    // column beside the avatar. Wrap to
-                                    // two lines instead — the card grows
-                                    // and the hub scrolls; sign-out
-                                    // stays in the Scaffold bottomBar.
-                                    maxLines = profileLargeFontMaxLines(profileFontScale),
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                                // ST-4 (Dec 2026): the label finally has a
-                                // reader. The Settings field promises it is
-                                // "shown on this device only… tell your own
-                                // account apart" — this is where it shows.
-                                if (state.accountLabel.isNotBlank()) {
-                                    Text(
-                                        state.accountLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        // Lane C: account section was
-                                        // truncated -- label cut at 2
-                                        // lines and the recorded dates
-                                        // never showed at all.
-                                        maxLines = profileLargeFontMaxLines(profileFontScale, base = 3),
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
-                                }
-                                // Lane C: show the account truth the
-                                // state already carries (member since /
-                                // premium until), only when recorded.
-                                profileAccountDetailLines(
-                                    createdAt = state.createdAt,
-                                    vipUntil = state.vipUntil,
-                                    isVip = state.isVip,
-                                ).forEach { line ->
-                                    Text(
-                                        line,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = profileLargeFontMaxLines(profileFontScale),
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                    val accountTitle = when {
+                        state.accountLabel.isNotBlank() -> state.accountLabel
+                        !state.paywallVisible -> "Free for everyone"
+                        state.isVip -> "Premium"
+                        else -> "Free account"
                     }
-                }
+                    val accountBadge = when {
+                        !state.paywallVisible -> "ALL INCLUDED"
+                        state.isVip -> "PREMIUM"
+                        else -> "SYNCED"
+                    }
+                    val detailLines = profileAccountDetailLines(
+                        createdAt = state.createdAt,
+                        vipUntil = state.vipUntil,
+                        isVip = state.isVip,
+                    )
+                    val subtitleText = if (detailLines.isNotEmpty()) {
+                        detailLines.joinToString(" · ")
+                    } else {
+                        "Your list & preferences sync to this account."
+                    }
+                    ProfileIdentityHeroCard(
+                        title = accountTitle,
+                        badgeLabel = accountBadge,
+                        subtitle = subtitleText,
+                        actionLabel = null,
+                        onAction = null,
+                        fontScale = profileFontScale,
+                    )
                 }
             }
-            // MovieBox lesson (24 Dec clips): the three doors a viewer
-            // uses daily are big tappable tiles, not buried list rows.
-            // Same destinations as the old hub rows — those rows are gone,
-            // no duplicate doors.
+
             if (!kidsMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -555,93 +438,85 @@ fun ProfileContent(
                     ProfileQuickTile("History", R.drawable.ic_action_history, null, onOpenWatchHistory, Modifier.weight(1f))
                 }
             }
-            // P0-1: the hub rows — every secondary destination lives one
-            // push deep from here, never in the tab bar. VIP hides while
-            // the quality gate is OFF (nothing to sell — same rule as
-            // Settings' VIP card); Downloads and VIP hide in kids mode.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RaddTokens.Shape.Card)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), RaddTokens.Shape.Card)
-                    .padding(RaddTokens.Space.Xs),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-            ) {
-                // Audit Q18 (Dec 2026): the Dashboard door is always
-                // there — its stats and Continue Watching are local
-                // data, so a guest gets the same door as a signed-in
-                // viewer (the Dashboard itself already renders for
-                // guests). Sign-out stays signed-in-only below.
-                if (!kidsMode) ProfileHubRow(
-                    label = "Dashboard",
-                    iconRes = R.drawable.ic_action_dashboard,
-                    onClick = onOpenDashboard,
-                )
-                // Screens sprint: Premium once — a Premium member's
-                // card already says it, so the row is only the
-                // upgrade door for a free viewer while the paywall
-                // is visible.
-                if (state.paywallVisible && !state.isVip && !kidsMode) {
+
+            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
+                ProfileSectionEyebrow("LIBRARY & PREFERENCES")
+                ProfileGroupedCard {
+                    var hasRow = false
+                    if (!kidsMode) {
+                        ProfileHubRow(
+                            label = "Dashboard",
+                            subtitle = "Continue watching & stats",
+                            iconRes = R.drawable.ic_action_dashboard,
+                            onClick = onOpenDashboard,
+                            showDivider = false,
+                        )
+                        hasRow = true
+                    }
+                    if (state.paywallVisible && !state.isVip && !kidsMode) {
+                        ProfileHubRow(
+                            label = "Premium",
+                            iconRes = R.drawable.ic_action_award,
+                            onClick = onOpenVipUpgrade,
+                            status = "UPGRADE",
+                            showDivider = hasRow,
+                        )
+                        hasRow = true
+                    }
                     ProfileHubRow(
-                        label = "Premium",
-                        iconRes = R.drawable.ic_action_award,
-                        onClick = onOpenVipUpgrade,
+                        label = "Settings",
+                        iconRes = R.drawable.ic_tab_settings,
+                        onClick = onOpenSettings,
+                        subtitle = state.settingsSummary,
+                        showDivider = hasRow,
+                    )
+                    hasRow = true
+                    if (showScriptRunner && !kidsMode) {
+                        ProfileHubRow(
+                            label = "Script runner",
+                            iconRes = R.drawable.ic_action_info,
+                            onClick = onOpenScriptRunner,
+                            subtitle = "Run safe check commands",
+                            showDivider = true,
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
+                ProfileSectionEyebrow("SAFETY & SUPPORT")
+                ProfileGroupedCard {
+                    ProfileHubRow(
+                        label = "Kids Lock",
+                        subtitle = if (kidsMode) "Family titles active" else "PIN-protect Settings & mature titles",
+                        iconRes = R.drawable.ic_action_lock,
+                        onClick = onOpenKidsLock,
+                        status = if (kidsMode) "ON" else "OFF",
+                        statusHighlighted = kidsMode,
+                        showDivider = false,
+                    )
+                    ProfileHubRow(
+                        label = "Help",
+                        subtitle = "Playback, downloads & FAQs",
+                        iconRes = R.drawable.ic_action_info,
+                        onClick = onOpenHelp,
+                        showDivider = true,
                     )
                 }
-                // Audit Q12 (Dec 2026): the saved list gets a door on the
-                // hub, not only inside Dashboard — same row pattern as
-                // Downloads / Watch history, with the live count from the
-                // same AccountOverviewUiState the Dashboard's Library door
-                // reads. A count of 0 reads as an empty list, not a broken
-                // one — the door is always there.
-                ProfileHubRow(
-                    label = "Settings",
-                    iconRes = R.drawable.ic_tab_settings,
-                    onClick = onOpenSettings,
-                    subtitle = state.settingsSummary,
-                )
-                if (showScriptRunner && !kidsMode) ProfileHubRow(
-                    label = "Script runner",
-                    iconRes = R.drawable.ic_action_info,
-                    onClick = onOpenScriptRunner,
-                    subtitle = "Run safe check commands",
-                )
-                ProfileHubRow(
-                    label = "Help",
-                    iconRes = R.drawable.ic_action_info,
-                    onClick = onOpenHelp,
-                )
-                ProfileHubRow(
-                    label = "Kids Lock",
-                    iconRes = R.drawable.ic_action_lock,
-                    onClick = onOpenKidsLock,
-                    status = if (kidsMode) "ON" else null,
-                )
-                // 3791: version visible on Profile too — About showed
-                // only the tagline to the tester; never hunt for build.
-                Text(
-                    aboutVersionLine(),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = profileLargeFontMaxLines(profileFontScale),
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(
-                        start = RaddTokens.Space.Md, end = RaddTokens.Space.Md,
-                        top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xs,
-                    ),
-                )
             }
-            // Lane6: panel Profile ad placement, fail-closed, never
-            // in kids mode.
-            // Design lane: no ad card breaking the grouped MovieBox layout.
-            // Sign out lives in the Scaffold bottomBar above (Limrun
-            // 3472) — never the clipped last row of this column.
-            // Signed in with a failed refresh: the card above already shows
-            // the last good values, so the failure stays a one-line
-            // stale-data notice — never a second full error state (the
-            // !signedIn error branch owns that shape above).
+
+            Text(
+                aboutVersionLine(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = profileLargeFontMaxLines(profileFontScale),
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Sm),
+            )
+
             if (state.signedIn) {
                 state.loadError?.let { error ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -662,7 +537,168 @@ fun ProfileContent(
     }
 }
 
-/** One hub row: a leading house icon, a label, an optional live count, and a chevron — 56 dp min, full-width tap. The count (when present) reads bodyMedium onSurfaceVariant, the Dashboard LibraryDoorRow pattern. UI2027: the shared press feedback (scale + haptic) on the same source the row's clickable owns, so a tap reads as a tap. */
+@Composable
+private fun ProfileIdentityHeroCard(
+    title: String,
+    badgeLabel: String,
+    subtitle: String,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+    fontScale: Float,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val base = MaterialTheme.colorScheme.surfaceContainer
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RaddTokens.Shape.Card)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(
+                        primary.copy(alpha = 0.14f),
+                        base,
+                        base,
+                    ),
+                ),
+            )
+            .border(
+                RaddTokens.Border.Hairline,
+                primary.copy(alpha = 0.28f),
+                RaddTokens.Shape.Card,
+            )
+            .padding(horizontal = RaddTokens.Space.Md, vertical = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(primary.copy(alpha = 0.14f))
+                    .border(1.5.dp, primary.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_user),
+                    contentDescription = null,
+                    tint = primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = profileLargeFontMaxLines(fontScale),
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(primary.copy(alpha = 0.16f))
+                            .border(RaddTokens.Border.Hairline, primary.copy(alpha = 0.35f), RaddTokens.Shape.Pill)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            badgeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = brandSp(10),
+                                letterSpacing = brandSp(0.5),
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = profileLargeFontMaxLines(fontScale),
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            if (actionLabel != null && onAction != null) {
+                val actionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RaddTokens.Shape.Pill)
+                        .clickable(
+                            interactionSource = actionSource,
+                            role = Role.Button,
+                            onClick = onAction,
+                        )
+                        .pressScale(actionSource),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(primary)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            actionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                PressHaptics(actionSource)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSectionEyebrow(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = brandSp(11),
+            letterSpacing = brandSp(0.9),
+        ),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun ProfileGroupedCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RaddTokens.Shape.Card)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                RaddTokens.Border.Hairline,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                RaddTokens.Shape.Card,
+            )
+            .padding(vertical = RaddTokens.Space.Xs),
+        content = content,
+    )
+}
+
 @Composable
 private fun ProfileQuickTile(
     label: String,
@@ -672,53 +708,69 @@ private fun ProfileQuickTile(
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
+    val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = modifier
             .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Card)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f), RaddTokens.Shape.Card)
             .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
             .pressScale(source)
             .semantics { contentDescription = label }
-            // APK4740 large font: horizontal padding + min height so
-            // "Downloads" never clips the tile edge and the three
-            // tiles stay one height with/without a count.
             .fillMaxHeight()
-            .heightIn(min = 68.dp) // token-exempt: MovieBox Me quick-tile min height, grows at large font
+            .heightIn(min = 72.dp)
             .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Sm),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(RaddTokens.Icon.Lg),
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = brandSp(profileTileLabelSp(
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
-                )),
-                lineHeight = brandSp(profileTileLabelSp(
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
-                ) + 5f),
-            ),
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        if (count != null) {
-            Text(
-                count.toString(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(primary.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = primary,
+                modifier = Modifier.size(18.dp),
             )
-        } else {
-            // Reserve the count line so all three tiles align.
-            Spacer(Modifier.height(RaddTokens.Space.Lg))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = brandSp(profileTileLabelSp(
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                    )),
+                    lineHeight = brandSp(profileTileLabelSp(
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                    ) + 4f),
+                ),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            if (count != null && count > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(primary.copy(alpha = 0.18f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
     PressHaptics(source)
@@ -731,91 +783,119 @@ private fun ProfileHubRow(
     onClick: () -> Unit,
     count: Int? = null,
     status: String? = null,
+    statusHighlighted: Boolean = true,
     subtitle: String? = null,
+    showDivider: Boolean = false,
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // A floor, not a fixed height: at large font scales the
-            // label needs the extra room instead of clipping.
-            .heightIn(min = RaddTokens.Component.ProfileHubRowMinHeight)
-            .clip(RaddTokens.Shape.Card) // Lane9 concentric: Group 24 - 8dp inset = 16
-            .semantics {
-                role = Role.Button
-                contentDescription = listOfNotNull(label, subtitle?.takeIf { it.isNotBlank() }, status, count?.toString()).joinToString(", ")
-            }
-            .clickable(interactionSource = pressSource) {
-                keyboardController?.hide()
-                focusManager.clearFocus(force = true)
-                onClick()
-            }
-            .pressScale(pressSource)
-            // APK4740 large font: vertical padding so a 2+2 line
-            // label/subtitle never touches the next row / clips.
-            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(RaddTokens.Component.ProfileHubTileSize)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(RaddTokens.Component.ProfileHubIconSize),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showDivider) {
+            androidx.compose.material3.HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
+                thickness = RaddTokens.Divider.Hairline,
+                modifier = Modifier.padding(start = 58.dp, end = RaddTokens.Space.Md),
             )
         }
-        Spacer(Modifier.width(RaddTokens.Space.Md))
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = brandSp(15),
-                    lineHeight = brandSp(19),
-                ),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = profileLargeFontMaxLines(
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
-                ),
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            subtitle?.takeIf { it.isNotBlank() }?.let {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = listOfNotNull(label, subtitle?.takeIf { it.isNotBlank() }, status, count?.toString()).joinToString(", ")
+                }
+                .clickable(interactionSource = pressSource) {
+                    keyboardController?.hide()
+                    focusManager.clearFocus(force = true)
+                    onClick()
+                }
+                .pressScale(pressSource)
+                .padding(horizontal = RaddTokens.Space.Md, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RaddTokens.Shape.Input)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(RaddTokens.Space.Md))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    label,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = brandSp(15),
+                        lineHeight = brandSp(19),
+                    ),
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = profileLargeFontMaxLines(
                         androidx.compose.ui.platform.LocalDensity.current.fontScale,
                     ),
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
+                subtitle?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = profileLargeFontMaxLines(
+                            androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                        ),
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (status != null) {
-            Text(status, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(RaddTokens.Space.Sm))
-        }
-        if (count != null) {
-            Text(
-                count.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (status != null) {
+                val badgeBg = if (statusHighlighted) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+                val badgeFg = if (statusHighlighted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(badgeBg)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg,
+                    )
+                }
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
+            }
+            if (count != null) {
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_action_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
-        Icon(
-            painter = painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(RaddTokens.Component.ProfileHubChevronSize),
-        )
     }
     PressHaptics(pressSource)
 }

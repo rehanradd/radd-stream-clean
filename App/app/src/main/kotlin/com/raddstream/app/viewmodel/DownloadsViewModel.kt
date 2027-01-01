@@ -1795,7 +1795,7 @@ internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKi
     // since finished saves then.
     "not_vod" -> "Live TV can't be saved as a download."
     // 3714: preparation never reached enqueue — retry re-resolves.
-    "prepare_failed" -> "Couldn't prepare this download. Retry to try again."
+    "prepare_failed" -> "Couldn't prepare this download. Tap Retry."
     else -> null
 }
 

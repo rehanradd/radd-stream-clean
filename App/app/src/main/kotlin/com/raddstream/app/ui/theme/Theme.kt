@@ -359,13 +359,17 @@ fun RaddStreamTheme(
     )
 }
 
-/** Halfway between two colours, channel by channel — the accent's container. */
-private fun mixColors(first: Color, second: Color): Color = Color(
-    red = (first.red + second.red) / 2f,
-    green = (first.green + second.green) / 2f,
-    blue = (first.blue + second.blue) / 2f,
-    alpha = (first.alpha + second.alpha) / 2f,
-)
+/** Subtle 18% tint of the operator accent over the base container so dark cards stay readable. */
+private fun mixColors(accent: Color, base: Color, accentWeight: Float = 0.18f): Color {
+    val w = accentWeight.coerceIn(0f, 1f)
+    val inv = 1f - w
+    return Color(
+        red = accent.red * w + base.red * inv,
+        green = accent.green * w + base.green * inv,
+        blue = accent.blue * w + base.blue * inv,
+        alpha = base.alpha,
+    )
+}
 
 /** Device fontScale ignored: app design pct only (default 1.0). Pure. */
 internal fun fixedAppFontScale(designFontScalePct: Int): Float =

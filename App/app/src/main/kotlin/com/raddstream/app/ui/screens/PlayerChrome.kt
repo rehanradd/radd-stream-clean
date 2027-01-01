@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1295,6 +1296,28 @@ internal fun HorizontalPlayerControls(
             modifier = Modifier.fillMaxSize(),
         ) {
           Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                        ),
+                    ),
+            )
             if (showBack) IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(48.dp).testTag("horizontal-player-back").semantics { contentDescription = "Back" }) {
                 Icon(painterResource(R.drawable.ic_player_back), contentDescription = null, tint = Color.White)
             }
@@ -1308,7 +1331,14 @@ internal fun HorizontalPlayerControls(
                         onTogglePlayPause()
                     }
                 },
-                modifier = Modifier.align(Alignment.Center).size(64.dp).border(RaddTokens.Border.Emphasis, Color.White, CircleShape).testTag("horizontal-player-playpause").semantics { contentDescription = when (centreIcon) {
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .border(RaddTokens.Border.Emphasis, Color.White, CircleShape)
+                    .testTag("horizontal-player-playpause")
+                    .semantics { contentDescription = when (centreIcon) {
                         HorizontalCentreIcon.LOADING -> "Loading"
                         HorizontalCentreIcon.PAUSE -> "Pause"
                         HorizontalCentreIcon.PLAY -> "Play"

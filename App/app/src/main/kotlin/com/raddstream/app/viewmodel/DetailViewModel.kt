@@ -1974,7 +1974,7 @@ class DetailViewModel @Inject constructor(
                 // feedback; only fill the snackbar when it is empty.
                 actionMessage = it.actionMessage
                     ?.takeUnless { msg -> msg == "Preparing download…" }
-                    ?: "Preparing download — progress shows under the buttons.",
+                    ?: "Preparing download — tap View to track progress.",
                 snackbarActionLabel = it.snackbarActionLabel ?: "See downloads",
                 snackbarAction = it.snackbarAction ?: SnackbarAction.SEE_DOWNLOADS,
             )
@@ -8829,6 +8829,8 @@ class DetailViewModel @Inject constructor(
         )
         if (cap <= minted.probeHeadBytes.size) return true
         UrlHeaderRegistry.shared.register(minted.fileUrl, minted.headers)
+        minted.audioUrl?.let { UrlHeaderRegistry.shared.register(it, minted.headers) }
+        minted.subtitleUrl?.let { UrlHeaderRegistry.shared.register(it, minted.headers) }
         val transport = OkHttpRecipeTransport()
         var url = minted.fileUrl
         repeat(5) {

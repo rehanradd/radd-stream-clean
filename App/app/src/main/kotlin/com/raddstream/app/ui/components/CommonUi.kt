@@ -41,16 +41,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,6 +131,16 @@ fun RaddSnackbarHost(hostState: SnackbarHostState) {
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 16.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
+        snackbar = { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RaddTokens.Shape.Card,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                actionColor = MaterialTheme.colorScheme.primary,
+                dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
     )
 }
 
@@ -1129,50 +1142,92 @@ private const val SEARCH_RESULTS_SKELETON_CELLS = 7
 @Composable
 fun LiveTvLoadingSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
-        Box(
+        // Mirror LivePopularSlider header + horizontal wide cards
+        SkeletonBox(
             Modifier
+                .padding(start = 12.dp, top = 12.dp, bottom = 8.dp)
+                .width(128.dp)
+                .height(16.dp),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
+        Row(
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SkeletonBox(
-                // Live TV review D11: 52dp, the real field's height — the
-                // old 56dp pill shifted the layout 4dp when the list landed.
-                Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(4.dp),
-            )
+            repeat(2) {
+                SkeletonBox(
+                    Modifier
+                        .width(220.dp)
+                        .aspectRatio(16f / 9f),
+                    shape = RaddTokens.Shape.Card,
+                )
+            }
         }
-        ChipRowSkeleton(widths = listOf(56, 72, 88, 64))
+        Spacer(Modifier.height(8.dp))
+        ChipRowSkeleton(widths = listOf(72, 56, 78, 68, 64))
+        SkeletonBox(
+            Modifier
+                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+                .width(148.dp)
+                .height(18.dp),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             userScrollEnabled = false,
         ) {
-            items(SKELETON_CELLS) {
-                ChannelCardSkeleton()
+            items(4) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ChannelCardSkeleton(Modifier.weight(1f))
+                    ChannelCardSkeleton(Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
 /**
- * One channel card as [LiveTvChannelCard] draws it: a 16:9 logo plate, the
- * name at titleSmall (20dp, 6dp vertical padding) and the meta line at
- * bodySmall (16dp, 10dp bottom padding) — 58dp under the logo.
+ * Mirrors one 2-column [LiveTvChannelCard]: wide logo plate, name bar, meta bar.
  */
 @Composable
-private fun ChannelCardSkeleton() {
-    // Visual overhaul: compact row — logo plate left, name/meta bars right.
-    Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun ChannelCardSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RaddTokens.Shape.Card)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                RaddTokens.Border.Hairline,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                RaddTokens.Shape.Card,
+            )
+            .padding(RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
-        SkeletonBox(Modifier.size(width = 72.dp, height = 56.dp), shape = RaddTokens.Shape.Input)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkeletonBox(Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium), shape = RaddTokens.Skeleton.BarShape)
-            SkeletonBox(Modifier.fillMaxWidth(0.38f).height(RaddTokens.Skeleton.LineSmall), shape = RaddTokens.Skeleton.BarShape)
-        }
+        SkeletonBox(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f),
+            shape = RaddTokens.Shape.Input,
+        )
+        SkeletonBox(
+            Modifier
+                .fillMaxWidth(0.75f)
+                .height(RaddTokens.Skeleton.LineMedium),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
+        SkeletonBox(
+            Modifier
+                .fillMaxWidth(0.45f)
+                .height(RaddTokens.Skeleton.LineSmall),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
     }
 }
 
@@ -1528,15 +1583,18 @@ fun <T> MediaRail(
         LazyRow(
             state = listState,
             flingBehavior = rememberSnapFlingBehavior(listState),
-            modifier = Modifier.fillMaxWidth().pointerInput(autoAdvance) {
-                if (!autoAdvance) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        railPressed = event.changes.any { it.pressed }
+            modifier = Modifier
+                .fillMaxWidth()
+                .blockParentTabSwipe()
+                .pointerInput(autoAdvance) {
+                    if (!autoAdvance) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            railPressed = event.changes.any { it.pressed }
+                        }
                     }
-                }
-            },
+                },
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(itemGapDp.dp),
         ) {
@@ -1717,6 +1775,34 @@ fun ProfileSkeleton(
                     Modifier.size(24.dp),
                     shape = RaddTokens.Skeleton.BarShape,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Coordinates touch ownership between Home's parent tab-swipe detector and
+ * nested horizontal scrollers (HeroCarousel, MediaRail, Categories, Networks,
+ * Continue Watching, Live TV rail). Any pointer DOWN seen inside a guarded
+ * child marks [blocked] = true on the Initial pass before the parent decides
+ * on the Final pass, preventing accidental tab switches while scrolling rails.
+ */
+class TabSwipeGuard {
+    @Volatile var blocked: Boolean = false
+}
+
+val LocalTabSwipeGuard = compositionLocalOf<TabSwipeGuard?> { null }
+
+@Composable
+fun Modifier.blockParentTabSwipe(): Modifier {
+    val guard = LocalTabSwipeGuard.current ?: return this
+    return this.pointerInput(guard) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.pressed }) {
+                    guard.blocked = true
+                }
             }
         }
     }

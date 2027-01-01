@@ -930,7 +930,12 @@ private fun SearchTopBar(
                 }
             },
         )
-        HomeFilterRow(selected = null, onSelect = onHeaderTab)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        )
     }
 }
 

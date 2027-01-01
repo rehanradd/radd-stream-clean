@@ -43,6 +43,9 @@ import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.http.CookieSessionStore
+import com.raddstream.app.http.HttpHeaders
+import com.raddstream.app.http.LegHostFallback
+import com.raddstream.app.http.LegHostRegistry
 import com.raddstream.app.http.SensitiveRedirectGuard
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
@@ -177,10 +180,15 @@ internal fun downloadOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
 internal fun progressiveDownloadHeaders(
     persisted: Map<String, String>,
     registryHeaders: Map<String, String>,
-): Map<String, String> =
+    targetUrl: String? = null,
+): Map<String, String> {
     // Persisted wins per-name; registry fills gaps a partial
-    // persisted map would otherwise shadow.
-    com.raddstream.app.http.HttpHeaders.merge(registryHeaders, persisted)
+    // persisted map would otherwise shadow. Non-empty maps normalize
+    // Referrer -> Referer and Origin/Sec-Fetch-* just like Play.
+    val merged = HttpHeaders.merge(registryHeaders, persisted)
+    if (merged.isEmpty() || targetUrl.isNullOrBlank()) return merged
+    return HttpHeaders.correctedMediaHeaders(merged, targetUrl)
+}
 
 /**
  * 7 Dec 2026 (flaky failed-load retry): the single connection's first
@@ -1149,6 +1157,7 @@ class DownloadService : Service() {
                         headers = progressiveDownloadHeaders(
                             entry.httpHeaders,
                             UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
+                            entry.url,
                         ),
                         downloadId = id,
                     ).probe(entry.url, entry.httpValidator())
@@ -2181,33 +2190,33 @@ class DownloadService : Service() {
      * growing unbounded in memory.
      */
     private inner class OkHttpHlsFileFetcher(private val downloadId: String) : HlsFileFetcher {
-        override suspend fun fetchText(url: String, headers: Map<String, String>): HlsFileTextFetch =
-            withContext(Dispatchers.IO) {
-                val call = client.newCall(buildHlsFileRequest(url, headers, null))
+
+        private fun swappedHeaders(
+            originalUrl: String,
+            swapUrl: String,
+            headers: Map<String, String>,
+        ): Map<String, String> = HttpHeaders.forTarget(
+            headers,
+            originalUrl,
+            swapUrl,
+            registeredExact = UrlHeaderRegistry.shared.isExactRegistered(swapUrl),
+        )
+
+        private suspend fun <T> executeWithLegFallback(
+            url: String,
+            headers: Map<String, String>,
+            range: LongRange?,
+            onResponse: suspend (Response, String) -> T,
+        ): T = withContext(Dispatchers.IO) {
+            suspend fun attempt(targetUrl: String, targetHeaders: Map<String, String>): T {
+                val call = client.newCall(buildHlsFileRequest(targetUrl, targetHeaders, range))
                     .also { trackCall(downloadId, it, true) }
-                try {
+                return try {
                     val response = call.executeCancellable()
                     try {
-                        val code = response.code
-                        if (!response.isSuccessful) {
-                            return@withContext HlsFileTextFetch(
-                                "",
-                                response.request.url.toString(),
-                                code,
-                            )
-                        }
-                        val body = response.body
-                            ?: return@withContext HlsFileTextFetch(
-                                "",
-                                response.request.url.toString(),
-                                code,
-                            )
-                        val bytes = readCapped(body.byteStream(), HLS_FILE_PLAYLIST_MAX_BYTES)
-                        HlsFileTextFetch(
-                            bytes.toString(Charsets.UTF_8),
-                            response.request.url.toString(),
-                            code,
-                        )
+                        CookieSessionStore.shared.harvestFrom(targetUrl, response)
+                        val finalUrl = response.request.url.toString()
+                        onResponse(response, finalUrl)
                     } finally {
                         response.close()
                     }
@@ -2216,82 +2225,116 @@ class DownloadService : Service() {
                 }
             }
 
+            val knownSwap = LegHostRegistry.shared.knownSwapFor(url)
+            if (knownSwap != null) {
+                try {
+                    return@withContext attempt(knownSwap, swappedHeaders(url, knownSwap, headers))
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (lim: HlsFileLimitException) {
+                    throw lim
+                } catch (e: Exception) {
+                    if (!LegHostFallback.isDnsOrConnectFailure(e)) throw e
+                    return@withContext attempt(url, headers).also {
+                        LegHostRegistry.shared.forgetSwap(url)
+                    }
+                }
+            }
+
+            try {
+                attempt(url, headers)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (lim: HlsFileLimitException) {
+                throw lim
+            } catch (e: Exception) {
+                val fallback = if (LegHostFallback.isDnsOrConnectFailure(e)) {
+                    LegHostRegistry.shared.fallbackFor(url)
+                } else {
+                    null
+                } ?: throw e
+                try {
+                    attempt(fallback, swappedHeaders(url, fallback, headers)).also {
+                        LegHostRegistry.shared.noteSwap(url, fallback)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (retryError: Exception) {
+                    e.addSuppressed(retryError)
+                    throw e
+                }
+            }
+        }
+
+        override suspend fun fetchText(url: String, headers: Map<String, String>): HlsFileTextFetch =
+            executeWithLegFallback(url, headers, null) { response, finalUrl ->
+                val code = response.code
+                if (!response.isSuccessful) {
+                    return@executeWithLegFallback HlsFileTextFetch("", finalUrl, code)
+                }
+                LegHostRegistry.shared.noteLivePlaylist(finalUrl)
+                val body = response.body
+                    ?: return@executeWithLegFallback HlsFileTextFetch("", finalUrl, code)
+                val bytes = readCapped(body.byteStream(), HLS_FILE_PLAYLIST_MAX_BYTES)
+                HlsFileTextFetch(bytes.toString(Charsets.UTF_8), finalUrl, code)
+            }
+
         override suspend fun fetchBytesStreaming(
             url: String,
             headers: Map<String, String>,
             range: LongRange?,
             onChunk: (ByteArray, Int) -> Unit,
-        ): HlsFileStreamResult = withContext(Dispatchers.IO) {
-            val call = client.newCall(buildHlsFileRequest(url, headers, range))
-                .also { trackCall(downloadId, it, true) }
-            try {
-                val response = call.executeCancellable()
-                try {
-                    val code = response.code
-                    val contentRange = response.header("Content-Range")
-                    if (!response.isSuccessful) {
-                        return@withContext HlsFileStreamResult(code, contentRange)
-                    }
-                    val body = response.body
-                        ?: return@withContext HlsFileStreamResult(code, contentRange)
-                    // Stream in 64 KB chunks: progress moves during
-                    // the segment, never only at whole-segment RAM
-                    // landing. Cap enforced as bytes arrive.
-                    val buffer = ByteArray(CHUNK_BYTES)
-                    var total = 0L
-                    body.byteStream().use { input ->
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            // Buffering yield between segment chunks.
-                            PlaybackBufferingGate.awaitYield()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            if (total > HLS_FILE_SEGMENT_MAX_BYTES) {
-                                throw HlsFileLimitException(
-                                    "Response over the ${formatBytes(HLS_FILE_SEGMENT_MAX_BYTES)} cap.",
-                                )
-                            }
-                            onChunk(buffer, read)
-                        }
-                    }
-                    HlsFileStreamResult(code, contentRange)
-                } finally {
-                    response.close()
+        ): HlsFileStreamResult =
+            executeWithLegFallback(url, headers, range) { response, _ ->
+                val code = response.code
+                val contentRange = response.header("Content-Range")
+                if (!response.isSuccessful) {
+                    return@executeWithLegFallback HlsFileStreamResult(code, contentRange)
                 }
-            } finally {
-                trackCall(downloadId, call, false)
+                val body = response.body
+                    ?: return@executeWithLegFallback HlsFileStreamResult(code, contentRange)
+                // Stream in 64 KB chunks: progress moves during
+                // the segment, never only at whole-segment RAM
+                // landing. Cap enforced as bytes arrive.
+                val buffer = ByteArray(CHUNK_BYTES)
+                var total = 0L
+                body.byteStream().use { input ->
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        // Buffering yield between segment chunks.
+                        PlaybackBufferingGate.awaitYield()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > HLS_FILE_SEGMENT_MAX_BYTES) {
+                            throw HlsFileLimitException(
+                                "Response over the ${formatBytes(HLS_FILE_SEGMENT_MAX_BYTES)} cap.",
+                            )
+                        }
+                        onChunk(buffer, read)
+                    }
+                }
+                HlsFileStreamResult(code, contentRange)
             }
-        }
 
         override suspend fun fetchBytes(
             url: String,
             headers: Map<String, String>,
             range: LongRange?,
-        ): HlsFileBytesFetch = withContext(Dispatchers.IO) {
-            val call = client.newCall(buildHlsFileRequest(url, headers, range))
-                .also { trackCall(downloadId, it, true) }
-            try {
-                val response = call.executeCancellable()
-                try {
-                    val code = response.code
-                    val contentRange = response.header("Content-Range")
-                    if (!response.isSuccessful) {
-                        return@withContext HlsFileBytesFetch(ByteArray(0), code, contentRange)
-                    }
-                    val body = response.body
-                        ?: return@withContext HlsFileBytesFetch(ByteArray(0), code, contentRange)
-                    HlsFileBytesFetch(
-                        readCapped(body.byteStream(), HLS_FILE_SEGMENT_MAX_BYTES),
-                        code, contentRange,
-                    )
-                } finally {
-                    response.close()
+        ): HlsFileBytesFetch =
+            executeWithLegFallback(url, headers, range) { response, _ ->
+                val code = response.code
+                val contentRange = response.header("Content-Range")
+                if (!response.isSuccessful) {
+                    return@executeWithLegFallback HlsFileBytesFetch(ByteArray(0), code, contentRange)
                 }
-            } finally {
-                trackCall(downloadId, call, false)
+                val body = response.body
+                    ?: return@executeWithLegFallback HlsFileBytesFetch(ByteArray(0), code, contentRange)
+                HlsFileBytesFetch(
+                    readCapped(body.byteStream(), HLS_FILE_SEGMENT_MAX_BYTES),
+                    code, contentRange,
+                )
             }
-        }
     }
 
     private fun buildHlsFileRequest(url: String, headers: Map<String, String>, range: LongRange?): Request {
@@ -2744,6 +2787,7 @@ class DownloadService : Service() {
                 headers = progressiveDownloadHeaders(
                     entry.httpHeaders,
                     UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
+                    entry.url,
                 ),
                 downloadId = id,
             ),
@@ -3249,6 +3293,7 @@ class DownloadService : Service() {
                     progressiveDownloadHeaders(
                         entry.httpHeaders,
                         UrlHeaderRegistry.shared.resolveForDownload(id, entry.url),
+                        entry.url,
                     ),
                     entry.url,
                 )
