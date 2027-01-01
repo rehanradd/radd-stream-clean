@@ -1281,6 +1281,9 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     subtitled = post.subtitled,
     workRef = post.workRef,
     trailerUrl = post.trailerUrl,
+    access = post.access,
+    isPremiumAccess = post.isPremiumAccess,
+    freeEpisodesAccess = post.freeEpisodesAccess,
 )
 
 /** Team A: what a Play tap means right now. Pure, pinned by DetailInstantPlayTest. */
@@ -3377,6 +3380,32 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
+     * Admin content door: whole title Premium-only and this viewer
+     * is not entitled. Play answers with a clear lock message
+     * (DetailScreen shows the upsell sheet on the same truth),
+     * never an endless resolve spinner against a 403 gate.
+     * A downloaded local file is the viewer's own: never gated.
+     */
+    private fun premiumTitlePlayBlocked(): Boolean {
+        val state = _uiState.value
+        if (state.downloadedUri != null) return false
+        val access = (state.post ?: state.optimisticDetail)?.access
+            ?.trim()?.lowercase()
+        if (access != "premium" || premiumAccess) return false
+        _uiState.update {
+            it.copy(
+                playPending = false,
+                playStarting = false,
+                playProgress = null,
+                playStage = null,
+                qualitySheet = null,
+                actionMessage = "This title is Premium only. Get Premium to watch it.",
+            )
+        }
+        return true
+    }
+
+    /**
      * Future gate in ViewModel too: Coming soon never plays,
      * whichever door (Play, Next, fullscreen, episode, season)
      * is tapped. Loader/pending clear so no stuck spinner.
@@ -3413,7 +3442,7 @@ class DetailViewModel @Inject constructor(
             title = _uiState.value.post?.title,
             host = _uiState.value.inlinePreview?.host ?: diagnosticsSelectedHost(),
         )
-        if (_uiState.value.playStarting || futurePlayBlocked()) return
+        if (_uiState.value.playStarting || futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val state = _uiState.value
         val preview = state.inlinePreview
         val post = state.post
@@ -3507,7 +3536,7 @@ class DetailViewModel @Inject constructor(
             title = _uiState.value.post?.title,
             host = diagnosticsSelectedHost(),
         )
-        if (_uiState.value.playStarting || futurePlayBlocked()) return
+        if (_uiState.value.playStarting || futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val state = _uiState.value
         // Team A: instant-header Play while the detail fetch is still in
         // flight queues instead of dying on a null layout. The body
@@ -3749,7 +3778,7 @@ class DetailViewModel @Inject constructor(
             )
             return
         }
-        if (futurePlayBlocked()) return
+        if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         DiagnosticsBus.recordAction(
             DiagnosticsType.PLAYBACK,
             "action episode-switch-applied season=$season episode=$episode",
@@ -5262,7 +5291,7 @@ class DetailViewModel @Inject constructor(
 
     /** The season screen's Play Season: the next unwatched episode, 1 tap. */
     fun playSeason(seasonNumber: Int) {
-        if (_uiState.value.playStarting || futurePlayBlocked()) return
+        if (_uiState.value.playStarting || futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val layout = _uiState.value.layout ?: return
         val next = nextUnwatchedEpisode(layout, _uiState.value.episodeProgress, seasonNumber) ?: run {
             _uiState.update { it.copy(actionMessage = "This title isn't available right now. Try again later.") }
@@ -5952,14 +5981,21 @@ class DetailViewModel @Inject constructor(
                         }
                     }
                 } else {
-                    // F9 (Batch B): the server answered "no such title" — the
-                    // list row still names it, when this process has it.
+                    // Server answered "no such title" (hidden/private
+                    // by admin, or removed): evict every cached copy
+                    // so search/detail stop painting it, and say so
+                    // plainly. No spinner, no stale fallback row.
+                    catalogRepository.evictTitleCaches(postId, workId)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = "This title isn't available right now.",
-                            fallbackPost = catalogRepository.cachedPost(postId, workId),
+                            error = "This title is no longer available.",
+                            fallbackPost = null,
+                            optimisticDetail = null,
+                            post = null,
+                            layout = null,
                             playPending = false,
+                            playStarting = false,
                             downloadPending = false,
                         )
                     }
@@ -5970,17 +6006,29 @@ class DetailViewModel @Inject constructor(
                 // over a screen the viewer already left.
                 throw ex
             } catch (ex: Exception) {
-                // F9 (Batch B): the call failed — the list row still names
-                // the title, when this process has it.
+                // 404 = hidden/private/removed by admin: evict cached
+                // copies and name it plainly. Other failures keep the
+                // list-row fallback (network error is not a removal).
+                val gone = (ex as? retrofit2.HttpException)?.code() == 404
+                if (gone) catalogRepository.evictTitleCaches(postId, workId)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = friendlyNetworkError(
-                            ex,
-                            "We couldn't load this title right now. Please check your connection and try again.",
-                        ),
-                        fallbackPost = catalogRepository.cachedPost(postId, workId),
+                        error = if (gone) {
+                            "This title is no longer available."
+                        } else {
+                            friendlyNetworkError(
+                                ex,
+                                "We couldn't load this title right now. Please check your connection and try again.",
+                            )
+                        },
+                        fallbackPost = if (gone) null
+                            else catalogRepository.cachedPost(postId, workId),
+                        optimisticDetail = if (gone) null else it.optimisticDetail,
+                        post = if (gone) null else it.post,
+                        layout = if (gone) null else it.layout,
                         playPending = false,
+                        playStarting = false,
                         downloadPending = false,
                     )
                 }

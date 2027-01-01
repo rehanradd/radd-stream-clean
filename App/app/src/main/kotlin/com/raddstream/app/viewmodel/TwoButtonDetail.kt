@@ -604,6 +604,16 @@ fun sheetRowsFor(
             .sortedBy { kotlin.math.abs(bandHeight(it.band) - 720) }
             .firstOrNull() ?: auto
     }
+    // Honest Auto: when no rung is free for this viewer (only
+    // copy is premium-locked, e.g. lone 1080p over the free cap),
+    // Auto is locked too. It must not wear RECOMMENDED or read
+    // as playable; its tap answers with the premium sheet.
+    val autoHasFreeRung = ladder.options.any { option ->
+        option.hasPlayableCopy &&
+            VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) &&
+            (premiumAccess || !VipQualityGate.isPremiumLabel(option.title, freeQualityCap))
+    }
+    val autoLocked = effectiveAutoOption != null && !autoHasFreeRung
     if ((mode == QualitySheetMode.PLAY || mode == QualitySheetMode.BROWSE) && effectiveAutoOption != null) {
         rows += QualitySheetRow(
             band = LadderForScope.AUTO,
@@ -612,6 +622,10 @@ fun sheetRowsFor(
             // Team B: Auto paint caps at 720 — "Auto · up to 2160p"
             // promised a band Auto never starts at (APK4430).
             title = when {
+                autoLocked -> effectiveAutoOption.band
+                    .takeIf { bandHeight(it) > 0 }
+                    ?.let { "Auto \u00b7 ${shortBandLabel(it)} \u00b7 Premium only" }
+                    ?: "Auto \u00b7 Premium only"
                 // Resolver truth first: this is the band the Auto
                 // tap starts and locks (slow link / Data Saver /
                 // settings default already inside it).
@@ -634,8 +648,8 @@ fun sheetRowsFor(
             bestFor = null,
             copiesNote = null,
             isAuto = true,
-            isRecommended = recommended == LadderForScope.AUTO,
-            isLocked = false,
+            isRecommended = !autoLocked && recommended == LadderForScope.AUTO,
+            isLocked = autoLocked,
             isDead = false,
             isHls = false,
             isProviderPage = false,

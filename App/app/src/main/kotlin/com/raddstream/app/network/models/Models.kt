@@ -493,7 +493,15 @@ data class Post(
     @SerializedName(value = "cast_names", alternate = ["castNames"])
     @JsonAdapter(FlexibleStringDeserializer::class)
     val castNames: String? = null,
+    /** Admin content door truth: free | premium | premium_episodes.
+     * Null on an old server = unknown, never assumed locked. */
+    val access: String? = null,
+    @SerializedName("is_premium") val isPremiumAccess: Boolean? = null,
+    @SerializedName("free_episodes") val freeEpisodesAccess: Int? = null,
 ) {
+    /** Whole title is Premium-only for a free viewer (admin door). */
+    val isPremiumTitleAccess: Boolean
+        get() = access?.trim()?.lowercase() == "premium"
     /**
      * Display helper so UI never has to know that `year` is numeric
      * on the wire. A season card paints its OWN year: [seasonYear]
@@ -930,7 +938,13 @@ data class PostDetail(
     val seasonNumber: Int? = null,
     @SerializedName("open_season")
     val openSeason: Int? = null,
+    /** Admin content door truth: free | premium | premium_episodes. */
+    val access: String? = null,
+    @SerializedName("is_premium") val isPremiumAccess: Boolean? = null,
+    @SerializedName("free_episodes") val freeEpisodesAccess: Int? = null,
 ) {
+    val isPremiumTitleAccess: Boolean
+        get() = access?.trim()?.lowercase() == "premium"
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)
     /** Same rule as [Post.typeLabel], so the detail header cannot disagree with its tile. */
     val typeLabel: String? get() = WorkTypeLabel.of(contentType, isAnimated)

@@ -623,9 +623,16 @@ fun DetailScreen(
     val premiumRules = design.premiumRules()
     val premiumTitleId = ((state.post ?: state.optimisticDetail)
         ?.let { it.id.toLong() } ?: 0L).toInt()
-    val premiumTitleLocked = PremiumLockPolicy.titleLocked(
-        design.premiumEnabled, premiumIsVip, design.premiumForAll,
-        premiumRules, premiumTitleId)
+    // Admin content door truth rides the detail itself
+    // (access=premium): it locks even when the panel rule list
+    // in design tokens has not caught up, so a play tap answers
+    // with the sheet instead of spinning against the 403 gate.
+    val premiumAccessLocked = !premiumIsVip && !design.premiumForAll &&
+        (state.post ?: state.optimisticDetail)?.isPremiumTitleAccess == true
+    val premiumTitleLocked = premiumAccessLocked ||
+        PremiumLockPolicy.titleLocked(
+            design.premiumEnabled, premiumIsVip, design.premiumForAll,
+            premiumRules, premiumTitleId)
     val premiumLockedBands = state.qualityOptions.map { it.band }
         .filter { band ->
             PremiumLockPolicy.qualityLocked(
@@ -649,7 +656,9 @@ fun DetailScreen(
     }
     fun showPremiumSheet(what: String, free: List<String>) {
         premiumSheet = PremiumLockSheetState.forLock(
-            masterEnabled = design.premiumEnabled,
+            // An admin-door premium title is locked server-side
+            // even if the design master switch lags: sheet shows.
+            masterEnabled = design.premiumEnabled || premiumAccessLocked,
             isVip = premiumIsVip,
             premiumForAll = design.premiumForAll,
             locked = true, what = what, freeOptions = free)
@@ -675,6 +684,8 @@ fun DetailScreen(
     ) {
         if (localPlay && state.downloadedUri != null) {
             action()
+        } else if (premiumAccessLocked) {
+            showPremiumSheet("This title", emptyList())
         } else if (PremiumLockPolicy.qualityLocked(
                 design.premiumEnabled, premiumIsVip, design.premiumForAll,
                 premiumRules, state.selectedBand)
@@ -9712,7 +9723,7 @@ private fun DetailQualityRowView(
                         row.isRecommended &&
                             !row.title.contains("Recommended", ignoreCase = true) ->
                             "RECOMMENDED"
-                        !row.isRecommended && !row.isAuto &&
+                        !row.isRecommended && !row.isAuto && !row.isDead && !row.isLocked &&
                             (rowHeight in 1..600 || row.band.contains("480") ||
                                 row.band.contains("540") || row.band.contains("360") ||
                                 row.band.equals("sd", ignoreCase = true)) ->

@@ -228,6 +228,16 @@ open class CatalogRepository @Inject constructor(
         suggestCache.clear()
         warmedDetailKeys.clear()
         refreshingKeys.clear()
+        // Admin content flip (hide/premium) rides the same
+        // generation: the local search index must not keep
+        // painting a hidden title. It reseeds from traffic/sync.
+        try {
+            catalogFtsDao?.clear()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            if (failure == null) failure = ex
+        }
         // Orphan in-flight joins; landing writes are dropped by
         // the generation-stamp put guards. Direct awaiters of a
         // pre-flip detail/list answer may paint once (metadata
@@ -585,6 +595,25 @@ open class CatalogRepository @Inject constructor(
     fun cachedPost(postId: Int, workId: Long = -1L): Post? =
         if (!cacheReadable()) null
         else postCache[postId] ?: workId.takeIf { it > 0 }?.let { workCache[it] }
+
+    /**
+     * Admin hid/removed this title (detail answered 404): drop
+     * every cached copy that could paint it again — header row,
+     * parsed detail, search/browse/detail response cache and the
+     * local search index. Rare flip event, so whole-cache clears
+     * for the shared layers are the honest cheap answer; they
+     * refill from the server on next use.
+     */
+    suspend fun evictTitleCaches(postId: Int, workId: Long = -1L) {
+        if (postId > 0) postCache.remove(postId)
+        if (workId > 0) workCache.remove(workId)
+        detailMemoryCache.clear()
+        warmedDetailKeys.clear()
+        suggestCache.clear()
+        runCatching { apiResponseCache.clearAll() }
+        runCatching { catalogFtsDao?.clear() }
+        runCatching { settingsRepository.clearHomeCacheJson() }
+    }
 
     /**
      * b3745: seed the optimistic-header cache synchronously from the row
