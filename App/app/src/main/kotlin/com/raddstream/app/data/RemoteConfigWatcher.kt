@@ -87,6 +87,9 @@ class RemoteConfigWatcher @Inject constructor(
      *  server's config live. */
     @Volatile private var etagServer: String? = null
 
+    /** Slim wire the etag belongs to; slim=1/3 bodies differ. */
+    @Volatile private var etagSlim: Int = 3
+
     /** Fetched while playing/downloading: applied once idle, no re-fetch. */
     @Volatile private var pending: VipRemoteConfig? = null
 
@@ -191,6 +194,9 @@ class RemoteConfigWatcher @Inject constructor(
                         _lastConfig.value = lastGood.config.sanitized()
                         etag = lastGood.etag
                         etagServer = coldServer
+                        etagSlim = if (lastGood.config.sections.isEmpty()) {
+                            1
+                        } else 3
                     }
                 }
             // Survived 30s on the active config = stable; clears the
@@ -297,10 +303,11 @@ class RemoteConfigWatcher @Inject constructor(
         retryWithoutEtag: Boolean = true,
     ): Boolean {
         val server = currentServer()
+        val slim = catalogRepository.preferredRemoteConfigSlim()
         val result = try {
             catalogRepository.getRemoteConfigConditional(
                 if (_lastConfig.value != null &&
-                    etagServer == server
+                    etagServer == server && etagSlim == slim
                 ) etag else null,
             )
         } catch (cancelled: CancellationException) {
@@ -378,7 +385,8 @@ class RemoteConfigWatcher @Inject constructor(
             config.configSafety?.killSwitch == true
         if (busy() && !urgent) {
             pending = config; pendingServer = server
-            etag = result.etag; etagServer = server; return true
+            etag = result.etag; etagServer = server
+            etagSlim = result.slim; return true
         }
         try {
             applyConfig(config, result.etag)
@@ -394,6 +402,7 @@ class RemoteConfigWatcher @Inject constructor(
         // must never apply that stale body over this newer one.
         pending = null; pendingServer = null
         etag = result.etag; etagServer = server
+        etagSlim = result.slim
         return true
     }
 

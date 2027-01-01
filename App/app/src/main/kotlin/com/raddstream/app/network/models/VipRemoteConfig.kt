@@ -243,6 +243,8 @@ data class VipRemoteConfig(
     @SerializedName("premium_free_livetv_limit") var premiumFreeLiveTvLimit: Int? = null
     @SerializedName("premium_price_text") var premiumPriceText: String? = null
     @SerializedName("premium_trial_enabled") var premiumTrialEnabled: Boolean? = null
+    /** Home packet block; body var for the same DEX reason. Absent = no packet. */
+    var packet: PacketRemoteConfig? = null
 
     // Structured safety block wins, then top-level, then the
     // flat control knob; absent everywhere stays unknown.
@@ -295,6 +297,7 @@ data class VipRemoteConfig(
         it.premiumFreeLiveTvLimit = premiumFreeLiveTvLimit
         it.premiumPriceText = premiumPriceText
         it.premiumTrialEnabled = premiumTrialEnabled
+        it.packet = packet
     }
 
     fun effectiveConfigVersion(): Long? =
@@ -1324,4 +1327,20 @@ data class HostDebugTitleWire(
     @SerializedName("work_id") val workId: Long = 0,
     @SerializedName("release_id") val releaseId: Long = 0,
     val title: String? = null,
+)
+
+/** Home packet remote-config block (2 Jan 2027). Advisory switches only;
+ * packet content itself is Ed25519-signed in its manifest. */
+data class PacketRemoteConfig(
+    val schema: Int = 0,
+    val kind: String = "",
+    val enabled: Boolean = false,
+    @SerializedName("sync_enabled") val syncEnabled: Boolean = false,
+    val kill: Boolean = false,
+    @SerializedName("rollout_pct") val rolloutPct: Int = 0,
+    @SerializedName("ttl_hours") val ttlHours: Int = 6,
+    val epoch: Long = 0,
+    @SerializedName("manifest_url") val manifestUrl: String = "",
+    @SerializedName("key_id") val keyId: String = "",
+    @SerializedName("pubkey_hex") val pubkeyHex: String = "",
 )

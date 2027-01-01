@@ -88,6 +88,9 @@ open class CatalogRepository @Inject constructor(
      * tests, same pattern as [apiResponseCacheDao].
      */
     private val httpCache: okhttp3.Cache? = null,
+    /** Home packet: fresh packet => slim=1 config (no sections). */
+    private val homePacketRepository:
+        com.raddstream.app.data.HomePacketRepository? = null,
 ) {
     /**
      * F9 (Batch B): the last few hundred list rows, by post id, in memory.
@@ -2311,10 +2314,20 @@ open class CatalogRepository @Inject constructor(
         }
     }
 
+    /** slim=1 when a fresh home packet carries sections, else slim=3. */
+    suspend fun preferredRemoteConfigSlim(): Int =
+        if (runCatching {
+                homePacketRepository?.preferSlimConfig() == true
+            }.getOrDefault(false)
+        ) 1 else 3
+
     /** One conditional poll: 304 = keep last good, zero body bytes. */
     suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
-        val resp = apiProvider.current().getRemoteConfig(3, etag)
-        if (resp.code() == 304) return ConditionalConfig(null, etag, true)
+        val slim = preferredRemoteConfigSlim()
+        val resp = apiProvider.current().getRemoteConfig(slim, etag)
+        if (resp.code() == 304) {
+            return ConditionalConfig(null, etag, true, slim)
+        }
         if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
         val body = resp.body()?.withResolvedSections()
         // Blank etag = no fingerprint: storing it would send an
@@ -2322,13 +2335,14 @@ open class CatalogRepository @Inject constructor(
         // as-is — If-None-Match uses weak comparison.
         val etag = resp.headers()["ETag"]?.trim()
             ?.takeIf { it.isNotEmpty() }
-        return ConditionalConfig(body, etag, false)
+        return ConditionalConfig(body, etag, false, slim)
     }
 
     data class ConditionalConfig(
         val config: VipRemoteConfig?,
         val etag: String?,
         val notModified: Boolean,
+        val slim: Int = 3,
     )
 
     companion object {

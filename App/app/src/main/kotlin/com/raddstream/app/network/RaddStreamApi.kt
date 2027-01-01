@@ -363,6 +363,18 @@ interface RaddStreamApi {
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): retrofit2.Response<VipRemoteConfig>
 
+    /** Signed home-packet manifest; never cached, identity-free. */
+    @GET("api/v2/packet/home/manifest")
+    suspend fun getHomePacketManifest(
+        @Header("Cache-Control") cacheControl: String = "no-cache",
+    ): retrofit2.Response<okhttp3.ResponseBody>
+
+    /** Immutable signed home packet file, version from manifest. */
+    @GET("api/v2/packet/home/v{version}.json")
+    suspend fun getHomePacket(
+        @Path("version") version: Long,
+    ): retrofit2.Response<okhttp3.ResponseBody>
+
     /**
      * POST /api/v1/contact — the public contact form, no login, no sync key.
      *

@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.CacheGeneration
+import com.raddstream.app.data.HomePacketEligibility
+import com.raddstream.app.data.HomePacketRepository
 import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
@@ -24,6 +26,7 @@ import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PanelBroadcast
+import com.raddstream.app.network.models.PanelSection
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
@@ -1683,6 +1686,8 @@ class HomeViewModel @Inject constructor(
         com.raddstream.app.data.probe.ProbeEnvironment? = null,
     /** Predictive prewarm shared starter; null in hand-built tests. */
     private val mintWarmStarter: MintWarmStarter? = null,
+    /** Signed home packet; null in hand-built tests. */
+    private val homePacketRepository: HomePacketRepository? = null,
 ) : ViewModel() {
 
     /**
@@ -1727,6 +1732,9 @@ class HomeViewModel @Inject constructor(
      * server cannot write over the new server's rails.
      */
     @Volatile private var homeServerUrl: String? = null
+
+    /** One packet sync at a time; server switch/kill cancels it. */
+    private var homePacketJob: Job? = null
 
     /** Begin a single-section load requested right now, under the current generation/server. */
     private fun beginSectionLoad(sectionKey: String): HomeSectionLoadToken =
@@ -2279,6 +2287,27 @@ class HomeViewModel @Inject constructor(
      * would print a "synced X ago" line a fresh install never earned.
      */
     private suspend fun restoreCachedHome() {
+        // Home packet first paint: verified public rails from disk,
+        // before cache/seed/network. Server+generation bound in the
+        // repository; a mismatch paints nothing and falls through.
+        val packet = runCatching { homePacketRepository?.stored() }
+            .getOrNull()
+        if (packet != null && packet.sections.isNotEmpty()) {
+            val merged = withContext(Dispatchers.Default) {
+                mergePanelFeed(
+                    _uiState.value.sections,
+                    VipRemoteConfig(sections = packet.sections),
+                    dismissedBroadcastIds,
+                ).first
+            }
+            _uiState.update {
+                it.copy(
+                    sections = merged,
+                    lastHomeSyncMs = packet.generatedAt * 1000L,
+                )
+            }
+            return
+        }
         val json = runCatching { settingsRepository.homeCacheJson.first() }.getOrNull()
         // Perf (Scope A): Gson decode off Main — this runs in
         // viewModelScope (Main) in front of first paint, and the
@@ -2471,6 +2500,7 @@ class HomeViewModel @Inject constructor(
                         return@collect
                     }
                     routeDecisions.clear()
+                    homePacketJob?.cancel()
                     // Barrier before the reset/reload: no load
                     // requested under the old server may write a
                     // rail again, even one that only reaches its
@@ -2491,6 +2521,21 @@ class HomeViewModel @Inject constructor(
 
     fun refresh() {
         com.raddstream.app.diagnostics.DiagnosticsBus.recordScreenAction("home", "refresh")
+        // Pull-to-refresh bypasses packet freshness: re-check the
+        // signed manifest now, paint the new packet if it landed.
+        val packetConfig = remoteConfigWatcher.lastConfig.value?.packet
+        if (homePacketRepository != null && packetConfig != null) {
+            homePacketJob?.cancel()
+            homePacketJob = viewModelScope.launch {
+                val packet = runCatching {
+                    homePacketRepository.resolve(packetConfig, force = true)
+                }.getOrNull()
+                val config = remoteConfigWatcher.lastConfig.value
+                if (packet != null && config != null) {
+                    mergeRemoteConfig(config, packet.sections)
+                }
+            }
+        }
         loadAll(force = true)
         loadFacets()
         // FIX 9: a manual refresh asks the watcher to re-read
@@ -2583,24 +2628,66 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** The update notice + panel feed for one remote-config body. */
+    /**
+     * The update notice + panel/packet feed for one remote-config
+     * body. Eligible packet users paint packet sections (config may
+     * be slim=1 with no sections); kill/disabled/rollout-out clears
+     * the packet and rebuilds live rails at once, in memory too.
+     */
     private suspend fun applyRemoteConfig(config: VipRemoteConfig) {
-        // A degraded body is a shape guarantee, not the operator's
-        // decision: the settings row could not be read, so its sections,
-        // broadcasts, hides and update link are shipped defaults. Merging
-        // any of it would wipe the operator's real rails with defaults —
-        // the fail-open the server's own docstring warns about. Keep the
-        // last good state instead, exactly as the watcher does. (The
-        // watcher only publishes good bodies, so this is a belt to the
-        // braces for a body that arrives through another path.)
         if (config.settingsUnavailable) return
+        val repo = homePacketRepository
+        val eligibility = repo?.let {
+            runCatching { it.eligibility(config.packet) }.getOrNull()
+        } ?: HomePacketEligibility.ABSENT
+        when (eligibility) {
+            HomePacketEligibility.ELIGIBLE -> {
+                val stored = runCatching { repo?.stored() }.getOrNull()
+                mergeRemoteConfig(config, stored?.sections)
+                homePacketJob?.cancel()
+                homePacketJob = viewModelScope.launch {
+                    val packet = runCatching {
+                        repo?.resolve(config.packet)
+                    }.getOrNull()
+                    if (packet != null) {
+                        mergeRemoteConfig(config, packet.sections)
+                    } else if (config.sections.isEmpty()) {
+                        // Slim config + no packet: ask watcher for
+                        // full sections (packet no longer fresh, so
+                        // it will choose slim=3) and load built-ins.
+                        remoteConfigWatcher.refreshNow()
+                        loadAll(force = false)
+                    }
+                }
+            }
+            HomePacketEligibility.DISABLED -> {
+                homePacketJob?.cancel()
+                // Merge live sections first: packet rails leave the
+                // screen now, not after file deletion.
+                mergeRemoteConfig(config, null)
+                viewModelScope.launch {
+                    runCatching { repo?.clear() }
+                    if (config.sections.isEmpty()) {
+                        remoteConfigWatcher.refreshNow()
+                    }
+                    loadAll(force = false)
+                }
+            }
+            HomePacketEligibility.ABSENT -> mergeRemoteConfig(config, null)
+        }
+    }
+
+    private suspend fun mergeRemoteConfig(
+        config: VipRemoteConfig,
+        packetSections: List<PanelSection>?,
+    ) {
+        if (config.settingsUnavailable) return
+        val effective = if (packetSections != null) {
+            config.copy(sections = packetSections, items = emptyMap())
+                .also { it.packet = config.packet }
+        } else config
         val notice = AppUpdate.from(config, Brand.versionCode)
             ?.takeUnless { it.url == dismissedUpdateUrl }
-        // The audience for a targeted broadcast is decided here, from
-        // what this phone knows: the viewer's region card, and the tier
-        // the account store has actually loaded. A tier that has not
-        // loaded yet is unknown, not free — the filter hides both tiered
-        // broadcasts until it knows, rather than guessing.
         val regionId = try {
             settingsRepository.userRegion.first()
         } catch (_: Exception) {
@@ -2611,21 +2698,20 @@ class HomeViewModel @Inject constructor(
         val keysBefore = _uiState.value.sections.map { it.key }.toSet()
         _uiState.update { state ->
             val (sections, broadcasts) = mergePanelFeed(
-                state.sections, config, dismissedBroadcastIds,
+                state.sections, effective, dismissedBroadcastIds,
                 regionId = regionId, isVip = isVip,
                 appVersion = Brand.versionName,
             )
-            state.copy(sections = sections, broadcasts = broadcasts, updateNotice = notice)
+            state.copy(
+                sections = sections, broadcasts = broadcasts,
+                updateNotice = notice,
+            )
         }
-        // A backfilled built-in rail is new and empty: load it
-        // (force=false loads only empty/error rails).
         val newEmptyBuiltIn = _uiState.value.sections.any {
             it.key !in keysBefore && !it.panelManaged && !it.forYou &&
                 it.items.isEmpty() && it.error == null
         }
         if (newEmptyBuiltIn) loadAll(force = false)
-        // A panel change re-deals the candidate pool (and the rails
-        // above "For you"), so the row is re-picked, not left stale.
         refreshForYou()
     }
 

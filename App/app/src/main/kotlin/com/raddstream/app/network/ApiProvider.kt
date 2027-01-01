@@ -92,7 +92,17 @@ internal fun isCrashReportPath(path: String): Boolean {
  * phone. Pure, so a test pins it without a network call.
  */
 internal fun testDeviceHeaderValue(testDeviceId: String?, path: String): String? =
-    testDeviceId?.trim()?.takeIf { it.isNotEmpty() && !isCrashReportPath(path) }
+    testDeviceId?.trim()?.takeIf {
+        it.isNotEmpty() && !isCrashReportPath(path) &&
+            !isHomePacketPath(path)
+    }
+
+/** Public home packet: identical for all users, no identity headers. */
+internal fun isHomePacketPath(path: String): Boolean {
+    val api = path.substring(path.indexOf("/api/").coerceAtLeast(0))
+    return api.startsWith("/api/v2/packet/home/") ||
+        api.startsWith("/api/v1/packet/home/")
+}
 
 /** Idempotent catalog GET worth one retry after an IO failure. */
 internal fun isRetryableCatalogGet(method: String, path: String): Boolean {
@@ -439,7 +449,8 @@ open class ApiProvider @Inject constructor(
                     // no install id / region / language headers (see
                     // isCrashReportPath). User-Agent above still rides.
                     if (Telemetry.consentAccepted &&
-                        !isCrashReportPath(chain.request().url.encodedPath)
+                        !isCrashReportPath(chain.request().url.encodedPath) &&
+                        !isHomePacketPath(chain.request().url.encodedPath)
                     ) {
                         Telemetry.installId?.let { builder.header("X-Install-Id", it) }
                         builder.header("X-App-Version", Telemetry.appVersion)

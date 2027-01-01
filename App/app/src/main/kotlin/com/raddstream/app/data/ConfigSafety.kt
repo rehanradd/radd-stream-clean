@@ -119,6 +119,38 @@ object ConfigSafety {
         )
     }
 
+    /**
+     * Home packet manifest signature: backend signs
+     * "radd-packet:v1:home:<epoch>:<version>:<sha256>:<expires>"
+     * with the pinned Ed25519 key. Any mismatch refuses the whole
+     * packet; last good / live API stands.
+     */
+    fun packetSignatureValid(
+        epoch: Long, version: Long, sha256: String,
+        expiresAt: Long, signature: String?,
+    ): Boolean {
+        val sha = sha256.trim().lowercase()
+        if (!shaRe.matches(sha) || epoch < 1 || version < 1 ||
+            expiresAt <= 0
+        ) return false
+        val sig = signature?.trim()
+            ?.takeIf { it.isNotEmpty() }?.let(::base64Bytes)
+            ?: return false
+        if (sig.size != 64) return false
+        val message = "radd-packet:v1:home:$epoch:$version:$sha:$expiresAt"
+        return Ed25519Verify.verify(
+            hexBytes(PINNED_PUBKEY_HEX),
+            message.toByteArray(Charsets.UTF_8), sig,
+        )
+    }
+
+    /** Packet rollout bucket, domain-separated from config/codec. */
+    fun packetRolloutBucket(installKey: String): Int {
+        if (installKey.isBlank()) return 99
+        return (sha256Hex("radd-packet-rollout:v1:" + installKey.trim())
+            .substring(0, 8).toLong(16) % 100).toInt()
+    }
+
     /** Gateway discovery signature over the published node list. */
     fun gatewaySignatureValid(
         version: String?, primary: String?,
