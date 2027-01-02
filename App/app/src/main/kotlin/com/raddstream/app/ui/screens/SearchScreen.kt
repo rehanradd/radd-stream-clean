@@ -3108,6 +3108,8 @@ internal fun SearchContent(
             // badge top-right, play circle right); discovery/browse
             // keep the poster grid. No ad card ever sits in results.
             // Bottom 96dp: last row clears bottom nav + keyboard.
+            val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
+            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
             LazyColumn(
                 state = gridState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
@@ -3259,6 +3261,21 @@ internal fun SearchContent(
                     }
                 }
 
+                // Search house card at the tail only — never inside
+                // result rows. Panel OFF / premium / trial / kids =
+                // no item, no gap.
+                if (!state.kidsMode) {
+                    if (adDesign.adPlacementVisible(
+                            com.raddstream.app.ui.components
+                                .AdPlacements.SEARCH_RESULTS, adViewer)
+                    ) {
+                        item(key = "search-ad") {
+                            com.raddstream.app.ui.components.PanelAdCard(
+                                com.raddstream.app.ui.components
+                                    .AdPlacements.SEARCH_RESULTS, adViewer)
+                        }
+                    }
+                }
                 // B-42 (P2-11): the next page arrives as the viewer scrolls,
                 // and while it is out the tail of the list is a delayed
                 // spinner, not skeleton rows — the page count is unknown, so

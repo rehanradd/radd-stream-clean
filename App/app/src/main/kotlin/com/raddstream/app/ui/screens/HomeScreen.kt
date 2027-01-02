@@ -1949,6 +1949,15 @@ internal fun HomeContent(
             headRows.forEachIndexed { index, section ->
                 item(key = "rail:${section.key}") { homeRailItem(section, index) }
             }
+            if (!kidsMode && design.adPlacementVisible(
+                    com.raddstream.app.ui.components.AdPlacements.HOME_RAILS,
+                    adViewer)) {
+                item(key = "home-rails-ad") {
+                    PanelAdCard(
+                        com.raddstream.app.ui.components.AdPlacements.HOME_RAILS,
+                        adViewer)
+                }
+            }
             if (homeRailSkeletonVisible(
                     rowsEmpty = displayRows.isEmpty(),
                     isFatal = isFatal,
@@ -2022,6 +2031,15 @@ internal fun HomeContent(
                     }
                     Spacer(Modifier.height(19.dp)) // token-exempt: Home v4 mockup CW-to-Live gap
                 }
+            }
+        }
+        if (!kidsMode && design.adPlacementVisible(
+                com.raddstream.app.ui.components.AdPlacements
+                    .CONTINUE_WATCHING, adViewer)) {
+            item(key = "continue-watching-ad") {
+                PanelAdCard(
+                    com.raddstream.app.ui.components.AdPlacements
+                        .CONTINUE_WATCHING, adViewer)
             }
         }
         if (startWatchingPlaceholderVisible(

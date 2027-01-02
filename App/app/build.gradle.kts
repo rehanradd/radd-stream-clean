@@ -594,6 +594,7 @@ dependencies {
     // (icons are bundled vector drawables); it only bloated dex/compile.
     implementation(libs.activity.compose)
     debugImplementation(libs.compose.ui.tooling)
+    testImplementation("junit:junit:4.13.2")
 
     // ── Navigation ────────────────────────────────────────────────────────────
     implementation(libs.navigation.compose)

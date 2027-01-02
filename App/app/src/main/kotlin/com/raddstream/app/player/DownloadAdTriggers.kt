@@ -77,6 +77,8 @@ class DataStoreDownloadAdPolicy @Inject constructor(
             AdSurface.DOWNLOAD_CLICK.placement,
             AdSurface.DOWNLOAD_STARTED.placement,
             AdSurface.REWARDED_DOWNLOAD.placement,
+            AdSurface.NEXT_EPISODE.placement,
+            AdSurface.PLAYER_PAUSE.placement,
         )
     }
 }
@@ -100,6 +102,20 @@ class DownloadAdTriggers @Inject constructor(
     private val rewarded: RewardedAdProvider,
     private val policy: DownloadAdPolicy,
 ) {
+
+    /**
+     * Natural break: viewer moved to the next episode. Fire-and-
+     * forget beside the transition — never delays the next
+     * episode, no mid-roll, no pre-roll. No interstitial SDK is
+     * bound today, so this answers None and nothing shows.
+     */
+    suspend fun onNextEpisode(): AdDecision = offer(AdSurface.NEXT_EPISODE)
+
+    /**
+     * Natural break: viewer manually paused. Same contract as
+     * [onNextEpisode]; resume is never gated on this ask.
+     */
+    suspend fun onPlayerPause(): AdDecision = offer(AdSurface.PLAYER_PAUSE)
 
     /** The viewer tapped Download (Detail primary / episode / season). */
     suspend fun onDownloadClick(): AdDecision = offer(AdSurface.DOWNLOAD_CLICK)

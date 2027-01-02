@@ -66,6 +66,8 @@ object AdCadenceRows {
             downloadClickShownAtMs = bySurface[surfaceKey(AdSurface.DOWNLOAD_CLICK)]?.lastShownAtMs ?: 0L,
             downloadStartedShownAtMs = bySurface[surfaceKey(AdSurface.DOWNLOAD_STARTED)]?.lastShownAtMs ?: 0L,
             rewardedDownloadShownAtMs = bySurface[surfaceKey(AdSurface.REWARDED_DOWNLOAD)]?.lastShownAtMs ?: 0L,
+            nextEpisodeShownAtMs = bySurface[surfaceKey(AdSurface.NEXT_EPISODE)]?.lastShownAtMs ?: 0L,
+            playerPauseShownAtMs = bySurface[surfaceKey(AdSurface.PLAYER_PAUSE)]?.lastShownAtMs ?: 0L,
             // Daily/hourly cap stamps; session count is per-process and
             // deliberately not persisted (a new session starts clean).
             shownAtMs = rows
@@ -90,6 +92,8 @@ object AdCadenceRows {
             AdCadenceEntity(surfaceKey(AdSurface.DOWNLOAD_CLICK), state.downloadClickShownAtMs, 0),
             AdCadenceEntity(surfaceKey(AdSurface.DOWNLOAD_STARTED), state.downloadStartedShownAtMs, 0),
             AdCadenceEntity(surfaceKey(AdSurface.REWARDED_DOWNLOAD), state.rewardedDownloadShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.NEXT_EPISODE), state.nextEpisodeShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.PLAYER_PAUSE), state.playerPauseShownAtMs, 0),
         )
         // Fixed impression slots (daily ceiling) in the same table: no
         // schema change, stale slots overwritten with 0, never growing.

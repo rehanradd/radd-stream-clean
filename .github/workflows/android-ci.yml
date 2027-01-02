@@ -50,6 +50,9 @@ jobs:
       - name: build
         working-directory: App
         run: ./gradlew :app:compileDebugKotlin :app:assembleDebug --parallel --build-cache
+      - name: unit tests
+        working-directory: App
+        run: ./gradlew :app:testDebugUnitTest --parallel --build-cache
       # Debuggable APK: short retention, never on pull_request runs.
       - uses: actions/upload-artifact@v5
         if: github.event_name != 'pull_request'

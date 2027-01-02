@@ -288,6 +288,10 @@ class PlayerViewModel @Inject constructor(
     private val deviceDownloads: DeviceDownloadsRepository,
     // Null in hand-built tests; Hilt supplies the real purge.
     private val resumeIdentityPurge: ResumeIdentityPurge? = null,
+    // Natural-break ad asks (next_episode/player_pause); null in
+    // hand-built tests, Hilt supplies the real triggers.
+    private val naturalBreakAds:
+        com.raddstream.app.player.DownloadAdTriggers? = null,
 ) : ViewModel() {
 
     private val store: PlayerSessionStore = PlayerSessionStore.Instance
@@ -6848,6 +6852,17 @@ class PlayerViewModel @Inject constructor(
 
     // ── Transport & value controls ───────────────────────────────────────────────
 
+    /** Fire-and-forget natural-break ad ask; never gates playback. */
+    private fun askNaturalBreakAd(nextEpisode: Boolean) {
+        val triggers = naturalBreakAds ?: return
+        viewModelScope.launch {
+            runCatching {
+                if (nextEpisode) triggers.onNextEpisode()
+                else triggers.onPlayerPause()
+            }
+        }
+    }
+
     fun togglePlayPause() {
         DiagnosticsBus.recordAction(
             DiagnosticsType.PLAYBACK, "action toggle-play-pause",
@@ -6869,6 +6884,9 @@ class PlayerViewModel @Inject constructor(
             _ui.update { it.copy(playWhenReady = false) }
             c.pause()
             rememberResume()
+            // Manual pause = natural break; ask beside it, resume
+            // never waits on the answer.
+            askNaturalBreakAd(nextEpisode = false)
         } else {
             if (c.playbackState == Player.STATE_IDLE) {
                 c.prepare()
@@ -8495,6 +8513,9 @@ class PlayerViewModel @Inject constructor(
 
     /** Manual "next episode" button — same event path as auto-advance at media end. */
     fun requestNextEpisode() {
+        // Natural break ask beside the transition; the next
+        // episode never waits on it (no pre-roll delay).
+        askNaturalBreakAd(nextEpisode = true)
         val resolveToken = ++episodeResolveToken
         if (_ui.value.isLive || stagedLiveChannel) return
         // A manual Next while the countdown is running replaces it: the viewer

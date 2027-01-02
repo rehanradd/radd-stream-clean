@@ -207,6 +207,14 @@ data class AppDesignTokens(
     var adsProvider: String = ""
     var houseAdTitle: String = ""
     var houseAdSubtitle: String = ""
+    /** House click target word (premium/vpn/sponsor) + https URL
+     *  from server config only; blank URL = no external click. */
+    var houseAdTarget: String = "premium"
+    var houseAdUrl: String = ""
+    /** Panel caps for card impressions; 0 = shipped ceiling. */
+    var adDailyCap: Int = 0
+    var adHourlyCap: Int = 0
+    var adSessionCap: Int = 0
 
     fun featureShown(key: String): Boolean = features[key] != false
 
@@ -258,7 +266,14 @@ data class AppDesignTokens(
         }
         if (adsOverride == false) return false
         if (adPlacements[placement] != true) return false
-        if (placement == "player_midroll") return false
+        // No mid-roll ever; no pre-roll delay to first frame.
+        if (placement == "player_midroll" ||
+            placement == "player_preroll"
+        ) return false
+        // Card caps apply to house/native paints too.
+        if (!AdImpressionCaps.canShow(
+                adDailyCap, adHourlyCap, adSessionCap)
+        ) return false
         val inventory = when (placement) {
             "rewarded_vip", "rewarded_download" -> adRewardedInventory
             "app_open", "next_episode", "player_preroll", "player_pause",
@@ -272,9 +287,11 @@ data class AppDesignTokens(
         if ((premiumAccessModes["no_ads"] ?: 0) != 0 &&
             premiumAllowed("no_ads", viewer.isPremium, viewer.isTrial)
         ) return false
+        // Premium/trial never see ads (owner monetization rule);
+        // panel show_to_premium/show_to_trial cannot override.
         val effectivePremium = viewer.isPremium || premiumForAll
-        if (effectivePremium && !adShowToPremium) return false
-        if (viewer.isTrial && !effectivePremium && !adShowToTrial) return false
+        if (effectivePremium) return false
+        if (viewer.isTrial) return false
         return true
     }
 
@@ -367,6 +384,11 @@ data class AppDesignTokens(
         put("adprov", adsProvider.take(32))
         put("adhouse_t", houseAdTitle.take(80))
         put("adhouse_s", houseAdSubtitle.take(120))
+        put("adhouse_target", houseAdTarget.take(32))
+        put("adhouse_url", houseAdUrl.take(1000))
+        put("adcap_d", adDailyCap.coerceIn(0, 1000))
+        put("adcap_h", adHourlyCap.coerceIn(0, 1000))
+        put("adcap_s", adSessionCap.coerceIn(0, 1000))
         premiumAccessModes.forEach { (k, v) ->
             put("premmode_$k", v.coerceIn(0, 3))
         }
@@ -602,6 +624,12 @@ data class AppDesignTokens(
                 it.adsProvider = (m["adprov"] ?: "").take(32)
                 it.houseAdTitle = (m["adhouse_t"] ?: "").take(80)
                 it.houseAdSubtitle = (m["adhouse_s"] ?: "").take(120)
+                it.houseAdTarget = (m["adhouse_target"] ?: "premium").take(32)
+                it.houseAdUrl = (m["adhouse_url"] ?: "").take(1000)
+                    .takeIf { u -> u.startsWith("https://") } ?: ""
+                it.adDailyCap = n("adcap_d", 0).coerceIn(0, 1000)
+                it.adHourlyCap = n("adcap_h", 0).coerceIn(0, 1000)
+                it.adSessionCap = n("adcap_s", 0).coerceIn(0, 1000)
             }
         }
     }
@@ -641,4 +669,41 @@ fun <T> applyPanelSections(
     if (order.isEmpty()) return kept
     val rank = order.withIndex().associate { (i, id) -> id to i }
     return kept.sortedBy { rank[idOf(it)] ?: Int.MAX_VALUE }
+}
+
+
+/**
+ * Card impression caps (house/native paints). Panel cap 0 or above
+ * the shipped ceiling = shipped ceiling (6/day, 2/hour, 3/session,
+ * same numbers AdCadenceLimits enforces for governor surfaces), so
+ * no config value means unlimited. Recorded once per card paint by
+ * PanelAdCard; checked before paint. In-memory: session cap is
+ * per-process by definition, day/hour stamps reset on process
+ * death — the governor's persisted caps still bound interstitials.
+ */
+object AdImpressionCaps {
+    private val stamps = mutableListOf<Long>()
+    private var sessionShown = 0
+    @Synchronized fun canShow(
+        dailyCap: Int, hourlyCap: Int, sessionCap: Int,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val daily = if (dailyCap in 1..6) dailyCap else 6
+        val hourly = if (hourlyCap in 1..2) hourlyCap else 2
+        val session = if (sessionCap in 1..3) sessionCap else 3
+        if (sessionShown >= session) return false
+        if (stamps.count { nowMs - it in 0 until 86_400_000L } >= daily) {
+            return false
+        }
+        if (stamps.count { nowMs - it in 0 until 3_600_000L } >= hourly) {
+            return false
+        }
+        return true
+    }
+    @Synchronized fun record(nowMs: Long = System.currentTimeMillis()) {
+        stamps += nowMs
+        stamps.removeAll { nowMs - it !in 0 until 86_400_000L }
+        sessionShown++
+    }
+    @Synchronized fun resetForTest() { stamps.clear(); sessionShown = 0 }
 }

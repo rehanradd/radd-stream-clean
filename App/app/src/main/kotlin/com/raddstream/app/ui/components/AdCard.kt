@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,12 +33,11 @@ import com.raddstream.app.ui.theme.RaddTokens
  * OFF by default and stays off until the panel master switch, that
  * placement, and a configured network inventory are all on — see
  * [com.raddstream.app.data.AppDesignTokens.adPlacementVisible].
- * Premium / premium-for-all viewers see no card unless the panel
- * explicitly shows ads to premium. APK4761: this build binds no
- * ad provider (NoAdProvider), so [adPlacementVisible] is always
- * false and this card never paints — no ads/gambling banner in
- * the app UI from panel values alone. The card is an honest
- * labelled slot for a future bound provider; no fake creative.
+ * Premium/trial viewers never see a card. House creative
+ * (Premium/VPN/sponsor, or interim Monetag Direct Link / Adsterra
+ * Smartlink URL) paints only when the verified config says
+ * eligible for this device; click opens the https URL from server
+ * config only — no ad URL is hardcoded. Ads OFF = paints nothing.
  */
 object AdPlacements {
     const val HOME_SLIDER_BELOW = "home_slider_below"
@@ -118,9 +119,23 @@ fun PanelAdCard(
     val design = LocalAppDesign.current
     if (placement !in AdPlacements.CARD_PLACEMENTS) return
     if (!design.adPlacementVisible(placement, viewer)) return
+    // One impression per paint of this placement; caps checked in
+    // adPlacementVisible before the next paint.
+    LaunchedEffect(placement) {
+        com.raddstream.app.data.AdImpressionCaps.record()
+    }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val clickUrl = design.houseAdUrl.takeIf {
+        it.startsWith("https://")
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (clickUrl != null) Modifier.clickable {
+                    runCatching { uriHandler.openUri(clickUrl) }
+                } else Modifier,
+            )
             .heightIn(min = 84.dp)
             .testTag("panel-ad-$placement")
             .semantics { contentDescription = "Advertisement" },

@@ -21,6 +21,11 @@ enum class AdSurface(val placement: String, val format: AdFormat) {
     DOWNLOAD_CLICK("download_click", AdFormat.INTERSTITIAL),
     DOWNLOAD_STARTED("download_started", AdFormat.NATIVE),
     REWARDED_DOWNLOAD("rewarded_download", AdFormat.REWARDED),
+    // Natural breaks only: episode change / manual pause. No
+    // mid-roll surface exists, and pre-roll never delays first
+    // frame (no caller asks PRE_ROLL before playback starts).
+    NEXT_EPISODE("next_episode", AdFormat.INTERSTITIAL),
+    PLAYER_PAUSE("player_pause", AdFormat.INTERSTITIAL),
 }
 
 /**
@@ -168,6 +173,8 @@ data class AdCadenceState(
     val downloadClickShownAtMs: Long = 0L,
     val downloadStartedShownAtMs: Long = 0L,
     val rewardedDownloadShownAtMs: Long = 0L,
+    val nextEpisodeShownAtMs: Long = 0L,
+    val playerPauseShownAtMs: Long = 0L,
     val shownAtMs: List<Long> = emptyList(),
     val sessionShown: Int = 0,
 )
@@ -211,6 +218,13 @@ object AdCadence {
                 intervalElapsed(state.downloadStartedShownAtMs, limits.downloadIntervalMs, nowMs)
             AdSurface.REWARDED_DOWNLOAD ->
                 intervalElapsed(state.rewardedDownloadShownAtMs, limits.downloadIntervalMs, nowMs)
+            // Natural-break interstitials share the pre-roll gap
+            // as their minimum spacing (panel preroll_gap), plus
+            // the daily/hourly/session ceilings above.
+            AdSurface.NEXT_EPISODE ->
+                intervalElapsed(state.nextEpisodeShownAtMs, limits.preRollIntervalMs, nowMs)
+            AdSurface.PLAYER_PAUSE ->
+                intervalElapsed(state.playerPauseShownAtMs, limits.preRollIntervalMs, nowMs)
         }
     }
 
@@ -248,6 +262,10 @@ object AdCadence {
             // One download, one ad: any download trigger stamps all
             // three, so click + started + rewarded cannot stack on
             // the same download inside the shared window.
+            AdSurface.NEXT_EPISODE ->
+                counted.copy(nextEpisodeShownAtMs = nowMs)
+            AdSurface.PLAYER_PAUSE ->
+                counted.copy(playerPauseShownAtMs = nowMs)
             AdSurface.DOWNLOAD_CLICK, AdSurface.DOWNLOAD_STARTED,
             AdSurface.REWARDED_DOWNLOAD -> counted.copy(
                 downloadClickShownAtMs = nowMs,
@@ -347,7 +365,7 @@ data class AdProviderConfig(
         val NONE = AdProviderConfig()
 
         fun from(ads: VipRemoteAds): AdProviderConfig = AdProviderConfig(
-            provider = ads.provider.trim(),
+            provider = ads.adapterProvider.trim(),
             appId = ads.providerAppId.trim(),
             nativeUnitId = ads.effectiveNativeUnitId.trim(),
             interstitialUnitId = ads.effectiveInterstitialUnitId.trim(),

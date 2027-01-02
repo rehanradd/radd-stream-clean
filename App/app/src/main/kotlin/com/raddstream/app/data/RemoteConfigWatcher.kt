@@ -96,6 +96,9 @@ class RemoteConfigWatcher @Inject constructor(
     /** Server [pending] was fetched from; a switch drops it. */
     @Volatile private var pendingServer: String? = null
 
+    /** Raw wire body of [pending] for last-good re-verification. */
+    @Volatile private var pendingRaw: String? = null
+
     private suspend fun currentServer(): String =
         runCatching { settings.serverUrl.first() }.getOrNull()
             ?.trim()?.trimEnd('/').orEmpty()
@@ -143,11 +146,22 @@ class RemoteConfigWatcher @Inject constructor(
             runCatching { catalogRepository.lastGoodRemoteConfig() }
                 .getOrNull()?.takeIf { lastGood ->
                     // A stored body from before signing (or tampered
-                    // on disk) never republishes unsigned.
+                    // on disk) never republishes: v1 signature AND
+                    // v2/v3/v4 body binding recomputed from the raw
+                    // wire body. No raw body stored = refuse.
                     ConfigSafety.configSignatureValid(
                         lastGood.config.configSafety?.blockVersion,
                         lastGood.config.configSafety?.signatureSha256,
                         lastGood.config.configSafety?.configSignature,
+                    ) && ConfigSafety.configBodyValid(
+                        lastGood.rawJson,
+                        lastGood.config.configSafety?.blockVersion,
+                        lastGood.config.configSafety?.bodySha256,
+                        lastGood.config.configSafety?.bodySignature,
+                        lastGood.config.configSafety?.bodySha256V3,
+                        lastGood.config.configSafety?.bodySignatureV3,
+                        lastGood.config.configSafety?.bodySha256V4,
+                        lastGood.config.configSafety?.bodySignatureV4,
                     )
                 }?.let { lastGood ->
                     if (_lastConfig.value == null) {
@@ -177,7 +191,8 @@ class RemoteConfigWatcher @Inject constructor(
                                 }
                                 runCatching {
                                     catalogRepository.storeLastGoodRemoteConfig(
-                                        lastGood.config, lastGood.etag)
+                                        lastGood.config, lastGood.etag,
+                                        lastGood.rawJson)
                                 }
                             }
                             gen != null &&
@@ -185,7 +200,8 @@ class RemoteConfigWatcher @Inject constructor(
                                 observeGeneration(coldServer, lastGood.config)
                                 runCatching {
                                     catalogRepository.storeLastGoodRemoteConfig(
-                                        lastGood.config, lastGood.etag)
+                                        lastGood.config, lastGood.etag,
+                                        lastGood.rawJson)
                                 }
                             }
                             gen != null -> CacheGeneration.current = gen
@@ -234,15 +250,19 @@ class RemoteConfigWatcher @Inject constructor(
                         pendingServer != currentServer()
                     ) {
                         pending = null; pendingServer = null
+                        pendingRaw = null
                     }
                     pending?.takeIf { !busy() }?.let { staged ->
                         val stagedServer = pendingServer
+                        val stagedRaw = pendingRaw
                         pending = null; pendingServer = null
+                        pendingRaw = null
                         try {
-                            applyConfig(staged)
+                            applyConfig(staged, rawJson = stagedRaw)
                         } catch (cancelled: CancellationException) {
                             pending = staged
                             pendingServer = stagedServer
+                            pendingRaw = stagedRaw
                             throw cancelled
                         } catch (_: Exception) {
                             etag = null; etagServer = null
@@ -385,22 +405,23 @@ class RemoteConfigWatcher @Inject constructor(
             config.configSafety?.killSwitch == true
         if (busy() && !urgent) {
             pending = config; pendingServer = server
+            pendingRaw = result.rawJson
             etag = result.etag; etagServer = server
             etagSlim = result.slim; return true
         }
         try {
-            applyConfig(config, result.etag)
+            applyConfig(config, result.etag, result.rawJson)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             // Older staged pending must not apply over this newer
             // (failed) body before the re-delivery lands.
-            pending = null; pendingServer = null
+            pending = null; pendingServer = null; pendingRaw = null
             return false // old etag stands: next poll re-delivers
         }
         // This body supersedes any older staged pending: the loop
         // must never apply that stale body over this newer one.
-        pending = null; pendingServer = null
+        pending = null; pendingServer = null; pendingRaw = null
         etag = result.etag; etagServer = server
         etagSlim = result.slim
         return true
@@ -478,6 +499,7 @@ class RemoteConfigWatcher @Inject constructor(
     private suspend fun applyConfig(
         rawConfig: VipRemoteConfig,
         etagToStore: String? = etag,
+        rawJson: String? = null,
     ) {
         // FIX 9: publish the body for Home (and any other reader) — the
         // watcher is the one owner that fetches it, so a screen that needs
@@ -491,7 +513,8 @@ class RemoteConfigWatcher @Inject constructor(
         // Batch 0.1: persist last-good + ETag for next cold paint.
         // Best-effort: a store failure never fails the apply.
         runCatching {
-            catalogRepository.storeLastGoodRemoteConfig(config, etagToStore)
+            catalogRepository.storeLastGoodRemoteConfig(
+                config, etagToStore, rawJson)
         }
         // Cast removed 28 Dec 2026: a panel `chromecast` key is wire
         // noise now — Gson ignores it, nothing mirrors it.
@@ -611,7 +634,9 @@ class RemoteConfigWatcher @Inject constructor(
         // An uncaught throw here would kill the process on the next five-minute tick.
         try {
             adCadence.publishLimits(config.ads, config.engagement)
-            if (!config.ads.enabled) {
+            com.raddstream.app.player.AdsConfigHolder
+                .publish(config.ads)
+            if (!config.ads.enabled || config.ads.killSwitch) {
                 // The operator turned the surfaces off, so every window they were enforcing goes
                 // with them. Idempotent: a deployment that has never enabled ads costs one DELETE
                 // per poll.

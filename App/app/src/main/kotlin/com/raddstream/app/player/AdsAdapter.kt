@@ -35,6 +35,13 @@ object AdsAdapterRegistry {
             true, false, false, setOf(AdFormat.NATIVE),
         ),
         AdsAdapterSpec("mintegral", "Mintegral", false, true, true, nativeAll),
+        // Interim direct-link/smartlink inventory rides house slots;
+        // the SDKs themselves are not integrated in this build.
+        AdsAdapterSpec("monetag", "Monetag", false, true, true, nativeAll),
+        AdsAdapterSpec(
+            "adsterra", "Adsterra", false, true, true,
+            setOf(AdFormat.NATIVE, AdFormat.INTERSTITIAL),
+        ),
         AdsAdapterSpec("inmobi", "InMobi", false, true, true, nativeAll),
         AdsAdapterSpec("startio", "Start.io", false, true, true, nativeAll),
         AdsAdapterSpec(
@@ -90,6 +97,27 @@ object AdsAdapterPolicy {
         }
         val spec = AdsAdapterRegistry.spec(ads.adapterProvider)
         if (!spec.sdkIntegrated) return false
+        // Server adapter truth must agree with this build: a body
+        // claiming an SDK this APK does not bind (or denying the
+        // one it does) never shows.
+        if (!ads.adapter.sdkIntegrated) return false
+        if (spec.provider == "none") return false
+        if (spec.thirdParty) {
+            // Every gate + a consent mode that allows ads, exactly
+            // as backend adapter_wire folds into eligible_to_show;
+            // re-checked here so a stale/forged eligible flag in a
+            // cached body cannot arm a third-party network alone.
+            if (!ads.gatesPass) return false
+            if (ads.gates.isNotEmpty() && ads.gates.values.any { !it }) {
+                return false
+            }
+            if (ads.consentMode.trim().lowercase() !in
+                setOf("non_personalized", "personalized")
+            ) return false
+        }
+        if (spec.provider == "house" &&
+            ads.house.title.isBlank() && ads.house.effectiveUrl.isBlank()
+        ) return false
         if (ads.testMode && !isTestDevice) return false
         if (rolloutBucket != null &&
             rolloutBucket.coerceIn(0, 99) >= ads.rolloutPct.coerceIn(0, 100)
@@ -125,4 +153,80 @@ class HouseAdsAdapter(
     override fun canFill(placement: String, format: AdFormat): Boolean =
         format == AdFormat.NATIVE && houseTitle.isNotBlank() &&
             AdsAdapterRegistry.normalize(config.provider) == "house"
+}
+
+
+/**
+ * Latest verified remote-config ads block, published by
+ * RemoteConfigWatcher on apply. Provider bindings read it at ask
+ * time so panel provider/unit changes need no rebuild; absent =
+ * ads OFF, fail-closed.
+ */
+object AdsConfigHolder {
+    @Volatile var ads: VipRemoteAds? = null
+        private set
+    fun publish(ads: VipRemoteAds?) { this.ads = ads }
+    fun clear() { ads = null }
+}
+
+/**
+ * Monetag binding stub: no SDK dependency in this build, so it can
+ * never fill — empty IDs, ads OFF, premium/trial (governor adFree)
+ * and a future SDK lane all answer the same None today. Interim
+ * Monetag Direct Link inventory rides house slots from config.
+ */
+class MonetagAdProvider(
+    override val config: AdProviderConfig,
+) : AdProvider {
+    override fun canFill(placement: String, format: AdFormat): Boolean = false
+}
+
+/** InMobi binding stub: same fail-closed contract as Monetag. */
+class InMobiAdProvider(
+    override val config: AdProviderConfig,
+) : AdProvider {
+    override fun canFill(placement: String, format: AdFormat): Boolean = false
+}
+
+/** Adsterra binding stub: Smartlink rides house slots; no SDK. */
+class AdsterraAdProvider(
+    override val config: AdProviderConfig,
+) : AdProvider {
+    override fun canFill(placement: String, format: AdFormat): Boolean = false
+}
+
+/**
+ * The AdModule provider binding: routes by the panel-named provider
+ * in the latest verified config. Every route is fail-closed today
+ * (house creative renders as cards via PanelAdCard, never through
+ * the governor, so no impression is claimed without a paint;
+ * third-party SDKs are not integrated). Swapping in a real SDK =
+ * one stub body, caps/placements/kill already apply upstream.
+ */
+class RoutingAdProvider : AdProvider {
+    override val config: AdProviderConfig
+        get() = AdsConfigHolder.ads?.let { AdProviderConfig.from(it) }
+            ?: AdProviderConfig.NONE
+    override fun canFill(placement: String, format: AdFormat): Boolean {
+        val ads = AdsConfigHolder.ads ?: return false
+        if (!ads.enabled || ads.killSwitch || !ads.eligibleToShow) {
+            return false
+        }
+        if (placement == "player_midroll" ||
+            placement == "player_preroll"
+        ) return false
+        val provider: AdProvider = when (
+            AdsAdapterRegistry.normalize(ads.adapterProvider)
+        ) {
+            "monetag" -> MonetagAdProvider(config)
+            "inmobi" -> InMobiAdProvider(config)
+            "adsterra" -> AdsterraAdProvider(config)
+            "house" -> HouseAdsAdapter(config, ads.house.title)
+            else -> NoAdProvider()
+        }
+        // House native fills cards only (see class doc): governor
+        // surfaces must not record an impression nobody painted.
+        if (provider is HouseAdsAdapter) return false
+        return provider.canFill(placement, format)
+    }
 }

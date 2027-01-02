@@ -1571,6 +1571,7 @@ data class VipRemoteAds(
     @SerializedName("rollout_pct") val rolloutPct: Int = 0,
     @SerializedName("test_mode") val testMode: Boolean = true,
     @SerializedName("gates_pass") val gatesPass: Boolean = false,
+    val gates: Map<String, Boolean> = emptyMap(),
     @SerializedName("eligible_to_show") val eligibleToShow: Boolean = false,
     @SerializedName("consent_mode") val consentMode: String = "no_ads",
     @SerializedName("country_allow") val countryAllow: List<String> = emptyList(),
@@ -1583,7 +1584,8 @@ data class VipRemoteAds(
         get() = adapter.provider.ifBlank { provider }
     val houseEligible: Boolean
         get() = enabled && !killSwitch && eligibleToShow &&
-            adapter.sdkIntegrated && house.title.isNotBlank() &&
+            adapter.sdkIntegrated &&
+            (house.title.isNotBlank() || house.effectiveUrl.isNotBlank()) &&
             com.raddstream.app.player.AdsAdapterRegistry
                 .normalize(adapterProvider) == "house"
     fun placementOn(place: String): Boolean =
@@ -1625,12 +1627,26 @@ data class VipRemoteAdAdapter(
     val status: String = "off",
 )
 
-/** House creative (own Premium promotion) from admin. */
+/**
+ * House creative from admin: own Premium/VPN/sponsor promotion, or
+ * interim Monetag Direct Link / Adsterra Smartlink inventory. The
+ * click URL rides ONLY from server config (house.url and aliases,
+ * or an https target); no ad URL is ever hardcoded in the app.
+ */
 data class VipRemoteHouseAd(
     val title: String = "",
     val subtitle: String = "",
     val target: String = "premium",
-)
+    @SerializedName(value = "url", alternate = ["link_url", "click_url",
+        "direct_link_url", "smartlink_url", "href"])
+    val url: String = "",
+) {
+    /** https click URL from config, else blank (premium target). */
+    val effectiveUrl: String
+        get() = listOf(url, target).firstOrNull {
+            it.trim().startsWith("https://") && it.trim().length <= 1000
+        }?.trim().orEmpty()
+}
 
 /**
  * The engagement pillar's read projection — `Fast_Fetch/engagement.py:remote_view()`, published

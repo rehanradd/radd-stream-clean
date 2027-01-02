@@ -1926,6 +1926,13 @@ open class CatalogRepository @Inject constructor(
         } catch (e: IOException) {
             return PlayV2Outcome.Transient(e.javaClass.simpleName)
         }
+        com.raddstream.app.data.PremiumPermissionStore.store(
+            response.premiumPermission?.let {
+                with(com.raddstream.app.network.models) {
+                    it.premiumPermissionToken()
+                }
+            },
+        )
         if (response.copyUnavailable == true ||
             response.qualityUnavailable == true || !response.playable
         ) {
@@ -2084,6 +2091,13 @@ open class CatalogRepository @Inject constructor(
                     episodeId = episodeId,
                 ),
                 authorization = authorization,
+            )
+            com.raddstream.app.data.PremiumPermissionStore.store(
+                response.premiumPermission?.let {
+                    with(com.raddstream.app.network.models) {
+                        it.premiumPermissionToken()
+                    }
+                },
             )
             // Recipe-first: top-level prepare metadata must survive Detail's
             // Ready(qualities)-only state. Copy it onto each quality; a
@@ -2264,6 +2278,11 @@ open class CatalogRepository @Inject constructor(
     data class LastGoodRemoteConfig(
         val config: VipRemoteConfig,
         val etag: String? = null,
+        // Raw wire body so cold republish can recompute the
+        // v2/v3/v4 body binding; rows stored before this field
+        // have null and are refused (fail-closed), next poll
+        // re-delivers a verifiable body.
+        val rawJson: String? = null,
     )
 
     private suspend fun remoteConfigCacheKey(): String =
@@ -2280,6 +2299,7 @@ open class CatalogRepository @Inject constructor(
     suspend fun storeLastGoodRemoteConfig(
         config: VipRemoteConfig,
         etag: String?,
+        rawJson: String? = null,
     ) {
         if (!config.success || config.settingsUnavailable) return
         // Sections are already resolved (posts embedded); the
@@ -2289,7 +2309,8 @@ open class CatalogRepository @Inject constructor(
         // it after (invariant pinned in RemoteConfigWatcher).
         apiResponseCache.put(
             remoteConfigCacheKey(),
-            LastGoodRemoteConfig(config.copy(items = emptyMap()), etag),
+            LastGoodRemoteConfig(
+                config.copy(items = emptyMap()), etag, rawJson),
             generation = config.hostIsolationGeneration?.trim(),
             force = true,
         )
@@ -2352,9 +2373,14 @@ open class CatalogRepository @Inject constructor(
                 // in LastGoodRemoteConfig) can decode with null
                 // blocks, and its throw here escaped the catch
                 // that was supposed to paint the error card.
-                val lastGood = runCatching {
-                    lastGoodRemoteConfig()?.config?.sanitized()
+                val stored = runCatching {
+                    lastGoodRemoteConfig()
                 }.getOrNull()
+                val lastGood = runCatching {
+                    stored?.config?.sanitized()
+                }.getOrNull()
+                // Full re-verify, not v1 alone: stored payments/ads
+                // must still match the signed v2/v3/v4 body binding.
                 if (lastGood != null && server.startsWith("https://") &&
                     lastGood.success && !lastGood.settingsUnavailable &&
                     com.raddstream.app.data.ConfigSafety
@@ -2362,7 +2388,17 @@ open class CatalogRepository @Inject constructor(
                             lastGood.configSafety?.blockVersion,
                             lastGood.configSafety?.signatureSha256,
                             lastGood.configSafety?.configSignature,
-                        )
+                        ) &&
+                    com.raddstream.app.data.ConfigSafety.configBodyValid(
+                        stored?.rawJson,
+                        lastGood.configSafety?.blockVersion,
+                        lastGood.configSafety?.bodySha256,
+                        lastGood.configSafety?.bodySignature,
+                        lastGood.configSafety?.bodySha256V3,
+                        lastGood.configSafety?.bodySignatureV3,
+                        lastGood.configSafety?.bodySha256V4,
+                        lastGood.configSafety?.bodySignatureV4,
+                    )
                 ) {
                     Log.w("RaddConfig",
                         "direct config failed; serving last-good")
@@ -2516,7 +2552,7 @@ open class CatalogRepository @Inject constructor(
         // as-is — If-None-Match uses weak comparison.
         val etag = resp.headers()["ETag"]?.trim()
             ?.takeIf { it.isNotEmpty() }
-        return ConditionalConfig(body, etag, false, slim, bodyValid)
+        return ConditionalConfig(body, etag, false, slim, bodyValid, raw)
     }
 
     data class ConditionalConfig(
@@ -2525,6 +2561,7 @@ open class CatalogRepository @Inject constructor(
         val notModified: Boolean,
         val slim: Int = 3,
         val bodyValid: Boolean = true,
+        val rawJson: String? = null,
     )
 
     companion object {

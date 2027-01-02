@@ -439,6 +439,21 @@ fun ProfileContent(
                 }
             }
 
+            if (!kidsMode) {
+                val adDesign = com.raddstream.app.ui.theme
+                    .LocalAppDesign.current
+                val adViewer = com.raddstream.app.ui.theme
+                    .LocalAdViewer.current
+                if (adDesign.adPlacementVisible(
+                        com.raddstream.app.ui.components.AdPlacements
+                            .PROFILE, adViewer)
+                ) {
+                    com.raddstream.app.ui.components.PanelAdCard(
+                        com.raddstream.app.ui.components.AdPlacements
+                            .PROFILE, adViewer)
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
                 ProfileSectionEyebrow("LIBRARY & PREFERENCES")
                 ProfileGroupedCard {

@@ -673,7 +673,8 @@ fun stripBearerParams(url: String): String {
     val kept = url.substring(q + 1).split('&').filter { part ->
         val name = part.substringBefore('=').lowercase(Locale.ROOT)
         name !in setOf(
-            "vip", "token", "access_token", "authorization",
+            "vip", "premium_permission", "token", "access_token",
+            "authorization",
             "auth", "key", "api_key", "signature", "sig",
         )
     }
@@ -681,10 +682,28 @@ fun stripBearerParams(url: String): String {
 }
 
 fun withVipPass(url: String, pass: String?): String {
-    if (pass.isNullOrBlank()) return url
     if (isFallbackCleartextUrl(url)) return url
-    val encoded = URLEncoder.encode(pass.trim(), StandardCharsets.UTF_8.name())
-    return url + if ("?" in url) "&vip=$encoded" else "?vip=$encoded"
+    var out = url
+    if (!pass.isNullOrBlank()) {
+        val encoded = URLEncoder.encode(
+            pass.trim(), StandardCharsets.UTF_8.name())
+        out += if ("?" in out) "&vip=$encoded" else "?vip=$encoded"
+    }
+    // Signed premium_permission, exact action+quality match only
+    // (see PremiumPermissionStore); absent/misbound = present
+    // nothing, VIP pass still carries entitlement.
+    val permission = com.raddstream.app.data.PremiumPermissionStore
+        .tokenFor(out)
+    if (permission != null) {
+        val encoded = URLEncoder.encode(
+            permission, StandardCharsets.UTF_8.name())
+        out += if ("?" in out) {
+            "&premium_permission=$encoded"
+        } else {
+            "?premium_permission=$encoded"
+        }
+    }
+    return out
 }
 
 /**

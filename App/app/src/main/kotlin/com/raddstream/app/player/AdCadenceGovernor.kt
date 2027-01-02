@@ -30,11 +30,21 @@ interface AdSwitch {
     suspend fun adsEnabled(): Boolean
 }
 
-/** The production binding: the mirrored operator switch, read once per ask. */
+/**
+ * The production binding: master switch AND per-device adapter
+ * eligibility (kill/rollout/test/country/consent/gates already
+ * folded into design tokens by PanelKnobs), read once per ask.
+ * Kill or ineligible = governor refuses every surface.
+ */
 class DataStoreAdSwitch @Inject constructor(
     private val settings: ServerSettingsRepository,
 ) : AdSwitch {
-    override suspend fun adsEnabled(): Boolean = settings.adsEnabled.first()
+    override suspend fun adsEnabled(): Boolean {
+        if (!settings.adsEnabled.first()) return false
+        val design = settings.designTokens.first()
+        return design.adsEligible && !design.adsKillSwitch &&
+            design.adsProviderBound
+    }
 }
 
 /**
