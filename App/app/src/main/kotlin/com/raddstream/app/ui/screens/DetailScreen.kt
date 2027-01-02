@@ -2877,7 +2877,7 @@ internal fun DetailContent(
             // Admin-door premium title crowns every episode chip,
             // and lock paint fails closed while entitlement is
             // unknown — same truth as the tap guards above.
-            val premiumAccessLockedForChips = !premiumViewerIsVip() &&
+            val premiumAccessLockedForChips = !premiumIsVip &&
                 !design.premiumForAll && post.isPremiumTitleAccess
             val selectedSeason = detailSelectedSeason
             if (selectedSeason != null) {
@@ -2931,7 +2931,7 @@ internal fun DetailContent(
                                     val tappedLocked = premiumAccessLockedForChips ||
                                         PremiumLockPolicy.episodeLocked(
                                         design.premiumEnabled,
-                                        premiumViewerIsVip(),
+                                        premiumIsVip,
                                         design.premiumForAll,
                                         design.premiumRules(),
                                         post.id,
@@ -2988,7 +2988,7 @@ internal fun DetailContent(
                                     premiumAccessLockedForChips ||
                                     PremiumLockPolicy.episodeLocked(
                                         design.premiumEnabled,
-                                        premiumViewerIsVip(),
+                                        premiumIsVip,
                                         design.premiumForAll,
                                         design.premiumRules(),
                                         post.id,
