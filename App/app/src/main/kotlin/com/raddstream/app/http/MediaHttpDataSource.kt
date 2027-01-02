@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import com.raddstream.app.network.diagnosticsTimingInterceptor
@@ -58,6 +59,13 @@ object MediaHttpDataSource {
                     maxRequestsPerHost = 16
                 },
             )
+            // Lane B speed: OkHttp's default pool keeps only 5 idle
+            // connections, so video+audio+subtitle+ABR+preload and
+            // the mint race (recipeClient shares this pool) evicted
+            // each other's warm TLS connections and re-handshook on
+            // seek / variant switch / next episode. 12 idle covers
+            // the parallel legs one host actually carries.
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
             .build()
     }
 

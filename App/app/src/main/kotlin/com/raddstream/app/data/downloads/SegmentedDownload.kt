@@ -12,6 +12,7 @@ import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -677,6 +678,14 @@ class SegmentedDownloader(
         tempFile: File,
         journal: SegmentJournal,
         workers: Int = DEFAULT_SEGMENTS,
+        // Lane B speed: a probe of this same URL the caller took
+        // moments ago (fresh start). Skipping the identical second
+        // 1-byte probe removes one serial redirect-chain round trip
+        // before the first byte; every verdict below (validator,
+        // total, range support) still runs on it, and segment
+        // fetches still verify Content-Range + validator per chunk.
+        // Null (resume, re-mint) probes here as before.
+        preProbed: RangeProbe? = null,
         onProgress: (Long, SegmentJournal) -> Unit,
     ): SegmentedOutcome {
         // 7 Dec 2026 (flaky failed-load retry): the probe is the
@@ -686,9 +695,11 @@ class SegmentedDownloader(
         // FAILED). A transient probe failure retries with the same budget
         // and backoff as a segment fetch; a dead source (404/410) and a
         // refused host (403) still end at once, exactly as before.
-        var probe: RangeProbe
+        // Sentinel only: overwritten by the probe loop below before
+        // any read when no pre-probe was handed in.
+        var probe: RangeProbe = preProbed ?: RangeProbe(false, 0L, "")
         var probeAttempt = 0
-        while (true) {
+        if (preProbed == null) while (true) {
             try {
                 probe = fetcher.probe(url, journal.validator)
                 break
@@ -1037,33 +1048,101 @@ internal fun shouldReportProgress(lastReportMs: Long, nowMs: Long, finished: Boo
 /**
  * Live worker-slot gate: at most [current] segment fetches run at
  * once, and [adjust] moves that ceiling mid-download (adaptive
- * ramp/back-off). Waiters poll briefly; cancellation exits at once.
+ * ramp/back-off).
+ *
+ * Lane B speed: waiters used to poll every 50 ms, so every chunk
+ * handoff (a worker finishing a 4 MiB chunk, the next queued chunk
+ * taking its slot) idled up to 50 ms with a socket slot empty —
+ * ~6% of throughput at 5 MiB/s per worker, ~25% at 20 MiB/s.
+ * Waiters now park on a deferred and are woken the moment a slot
+ * frees or the ceiling rises; cancellation removes the waiter so
+ * a paused download never leaves a ghost in the queue.
  */
 internal class AdaptiveWorkerGate(initial: Int, maxWorkers: Int = MAX_SEGMENTS) {
     private val cap = maxWorkers.coerceIn(1, MAX_SEGMENTS)
     @Volatile var current: Int = initial.coerceIn(1, cap)
         private set
-    private val active = java.util.concurrent.atomic.AtomicInteger(0)
-    fun adjust(next: Int) { current = next.coerceIn(1, cap) }
+    private val lock = Any()
+    private var active = 0
+    private val waiters = ArrayDeque<CompletableDeferred<Unit>>()
+
+    fun adjust(next: Int) {
+        val wake: List<CompletableDeferred<Unit>>
+        synchronized(lock) {
+            current = next.coerceIn(1, cap)
+            wake = drainWakeableLocked()
+        }
+        wake.forEach { it.complete(Unit) }
+    }
+
+    // Wake at most one waiter per free slot; woken waiters re-check
+    // under the lock, so a ceiling that dropped again meanwhile
+    // simply parks them afresh — never over-admits.
+    private fun drainWakeableLocked(): List<CompletableDeferred<Unit>> {
+        val free = (current - active).coerceAtLeast(0)
+        if (free == 0 || waiters.isEmpty()) return emptyList()
+        val wake = ArrayList<CompletableDeferred<Unit>>(minOf(free, waiters.size))
+        repeat(minOf(free, waiters.size)) { wake += waiters.removeFirst() }
+        return wake
+    }
+
     suspend fun <T> withSlot(block: suspend () -> T): T {
         while (true) {
             coroutineContext.ensureActive()
-            val now = active.get()
-            if (now < current && active.compareAndSet(now, now + 1)) break
-            kotlinx.coroutines.delay(50L)
+            val waiter: CompletableDeferred<Unit>?
+            synchronized(lock) {
+                if (active < current) {
+                    active++
+                    waiter = null
+                } else {
+                    waiter = CompletableDeferred()
+                    waiters.addLast(waiter)
+                }
+            }
+            if (waiter == null) break
+            try {
+                waiter.await()
+            } catch (ce: CancellationException) {
+                // A waiter cancelled after being woken consumed a
+                // wake without taking the slot: hand it to the
+                // next waiter or the queue could strand with a
+                // free slot and nobody left to release one.
+                val wake: List<CompletableDeferred<Unit>>
+                synchronized(lock) {
+                    waiters.remove(waiter)
+                    wake = drainWakeableLocked()
+                }
+                wake.forEach { it.complete(Unit) }
+                throw ce
+            }
         }
-        try { return block() } finally { active.decrementAndGet() }
+        try {
+            return block()
+        } finally {
+            val wake: List<CompletableDeferred<Unit>>
+            synchronized(lock) {
+                active--
+                wake = drainWakeableLocked()
+            }
+            wake.forEach { it.complete(Unit) }
+        }
     }
 }
 
-/** Bytes/sec over >=2 s windows; null until a window proves a rate. */
+/**
+ * Bytes/sec over >=1 s windows; null until a window proves a rate.
+ * Lane B speed: the window was 2 s, so after a 429 halved the
+ * workers the gate waited 2 s per step to climb back, and a fast
+ * host's ramp lagged the same way. 1 s at 256 KiB reads is still
+ * many samples per window for the coarse adaptive thresholds.
+ */
 internal class AdaptiveRateTracker(startBytes: Long) {
     private var lastBytes = startBytes
     private var lastMs = System.currentTimeMillis()
     @Synchronized
     fun sample(bytes: Long, nowMs: Long = System.currentTimeMillis()): Long? {
         val elapsed = nowMs - lastMs
-        if (elapsed < 2_000L) return null
+        if (elapsed < 1_000L) return null
         val rate = if (bytes > lastBytes) (bytes - lastBytes) * 1000L / elapsed else 0L
         lastBytes = bytes; lastMs = nowMs
         return rate

@@ -15,6 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import okhttp3.Cache
+import okhttp3.ConnectionPool
 import okhttp3.CertificatePinner
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl
@@ -407,6 +408,12 @@ open class ApiProvider @Inject constructor(
                     maxRequests = 32
                     maxRequestsPerHost = 12
                 })
+                // Lane B speed: dispatcher allows 12 per host but
+                // the default pool kept 5 idle, so parallel Home
+                // rails / Detail+plan fetches evicted each other's
+                // warm connection to our one API host and paid a
+                // fresh TLS handshake per burst.
+                .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
                 // Feel-instant S1: the 50 MB disk cache for catalog GETs, plus
                 // the cache-freshness interceptor (added first, so a stale serve
                 // short-circuits before the timeout/UA interceptors touch the

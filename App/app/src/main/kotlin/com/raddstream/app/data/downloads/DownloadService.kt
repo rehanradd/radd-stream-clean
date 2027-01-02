@@ -78,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -160,6 +161,15 @@ internal fun downloadOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         maxRequests = DownloadService.DOWNLOAD_MAX_REQUESTS
         maxRequestsPerHost = DownloadService.DOWNLOAD_MAX_REQUESTS_PER_HOST
     })
+    // Lane B speed: the dispatcher caps above allow 16 per host,
+    // but OkHttp's default pool kept only 5 idle connections, so
+    // segment workers (up to 8) + the HLS window (6) finishing a
+    // 4 MiB chunk / segment evicted each other's warm TLS
+    // connections and the next chunk paid a fresh DNS+TCP+TLS
+    // handshake to the same host. 16 idle keeps every worker's
+    // connection reusable across chunk handoffs.
+    .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+    .retryOnConnectionFailure(true)
     .followRedirects(true)
     .followSslRedirects(true)
     .connectTimeout(15, TimeUnit.SECONDS)
@@ -1225,7 +1235,10 @@ class DownloadService : Service() {
                             } else {
                                 partsBudget()
                             }
-                            when (downloadSegmented(id, fresh, segments, allowCrossProtocol, generation = generation)) {
+                            // Lane B speed: hand the probe just taken
+                            // to the engine; it used to probe the same
+                            // URL again serially before the first byte.
+                            when (downloadSegmented(id, fresh, segments, allowCrossProtocol, generation = generation, preProbed = probe)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                                 else -> return@withContext
                             }
@@ -2721,6 +2734,10 @@ class DownloadService : Service() {
         // fresh URL, same journal checkpoint, never the dead URL.
         driveRetriesUsed: Int = 0,
         generation: Long? = null,
+        // Probe of THIS entry.url taken moments ago by the caller
+        // (fresh segmented start only). Re-mint recursion passes
+        // none: a fresh URL must prove itself again.
+        preProbed: RangeProbe? = null,
     ): SegmentedOutcome {
         val gen = generation ?: repo.driveGeneration(id)
         val total = entry.bytesTotal
@@ -2796,7 +2813,7 @@ class DownloadService : Service() {
             maxWorkers = partsBudget(),
         )
         val outcome = try {
-            engine.download(entry.url, tempFile, latestJournal, workers = segmentCount) { done, snapshot ->
+            engine.download(entry.url, tempFile, latestJournal, workers = segmentCount, preProbed = preProbed) { done, snapshot ->
                 downloaded = done
                 val delta = done - lastRecorded
                 if (delta > 0L) {
