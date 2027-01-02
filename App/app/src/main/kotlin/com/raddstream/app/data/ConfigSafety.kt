@@ -208,11 +208,14 @@ object ConfigSafety {
     }
 
     /**
-     * v2 body binding: present body_sha256/body_signature must
-     * recompute from the raw body and verify under the pinned
-     * key; a copied safety block beside a tampered premium/
-     * control body refuses whole. Absent fields (old backend)
-     * fall back to the v1 check the caller already ran.
+     * v2 body binding: body_sha256/body_signature are REQUIRED.
+     * They must recompute from the raw body and verify under the
+     * pinned key; a copied safety block beside a tampered
+     * premium/control body refuses whole. Absent fields refuse
+     * too: the old-backend v1 fallback let an attacker strip
+     * body_* and downgrade to the sha-string-only v1 check.
+     * Backend has served v2 since config v83; no live old
+     * backend remains to fall back to.
      */
     fun configBodyValid(
         rawJson: String?, blockVersion: Int?,
@@ -220,7 +223,7 @@ object ConfigSafety {
     ): Boolean {
         val sha = bodySha256?.trim()?.lowercase().orEmpty()
         val sigRaw = bodySignature?.trim().orEmpty()
-        if (sha.isEmpty() && sigRaw.isEmpty()) return true
+        if (sha.isEmpty() || sigRaw.isEmpty()) return false
         if (!shaRe.matches(sha)) return false
         if (configBodySha256(rawJson) != sha) return false
         val sig = base64Bytes(sigRaw) ?: return false

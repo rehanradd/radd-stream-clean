@@ -9110,7 +9110,9 @@ class PlayerViewModel @Inject constructor(
                 store.activeRendition()?.playback?.playUrl == localUri &&
                 _ui.value.currentSeason == season &&
                 _ui.value.currentEpisode == episode
-            if (local != null && localUri != null && !alreadyThisFile) {
+            if (local != null && localUri != null && !alreadyThisFile &&
+                !deviceDownloads.localPlayLockedByUri(localUri)
+            ) {
                 if (dropStaleEpisodeResolve(resolveToken, season, episode, "openNextEpisode-local")) {
                     return true
                 }
@@ -12155,12 +12157,12 @@ class PlayerViewModel @Inject constructor(
 
 /** Long → "h:mm:ss" / "m:ss" — top-level so both ViewModel and UI can reuse it. */
 fun Long.formatTime(): String {
-    val totalSeconds = this / 1000
+    val totalSeconds = coerceAtLeast(0L) / 1000
     val seconds = totalSeconds % 60
     val minutes = (totalSeconds / 60) % 60
     val hours = totalSeconds / 3600
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
-    else "%d:%02d".format(minutes, seconds)
+    return if (hours > 0) "%d:%02d:%02d".format(java.util.Locale.US, hours, minutes, seconds)
+    else "%d:%02d".format(java.util.Locale.US, minutes, seconds)
 }
 
 /** What the screen must route elsewhere (next-episode bundle, external hand-off). */

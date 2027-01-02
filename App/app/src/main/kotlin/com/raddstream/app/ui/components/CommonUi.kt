@@ -45,6 +45,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -234,13 +235,33 @@ private fun FilterChipStatesPreview() {
 @Composable
 fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
-    return remember {
-        try {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        } catch (_: Exception) {
-            false
-        }
+    // Team19: was remember{} one-shot — toggling Remove animations in
+    // system Settings while the app ran never took effect until restart.
+    // Observe the setting so hero/shimmer/nav honour it live.
+    var reduce by remember {
+        mutableStateOf(
+            try {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            } catch (_: Exception) {
+                false
+            },
+        )
     }
+    DisposableEffect(context) {
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val observer = object : android.database.ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                reduce = try {
+                    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+        try { context.contentResolver.registerContentObserver(uri, false, observer) } catch (_: Exception) {}
+        onDispose { try { context.contentResolver.unregisterContentObserver(observer) } catch (_: Exception) {} }
+    }
+    return reduce
 }
 
 /**

@@ -1070,7 +1070,8 @@ internal fun PlayerScreenContent(
 
     // 3714: subtitle seat clears the bottom chrome while it is up
     // (112dp), low seat when hidden (72dp) — both subtitle paths.
-    val subtitleClearanceDp = if (controlsVisible && !state.locked) 56f else 40f // b3753 pill bottom ~47dp, above seek
+    val subtitleClearanceDp = when { horizontal && !state.locked -> 110f // portrait: above 54dp bottom + 48dp tool row
+        controlsVisible && !state.locked -> 56f else -> 40f }
     Box(
         modifier = Modifier.pointerInput(Unit) {
             // Controls hide too fast: ANY touch (button, sheet row,
@@ -1604,6 +1605,7 @@ internal fun PlayerScreenContent(
         // (system or top arrow) still leaves the player as before.
         if (state.showGiveUpActions) {
             PlayerFailureActions(
+                bottomClearanceDp = if (horizontal) 110 else 64,
                 onRetry = { vm.retryCurrentCandidates() },
                 // Team B+C: Change quality always — sheet shows Auto +
                 // manual 480/720/1080 honest rows even with no rung;
@@ -1621,6 +1623,7 @@ internal fun PlayerScreenContent(
         // simple bottom Retry + Change quality row, never a card.
         if (state.showConnectionActions) {
             PlayerFailureActions(
+                bottomClearanceDp = if (horizontal) 110 else 64,
                 onRetry = { vm.retryCurrentCandidates() },
                 // Team B+C: Change quality always — sheet shows Auto +
                 // manual 480/720/1080 honest rows even with no rung;
@@ -1635,6 +1638,7 @@ internal fun PlayerScreenContent(
         }
         if (state.showOfflineActions) {
             PlayerFailureActions(
+                bottomClearanceDp = if (horizontal) 110 else 64,
                 onRetry = { vm.retryCurrentCandidates() },
                 // Team B+C: Change quality always — sheet shows Auto +
                 // manual 480/720/1080 honest rows even with no rung;

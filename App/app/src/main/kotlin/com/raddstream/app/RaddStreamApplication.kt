@@ -445,32 +445,32 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         applicationScope.launch {
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CacheSweepWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<CacheSweepWorker>(1, TimeUnit.DAYS).build(),
         )
         // E2 slice 2: the daily new-episode check for followed series.
-        // KEEP means a reinstall of this line never duplicates the work;
+        // UPDATE: no duplicates, and a changed request replaces the old spec;
         // a failure never retries, the next day covers it. Battery-not-low
         // is the only constraint — Wi-Fi is deliberately not required.
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             FollowSeriesWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             FollowSeriesWorker.request(),
         )
         // Feel-instant S8: the overnight catalog warm + index sync — the
-        // client-side twin of the server's 21:00 top-100 pre-warm. KEEP
+        // client-side twin of the server's 21:00 top-100 pre-warm. UPDATE
         // means a reinstall of these lines never duplicates the work; a
         // failure never retries, the next day covers it. Both run in the
         // overnight window (Wi-Fi + charging + idle, never on a low
         // battery), ≤ 1/day.
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CatalogWarmWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             CatalogWarmWorker.request(),
         )
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             CatalogIndexSyncWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             CatalogIndexSyncWorker.request(),
         )
         // Launch index sync on any network: first install gets the
@@ -482,12 +482,12 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
         )
         // Device prober, background slice (design §5): every 6 hours with
         // any internet — no Wi-Fi-only and no charging constraint, by
-        // owner order. KEEP means a reinstall of this line never
+        // owner order. UPDATE means a reinstall of this line never
         // duplicates the work; a failure never retries, the next run or
         // the next launch covers it.
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
             ProbeWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             ProbeWorker.request(),
         )
         }

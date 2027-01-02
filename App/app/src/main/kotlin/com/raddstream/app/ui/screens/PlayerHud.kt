@@ -87,7 +87,7 @@ import kotlin.math.roundToInt
 internal fun rippleLabel(zone: ScreenZone, deltaMs: Long): String {
     val sign = if (zone == ScreenZone.LEFT) "-" else "+"
     val absMs = kotlin.math.abs(deltaMs)
-    val seconds = if (absMs % 1000L == 0L) {
+    val seconds = if (absMs % 1000L == 0L || absMs < 100L) {
         (absMs / 1000L).toString()
     } else {
         (absMs / 1000L).toString() + "." + ((absMs % 1000L) / 100L).toString()
@@ -112,8 +112,8 @@ internal fun DoubleTapRipple(state: PlayerUiState) {
     // and the semicircle that is fading out still has to name the side and the total it showed.
     // Reading the live value first means the frame a tap lands on is never the previous one's.
     var held by remember { mutableStateOf(state.ripple) }
+    LaunchedEffect(state.ripple) { state.ripple?.let { held = it } }
     val ripple = state.ripple ?: held ?: return
-    state.ripple?.let { held = it }
     val forward = ripple.zone != ScreenZone.LEFT
     val label = rippleLabel(ripple.zone, ripple.deltaMs)
     val alignment = when (ripple.zone) {
@@ -372,7 +372,7 @@ internal fun ScrubToast(
         val compactPane = maxHeight < 300.dp
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(bottom = if (compactPane) 64.dp else 108.dp),
+            modifier = Modifier.padding(bottom = if (compactPane) 110.dp else 108.dp),
         ) {
             // The thumbnail: a captured cell of the sprite sheet, shown only
             // when the target's bucket has a frame (P2-5, B-23 — no second
@@ -550,7 +550,7 @@ internal fun SkipSegmentButton(
             shape = MaterialTheme.shapes.small,
             // PL-3: 120 dp clears the subtitle zone and the slimmer bottom
             // bar (see the seat note above).
-            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) 62.dp else 120.dp),
+            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) 110.dp else 120.dp),
         ) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -629,7 +629,7 @@ internal fun NextEpisodePill(
             color = Color.Black.copy(alpha = 0.55f),
             shape = RoundedCornerShape(999.dp),
             border = androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f)),
-            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) (if (bottomPadding > 100.dp) 118.dp else 62.dp) else nextEpisodePillBottomDp(bottomPadding)),
+            modifier = Modifier.padding(end = 16.dp, bottom = if (compactPane) (if (bottomPadding > 100.dp) 166.dp else 110.dp) else nextEpisodePillBottomDp(bottomPadding)),
         ) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),

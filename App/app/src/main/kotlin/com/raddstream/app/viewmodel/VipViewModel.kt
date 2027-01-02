@@ -794,6 +794,12 @@ internal fun publishedPaymentHandle(raw: String): String {
     val value = raw.trim()
     if (value.isEmpty()) return ""
     if (value.contains("test", ignoreCase = true)) return ""
+    // Clean zero placeholders (owner replaces at launch) are not a
+    // payable destination: never paint, copy, or submit against them.
+    val digits = value.filter { it.isDigit() }
+    if (digits.isNotEmpty() && digits.toSet().size == 1 &&
+        value.none { it.isLetter() }
+    ) return ""
     return value
 }
 

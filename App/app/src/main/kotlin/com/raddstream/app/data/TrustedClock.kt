@@ -145,6 +145,11 @@ object TrustedClock {
     @Synchronized
     fun observeServerMs(serverMs: Long) {
         if (serverMs <= 0L) return
+        // Bounded back-step: a hostile/chosen server Date far in
+        // the past must not revive an expired entitlement or reset
+        // the offline grace. Forward-poison correction within 48h
+        // still lands; a larger back-step is replay/hostile.
+        if (highWaterMs > 0L && serverMs < highWaterMs - 48L * 60L * 60L * 1000L) return
         // Server time is authority in BOTH directions: it pulls a
         // rolled-back phone forward and un-poisons a high-water mark
         // set by a clock that was set too far forward. Callers must

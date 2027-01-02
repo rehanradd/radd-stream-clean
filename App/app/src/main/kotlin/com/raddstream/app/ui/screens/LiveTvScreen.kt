@@ -835,6 +835,18 @@ internal fun LiveTvContent(
                         onFavoriteClick = { channel -> onToggleFavorite(channel) },
                         onChannelClick = onChannelClick,
                         isListView = isListView,
+                        premiumLockedKeys = run {
+                            val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+                            val isVip = premiumViewerIsVip()
+                            state.channels.distinctBy { "${it.id}|${it.streamId}" }
+                                .mapIndexedNotNull { index, ch ->
+                                    if (PremiumLockPolicy.liveChannelLocked(
+                                            design.premiumEnabled, isVip,
+                                            design.premiumForAll, index,
+                                            design.premiumFreeLiveTvLimit)
+                                    ) "${ch.id}|${ch.streamId}" else null
+                                }.toSet()
+                        },
                     )
                 }
                 }
@@ -906,6 +918,8 @@ internal fun LiveTvChannelGrid(
      *  the jade-tinted selected row with equalizer + LIVE pill. */
     selectedChannelId: Int? = null,
     isListView: Boolean = false,
+    /** Team13: "id|streamId" keys past the free limit — crown before tap, not only sheet after tap. */
+    premiumLockedKeys: Set<String> = emptySet(),
 ) {
     val listState = rememberLazyGridState()
     val columnState = rememberLazyListState()
@@ -949,13 +963,14 @@ internal fun LiveTvChannelGrid(
                         PanelAdCard(AdPlacements.LIVE_TV, adViewer)
                     }
                 }
-                items(channels, key = { "${it.id}|${it.streamId}|${it.name}" }, contentType = { "channel" }) { channel ->
+                items(channels.distinctBy { "${it.id}|${it.streamId}|${it.name}" }, key = { "${it.id}|${it.streamId}|${it.name}" }, contentType = { "channel" }) { channel ->
                     LiveTvChannelRow(
                         channel = channel,
                         onClick = { onChannelClick(channel) },
                         selected = channel.id == selectedChannelId,
                         isFavorite = channel.id in favoriteChannelIds,
                         isDead = channel.id in deadChannelIds,
+                        isPremiumLocked = "${channel.id}|${channel.streamId}" in premiumLockedKeys,
                         onFavoriteClick = { onFavoriteClick(channel) },
                     )
                 }
@@ -979,12 +994,13 @@ internal fun LiveTvChannelGrid(
                         PanelAdCard(AdPlacements.LIVE_TV, adViewer)
                     }
                 }
-                gridItems(channels, key = { "${it.id}|${it.streamId}|${it.name}" }, contentType = { "channel" }) { channel ->
+                gridItems(channels.distinctBy { "${it.id}|${it.streamId}|${it.name}" }, key = { "${it.id}|${it.streamId}|${it.name}" }, contentType = { "channel" }) { channel ->
                     LiveTvChannelCard(
                         channel = channel,
                         isSelected = channel.id == selectedChannelId,
                         isFavorite = channel.id in favoriteChannelIds,
                         isDead = channel.id in deadChannelIds,
+                        isPremiumLocked = "${channel.id}|${channel.streamId}" in premiumLockedKeys,
                         onFavoriteClick = { onFavoriteClick(channel) },
                         onClick = { onChannelClick(channel) },
                     )
@@ -1145,11 +1161,13 @@ internal fun LiveTvChannelRow(
     selected: Boolean = false,
     isFavorite: Boolean = false,
     isDead: Boolean = false,
+    isPremiumLocked: Boolean = false,
     onFavoriteClick: () -> Unit = {},
 ) {
     val metaLine = channelMetaLine(channel)
     val a11y = listOfNotNull(
         "${channel.name}, ${if (isDead) "unavailable" else "live"}",
+        "Premium".takeIf { isPremiumLocked },
         "starred".takeIf { isFavorite },
         "now playing".takeIf { selected },
         metaLine.takeIf { it.isNotBlank() },
@@ -1193,7 +1211,7 @@ internal fun LiveTvChannelRow(
         LiveTvLogoPlate(channel, Modifier.size(width = 52.dp, height = 36.dp)) // token-exempt: mockup logo plate
         Column(Modifier.weight(1f)) {
             Text(
-                text = channel.name,
+                text = if (isPremiumLocked) "\u265B " + channel.name else channel.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1570,6 +1588,8 @@ internal fun LiveTvChannelCard(
     /** Home rail (13 Dec, owner+Gemini): big logo + name 1 line, no star/meta. */
     homeRail: Boolean = false,
     isSelected: Boolean = false,
+    /** Team13: past free LiveTV limit — crown badge, tap still opens Premium sheet. */
+    isPremiumLocked: Boolean = false,
 ) {
     val metaLine = channelMetaLine(channel)
     // Robo run 2: every card announced its name three times (logo description,
@@ -1580,6 +1600,7 @@ internal fun LiveTvChannelCard(
     // NV-3: a dead card says "unavailable" in its sentence, not "live".
     val a11y = listOfNotNull(
         "${channel.name}, ${if (isDead) "unavailable" else "live"}",
+        "Premium".takeIf { isPremiumLocked },
         "starred".takeIf { isFavorite },
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
@@ -1680,7 +1701,7 @@ internal fun LiveTvChannelCard(
                                 .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else Color.White),
                         )
                         Text(
-                            text = if (isDead) "OFF" else "LIVE",
+                            text = if (isDead) "OFF" else if (isPremiumLocked) "\u265B LIVE" else "LIVE",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(9), lineHeight = com.raddstream.app.ui.theme.brandSp(11)),
                             fontWeight = FontWeight.ExtraBold,
                             color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
@@ -1724,7 +1745,7 @@ internal fun LiveTvChannelCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = channel.name,
+                        text = if (isPremiumLocked) "\u265B " + channel.name else channel.name,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,

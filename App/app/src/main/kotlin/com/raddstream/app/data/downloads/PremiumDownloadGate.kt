@@ -110,6 +110,7 @@ class PremiumDownloadGate @Inject constructor(
 
     /** Serializes server claims so a double-tap claims once. */
     private val claimMutex = Mutex()
+    private val lifecycleMutex = Mutex()
 
     /** F1 probe dedupe: last probe time per identity. */
     private val lastProbeAtMs = HashMap<String, Long>()
@@ -380,7 +381,13 @@ class PremiumDownloadGate @Inject constructor(
                 // Revive/undo passes reclaim: re-present the same
                 // idempotency key so a server-released claim counts
                 // again and a still-counted one dedupes.
-                if (!reclaim && !existing?.claimId.isNullOrBlank()) {
+                // A persisted claimId alone proves nothing after
+                // delete/release — skip the server call only when
+                // this handle is counted right now; otherwise
+                // re-present so the slot counts again.
+                if (!reclaim && !existing?.claimId.isNullOrBlank() &&
+                    key in countedKeys()
+                ) {
                     synchronized(reservations) { claimedInFlight.add(key) }
                     return@withLock ClaimOutcome.Proceed(existing)
                 }
@@ -613,7 +620,7 @@ class PremiumDownloadGate @Inject constructor(
 
     /** Flush queued lifecycle reports in order; stop at first transient failure. */
     suspend fun flushLifecycleOutbox() {
-        claimMutex.withLock {
+        lifecycleMutex.withLock {
             while (true) {
                 val head = synchronized(outboxLock) {
                     runCatching {
@@ -624,7 +631,7 @@ class PremiumDownloadGate @Inject constructor(
                 val claimId = head.optString("claim_id")
                 val status = head.optString("status")
                 if (claimId.isEmpty() || status.isEmpty()) {
-                    dropLifecycleHead(claimId)
+                    dropLifecycleHead(claimId, status)
                     continue
                 }
                 val done = try {
@@ -651,19 +658,23 @@ class PremiumDownloadGate @Inject constructor(
                     false
                 }
                 if (!done) return
-                dropLifecycleHead(claimId)
+                dropLifecycleHead(claimId, status)
             }
         }
     }
 
-    private fun dropLifecycleHead(claimId: String) {
+    private fun dropLifecycleHead(claimId: String, status: String) {
         synchronized(outboxLock) {
             val prefs = claimPrefs()
             val queue = runCatching {
                 JSONArray(prefs.getString(LIFECYCLE_OUTBOX, "[]"))
             }.getOrDefault(JSONArray())
+            // A newer status queued during the flush superseded
+            // the head; dropping by claim_id alone ate the newest
+            // report (e.g. deleted after completed).
             if (queue.length() > 0 &&
-                queue.optJSONObject(0)?.optString("claim_id") == claimId
+                queue.optJSONObject(0)?.optString("claim_id") == claimId &&
+                queue.optJSONObject(0)?.optString("status") == status
             ) {
                 queue.remove(0)
                 prefs.edit().putString(LIFECYCLE_OUTBOX, queue.toString()).apply()
@@ -716,10 +727,21 @@ class PremiumDownloadGate @Inject constructor(
             val editor = prefs.edit()
                 .putString(identityKey(claim.handle), json.toString())
             // Bound the ledger: oldest claims beyond the cap go.
-            val keys = prefs.all.keys
-            if (keys.size > MAX_PERSISTED_CLAIMS) {
-                keys.filter { it != identityKey(claim.handle) }
-                    .take(keys.size - MAX_PERSISTED_CLAIMS)
+            // Prune only claim rows, oldest first: the outbox and
+            // lc: lifecycle keys share this prefs file and must
+            // never be evicted as if they were claims.
+            val claimKeys = prefs.all.keys.filter {
+                it.startsWith("h:") && it != identityKey(claim.handle)
+            }
+            if (claimKeys.size >= MAX_PERSISTED_CLAIMS) {
+                claimKeys
+                    .sortedBy { k ->
+                        runCatching {
+                            JSONObject(prefs.getString(k, "") ?: "")
+                                .optLong("claimed_at_ms")
+                        }.getOrDefault(0L)
+                    }
+                    .take(claimKeys.size - MAX_PERSISTED_CLAIMS + 1)
                     .forEach { editor.remove(it) }
             }
             editor.apply()
@@ -730,7 +752,7 @@ class PremiumDownloadGate @Inject constructor(
         /** One identity spelling for both ledgers and reservations. */
         fun identityKey(handle: String): String =
             handle.trim().takeIf { it.isNotEmpty() }?.let { "h:$it" }
-                ?: "h:blank:${System.nanoTime()}"
+                ?: "h:blank"
 
         /** The refusal words every door shares. */
         const val LIMIT_MESSAGE =

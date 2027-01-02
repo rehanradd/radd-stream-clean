@@ -162,7 +162,7 @@ class MidPlayStallWatchdog(
 
     companion object {
         /** No playhead advance for this long, while playing/buffering, is a stall. */
-        const val STALL_TIMEOUT_MS = 12_000L // 3791: faster next-print failover (was 30s)
+        const val STALL_TIMEOUT_MS = 10_000L // 3791: faster next-print failover (was 30s)
 
         /** Consecutive watchdog failovers per play session before the handoff. */
         const val MAX_WATCHDOG_FAILOVERS = 3

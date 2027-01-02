@@ -49,9 +49,12 @@ jobs:
       - name: build
         working-directory: App
         run: ./gradlew :app:compileDebugKotlin :app:assembleDebug --parallel --build-cache
+      # Debuggable APK: short retention, never on pull_request runs.
       - uses: actions/upload-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           name: app-debug-apk
+          retention-days: 3
           path: App/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           compression-level: 0
@@ -169,6 +172,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: app-release-arm64-apk
+          retention-days: 14
           path: App/app/build/outputs/apk/release/*arm64*.apk
           if-no-files-found: error
           compression-level: 0
@@ -177,12 +181,16 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: app-release-armeabi-v7a-apk
+          retention-days: 14
           path: App/app/build/outputs/apk/release/*armeabi-v7a*.apk
           if-no-files-found: error
           compression-level: 0
+      # Mapping reverses R8 obfuscation: same guard as debug APK.
       - uses: actions/upload-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           name: app-release-mapping
+          retention-days: 7
           path: App/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
       # R8 must not rename Gson wire/persisted types: field names

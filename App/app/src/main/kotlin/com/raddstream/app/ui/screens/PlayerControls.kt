@@ -485,7 +485,7 @@ internal fun UnlockFab(onUnlock: () -> Unit) {
             color = RaddInk950,
             shape = RoundedCornerShape(percent = 50),
             modifier = Modifier
-                .padding(bottom = 48.dp)
+                .padding(bottom = 48.dp, start = 16.dp, end = 16.dp)
                 // Cinema (Nov 2026): no outline — the solid fill is the pill.
                 .heightIn(min = 48.dp).clickable(onClick = onUnlock, role = Role.Button)
                 .semantics { contentDescription = hint },
@@ -507,6 +507,7 @@ internal fun UnlockFab(onUnlock: () -> Unit) {
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         }

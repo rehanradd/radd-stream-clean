@@ -630,7 +630,7 @@ fun HeroCarousel(
                         style = androidx.compose.ui.text.TextStyle(
                             shadow = RaddTokens.Elevation.TextShadow.HeroTitle,
                         ),
-                        modifier = Modifier.clickable { onPostClick(heroPost) },
+                        modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open details for $heroName") { onPostClick(heroPost) },
                     )
                 }
             }

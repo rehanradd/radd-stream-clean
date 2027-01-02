@@ -3231,13 +3231,13 @@ internal fun SearchContent(
                     // One card per season stays: season cards share one
                     // id, so the season is part of the cell key or lazy
                     // keys collide — and opening Season 2 opens Season 2.
-                    items(
+                    itemsIndexed(
                         group.items.distinctBy { searchResultCellKey(group.typeKey, it) },
-                        key = { post -> searchResultCellKey(group.typeKey, post) },
-                    ) { post ->
+                        key = { _, post -> searchResultCellKey(group.typeKey, post) },
+                    ) { postIndex, post ->
                         val cellKey = searchResultCellKey(group.typeKey, post)
                         SearchStaggeredFade(
-                            delayMillis = searchEntranceDelayMs(group.items.indexOf(post)),
+                            delayMillis = searchEntranceDelayMs(postIndex),
                             enterId = cellKey,
                             enteredIds = enteredResultRowIds,
                             onEntered = { enteredResultRowIds = enteredResultRowIds + it },

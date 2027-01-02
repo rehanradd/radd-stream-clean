@@ -34,6 +34,8 @@ internal fun PlayerFailureActions(
     onRetry: () -> Unit,
     onChangeQuality: (() -> Unit)? = null,
     onNextEpisode: (() -> Unit)? = null,
+    // Portrait chrome is 102dp (54 bottom + 48 tool row); landscape bar 56dp.
+    bottomClearanceDp: Int = 64,
     modifier: Modifier = Modifier,
 ) {
     // 31 Dec 2026 device flaw (todayfiles/gd_mirror): the failure
@@ -46,7 +48,7 @@ internal fun PlayerFailureActions(
     Box(
         modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 64.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = bottomClearanceDp.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         // Locked seats: each action owns a fixed third of the row

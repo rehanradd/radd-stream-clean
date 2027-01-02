@@ -168,6 +168,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2999,6 +3000,33 @@ internal fun DetailContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = pageSides,
                                 )
+                            }
+                            // Team14: episode overview/runtime/air-date were
+                            // parsed into EpisodeGroup but painted only in
+                            // dead EpisodeListRow (no call site) — the live
+                            // chips UI never showed them. Paint the selected
+                            // episode's real meta + overview here; absent
+                            // data paints nothing invented.
+                            detailEpisodeGroup?.let { ep ->
+                                episodeMetaLine(ep)?.let { meta ->
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = pageSides,
+                                    )
+                                }
+                                ep.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                                    Text(
+                                        text = overview,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = pageSides,
+                                    )
+                                }
                             }
                             selectedSeason.missingEpisodesNote?.let { note ->
                                 Text(
@@ -9133,6 +9161,12 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable || episodeLocked,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                role = Role.Checkbox
+                                selected = checked
+                                contentDescription = "Season $seasonNumber E${episode.numberWithinSeason}" +
+                                    if (episodeLocked) ", Premium" else if (!downloadable) ", not available" else ""
+                            },
                             shape = RaddTokens.Shape.Thumb,
                             color = if (checked) {
                                 MaterialTheme.colorScheme.surface
@@ -9988,14 +10022,13 @@ internal fun batchQualityOptions(
             ?: sizes.entries.firstOrNull { it.key.equals(recommended, true) }?.value,
         isRecommended = true,
     )
+    // Exact bands only: a 480p-only title must never offer a
+    // labelled 720p/1080p row backed by the 480p copy.
     for (pick in listOf(2160, 1080, 720, 480)) {
-        if (pick == 2160 && bands.none { (height(it) ?: 0) > 1080 }) continue
-        val fillable = bands.filter { (height(it) ?: Int.MAX_VALUE) <= pick }
-        if (fillable.isEmpty()) continue
-        val sizeBand = fillable.maxByOrNull { height(it) ?: 0 }!!
+        val sizeBand = bands.firstOrNull { height(it) == pick } ?: continue
         options += BatchQualityOption(
-            label = "${pick}p",
-            band = "${pick}p",
+            label = com.raddstream.app.viewmodel.shortBandLabel(sizeBand),
+            band = sizeBand,
             sizeBytes = sizes[sizeBand]
                 ?: sizes.entries.firstOrNull { it.key.equals(sizeBand, true) }?.value,
             isRecommended = false,

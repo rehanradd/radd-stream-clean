@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "versionCode for all splits (must exceed last published, e.g. >4192)"
+        description: "versionCode for all splits (must exceed last published code 5449, CI #1453 v87)"
         required: true
         type: string
       version_name:
@@ -73,9 +73,13 @@ jobs:
         run: |
           vc="${{ inputs.version_code }}"
           case "$vc" in ''|*[!0-9]*) echo "::error::version_code must be a positive integer"; exit 1;; esac
-          [ "$vc" -gt 4192 ] || { echo "::error::version_code $vc must exceed last published 4192"; exit 1; }
+          # Floor = last published code (5449, CI #1453). A lower code
+          # will not install over it and loops the update banner.
+          # Bump this floor at every publish.
+          [ "$vc" -gt 5449 ] || { echo "::error::version_code $vc must exceed last published 5449"; exit 1; }
           echo "VERSION_CODE=$vc" >> "$GITHUB_ENV"
           vn="${{ inputs.version_name }}"
+          case "$vn" in *[!A-Za-z0-9.+_-]*) echo "::error::version_name has unsafe characters"; exit 1;; esac
           [ -n "$vn" ] || vn="0.1.0.$vc"
           echo "VERSION_NAME=$vn" >> "$GITHUB_ENV"
           echo "BUILD_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
@@ -171,6 +175,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: ${{ env.SIGNED == 'true' && 'release-split-signed' || 'release-split-interim-debug-signed' }}
+          retention-days: 14
           path: split-out/
           if-no-files-found: error
           compression-level: 0

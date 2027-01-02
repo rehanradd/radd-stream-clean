@@ -240,7 +240,7 @@ internal fun HelpContent(
             // answers that depend on the server, so they are built from the
             // state the ViewModel read at open — never hardcoded.
             val watchBody = if (gateOn) {
-                "Tap a movie or show, then Play. Free plays up to 720p. 1080p and 4K need Premium. " +
+                "Tap a movie or show, then Play. Free plays up to the free quality limit; higher quality needs Premium. " +
                     "It starts again where you stopped. Find it in Continue watching on Home."
             } else {
                 "Tap a movie or show, then Play. Every quality and every download is free right now — no Premium needed. " +

@@ -883,7 +883,15 @@ object PanelKnobs {
                 ?: c.premiumPriceText?.takeIf { t -> t.isNotBlank() } ?: "").trim().take(80)
             it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
             it.adsKillSwitch = ads?.killSwitch ?: false
-            it.adsEligible = ads?.eligibleToShow ?: false
+            // Rollout/test/country are per-device and not yet wired in
+            // app (AdsAdapterPolicy has no caller); until bucket/test/
+            // country are threaded here, anything narrower than
+            // rollout=100 + test off + no country lists stays hidden
+            // instead of showing to every Free viewer.
+            it.adsEligible = ads?.let { a ->
+                a.eligibleToShow && !a.testMode && a.rolloutPct >= 100 &&
+                    a.countryAllow.isEmpty() && a.countryBlock.isEmpty()
+            } ?: false
             it.adsProvider = ads?.adapterProvider?.take(32) ?: ""
             it.houseAdTitle = ads?.house?.title?.trim()?.take(80) ?: ""
             it.houseAdSubtitle = ads?.house?.subtitle?.trim()?.take(120) ?: ""
@@ -1065,7 +1073,15 @@ object PanelKnobs {
                 ?: c.premiumPriceText?.takeIf { x -> x.isNotBlank() } ?: "").trim().take(80)
             it.premiumTrialEnabled = premiumTrialEnabled ?: c.premiumTrialEnabled?.let { v -> v != 0 } ?: d.premiumTrialEnabled
             it.adsKillSwitch = ads?.killSwitch ?: false
-            it.adsEligible = ads?.eligibleToShow ?: false
+            // Rollout/test/country are per-device and not yet wired in
+            // app (AdsAdapterPolicy has no caller); until bucket/test/
+            // country are threaded here, anything narrower than
+            // rollout=100 + test off + no country lists stays hidden
+            // instead of showing to every Free viewer.
+            it.adsEligible = ads?.let { a ->
+                a.eligibleToShow && !a.testMode && a.rolloutPct >= 100 &&
+                    a.countryAllow.isEmpty() && a.countryBlock.isEmpty()
+            } ?: false
             it.adsProvider = ads?.adapterProvider?.take(32) ?: ""
             it.houseAdTitle = ads?.house?.title?.trim()?.take(80) ?: ""
             it.houseAdSubtitle = ads?.house?.subtitle?.trim()?.take(120) ?: ""

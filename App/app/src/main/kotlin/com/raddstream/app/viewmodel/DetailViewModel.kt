@@ -9441,7 +9441,9 @@ class DetailViewModel @Inject constructor(
             handles = listOf(effective.streamId) + effective.backupHandles,
             band = effective.band,
         )
-        if (localUri != null && !downloadedFileMissing(localUri)) {
+        if (localUri != null && !downloadedFileMissing(localUri) &&
+            !deviceDownloads.localPlayLockedByUri(localUri)
+        ) {
             if (dropStaleEpisodeResolve(resolveToken, season, episode, "playLadder-local")) return
             cancelWarmForLocalPlay()
             endPlayResolve()
@@ -10060,7 +10062,9 @@ class DetailViewModel @Inject constructor(
             handles = print.links.map { it.streamId },
             band = print.resolution.wire,
         )
-        if (localUri != null && !downloadedFileMissing(localUri)) {
+        if (localUri != null && !downloadedFileMissing(localUri) &&
+            !deviceDownloads.localPlayLockedByUri(localUri)
+        ) {
             if (dropStaleEpisodeResolve(
                     resolveToken, print.season, print.episodeFrom, "playPrint-local",
                 )

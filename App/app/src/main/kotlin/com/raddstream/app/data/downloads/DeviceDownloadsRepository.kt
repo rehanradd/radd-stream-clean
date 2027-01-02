@@ -906,11 +906,19 @@ class DeviceDownloadsRepository @Inject constructor(
         }.sortedBy { it.enqueuedAt }
         val row = rows.firstOrNull { it.id == id } ?: return false
         return premiumGate.localPlayLocked(
-            countedRank = rows.indexOf(row), band = row.band,
+            countedRank = rows.indexOf(row),
+            band = row.band ?: row.printLabel,
             titleId = row.postId,
             season = row.season.takeIf { it > 0 },
             episode = row.episode.takeIf { it > 0 },
         )
+    }
+
+    /** Same offline lock, addressed by the local file a play door resolved. */
+    fun localPlayLockedByUri(localUri: String?): Boolean {
+        val uri = localUri?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val row = load().firstOrNull { it.localUri == uri } ?: return false
+        return localPlayLocked(row.id)
     }
 
     /** Repository premium lock (quality/episode/pack) for a door. */
@@ -3252,6 +3260,14 @@ class DeviceDownloadsRepository @Inject constructor(
      */
     internal suspend fun undoRemove(): String? {
         val removed = lastRemovedEntity ?: return null
+        // Undo is a new download: the quality/episode lock applies
+        // like every other door, not only the free-count claim.
+        if (premiumGate.downloadLocked(
+                band = removed.band, titleId = removed.postId,
+                season = removed.season.takeIf { it > 0 },
+                episode = removed.episode.takeIf { it > 0 },
+            )
+        ) return null
         // Undo re-downloads from scratch: it is a new download and
         // must fit the free limit again (delete, fill the slots,
         // undo was a bypass) — server claim included, same

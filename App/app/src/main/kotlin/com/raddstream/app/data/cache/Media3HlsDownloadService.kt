@@ -1,6 +1,8 @@
 package com.raddstream.app.data.cache
 
 import android.app.Notification
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
@@ -59,14 +61,26 @@ class Media3HlsDownloadService : DownloadService(
         @Requirements.RequirementFlags notMetRequirements: Int,
     ): Notification {
         val helper = DownloadNotificationHelper(this, DOWNLOAD_NOTIFICATION_CHANNEL_ID)
+        val openApp = packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val contentIntent = openApp?.let {
+            PendingIntent.getActivity(
+                this, 0, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
         return helper.buildProgressNotification(
             this,
             android.R.drawable.stat_sys_download,
-            /* contentIntent = */ null,
+            contentIntent,
             /* message = */ null,
             downloads,
             notMetRequirements,
-        )
+        ).apply {
+            // Same lock-screen rule as device downloads (D6): progress
+            // is public, not a hidden-content stub.
+            visibility = Notification.VISIBILITY_PUBLIC
+        }
     }
 
     companion object {

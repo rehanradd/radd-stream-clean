@@ -410,7 +410,11 @@ open class ApiProvider @Inject constructor(
                     runCatching {
                         // Network responses only: a cached Date is
                         // stale and must never move trusted time.
-                        if (response.networkResponse != null) {
+                        val reqUrl = chain.request().url
+                        if (response.networkResponse != null &&
+                            reqUrl.isHttps &&
+                            DynamicServerDiscovery.isOurServer(reqUrl.toString())
+                        ) {
                             response.headers.getDate("Date")?.time?.let {
                                 com.raddstream.app.data.TrustedClock.observeServerMs(it)
                             }

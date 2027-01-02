@@ -29,8 +29,8 @@ package com.raddstream.app.player
 object PlayerBuffering {
     const val MIN_BUFFER_MS = 60_000
     const val MAX_BUFFER_MS = 120_000
-    const val BUFFER_FOR_PLAYBACK_MS = 250
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
+    const val BUFFER_FOR_PLAYBACK_MS = 1_000
+    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 6_000
     const val PRIORITIZE_TIME_OVER_SIZE = true
     /**
      * P12 (round 2): a mid-playback rebuffer counts as stuck once it has

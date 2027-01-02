@@ -3941,6 +3941,7 @@ class DownloadService : Service() {
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Downloads")
                 .setContentText(claimText)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build(),
@@ -4010,6 +4011,7 @@ class DownloadService : Service() {
                         .setSmallIcon(android.R.drawable.stat_sys_download)
                         .setContentTitle("Finishing ${rows.size} titles…")
                         .setContentText("Saving — almost done")
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setProgress(0, 0, true)
                         .setOngoing(true)
                         .setOnlyAlertOnce(true)
@@ -4052,6 +4054,7 @@ class DownloadService : Service() {
                         if (percent != null) "$percent%$speedText"
                         else rows.joinToString(", ") { it.title } + speedText,
                     )
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setProgress(100, percent ?: 0, percent == null)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
@@ -5165,6 +5168,7 @@ class DownloadService : Service() {
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "Progress for downloads in the app."
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
             }
             runCatching { manager.createNotificationChannel(channel) }
@@ -5248,6 +5252,7 @@ class DownloadService : Service() {
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Downloads")
                 .setContentText("Resuming downloads")
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build()
