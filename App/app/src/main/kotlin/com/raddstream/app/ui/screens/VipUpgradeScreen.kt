@@ -668,7 +668,12 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
         SectionLabel("Choose your plan")
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.height(IntrinsicSize.Max),
+            // IntrinsicSize.Min is the equal-height pattern:
+            // Max asks every selectable card subtree for its
+            // maximum intrinsic height on first paint of the
+            // loaded form; Min bounds the row the same way
+            // (tallest card wins) without that query.
+            modifier = Modifier.height(IntrinsicSize.Min),
         ) {
             PlanCard(
                 period = state.periodFor(VipPlan.MONTHLY),

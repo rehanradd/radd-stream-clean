@@ -2347,8 +2347,14 @@ open class CatalogRepository @Inject constructor(
             if (!trustRefusal) {
                 val server = runCatching { apiProvider.currentBaseUrl() }
                     .getOrDefault("")
-                val lastGood = runCatching { lastGoodRemoteConfig() }
-                    .getOrNull()?.config?.sanitized()
+                // sanitized() inside runCatching too: a stored
+                // body from an older build (R8 field-name drift
+                // in LastGoodRemoteConfig) can decode with null
+                // blocks, and its throw here escaped the catch
+                // that was supposed to paint the error card.
+                val lastGood = runCatching {
+                    lastGoodRemoteConfig()?.config?.sanitized()
+                }.getOrNull()
                 if (lastGood != null && server.startsWith("https://") &&
                     lastGood.success && !lastGood.settingsUnavailable &&
                     com.raddstream.app.data.ConfigSafety
@@ -2424,7 +2430,16 @@ open class CatalogRepository @Inject constructor(
         ) 1 else 3
 
     /** One conditional poll: 304 = keep last good, zero body bytes. */
-    suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
+    suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig =
+        // Body stream read + Gson parse + canonical hash are
+        // blocking work. The watcher already calls from
+        // Dispatchers.Default, but Premium/Settings/Help call
+        // from viewModelScope (Main): reading the socket and
+        // parsing slim=3 there is a main-thread stall /
+        // NetworkOnMainThread risk on the Premium door.
+        withContext(Dispatchers.IO) { getRemoteConfigConditionalIo(etag) }
+
+    private suspend fun getRemoteConfigConditionalIo(etag: String?): ConditionalConfig {
         val slim = preferredRemoteConfigSlim()
         val resp = apiProvider.current().getRemoteConfig(slim, etag)
         if (resp.code() == 304) {

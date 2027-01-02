@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -326,7 +327,10 @@ class VipViewModel @Inject constructor(
      * failure and still propagates.
      */
     private fun logGuarded(where: String, ex: Throwable) {
-        if (ex is CancellationException) throw ex
+        // Cancellation is control flow; a VM error is not ours to
+        // swallow. Everything else (including linkage/verify
+        // Errors from a release-only class) must not kill Premium.
+        if (ex is CancellationException || ex is VirtualMachineError) throw ex
         Log.w("RaddConfig", "premium $where guarded: " +
             ex.javaClass.simpleName)
     }
@@ -344,45 +348,69 @@ class VipViewModel @Inject constructor(
     private fun observePendingCancel() {
         viewModelScope.launch {
             syncAccountRepository.vipPendingCancel
+                .distinctUntilChanged()
                 .catch { logGuarded("pending-cancel", it) }
                 .collect { pending ->
-                _uiState.update { it.copy(isCancelPending = pending) }
-            }
+                    try {
+                        _uiState.update { it.copy(isCancelPending = pending) }
+                    } catch (ex: Throwable) {
+                        logGuarded("pending-cancel", ex)
+                    }
+                }
         }
     }
 
     private fun observeTrial() {
         viewModelScope.launch {
             settingsRepository.trialRecordedAtMs
+                .distinctUntilChanged()
                 .catch { logGuarded("trial", it) }
                 .collect { recordedAtMs ->
-                val seconds = if (recordedAtMs <= 0L) null else DeviceTrial.secondsRemaining(
-                    storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
-                    storedAtMs = recordedAtMs,
-                    nowMs = com.raddstream.app.data.TrustedClock.nowMs(),
-                )
-                _uiState.update { it.copy(trialSecondsLeft = seconds) }
-            }
+                    // .catch above only guards upstream: the
+                    // trialSecondsRemaining.first() below runs in
+                    // this lambda, so it needs its own guard
+                    // (v97 guard missed exactly this shape).
+                    try {
+                        val seconds = if (recordedAtMs <= 0L) null else DeviceTrial.secondsRemaining(
+                            storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
+                            storedAtMs = recordedAtMs,
+                            nowMs = com.raddstream.app.data.TrustedClock.nowMs(),
+                        )
+                        _uiState.update { it.copy(trialSecondsLeft = seconds) }
+                    } catch (ex: Throwable) {
+                        logGuarded("trial", ex)
+                    }
+                }
         }
     }
 
     private fun observePending() {
         viewModelScope.launch {
             settingsRepository.vipPendingSubmission
+                .distinctUntilChanged()
                 .catch { logGuarded("pending-draft", it) }
                 .collect { pending ->
-                _uiState.update { it.copy(pending = pending) }
-            }
+                    try {
+                        _uiState.update { it.copy(pending = pending) }
+                    } catch (ex: Throwable) {
+                        logGuarded("pending-draft", ex)
+                    }
+                }
         }
     }
 
     private fun observeRewardedVip() {
         viewModelScope.launch {
             settingsRepository.rewardedVipExpiresAt
+                .distinctUntilChanged()
                 .catch { logGuarded("rewarded", it) }
                 .collect { expiresAt ->
-                _uiState.update { it.copy(rewardedVipExpiresAt = expiresAt) }
-            }
+                    try {
+                        _uiState.update { it.copy(rewardedVipExpiresAt = expiresAt) }
+                    } catch (ex: Throwable) {
+                        logGuarded("rewarded", ex)
+                    }
+                }
         }
     }
 
@@ -394,23 +422,38 @@ class VipViewModel @Inject constructor(
     private fun observeAccount() {
         viewModelScope.launch {
             syncAccountRepository.signedIn
+                // DataStore emits on ANY preference write (the
+                // entitlement mirror save included), so without
+                // distinct this re-ran loadMyPayments ->
+                // refreshEntitlement -> saveEntitlement -> emit
+                // in a loop for as long as Premium stayed open.
+                .distinctUntilChanged()
                 .catch { logGuarded("signed-in", it) }
                 .collect { signed ->
-                _uiState.update { it.copy(signedIn = signed) }
-                if (signed) loadMyPayments()
-            }
+                    try {
+                        _uiState.update { it.copy(signedIn = signed) }
+                        if (signed) loadMyPayments()
+                    } catch (ex: Throwable) {
+                        logGuarded("signed-in", ex)
+                    }
+                }
         }
         viewModelScope.launch {
             syncAccountRepository.entitlement
+                .distinctUntilChanged()
                 .catch { logGuarded("entitlement", it) }
                 .collect { earned ->
-                _uiState.update { it.copy(entitlement = earned) }
-            }
+                    try {
+                        _uiState.update { it.copy(entitlement = earned) }
+                    } catch (ex: Throwable) {
+                        logGuarded("entitlement", ex)
+                    }
+                }
         }
         viewModelScope.launch {
             try {
                 syncAccountRepository.refreshEntitlement()
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("entitlement-refresh", ex)
             }
         }
@@ -438,7 +481,7 @@ class VipViewModel @Inject constructor(
             _uiState.update {
                 it.copy(statusMessage = "$safeHours-hour Premium pass activated on this device.")
             }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("rewarded-grant", ex)
             }
         }
@@ -505,7 +548,8 @@ class VipViewModel @Inject constructor(
                 // cancellation into "Could not load payment
                 // details." on a screen that was still showing.
                 throw cancelled
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
+                if (ex is VirtualMachineError) throw ex
                 Log.w("RaddConfig", "premium config load failed: " +
                     ex.javaClass.simpleName + " " +
                     (ex.message?.take(80) ?: ""))
@@ -557,7 +601,7 @@ class VipViewModel @Inject constructor(
                         it.copy(myPaymentsLoading = false, myPaymentsError = read.message)
                     }
                 }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 // currentKey()/store reads sit outside the repository's
                 // own try; a throw here must read as a payments error,
                 // not crash the Premium page (v96).
@@ -572,7 +616,7 @@ class VipViewModel @Inject constructor(
             // Approval may have landed since the last entitlement read.
             try {
                 syncAccountRepository.refreshEntitlement(force = true)
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("entitlement-refresh", ex)
             }
         }
@@ -717,7 +761,7 @@ class VipViewModel @Inject constructor(
                     it.copy(isSubmitting = false, statusMessage = filed.message)
                 }
             }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("submit", ex)
                 _uiState.update {
                     it.copy(
@@ -754,7 +798,7 @@ class VipViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(statusMessage = "Payment request removed from this phone.")
                 }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("cancel-pending", ex)
             }
         }
@@ -791,7 +835,7 @@ class VipViewModel @Inject constructor(
                         )
                     }
                 }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("cancel-pass", ex)
                 _uiState.update {
                     it.copy(
@@ -820,7 +864,7 @@ class VipViewModel @Inject constructor(
                         cancelMessage = null,
                     )
                 }
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 logGuarded("resume-pass", ex)
             }
         }
