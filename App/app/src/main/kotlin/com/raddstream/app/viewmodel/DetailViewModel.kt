@@ -642,6 +642,28 @@ internal fun detailPosterDurationMs(
  * no DRM config and no provider page), and a blank URL is no copy.
  * Data Saver does not hide the surface — it only holds autoplay.
  */
+/*
+ * A learned player duration may replace the seeded preview total
+ * only when it is sane and actually differs. For an episode the
+ * learned total must also sit near the seeded episode runtime:
+ * a season-pack file reports the whole pack, and that total must
+ * never paint as one episode. A movie has no pack, so its real
+ * print duration wins over catalog runtime however far apart
+ * they are. Pure.
+ */
+internal fun learnedInlineDurationAccepted(
+    seedMs: Long,
+    learnedMs: Long,
+    isEpisode: Boolean,
+): Boolean {
+    if (learnedMs !in 60_000L..43_200_000L) return false
+    if (seedMs > 0L && kotlin.math.abs(learnedMs - seedMs) <= 1_000L) return false
+    if (isEpisode && seedMs > 0L) {
+        if (learnedMs * 4L < seedMs * 3L || learnedMs * 4L > seedMs * 5L) return false
+    }
+    return true
+}
+
 internal fun detailInlinePreviewAllowed(
     kidsBlocked: Boolean,
     url: String?,
@@ -8304,6 +8326,34 @@ class DetailViewModel @Inject constructor(
      * Synchronous clear first: the hero must not re-start the
      * stalled copy while the next mint runs.
      */
+    /*
+     * Learned inline duration write-back (2 Jan 2027, 3 Idiots):
+     * the poster/download sheet painted catalog runtime 2 h 44 m
+     * while the inline player, after its first frame, showed the
+     * print's real 2:51:12 in the same frame. The player already
+     * knows the truth; publish it into the preview so every
+     * Detail surface converges on one total. Identity-guarded:
+     * only the exact preview copy on screen may be corrected.
+     */
+    fun onInlineLearnedDuration(
+        releaseId: Int,
+        season: Int?,
+        episode: Int?,
+        durationMs: Long,
+    ) {
+        _uiState.update { st ->
+            val prev = st.inlinePreview ?: return@update st
+            if (prev.releaseId != releaseId || prev.season != season ||
+                prev.episode != episode
+            ) return@update st
+            if (!learnedInlineDurationAccepted(
+                    prev.durationMs, durationMs, episode != null,
+                )
+            ) return@update st
+            st.copy(inlinePreview = prev.copy(durationMs = durationMs))
+        }
+    }
+
     fun onInlinePreviewStalled() {
         val stalled = _uiState.value.inlinePreview ?: return
         stalled.recipeId?.takeIf { it.isNotBlank() }?.let {

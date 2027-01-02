@@ -1443,6 +1443,7 @@ fun DetailScreen(
                     }
                 },
                 onInlineStalled = { viewModel.onInlinePreviewStalled() },
+                onInlineLearnedDuration = viewModel::onInlineLearnedDuration,
                 playerViewModel = playerViewModel,
                 playerAvailable = playerViewModel != null || onPlayerViewModelNeeded != null,
                 playerStarted = showPlayerSurface,
@@ -1672,7 +1673,15 @@ fun DetailScreen(
             movieMetaLine = listOfNotNull(
                 state.post?.yearLabel?.takeIf { it.isNotBlank() },
                 state.post?.genreList?.firstOrNull(),
-                state.post?.runtimeMinutes?.let { formatRuntimeMinutes(it) },
+                // One total everywhere: a movie preview that has
+                // learned the print's real duration outranks the
+                // catalog runtime (2 h 51 m, not 2 h 44 m, once
+                // the player behind this sheet shows 2:51:12).
+                state.inlinePreview
+                    ?.takeIf { it.season == null && it.episode == null }
+                    ?.durationMs?.takeIf { it > 0L }
+                    ?.let { formatRuntimeMinutes(((it + 30_000L) / 60_000L).toInt()) }
+                    ?: state.post?.runtimeMinutes?.let { formatRuntimeMinutes(it) },
             ).joinToString(" \u00b7 ").takeIf { it.isNotBlank() },
             premiumLockedBands = premiumLockedBands,
             lockedEpisodeNumbers = state.layout?.seasons
@@ -2252,6 +2261,7 @@ internal fun DetailContent(
     /** Fullscreen from inline, carrying position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
     onInlineStalled: () -> Unit = {},
+    onInlineLearnedDuration: (Int, Int?, Int?, Long) -> Unit = { _, _, _, _ -> },
     onResolveInline: (Int?, Int?) -> Unit = { _, _ -> },
     playerViewModel: PlayerViewModel? = null,
     /** True when a player exists OR will be created on Play (deferred). */
@@ -2706,6 +2716,7 @@ internal fun DetailContent(
                     inlinePaused = playStarting || hasDownloadProgress,
                     onFullscreenInline = onFullscreenInline,
                     onInlineStalled = onInlineStalled,
+                    onInlineLearnedDuration = onInlineLearnedDuration,
                     playerViewModel = playerViewModel,
                     playerAvailable = playerAvailable,
                     playerStarted = playerStarted,
@@ -4564,6 +4575,7 @@ private fun DetailHeroSection(
     onResolveInlineSelection: () -> Unit = {},
     /** Inline winner stalled after Play: mint the next recipe. */
     onInlineStalled: () -> Unit = {},
+    onInlineLearnedDuration: (Int, Int?, Int?, Long) -> Unit = { _, _, _, _ -> },
     deadEndReason: String? = null,
     onTryAgain: () -> Unit = {},
     // Exact player layout (screenshot 26 Dec): top-right CC/settings/
@@ -4796,6 +4808,7 @@ private fun DetailHeroSection(
                         onInlineStalled()
                     },
                     onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
+                    onLearnedDuration = onInlineLearnedDuration,
                     // Fullscreen transfers even while loading:
                     // heroLoading must not disable the door.
                     fullscreenEnabled = onPlayPrimary != null && heroPlayEnabled,
@@ -5532,6 +5545,7 @@ private fun DetailInlineTitlePlayer(
     playLoading: Boolean = false,
     nextLoading: Boolean = false,
     onFirstFrame: () -> Unit = {},
+    onLearnedDuration: (Int, Int?, Int?, Long) -> Unit = { _, _, _, _ -> },
     startPositionMs: Long = 0L,
     aspectMode: com.raddstream.app.player.AspectMode = com.raddstream.app.player.AspectMode.FIT,
 ) {
@@ -5792,7 +5806,18 @@ private fun DetailInlineTitlePlayer(
                 inlineSeekHold[0] = -1L
             }
             val nextDur = detailInlineClockDurationMs(player.duration, previewNow.durationMs, firstFrameRendered)
-            if (nextDur != durationMs) durationMs = nextDur
+            if (nextDur != durationMs) {
+                durationMs = nextDur
+                // First-frame player total is this print's real
+                // duration: hand it back so the poster clock and
+                // download sheet stop painting catalog runtime.
+                if (firstFrameRendered && player.duration > 0L) {
+                    onLearnedDuration(
+                        previewNow.releaseId, previewNow.season,
+                        previewNow.episode, nextDur,
+                    )
+                }
+            }
             val nextBuf = if (firstFrameRendered) player.bufferedPosition.coerceAtLeast(0L) else 0L
             if (kotlin.math.abs(nextBuf - bufferedMs) >= 1000L) bufferedMs = nextBuf
             // Winner stall: Play intent on, playhead not advancing
