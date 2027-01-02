@@ -129,19 +129,24 @@ internal suspend fun prefetchPosterArt(
         // so a prefetched poster is the size the tile will ask for, never
         // a second, larger copy. On a metered connection with Data Saver
         // on, that width is the LOW 240px.
+        val metered = holder.isMetered()
         val decision = ImageSizingPolicy.decideForSurface(
             surface = surface,
             qualityWidthPx = sizing.posterMaxWidthPx,
             imagesAllowedOnMobileData = sizing.imagesAllowedOnMobileData,
-            metered = holder.isMetered(),
+            metered = metered,
             dataSaver = sizing.dataSaver,
         )
         if (!decision.shouldLoad) return
+        // Slow-SIM: prefetch shares the one weak link with visible
+        // tiles and has no priority over them, so on metered data
+        // warm only the first screenful instead of 20-32 posters.
+        val urlsToWarm = if (metered) clean.take(8) else clean
         val widthPx = decision.widthPx
         val serverUrl = serverSettingsRepository(context).serverUrl.first()
         val serverHost = ArtUrlPolicy.hostOf(serverUrl)
         val loader = context.imageLoader
-        clean.forEach { url ->
+        urlsToWarm.forEach { url ->
             // Bundled seed art is already on disk: prefetching it warms
             // nothing and only burns a Coil enqueue.
             if (ArtUrlPolicy.isBundledAsset(url)) return@forEach

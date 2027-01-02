@@ -52,11 +52,15 @@ class ImageSizingHolder @Inject constructor(
     // first frame before the DataStore answers, both behave exactly as the app did before this class.
     // Data Saver seeds ON, matching its stored default — a cold start on mobile data already
     // pulls the small posters.
+    // Seed MUST equal the stored defaults (posters on mobile ON,
+    // Data Saver OFF): a seed that disagrees rebuilds every tile at a
+    // second width when DataStore emits, i.e. two downloads per
+    // poster on a cold slow-SIM start.
     private val _sizing = MutableStateFlow(
         ImageSizing(
-            posterMaxWidthPx = ImageSizingPolicy.widthPxFor(ServerSettingsRepository.DEFAULT_IMAGE_QUALITY, false),
-            imagesAllowedOnMobileData = false,
-            dataSaver = true,
+            posterMaxWidthPx = ImageSizingPolicy.widthPxFor(ServerSettingsRepository.DEFAULT_IMAGE_QUALITY, true),
+            imagesAllowedOnMobileData = true,
+            dataSaver = false,
         ),
     )
 

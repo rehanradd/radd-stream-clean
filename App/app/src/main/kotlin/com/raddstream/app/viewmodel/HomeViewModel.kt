@@ -75,6 +75,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
@@ -119,9 +121,75 @@ internal fun homeRailShouldRetry(attempt: Int, hasItems: Boolean): Boolean =
 internal fun homeRailHasLiveItems(section: HomeSection): Boolean =
     section.items.isNotEmpty() && !section.seeded && !section.restored
 
-/** Backoff before rail retry [attempt] + 1: short, then longer. */
+/** Backoff before rail retry [attempt] + 1. Slow-SIM fix: the old
+ *  0.7s/1.8s gaps re-fired a 30s-timeout catalog chain almost at
+ *  once, so 12 rails retrying together kept a weak SIM saturated
+ *  and the last rail (Top 10) starved into "Could not load".
+ *  1.5s/5s lets the burst drain; the rail keeps its rows (or its
+ *  skeleton) meanwhile, never a blank. */
 internal fun homeRailRetryDelayMs(attempt: Int): Long =
-    if (attempt <= 0) 700L else 1_800L
+    if (attempt <= 0) 1_500L else 5_000L
+
+/** Home data is fresh for 10 min — the browse TTL the repository
+ *  cache already uses (BROWSE_TTL_MS). Inside it, returning to
+ *  Home (or a ViewModel recreation over a fresh packet/cache)
+ *  must not refetch rails that already paint. */
+internal const val HOME_FRESH_TTL_MS: Long = 10L * 60L * 1000L
+
+/** Rails loading at once. 12 concurrent catalog chains (each
+ *  v2 -> v1 fallback, each with its own retry) saturate a slow
+ *  SIM; 4 in flight, head rails first, lands Top 10 sooner. */
+internal const val HOME_RAIL_CONCURRENCY: Int = 4
+
+/** True while [freshUntilMs] is still ahead of [nowMs]. Pure. */
+internal fun homeIsFresh(freshUntilMs: Long, nowMs: Long): Boolean =
+    freshUntilMs > nowMs
+
+/** Return-to-Home error retry backoff: 10s, 20s, 40s, 80s cap.
+ *  A failing rail on a slow SIM must not re-fire its whole
+ *  timeout chain on every tab return. Pure. */
+internal fun homeVisibleRetryDelayMs(consecutiveRetries: Int): Long =
+    10_000L shl consecutiveRetries.coerceIn(0, 3)
+
+/** Load order inside one loadAll: head rails and Top 10 first,
+ *  deep regional/mockup rails last. Pure. */
+internal fun homeLoadPriority(key: String): Int = when (key.removePrefix("panel:")) {
+    NEW_RELEASES_SECTION_KEY -> 0
+    RECENT_SECTION_KEY -> 1
+    "top10", "top_10" -> 2
+    "most_sources" -> 3
+    "movie" -> 4
+    "series" -> 5
+    "season" -> 6
+    "pakistani", "bollywood", "south_indian" -> 7
+    "asian", "anime" -> 8
+    else -> 9
+}
+
+/**
+ * Top 10 / Most copies are the same server order (sort=trending).
+ * When one twin fails or answers empty on a slow SIM while the
+ * other already paints, borrow its real rows instead of painting
+ * "Could not load this row" over a blank rail. The borrowed rows
+ * are marked restored by the caller, so they are never cached as
+ * this rail's live answer, and the inline failure + Retry stay.
+ * Pure.
+ */
+internal fun homeTrendingTwinItems(
+    section: HomeSection,
+    sections: List<HomeSection>,
+): List<Post>? {
+    val key = section.key.removePrefix("panel:")
+    val trending = section.sort == "trending" ||
+        key in setOf("top10", "top_10", "most_sources")
+    if (!trending) return null
+    return sections.firstOrNull { other ->
+        other.key != section.key && other.items.isNotEmpty() &&
+            (other.sort == "trending" ||
+                other.key.removePrefix("panel:") in
+                setOf("top10", "top_10", "most_sources"))
+    }?.items
+}
 
 /**
  * Small-flaws lane: New Releases answering empty (server empty, or
@@ -1247,8 +1315,14 @@ internal fun mergePanelFeed(
     todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
 ): Pair<List<HomeSection>, List<PanelBroadcast>> {
     val hidden = config.hiddenWorkIds.toSet()
+    // Identity retention: a remote-config poll / packet resolve
+    // that re-delivers the same rails must hand back the SAME
+    // section instances, or every return/poll rebuilds the feed
+    // and posters flash through their loading slot again.
+    val currentPanelByKey = current.filter { it.panelManaged }
+        .associateBy { it.key }
     val panelSections = config.sections.map { panel ->
-        HomeSection(
+        val next = HomeSection(
             key = "panel:${panel.key}",
             title = viewerTitleForPanelSection(panel.title),
             type = null,
@@ -1261,6 +1335,7 @@ internal fun mergePanelFeed(
             },
             panelManaged = true,
         )
+        currentPanelByKey[next.key]?.takeIf { it == next } ?: next
     }.filter { it.items.isNotEmpty() }
     // Only a panel rail that actually paints owns its built-in
     // twin: an empty (or all-future-filtered / all-hidden) panel
@@ -1285,14 +1360,17 @@ internal fun mergePanelFeed(
         // The built-ins carry their raw order names ("Most copies"); the
         // viewer reads the mapped word, same as a panel section.
         .map {
-            it.copy(
-                title = viewerTitleForPanelSection(it.title),
-                items = it.items.filter { post -> post.id !in hidden }.let { rows ->
-                    if (isNewReleasesSectionKey(it.key, it.title)) {
-                        newReleasesOnlyReleased(rows, currentYear, todayMonth, todayDay)
-                    } else rows
-                },
-            )
+            val mappedTitle = viewerTitleForPanelSection(it.title)
+            val mappedItems = it.items.filter { post -> post.id !in hidden }.let { rows ->
+                if (isNewReleasesSectionKey(it.key, it.title)) {
+                    newReleasesOnlyReleased(rows, currentYear, todayMonth, todayDay)
+                } else rows
+            }
+            if (mappedTitle == it.title && mappedItems == it.items) {
+                it
+            } else {
+                it.copy(title = mappedTitle, items = mappedItems)
+            }
         }
     val broadcasts = config.broadcasts.filter {
         it.id !in dismissedBroadcastIds && it.title.isNotBlank() &&
@@ -1761,6 +1839,37 @@ class HomeViewModel @Inject constructor(
     /** One packet sync at a time; server switch/kill cancels it. */
     private var homePacketJob: Job? = null
 
+    /**
+     * Retain-across-tabs: Home composition is disposed when another
+     * tab/detail is on top, and nav restoreState for Home stays
+     * false on purpose (APK4510 ghost segment). The ViewModel is
+     * the retained owner (Home is the popUpTo anchor), so scroll
+     * position and entered rails live here and HomeScreen seeds
+     * its list/entrance from them on return — no jump to top, no
+     * re-stagger, no image flash from a rebuilt feed.
+     */
+    @Volatile var homeScrollIndex: Int = 0
+        private set
+    @Volatile var homeScrollOffset: Int = 0
+        private set
+    private val enteredRailKeysRetained = mutableSetOf<String>()
+
+    fun rememberHomeScroll(index: Int, offset: Int) {
+        homeScrollIndex = index.coerceAtLeast(0)
+        homeScrollOffset = offset.coerceAtLeast(0)
+    }
+
+    fun enteredRailKeysSnapshot(): Set<String> =
+        synchronized(enteredRailKeysRetained) { enteredRailKeysRetained.toSet() }
+
+    fun rememberEnteredRailKey(key: String) {
+        synchronized(enteredRailKeysRetained) { enteredRailKeysRetained += key }
+    }
+
+    /** Epoch ms until painted Home data counts fresh (packet TTL
+     *  or last successful load + HOME_FRESH_TTL_MS); 0 = stale. */
+    @Volatile private var homeFreshUntilMs: Long = 0L
+
     /** Begin a single-section load requested right now, under the current generation/server. */
     private fun beginSectionLoad(sectionKey: String): HomeSectionLoadToken =
         sectionLoadTokens.begin(
@@ -1794,8 +1903,21 @@ class HomeViewModel @Inject constructor(
         // answers, and the refresh runs behind it. The restore is awaited
         // first so a fresh load can never be overwritten by stale rows.
         viewModelScope.launch {
-            restoreCachedHome()
-            loadAll(force = true)
+            // Packet/cache paint first (restoreCachedHome), then:
+            // fresh paint = no refetch (only missing/empty/error
+            // rails load); stale paint = stale-while-revalidate
+            // behind the painted rows, no spinner over them;
+            // no paint = the ordinary foreground load.
+            val freshUntilMs = restoreCachedHome()
+            homeFreshUntilMs = freshUntilMs
+            val nowMs = System.currentTimeMillis()
+            when {
+                homeIsFresh(freshUntilMs, nowMs) ->
+                    loadAll(force = false)
+                _uiState.value.sections.any { it.items.isNotEmpty() } ->
+                    loadAll(force = true, background = true)
+                else -> loadAll(force = true)
+            }
         }
         loadFacets()
         // FIX 9: no duplicate `/remote-config` fetch — the watcher already
@@ -1833,7 +1955,27 @@ class HomeViewModel @Inject constructor(
             connectivityProbe.observe().collect { networkClass ->
                 val offlineNow = networkClass == NetworkClass.NONE
                 _uiState.update { it.copy(isOffline = offlineNow) }
-                if (wasOffline && !offlineNow) refresh()
+                // Reconnect is not a manual refresh: a flapping
+                // slow SIM used to force every rail + packet +
+                // facets on each reconnect. Fresh Home does
+                // nothing; stale/error Home revalidates behind
+                // its painted rows.
+                if (wasOffline && !offlineNow) {
+                    val state = _uiState.value
+                    val stale = !homeIsFresh(
+                        homeFreshUntilMs, System.currentTimeMillis(),
+                    )
+                    if (state.sections.any { it.error != null } || stale) {
+                        if (state.sections.any { it.items.isNotEmpty() }) {
+                            loadAll(
+                                force = true, background = true,
+                                allowPrewarm = false,
+                            )
+                        } else {
+                            refresh()
+                        }
+                    }
+                }
                 wasOffline = offlineNow
                 // Lane C: offline flips the Continue rail to saved-first
                 // (and back online restores history order) live.
@@ -2310,8 +2452,10 @@ class HomeViewModel @Inject constructor(
      * live load behind it replaces each rail as it answers. lastHomeSyncMs
      * stays null for the seed: it is not a sync, and stamping it as one
      * would print a "synced X ago" line a fresh install never earned.
-     */
-    private suspend fun restoreCachedHome() {
+     * Returns epoch ms until the painted rows count fresh
+     *  (packet fresh-until, or cache stamp + HOME_FRESH_TTL_MS);
+     *  0 when seed/nothing painted, so the caller revalidates. */
+    private suspend fun restoreCachedHome(): Long {
         // Home packet first paint: verified public rails from disk,
         // before cache/seed/network. Server+generation bound in the
         // repository; a mismatch paints nothing and falls through.
@@ -2331,7 +2475,7 @@ class HomeViewModel @Inject constructor(
                     lastHomeSyncMs = packet.generatedAt * 1000L,
                 )
             }
-            return
+            return packet.freshUntilMs()
         }
         val json = runCatching { settingsRepository.homeCacheJson.first() }.getOrNull()
         // Perf (Scope A): Gson decode off Main — this runs in
@@ -2363,14 +2507,15 @@ class HomeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(sections = merged, lastHomeSyncMs = paintable.updatedAtMs)
             }
-            return
+            return paintable.updatedAtMs + HOME_FRESH_TTL_MS
         }
         // Asset read + seed Gson decode on IO, never Main.
-        val seed = BundledHomeSeed.loadOffMain(readJson = { bundledSeedSource?.readJson() }) ?: return
+        val seed = BundledHomeSeed.loadOffMain(readJson = { bundledSeedSource?.readJson() }) ?: return 0L
         val merged = withContext(Dispatchers.Default) {
             withMockupSections(withRegionalSections(withInitialSections(restoreSeedSections(seed)))).toList()
         }
         _uiState.update { it.copy(sections = merged) }
+        return 0L
     }
 
     /**
@@ -2685,6 +2830,20 @@ class HomeViewModel @Inject constructor(
             HomePacketEligibility.ELIGIBLE -> {
                 val stored = runCatching { repo?.stored() }.getOrNull()
                 mergeRemoteConfig(config, stored?.sections)
+                // Fresh packet already paints: resolve() would
+                // only return it again and merge a second time
+                // (feed rebuild + poster flash on every poll).
+                // Stale packet paints above and revalidates
+                // behind it below — stale-while-revalidate.
+                if (stored != null &&
+                    stored.isFresh(System.currentTimeMillis()) &&
+                    stored.epoch == config.packet?.epoch
+                ) {
+                    homeFreshUntilMs = maxOf(
+                        homeFreshUntilMs, stored.freshUntilMs(),
+                    )
+                    return
+                }
                 homePacketJob?.cancel()
                 homePacketJob = viewModelScope.launch {
                     val packet = runCatching {
@@ -2781,19 +2940,48 @@ class HomeViewModel @Inject constructor(
     }
 
     private var lastVisibleRetryAt = 0L
+    private var visibleRetryStreak = 0
     /** One Home top-20 warm at a time: a reload cancels the stale pass. */
     private var homeWarmJob: Job? = null
-    /** 3843: returning to Home retries failed rails once (throttled), instead of keeping trouble forever. */
+
+    /**
+     * Returning to Home: fresh data = nothing (the retained feed
+     * just paints). Stale data = one background revalidation
+     * behind the painted rows, no spinner, no prewarm burst.
+     * Failed rails retry with growing backoff (10s/20s/40s/80s)
+     * instead of re-firing on every tab return; manual Retry on
+     * the row itself stays immediate.
+     */
     fun onHomeVisible(nowMillis: Long = System.currentTimeMillis()) {
         val state = _uiState.value
         if (state.isRefreshing || state.sections.any { it.loading }) return
-        if (state.sections.none { it.error != null }) return
-        if (nowMillis - lastVisibleRetryAt < 10_000L) return
+        if (state.sections.none { it.error != null }) {
+            visibleRetryStreak = 0
+            if (!homeIsFresh(homeFreshUntilMs, nowMillis) &&
+                state.sections.any { it.items.isNotEmpty() }
+            ) {
+                // Claim the window before loading so a quick
+                // tab bounce cannot stack revalidations; a
+                // failed pass leaves rows painted and the next
+                // stale return after the TTL tries again.
+                homeFreshUntilMs = nowMillis + HOME_FRESH_TTL_MS
+                loadAll(force = true, background = true, allowPrewarm = false)
+            }
+            return
+        }
+        if (nowMillis - lastVisibleRetryAt <
+            homeVisibleRetryDelayMs(visibleRetryStreak)
+        ) return
         lastVisibleRetryAt = nowMillis
+        visibleRetryStreak++
         loadAll(force = false)
     }
 
-    private fun loadAll(force: Boolean) {
+    private fun loadAll(
+        force: Boolean,
+        background: Boolean = false,
+        allowPrewarm: Boolean = true,
+    ) {
         // Generation P1: fetch-start stamp for the cache save below.
         val generationAtStart = CacheGeneration.current
         // Request generation allocated now, not when the coroutine
@@ -2810,7 +2998,17 @@ class HomeViewModel @Inject constructor(
             // says "offline" about the load that just happened, and four
             // rails asking the same question would answer four times.
             val offline = connectivityProbe.current() == NetworkClass.NONE
-            _uiState.update { it.copy(isRefreshing = true, fatal = null, isOffline = offline) }
+            // Background revalidation paints over retained rows:
+            // no pull spinner, no fatal clear over a good feed.
+            val paintBehindRows = background &&
+                _uiState.value.sections.any { it.items.isNotEmpty() }
+            _uiState.update {
+                it.copy(
+                    isRefreshing = !paintBehindRows,
+                    fatal = if (paintBehindRows) it.fatal else null,
+                    isOffline = offline,
+                )
+            }
             // The rows before this load, so the cache is only re-stamped when
             // the network actually returned new rows: re-saving the restored
             // rows with a fresh timestamp after a failed refresh would claim
@@ -2818,12 +3016,16 @@ class HomeViewModel @Inject constructor(
             val beforeItems = _uiState.value.sections.associate { it.key to it.items }
             try {
                 coroutineScope {
+                    // Head rails + Top 10 first, bounded in
+                    // flight: 12 unbounded v2->v1 chains on a
+                    // slow SIM starved the last rail into
+                    // "Could not load". Tokens are still begun
+                    // upfront, so a queued rail a newer request
+                    // claimed is born stale and skipped.
+                    val gate = Semaphore(HOME_RAIL_CONCURRENCY)
                     _uiState.value.sections
                         .filter { !it.panelManaged && !it.forYou && (it.genre == null || _uiState.value.kidsMode) && (it.items.isEmpty() || it.error != null || force) }
-                        // One token per section, begun under this
-                        // load's epoch: a rail a newer request has
-                        // already claimed is born stale and skipped,
-                        // the sibling rails load as normal.
+                        .sortedBy { homeLoadPriority(it.key) }
                         .map { section ->
                             val token = sectionLoadTokens.begin(
                                 sectionKey = section.key,
@@ -2831,7 +3033,9 @@ class HomeViewModel @Inject constructor(
                                 cacheGeneration = CacheGeneration.current,
                                 server = homeServerUrl,
                             )
-                            async { loadSection(section, token) }
+                            async {
+                                gate.withPermit { loadSection(section, token) }
+                            }
                         }
                         .awaitAll()
                 }
@@ -2849,6 +3053,13 @@ class HomeViewModel @Inject constructor(
                         fatal = if (allFailed) "Couldn't load right now. Try again in a moment." else state.fatal,
                     )
                 }
+                if (_uiState.value.sections.none { it.error != null }) {
+                    visibleRetryStreak = 0
+                    homeFreshUntilMs = maxOf(
+                        homeFreshUntilMs,
+                        System.currentTimeMillis() + HOME_FRESH_TTL_MS,
+                    )
+                }
                 // The rails just re-dealt the candidate pool, so the
                 // personalised row is re-picked from the fresh rows.
                 refreshForYou()
@@ -2862,7 +3073,7 @@ class HomeViewModel @Inject constructor(
                 // nothing; a reload cancels the stale pass instead of
                 // stacking a second 20-title pass on the same bandwidth.
                 homeWarmJob?.cancel()
-                if (!offline) homeWarmJob = viewModelScope.launch {
+                if (!offline && allowPrewarm) homeWarmJob = viewModelScope.launch {
                     val startedAtMs = System.currentTimeMillis()
                     // Owner 24 Dec: same predictive race on mobile
                     // net — metered/Data Saver shrink budgets and
@@ -3012,7 +3223,7 @@ class HomeViewModel @Inject constructor(
                 if (changed) saveHomeCacheIfWorthwhile(generationAtStart)
                 // Batch 0.1: rails painted — idle-prefetch language
                 // pools behind them (never gates first paint).
-                if (!offline) prefetchLanguagePools()
+                if (!offline && allowPrewarm) prefetchLanguagePools()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -3266,23 +3477,61 @@ class HomeViewModel @Inject constructor(
                 loadSection(section, token, attempt + 1, staleReloads)
                 return
             }
+            // Empty Top 10/trending with no twin to borrow: same
+            // silent retry, instead of vanishing / erroring on
+            // one slow-SIM empty answer.
+            if (results.isEmpty() && attempt < 2 &&
+                section.sort == "trending" &&
+                homeTrendingTwinItems(section, _uiState.value.sections) == null
+            ) {
+                if (!isCurrentSectionLoad(token)) {
+                    reloadStaleSectionOnce(section, token, staleReloads)
+                    return
+                }
+                delay(homeRailRetryDelayMs(attempt))
+                loadSection(section, token, attempt + 1, staleReloads)
+                return
+            }
             // A live answer replaces the rail whole — including a seeded
             // rail, whose flag clears with its rows: the seed was a
             // first-open bridge, and the server's rows are the fact now.
             // Only while this load is still the rail's current token:
             // a stale completion (older generation, previous server,
             // superseded seed/retry) writes nothing over the newer load.
-            if (!markSectionIfCurrent(token) {
-                    it.copy(
-                        items = results,
-                        loading = false,
-                        // Empty New Releases keeps an error so the
-                        // section error row (header + Retry) paints
-                        // instead of the rail silently disappearing.
-                        error = homeNewReleasesEmptyError(section, results.isNotEmpty()),
-                        seeded = false,
-                        restored = false,
-                    )
+            val sectionsSnapshot = _uiState.value.sections
+            if (!markSectionIfCurrent(token) { current ->
+                    val emptyError =
+                        homeNewReleasesEmptyError(section, results.isNotEmpty())
+                    val twin = if (results.isEmpty() && emptyError == null) {
+                        homeTrendingTwinItems(current, sectionsSnapshot)
+                    } else {
+                        null
+                    }
+                    when {
+                        // Same rows revalidated: keep the exact
+                        // instance so the feed/images do not
+                        // rebuild on a no-change refresh.
+                        results.isNotEmpty() && results == current.items &&
+                            !current.loading && current.error == null &&
+                            !current.seeded && !current.restored -> current
+                        twin != null -> current.copy(
+                            items = twin,
+                            loading = false,
+                            error = null,
+                            seeded = false,
+                            restored = true,
+                        )
+                        else -> current.copy(
+                            items = results,
+                            loading = false,
+                            // Empty New Releases keeps an error so the
+                            // section error row (header + Retry) paints
+                            // instead of the rail silently disappearing.
+                            error = emptyError,
+                            seeded = false,
+                            restored = false,
+                        )
+                    }
                 }
             ) {
                 reloadStaleSectionOnce(section, token, staleReloads)
@@ -3305,8 +3554,33 @@ class HomeViewModel @Inject constructor(
                 loadSection(section, token, attempt + 1, staleReloads)
                 return
             }
-            if (!markSectionIfCurrent(token) {
-                    it.copy(loading = false, error = friendlyNetworkError(error, "Could not load this row."))
+            val failureSnapshot = _uiState.value.sections
+            if (!markSectionIfCurrent(token) { current ->
+                    // Not blank: a failed Top 10 borrows the
+                    // trending twin's real rows; the inline
+                    // failure + Retry still paint under them.
+                    val twin = if (current.items.isEmpty()) {
+                        homeTrendingTwinItems(current, failureSnapshot)
+                    } else {
+                        null
+                    }
+                    if (twin != null) {
+                        current.copy(
+                            items = twin,
+                            loading = false,
+                            error = friendlyNetworkError(
+                                error, "Could not load this row.",
+                            ),
+                            restored = true,
+                        )
+                    } else {
+                        current.copy(
+                            loading = false,
+                            error = friendlyNetworkError(
+                                error, "Could not load this row.",
+                            ),
+                        )
+                    }
                 }
             ) {
                 reloadStaleSectionOnce(section, token, staleReloads)

@@ -136,11 +136,22 @@ object ImageSizingPolicy {
         metered: Boolean,
         dataSaver: Boolean = false,
     ): ImageRequestDecision {
-        val baseWidth = if (surface.cappedByQuality) {
+        val uncappedWidth = if (surface.cappedByQuality) {
             minOf(surface.targetWidthPx, qualityWidthPx)
         } else {
             surface.targetWidthPx
         }
+        // Slow-SIM caps (metered only; Wi-Fi widths unchanged): a rail
+        // card at w185 WebP is roughly a third of the w342 bytes and
+        // lands on a weak SIM signal; focal art drops one TMDB rung
+        // (hero w780->w500, detail w500->w342) instead of bypassing
+        // every cap on the slowest connection the app runs on.
+        val meteredCapPx = when (surface) {
+            ImageSurface.Rail, ImageSurface.Still, ImageSurface.Thumb -> 185
+            ImageSurface.DetailPoster -> 342
+            ImageSurface.Hero -> 500
+        }
+        val baseWidth = if (metered) minOf(uncappedWidth, meteredCapPx) else uncappedWidth
         // Data Saver mode (Dec 2026): same rule as [decide] — on a metered
         // connection it drops every surface to the LOW width, never blocks.
         val effectiveWidth = if (dataSaver && metered) {

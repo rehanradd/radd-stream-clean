@@ -99,7 +99,7 @@ object ImageLoaderModule {
      * 128 MB still holds thousands of posters; Coil evicts
      * least-recently-used past the cap.
      */
-    const val IMAGE_DISK_CACHE_MAX_BYTES = 128L * 1024 * 1024
+    const val IMAGE_DISK_CACHE_MAX_BYTES = 192L * 1024 * 1024
 
     /**
      * Poster disk budget by free space: a nearly-full phone keeps a
@@ -107,9 +107,9 @@ object ImageLoaderModule {
      * Never above the flat 128 MB cap; unknown free space gets 96 MB.
      */
     fun imageDiskCacheBytes(availableBytes: Long): Long = when {
-        availableBytes < 0L -> 96L * 1024 * 1024
+        availableBytes < 0L -> 128L * 1024 * 1024
         availableBytes < 2L * 1024 * 1024 * 1024 -> 64L * 1024 * 1024
-        availableBytes < 8L * 1024 * 1024 * 1024 -> 96L * 1024 * 1024
+        availableBytes < 8L * 1024 * 1024 * 1024 -> 128L * 1024 * 1024
         else -> IMAGE_DISK_CACHE_MAX_BYTES
     }
 
@@ -175,13 +175,18 @@ object ImageLoaderModule {
                         // already carry: raise the per-host cap.
                         // Explicit timeouts: default read (10 s) killed
                         // slow-proxy posters into the retry loop.
+                        // Slow-SIM: 12 parallel fetches on one weak
+                        // link means none finishes; 8 per host lets
+                        // visible tiles land first. Shorter read
+                        // timeout so a dead wsrv proxy falls back to
+                        // the direct URL in ~12 s, not ~20 s.
                         .dispatcher(Dispatcher().apply {
-                            maxRequests = 32
-                            maxRequestsPerHost = 12
+                            maxRequests = 6
+                            maxRequestsPerHost = 4
                         })
-                        .connectTimeout(10, TimeUnit.SECONDS)
-                        .readTimeout(20, TimeUnit.SECONDS)
-                        .writeTimeout(10, TimeUnit.SECONDS)
+                        .connectTimeout(8, TimeUnit.SECONDS)
+                        .readTimeout(12, TimeUnit.SECONDS)
+                        .writeTimeout(8, TimeUnit.SECONDS)
                         .apply {
                             com.raddstream.app.network.diagnosticsTimingInterceptor("image")
                                 ?.let { addInterceptor(it) }

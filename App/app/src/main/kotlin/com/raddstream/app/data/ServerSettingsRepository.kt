@@ -1536,9 +1536,15 @@ class ServerSettingsRepository @Inject constructor(
         dataStore.edit { preferences -> preferences[IMAGE_QUALITY_KEY] = name }
     }
 
-    /** May images and kept items be fetched while on metered mobile data? */
+    /**
+     * May posters be fetched while on metered mobile data? Default ON
+     * (slow-SIM fix): default OFF meant a SIM-only viewer who never
+     * opened Settings got no poster request at all, forever. An
+     * explicit stored OFF still wins; only the never-touched default
+     * changes. Metered widths are capped small in ImageSizingPolicy.
+     */
     val mobileDataAllowed: Flow<Boolean> = dataStore.safeData().map { preferences ->
-        preferences[MOBILE_DATA_KEY] ?: false
+        preferences[MOBILE_DATA_KEY] ?: true
     }
 
     suspend fun saveMobileDataAllowed(enabled: Boolean) {

@@ -1274,10 +1274,11 @@ fun RaddStreamNavGraph(
             else -> false
         }
         if (gated) {
-            navController.navigate(Screen.Home.route) {
-                popUpTo(Screen.Home.route) { inclusive = true }
-                launchSingleTop = true
-            }
+            // Retain Home: inclusive pop recreated the Home
+            // entry/ViewModel and forced a full rail + image
+            // reload. Tab-root door pops above the anchor and
+            // keeps its state (ghost-safe, see APK4510).
+            navController.navigateToTabRoot(Screen.Home.route)
         }
     }
 

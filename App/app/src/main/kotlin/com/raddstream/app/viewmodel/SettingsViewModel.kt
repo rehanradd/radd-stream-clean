@@ -66,9 +66,10 @@ enum class KeepTtl(val label: String, val hours: Int) {
  */
 data class UserPreferences(
     val imageQuality: ImageQuality = ImageQuality.AUTO,
-    val downloadOnMobileData: Boolean = false,
-    /** Data Saver: on mobile data, titles start at 480p. On by default. */
-    val dataSaver: Boolean = true,
+    /** Posters on mobile data: on by default (see ServerSettingsRepository). */
+    val downloadOnMobileData: Boolean = true,
+    /** Data Saver: on mobile data, titles start at 480p. Off by default. */
+    val dataSaver: Boolean = false,
     /** Downloads start on Wi-Fi only. On by default. */
     val wifiOnlyDownloads: Boolean = true,
     /** A finished movie's download deletes itself. Off by default (user decision 04:42 PKT 20 Nov). */

@@ -51,6 +51,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.asDrawable
 import coil3.compose.SubcomposeAsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Scale
@@ -371,11 +372,10 @@ fun CatalogImage(
                 ServerSettingsRepository.DEFAULT_IMAGE_QUALITY,
                 false,
             ),
-            imagesAllowedOnMobileData = false,
-            // Data Saver mode (Dec 2026): the fallback seeds ON, matching
-            // the stored default — a preview without a holder still pulls
-            // the small posters on mobile data.
-            dataSaver = true,
+            imagesAllowedOnMobileData = true,
+            // Seed matches the stored defaults (mobile posters ON,
+            // Data Saver OFF) so no width rebuild on first emission.
+            dataSaver = false,
         )
     }
     val metered = holder?.isMetered() ?: false
@@ -461,7 +461,11 @@ fun CatalogImage(
         // mobile data still opens on real posters, not fallback cards.
         val loadable = forceLoad || decision.shouldLoad || ArtUrlPolicy.isBundledAsset(clean)
         val effectiveFit = effectiveCatalogFit(fitWideArt, alignment == Alignment.Center)
-        val built = if (clean != null && loadable && allowed) {
+        // Cache-only when the metered gate is off: still build the
+        // request with the network disabled, so a poster already on
+        // disk paints on SIM instead of the fallback card. The old
+        // null request hid even cached art on metered data.
+        val built = if (clean != null && allowed) {
             ImageRequest.Builder(context)
                 .data(clean)
                 // Speed audit S-7 (Dec 2026): the decode size is the
@@ -510,6 +514,9 @@ fun CatalogImage(
                 // URL (a changed poster is a changed URL), so a
                 // short/no-cache header must not force a
                 // re-fetch of bytes already on disk.
+                .networkCachePolicy(
+                    if (loadable) CachePolicy.ENABLED else CachePolicy.DISABLED,
+                )
                 .crossfade(crossfadeMs)
                 .build()
         } else {
@@ -580,6 +587,10 @@ fun CatalogImage(
     // frozen-clock Robolectric test never advances the 20 s, so it still
     // observes the fallback state — the delay parks the effect, it never
     // fires, and no test hangs on it.
+    // Metered gate off = cache-only request: a cache miss is not a
+    // failure to retry or report (no network may run), it just paints
+    // the fallback until the gate opens or Wi-Fi returns.
+    val cacheOnly = !forceLoad && !decision.shouldLoad
     var delayedAttempts by remember(url) { mutableIntStateOf(0) }
     var failed by remember(request) { mutableStateOf(false) }
     LaunchedEffect(failed, url, delayedAttempts) {
@@ -617,10 +628,15 @@ fun CatalogImage(
     // image); a late failure takes the ordinary error path. Keyed on the
     // request, so a retry restarts the deadline with the fetch.
     var loadingTimedOut by remember(request) { mutableStateOf(false) }
-    LaunchedEffect(request, loadingDeadlineMs) {
+    LaunchedEffect(request, loadingDeadlineMs, cacheOnly, metered) {
         // Perf: memory-cache hit already loaded; no deadline coroutine.
-        if (loaded) return@LaunchedEffect
-        delay(loadingDeadlineMs)
+        // Cache-only never arms the failure path (see cacheOnly above).
+        if (loaded || cacheOnly) return@LaunchedEffect
+        // Slow-SIM: a 4 s candidate deadline swaps posters before a
+        // weak link can deliver the first one, and every swap restarts
+        // the fetch. On metered data no tile is declared dead before
+        // 15 s; Wi-Fi keeps the caller's deadline exactly.
+        delay(if (metered) maxOf(loadingDeadlineMs, 15_000L) else loadingDeadlineMs)
         if (!loaded) {
             loadingTimedOut = true
             failed = true
@@ -811,7 +827,9 @@ fun CatalogImage(
         // parent card, and the image is re-requested when the composition
         // is recreated.
         onError = {
-            if (shouldAutoRetryImage(attempt, maxAutoRetries)) {
+            if (cacheOnly) {
+                loaded = false
+            } else if (shouldAutoRetryImage(attempt, maxAutoRetries)) {
                 // Perf lane E: immediate retries used to re-request
                 // with zero delay — a grid of dead posters (each also
                 // paying the wsrv->direct fallback) stormed both
@@ -885,17 +903,17 @@ internal const val ACCENT_TINT_ALPHA = 0.18f
  * bound is what keeps a permanently dead URL from re-requesting
  * forever. Pure so the bound is testable without Coil.
  */
-internal const val MAX_IMAGE_AUTO_RETRIES = 4
+internal const val MAX_IMAGE_AUTO_RETRIES = 2
 
 internal fun shouldAutoRetryImage(attempt: Int, maxAutoRetries: Int = MAX_IMAGE_AUTO_RETRIES): Boolean =
     attempt < maxAutoRetries
 
-/** Backoff before an immediate auto-retry (lane E): 0.3/0.6/1.2/2.4 s. */
+/** Backoff before an auto-retry: 0.8/2 s — fast retries on a weak
+ *  SIM link only add competing fetches (each also pays wsrv->direct). */
 internal fun imageAutoRetryDelayMs(attempt: Int): Long = when (attempt) {
-    0 -> 300L
-    1 -> 600L
-    2 -> 1_200L
-    else -> 2_400L
+    0 -> 800L
+    1 -> 2_000L
+    else -> 4_000L
 }
 
 /**
@@ -917,13 +935,12 @@ internal const val DELAYED_IMAGE_RETRY_MS: Long = 3_000L
 /** Silent backoff: 1s, 2.5s, 5s, 10s — broken poster recovers
  *  while viewer still looking, not 20s later. */
 internal fun delayedRetryDelayMs(delayedAttempts: Int): Long = when (delayedAttempts) {
-    0 -> 1_000L
-    1 -> 2_500L
-    2 -> 5_000L
-    else -> 10_000L
+    0 -> 5_000L
+    1 -> 15_000L
+    else -> 30_000L
 }
 
-internal const val MAX_DELAYED_IMAGE_RETRIES = 4
+internal const val MAX_DELAYED_IMAGE_RETRIES = 3
 
 internal fun shouldDelayedRetryImage(delayedAttempts: Int): Boolean =
     delayedAttempts < MAX_DELAYED_IMAGE_RETRIES
@@ -942,7 +959,7 @@ internal fun shouldDelayedRetryImage(delayedAttempts: Int): Boolean =
  * device's connection (the same screenshots show other posters landing
  * in seconds) and cuts the stuck state by two thirds.
  */
-internal const val IMAGE_LOADING_DEADLINE_MS: Long = 8_000L
+internal const val IMAGE_LOADING_DEADLINE_MS: Long = 20_000L
 
 /**
  * Video audit issue 27 (Nov 2026): how far a decoded bitmap's aspect may
@@ -1499,19 +1516,45 @@ private fun decodeBundledAsset(
     context.assets.open(bundledPath).use { BitmapFactory.decodeStream(it, null, opts) }
 }.getOrNull()
 
+private val TMDB_DISK_KEY_REGEX = Regex("/t/p/(?:w(\\d+)|original)/")
+
 /**
- * Lane4: stable disk-cache key for catalog art. Tracking params
- * (utm_*) differ per source response for the same image bytes, so
- * keying on the raw URL stored the same cast photo twice and missed
- * on re-open. Only utm_* params are stripped; every other param
- * (size, signature, art id) still names a different image. Pure.
+ * Stable disk-cache key for catalog art, normalized across size and
+ * proxy variants of the SAME artwork. Before this, the key was the
+ * raw display URL (only utm_* stripped), so one poster was stored
+ * and re-downloaded once per variant: wsrv w185/w342 for rails,
+ * direct w342 for thumbs, direct w500 for detail, direct w780 for
+ * hero — every surface and every metered/Wi-Fi flip missed the disk
+ * cache on a slow SIM link.
+ *
+ * Normalization: unwrap wsrv to its direct URL, collapse the TMDB
+ * size segment to a coarse bucket (s = w342 and below, l = above,
+ * so focal art never upscales a rail-sized copy), strip utm_*.
+ * Every other param (signature, art id) still names a different
+ * image, so signed /api/v1/art handles stay distinct. Pure.
  */
 internal fun catalogDiskCacheKey(url: String): String {
-    val q = url.indexOf('?')
-    if (q < 0) return url
-    val kept = url.substring(q + 1).split('&').filter { part ->
+    val wsrvWidth = if (PosterUrlPolicy.isWsrvUrl(url)) {
+        url.substringAfter('?', "").split('&')
+            .firstOrNull { it.startsWith("w=") }
+            ?.substringAfter('=')?.toIntOrNull()
+    } else {
+        null
+    }
+    val direct = PosterUrlPolicy.directUrlOfWsrv(url) ?: url
+    val tmdb = TMDB_DISK_KEY_REGEX.find(direct)
+    val normalized = if (tmdb != null) {
+        val width = wsrvWidth ?: tmdb.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE
+        val bucket = if (width <= 342) "s" else "l"
+        direct.replace(tmdb.value, "/t/p/_$bucket/")
+    } else {
+        direct
+    }
+    val q = normalized.indexOf('?')
+    if (q < 0) return normalized
+    val kept = normalized.substring(q + 1).split('&').filter { part ->
         part.isNotEmpty() && !part.substringBefore('=').startsWith("utm_")
     }
-    val base = url.substring(0, q)
+    val base = normalized.substring(0, q)
     return if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")
 }

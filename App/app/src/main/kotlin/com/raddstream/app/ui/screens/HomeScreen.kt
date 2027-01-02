@@ -1015,6 +1015,11 @@ fun HomeScreen(
             kidsMode = kidsMode,
             onExitKidsMode = onExitKidsMode,
             scrollToTopTick = scrollToTopTick,
+            initialScrollIndex = viewModel.homeScrollIndex,
+            initialScrollOffset = viewModel.homeScrollOffset,
+            onScrollPositionChanged = viewModel::rememberHomeScroll,
+            initialEnteredRailKeys = viewModel.enteredRailKeysSnapshot(),
+            onEnteredRailKey = viewModel::rememberEnteredRailKey,
             onRefresh = { DiagnosticsBus.recordScreenAction("home", "refresh"); viewModel.refresh() },
             onRetrySection = viewModel::retrySection,
             onDismissBroadcast = { viewModel.dismissBroadcast(it) },
@@ -1131,6 +1136,12 @@ internal fun HomeContent(
     /** MX #7: the banner's Exit — the graph raises the PIN dialog. */
     onExitKidsMode: () -> Unit = {},
     scrollToTopTick: Int = 0,
+    /** Retained scroll/entrance from the ViewModel (tab return). */
+    initialScrollIndex: Int = 0,
+    initialScrollOffset: Int = 0,
+    onScrollPositionChanged: (Int, Int) -> Unit = { _, _ -> },
+    initialEnteredRailKeys: Set<String> = emptySet(),
+    onEnteredRailKey: (String) -> Unit = {},
     onRefresh: () -> Unit = {},
     onRetrySection: (String) -> Unit = {},
     onDismissBroadcast: (Int) -> Unit = {},
@@ -1198,7 +1209,9 @@ internal fun HomeContent(
     // Stored as a List: rememberSaveable saves Lists directly, a Set
     // needs a custom state saver (the listSaver form does not compile
     // as a MutableState delegate — CI 52327050506 proved it).
-    var enteredRailKeyList by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var enteredRailKeyList by rememberSaveable {
+        mutableStateOf(initialEnteredRailKeys.toList())
+    }
     val enteredRailKeys = enteredRailKeyList.toSet()
     // P0-5: the mood row is gone as a filter (one taxonomy: the sticky
     // category chips). The [HomeMood] enum and [moodMatchesPost] stay in
@@ -1221,7 +1234,22 @@ internal fun HomeContent(
     // composes only the rows on screen and recycles the rest, which is the
     // main scroll/perf fix. The header reads the lazy list's offset for its
     // scrolled plate, where the scroll state used to live.
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialScrollIndex,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset,
+    )
+    // Retain scroll in the ViewModel on every move: composition
+    // disposal on tab switch must not lose the place, even when
+    // the saveable registry has nothing to restore.
+    val scrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to
+                listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            scrollPositionChanged(index, offset)
+        }
+    }
     // Any finger on the feed pauses hero auto-scroll (not only a
     // finger on the hero itself); release restarts its full dwell.
     var homeTouched by remember { mutableStateOf(false) }
@@ -1240,9 +1268,20 @@ internal fun HomeContent(
     }
     // Tab re-tap = scroll to top (the tap used to be a silent no-op).
     val reduceMotion = rememberReduceMotion()
+    // Only a tick that CHANGES while Home is composed is a
+    // re-tap. The old effect re-ran on every return with the
+    // retained tick > 0, scrolling Home to the top each time.
+    var lastScrollToTopTick by remember { mutableStateOf(scrollToTopTick) }
     LaunchedEffect(scrollToTopTick, reduceMotion) {
-        if (scrollToTopTick > 0) {
-            if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        if (scrollToTopTick != lastScrollToTopTick) {
+            lastScrollToTopTick = scrollToTopTick
+            if (scrollToTopTick > 0) {
+                if (reduceMotion) {
+                    listState.scrollToItem(0)
+                } else {
+                    listState.animateScrollToItem(0)
+                }
+            }
         }
     }
     // 3963: chip change changes item count above viewport; retained
@@ -1637,7 +1676,12 @@ internal fun HomeContent(
             onPlayClick = onPlayClick,
             itemWidthDp = railCardWidthDp,
             enteredIds = enteredRailKeys,
-            onEntered = { if (it !in enteredRailKeyList) enteredRailKeyList = enteredRailKeyList + it },
+            onEntered = {
+                if (it !in enteredRailKeyList) {
+                    enteredRailKeyList = enteredRailKeyList + it
+                }
+                onEnteredRailKey(it)
+            },
             onSeeAll = {
                 // Both APK4740 doors: a facet-fetched rail (Punjabi
                 // language=, south_indian industry=, genre=) keeps
@@ -2555,14 +2599,14 @@ internal fun HomeHeader(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.32f),
-                            Color.White.copy(alpha = 0.05f),
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.08f),
                         ),
                     ),
                 )
                 .border(
                     RaddTokens.Border.Hairline,
-                    Color.White.copy(alpha = 0.14f),
+                    Color.White.copy(alpha = 0.35f),
                     RaddTokens.Shape.SearchGlass,
                 )
                 .padding(start = 12.dp, end = 12.dp), // token-exempt: best-target search geometry
@@ -2652,20 +2696,8 @@ internal fun HomeHeader(
 /** Same header background as a Modifier, for pages whose header
  * is a Column (Home/Live/Search) instead of a Box. */
 internal fun Modifier.headerDotBackground(primary: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Modifier =
-    this.background(bg)
-        .background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.16f), bg, bg)))
-        .drawBehind {
-            val step = 26.dp.toPx() // token-exempt: pattern step
-            var y = step / 2
-            while (y < size.height) {
-                var x = step / 2
-                while (x < size.width) {
-                    drawCircle(primary.copy(alpha = 0.06f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
-                    x += step
-                }
-                y += step
-            }
-        }
+    // Owner 2 Jan: white water-glass, no greenish shadow/dots.
+    this.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f), bg)))
 
 /** Downloads/MyList header background (owner 31 Dec 2026): jade
  * gradient + soft dot pattern behind search/tabs, now shared by
@@ -2681,23 +2713,10 @@ internal fun HeaderBackgroundBox(
             .background(bg)
             .background(
                 Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), bg, bg),
+                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f), bg),
                 ),
             )
     ) {
-        val jadeDot = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.matchParentSize()) {
-            val step = 26.dp.toPx() // token-exempt: pattern step
-            var y = step / 2
-            while (y < size.height) {
-                var x = step / 2
-                while (x < size.width) {
-                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
-                    x += step
-                }
-                y += step
-            }
-        }
         content()
     }
 }
@@ -4104,21 +4123,11 @@ private fun HomeRailSection(
     ) {
     when {
         section.error != null && section.items.isEmpty() -> {
-            Column(Modifier.fillMaxWidth()) {
+            // Owner: no 2015 retry button; auto-retry in ViewModel, skeleton paints.
+            Column {
                 HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
-                Text(
-                    modifier = Modifier.padding(horizontal = 12.dp), // token-exempt: Home v4 mockup rail geometry
-                    text = section.error ?: "Row failed to load.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
-                // Retry aligns with the error text gutter, not the
-                // screen edge (it sat flush-left of its own message).
-                OutlinedButton(
-                    onClick = onRetry,
-                    modifier = Modifier.padding(start = 12.dp), // token-exempt: Home v4 mockup rail geometry
-                ) { Text("Retry") }
+                PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = true)
+                Spacer(Modifier.height(16.dp))
             }
         }
         section.loading && section.items.isEmpty() -> {
@@ -4273,9 +4282,7 @@ private fun HomeRailSection(
                 // The rows here are real and from this page; the refresh that failed is a
                 // separate fact and has to be said, or the screen claims a freshness it
                 // does not have.
-                section.refreshFailure?.let { reason ->
-                    InlineLoadFailure(message = reason, onRetry = onRetry)
-                }
+                // refresh failure auto-retries; stale rows stay, no retry UI.
                 Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
             }
         }
