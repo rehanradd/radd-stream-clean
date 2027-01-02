@@ -228,6 +228,7 @@ fun VipUpgradeScreen(
             // without an ad.
             if (premiumGateOn && (state.rewardedAvailable || RewardedVipPass.isActive(state.rewardedVipExpiresAt))) {
                 RewardedVipSection(
+                    hours = state.rewardedVipHours,
                     expiresAt = state.rewardedVipExpiresAt,
                     onActivatePass = viewModel::requestRewardedPass,
                 )
@@ -579,7 +580,7 @@ private fun VipHero() {
  * verify server-side.
  */
 @Composable
-private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
+private fun RewardedVipSection(hours: Int, expiresAt: Long, onActivatePass: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(expiresAt) {
         if (expiresAt <= 0L) return@LaunchedEffect
@@ -606,7 +607,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, tint = RaddSignalGold)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    if (active) "Premium active" else "Try Premium for 4 hours",
+                    if (active) "Premium active" else "Try Premium for $hours hours",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -627,7 +628,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
                 )
             } else {
                 Text(
-                    "Watch a short ad to get four hours of Premium on this phone — " +
+                    "Watch a short ad to get $hours hours of Premium on this phone — " +
                         "no ads and downloads.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -639,7 +640,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Watch ad · 4 hours Premium")
+                    Text("Watch ad · $hours hours Premium")
                 }
             }
         }
@@ -655,6 +656,7 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
             modifier = Modifier.height(IntrinsicSize.Max),
         ) {
             PlanCard(
+                period = state.periodFor(VipPlan.MONTHLY),
                 plan = VipPlan.MONTHLY,
                 price = state.priceFor(VipPlan.MONTHLY),
                 currency = state.currency,
@@ -664,6 +666,7 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             PlanCard(
+                period = state.periodFor(VipPlan.YEARLY),
                 plan = VipPlan.YEARLY,
                 price = state.priceFor(VipPlan.YEARLY),
                 currency = state.currency,
@@ -678,6 +681,7 @@ internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
 
 @Composable
 private fun PlanCard(
+    period: String,
     plan: VipPlan,
     price: Int,
     currency: String,
@@ -717,7 +721,7 @@ private fun PlanCard(
                 color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                plan.period,
+                period,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -833,6 +837,13 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                         "Check the name shown there before you confirm.\n" +
                         "3. Come back here and submit the payment number (TID), " +
                         "the number you sent from, and the payment screenshot below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    state.paymentInstructions.ifBlank {
+                        "Claims expire after ${state.claimExpiryDays} days if not verified."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

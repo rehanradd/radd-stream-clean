@@ -217,11 +217,24 @@ class PremiumDownloadGate @Inject constructor(
      * (paste/direct) is judged on quality only by callers that
      * pass a band.
      */
+    /** premium_access_* modes (Team4): download/offline/720/1080. */
+    fun accessLocked(band: String?): Boolean {
+        if (design.premiumForAll) return false
+        if (!design.premiumAllowed("download", isVip)) return true
+        val height = band?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+        if (height >= 1080 &&
+            !design.premiumAllowed("download_1080", isVip)) return true
+        if (height >= 720 &&
+            !design.premiumAllowed("download_720", isVip)) return true
+        return false
+    }
+
     fun downloadLocked(
         band: String?, titleId: Int = 0,
         season: Int? = null, episode: Int? = null,
         episodeFrom: Int? = null, episodeTo: Int? = null,
     ): Boolean {
+        if (accessLocked(band)) return true
         if (!limitsApply()) return false
         val rules = design.premiumLockRules()
         if (band != null && PremiumLockPolicy.qualityLocked(
@@ -249,6 +262,8 @@ class PremiumDownloadGate @Inject constructor(
         countedRank: Int, band: String?, titleId: Int = 0,
         season: Int? = null, episode: Int? = null,
     ): Boolean {
+        if (!design.premiumForAll &&
+            !design.premiumAllowed("offline", isVip)) return true
         if (!limitsApply()) return false
         if (downloadLocked(band, titleId, season, episode)) return true
         // Limit 0 = unlimited (backend/admin contract), never
@@ -259,7 +274,9 @@ class PremiumDownloadGate @Inject constructor(
 
     /** Live-TV channel lock from the same snapshot. */
     fun liveChannelLocked(index: Int): Boolean =
-        index < 0 && limitsApply() ||
+        (!design.premiumForAll &&
+            !design.premiumAllowed("live_tv", isVip)) ||
+            index < 0 && limitsApply() ||
             PremiumLockPolicy.liveChannelLocked(
                 design.premiumEnabled, isVip, design.premiumForAll,
                 index, design.premiumFreeLiveTvLimit,

@@ -541,7 +541,10 @@ internal fun homeV4DisplayTitle(section: HomeSection): String {
  * own name below Trending instead of painting a second
  * "New Releases" (no duplicate section titles). Pure.
  */
-internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
+internal fun homeV4OrderedSections(
+    rows: List<HomeSection>,
+    panelOrder: List<String> = emptyList(),
+): List<HomeSection> {
     // APK4740 duplicate sections: one rail per approved slot
     // (New Releases / Trending / Movies / Series / Asian / Anime /
     // Top 10 / Networks). Built-in + panel twins, most-copies +
@@ -580,7 +583,20 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
             if (hasNewReleases) return@forEachIndexed
             slot = 10
         }
-        val renamed = section.copy(title = homeV4DisplayTitle(section))
+        // Admin rename wins: a panel rail whose title is not the
+        // backend default for its key keeps the operator's words;
+        // default titles keep the mockup display title.
+        val bareKey = section.key.lowercase().removePrefix("panel:")
+        val defaultTitle = mapOf(
+            "new_releases" to "New Releases", "trending" to "Trending",
+            "movie" to "Movies", "series" to "Series",
+            "anime" to "Anime", "hindi" to "Hindi",
+            "asian" to "Asian Dramas", "top10" to "Top 10 Today",
+        )[bareKey]
+        val renamed = if (section.key.startsWith("panel:") &&
+            defaultTitle != null &&
+            !section.title.equals(defaultTitle, ignoreCase = true)
+        ) section else section.copy(title = homeV4DisplayTitle(section))
         if (slot in canonicalKeys) {
             val existing = slotWinner[slot]
             if (existing == null) {
@@ -597,7 +613,25 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
     }
     // Canonical slot winner above + approved mockup rule: no
     // duplicate section titles anywhere on one Home.
-    return kept.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    // Admin order wins (Team4): panel rails paint in panel order
+    // (explicit sectionOrderOverride first, else config input order),
+    // built-in rails fill behind in mockup slot order. Dedupe above
+    // still guarantees one rail per canonical slot.
+    fun panelRank(section: HomeSection, index: Int): Int {
+        if (!section.key.startsWith("panel:")) return Int.MAX_VALUE
+        val bare = section.key.lowercase().removePrefix("panel:")
+        val explicit = panelOrder.indexOfFirst {
+            it.lowercase().removePrefix("panel:") == bare
+        }
+        return if (explicit >= 0) explicit else 1000 + index
+    }
+    return kept.sortedWith(
+        compareBy(
+            { panelRank(it.third, it.second) },
+            { it.first },
+            { it.second },
+        ),
+    ).map { it.third }
         .distinctBy { it.title.lowercase().trim() }
         // LazyColumn keys are rail:<key>; duplicate keys crash Home.
         .distinctBy { it.key }
@@ -1567,9 +1601,13 @@ internal fun HomeContent(
     // Trending Now) paint before Continue Watching / Live
     // Channels; every other real rail keeps mockup slot order
     // after them. No section is invented or dropped here.
-    val orderedRows = remember(displayRows) { homeV4OrderedSections(displayRows) }
-    val headRows = orderedRows.filter { homeV4SectionSlot(it) <= 25 }
-    val tailRows = orderedRows.filter { homeV4SectionSlot(it) > 25 }
+    val orderedRows = remember(displayRows, design.sectionOrderOverride) {
+        homeV4OrderedSections(displayRows, design.sectionOrderOverride)
+    }
+    // First two rails head (Continue Watching/Live ride after them,
+    // as shipped); panel order decides which two those are.
+    val headRows = orderedRows.take(2)
+    val tailRows = orderedRows.drop(2)
     val homeRailItem: @Composable (HomeSection, Int) -> Unit = { section, index ->
         HomeRailSection(
             section = section,
@@ -1896,6 +1934,15 @@ internal fun HomeContent(
                 onFacetSelected = onFacetSelected,
             )
             Spacer(Modifier.height(12.dp)) // token-exempt: best-target chips-to-New-Releases gap
+        }
+        if (design.adPlacementVisible(
+                com.raddstream.app.ui.components.AdPlacements.HOME_SLIDER_BELOW,
+                adViewer)) {
+            item(key = "home-slider-ad") {
+                PanelAdCard(
+                    com.raddstream.app.ui.components.AdPlacements.HOME_SLIDER_BELOW,
+                    adViewer)
+            }
         }
         // Head rails first content after Categories (mockup order).
         if (!isFatal) {

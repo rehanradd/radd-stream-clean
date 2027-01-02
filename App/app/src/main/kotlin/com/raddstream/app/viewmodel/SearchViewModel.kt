@@ -1115,7 +1115,18 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(discoveryLoading = discoveryLoading(trendingSettled, recommendedSettled)) }
     }
 
+    @Volatile private var panelPersonsEnabled: Boolean = true
     init {
+        viewModelScope.launch {
+            settingsRepository.panelControl.collect { panel ->
+                panelPersonsEnabled = panel.searchPersonsEnabled
+                if (!panelPersonsEnabled) {
+                    _uiState.update {
+                        it.copy(peopleResults = emptyList(), peopleQuery = "")
+                    }
+                }
+            }
+        }
         connectivityProbe?.let { probe ->
             viewModelScope.launch {
                 probe.observe().collect { networkClass ->
@@ -1981,7 +1992,7 @@ class SearchViewModel @Inject constructor(
                     },
                     // A failed/timed-out suggest keeps no stale
                     // person: cards answer this query or none.
-                    peopleResults = result?.people ?: emptyList(),
+                    peopleResults = if (panelPersonsEnabled) result?.people ?: emptyList() else emptyList(),
                     peopleQuery = query,
                 )
             }

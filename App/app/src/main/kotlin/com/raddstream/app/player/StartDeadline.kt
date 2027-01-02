@@ -89,6 +89,21 @@ object StartDeadline {
      */
     const val PER_RUNG_STALL_MS = 6_000L
 
+    /** Admin stall_switch_s / first_frame_timeout_s (Team4).
+     *  Defaults are the shipped 6s/9s; panel values clamp to the
+     *  seed bounds and first-frame stays above stall. */
+    @Volatile var panelStallMs: Long = PER_RUNG_STALL_MS
+        private set
+    @Volatile var panelFirstFrameMs: Long = START_WATCHDOG_MS
+        private set
+    fun applyPanelBudgets(stallSeconds: Int, firstFrameSeconds: Int) {
+        panelStallMs = stallSeconds.coerceIn(3, 60) * 1_000L
+        panelFirstFrameMs = maxOf(
+            firstFrameSeconds.coerceIn(3, 30) * 1_000L,
+            panelStallMs + 1_000L,
+        )
+    }
+
     /**
      * True when a rung has produced no first frame after
      * [PER_RUNG_STALL_MS] and must prove it is still arriving
@@ -107,7 +122,7 @@ object StartDeadline {
      * the extension check below is the progress test. Pure.
      */
     fun shouldAbandonRung(elapsedMs: Long, hasFirstFrame: Boolean, bufferedMs: Long, playWhenReady: Boolean = true): Boolean =
-        playWhenReady && !hasFirstFrame && elapsedMs >= PER_RUNG_STALL_MS
+        playWhenReady && !hasFirstFrame && elapsedMs >= panelStallMs
 
     /**
      * Paused seek/load is viewer intent, never a start failure. The frame

@@ -35,6 +35,11 @@ data class HelpUiState(
     val gateOn: Boolean = false,
     val monthlyPkr: Int = 0,
     val yearlyPkr: Int = 0,
+    /** Admin FAQ (support.faq); empty = built-in sections only. */
+    val faq: List<Pair<String, String>> = emptyList(),
+    val whatsappUrl: String = "",
+    val telegramUrl: String = "",
+    val supportSlaText: String = "",
 )
 
 /**
@@ -74,6 +79,14 @@ class HelpViewModel @Inject constructor(
                     it.copy(
                         monthlyPkr = config.vip.monthlyPkr.takeIf { price -> price > 0 } ?: 0,
                         yearlyPkr = config.vip.yearlyPkr.takeIf { price -> price > 0 } ?: 0,
+                        faq = config.support.faq
+                            .filter { it.q.isNotBlank() && it.a.isNotBlank() }
+                            .map { it.q to it.a },
+                        whatsappUrl = config.support.whatsappUrl
+                            .takeIf { it.startsWith("https://") } ?: "",
+                        telegramUrl = config.support.telegramUrl
+                            .takeIf { it.startsWith("https://") } ?: "",
+                        supportSlaText = config.support.slaText.trim(),
                     )
                 }
             }

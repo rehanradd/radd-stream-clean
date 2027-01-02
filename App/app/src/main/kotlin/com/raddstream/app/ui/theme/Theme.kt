@@ -323,12 +323,20 @@ fun RaddStreamTheme(
             ?: accentScheme.onSurface,
         onSurfaceVariant = tokenColor(design.mutedColor, dflt.mutedColor)
             ?: accentScheme.onSurfaceVariant,
+        secondary = tokenColor(design.accentColor, dflt.accentColor)
+            ?: accentScheme.secondary,
+        tertiary = tokenColor(design.accentColor, dflt.accentColor)
+            ?: accentScheme.tertiary,
     )
     MaterialTheme(
         colorScheme = colorScheme,
         typography = RaddTypography,
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(4.dp),
+            // Panel chip radius (default 20 = shipped pill-ish chips);
+            // only a moved token repaints, shipped look stays exact.
+            extraSmall = RoundedCornerShape(
+                if (design.chipRadiusDp != 20) design.chipRadiusDp.coerceIn(0, 40).dp
+                else 4.dp),
             small = RoundedCornerShape(design.posterRadiusDp.coerceIn(0, 40).dp),
             medium = RoundedCornerShape(design.cardRadiusDp.coerceIn(0, 40).dp),
             large = RoundedCornerShape((design.cardRadiusDp + 8).dp),

@@ -298,6 +298,7 @@ class DownloadService : Service() {
     private val activeJobs = mutableMapOf<String, Job>()
     @Volatile private var parallelLimit: Int = DownloadConcurrency.DEFAULT_PARALLEL
     @Volatile private var panelPartsMax: Int = 8
+    @Volatile private var panelChunkMb: Int = 4
     private var foreground = false
 
     // Data Saver mode (Dec 2026): the ids deferred to Wi-Fi, mirrored in
@@ -355,6 +356,7 @@ class DownloadService : Service() {
             serverSettingsRepository.panelControl.collect { panel ->
                 val next = DownloadConcurrency.resolve(panel.maxParallelDownloads)
                 panelPartsMax = panel.downloadPartsMax
+                panelChunkMb = panel.downloadChunkMb.coerceIn(1, 16)
                 if (next != parallelLimit) {
                     parallelLimit = next
                     SharedDownloadGate.setLimit(next)
@@ -2750,7 +2752,7 @@ class DownloadService : Service() {
                 }
             }
             ?: SegmentJournal.fresh(
-                total, planChunks(total), entry.copyId,
+                total, planChunks(total, panelChunkMb * 1024L * 1024L), entry.copyId,
                 if (journalValidatorConflict) null else entry.httpValidator(),
             ).also {
                 // Identity durable BEFORE the first byte lands: a kill

@@ -155,6 +155,12 @@ data class VipUiState(
     val raastInstantId: String = "",
     /** Manual payments master switch from config; false hides the section. */
     val paymentsEnabled: Boolean = true,
+    /** Admin plan lengths (payments.plans, else control payment_*_days). */
+    val monthlyDays: Int = 30,
+    val yearlyDays: Int = 365,
+    val claimExpiryDays: Int = 7,
+    val paymentInstructions: String = "",
+    val rewardedVipHours: Int = 4,
     val jazzCashEnabled: Boolean = true,
     val easyPaisaEnabled: Boolean = true,
     val raastEnabled: Boolean = true,
@@ -201,6 +207,11 @@ data class VipUiState(
 ) {
     fun priceFor(plan: VipPlan): Int =
         if (plan == VipPlan.MONTHLY) monthlyPkr else yearlyPkr
+
+    /** Admin-set length this plan buys; never the enum's shipped days. */
+    fun daysFor(plan: VipPlan): Int =
+        if (plan == VipPlan.MONTHLY) monthlyDays else yearlyDays
+    fun periodFor(plan: VipPlan): String = "${daysFor(plan)} days"
 
     /** A payment destination must exist (and be enabled) before a reference can mean anything. */
     val hasPaymentHandle: Boolean
@@ -821,10 +832,34 @@ private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
         jazzCashMobileAccount = publishedPaymentHandle(config.payments.jazzcash.mobileAccount),
         easyPaisaMobile = publishedPaymentHandle(config.payments.easypaisa.mobileNumber),
         raastInstantId = publishedPaymentHandle(config.payments.raast.instantId),
-        paymentsEnabled = config.payments.enabled != false,
-        jazzCashEnabled = config.payments.jazzcash.enabled != false,
-        easyPaisaEnabled = config.payments.easypaisa.enabled != false,
-        raastEnabled = config.payments.raast.enabled != false,
+        // Admin payment controls: payments{} block wins; control{}
+        // payment_* keys are the truth while handles are placeholders
+        // (plans/methods omitted then). Explicit off anywhere = off.
+        paymentsEnabled = config.payments.enabled != false &&
+            (config.control.paymentEnabled ?: 1) != 0,
+        jazzCashEnabled = config.payments.jazzcash.enabled != false &&
+            (config.control.paymentJazzcashEnabled ?: 1) != 0 &&
+            (config.payments.methods.isEmpty() ||
+                "jazzcash" in config.payments.methods),
+        easyPaisaEnabled = config.payments.easypaisa.enabled != false &&
+            (config.control.paymentEasypaisaEnabled ?: 1) != 0 &&
+            (config.payments.methods.isEmpty() ||
+                "easypaisa" in config.payments.methods),
+        raastEnabled = config.payments.raast.enabled != false &&
+            (config.control.paymentRaastEnabled ?: 1) != 0 &&
+            (config.payments.methods.isEmpty() ||
+                "raast" in config.payments.methods),
+        monthlyDays = (config.payments.plans
+            .firstOrNull { it.plan == "vip_monthly" }?.days
+            ?: config.control.paymentMonthlyDays ?: 30).coerceIn(1, 3650),
+        yearlyDays = (config.payments.plans
+            .firstOrNull { it.plan == "vip_yearly" }?.days
+            ?: config.control.paymentYearlyDays ?: 365).coerceIn(1, 3650),
+        claimExpiryDays = (config.payments.claimExpiryDays
+            ?: config.control.paymentClaimExpiryDays ?: 7).coerceIn(1, 90),
+        paymentInstructions = config.payments.instructions.trim(),
+        rewardedVipHours = (config.control.rewardedVipHours ?: 4)
+            .coerceIn(1, 72),
         rewardedZoneId = config.ads.monetagRewardedZoneId.trim(),
     )
     // A channel the viewer already picked stays picked; otherwise the first one the

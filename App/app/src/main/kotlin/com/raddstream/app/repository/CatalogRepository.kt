@@ -2424,6 +2424,8 @@ open class CatalogRepository @Inject constructor(
                 raw, parsed.configSafety?.blockVersion,
                 parsed.configSafety?.bodySha256,
                 parsed.configSafety?.bodySignature,
+                parsed.configSafety?.bodySha256V3,
+                parsed.configSafety?.bodySignatureV3,
             )
         // Blank etag = no fingerprint: storing it would send an
         // empty If-None-Match next poll. Weak (W/) etags ride

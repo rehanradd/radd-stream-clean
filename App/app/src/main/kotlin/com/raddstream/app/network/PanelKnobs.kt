@@ -582,6 +582,7 @@ object PanelKnobs {
                 "search" to show(c.uiTabSearchShow),
                 "live_tv" to show(c.uiTabLiveTvShow),
                 "downloads" to show(c.uiTabDownloadsShow),
+                "my_list" to show(c.uiTabMyListShow),
                 "profile" to show(c.uiTabProfileShow),
             ),
             tabLabels = mapOf(
@@ -593,6 +594,8 @@ object PanelKnobs {
                     ?: c.uiTabLiveTvLabel ?: "Live TV"),
                 "downloads" to (branding?.tabs?.get("downloads")
                     ?: c.uiTabDownloadsLabel ?: "Downloads"),
+                "my_list" to (branding?.tabs?.get("my_list")
+                    ?: c.uiTabMyListLabel ?: "My List"),
                 "profile" to (branding?.tabs?.get("profile")
                     ?: c.uiTabProfileLabel ?: "Profile"),
             ).mapValues { (_, v) -> v.trim().take(24) },

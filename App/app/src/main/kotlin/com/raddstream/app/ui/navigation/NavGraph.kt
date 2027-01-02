@@ -1460,11 +1460,16 @@ fun RaddStreamNavGraph(
     // Screens batch: bottom-bar order is locked in code. Panel may
     // label/icon tabs, never reorder or resurrect a removed tab.
     // Kids lock still wins over the panel; Home can never be hidden.
-    val orderedTabs = PanelTabs.DEFAULT
+    // Admin tab order/labels (Team4): default tabOrder is exactly the
+    // shipped order, so nothing moves until the owner reorders in the
+    // panel; unknown ids drop, missing shipped tabs append (never lost).
+    val orderedTabs = (design.tabOrder.filter { it in PanelTabs.DEFAULT } +
+        PanelTabs.DEFAULT.filter { it !in design.tabOrder }).distinct()
     val bottomNavItems = orderedTabs
         .filter { it == "home" || design.tabShown(it) }
         .filter { it != "search" || features.search }
         .filter { it == "home" || design.featureShown(if (it == "downloads") "download" else it) }
+        .filter { it != "profile" || design.featureShown("profile") }
         .filter { !kidsMode || it == "home" }
         .map { id ->
         val iconSpec = design.icon("tab_" + id)
@@ -1484,12 +1489,12 @@ fun RaddStreamNavGraph(
             else -> null
         }
         when (id) {
-            "search" -> BottomNavItem("Search", Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "live_tv" -> BottomNavItem("Live TV", Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "downloads" -> BottomNavItem("Downloads", Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "my_list" -> BottomNavItem("My List", Screen.MyList.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_my_list), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_favorite_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "profile" -> BottomNavItem("Profile", Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            else -> BottomNavItem("Home", Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "search" -> BottomNavItem(design.tabLabel("search", "Search"), Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "live_tv" -> BottomNavItem(design.tabLabel("live_tv", "Live TV"), Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "downloads" -> BottomNavItem(design.tabLabel("downloads", "Downloads"), Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "my_list" -> BottomNavItem(design.tabLabel("my_list", "My List"), Screen.MyList.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_my_list), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_favorite_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "profile" -> BottomNavItem(design.tabLabel("profile", "Profile"), Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            else -> BottomNavItem(design.tabLabel("home", "Home"), Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
         }
     }
     val currentBrowseType = navBackStackEntry?.arguments?.getString(Screen.Browse.ARG_TYPE)
@@ -1547,7 +1552,11 @@ fun RaddStreamNavGraph(
                             showLabel = item.showLabel,
                             iconUrl = item.iconUrl,
                             iconShow = item.iconShow,
-                            iconSizeDp = RaddTokens.Touch.NavIconSize.value.toInt(),
+                            iconSizeDp = if (design.iconSizeDp != 24) {
+                                design.iconSizeDp.coerceIn(18, 36)
+                            } else {
+                                RaddTokens.Touch.NavIconSize.value.toInt()
+                            },
                             onClick = {
                                 // Samsung RTL retest (Issue 8): a tab tap
                                 // must never be gated on the composition-time

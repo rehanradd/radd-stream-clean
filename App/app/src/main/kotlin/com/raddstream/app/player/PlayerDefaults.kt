@@ -530,7 +530,13 @@ fun abrConstraint(
         directorBand = directorBand,
     )
     val autoLockedOnly = manualBand == null && refusedBand == null && band != null
-    val bandCeiling = maxVideoHeightForBand(band)
+    // Perf team5 (2 Jan 2027): cap at the category ceiling, not the
+    // exact label height -- a 720p pick whose only 720-category
+    // variant is 768 was capped at 720, excluding it, and ABR
+    // silently played 480/360 under the 720 label. Free/SW ceilings
+    // still apply on top in applyVideoSizeConstraint.
+    val bandCeiling = categoryCeilingHeightForBand(band)
+        ?: maxVideoHeightForBand(band)
     return AbrConstraint(
         band = band,
         maxHeight = DecoderMode.cappedHeight(decoderMode, bandCeiling),

@@ -194,14 +194,39 @@ object ConfigSafety {
         append('"')
     }
 
+    // v3 = v2 keys + money/control blocks that were outside v2
+    // (payments/ads/vip/packet/gateway/...): a hostile body
+    // source could swap the payment receiving number beside a
+    // valid v2 block. Exact mirror of backend
+    // SIGNED_BODY_KEYS_V3; slim-variant keys (sections/items/
+    // host_debug/updated_at) deliberately excluded.
+    private val signedBodyKeysV3 = signedBodyKeys + listOf(
+        "payments", "ads", "vip", "packet", "gateway", "theme",
+        "helper", "probe", "engagement", "app_tuning", "ranking",
+        "detail", "disclaimer", "currency", "clean_ads_only",
+        "hero_autoplay", "home_section_order", "region_order",
+        "min_version", "settings_unavailable",
+        "premium_download_counting_mode",
+        "premium_effective_locks_enabled",
+        "premium_lock_list_enabled",
+    )
+
     /** Recomputed v2 body sha from the raw wire object, or null. */
-    fun configBodySha256(rawJson: String?): String? {
+    fun configBodySha256(rawJson: String?): String? =
+        configBodySha256(rawJson, signedBodyKeys)
+
+    fun configBodySha256V3(rawJson: String?): String? =
+        configBodySha256(rawJson, signedBodyKeysV3)
+
+    private fun configBodySha256(
+        rawJson: String?, keys: List<String>,
+    ): String? {
         val root = runCatching {
             com.google.gson.JsonParser.parseString(rawJson.orEmpty())
         }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
             ?: return null
         val subset = com.google.gson.JsonObject()
-        for (k in signedBodyKeys) {
+        for (k in keys) {
             root.get(k)?.let { subset.add(k, it) }
         }
         root.getAsJsonObject("config_safety")?.let { safety ->
@@ -228,6 +253,8 @@ object ConfigSafety {
     fun configBodyValid(
         rawJson: String?, blockVersion: Int?,
         bodySha256: String?, bodySignature: String?,
+        bodySha256V3: String? = null,
+        bodySignatureV3: String? = null,
     ): Boolean {
         val sha = bodySha256?.trim()?.lowercase().orEmpty()
         val sigRaw = bodySignature?.trim().orEmpty()
@@ -237,9 +264,25 @@ object ConfigSafety {
         val sig = base64Bytes(sigRaw) ?: return false
         if (sig.size != 64) return false
         val message = "radd-config:v2:${blockVersion ?: 0}:$sha"
+        if (!Ed25519Verify.verify(
+                hexBytes(PINNED_PUBKEY_HEX),
+                message.toByteArray(Charsets.UTF_8), sig,
+            )) return false
+        // v3 REQUIRED like v2 (backend serves it on every config
+        // door since c49ba4b): absent-or-invalid refuses whole,
+        // so stripping v3 cannot downgrade to v2-only and swap
+        // payments/ads beside a valid v2 block.
+        val sha3 = bodySha256V3?.trim()?.lowercase().orEmpty()
+        val sig3Raw = bodySignatureV3?.trim().orEmpty()
+        if (sha3.isEmpty() || sig3Raw.isEmpty()) return false
+        if (!shaRe.matches(sha3)) return false
+        if (configBodySha256V3(rawJson) != sha3) return false
+        val sig3 = base64Bytes(sig3Raw) ?: return false
+        if (sig3.size != 64) return false
+        val message3 = "radd-config:v3:${blockVersion ?: 0}:$sha3"
         return Ed25519Verify.verify(
             hexBytes(PINNED_PUBKEY_HEX),
-            message.toByteArray(Charsets.UTF_8), sig,
+            message3.toByteArray(Charsets.UTF_8), sig3,
         )
     }
 

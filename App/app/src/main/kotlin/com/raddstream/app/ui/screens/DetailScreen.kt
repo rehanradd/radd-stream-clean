@@ -3261,7 +3261,7 @@ internal fun DetailContent(
         // ("(HTTP 404)") or an exception class name, and none of those
         // is anything the viewer can act on. The retry below is the
         // action; the sentence is the news.
-        if (!similarLoading && similarTitles.isEmpty() && similarLoadCause != null) {
+        if (design.featureShown("more_like_this") && !similarLoading && similarTitles.isEmpty() && similarLoadCause != null) {
             item(key = "detail-similar", contentType = "similar-failed") {
                 Column(
                     modifier = pageSides,
@@ -3289,7 +3289,7 @@ internal fun DetailContent(
             }
         }
 
-        if (similarTitles.isNotEmpty()) {
+        if (design.featureShown("more_like_this") && similarTitles.isNotEmpty()) {
             item(key = "detail-similar", contentType = "similar-titles") {
                 // P1-9 (Nov 2026): the rail staggers in — the My List
                 // entered-ids pattern, one card at a time (index × 40ms,

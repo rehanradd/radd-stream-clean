@@ -94,6 +94,13 @@ data class VipRemoteConfig(
     /** Operator switch: the phone shows a maintenance notice instead of the catalog. */
     @SerializedName("maintenance_mode")
     val maintenanceMode: Boolean = false,
+    /** One-truth maintenance words (branding/force_update/top-level agree). */
+    @SerializedName("maintenance_message")
+    val maintenanceMessage: String = "",
+    /** Admin support channels/FAQ; empty = app built-in help. */
+    val support: VipRemoteSupport = VipRemoteSupport(),
+    /** Admin push switches; senderBound=false until FCM lane lands. */
+    val push: VipRemotePush = VipRemotePush(),
     /**
      * The build the operator currently publishes, or "" when they have not published one.
      * The body carries no version code, so a non-empty URL *is* the update signal; the
@@ -345,6 +352,19 @@ data class PanelControl(
     @SerializedName("ad_native_every_posters") val adNativeEveryPosters: Int? = null,
     @SerializedName("ad_daily_cap") val adDailyCap: Int? = null,
     @SerializedName("rewarded_vip_hours") val rewardedVipHours: Int? = null,
+    @SerializedName("payment_enabled") val paymentEnabled: Int? = null,
+    @SerializedName("payment_jazzcash_enabled") val paymentJazzcashEnabled: Int? = null,
+    @SerializedName("payment_easypaisa_enabled") val paymentEasypaisaEnabled: Int? = null,
+    @SerializedName("payment_raast_enabled") val paymentRaastEnabled: Int? = null,
+    @SerializedName("payment_monthly_days") val paymentMonthlyDays: Int? = null,
+    @SerializedName("payment_yearly_days") val paymentYearlyDays: Int? = null,
+    @SerializedName("payment_claim_expiry_days") val paymentClaimExpiryDays: Int? = null,
+    @SerializedName("support_whatsapp_url") val supportWhatsappUrl: String? = null,
+    @SerializedName("support_telegram_url") val supportTelegramUrl: String? = null,
+    @SerializedName("support_sla_text") val supportSlaText: String? = null,
+    @SerializedName("push_enabled") val pushEnabled: Int? = null,
+    @SerializedName("push_provider") val pushProvider: String? = null,
+    @SerializedName("push_prompt_enabled") val pushPromptEnabled: Int? = null,
     @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
     @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
     @SerializedName("premium_access_quality") val premiumAccessQuality: Int? = null,
@@ -455,6 +475,8 @@ data class PanelControl(
     @SerializedName("ui_tab_search_label") val uiTabSearchLabel: String? = null,
     @SerializedName("ui_tab_live_tv_label") val uiTabLiveTvLabel: String? = null,
     @SerializedName("ui_tab_downloads_label") val uiTabDownloadsLabel: String? = null,
+    @SerializedName("ui_tab_my_list_label") val uiTabMyListLabel: String? = null,
+    @SerializedName("ui_tab_my_list_show") val uiTabMyListShow: Int? = null,
     @SerializedName("ui_tab_profile_label") val uiTabProfileLabel: String? = null,
     @SerializedName("ui_tab_order") val uiTabOrder: String? = null,
     @SerializedName("feature_show_play") val featureShowPlay: Int? = null,
@@ -1050,6 +1072,27 @@ data class VipRemotePricing(
     val yearlyPkr: Int = 0,
 )
 
+data class VipRemoteSupport(
+    @SerializedName("whatsapp_url") val whatsappUrl: String = "",
+    @SerializedName("telegram_url") val telegramUrl: String = "",
+    @SerializedName("sla_text") val slaText: String = "",
+    val faq: List<VipRemoteFaq> = emptyList(),
+)
+data class VipRemoteFaq(val q: String = "", val a: String = "")
+data class VipRemotePush(
+    val enabled: Boolean = false,
+    val provider: String = "none",
+    @SerializedName("sender_bound") val senderBound: Boolean = false,
+    @SerializedName("prompt_enabled") val promptEnabled: Boolean = false,
+    @SerializedName("new_releases_enabled") val newReleasesEnabled: Boolean = false,
+    @SerializedName("follow_series_enabled") val followSeriesEnabled: Boolean = false,
+    @SerializedName("broadcast_enabled") val broadcastEnabled: Boolean = false,
+)
+data class VipRemotePaymentPlan(
+    val plan: String = "",
+    val days: Int = 0,
+    @SerializedName("amount_pkr") val amountPkr: Int = 0,
+)
 data class VipRemotePayments(
     /**
      * Manual-payment master switch. Null = older config that never said:
@@ -1058,6 +1101,13 @@ data class VipRemotePayments(
      * are still present in the block.
      */
     val enabled: Boolean? = null,
+    /** Admin-enabled method wire names; empty = derive from handles. */
+    val methods: List<String> = emptyList(),
+    /** Admin plan lengths; empty (placeholder handles) = control{} days. */
+    val plans: List<VipRemotePaymentPlan> = emptyList(),
+    @SerializedName("claim_expiry_days")
+    val claimExpiryDays: Int? = null,
+    val instructions: String = "",
     val jazzcash: VipRemoteJazzCash = VipRemoteJazzCash(),
     val easypaisa: VipRemoteEasyPaisa = VipRemoteEasyPaisa(),
     val raast: VipRemoteRaast = VipRemoteRaast(),
@@ -1308,6 +1358,12 @@ data class VipConfigSafety(
     @SerializedName("body_sha256") val bodySha256: String? = null,
     /** Ed25519 base64 over "radd-config:v2:<block_version>:<body_sha256>". */
     @SerializedName("body_signature") val bodySignature: String? = null,
+    /** v3 body binding: v2 subset + payments/ads/vip/packet/
+     *  gateway/theme/helper/probe/engagement/app_tuning/ranking/
+     *  detail (beast team2). Absent on old backends. */
+    @SerializedName("body_sha256_v3") val bodySha256V3: String? = null,
+    /** Ed25519 base64 over "radd-config:v3:<block_version>:<body_sha256_v3>". */
+    @SerializedName("body_signature_v3") val bodySignatureV3: String? = null,
     val serving: String? = null,
 )
 

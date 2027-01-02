@@ -1005,6 +1005,8 @@ class PlayerViewModel @Inject constructor(
                 panelSpeedMax = panel.speedMax
                 panelPrewarmNext = panel.prewarmNextEnabled
                 panelAudioBoostMaxPct = panel.audioBoostMaxPct
+                com.raddstream.app.player.StartDeadline.applyPanelBudgets(
+                    panel.stallSwitchSeconds, panel.firstFrameTimeoutSeconds)
                 _ui.update {
                     it.copy(
                         seekStepMs = panel.seekMs,
@@ -10037,7 +10039,17 @@ class PlayerViewModel @Inject constructor(
      */
     private fun freeAbrCeilingHeight(): Int? =
         if (premiumAccess || isDownloadedLocalNow()) null
-        else VipQualityGate.freeCapHeight(freeQualityCap)
+        else when (VipQualityGate.freeCapHeight(freeQualityCap)) {
+            // Perf team5 (2 Jan 2027): the comment above always said
+            // category top (720 cap -> 900) but the code returned the
+            // exact label height, so a Free 720 pick whose variant is
+            // 768 was excluded by its own ceiling and ABR silently
+            // played 480/360. Category top is still inside the free
+            // band; the next category (1080) stays locked.
+            480 -> 600
+            1080 -> 1260
+            else -> 900
+        }
 
     private fun applyVideoSizeConstraint(size: Pair<Int, Int>?) {
         val c = controller ?: return

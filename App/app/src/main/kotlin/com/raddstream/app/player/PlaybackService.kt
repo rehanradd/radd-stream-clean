@@ -884,16 +884,25 @@ class PlaybackService : MediaSessionService() {
             .setLoadControl(loadControl())
             // 3819 seek stall: in-manifest ABR was uncapped/default.
             // Auto labelled 720p could climb to 1080, then a far seek
-            // cold-fetches 1080 segments from a slow host. Conservative
-            // fraction + capped initial estimate; manual cap unchanged.
+            // cold-fetches 1080 segments from a slow host.
+            // Perf team5 (2 Jan 2027): 0.55 bandwidth fraction + 20s
+            // increase gate was over-conservative -- unlocked Auto
+            // needed ~2x the 720 variant bitrate measured before it
+            // would hold 720, so it sat at 360 on links that carry
+            // 720 (Chor2 buffering/quality-drop report). 0.75 is
+            // Media3's own default fraction and the 45-60s buffer
+            // cushion absorbs the variance; decrease gate stays 25s
+            // so a real drop still steps down before a stall.
+            // Manual/locked picks pin exact variants and never ride
+            // this ABR at all.
             .setTrackSelector(
                 DefaultTrackSelector(
                     this,
                     AdaptiveTrackSelection.Factory(
-                        20_000,
+                        10_000,
                         25_000,
                         25_000,
-                        0.55f,
+                        0.75f,
                     ),
                 ),
             )
@@ -1709,7 +1718,7 @@ class PlaybackService : MediaSessionService() {
             // Paused time does not spend the start budget: only slices with
             // playWhenReady count, so resuming after a long pause gets the
             // remaining playing time instead of an instant failover.
-            var budget = PlayingTimeBudget(StartDeadline.START_WATCHDOG_MS)
+            var budget = PlayingTimeBudget(StartDeadline.panelFirstFrameMs)
             var extensionsUsed = 0
             var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
@@ -1732,7 +1741,7 @@ class PlaybackService : MediaSessionService() {
                 // legs / restarting at 0 happens in seconds,
                 // not after ~60 s of extensions per stage.
                 val localUri = rendition.playback.playUrl
-                elapsedBudgetMs += StartDeadline.START_WATCHDOG_MS
+                elapsedBudgetMs += StartDeadline.panelFirstFrameMs
                 var extension = StartDeadline.localWatchdogExtensionMs(
                     isLocal = isLocalPlaybackUri(localUri),
                     recoveryStage = localStartRecoveryStage[localUri] ?: 0,
@@ -1764,7 +1773,7 @@ class PlaybackService : MediaSessionService() {
                         ) 0L else NoRangeSeekPolicy.BYTE_STALL_MS,
                     )
                 ) {
-                    extension = StartDeadline.START_WATCHDOG_MS
+                    extension = StartDeadline.panelFirstFrameMs
                 }
                 if (extension <= 0L) break
                 extensionsUsed++
@@ -1808,7 +1817,7 @@ class PlaybackService : MediaSessionService() {
         rungStallJob?.cancel()
         val stallGeneration = ++rungStallGeneration
         rungStallJob = scope.launch {
-            var budget = PlayingTimeBudget(StartDeadline.PER_RUNG_STALL_MS)
+            var budget = PlayingTimeBudget(StartDeadline.panelStallMs)
             var extensionsUsed = 0
             var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
@@ -1820,7 +1829,7 @@ class PlaybackService : MediaSessionService() {
                 if (stallGeneration != rungStallGeneration) return@launch
                 val exoNow = player ?: return@launch
                 if (!StartDeadline.shouldAbandonRung(
-                        StartDeadline.PER_RUNG_STALL_MS,
+                        StartDeadline.panelStallMs,
                         firstFrameSeen,
                         exoNow.totalBufferedDuration,
                         exoNow.playWhenReady,
@@ -1832,7 +1841,7 @@ class PlaybackService : MediaSessionService() {
                 // bounded; a trickle/static buffer hops.
                 val bytesNow = mediaBytesTransferred.get()
                 val localUri = rendition.playback.playUrl
-                elapsedBudgetMs += StartDeadline.PER_RUNG_STALL_MS
+                elapsedBudgetMs += StartDeadline.panelStallMs
                 var extension = StartDeadline.localRungExtensionMs(
                     isLocal = isLocalPlaybackUri(localUri),
                     recoveryStage = localStartRecoveryStage[localUri] ?: 0,
@@ -1851,7 +1860,7 @@ class PlaybackService : MediaSessionService() {
                         ) 0L else NoRangeSeekPolicy.BYTE_STALL_MS,
                     )
                 ) {
-                    extension = StartDeadline.PER_RUNG_STALL_MS
+                    extension = StartDeadline.panelStallMs
                 }
                 if (extension <= 0L) break
                 extensionsUsed++

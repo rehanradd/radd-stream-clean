@@ -94,7 +94,9 @@ class MintWarmStarter @Inject constructor(
             settingsRepository.dataSaver.first()
         }.getOrDefault(false)
         val panelEnabled = runCatching {
-            settingsRepository.panelControl.first().prewarmNextEnabled
+            val panel = settingsRepository.panelControl.first()
+            panel.prewarmNextEnabled &&
+                panel.premiumAllowed("prewarm_next", isPremium = false)
         }.getOrDefault(true)
         val kids = runCatching {
             settingsRepository.kidsModeActive.first()

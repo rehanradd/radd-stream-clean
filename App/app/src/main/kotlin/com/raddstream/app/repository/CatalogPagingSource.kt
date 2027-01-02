@@ -13,10 +13,13 @@ import kotlin.time.TimeSource
 /**
  * Feel-instant S6: the one PagingConfig for the catalog's paged lists —
  * browse and search both page the network in 20s (the spec's 20–30), look
- * ten rows ahead, keep placeholders on so the S5 skeletons stand in for
- * rows not yet loaded, and fetch 50 on the first load so the first screen
- * is full. The 100-row server calls are gone from the UI: the paging layer
- * asks for `loadSize` rows per call and the server answers that many.
+ * ten rows ahead, and keep placeholders on so the S5 skeletons stand in
+ * for rows not yet loaded. Perf team5 (2 Jan 2027): the first load used
+ * to fetch 50 and the page key carried that 50 into EVERY append, so a
+ * 20-row page size still paid 50-row server builds, parses and poster
+ * loads per page (browse limit=50 gzip 19,856B vs limit=20 8,991B live).
+ * First load is one page now; prefetch still starts the next page ten
+ * rows early, so the first screen fills from two 20s, not one 50.
  *
  * The lookahead was five rows (Nov 2026): a normal scroller outran it and
  * hit placeholders on a slow page fetch, so it is ten now — half a page of
@@ -37,7 +40,7 @@ internal fun catalogPagingConfig(pageSize: Int): PagingConfig {
         pageSize = size,
         prefetchDistance = (size / 2).coerceAtLeast(1),
         enablePlaceholders = true,
-        initialLoadSize = maxOf(50, size),
+        initialLoadSize = size,
         maxSize = maxOf(200, size * 10),
     )
 }

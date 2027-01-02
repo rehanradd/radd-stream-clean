@@ -1961,6 +1961,18 @@ internal fun SettingsContent(
                         // parsed + safety-validated but painted as dead text,
                         // so a published policy could never be opened.
                         val aboutUriHandler = LocalUriHandler.current
+                        if (design.supportUrl.isNotBlank()) Text(
+                            design.supportTitle.ifBlank { "Support" },
+                            style = settingsHelperStyle(),
+                            modifier = Modifier.heightIn(min = 48.dp).clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open support",
+                            ) {
+                                runCatching {
+                                    aboutUriHandler.openUri(design.supportUrl.trim())
+                                }
+                            },
+                        )
                         if (design.supportEmail.isNotBlank()) Text(
                             design.supportEmail,
                             style = settingsHelperStyle(),

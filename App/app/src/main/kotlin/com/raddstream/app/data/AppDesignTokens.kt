@@ -267,6 +267,11 @@ data class AppDesignTokens(
             else -> adNativeInventory
         }
         if (!inventory) return false
+        // premium_access_no_ads: mode premium/trial/off hides ads
+        // for viewers the mode admits (free mode = ads as before).
+        if ((premiumAccessModes["no_ads"] ?: 0) != 0 &&
+            premiumAllowed("no_ads", viewer.isPremium, viewer.isTrial)
+        ) return false
         val effectivePremium = viewer.isPremium || premiumForAll
         if (effectivePremium && !adShowToPremium) return false
         if (viewer.isTrial && !effectivePremium && !adShowToTrial) return false

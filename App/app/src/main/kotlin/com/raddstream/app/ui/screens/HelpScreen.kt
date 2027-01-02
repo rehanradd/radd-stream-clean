@@ -116,6 +116,10 @@ fun HelpScreen(
             gateOn = helpState.gateOn,
             monthlyPkr = helpState.monthlyPkr,
             yearlyPkr = helpState.yearlyPkr,
+            adminFaq = helpState.faq,
+            whatsappUrl = helpState.whatsappUrl,
+            telegramUrl = helpState.telegramUrl,
+            supportSlaText = helpState.supportSlaText,
             modifier = Modifier.padding(contentPadding),
         )
     }
@@ -203,6 +207,10 @@ internal fun HelpContent(
     gateOn: Boolean = false,
     monthlyPkr: Int = 0,
     yearlyPkr: Int = 0,
+    adminFaq: List<Pair<String, String>> = emptyList(),
+    whatsappUrl: String = "",
+    telegramUrl: String = "",
+    supportSlaText: String = "",
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -281,7 +289,28 @@ internal fun HelpContent(
                 // is gone — Settings' Contact card opens the email dialog —
                 // so the directions name the real path, not a removed door.
                 body = "Tap Write to us in Settings. Your email app will open. " +
-                    "To ask us to remove a movie or show, write to us the same way.",
+                    "To ask us to remove a movie or show, write to us the same way." +
+                    if (supportSlaText.isNotBlank()) " $supportSlaText" else "",
+            )
+            // Admin FAQ editor (support.faq): operator rows after the
+            // built-in sections; empty list paints nothing new.
+            adminFaq.forEach { (q, a) -> HelpSection(title = q, body = a) }
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            if (whatsappUrl.isNotBlank()) Text(
+                "WhatsApp support",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(
+                    role = Role.Button, onClickLabel = "Open WhatsApp support",
+                ) { runCatching { uriHandler.openUri(whatsappUrl) } },
+            )
+            if (telegramUrl.isNotBlank()) Text(
+                "Telegram support",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(
+                    role = Role.Button, onClickLabel = "Open Telegram support",
+                ) { runCatching { uriHandler.openUri(telegramUrl) } },
             )
         }
         // Topic tiles: the three doors as one tile row (same

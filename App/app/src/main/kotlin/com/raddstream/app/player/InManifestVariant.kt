@@ -109,7 +109,14 @@ internal object InManifestVariant {
                 val format = group.getTrackFormat(i)
                 val height = listOf(format.width, format.height).filter { it > 0 }.minOrNull() ?: continue
                 if (QualityCategory.labelForHeight(height) != category) continue
-                if (height > targetHeight) continue // never step up
+                // Perf team5 (2 Jan 2027): a 720p band's variant may be
+                // 768/800 (same category, above the label height). The
+                // old height>target skip left those unpinned under a
+                // 720 cap that excluded them, so ABR silently stepped
+                // 720 -> 480/360 under a 720 label. Category is the
+                // pick's identity: pin the closest variant inside it,
+                // never one from the next category up.
+                if (height > categoryCeilingHeight(category)) continue
                 val distance = abs(height - targetHeight)
                 if (distance < bestDistance || (distance == bestDistance && format.bitrate > bestBitrate)) {
                     bestDistance = distance
@@ -119,6 +126,18 @@ internal object InManifestVariant {
             }
         }
         return best
+    }
+
+    /** Top short-side height inside [category] (720p -> 900). */
+    private fun categoryCeilingHeight(category: String): Int = when (category) {
+        "144p" -> 180
+        "240p" -> 300
+        "360p" -> 420
+        "480p" -> 600
+        "720p" -> 900
+        "1080p" -> 1260
+        "1440p" -> 1800
+        else -> Int.MAX_VALUE
     }
 
     /** Supported in-manifest variant heights (short side), descending. */
