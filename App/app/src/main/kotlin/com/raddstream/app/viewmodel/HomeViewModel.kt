@@ -944,6 +944,8 @@ data class AppUpdate(
     val publishedAt: Long,
     val required: Boolean = false,
     val sizeBytes: Long = 0,
+    val latestVersionCode: Int = 0,
+    val message: String = "",
 ) {
     companion object {
         /**
@@ -1009,16 +1011,36 @@ data class AppUpdate(
             ) {
                 return null
             }
-            val minCode = config?.minVersionCode ?: 0
-            val required = (minCode > 0 && currentVersionCode > 0 &&
-                currentVersionCode < minCode) ||
-                (config?.forceUpdate?.forceUpdate == true &&
-                    publishedCode > 0 && currentVersionCode > 0 &&
-                    currentVersionCode < publishedCode)
+            val minCode = maxOf(
+                config?.minVersionCode ?: 0,
+                config?.forceUpdate?.minVersionCode ?: 0,
+            )
+            // Forced only on a sane, satisfiable config: https URL,
+            // known current version, and a published latest that
+            // actually reaches the minimum. Bad/missing/inconsistent
+            // config never locks the viewer out — it degrades to a
+            // dismissible soft prompt or nothing.
+            val forcedWanted = currentVersionCode > 0 && (
+                (minCode > 0 && currentVersionCode < minCode) ||
+                    (config?.forceUpdate?.forceUpdate == true &&
+                        publishedCode > currentVersionCode)
+                )
+            val required = forcedWanted &&
+                url.startsWith("https://") &&
+                publishedCode > currentVersionCode &&
+                (minCode <= 0 || publishedCode >= minCode)
             return AppUpdate(
                 url = url,
                 publishedAt = config?.updatedAt ?: 0L,
                 required = required,
+                latestVersionCode = publishedCode,
+                message = (if (required) {
+                    config?.forceUpdate?.forceUpdateMessage
+                } else {
+                    config?.forceUpdate?.updateMessage
+                        ?.takeIf { it.isNotBlank() }
+                        ?: config?.forceUpdate?.forceUpdateMessage
+                })?.trim()?.take(300).orEmpty(),
                 // A rewritten URL is the other ABI split: the panel
                 // size belongs to the published (arm64) file.
                 sizeBytes = if (url == publishedUrl) config?.apkUpdateSizeBytes ?: 0 else 0,
@@ -1715,6 +1737,9 @@ class HomeViewModel @Inject constructor(
 
     /** A URL the viewer already declined stays declined for this app session. */
     private var dismissedUpdateUrl: String? = null
+
+    /** Persisted soft-update dismissal (version code); loaded lazily. */
+    @Volatile private var dismissedUpdateVersion: Int = 0
 
     /** A broadcast the viewer dismissed stays dismissed for this app session. */
     private val dismissedBroadcastIds = mutableSetOf<Int>()
@@ -2555,7 +2580,23 @@ class HomeViewModel @Inject constructor(
     fun playSomething(): Post? = ForYouPoolStore.pick()
 
     fun dismissUpdate() {
-        dismissedUpdateUrl = _uiState.value.updateNotice?.url
+        val notice = _uiState.value.updateNotice
+        dismissedUpdateUrl = notice?.url
+        // Soft prompt: remember the dismissed version across
+        // launches. Forced updates are never dismissible, so a
+        // required notice reaching here (download opened) must not
+        // record a dismissal that could hide a later force.
+        if (notice != null && !notice.required &&
+            notice.latestVersionCode > 0
+        ) {
+            dismissedUpdateVersion = notice.latestVersionCode
+            viewModelScope.launch {
+                runCatching {
+                    settingsRepository.setDismissedUpdateVersion(
+                        notice.latestVersionCode)
+                }
+            }
+        }
         _uiState.update { it.copy(updateNotice = null) }
     }
 
@@ -2686,8 +2727,17 @@ class HomeViewModel @Inject constructor(
             config.copy(sections = packetSections, items = emptyMap())
                 .also { it.packet = config.packet }
         } else config
+        if (dismissedUpdateVersion == 0) {
+            dismissedUpdateVersion = runCatching {
+                settingsRepository.dismissedUpdateVersion.first()
+            }.getOrDefault(0)
+        }
         val notice = AppUpdate.from(config, Brand.versionCode)
             ?.takeUnless { it.url == dismissedUpdateUrl }
+            ?.takeUnless {
+                !it.required && it.latestVersionCode > 0 &&
+                    dismissedUpdateVersion >= it.latestVersionCode
+            }
         val regionId = try {
             settingsRepository.userRegion.first()
         } catch (_: Exception) {

@@ -8,6 +8,9 @@ import com.raddstream.app.data.PremiumPermissionStore
 import com.raddstream.app.network.models.VipRemoteAdAdapter
 import com.raddstream.app.network.models.VipRemoteAds
 import com.raddstream.app.network.models.VipRemoteHouseAd
+import com.raddstream.app.network.models.ForceUpdate
+import com.raddstream.app.network.models.VipRemoteConfig
+import com.raddstream.app.viewmodel.AppUpdate
 import com.raddstream.app.player.AdCadence
 import com.raddstream.app.player.AdCadenceLimits
 import com.raddstream.app.player.AdCadenceState
@@ -210,6 +213,66 @@ class MonetizationPolicyTest {
         PremiumPermissionStore.store(token(null, "play"), now)
         assertNull(PremiumPermissionStore.tokenFor(
             "https://x/api/v1/stream?id=9&quality=720p", now))
+    }
+
+    private fun updateConfig(
+        url: String = "https://example.com/app.apk",
+        latest: Int = 200,
+        min: Int = 0,
+        force: Boolean = false,
+    ) = VipRemoteConfig(
+        success = true,
+        apkUpdateUrl = url,
+        apkUpdateVersionCode = latest,
+        minVersionCode = min,
+        forceUpdate = ForceUpdate(
+            latestVersionCode = latest,
+            forceUpdate = force,
+            forceUpdateMessage = "Must update",
+            updateMessage = "New version ready",
+            minVersionCode = min,
+        ),
+    )
+
+    @Test fun softUpdateDismissiblePrompt() {
+        val soft = AppUpdate.from(updateConfig(), 100)
+        assertTrue(soft != null && !soft.required)
+        assertEquals(200, soft!!.latestVersionCode)
+        assertEquals("New version ready", soft.message)
+        // Already on latest = no prompt.
+        assertNull(AppUpdate.from(updateConfig(), 200))
+        assertNull(AppUpdate.from(updateConfig(), 300))
+    }
+
+    @Test fun forcedUpdateBlocking() {
+        val forced = AppUpdate.from(
+            updateConfig(min = 150, force = true), 100)
+        assertTrue(forced != null && forced.required)
+        assertEquals("Must update", forced!!.message)
+        // Force flag alone with newer latest also forces.
+        assertTrue(AppUpdate.from(
+            updateConfig(force = true), 100)!!.required)
+    }
+
+    @Test fun badUpdateConfigNeverLocksOut() {
+        // Missing/bad URL = no notice at all.
+        assertNull(AppUpdate.from(updateConfig(url = ""), 100))
+        assertNull(AppUpdate.from(updateConfig(url = "notaurl"), 100))
+        assertNull(AppUpdate.from(null, 100))
+        // http URL + force = soft only, never blocking.
+        val http = AppUpdate.from(
+            updateConfig(
+                url = "http://example.com/app.apk",
+                min = 150, force = true), 100)
+        assertTrue(http == null || !http.required)
+        // Minimum above published latest = unsatisfiable, no lockout.
+        val impossible = AppUpdate.from(
+            updateConfig(latest = 120, min = 150, force = true), 100)
+        assertTrue(impossible == null || !impossible.required)
+        // Unknown current version never forces.
+        val unknown = AppUpdate.from(
+            updateConfig(min = 150, force = true), 0)
+        assertTrue(unknown == null || !unknown.required)
     }
 
     @Test fun configSignatureFailClosed() {

@@ -442,6 +442,24 @@ class ServerSettingsRepository @Inject constructor(
         preferences[TRIAL_NOTE_DISMISSED_KEY] ?: false
     }
 
+    /** Soft-update version the viewer dismissed; a newer latest
+     *  prompts again, the same version never nags. Forced updates
+     *  ignore this. */
+    val dismissedUpdateVersion: Flow<Int> =
+        dataStore.safeData().map { preferences ->
+            preferences[DISMISSED_UPDATE_VERSION_KEY] ?: 0
+        }
+
+    suspend fun setDismissedUpdateVersion(versionCode: Int) {
+        if (versionCode <= 0) return
+        dataStore.edit { preferences ->
+            val old = preferences[DISMISSED_UPDATE_VERSION_KEY] ?: 0
+            if (versionCode > old) {
+                preferences[DISMISSED_UPDATE_VERSION_KEY] = versionCode
+            }
+        }
+    }
+
     suspend fun setTrialNoteDismissed(dismissed: Boolean) {
         dataStore.edit { preferences ->
             if (dismissed) preferences[TRIAL_NOTE_DISMISSED_KEY] = true
@@ -2241,6 +2259,9 @@ class ServerSettingsRepository @Inject constructor(
         private val TRIAL_RECORDED_AT_MS_KEY = longPreferencesKey("trial_recorded_at_ms")
         private val TRIAL_KEY_UNSEEN_KEY = booleanPreferencesKey("trial_key_unseen")
         private val TRIAL_NOTE_DISMISSED_KEY = booleanPreferencesKey("trial_note_dismissed")
+        private val DISMISSED_UPDATE_VERSION_KEY =
+            androidx.datastore.preferences.core.intPreferencesKey(
+                "dismissed_update_version")
         private val HOME_CACHE_JSON_KEY = stringPreferencesKey("home_cache_json")
         private val FIRST_BROWSE_DONE_KEY = booleanPreferencesKey("first_browse_done")
         private val RESUME_IDENTITY_PURGE_DONE_KEY =

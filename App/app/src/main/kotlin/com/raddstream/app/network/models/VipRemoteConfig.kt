@@ -1265,6 +1265,12 @@ data class ForceUpdate(
     val forceUpdate: Boolean = false,
     @SerializedName("force_update_message")
     val forceUpdateMessage: String = "",
+    @SerializedName(value = "update_message",
+        alternate = ["soft_update_message", "message"])
+    val updateMessage: String = "",
+    @SerializedName(value = "min_version_code",
+        alternate = ["min_version"])
+    val minVersionCode: Int = 0,
     @SerializedName("maintenance_message")
     val maintenanceMessage: String = "",
     @SerializedName("brand_primary")

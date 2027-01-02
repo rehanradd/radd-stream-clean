@@ -943,6 +943,25 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
     ) { contentPadding ->
+        val forcedUpdate = state.updateNotice?.takeIf { it.required }
+        if (forcedUpdate != null) {
+            // Forced update: blocking screen, no catalog behind it.
+            // Only reachable on a sane https config (AppUpdate.from
+            // fail-safe); bad config never lands here.
+            ForcedUpdateScreen(
+                message = forcedUpdate.message,
+                sizeBytes = forcedUpdate.sizeBytes,
+                modifier = Modifier.padding(contentPadding),
+                onUpdateNow = {
+                    InAppUpdate.startUpdate(
+                        context = context,
+                        downloadUrl = forcedUpdate.url,
+                        onDownloadOpened = {},
+                    )
+                },
+            )
+            return@Scaffold
+        }
         HomeContent(
             // 3694 Kids hard wall: the graph already knows Kids Mode
             // (MainActivity gates on it) while this ViewModel's flag
@@ -1011,6 +1030,7 @@ fun HomeScreen(
         state.updateNotice?.let { update ->
             AppUpdateDialog(
                 required = update.required,
+                message = update.message,
                 sizeBytes = update.sizeBytes,
                 onUpdateNow = {
                     InAppUpdate.startUpdate(
@@ -3576,6 +3596,7 @@ internal fun AppUpdateDialog(
     onUpdateNow: () -> Unit,
     onDismiss: () -> Unit,
     sizeBytes: Long = 0,
+    message: String = "",
 ) {
     CenteredMockupDialog(
         onDismissRequest = if (required) ({}) else onDismiss,
@@ -3590,6 +3611,7 @@ internal fun AppUpdateDialog(
         onSecondary = onDismiss,
     ) {
         Text(
+            message.ifBlank {
             Brand.copy(
                 if (required) "update_required_message" else "update_message",
                 if (required) {
@@ -3598,7 +3620,8 @@ internal fun AppUpdateDialog(
                     "Update now for the latest titles, live TV and fixes."
                 },
                 "name" to Brand.name,
-            ),
+            )
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -3613,6 +3636,56 @@ internal fun AppUpdateDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+/**
+ * Forced-update blocking screen: no dismiss, no catalog. Shown
+ * only when AppUpdate.from proved a sane https update config with
+ * min/latest above this build; the one action opens the update.
+ */
+@Composable
+internal fun ForcedUpdateScreen(
+    message: String,
+    sizeBytes: Long,
+    modifier: Modifier = Modifier,
+    onUpdateNow: () -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxSize()
+            .padding(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            Brand.copy("update_required_title", "Update required"),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(RaddTokens.Space.Md))
+        Text(
+            message.ifBlank {
+                "Update ${Brand.name} to keep watching."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (sizeBytes > 0) {
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
+            Text(
+                "Download size: " + Formatter.formatShortFileSize(
+                    LocalContext.current, sizeBytes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(RaddTokens.Space.Lg))
+        Button(onClick = onUpdateNow) {
+            Text(Brand.copy("update_now", "Update now"))
         }
     }
 }
