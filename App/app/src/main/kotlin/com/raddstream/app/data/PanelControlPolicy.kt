@@ -66,6 +66,7 @@ data class PanelControlState(
     val videoEnhanceDefault: Int = 0,
     val subtitleStyleDefault: Int = 0,
     val prewarmNextEnabled: Boolean = true,
+    val frameFreezeDecoderFallbackEnabled: Boolean = true,
     /** Panel ranking.prewarm_count cap for host-race titles; 0 = off. */
     val prewarmCount: Int = 12,
     val downloadQualityCapFree: Int = 1080,
@@ -180,6 +181,8 @@ object PanelControlPolicy {
         videoEnhanceDefault = PanelKnobs.videoEnhanceDefault(control),
         subtitleStyleDefault = PanelKnobs.subtitleStyleDefault(control),
         prewarmNextEnabled = PanelKnobs.prewarmNextEnabled(control),
+        frameFreezeDecoderFallbackEnabled =
+            PanelKnobs.frameFreezeDecoderFallbackEnabled(control),
         prewarmCount = (ranking?.prewarmCount ?: 12).coerceIn(0, 20),
         downloadQualityCapFree = PanelKnobs.downloadQualityCapFree(control),
         futureGates = mapOf(

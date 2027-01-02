@@ -1027,6 +1027,8 @@ class PlayerViewModel @Inject constructor(
                 panelRaceHosts = panel.raceHosts
                 panelSpeedMax = panel.speedMax
                 panelPrewarmNext = panel.prewarmNextEnabled
+                store.frameFreezeDecoderFallbackEnabled =
+                    panel.frameFreezeDecoderFallbackEnabled
                 panelAudioBoostMaxPct = panel.audioBoostMaxPct
                 com.raddstream.app.player.StartDeadline.applyPanelBudgets(
                     panel.stallSwitchSeconds, panel.firstFrameTimeoutSeconds)

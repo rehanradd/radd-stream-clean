@@ -434,6 +434,17 @@ class PlaybackService : MediaSessionService() {
     /** Slow-copy stall-cycle tracker (Chor): rides the same 2 s
      *  tick as [evaluateMidPlayStall]; see [SlowCopyStallTracker]. */
     private val slowCopyTracker = SlowCopyStallTracker()
+
+    /**
+     * Chor frozen frame: frame-progress watchdog NOT gated on the
+     * first frame. READY+playing+clock advancing+no rendered frame
+     * 4 s -> surface rebind once -> software/extension decoder
+     * rebuild (panel flag) -> same-band copy hop. Reset per load,
+     * except the decoder rebuild's own reload keeps spent stages.
+     */
+    private val frameFreezeWatchdog = FrameFreezeWatchdog()
+    private var frameFreezePreserveStageOnNextLoad: Boolean = false
+    private var frameFreezeHopSpent: Boolean = false
     private var localStallReloadUsedFor: String? = null
 
     /** The media-source factory of the current player build, for
@@ -633,6 +644,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         startAutoQualityTicker()
+        startFrameFreezeTicker()
         startPlayheadPump()
         startThermalListener()
     }
@@ -1401,6 +1413,13 @@ class PlaybackService : MediaSessionService() {
         // A new load starts buffering again: until its first frame lands,
         // that buffering is the start, not a stall.
         if (!isSeekReload) firstFrameSeen = false
+        frameFreezeHopSpent = false
+        if (frameFreezePreserveStageOnNextLoad) {
+            frameFreezePreserveStageOnNextLoad = false
+            frameFreezeWatchdog.noteSeek()
+        } else if (!isSeekReload) {
+            frameFreezeWatchdog.reset()
+        }
         // The mid-play stall clock restarts with the load; the consecutive
         // count survives, so a hop onto a copy that stalls at once stays
         // one chain toward the three-failover cap.
@@ -2921,6 +2940,142 @@ class PlaybackService : MediaSessionService() {
         switchRungTo(bundle, index, active, target, from)
     }
 
+    /** 1 s frame-freeze tick: the 4 s threshold must be real, not 2 s-ticker rounded. */
+    private fun startFrameFreezeTicker() {
+        scope.launch {
+            while (true) {
+                delay(1_000L)
+                evaluateFrameFreeze()
+            }
+        }
+    }
+
+    /**
+     * Chor frozen frame ladder. NOT gated on firstFrameSeen: a copy
+     * whose audio/clock advances while no frame ever renders is the
+     * exact escape the old voice-without-video gate allowed.
+     * Decoded-frame metadata never clears a pre-first-frame freeze
+     * (it fires into a stale surface); only onRenderedFirstFrame
+     * does. Steps, once each per load, same copy/position until the
+     * hop: surface rebind -> software/extension decoder rebuild
+     * (panel flag, absent = ON) -> copy hop (same band next recipe
+     * first — manual Exact keeps its band; lower rescue only after
+     * same-band copies are spent, the Smooth/Auto walk).
+     */
+    private fun evaluateFrameFreeze() {
+        if (frameFreezeHopSpent) return
+        if (pendingHopJob?.isActive == true) return
+        val exo = player ?: return
+        val bundle = store.bundle.value ?: return
+        val active = store.activeRendition() ?: return
+        val nowMs = SystemClock.elapsedRealtime()
+        val positionMs = runCatching { exo.currentPosition }
+            .getOrDefault(lastKnownPositionMs).coerceAtLeast(0L)
+        val trackGroups = exo.currentTracks.groups
+        val videoExpected = !StartDeadline.knownAudioOnly(
+            trackGroupCount = trackGroups.size,
+            hasVideoGroup = trackGroups.any { it.type == C.TRACK_TYPE_VIDEO },
+            videoDisabledByUser = exo.trackSelectionParameters
+                .disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
+        )
+        val screenOn = getSystemService(PowerManager::class.java)
+            ?.isInteractive ?: true
+        val surfaceVisible = PipModeState.inPip.value ||
+            AppForegroundState.foreground.value
+        if (!videoExpected || !screenOn || !surfaceVisible) {
+            lastVideoFrameAtMs = nowMs
+        }
+        val action = frameFreezeWatchdog.evaluate(
+            playbackReady = exo.playbackState == Player.STATE_READY,
+            playing = exo.isPlaying,
+            positionMs = positionMs,
+            firstFrameSeen = firstFrameSeen,
+            lastFrameMetadataAtMs = lastVideoFrameAtMs,
+            nowMs = nowMs,
+            videoExpected = videoExpected,
+            appForeground = surfaceVisible,
+            screenOn = screenOn,
+            videoSurfaceExpected = surfaceVisible,
+            decoderFallbackEnabled = store.frameFreezeDecoderFallbackEnabled,
+        )
+        if (action == FrameFreezeAction.NONE) return
+        lastKnownPositionMs = positionMs
+        resumeGuardMs = maxOf(resumeGuardMs, positionMs)
+        val summary = "Voice playing, video frame frozen"
+        when (action) {
+            FrameFreezeAction.REBIND_SURFACE -> {
+                store.appendFailover(listOf(FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    summary, "rebinding video surface once, same copy/position",
+                )))
+                store.requestSurfaceRebind()
+            }
+            FrameFreezeAction.REBUILD_DECODER -> {
+                store.appendFailover(listOf(FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    summary,
+                    "rebuilding with software/extension decoder, same copy/position",
+                )))
+                // Extension (FFmpeg) renderer preference + software
+                // MediaCodec selector; same rendition/position via
+                // rebuildPlayer's guard. Preserve spent ladder stages
+                // across the rebuild's reload so it cannot loop.
+                preferFfmpegAudio = true
+                frameFreezePreserveStageOnNextLoad = true
+                pendingResumeMs = positionMs.takeIf { it > 0L }
+                if (currentDecoderMode == DecoderMode.SOFTWARE) {
+                    rebuildPlayer(
+                        DecoderMode.SOFTWARE,
+                        resumeOverrideMs = positionMs,
+                        force = true,
+                    )
+                } else {
+                    store.setDecoderMode(DecoderMode.SOFTWARE)
+                }
+                store.clearSettledBanner()
+            }
+            FrameFreezeAction.HOP_COPY -> {
+                frameFreezeHopSpent = true
+                // Beacon note: this copy failed to render; ranking
+                // must learn it, not count a played/abandoned start.
+                beaconRecorder.noteWatchdogTimeout()
+                store.appendFailover(listOf(FailoverRecord(
+                    active.rank, active.releaseId, active.displayLabel(),
+                    summary,
+                    "frame-freeze ladder spent — hopping copy, same band first",
+                )))
+                val isDownloadedLocal = active.playback.streamId == "local" ||
+                    isLocalPlaybackUri(active.playback.playUrl)
+                if (!isDownloadedLocal && !lastLoadedWasLocalCopy &&
+                    tryRefusedBandFallback(bundle, summary, preferNextRecipe = true)
+                ) return
+                if (isDownloadedLocal &&
+                    localStallReloadUsedFor != active.playback.playUrl
+                ) {
+                    localStallReloadUsedFor = active.playback.playUrl
+                    val index = store.activeRenditionIndex.value
+                    if (index in bundle.renditions.indices) {
+                        pendingResumeMs = positionMs.takeIf { it > 0L }
+                        pendingPlayWhenReady = exo.playWhenReady
+                        loadRendition(bundle, index, isSeekReload = true)
+                        return
+                    }
+                }
+                val handoff = FailoverDecision.Handoff(
+                    HandoffWhy.STALLED,
+                    "Video frame frozen on this copy — audio playing, no picture",
+                    FailoverRecord(
+                        active.rank, active.releaseId, active.displayLabel(),
+                        summary, "waiting for viewer choice",
+                    ),
+                )
+                reportMidPlaybackStall(handoff, summary)
+                applyDecision(bundle, handoff, preservePositionMs = positionMs)
+            }
+            FrameFreezeAction.NONE -> Unit
+        }
+    }
+
     /**
      * The mid-play stall watchdog (9 Dec 2026, AirFlix §3 parity): after
      * the first frame, thirty seconds with no playhead advance while the
@@ -3005,13 +3160,6 @@ class PlaybackService : MediaSessionService() {
         val surfaceVisible = PipModeState.inPip.value ||
             AppForegroundState.foreground.value
         if (!screenOn || !surfaceVisible) lastVideoFrameAtMs = nowMs
-        val voiceFreeze = voiceWithoutVideoFreeze(
-            firstFrameSeen, exo.isPlaying, lastVideoFrameAtMs, nowMs,
-            videoExpected = videoExpected,
-            appForeground = surfaceVisible,
-            screenOn = screenOn,
-            videoSurfaceExpected = surfaceVisible,
-        )
         // No-Range skip in flight: the playhead reports the seek
         // target and does not move while the prefix downloads, which
         // the 12 s stall clock reads as a freeze. While bytes advance
@@ -3046,13 +3194,15 @@ class PlaybackService : MediaSessionService() {
         // through the same fallback below (Exact same-band only
         // via manualHoldBand, Smooth next copy then lower). Local
         // files keep their one-reload path, never a copy hop.
+        // Frame freeze is the frame-freeze ladder's case now
+        // (rebind -> decoder -> hop), never an instant hop here.
         val slowCopyDue = !lastLoadedWasLocalCopy && slowCopyTracker.noteTick(
             nowMs = nowMs,
             buffering = exo.playbackState == Player.STATE_BUFFERING,
             bufferedAheadMs = (exo.bufferedPosition - positionMs)
                 .coerceAtLeast(0L),
         )
-        if (!voiceFreeze && !slowCopyDue && !midPlayWatchdog.isStalled(nowMs)) return
+        if (!slowCopyDue && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = maxOf(resumeGuardMs, positionMs)
         // The clock restarts now, so the ticks between here and the hop's
         // load — up to 6.4 s of backoff — cannot fire a second failover
@@ -3068,10 +3218,10 @@ class PlaybackService : MediaSessionService() {
             com.raddstream.app.data.PlaybackBeaconErrors.TIMEOUT,
         )
         val active = store.activeRendition()
-        val stallSummary = when {
-            voiceFreeze -> "Voice playing, video frame frozen"
-            slowCopyDue -> "Copy too slow to sustain playback (repeated buffering)"
-            else -> "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
+        val stallSummary = if (slowCopyDue) {
+            "Copy too slow to sustain playback (repeated buffering)"
+        } else {
+            "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
         }
         if (!midPlayWatchdog.noteWatchdogFailover()) {
             // Three consecutive watchdog failovers with no progress
@@ -3304,6 +3454,7 @@ class PlaybackService : MediaSessionService() {
     private fun markFirstFrameRendered() {
         if (firstFrameSeen) return
         firstFrameSeen = true
+        frameFreezeWatchdog.noteFrameProgress()
         lastVideoFrameAtMs = SystemClock.elapsedRealtime()
         // A rendered frame spends the recovery need, not the
         // stages: a later fresh play of the same file gets its
@@ -3490,6 +3641,7 @@ class PlaybackService : MediaSessionService() {
                     midPlayWatchdog.noteSeek(SystemClock.elapsedRealtime())
                     slowCopyTracker.noteSeek(SystemClock.elapsedRealtime())
                 }
+                frameFreezeWatchdog.noteSeek()
             }
         }
 

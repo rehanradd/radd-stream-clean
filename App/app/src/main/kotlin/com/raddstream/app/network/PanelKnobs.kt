@@ -371,6 +371,9 @@ object PanelKnobs {
     fun videoEnhanceDefault(c: PanelControl) = (c.videoEnhanceDefault ?: 0).coerceIn(0, 3)
     fun subtitleStyleDefault(c: PanelControl) = (c.subtitleStyleDefault ?: 0).coerceIn(0, 9)
     fun prewarmNextEnabled(c: PanelControl) = (c.prewarmNextEnabled ?: 1) != 0
+    /** Absent = ON (safe rescue); panel 0 kills decoder-rebuild step only. */
+    fun frameFreezeDecoderFallbackEnabled(c: PanelControl) =
+        (c.frameFreezeDecoderFallbackEnabled ?: 1) != 0
     fun downloadQualityCapFree(c: PanelControl) = (c.downloadQualityCapFree ?: 1080).coerceIn(480, 2160)
     /** Future toggles fail closed: only exact panel 1 enables; null/0/other = off. */
     fun futureToggle(value: Int?) = value == 1

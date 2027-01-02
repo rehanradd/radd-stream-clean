@@ -116,6 +116,8 @@ import com.raddstream.app.player.PlayerOrientation
 import com.raddstream.app.player.PlayerOrientationPolicy
 import com.raddstream.app.player.PipModeState
 import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.posterPlayingAdvanceMs
 import com.raddstream.app.player.posterSeedVisible
 import com.raddstream.app.player.playerBottomChromeVisible
 import com.raddstream.app.player.playerDisplayTitle
@@ -529,6 +531,35 @@ internal fun PlayerScreenContent(
     // PlayerSurface's factory; null until the view exists (audio-only
     // never sets it, so nothing is ever captured there).
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
+    // Chor frozen frame ladder step 1: service watchdog proved
+    // READY+playing+clock advancing+no rendered frame 4 s and asks
+    // this screen (surface owner) for one bounded rebind, same
+    // player/position, never a pause or media rebuild.
+    val surfaceRebindNonce by PlayerSessionStore.Instance
+        .surfaceRebindNonce.collectAsState()
+    var handledRebindNonce by remember { mutableLongStateOf(surfaceRebindNonce) }
+    LaunchedEffect(surfaceRebindNonce) {
+        if (surfaceRebindNonce == handledRebindNonce) return@LaunchedEffect
+        handledRebindNonce = surfaceRebindNonce
+        val view = playerView ?: return@LaunchedEffect
+        val bound = view.player ?: return@LaunchedEffect
+        if (!bound.playWhenReady ||
+            bound.playbackState != androidx.media3.common.Player.STATE_READY
+        ) return@LaunchedEffect
+        view.player = null
+        view.player = bound
+        view.requestLayout()
+    }
+    // Poster seed stand-down anchor: first playing position with no
+    // rendered frame; 4 s of proven clock advance hides the poster.
+    var posterClockAnchorMs by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(state.isPlaying, state.firstFrameRendered) {
+        posterClockAnchorMs = if (state.isPlaying && !state.firstFrameRendered) {
+            state.positionMs
+        } else {
+            -1L
+        }
+    }
     var spriteCaptureInFlight by remember { mutableStateOf(false) }
     var spriteLastCaptureMs by remember { mutableLongStateOf(0L) }
     // APK4625 lane D: black picture after the Sound/Subtitles panel
@@ -1149,6 +1180,9 @@ internal fun PlayerScreenContent(
                 autoWavePending = state.autoWavePending,
                 firstFrameRendered = state.firstFrameRendered,
                 playWhenReady = state.playWhenReady,
+                playingAdvanceMs = posterPlayingAdvanceMs(
+                    posterClockAnchorMs, state.positionMs,
+                ),
             )
         ) {
             Box(Modifier.fillMaxSize()) {

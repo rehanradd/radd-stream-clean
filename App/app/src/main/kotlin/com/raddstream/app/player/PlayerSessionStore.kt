@@ -423,6 +423,26 @@ class PlayerSessionStore(
     }
 
     /**
+     * Frame-freeze ladder step 1: the service asks the screen (the
+     * only surface owner) to rebind player null->player once, same
+     * position. Nonce so repeat requests are distinct events.
+     */
+    private val _surfaceRebindNonce = MutableStateFlow(0L)
+    val surfaceRebindNonce: StateFlow<Long> = _surfaceRebindNonce.asStateFlow()
+    fun requestSurfaceRebind() {
+        _surfaceRebindNonce.value += 1L
+    }
+
+    /**
+     * Panel flag `frame_freeze_decoder_fallback_enabled`: ladder
+     * step 2 (software/extension decoder rebuild). Absent config =
+     * ON (safe rescue default); panel 0 kills only that step, the
+     * rebind and copy hop still run.
+     */
+    @Volatile
+    var frameFreezeDecoderFallbackEnabled: Boolean = true
+
+    /**
      * MX idea #8: the audio enhancement the processor is applying right
      * now — the boost excess (the part of the level above unity, 1..2) and
      * the equalizer state. The ViewModel writes it whenever the level, the

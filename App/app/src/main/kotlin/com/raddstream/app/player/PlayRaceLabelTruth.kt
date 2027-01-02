@@ -140,11 +140,23 @@ fun posterSeedVisible(
     autoWavePending: Boolean,
     firstFrameRendered: Boolean = true,
     playWhenReady: Boolean = false,
+    // Chor frozen frame: audio/clock proven advancing this far with
+    // no rendered frame — the poster must stand down (truth surface
+    // + watchdog recovery), never paint a frozen poster forever.
+    playingAdvanceMs: Long = 0L,
 ): Boolean = !posterUrl.isNullOrBlank() &&
+    playingAdvanceMs < POSTER_SEED_STAND_DOWN_ADVANCE_MS &&
     // Black-silent: playing clock, no frame -> poster stays.
     (!(isPlaying && firstFrameRendered)) &&
     (startPhase != StartPhase.NONE || isBuffering || autoWavePending ||
         (playWhenReady && !firstFrameRendered))
+
+/** Playing-clock advance that stands the poster seed down. */
+const val POSTER_SEED_STAND_DOWN_ADVANCE_MS: Long = 4_000L
+
+/** Advance of the playing clock since [anchorPositionMs]; 0 until anchored. */
+fun posterPlayingAdvanceMs(anchorPositionMs: Long, positionMs: Long): Long =
+    if (anchorPositionMs < 0L) 0L else (positionMs - anchorPositionMs).coerceAtLeast(0L)
 
 /**
  * Parallel crown policy (first frame seconds): truth waves race

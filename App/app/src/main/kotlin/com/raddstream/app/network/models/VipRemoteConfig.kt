@@ -417,6 +417,7 @@ class PanelControl {
     @SerializedName("video_enhance_default") var videoEnhanceDefault: Int? = null
     @SerializedName("subtitle_style_default") var subtitleStyleDefault: Int? = null
     @SerializedName("prewarm_next_enabled") var prewarmNextEnabled: Int? = null
+    @SerializedName("frame_freeze_decoder_fallback_enabled") var frameFreezeDecoderFallbackEnabled: Int? = null
     @SerializedName("download_quality_cap_free") var downloadQualityCapFree: Int? = null
     @SerializedName("future_tracking_enabled") var futureTrackingEnabled: Int? = null
     // Ranking beacons (2 Jan 2027): backend default 1, separate from

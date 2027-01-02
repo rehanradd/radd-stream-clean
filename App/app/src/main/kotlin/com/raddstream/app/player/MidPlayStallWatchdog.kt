@@ -314,3 +314,110 @@ internal fun voiceWithoutVideoFreeze(
 ): Boolean = videoExpected && appForeground && screenOn &&
     videoSurfaceExpected && firstFrameSeen && playing &&
     lastFrameAtMs > 0L && nowMs - lastFrameAtMs >= thresholdMs
+
+/** One step of the frame-freeze recovery ladder. */
+internal enum class FrameFreezeAction { NONE, REBIND_SURFACE, REBUILD_DECODER, HOP_COPY }
+
+/**
+ * Frame-progress watchdog (Chor frozen frame, 2 Jan 2027): READY +
+ * playing + playhead advancing + no rendered frame for [thresholdMs]
+ * is voice-without-video, whether or not a first frame ever landed.
+ * The old gate required firstFrameSeen, so a copy that never rendered
+ * (audio/clock running under the poster seed) escaped forever until
+ * the 50 s start watchdog. Pre-first-frame, decoded-frame metadata
+ * is NOT proof of a presented frame (it fires into a stale surface),
+ * so only [firstFrameSeen] clears the freeze there; after the first
+ * frame, a stale metadata clock is the freeze proxy. Ladder, once
+ * each per load: surface rebind -> decoder rebuild (software /
+ * extension, panel-flagged) -> copy hop. A rendered frame, a new
+ * load, pause, background, screen-off, audio-only or a playhead
+ * that is not advancing (the stall watchdog's case) never fires.
+ * Pure: caller supplies clock and gates.
+ */
+internal class FrameFreezeWatchdog(
+    private val thresholdMs: Long = THRESHOLD_MS,
+    private val minAdvanceMs: Long = MIN_ADVANCE_MS,
+) {
+    private var stage: Int = 0
+    private var anchorPositionMs: Long = -1L
+    private var anchorAtMs: Long = 0L
+
+    /** New load/copy: the ladder starts over. */
+    fun reset() {
+        stage = 0
+        anchorPositionMs = -1L
+    }
+
+    /** A frame rendered (or healthy metadata post-first-frame): recovered. */
+    fun noteFrameProgress() = reset()
+
+    /** Seek landing restarts the freeze window; spent stages stay spent. */
+    fun noteSeek() {
+        anchorPositionMs = -1L
+    }
+
+    fun stageForTest(): Int = stage
+
+    fun evaluate(
+        playbackReady: Boolean,
+        playing: Boolean,
+        positionMs: Long,
+        firstFrameSeen: Boolean,
+        lastFrameMetadataAtMs: Long,
+        nowMs: Long,
+        videoExpected: Boolean = true,
+        appForeground: Boolean = true,
+        screenOn: Boolean = true,
+        videoSurfaceExpected: Boolean = true,
+        decoderFallbackEnabled: Boolean = true,
+    ): FrameFreezeAction {
+        if (!playbackReady || !playing || !videoExpected ||
+            !appForeground || !screenOn || !videoSurfaceExpected
+        ) {
+            anchorPositionMs = -1L
+            return FrameFreezeAction.NONE
+        }
+        val frozen = if (!firstFrameSeen) {
+            true
+        } else {
+            lastFrameMetadataAtMs > 0L &&
+                nowMs - lastFrameMetadataAtMs >= thresholdMs
+        }
+        if (!frozen) {
+            // Healthy picture: any spent ladder is recovered.
+            reset()
+            return FrameFreezeAction.NONE
+        }
+        if (anchorPositionMs < 0L) {
+            anchorPositionMs = positionMs
+            anchorAtMs = nowMs
+            return FrameFreezeAction.NONE
+        }
+        if (nowMs - anchorAtMs < thresholdMs) return FrameFreezeAction.NONE
+        if (positionMs - anchorPositionMs < minAdvanceMs) {
+            // Clock not advancing: buffering/stall, not voice-without-video.
+            anchorPositionMs = positionMs
+            anchorAtMs = nowMs
+            return FrameFreezeAction.NONE
+        }
+        val action = when {
+            stage == 0 -> FrameFreezeAction.REBIND_SURFACE
+            stage == 1 && decoderFallbackEnabled ->
+                FrameFreezeAction.REBUILD_DECODER
+            else -> FrameFreezeAction.HOP_COPY
+        }
+        stage = when (action) {
+            FrameFreezeAction.REBIND_SURFACE -> 1
+            FrameFreezeAction.REBUILD_DECODER -> 2
+            else -> 3
+        }
+        anchorPositionMs = positionMs
+        anchorAtMs = nowMs
+        return action
+    }
+
+    companion object {
+        const val THRESHOLD_MS = 4_000L
+        const val MIN_ADVANCE_MS = 1_500L
+    }
+}
