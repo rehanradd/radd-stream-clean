@@ -495,6 +495,32 @@ private fun mintBandSeed(recipe: WireRecipe, wanted: String?): String? {
             val ranked = proven.mapNotNull { opt ->
                 optionHeight(opt)?.let { opt to it }
             }
+            // Chor manual720 (2 Jan 2027): HLS/DASH master, proven
+            // tiers straddle the pick ([1080,480] for 720) and the
+            // wanted variant is only claimed (seed option). Nearest
+            // proven seeded 480 exact: a host token for a tier the
+            // master may not carry (stall / download-prepare mint
+            // fail), and minted band 480 relabelled the manual pin
+            // so the selector floor/ceiling (601..900) never saw
+            // the 720 variant. A manifest adapts inside itself:
+            // seed the wanted category and let track selection /
+            // the saver judge the real variant list. Progressive
+            // keeps the honest nearest file tier; no claimed
+            // wanted variant keeps 480 (proven-absent stands).
+            val manifest = WireRecipe.normalizeProtocol(recipe.protocol)
+                ?: WireRecipe.normalizeProtocol(recipe.container)
+            val claimedWanted = options.any { opt ->
+                categoryOf(opt.band ?: opt.qualityCategory) ==
+                    categoryOf(wantedClean)
+            } || recipe.bandMap.orEmpty().keys.any {
+                categoryOf(it) == categoryOf(wantedClean)
+            }
+            if ((manifest == "hls" || manifest == "dash") && claimedWanted &&
+                ranked.any { it.second > categoryCeiling(wantedHeight) } &&
+                ranked.none {
+                    categoryOf("${it.second}p") == categoryOf(wantedClean)
+                }
+            ) return wantedClean
             // Highest tier at/below the wanted category, else the
             // lowest above it: manual 720 on a 1080/540 copy mints
             // 540 (plays, honest minted band) not the black 1080.

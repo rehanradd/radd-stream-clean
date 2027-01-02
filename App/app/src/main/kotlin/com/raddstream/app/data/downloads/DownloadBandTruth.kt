@@ -87,6 +87,25 @@ internal fun actualMintedDownloadBand(recipe: WireRecipe, wantedBand: String?): 
         val pick = tiers.filter { rank(it) <= wantedRank }
             .maxWithOrNull(compareBy<Int> { rank(it) }.thenBy { it })
             ?: return wanted
+        // Chor manual720 twin: claimed wanted variant inside an
+        // HLS/DASH master whose proven tiers straddle the pick
+        // ([1080,480] for 720) — pre-stepping the saver band to
+        // 480 here meant variantForBand never judged the real
+        // master for its 720 variant. Keep the wanted band; the
+        // saver still steps to the best at/below variant the
+        // manifest actually carries. Progressive / no claim
+        // keeps the honest proven tier.
+        val manifest = WireRecipe.normalizeProtocol(recipe.protocol)
+            ?: WireRecipe.normalizeProtocol(recipe.container)
+        val claimedWanted = recipe.qualityOptions.orEmpty().any { opt ->
+            QualityCategory.labelOf(opt.band ?: opt.qualityCategory) ==
+                QualityCategory.labelOf(wanted)
+        } || recipe.bandMap.orEmpty().keys.any {
+            QualityCategory.labelOf(it) == QualityCategory.labelOf(wanted)
+        }
+        if ((manifest == "hls" || manifest == "dash") && claimedWanted &&
+            rank(pick) < wantedRank && tiers.any { rank(it) > wantedRank }
+        ) return wanted
         return "${pick}p"
     }
     if (recipe.bandIsProven()) {

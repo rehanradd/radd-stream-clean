@@ -5370,7 +5370,19 @@ class PlayerViewModel @Inject constructor(
                     },
                 ).attempt
                 val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
-                if (minted != null && (auto || manualVideoBand == rung.band)) {
+                // Manual pin hold: a wrong-category mint (480 seed
+                // for a 720 pick) must not relabel the pin/label
+                // silently (only a "Quality: 480p" toast) — reject
+                // it like handleRecipeRemint /
+                // mintStagedPlanBeforeStream do; the lower loop
+                // below then speaks the unavailable message.
+                val mintedBandOk = auto || minted?.band == null ||
+                    ManualQualityFallbackPolicy.sameCategory(
+                        minted.band, rung.band,
+                    )
+                if (minted != null && mintedBandOk &&
+                    (auto || manualVideoBand == rung.band)
+                ) {
                     val actualBand = ManualQualityFallbackPolicy.actualBand(minted.band, rung.band)
                     if (!auto && actualBand != rung.band) {
                         manualVideoBand = actualBand
