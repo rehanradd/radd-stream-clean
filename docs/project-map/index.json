@@ -1,26 +1,34 @@
 {
  "ads": {
-  "state": "OFF, provider none, rollout 0; adapter built, no third-party SDK"
+  "app_commits": "9c0367eb monetization, 45d8a6a2 compile fix, c83a330b update control",
+  "backend_commit": "eddb849",
+  "providers": "Monetag Direct Link zone 12163222 + Adsterra Smartlink 33255057 interim house (panel defaults only, not live); InMobi IDs pending; SDKs NOT integrated (sdk_integrated=false fail-closed stubs)",
+  "state": "OFF live v108: ads_enabled=false eligible=false rollout0 gates all false placements{} house/provider URLs withheld; adapter none/off; clean_ads_only=true; test_mode=true"
+ },
+ "apk": {
+  "arm64": "radd-stream-c83a330b-arm64.apk 22949875 sha256 d6827e25004e657c9be986b5e70c1f1553f6ae600ec4dc73b481626466dda9bf",
+  "armeabi_v7a": "radd-stream-c83a330b-armeabi-v7a.apk 21703213 sha256 aeab23e54780444a5208cb61c61eeb24d9126368accca2cff265b53850394432",
+  "download_back": "SHA matched both ABIs"
  },
  "app": {
   "branch": "main only",
-  "ci": "#1477 green published (49a4d719)",
+  "ci": "#1487 green published (c83a330b, run 53310631740)",
   "compile_sdk": 37,
-  "head": "49a4d719",
+  "head": "c83a330b",
   "kotlin_files": 451,
   "min_sdk": 24,
-  "panel": "v102",
+  "panel": "v108",
   "repo": "https://github.com/rehanradd/radd-stream-clean",
   "repo_private": false,
   "target_sdk": 35,
   "tests_in_repo": 0,
   "tracked_files": 672,
-  "version_code": 5472,
-  "version_name": "0.1.0.1477+49a4d719"
+  "version_code": 5483,
+  "version_name": "0.1.0.1487+c83a330"
  },
  "backend": {
   "disk_pct": 49,
-  "head": "aae03ad",
+  "head": "eddb849",
   "host": "Frankfurt ubuntu@130.61.40.202 ~/radd-stream-backend",
   "python_files": 955,
   "services_active": [
@@ -55,7 +63,7 @@
   "ttl_hours": 6,
   "version": "v5"
  },
- "live_panel": "v102/code5472",
+ "live_panel": "v108/code5483",
  "maps": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -71,16 +79,17 @@
   "host": "ubuntu@92.4.95.252",
   "nginx": "active"
  },
- "note": "Revyl v102 Premium PASS incl account block paint (number in-frame only, never copied) + History empty, sess-2028231202 session-attributed no version in-frame; v101 Premium+3 Idiots 2:51:00; v100 chips PASS; Saved-local/Chor/landscape owed. Drive backup Radd Stream Code Backup 2027-01-02 v99 snapshot, full bundle at head pending.",
+ "note": "v108/code5483 monetization+update control published (c83a330b CI #1487); ads OFF verified; device ON/OFF+update proof owed; points 120/300.",
  "owed": [
-  "Saved-local offline play, Chor manual-720 sustained, landscape seats, locks, hero/Settings/Profile",
+  "v108 device proof: ads OFF no-show, test-device house ON (parent lane), soft/forced update prompt",
+  "Saved-local offline play, Chor manual-720 sustained, landscape seats",
   "Limrun browser-visible proof (credits exhausted)",
   "ARM32 real-device proof",
-  "897 held unproven titles (checker re-proof)",
+  "897 held unproven titles",
   "download counting enforce flip from shadow",
-  "packet v5 10% -> 25/50/100% after device proof",
+  "packet 10% soak",
   "support channel + privacy/terms/refund (owner)",
-  "Drive full code bundle at current head (v99 snapshot exists)"
+  "InMobi IDs + Monetag SDK approval (owner/support pending); gates stay false until evidence"
  ],
  "payments": {
   "state": "live, masked in docs; owner handles in admin only (never print in docs/chat/GitHub)"
@@ -116,5 +125,11 @@
   "Frankfurt ~/project-map/",
   "Mumbai ~/project-map/"
  ],
- "updated": "2027-01-02 ~14:25 PKT"
+ "update_control": {
+  "force_update": false,
+  "latest_version_code": 5483,
+  "min_version_code": 0,
+  "note": "soft dismiss persisted by version; forced only https+known current+latest>=min; bad config never locks out"
+ },
+ "updated": "2027-01-02 ~19:45 PKT"
 }
