@@ -676,25 +676,16 @@ fun SearchScreen(
             val pasted = classifyPastedText(state.query)
             when (pasted) {
                 is PastedText.DirectVideo -> {
-                    // Kids Lock: a pasted address is unvetted content —
-                    // no Play or Download door paints in kids mode
-                    // (NavGraph also refuses both callbacks).
-                    if (!state.kidsMode) {
-                        DirectVideoRow(
-                            title = pasted.title,
-                            onPlay = {
-                                // Revyl 3413: leaving for the player
-                                // dismisses the keyboard too.
-                                dismissKeyboard()
-                                onPlayDirectUrl(pasted.url, pasted.title)
-                            },
-                            onDownload = {
-                                dismissKeyboard()
-                                onDownloadDirectUrl(pasted.url, pasted.title)
-                            },
-                        )
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    }
+                    // Paste-link door removed (leak cleanup): a pasted
+                    // address is not a catalog title and gets no Play or
+                    // Download door here, same as a page link below.
+                    Text(
+                        text = "That can't play here — search for a title instead.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
+                    )
+                    Spacer(modifier = Modifier.height(RaddTokens.Space.Sm))
                 }
                 PastedText.YouTube -> {
                     Text(
@@ -1347,36 +1338,6 @@ internal fun SavedFilterRow(
                 }
             }
             }
-        }
-    }
-}
-
-/**
- * One pasted direct video file: the row says what it is — the file
- * name only, never the pasted address itself — with Play and
- * Download beside it. Download saves the same file Play would open
- * (F1 direct door); neither door shows or routes the address.
- */
-@Composable
-private fun DirectVideoRow(title: String, onPlay: () -> Unit, onDownload: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedButton(onClick = onDownload, shape = RaddTokens.Shape.Pill) {
-            Text("Download", style = MaterialTheme.typography.labelMedium)
-        }
-        Button(onClick = onPlay, shape = RaddTokens.Shape.Pill) {
-            Text("Play", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

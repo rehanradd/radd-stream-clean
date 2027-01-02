@@ -59,6 +59,23 @@ if (!brandPropsFile.exists()) {
 val brandProps = Properties().apply { brandPropsFile.inputStream().use { load(it) } }
 val brandKeys = brandProps.stringPropertyNames().filter { !it.startsWith("[") }.sorted()
 
+// Keys that may ship inside the APK (BuildConfig + assets/brand.json).
+// Server-only keys (server.*: project/database/env), resource colours
+// (resValue only) and build-identity keys are never read at runtime, so
+// they must not ship in plain text. network.default/fallback/gateway/
+// our_server_hosts stay: the app must call them, so they cannot be hidden
+// from the APK owner; server-side auth/rate-limiting is the real control.
+val apkBrandKeys = brandKeys.filter { key ->
+    !key.startsWith("server.") &&
+        !key.startsWith("resources.colors.") &&
+        key !in setOf(
+            "identity.application.id", "identity.application.id.debug.suffix",
+            "identity.namespace", "identity.version.name", "identity.version.code",
+            "identity.copyright", "network.client_name",
+            "network.release_cleartext_for_default_host",
+        )
+}
+
 fun brand(key: String, fallback: String): String =
     (brandProps.getProperty(key) ?: "").trim().ifEmpty { fallback }
 
@@ -306,10 +323,8 @@ android {
         manifestPlaceholders["brandShareHost"] =
             brand("network.default_server_url", "").substringAfter("://").substringBefore("/")
 
-        // Every brand key becomes BuildConfig.BRAND_<UPPER_SNAKE> (String).
-        // Brand.kt exposes typed accessors; Color.kt / Type.kt read the hexes
-        // and type scale from here, so no Kotlin file carries a brand literal.
-        brandKeys.forEach { key ->
+        // Runtime-needed brand keys become BuildConfig.BRAND_<UPPER_SNAKE>.
+        apkBrandKeys.forEach { key ->
             buildConfigField("String", brandField(key), "\"${brandJsonEscape(brand(key, ""))}\"")
         }
 
@@ -461,10 +476,9 @@ val generateBrandAssets = tasks.register("generateBrandAssets") {
         brandResDir.mkdirs()
         val json = buildString {
             appendLine("{")
-            appendLine("  \"_generated\": \"by :app:generateBrandAssets from /brand.properties — DO NOT HAND-EDIT\",")
-            appendLine("  \"_brandFile\": \"${brandJsonEscape(brandPropsFile.absolutePath)}\",")
-            brandKeys.forEachIndexed { index, key ->
-                val terminator = if (index == brandKeys.lastIndex) "" else ","
+            appendLine("  \"_generated\": \"by :app:generateBrandAssets — DO NOT HAND-EDIT\",")
+            apkBrandKeys.forEachIndexed { index, key ->
+                val terminator = if (index == apkBrandKeys.lastIndex) "" else ","
                 append("  \"")
                 append(brandJsonEscape(key))
                 append("\": \"")

@@ -341,6 +341,10 @@ private fun WebView.configureAsProviderView() {
         domStorageEnabled = true
         allowFileAccess = false
         allowContentAccess = false
+        allowFileAccessFromFileURLs = false
+        allowUniversalAccessFromFileURLs = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        safeBrowsingEnabled = true
         javaScriptCanOpenWindowsAutomatically = false
         setSupportMultipleWindows(false)
         mediaPlaybackRequiresUserGesture = false

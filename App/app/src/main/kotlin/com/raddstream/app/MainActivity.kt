@@ -96,10 +96,6 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    companion object {
-        const val TEST_CRASH_EXTRA = "radd_test_crash"
-    }
-
     @Inject
     lateinit var serverSettingsRepository: ServerSettingsRepository
 
@@ -220,7 +216,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        maybeTestCrash(intent)
         takeLocalVideoFrom(intent)
         takeDeepLinkFrom(intent)
         enableEdgeToEdge()
@@ -588,31 +583,8 @@ class MainActivity : ComponentActivity() {
         // manager while the app is alive arrives here instead of starting another activity — and
         // without this the second file a viewer opens would silently stay the first one on screen.
         setIntent(intent)
-        maybeTestCrash(intent)
         takeLocalVideoFrom(intent)
         takeDeepLinkFrom(intent)
-    }
-
-    // Crash-report E2E proof trigger: hidden intent extra, no UI.
-    // Honest limit: MainActivity is exported, so ANY app can send
-    // this extra — it is not adb-only. Two bounds keep that from
-    // becoming a crash loop / DoS: at most 3 fires per versionCode
-    // (count committed synchronously before the throw, so the
-    // recents-restore redelivery of the same intent cannot loop
-    // forever), and the consent gate still applies to the upload.
-    // Remove the trigger once crash E2E is proven on device.
-    private fun maybeTestCrash(source: Intent?) {
-        // Debug builds only: a release extra any app can send is
-        // a crash/DoS door, however bounded.
-        if (!com.raddstream.app.BuildConfig.DEBUG) return
-        if (source?.getBooleanExtra(TEST_CRASH_EXTRA, false) != true) return
-        val prefs = getSharedPreferences("crash-trigger", MODE_PRIVATE)
-        val key = "fires-" + BuildConfig.VERSION_CODE
-        val fires = prefs.getInt(key, 0)
-        if (fires >= 3) return
-        prefs.edit().putInt(key, fires + 1).commit()
-        com.raddstream.app.data.CrashRecorder.breadcrumb("test-crash: triggered via intent")
-        throw IllegalStateException("Radd test crash (E2E proof)")
     }
 
     /**
