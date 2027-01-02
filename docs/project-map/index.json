@@ -4,19 +4,19 @@
  },
  "app": {
   "branch": "main only",
-  "ci": "#1475 green (700b1125)",
+  "ci": "#1477 green published (49a4d719)",
   "compile_sdk": 37,
-  "head": "700b1125",
+  "head": "49a4d719",
   "kotlin_files": 451,
   "min_sdk": 24,
-  "panel": "v101",
+  "panel": "v102",
   "repo": "https://github.com/rehanradd/radd-stream-clean",
   "repo_private": false,
   "target_sdk": 35,
   "tests_in_repo": 0,
   "tracked_files": 672,
-  "version_code": 5471,
-  "version_name": "0.1.0.1475+700b1125"
+  "version_code": 5472,
+  "version_name": "0.1.0.1477+49a4d719"
  },
  "backend": {
   "disk_pct": 49,
@@ -36,15 +36,15 @@
  },
  "blogger_gateway": "signed gateway v1.0.1 live (lane brief)",
  "catalog": {
-  "api_serving": 9861,
-  "gap": 898,
+  "api_serving": 9858,
+  "gap": 897,
   "health_proven_serving": 8571,
+  "held_unproven": 897,
   "host_testing_public": 404,
   "maintenance": false,
-  "movies": 7920,
-  "series": 2839,
+  "ready_proven": 8571,
   "serving_mode": "proven_only",
-  "visible": 10759
+  "visible": 10755
  },
  "home_packet": {
   "enabled": true,
@@ -52,9 +52,10 @@
   "manifest": "/api/v2/packet/home/manifest",
   "rollout_pct": 10,
   "signed": "Ed25519",
-  "ttl_hours": 6
+  "ttl_hours": 6,
+  "version": "v5"
  },
- "live_panel": "v101/code5471",
+ "live_panel": "v102/code5472",
  "maps": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -70,18 +71,19 @@
   "host": "ubuntu@92.4.95.252",
   "nginx": "active"
  },
- "note": "Revyl v101 Premium paint PASS + Search + Detail 2:51:00 settled (session-attributed build, no version in-frame); chips/toast re-shoot, Saved-local offline, landscape owed",
+ "note": "Revyl v102 Premium PASS incl account block paint (number in-frame only, never copied) + History empty, sess-2028231202 session-attributed no version in-frame; v101 Premium+3 Idiots 2:51:00; v100 chips PASS; Saved-local/Chor/landscape owed. Drive backup Radd Stream Code Backup 2027-01-02 v99 snapshot, full bundle at head pending.",
  "owed": [
-  "v101 device re-shoot: download chips/toast, Saved-local offline, landscape seats, locks, hero/Settings/Profile",
+  "Saved-local offline play, Chor manual-720 sustained, landscape seats, locks, hero/Settings/Profile",
   "Limrun browser-visible proof (credits exhausted)",
   "ARM32 real-device proof",
-  "898-title serving gap",
+  "897 held unproven titles (checker re-proof)",
   "download counting enforce flip from shadow",
-  "packet 10% -> 25/50/100% after device proof",
-  "support channel + privacy/terms/refund (owner)"
+  "packet v5 10% -> 25/50/100% after device proof",
+  "support channel + privacy/terms/refund (owner)",
+  "Drive full code bundle at current head (v99 snapshot exists)"
  ],
  "payments": {
-  "state": "live; owner number set in admin (never print in docs/chat/GitHub)"
+  "state": "live, masked in docs; owner handles in admin only (never print in docs/chat/GitHub)"
  },
  "points": "120/300",
  "premium_live_config_v79": {
@@ -114,5 +116,5 @@
   "Frankfurt ~/project-map/",
   "Mumbai ~/project-map/"
  ],
- "updated": "2027-01-02 ~14:00 PKT"
+ "updated": "2027-01-02 ~14:25 PKT"
 }

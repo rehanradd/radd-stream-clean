@@ -1,7 +1,7 @@
 # APP MAP — Radd Stream Android App
 
 
-> **UPDATE 2 Jan 2027 ~14:00 PKT (lane D docs/maps): LIVE panel v101/code5471 `0.1.0.1475+700b1125` (main `700b1125`, CI #1475 green per brief; version endpoint re-verified). Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300**, ~96% same scope. Revyl v101: Premium paint PASS + Search + Detail 3 Idiots settled 2:51:00 (brief 2:44 flash noted, not in saved frames); build is session-attributed, no version text in-frame. Chips/toast re-shoot, Saved-local offline, landscape seats still owed. Older text below is history where it conflicts.**
+> **UPDATE 2 Jan 2027 ~14:25 PKT (lane E docs/maps): LIVE panel v102/code5472 `0.1.0.1477+49a4d719` (main `49a4d719`, CI #1477 green published per brief; version endpoint re-verified this lane: config 102, code 5472, maintenance OFF, premium_for_all false, free cap 720p; `/health` proven_serving_titles=8571, `/host-testing` 404). Repo **PUBLIC** for Actions, main only. Payments **live, masked in docs** (owner handles in admin only — never print in docs/chat/GitHub). Ads OFF. Home packet v5 rollout **10%**. Catalog **10,755 visible / 9,858 served / 8,571 ready-proven / 897 held unproven** (supersedes 10,755/9,858/898). Points **120/300**, ~96% same scope, NOT 100%. Revyl v102 (sess-2028231202, session-attributed, no version text in-frame): Premium PASS incl. account-name/number block paint (number visible in-frame only, never copied) + History empty state PASS. v101: Premium PASS, 3 Idiots settled 2:51:00. v100: download chips PASS (parent-attributed). Saved-local offline, Chor manual-720 sustained, landscape seats still owed. Drive backup folder `Radd Stream Code Backup 2027-01-02` holds v99 snapshot; full bundle at current head pending. Older text below is history where it conflicts.**
 
 ## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
 - **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
@@ -11,7 +11,7 @@
 - **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
 - Payment handles live only in admin; never copy them into docs, chat, or GitHub.
 
-**Updated: 2 Jan 2027 (~14:00 PKT)** · Source: shallow clone at `c93370f` (672 tracked files, 451 Kotlin); main head since `700b1125` (docs-only maps commit, now panel build). Panel v101/code5471 `0.1.0.1475+700b1125`, CI #1475 green. Points **120/300**.
+**Updated: 2 Jan 2027 (~14:25 PKT)** · Source: shallow clone at `c93370f` (672 tracked files, 451 Kotlin); main/panel head since `49a4d719`. Panel v102/code5472 `0.1.0.1477+49a4d719`, CI #1477 green published. Points **120/300**.
 
 ## Tree (672 tracked files at `c93370f`; area split below from 2 Jan ~02:00 count, totals re-verified)
 | Area | Files | Notes |
@@ -61,7 +61,7 @@ Home, Browse, Search (+SearchFieldState), Detail (11.5k lines), Season, Player (
 - APK: `https://code-radd.ccwu.cc/download/radd-stream-72d8767b-arm64.apk` (22,933,159 B, sha256 `ac337fb2…35a0` in live config; v7a 21,686,497 B).
 
 ## Recent main commits
-`700b1125` docs maps (v101 panel build) · `c93370f` duration-total fix (in v101; Detail settles 2:51:00) · `72d8767b` duplicate chips + toast pairing (v100) · `1706811` CI signing main-only · `47bd8c44` v99 · older: `64efc60` signed home packet · `302a878` server download counting claim · `cfeaca0/efe3db2/dbdbe23` Premium crown/trial/expired fixes · `a6ec7bc` hidden/premium flip truth · `f54dbe7` security gates · `49b12bf` premium leak closure · `2eff72c` Premium/Hero build.
+`49a4d719` v102 panel build · `700b1125` v101 panel build · `c93370f` duration-total fix (in v101; Detail settles 2:51:00) · `72d8767b` duplicate chips + toast pairing (v100, chips PASS parent-attributed) · `1706811` CI signing main-only · `47bd8c44` v99 · older: `64efc60` signed home packet · `302a878` server download counting claim · `cfeaca0/efe3db2/dbdbe23` Premium crown/trial/expired fixes · `a6ec7bc` hidden/premium flip truth · `f54dbe7` security gates · `49b12bf` premium leak closure · `2eff72c` Premium/Hero build.
 
 ## Owed (app)
 Device/Limrun browser-visible proof: Premium locks/trial, packet paint + kill/rollback, download claim shadow→enforce, ARM32 device, fold posture + tablet portrait. No tests in repo — CI + device are the proof.

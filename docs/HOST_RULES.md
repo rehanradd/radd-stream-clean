@@ -1,6 +1,6 @@
 # HOST RULES — Future Host Onboarding Checklist (Radd Stream)
 
-Written 1 Jan 2027, current as of 2 Jan 2027 ~14:00 PKT (panel v101/code5471, main `700b1125`, repo PUBLIC, payments live — owner number in admin only, ads OFF, packet 10%). Applies to **every** host: existing database hosts, re-proved hosts, and any future host the user personally approves adding. A host is NOT done, NOT counted, and NOT enabled for users until every applicable box below is checked with evidence. No exceptions, no "almost".
+Written 1 Jan 2027, current as of 2 Jan 2027 ~14:25 PKT (panel v102/code5472, main `49a4d719`, repo PUBLIC for Actions, payments live masked — owner handles in admin only, ads OFF, packet v5 10%). Applies to **every** host: existing database hosts, re-proved hosts, and any future host the user personally approves adding. A host is NOT done, NOT counted, and NOT enabled for users until every applicable box below is checked with evidence. No exceptions, no "almost".
 
 Standing user rules that govern this file:
 - **No new/outside host until the user personally says add.** Discussion/audit is not permission.
