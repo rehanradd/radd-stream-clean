@@ -1,25 +1,28 @@
 {
+ "ads": {
+  "state": "OFF, provider none, rollout 0; adapter built, no third-party SDK"
+ },
  "app": {
   "branch": "main only",
-  "ci": "#1459 green",
+  "ci": "#1473 green (72d8767b); c93370f CI/publish owed",
   "compile_sdk": 37,
-  "head": "cd64310",
-  "kotlin_files": 448,
+  "head": "c93370f",
+  "kotlin_files": 451,
   "min_sdk": 24,
-  "panel": "v79",
+  "panel": "v100",
   "repo": "https://github.com/rehanradd/radd-stream-clean",
-  "repo_private": true,
+  "repo_private": false,
   "target_sdk": 35,
   "tests_in_repo": 0,
-  "tracked_files": 665,
-  "version_code": 5455,
-  "version_name": "0.1.0.1459+cd64310"
+  "tracked_files": 672,
+  "version_code": 5469,
+  "version_name": "0.1.0.1473+72d8767b"
  },
  "backend": {
-  "disk_pct": 46,
-  "head": "8df1ad9",
+  "disk_pct": 49,
+  "head": "aae03ad",
   "host": "Frankfurt ubuntu@130.61.40.202 ~/radd-stream-backend",
-  "python_files": 933,
+  "python_files": 955,
   "services_active": [
    "radd-sample-api",
    "radd-admin-panel",
@@ -27,7 +30,7 @@
    "redis-server",
    "postgresql"
   ],
-  "tracked_files": 1149,
+  "tracked_files": 1173,
   "tracked_modified": 0,
   "untracked_held": 8
  },
@@ -35,7 +38,7 @@
  "catalog": {
   "api_serving": 9861,
   "gap": 898,
-  "health_proven_serving": 8574,
+  "health_proven_serving": 8571,
   "host_testing_public": 404,
   "maintenance": false,
   "movies": 7920,
@@ -51,7 +54,7 @@
   "signed": "Ed25519",
   "ttl_hours": 6
  },
- "live_panel": "v89/code5455",
+ "live_panel": "v100/code5469",
  "maps": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -63,21 +66,22 @@
  ],
  "multi_server": "kit in deploy/multi-server; production one server (Frankfurt); Redis/Postgres installed",
  "mumbai": {
-  "disk_pct": 54,
+  "disk_pct": 55,
   "host": "ubuntu@92.4.95.252",
   "nginx": "active"
  },
- "note": "v89 device proof owed; no v89 screenshots yet",
+ "note": "v100 device proof owed; no v100 screenshots yet; newest Revyl frames post-v99-publish build unverified in-frame",
  "owed": [
-  "device + Limrun browser-visible proof (Premium, packet, download counting)",
+  "v100 device proof: chips/toast legs, Premium paint, Saved-local offline, landscape seats",
+  "Limrun browser-visible proof (credits exhausted)",
   "ARM32 real-device proof",
   "898-title serving gap",
   "download counting enforce flip from shadow",
-  "payment/support/uptime choices",
-  "Braflix/EmbedHeaven download/local strict leg"
+  "packet 10% -> 25/50/100% after device proof",
+  "support channel + privacy/terms/refund (owner)"
  ],
  "payments": {
-  "state": "blank/disabled until owner enters real JazzCash/EasyPaisa/Raast numbers in Admin; TEST removed"
+  "state": "live; owner number set in admin (never print in docs/chat/GitHub)"
  },
  "points": "120/300",
  "premium_live_config_v79": {
@@ -110,5 +114,5 @@
   "Frankfurt ~/project-map/",
   "Mumbai ~/project-map/"
  ],
- "updated": "2027-01-02 ~07:15 PKT"
+ "updated": "2027-01-02 ~13:16 PKT"
 }

@@ -1,18 +1,27 @@
 # BACKEND MAP — Radd Stream Backend (Frankfurt)
 
 
-> **UPDATE 2 Jan 2027 ~07:15 PKT (Team 8): LIVE v89/code5455, app main `cd64310` (`0.1.0.1459+cd64310`, CI #1459 green), backend Frankfurt HEAD `8df1ad9`, packet rollout 10%, payments blank/disabled until owner enters real numbers in Admin (TEST numbers removed, live config TEST count 0), repo PRIVATE, points 120/300 unchanged. v89 device/Revyl + Limrun-visible proof OWED — no v89 screenshots exist yet; older shots are labelled by their own version and are NOT v89 proof. Older v79/v83 text below is history where it conflicts.**
-**Updated: 2 Jan 2027 (~02:00 PKT)** · Source: read-only listing/grep of Frankfurt `~/radd-stream-backend` HEAD `ebe13fd` (lanes A/B own backend code; maps lane edited nothing). Points **120/300**.
+> **UPDATE 2 Jan 2027 ~13:16 PKT (DOCS-MAPS-PROOF): LIVE panel v100/code5469 `0.1.0.1473+72d8767b` (CI #1473 green); app main head `c93370f` (duration-total fix, CI/publish/device proof owed — panel still serves v100). Backend Frankfurt HEAD `aae03ad`. Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300** unchanged. v100 device proof OWED — no v100 screenshots exist yet; newest Revyl frames (2 Jan 11:42–12:00 PKT) are post-v99-publish, build unverified in-frame, NOT v100 proof. Older text below is history where it conflicts.**
+
+## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
+- **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
+- **No paste-link download input.** Removed; never re-add without owner personally ordering it.
+- **No landscape extra icon row.** Landscape player seats locked as-is; no added icons, positions never move.
+- **Diagnostics/Host Debug hidden from normal users** (internal only, Settings→About→Diagnostics). Never surface it in normal UI.
+- **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
+- Payment handles live only in admin; never copy them into docs, chat, or GitHub.
+
+**Updated: 2 Jan 2027 (~13:16 PKT)** · Source: read-only listing/grep of Frankfurt `~/radd-stream-backend` HEAD `aae03ad` (lanes A/B own backend code; maps lane edited nothing). Points **120/300**.
 
 ## Live state (verified 2 Jan)
-- Services `active`: `radd-sample-api`, `radd-admin-panel`, `caddy`, `redis-server`, `postgresql`. Disk 42% (80G/193G).
-- `/health` ok: `proven_serving_titles=8574`, `serving_mode=proven_only`. `/host-testing` public = **404**. Maintenance OFF. Config version **79**, APK code 5436.
+- Services `active`: `radd-sample-api`, `radd-admin-panel`, `caddy`, `redis-server`, `postgresql`. Disk 49% (93G/193G).
+- `/health` ok: `proven_serving_titles=8571`, `serving_mode=proven_only`. `/host-testing` public = **404**. Maintenance OFF. Config version **100**, APK code 5469.
 - Catalog: 10,759 visible (7,920 movies + 2,839 series); API serving 9,861 (898 gap owed); proven-serving subset 8,574. Do not merge these numbers.
 - Premium live: trial7 (admin 7/30), free-ep3 (admin 3/5), Free720p/3dl/MyList20/Live20, PKR200/mo·1500/yr, counting `shadow`, locks on, chromecast `false` (retired).
-- Home packet live: enabled, rollout 1%, TTL 6h, epoch 1, signed manifest `/api/v2/packet/home/manifest`.
-- Mumbai `ubuntu@92.4.95.252`: disk 54%, nginx active — proving/extra work node.
+- Home packet live: enabled, rollout 10%, TTL 6h, epoch 1, signed manifest `/api/v2/packet/home/manifest`.
+- Mumbai `ubuntu@92.4.95.252`: disk 55%, nginx active — proving/extra work node.
 
-## Tree (1,149 tracked files, reconciled)
+## Tree (1,173 tracked files at `aae03ad`; area split below from 2 Jan ~02:00 count, totals re-verified)
 | Area | Files | Notes |
 |---|---:|---|
 | `tests/` | 678 | backend test suites (packet, premium, ledger, payload-trim, redis…) |
@@ -31,7 +40,7 @@
 | `staging/` `subhosts/` `contracts/` `sites/` `servers/` | 5/4/3/2/2 | staging, sub-hosts, contracts, sites, per-server notes (`servers/frankfurt/`) |
 | root | ~15 | README, AGENTS, VM_RULES, OWNER_QUEUE, requirements.txt, proof screenshots |
 
-Python: 933 tracked `.py` files.
+Python: 955 tracked `.py` files.
 
 ## API (`api/`, 19 files)
 `server.py` (entry, bounded threads + SQLite pool), `catalog_api.py`, `catalog_index.py`, `app_adapter.py`, `home_section_reader.py`, `packet_home.py` (signed home packet), `config_signing.py` (Ed25519 config/gateway signing — Blogger signed gateway v1.0.1 live per lane brief), `premium_locks.py`, `download_ledger.py` (server download counting, shadow), `redis_cache.py` (shared cache + rate-limit, in-memory fallback), `ads_policy.py`, `language_cards.py`, `playback_telemetry.py`, `crash_report_store.py`, `debug_report_store.py`, `host_debug_store.py`, `report_quarantine.py`, README. (`app_adapter.py.pre-prof-20261219` is a held pre-profile copy — do not run.)
@@ -46,10 +55,10 @@ Premium/ads (`ads_premium.py`), packet cache + servers draft→check→preview�
 `ebe13fd` packet force/test/health/signature/rollout locks + chromecast retired · `a56da4a` signed home packet + admin Packet Cache · `05f16b2/1a0ce52` payload trims · `696f84a` bounded threads + DB pool · `94e8674` Redis shared cache · `4a5bc61` multi-server kit.
 
 ## Dirty / held (not edited by maps lane)
-8 untracked files on Frankfurt: `.last-proof-head`, `HANDOFF_AGY2_REVYL_18HOSTS.md`, `fix_vixsrc_pattern.py`, `recipes/termux-import-20261226/`, `retest_failures.sh`, `run_revyl_hosts.sh`, `tools/live_validate_batch.py`, `ui_tree.sh`. No tracked modifications. Map = committed HEAD `ebe13fd` + this note.
+8 untracked files on Frankfurt: `.last-proof-head`, `HANDOFF_AGY2_REVYL_18HOSTS.md`, `fix_vixsrc_pattern.py`, `recipes/termux-import-20261226/`, `retest_failures.sh`, `run_revyl_hosts.sh`, `tools/live_validate_batch.py`, `ui_tree.sh`. No tracked modifications. Map = committed HEAD `aae03ad` + this note (same 8 untracked held files, re-verified 13:16 PKT).
 
 ## Rules
 Backup before writes, dry-run default, `--apply` only after SQLite backup. `/host-testing` stays 404. Host domains/Referers/templates backend-driven. No secrets in maps/commits/reports. Neither VM idle. No Gradle on VMs — CI is compile proof.
 
 ## Owed (backend)
-898-title serving gap, download-counting enforce flip (from shadow), payment/support/uptime choices, packet rollout beyond 1% after device proof, multi-server second node when user approves.
+898-title serving gap, download-counting enforce flip (from shadow), support/privacy/terms (payments live, owner number in admin), packet rollout beyond 10% after device proof, multi-server second node when user approves.

@@ -1,10 +1,19 @@
 # APP MAP — Radd Stream Android App
 
 
-> **UPDATE 2 Jan 2027 ~07:15 PKT (Team 8): LIVE v89/code5455, app main `cd64310` (`0.1.0.1459+cd64310`, CI #1459 green), backend Frankfurt HEAD `8df1ad9`, packet rollout 10%, payments blank/disabled until owner enters real numbers in Admin (TEST numbers removed, live config TEST count 0), repo PRIVATE, points 120/300 unchanged. v89 device/Revyl + Limrun-visible proof OWED — no v89 screenshots exist yet; older shots are labelled by their own version and are NOT v89 proof. Older v79/v83 text below is history where it conflicts.**
-**Updated: 2 Jan 2027 (~02:00 PKT)** · Source: clone `~/workspace/radd-home-packet` at `64efc60` = GitHub main (verified `ls-remote`). Panel v79/code5436 `0.1.0.1440+64efc60`, CI #1440 (lane brief). Points **120/300**.
+> **UPDATE 2 Jan 2027 ~13:16 PKT (DOCS-MAPS-PROOF): LIVE panel v100/code5469 `0.1.0.1473+72d8767b` (CI #1473 green); app main head `c93370f` (duration-total fix, CI/publish/device proof owed — panel still serves v100). Backend Frankfurt HEAD `aae03ad`. Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300** unchanged. v100 device proof OWED — no v100 screenshots exist yet; newest Revyl frames (2 Jan 11:42–12:00 PKT) are post-v99-publish, build unverified in-frame, NOT v100 proof. Older text below is history where it conflicts.**
 
-## Tree (665 tracked files, reconciled)
+## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
+- **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
+- **No paste-link download input.** Removed; never re-add without owner personally ordering it.
+- **No landscape extra icon row.** Landscape player seats locked as-is; no added icons, positions never move.
+- **Diagnostics/Host Debug hidden from normal users** (internal only, Settings→About→Diagnostics). Never surface it in normal UI.
+- **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
+- Payment handles live only in admin; never copy them into docs, chat, or GitHub.
+
+**Updated: 2 Jan 2027 (~13:16 PKT)** · Source: fresh shallow clone of GitHub main at `c93370f` (672 tracked files, 451 Kotlin). Panel v100/code5469 `0.1.0.1473+72d8767b`, CI #1473 green; `c93370f` CI/publish owed. Points **120/300**.
+
+## Tree (672 tracked files at `c93370f`; area split below from 2 Jan ~02:00 count, totals re-verified)
 | Area | Files | Notes |
 |---|---:|---|
 | `App/app/src/main` | 621 | 447 Kotlin, 134 res, 39 assets, AndroidManifest |
@@ -16,7 +25,7 @@
 | `.github/` | 2 | CI workflows |
 | root | 5 | AGENTS.md, brand.properties, settings.gradle.kts, build.gradle.kts, gradle.properties, gradlew, scripts/ (1) |
 
-Total Kotlin: 448 files, ~225k lines. **No unit/androidTest tests in repo** (deleted in 1 Jan cleanup `ab0ad2c`; CI = lint/build/release). Do not claim test coverage that does not exist.
+Total Kotlin: 451 files, ~225k lines. **No unit/androidTest tests in repo** (deleted in 1 Jan cleanup `ab0ad2c`; CI = lint/build/release). Do not claim test coverage that does not exist.
 
 ## Kotlin packages (`App/app/src/main/kotlin/com/raddstream/app/`, 447 files)
 | Package | Files | Role |
@@ -38,8 +47,8 @@ Total Kotlin: 448 files, ~225k lines. **No unit/androidTest tests in repo** (del
 Home, Browse, Search (+SearchFieldState), Detail (11.5k lines), Season, Player (Screen/Chrome/Controls/Dialogs/Gestures/Hud/Notices/Sheet/Sheets/Subtitles/Cards/Utils), Downloads, LocalFiles, MyList, LiveTv, Languages, Actor, Profile, Settings (3.8k), Setup, RegionSelection, VipUpgrade (Premium), WatchHistory, Dashboard, Help, Maintenance, DeadLink, EmbedWebView, HostDebug, FutureSectionScreens, MissingScreens, AnalyticsConsentDialog, DisclaimerDialog. Navigation: `ui/navigation/NavGraph.kt` (3.0k).
 
 ## Current feature state (2 Jan 2027)
-- **Premium/Free:** trial 7d (admin 7/30), free episodes 3 (admin 3/5), Free 720p/3 downloads/MyList20/LiveTV20, PKR 200/mo · 1,500/yr, crown locks, expired/trial states, fail-closed gates (deep-link, HLS saver, SmartDownloads, next-episode, unknown quality = premium). Server download claim before Free enqueue (`POST /api/v2/account/downloads/claim`, idempotent claim_id); counting mode `shadow` — enforce flip owed. Pasted-direct downloads stay local-only.
-- **Home packet:** `data/HomePacket.kt` — Ed25519 manifest verify (epoch/version/sha/expiry), A/B packet files, anti-replay high-water, rollout bucket, kill clears packet + rebuilds live rails, fresh packet → slim config. Live rollout 1%. Device proof owed.
+- **Premium/Free:** trial 7d (admin 7/30), free episodes 3 (admin 3/5), Free 720p/3 downloads/MyList20/LiveTV20, PKR 200/mo · 1,500/yr, crown locks, expired/trial states, fail-closed gates (deep-link, HLS saver, SmartDownloads, next-episode, unknown quality = premium). Server download claim before Free enqueue (`POST /api/v2/account/downloads/claim`, idempotent claim_id); counting mode `shadow` — enforce flip owed. Paste-link input REMOVED by owner order — do not re-add (see Removal orders).
+- **Home packet:** `data/HomePacket.kt` — Ed25519 manifest verify (epoch/version/sha/expiry), A/B packet files, anti-replay high-water, rollout bucket, kill clears packet + rebuilds live rails, fresh packet → slim config. Live rollout 10%. Device proof owed.
 - **Playback identity chain:** Detail → Ladder → Mint → Play/Download → Local → Resume; one copy identity (scope, band, copy id, protocol/MIME, audio/subtitle, expiry) survives every step. Selected quality = playing = downloaded; never silent step-up; Auto labelled honestly.
 - **Detail preload** so Play starts without waiting; video first, real quality/audio after (unknown = Original/Auto).
 - **Player look locked:** portrait controls stay after Play, hide only fullscreen landscape, tap shows instantly; landscape seats locked; seekbar always-wide 108dp; playlist = all episodes; Detail download = one minimal pill.
@@ -49,10 +58,10 @@ Home, Browse, Search (+SearchFieldState), Detail (11.5k lines), Season, Player (
 
 ## Build / release
 - minSdk 24, targetSdk 35, compileSdk 37. Release keystore on Frankfurt (alias `raddstream`, valid to 2054); CI signs arm64 + armeabi-v7a. Debug installs need one uninstall first. ARM32 real-device proof owed.
-- APK: `https://code-radd.ccwu.cc/download/radd-stream-64efc60-arm64.apk` (23.7 MB, sha in live config).
+- APK: `https://code-radd.ccwu.cc/download/radd-stream-72d8767b-arm64.apk` (22,933,159 B, sha256 `ac337fb2…35a0` in live config; v7a 21,686,497 B).
 
 ## Recent main commits
-`64efc60` signed home packet · `302a878` server download counting claim · `cfeaca0/efe3db2/dbdbe23` Premium crown/trial/expired fixes · `a6ec7bc` hidden/premium flip truth · `f54dbe7` security gates · `49b12bf` premium leak closure · `2eff72c` Premium/Hero build.
+`c93370f` duration-total fix (CI/publish owed) · `72d8767b` duplicate chips + toast pairing (v100) · `1706811` CI signing main-only · `47bd8c44` v99 · older: `64efc60` signed home packet · `302a878` server download counting claim · `cfeaca0/efe3db2/dbdbe23` Premium crown/trial/expired fixes · `a6ec7bc` hidden/premium flip truth · `f54dbe7` security gates · `49b12bf` premium leak closure · `2eff72c` Premium/Hero build.
 
 ## Owed (app)
 Device/Limrun browser-visible proof: Premium locks/trial, packet paint + kill/rollback, download claim shadow→enforce, ARM32 device, fold posture + tablet portrait. No tests in repo — CI + device are the proof.
