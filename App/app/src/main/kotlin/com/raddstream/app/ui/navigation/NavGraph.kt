@@ -355,18 +355,17 @@ private const val PushSettleScale = 0.96f
  * flat 10 floor, so the shrink guard could never fire and "Downloads"
  * would ellipsize — the exact APP-09 flaw. The floor therefore divides by
  * the same capped fontScale as the label itself: nominal 10sp at 1.0x,
- * 7.69sp at 1.3x, always 10sp effective. Initial label size is unchanged,
- * so the BottomNavLargeFontPaparazziTest golden (360dp, 1.3x, full
- * "Downloads") stands without re-record; the floor only bites as the
- * emergency shrink limit it always was.
+ * 7.69sp at 1.3x, always 10sp effective. UI Lane C restores that
+ * promised floor (it had drifted to 9sp) and raises the start size
+ * to 13sp effective; the shrink steps keep "Downloads" whole.
  */
 internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
-    // Lane C flaw: floor equalled the 12sp start size, so the
-    // shrink guard (labelFontSize > floor) could never fire and
-    // "Downloads" ellipsised on narrow/large-font phones. Floor
-    // is 9sp effective: two 15% steps (12 -> 10.2 -> 9) fit a
-    // 64dp slot (320dp / 5 tabs) with the full word shown.
-    brandSp(9) / fontScale.coerceIn(1f, 1.6f)
+    // UI Lane C readable floor: 10sp effective, never below. The
+    // label starts at 13sp effective (below) and backs off in 15%
+    // steps (13 -> 11.05 -> 10 floor), which still fits the full
+    // "Downloads" in a 64dp slot (320dp / 5 tabs); the old 12sp
+    // start / 9sp floor read too small at normal font.
+    brandSp(10) / fontScale.coerceIn(1f, 1.6f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
@@ -601,7 +600,7 @@ internal fun RowScope.BottomNavTab(
             // last resort below it.
             val fontScale = LocalDensity.current.fontScale
             val labelStyle = MaterialTheme.typography.labelSmall.copy(
-                // Trim font padding to the 14sp line box: untrimmed,
+                // Trim font padding to the 15sp line box: untrimmed,
                 // padding past the line box made tab content 58dp and
                 // heightIn(min = NavTabHeight) grew the flat bar past
                 // the exact 52dp mockup at normal font. Trimmed, normal
@@ -616,7 +615,9 @@ internal fun RowScope.BottomNavTab(
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,
                 // and "Downloads" truncated at 1.3x). Normal scale unchanged.
-                mutableStateOf(brandSp(12) / fontScale.coerceIn(1f, 1.6f))
+                // UI Lane C: 13sp effective start (was 12), floor
+                // 10sp effective via bottomNavLabelMinFontSize.
+                mutableStateOf(brandSp(13) / fontScale.coerceIn(1f, 1.6f))
             }
             if (showLabel) Text(
                 label,
@@ -624,10 +625,11 @@ internal fun RowScope.BottomNavTab(
                 fontSize = labelFontSize,
                 // b3718: lineHeight normalised like fontSize above —
                 // the style's 16sp lineHeight scaled with fontScale
-                // and pushed the label out of the fixed 64dp tab
-                // ("Profile" clipped). Effective line box stays 14dp
-                // (12dp clipped glyph tops/bottoms in the record run).
-                lineHeight = brandSp(14) / fontScale.coerceIn(1f, 1.6f),
+                // and pushed the label out of the fixed tab
+                // ("Profile" clipped). Effective line box is 15dp
+                // for the 13sp label (UI Lane C; 14dp was the 12sp
+                // label's box and clipped glyph tops/bottoms).
+                lineHeight = brandSp(15) / fontScale.coerceIn(1f, 1.6f),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,

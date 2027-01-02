@@ -268,12 +268,14 @@ fun PosterCard(
      */
     matchPercent: Int? = null,
     /**
-     * Screen audit #7 (Nov 2026): the search results grid passes 2 —
-     * a long title gets a second line instead of truncating under a
-     * "Series" header that already says what it is. Everywhere else
-     * keeps the one-line slot (F7): rails stay uniform.
+     * Two lines by default (UI Lane C): a one-line default truncated
+     * long titles to a stub on the surfaces that never passed this
+     * (Search trending rail, Actor grid, Dashboard rail) while Home /
+     * Search / Browse already passed 2. The slot stays uniform —
+     * minLines + the heightIn floor below reserve both lines on every
+     * tile in a rail/grid, so cards never raggedly shrink.
      */
-    titleMaxLines: Int = 1,
+    titleMaxLines: Int = 2,
     /**
      * Multimovies UI/UX top-10 #3 (Dec 2026): poster-only rails — the
      * poster IS the card. No title or meta line under the poster, and the
@@ -317,8 +319,9 @@ fun PosterCard(
     showLanguageBadge: Boolean = true,
     /**
      * MovieBox Filter/Search grid (24 Dec 2026): poster speaks first —
-     * language pill top-end, season pill bottom-start, honest rating
-     * pill bottom-end, white two-line title below. Only Search/Browse
+     * language pill in the top-start badge stack, season pill
+     * bottom-start, honest rating pill bottom-end, white two-line
+     * title below. Only Search/Browse
      * grids pass true; rails keep the settled card exactly.
      */
     gridStyle: Boolean = false,
@@ -951,24 +954,18 @@ fun PosterCard(
                         .clearAndSetSemantics { },
                 )
             }
-            // Top-start badge stack: language (Home rails), premium,
-            // downloaded — one Column, in that order. The old fixed
-            // tops (32dp / 56dp) assumed 1.0x text: at large font
-            // scale each pill grows past its slot and the next pill
-            // painted over it. A Column cannot overlap at any scale.
-            // Non-Home grids keep the language pill top-end, as
-            // before; premium/downloaded still stack top-start.
-            if (languageBadgeShown && !homeRailStyle) {
-                AudioBadgeChipRow(
-                    badges = tileBadges,
-                    label = if (futureDated) "Coming soon"
-                        else TileAudioBadges.labelOrNull(post, cardAudioPreference).orEmpty(),
-                    modifier = Modifier.align(Alignment.TopEnd)
-                        .padding(end = 6.dp, top = 6.dp), // token-exempt: badge inset, same all corners
-                )
-            }
+            // Top-start badge stack: language, premium, downloaded —
+            // ONE Column on every surface, in that order (UI Lane C).
+            // The language pill used to paint top-end on non-Home
+            // grids while premium/downloaded stacked top-start, so a
+            // wide Hindi/language pill and the premium pill met in
+            // the middle of a narrow card and overlapped. A Column
+            // cannot overlap at any font scale, and the 94% width cap
+            // ellipsises a long language label inside the poster
+            // instead of running over the other badges / artwork edge.
+            // No NEW/recency badge joins this stack: it was removed
+            // deliberately (video audit issue 30, above) — do not re-add.
             val badgeStack = posterBadgeStack(
-                homeRailStyle = homeRailStyle,
                 languageShown = languageBadgeShown,
                 premiumLocked = premiumLocked,
                 isDownloaded = isDownloaded,
@@ -977,9 +974,10 @@ fun PosterCard(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .fillMaxWidth(0.94f)
                         .padding(
                             start = RaddTokens.Space.Micro,
-                            top = if (homeRailStyle) 6.dp else RaddTokens.Space.Micro, // token-exempt: badge inset
+                            top = 6.dp, // token-exempt: badge inset, same all surfaces
                         ),
                     verticalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: badge stack gap
                 ) {
@@ -1144,7 +1142,11 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 // 10sp grey; match % still leads on the For-you rail.
                 // Best target meta: year \u2022 Movie/Series left.
                 val tileMeta = if (savedMeta) savedPosterMetaLine(post) else posterMetaLine(post, matchPercent, tileBadges)
-                run {
+                // Compact card (UI Lane C): a blank meta paints no
+                // reserved empty line under the title — that blank
+                // read as huge white empty on light cards. Saved
+                // keeps its uniform two-line slot (My List grid).
+                if (tileMeta.isNotBlank() || savedMeta) {
                     Text(
                         text = tileMeta.ifBlank { " " },
                         color = if (homeRailStyle) RaddMockupMuted
@@ -1159,16 +1161,19 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 if (gridStyle) {
                     // Search/Browse cards name the top-billed cast
                     // (APK4684 flaw: season/movie cards showed no
-                    // cast). One reserved line, blank when the wire
-                    // has no cast truth, so grid rows stay even and
-                    // Home rails keep the exact mockup geometry.
-                    Text(
-                        text = posterCastLine(post) ?: " ",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // cast). No cast truth = no line at all (UI Lane
+                    // C compact): the old reserved blank line was
+                    // empty white under every cast-less card; the
+                    // grid row still sizes to its tallest cell.
+                    posterCastLine(post)?.let { castLine ->
+                        Text(
+                            text = castLine,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 progressLabel?.let { label ->
                     // Round 3 (Library): the painted line is the compact
@@ -1429,18 +1434,16 @@ internal fun posterCandidateUrls(post: Post): List<String> =
 internal enum class PosterBadge { Language, Premium, Downloaded }
 
 /**
- * Top-start badge order, pure: language first (Home rails only —
- * other grids paint it top-end, outside this stack), then premium,
- * then downloaded. The stack is a Column, so no two pills can
- * overlap at any font scale; the old fixed 32dp/56dp tops could.
+ * Top-start badge order, pure: language first on every surface,
+ * then premium, then downloaded. The stack is one Column, so no
+ * two pills can overlap at any font scale or card width.
  */
 internal fun posterBadgeStack(
-    homeRailStyle: Boolean,
     languageShown: Boolean,
     premiumLocked: Boolean,
     isDownloaded: Boolean,
 ): List<PosterBadge> = listOfNotNull(
-    PosterBadge.Language.takeIf { homeRailStyle && languageShown },
+    PosterBadge.Language.takeIf { languageShown },
     PosterBadge.Premium.takeIf { premiumLocked },
     PosterBadge.Downloaded.takeIf { isDownloaded },
 )

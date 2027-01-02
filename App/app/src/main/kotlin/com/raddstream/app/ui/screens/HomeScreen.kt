@@ -2467,9 +2467,24 @@ internal fun homeRailsWithoutSparse(rows: List<HomeSection>): List<HomeSection> 
     }
 }
 
-/** Rail cells actually painted: art rule, one cell per listKey, capped. Pure. */
+/**
+ * Rail cells actually painted: art rule, one cell per listKey AND
+ * one cell per title+year+season, capped. Pure. The second dedupe
+ * (UI Lane C) stops featured repetition inside one rail: twins
+ * filed under different work refs / card languages share no
+ * listKey, so the same title painted twice side by side. Season
+ * stays in the key, so season cards of one series never collapse;
+ * first (best-ranked) copy wins, before the cap so a twin never
+ * eats a slot.
+ */
 internal fun homeRailDisplayItems(items: List<Post>, limit: Int): List<Post> =
-    homeRailItemsWithArt(items).distinctBy { it.listKey }.take(limit)
+    homeRailItemsWithArt(items)
+        .distinctBy { it.listKey }
+        .distinctBy {
+            UserWords.titleYearKey(it.displayTitle, it.year) +
+                "|" + (it.openSeason ?: it.seasonNumber ?: 0)
+        }
+        .take(limit)
 
 /** Continue Watching lazy identity: listKey, never the raw post id
  *  (v2 rows share the 0/negative sentinel, so id+label collides). Pure. */
@@ -3216,6 +3231,7 @@ internal fun HomeCategoriesRow(
         }
         val categoriesScrollState = rememberScrollState()
         val canScrollForward by remember { derivedStateOf { categoriesScrollState.canScrollForward } }
+        val canScrollBackward by remember { derivedStateOf { categoriesScrollState.canScrollBackward } }
         val bg = MaterialTheme.colorScheme.background
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -3273,6 +3289,10 @@ internal fun HomeCategoriesRow(
                     }
                 }
             }
+            // Categories edge fades (verified UI Lane C): right
+            // fade while more chips sit off-edge, left fade once
+            // scrolled — a hard-cut chip at either edge reads as
+            // broken, not scrollable. Paint-only, taps pass through.
             if (canScrollForward) {
                 Box(
                     modifier = Modifier
@@ -3284,6 +3304,21 @@ internal fun HomeCategoriesRow(
                                 0f to Color.Transparent,
                                 0.65f to bg.copy(alpha = 0.6f),
                                 1f to bg,
+                            ),
+                        ),
+                )
+            }
+            if (canScrollBackward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(24.dp)
+                        .height(RaddTokens.Touch.MinTarget)
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to bg,
+                                0.35f to bg.copy(alpha = 0.6f),
+                                1f to Color.Transparent,
                             ),
                         ),
                 )

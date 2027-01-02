@@ -1215,7 +1215,9 @@ internal fun LiveTvChannelRow(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                // UI Lane C: long channel names get a second line
+                // instead of truncating to a stub in the list row.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clearAndSetSemantics { },
             )
@@ -1585,7 +1587,7 @@ internal fun LiveTvChannelCard(
     isDead: Boolean = false,
     /** The star tap — a nested click, so starring never plays the channel. */
     onFavoriteClick: () -> Unit = {},
-    /** Home rail (13 Dec, owner+Gemini): big logo + name 1 line, no star/meta. */
+    /** Home rail (13 Dec, owner+Gemini): big logo + name up to 2 lines, no star/meta. */
     homeRail: Boolean = false,
     isSelected: Boolean = false,
     /** Team13: past free LiveTV limit — crown badge, tap still opens Premium sheet. */
@@ -1610,7 +1612,9 @@ internal fun LiveTvChannelCard(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
         modifier = modifier
-            .then(if (homeRail) Modifier.size(width = 108.dp, height = 78.dp) else Modifier) // token-exempt: Home Live card fits logo + 1-line name
+            // 92dp: 54dp plate + gap + two 13dp name lines, so a
+            // long channel name reads whole on the Home rail too.
+            .then(if (homeRail) Modifier.size(width = 108.dp, height = 92.dp) else Modifier) // token-exempt: Home Live card fits logo + 2-line name
             .alpha(if (isDead) 0.6f else 1f)
             .shadow(
                 elevation = if (homeRail) RaddTokens.Elevation.None else RaddTokens.Elevation.Raised,
@@ -1714,7 +1718,8 @@ internal fun LiveTvChannelCard(
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = com.raddstream.app.ui.theme.brandSp(11), lineHeight = com.raddstream.app.ui.theme.brandSp(13)),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
+                    minLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1731,10 +1736,14 @@ internal fun LiveTvChannelCard(
             modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            // UI Lane C compact plate: capped at 64dp tall instead
+            // of the 16:9 aspect height (~81dp on a phone grid
+            // cell), which was mostly empty white plate around a
+            // small logo. The logo still Fits inside, uncropped.
             LiveTvLogoPlate(
                 channel = channel,
                 modifier = Modifier
-                    .fillMaxWidth().aspectRatio(CardGeometry.LIVE_WIDE_ASPECT),
+                    .fillMaxWidth().heightIn(max = 64.dp).aspectRatio(CardGeometry.LIVE_WIDE_ASPECT),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1749,7 +1758,10 @@ internal fun LiveTvChannelCard(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        // UI Lane C: two readable lines, no stub
+                        // truncation; minLines stays 1 so a short
+                        // name leaves no reserved empty line.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clearAndSetSemantics { },
                     )
@@ -2766,7 +2778,7 @@ internal fun LivePopularSlider(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = channelShortMetaLine(featured)
@@ -2864,7 +2876,7 @@ internal fun LivePopularSlider(
                                 ),
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
