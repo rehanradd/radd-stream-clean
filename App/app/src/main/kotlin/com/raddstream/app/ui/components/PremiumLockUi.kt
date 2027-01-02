@@ -200,9 +200,23 @@ fun PremiumLockSheet(
             )
             if (state.freeOptions.isNotEmpty()) {
                 Spacer(Modifier.height(RaddTokens.Space.Md))
+                // One clean line: quality bands grouped under one
+                // label ("Free quality: 720p, 480p"), never
+                // "720p quality, 480p quality"; other free options
+                // drop their own trailing "free" under "Free now:".
+                val qualityBands = state.freeOptions
+                    .filter { it.endsWith(" quality") }
+                    .map { it.removeSuffix(" quality") }
+                val otherFree = state.freeOptions
+                    .filterNot { it.endsWith(" quality") }
+                    .map { it.removeSuffix(" free") }
                 Text(
-                    text = "Free now: " +
-                        state.freeOptions.joinToString(", "),
+                    text = listOfNotNull(
+                        otherFree.takeIf { it.isNotEmpty() }
+                            ?.joinToString(", ", prefix = "Free now: "),
+                        qualityBands.takeIf { it.isNotEmpty() }
+                            ?.joinToString(", ", prefix = "Free quality: "),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,

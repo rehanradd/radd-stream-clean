@@ -249,8 +249,11 @@ internal fun cleartextAuthGuardInterceptor(isFallbackSession: Boolean): Intercep
  * (App/AGENTS.md §3). If a future build adds a logger, it must be a redacting one, not the
  * stock interceptor.
  *
- * There is also no `If-None-Match` / ETag handling: the v1 server sends no ETag, and the v2
- * contract's ETag/304 support is not served yet — see `models/EndpointGaps.kt`.
+ * Remote-config ETag/304 is handled explicitly by RemoteConfigWatcher
+ * (its own If-None-Match), never by the disk cache: the live config
+ * response carries `Cache-Control: no-cache` + ETag + identity Vary,
+ * so RaddStreamApi sends request `Cache-Control: no-store` to keep
+ * OkHttp's CacheInterceptor from storing/revalidating it (Lane A v95).
  *
  * Feel-instant S1 (Nov 2026): the client DOES carry a 50 MB disk cache
  * ([httpCache], provided by [HttpCacheModule]) with two interceptors — a

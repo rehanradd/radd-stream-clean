@@ -364,6 +364,24 @@ interface RaddStreamApi {
     suspend fun getRemoteConfig(
         @Query("slim") slim: Int = 3,
         @Header("If-None-Match") ifNoneMatch: String? = null,
+        // Lane A (v95 Premium load failure): remote-config must
+        // never enter or be served from the OkHttp disk cache.
+        // HttpCache's allowlist already excludes this path, but
+        // that only stops the app interceptors forcing max-age:
+        // the live response itself carries
+        // `Cache-Control: no-cache` + a weak ETag + a Vary list
+        // naming identity/IP/country headers, so OkHttp's own
+        // CacheInterceptor stores the body and the next direct
+        // caller (Premium, etag=null) silently becomes a
+        // conditional revalidation whose 304 merge, vary match
+        // and cache-entry lifetime are all outside this code's
+        // control (generation purge evictAll races it too).
+        // A request `no-store` makes CacheStrategy bypass any
+        // stored candidate and Cache.put refuse the response,
+        // while the watcher's explicit If-None-Match still
+        // revalidates at the server (verified live: 304 with
+        // request no-store, 200 full body without a condition).
+        @Header("Cache-Control") cacheControl: String = "no-store",
     ): retrofit2.Response<okhttp3.ResponseBody>
 
     /** Signed home-packet manifest; never cached, identity-free. */

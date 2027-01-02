@@ -2302,19 +2302,69 @@ open class CatalogRepository @Inject constructor(
      * watcher would refuse (unsigned, body-tampered, or cleartext server).
      */
     suspend fun getRemoteConfig(): VipRemoteConfig {
-        val result = getRemoteConfigConditional(null)
-        val config = result.config
-            ?: throw java.io.IOException("remote-config empty body")
-        val server = runCatching { apiProvider.currentBaseUrl() }
-            .getOrDefault("")
-        if (!server.startsWith("https://") || !result.bodyValid ||
-            !com.raddstream.app.data.ConfigSafety.configSignatureValid(
-                config.configSafety?.blockVersion,
-                config.configSafety?.signatureSha256,
-                config.configSafety?.configSignature,
-            )
-        ) throw java.io.IOException("remote-config signature refused")
-        return config
+        try {
+            var result = getRemoteConfigConditional(null)
+            // A 304 to a caller that sent no condition can only
+            // come from a cache layer answering for us; it carries
+            // no body to paint. Ask once more (the request now
+            // bypasses the disk cache) instead of failing Premium
+            // with an empty-body error.
+            if (result.notModified) {
+                Log.w("RaddConfig",
+                    "direct config 304 without etag; retrying full")
+                result = getRemoteConfigConditional(null)
+            }
+            val config = result.config
+                ?: throw java.io.IOException("remote-config empty body")
+            val server = runCatching { apiProvider.currentBaseUrl() }
+                .getOrDefault("")
+            if (!server.startsWith("https://")) {
+                throw java.io.IOException("remote-config https refused")
+            }
+            if (!result.bodyValid ||
+                !com.raddstream.app.data.ConfigSafety.configSignatureValid(
+                    config.configSafety?.blockVersion,
+                    config.configSafety?.signatureSha256,
+                    config.configSafety?.configSignature,
+                )
+            ) throw java.io.IOException("remote-config signature refused")
+            return config
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ex: Exception) {
+            // The Premium error card discards the cause; log the
+            // class/code only (never a body, handle or header
+            // value) so a device failure is diagnosable.
+            Log.w("RaddConfig", "direct config failed: " +
+                ex.javaClass.simpleName + " " +
+                (ex.message?.take(80) ?: ""))
+            // A signature/https refusal is a trust verdict and is
+            // never masked. A transport/empty/HTTP failure may
+            // serve the watcher's last-good body instead: it was
+            // stored only after the same full verification, and
+            // the v1 signature is re-checked here before paint.
+            val trustRefusal = ex.message?.contains("refused") == true
+            if (!trustRefusal) {
+                val server = runCatching { apiProvider.currentBaseUrl() }
+                    .getOrDefault("")
+                val lastGood = runCatching { lastGoodRemoteConfig() }
+                    .getOrNull()?.config?.sanitized()
+                if (lastGood != null && server.startsWith("https://") &&
+                    lastGood.success && !lastGood.settingsUnavailable &&
+                    com.raddstream.app.data.ConfigSafety
+                        .configSignatureValid(
+                            lastGood.configSafety?.blockVersion,
+                            lastGood.configSafety?.signatureSha256,
+                            lastGood.configSafety?.configSignature,
+                        )
+                ) {
+                    Log.w("RaddConfig",
+                        "direct config failed; serving last-good")
+                    return lastGood
+                }
+            }
+            throw ex
+        }
     }
 
     /** INTERNAL Host Debug upload; returns HTTP code, ack only. */
@@ -2404,7 +2454,7 @@ open class CatalogRepository @Inject constructor(
             }
         }
         val parsed = raw?.let {
-            runCatching {
+            try {
                 // MUST be buildRaddGson(), never plain Gson(): the
                 // slim=3 items{} Post rows send INTEGER 0/1 for
                 // Boolean? flags (is_animated/subtitled/
@@ -2414,15 +2464,24 @@ open class CatalogRepository @Inject constructor(
                 // adapters in RaddGson.kt exist for exactly this.
                 com.raddstream.app.network.buildRaddGson().fromJson(
                     it, VipRemoteConfig::class.java)
-            }.getOrNull()
+            } catch (ex: Exception) {
+                // Class only: a parse failure must be visible in
+                // device logs instead of reading as an empty body.
+                Log.w("RaddConfig", "config parse failed slim=" +
+                    slim + " bytes=" + it.length + " " +
+                    ex.javaClass.simpleName)
+                null
+            }
         }
         // Direct callers (Premium payment page) get the same
         // null-normalization the watcher applies; without it an
         // explicit JSON null in payments{} NPEs in withConfig and
         // reads as "Could not load payment details".
         val body = parsed?.sanitized()?.withResolvedSections()
-        // v2 body binding recomputed from raw wire object;
-        // present-but-invalid refuses in the watcher.
+        // v2/v3 body binding recomputed from raw wire object;
+        // present-but-invalid refuses in the watcher and in
+        // getRemoteConfig. Parsed-null keeps bodyValid=true by
+        // the old contract (callers refuse on the null body).
         val bodyValid = parsed == null ||
             com.raddstream.app.data.ConfigSafety.configBodyValid(
                 raw, parsed.configSafety?.blockVersion,
@@ -2431,6 +2490,10 @@ open class CatalogRepository @Inject constructor(
                 parsed.configSafety?.bodySha256V3,
                 parsed.configSafety?.bodySignatureV3,
             )
+        if (parsed != null && !bodyValid) {
+            Log.w("RaddConfig",
+                "config body binding invalid slim=" + slim)
+        }
         // Blank etag = no fingerprint: storing it would send an
         // empty If-None-Match next poll. Weak (W/) etags ride
         // as-is — If-None-Match uses weak comparison.

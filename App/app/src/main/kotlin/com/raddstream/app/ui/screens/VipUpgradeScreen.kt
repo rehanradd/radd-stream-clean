@@ -305,9 +305,18 @@ private fun PremiumPlanCard(state: VipUiState) {
         ) {
             Text("Free vs Premium", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            if (design.premiumTrialEnabled && design.premiumTrialDays > 0 && !state.isVip && !state.isExpired) {
+            val trialDaysLeft = state.trialDaysLeft ?: 0
+            if ((state.isTrial && !state.isVip && trialDaysLeft > 0) ||
+                (design.premiumTrialEnabled && design.premiumTrialDays > 0 && !state.isVip && !state.isExpired)
+            ) {
                 Text(
-                    "New users get Premium free for ${design.premiumTrialDays} days.",
+                    if (state.isTrial && !state.isVip && trialDaysLeft > 0) {
+                        "Your free trial is on — $trialDaysLeft " +
+                            if (trialDaysLeft == 1) "day left." else "days left."
+                    } else {
+                        "New users get Premium free for ${design.premiumTrialDays} " +
+                            if (design.premiumTrialDays == 1) "day." else "days."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -360,7 +369,9 @@ private fun EntitlementCard(
 
     val planName = when {
         state.isTrial && state.isVip -> "Free trial"
-        state.isExpired -> if (state.trialSecondsLeft != null) "Trial ended" else "Premium expired"
+        // Paid expiry wins: an old trial record must not relabel
+        // a paid Premium that ran out as "Trial ended".
+        state.isExpired -> if (state.paidExpired) "Premium expired" else "Trial ended"
         else -> "Premium"
     }
 
@@ -396,8 +407,13 @@ private fun EntitlementCard(
 
                 if (state.isExpired) {
                     Text(
-                        if (until > 0L) "Ended " + validThroughLabel(until).removePrefix("Valid Through ")
-                        else "Your Premium has ended. Renew to unlock everything again.",
+                        if (state.paidExpired) {
+                            "Ended " + validThroughLabel(until).removePrefix("Valid Through ") +
+                                ". Renew to unlock everything again."
+                        } else {
+                            "Your free trial has ended. " +
+                                "Get Premium to unlock everything again."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -405,7 +421,7 @@ private fun EntitlementCard(
                     if (state.isTrial) {
                         val days = state.trialDaysLeft ?: 0
                         Text(
-                            "Free trial — " + if (days == 1) "1 day left" else "$days days left",
+                            if (days == 1) "1 day left" else "$days days left",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -464,8 +480,7 @@ private fun EntitlementCard(
                     }
                 } else {
                     Text(
-                        "We have received your payment and are verifying it. " +
-                            "Premium turns on here by itself once your payment is confirmed.",
+                        "We have received your payment and are verifying it.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -628,8 +643,8 @@ private fun RewardedVipSection(hours: Int, expiresAt: Long, onActivatePass: () -
                 )
             } else {
                 Text(
-                    "Watch a short ad to get $hours hours of Premium on this phone — " +
-                        "no ads and downloads.",
+                    "Watch a short ad to get Premium on this phone, " +
+                        "with no ads and downloads included.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

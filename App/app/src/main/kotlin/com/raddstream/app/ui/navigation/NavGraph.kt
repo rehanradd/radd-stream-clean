@@ -1039,13 +1039,10 @@ fun RaddStreamNavGraph(
                 title = "Premium",
                 message = "Free My List holds ${design.premiumFreeMyListLimit} titles. " +
                     "Premium removes the limit.",
-                // Limit 0 = zero free titles, not unlimited; offer no
-                // free option rather than "0 free titles".
-                freeOptions = if (design.premiumFreeMyListLimit > 0) {
-                    listOf("${design.premiumFreeMyListLimit} free titles")
-                } else {
-                    emptyList()
-                },
+                // No green free line: it only repeated the limit
+                // the message just named (and "free now" reads
+                // wrong when the list is full).
+                freeOptions = emptyList(),
             ),
             onDismiss = { premiumLimitSheet = false },
             onOpenPremium = {
@@ -1068,11 +1065,9 @@ fun RaddStreamNavGraph(
                 title = "Premium",
                 message = "Free downloads are full. Delete a download " +
                     "or get Premium for unlimited downloads.",
-                freeOptions = if (design.premiumFreeDownloadLimit > 0) {
-                    listOf("${design.premiumFreeDownloadLimit} free downloads")
-                } else {
-                    emptyList()
-                },
+                // No green free line: the downloads are full, so
+                // "Free now: N free downloads" contradicted it.
+                freeOptions = emptyList(),
             ),
             onDismiss = { downloadPremiumSheet = false },
             onOpenPremium = {

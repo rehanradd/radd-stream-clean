@@ -277,7 +277,21 @@ data class VipRemoteConfig(
         ads = ads ?: VipRemoteAds(),
         engagement = engagement ?: VipRemoteEngagement(),
         hostDebug = hostDebug ?: HostDebugRemoteConfig(),
-        sections = (sections as List<PanelSection?>?)?.filterNotNull() ?: emptyList(),
+        // Element fields too: slim=3 sections carry ids but no
+        // items, full sections carry items but no ids, and Gson
+        // leaves the absent non-null list null (constructor
+        // defaults are bypassed) for the next reader to NPE on.
+        sections = (sections as List<PanelSection?>?)?.filterNotNull()
+            ?.map { sec ->
+                sec.copy(
+                    key = sec.key ?: "",
+                    title = sec.title ?: "",
+                    items = (sec.items as List<Post?>?)
+                        ?.filterNotNull() ?: emptyList(),
+                    ids = (sec.ids as List<Int?>?)
+                        ?.filterNotNull() ?: emptyList(),
+                )
+            } ?: emptyList(),
         items = (items as Map<String, com.raddstream.app.network.models.Post?>?)
             ?.filterValues { it != null }
             ?.mapValues { it.value!! } ?: emptyMap(),
@@ -807,14 +821,38 @@ data class PanelSection(
 )
 
 /** Rebuild full sections from slim=2 id refs; full wire passes through. */
+@Suppress("UNNECESSARY_SAFE_CALL", "UNCHECKED_CAST")
 fun VipRemoteConfig.withResolvedSections(): VipRemoteConfig {
-    if (items.isEmpty() || sections.none { it.ids.isNotEmpty() }) return this
+    // Gson-null safe even when a caller skipped sanitized():
+    // absent items/sections/ids decode as null, not empty.
+    val safeItems = (items as Map<String, Post?>?)
+        ?.filterValues { it != null }?.mapValues { it.value!! }
+        ?: emptyMap()
+    val safeSections = (sections as List<PanelSection?>?)
+        ?.filterNotNull() ?: emptyList()
+    fun idsOf(sec: PanelSection): List<Int> =
+        (sec.ids as List<Int?>?)?.filterNotNull() ?: emptyList()
+    if (safeItems.isEmpty() || safeSections.none { idsOf(it).isNotEmpty() }) {
+        return if (safeItems === items && safeSections === sections) this
+        else copy(items = safeItems, sections = safeSections).also {
+            it.premiumTrialDays = premiumTrialDays
+            it.premiumFreeEpisodes = premiumFreeEpisodes
+            it.premiumFreeQualityCap = premiumFreeQualityCap
+            it.premiumFreeDownloadLimit = premiumFreeDownloadLimit
+            it.premiumFreeMyListLimit = premiumFreeMyListLimit
+            it.premiumFreeLiveTvLimit = premiumFreeLiveTvLimit
+            it.premiumPriceText = premiumPriceText
+            it.premiumTrialEnabled = premiumTrialEnabled
+            it.packet = packet
+        }
+    }
     // copy() drops body vars (packet/premium plan); re-attach like
     // sanitized() does, or slim=3 silently loses them.
-    return copy(sections = sections.map { sec ->
-        if (sec.ids.isEmpty()) sec
-        else sec.copy(items = sec.ids.mapNotNull { id ->
-            items[id.toString()]?.let { post ->
+    return copy(sections = safeSections.map { sec ->
+        val secIds = idsOf(sec)
+        if (secIds.isEmpty()) sec
+        else sec.copy(items = secIds.mapNotNull { id ->
+            safeItems[id.toString()]?.let { post ->
                 post.copy(
                     workRef = post.workRef ?: "sample-$id",
                     bestQuality = post.bestQuality ?: post.qualityMax,

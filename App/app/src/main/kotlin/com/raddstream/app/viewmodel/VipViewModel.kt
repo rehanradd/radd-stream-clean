@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import android.util.Log
 import com.raddstream.app.data.entitledNow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -257,12 +259,17 @@ data class VipUiState(
     val isTrial: Boolean get() = (trialSecondsLeft ?: 0.0) > 0.0
     val trialDaysLeft: Int? get() = trialSecondsLeft?.takeIf { it > 0.0 }
         ?.let { DeviceTrial.daysRemaining(it) }
-    /** Had Premium/trial, now ended. Cached vip=true past vipUntil counts. */
-    val isExpired: Boolean get() = !isVip && (
+    /** Paid Premium ran out (a vipUntil in the past). */
+    val paidExpired: Boolean get() =
         (entitlement?.vipUntil ?: 0.0) > 0.0 &&
-            (entitlement?.vipUntil ?: 0.0) * 1000.0 <= com.raddstream.app.data.TrustedClock.nowMs() ||
-            (trialSecondsLeft != null && trialSecondsLeft <= 0.0)
-        )
+            (entitlement?.vipUntil ?: 0.0) * 1000.0 <= com.raddstream.app.data.TrustedClock.nowMs()
+
+    /** Free trial ran out; null trialSecondsLeft = never granted. */
+    val trialEnded: Boolean get() =
+        trialSecondsLeft != null && trialSecondsLeft <= 0.0
+
+    /** Had Premium/trial, now ended. Cached vip=true past vipUntil counts. */
+    val isExpired: Boolean get() = !isVip && (paidExpired || trialEnded)
 
     /** The zone the server published, if any. */
     val hasRewardedZone: Boolean get() = rewardedZoneId.isNotBlank()
@@ -451,7 +458,17 @@ class VipViewModel @Inject constructor(
                 _uiState.update { current -> current.withConfig(config) }
                 prefillStoredDraft()
                 loadMyPayments()
+            } catch (cancelled: CancellationException) {
+                // Never paint a load error for a cancelled load:
+                // CancellationException is an Exception, so the
+                // generic catch below used to turn scope/call
+                // cancellation into "Could not load payment
+                // details." on a screen that was still showing.
+                throw cancelled
             } catch (ex: Exception) {
+                Log.w("RaddConfig", "premium config load failed: " +
+                    ex.javaClass.simpleName + " " +
+                    (ex.message?.take(80) ?: ""))
                 _uiState.update {
                     it.copy(
                         isLoading = false,

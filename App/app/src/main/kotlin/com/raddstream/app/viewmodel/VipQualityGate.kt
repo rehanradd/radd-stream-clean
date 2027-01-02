@@ -604,15 +604,24 @@ data class PremiumLockSheetState(
             }
             val free = freeOptions.map { it.trim() }
                 .filter { it.isNotEmpty() }.distinct()
+            // A full free-download limit is not a locked thing:
+            // "Free downloads full (3) is part of Premium" was
+            // broken grammar, and listing the full limit as a
+            // free option contradicted it. Same wording as the
+            // NavGraph download-limit sheet; no free line.
+            if (what.startsWith("Free downloads full")) {
+                return PremiumLockSheetState(
+                    title = "Premium",
+                    message = "Your free downloads are full. " +
+                        "Delete a download or get Premium for " +
+                        "unlimited downloads.",
+                )
+            }
+            // The sheet's green line lists the free options once;
+            // the message must not repeat the same list.
             return PremiumLockSheetState(
                 title = "Premium",
-                message = "$what is part of Premium. " +
-                    if (free.isEmpty()) {
-                        "Get Premium to watch it."
-                    } else {
-                        "You can still watch free: " +
-                            free.joinToString(", ") + "."
-                    },
+                message = "$what is part of Premium.",
                 freeOptions = free,
             )
         }
