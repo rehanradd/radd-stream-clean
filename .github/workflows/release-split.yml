@@ -37,6 +37,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release-split:
+    # Signed splits only from main (see android-ci release-arm64).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

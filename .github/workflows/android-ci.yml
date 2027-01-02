@@ -67,7 +67,9 @@ jobs:
   # this job passes no KEYSTORE_BASE64 — interim only, never a store
   # release. Only the arm64-v8a split is uploaded and size-gated.
   release-arm64:
-    if: github.event_name != 'pull_request'
+    # Release signing secrets only ever run on main: a dispatch
+    # from any other branch must not mint a release-signed APK.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
