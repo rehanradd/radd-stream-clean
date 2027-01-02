@@ -33,6 +33,11 @@
          grants video-only access (READ_MEDIA_VIDEO); older releases use the storage
          permission, capped at 32 because 33+ replaces it. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Android 14+ limited access: without this declaration the system
+         never offers "select videos" for the local library, only all-or-
+         nothing. LocalFilesScreen treats it as read access to the
+         selected videos. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -66,6 +71,12 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- Voice search: SearchScreen.isVoiceSearchAvailable queries
+             RECOGNIZE_SPEECH handlers; Android 11+ package visibility
+             hides them without this, so the mic never appeared. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <!-- Foldable/tablet: declare large screens + any density so the
@@ -79,6 +90,7 @@
     <application
         android:name=".RaddStreamApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/brand_app_name_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -90,14 +102,24 @@
         android:resizeableActivity="true"
         android:largeHeap="true">
 
-        <!-- WorkManager's default initializer is removed so the Hilt worker
-             factory (RaddStreamApplication) supplies the workers: without
-             this, WorkManager starts on its own factory and a @HiltWorker
-             fails to construct at the first periodic run. -->
+        <!-- Only WorkManager's default initializer is removed so the Hilt
+             worker factory (RaddStreamApplication) supplies the workers:
+             without this, WorkManager starts on its own factory and a
+             @HiltWorker fails to construct at the first periodic run.
+             The provider itself must stay: removing it (the old
+             tools:node="remove" on the provider) also removed
+             ProfileInstaller's initializer, so the bundled baseline
+             profile was never installed on direct-APK installs. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
-            tools:node="remove" />
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <!-- Analytics consent (H-2, 2026-11-24): Firebase collection defaults OFF.
              The first-run dialog promises "nothing is counted, nothing is sent" on a

@@ -2295,10 +2295,27 @@ open class CatalogRepository @Inject constructor(
         )
     }
 
-    /** Live VIP prices and payment handles; slim=2 id-ref wire, resolved here. */
-    suspend fun getRemoteConfig(): VipRemoteConfig =
-        getRemoteConfigConditional(null).config
+    /**
+     * Live VIP prices and payment handles; slim=2 id-ref wire, resolved here.
+     * Same trust gate as RemoteConfigWatcher: direct callers (Vip/Settings/
+     * Help/HostDebug) must never paint prices/handles from a body the
+     * watcher would refuse (unsigned, body-tampered, or cleartext server).
+     */
+    suspend fun getRemoteConfig(): VipRemoteConfig {
+        val result = getRemoteConfigConditional(null)
+        val config = result.config
             ?: throw java.io.IOException("remote-config empty body")
+        val server = runCatching { apiProvider.currentBaseUrl() }
+            .getOrDefault("")
+        if (!server.startsWith("https://") || !result.bodyValid ||
+            !com.raddstream.app.data.ConfigSafety.configSignatureValid(
+                config.configSafety?.blockVersion,
+                config.configSafety?.signatureSha256,
+                config.configSafety?.configSignature,
+            )
+        ) throw java.io.IOException("remote-config signature refused")
+        return config
+    }
 
     /** INTERNAL Host Debug upload; returns HTTP code, ack only. */
     suspend fun uploadHostDebugReport(
@@ -2364,7 +2381,28 @@ open class CatalogRepository @Inject constructor(
             return ConditionalConfig(null, etag, true, slim)
         }
         if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
-        val raw = resp.body()?.string()
+        // Cap before parse/canonicalise: live slim bodies are ~10-50 KB;
+        // an unbounded body (hostile/MITM server) must not OOM the phone
+        // or feed exponent/nesting bombs into the canonical recompute.
+        val raw = resp.body()?.let { rb ->
+            if (rb.contentLength() > MAX_CONFIG_BYTES) {
+                rb.close()
+                throw java.io.IOException("remote-config body too large")
+            }
+            rb.byteStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (out.size() + n > MAX_CONFIG_BYTES) {
+                        throw java.io.IOException("remote-config body too large")
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
+        }
         val parsed = raw?.let {
             runCatching {
                 // MUST be buildRaddGson(), never plain Gson(): the
@@ -2405,6 +2443,7 @@ open class CatalogRepository @Inject constructor(
 
     companion object {
         private const val HTTP_OK = 200
+        private const val MAX_CONFIG_BYTES = 2 * 1024 * 1024
 
         /** F9 (Batch B): the in-memory post cache's cap — see [CatalogRepository.cachePosts]. */
         private const val POST_CACHE_MAX = 500

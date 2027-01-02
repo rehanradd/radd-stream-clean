@@ -732,7 +732,12 @@ fun DetailScreen(
         val controllingExisting = controllingExistingAllowed &&
             (state.downloadedUri != null ||
                 downloadProgressState.value.progress != null)
-        if (!controllingExisting &&
+        // Admin-door premium title: a NEW download answers with the
+        // sheet like primary Play does (controlling an existing
+        // download stays ungated, as above).
+        if (!controllingExisting && premiumAccessLocked) {
+            showPremiumSheet("This title", emptyList())
+        } else if (!controllingExisting &&
             (targetSeason?.let { season ->
                 PremiumLockPolicy.targetLocked(
                     design.premiumEnabled, premiumIsVip, design.premiumForAll,
@@ -753,7 +758,9 @@ fun DetailScreen(
     fun guardPremiumEpisode(
         season: Int, episode: Int, action: () -> Unit,
     ) {
-        if (PremiumLockPolicy.episodeLocked(
+        if (premiumAccessLocked) {
+            showPremiumSheet("This title", emptyList())
+        } else if (PremiumLockPolicy.episodeLocked(
                 design.premiumEnabled, premiumIsVip,
                 design.premiumForAll, premiumRules,
                 premiumTitleId, season, episode)
@@ -1334,7 +1341,7 @@ fun DetailScreen(
                 onPlayPack = { print ->
                     // The pack holds every episode: Season 1's free
                     // episodes never unlock the whole file.
-                    if (PremiumLockPolicy.packLocked(
+                    if (premiumAccessLocked || PremiumLockPolicy.packLocked(
                             design.premiumEnabled, premiumIsVip,
                             design.premiumForAll, premiumRules,
                             premiumTitleId, print.season ?: 0,
@@ -1349,7 +1356,7 @@ fun DetailScreen(
                     }
                 },
                 onDownloadPack = { print ->
-                    if (PremiumLockPolicy.packLocked(
+                    if (premiumAccessLocked || PremiumLockPolicy.packLocked(
                             design.premiumEnabled, premiumIsVip,
                             design.premiumForAll, premiumRules,
                             premiumTitleId, print.season ?: 0,
@@ -1542,7 +1549,8 @@ fun DetailScreen(
                 // Exact sheet target: a free episode of a locked
                 // title plays; a locked episode of a free title
                 // answers with the sheet (Team5 lane12).
-                if (PremiumLockPolicy.qualityLocked(
+                if (premiumAccessLocked ||
+                    PremiumLockPolicy.qualityLocked(
                         design.premiumEnabled, premiumIsVip,
                         design.premiumForAll, premiumRules, option.band) ||
                     PremiumLockPolicy.targetLocked(
@@ -1558,7 +1566,8 @@ fun DetailScreen(
                 }
             },
             onDownloadOption = { option ->
-                if (PremiumLockPolicy.qualityLocked(
+                if (premiumAccessLocked ||
+                    PremiumLockPolicy.qualityLocked(
                         design.premiumEnabled, premiumIsVip,
                         design.premiumForAll, premiumRules, option.band) ||
                     PremiumLockPolicy.targetLocked(
@@ -1630,7 +1639,8 @@ fun DetailScreen(
             episodeDownloadable = viewModel::episodeHasDownloadCopy,
             onSelectEpisodes = viewModel::openBatchDownloadSheet,
             onStartBatch = { band, targets ->
-                if (PremiumLockPolicy.qualityLocked(
+                if (premiumAccessLocked ||
+                    PremiumLockPolicy.qualityLocked(
                         design.premiumEnabled, premiumIsVip,
                         design.premiumForAll, premiumRules, band) ||
                     PremiumLockPolicy.batchLocked(
@@ -2864,6 +2874,11 @@ internal fun DetailContent(
         // locked episode. Tapping a box selects it; Play Now plays
         // the selection. No duplicate episode rows below.
         if (isSeries && !post.isFutureDated) {
+            // Admin-door premium title crowns every episode chip,
+            // and lock paint fails closed while entitlement is
+            // unknown — same truth as the tap guards above.
+            val premiumAccessLockedForChips = !premiumViewerIsVip() &&
+                !design.premiumForAll && post.isPremiumTitleAccess
             val selectedSeason = detailSelectedSeason
             if (selectedSeason != null) {
                 if (selectedSeason.episodes.isEmpty()) {
@@ -2913,9 +2928,10 @@ internal fun DetailContent(
                                     if (alreadyOnItsWay) {
                                         pendingEpisodeSwitch = null
                                     } else {
-                                    val tappedLocked = PremiumLockPolicy.episodeLocked(
+                                    val tappedLocked = premiumAccessLockedForChips ||
+                                        PremiumLockPolicy.episodeLocked(
                                         design.premiumEnabled,
-                                        adViewer.isPremium || adViewer.isTrial,
+                                        premiumViewerIsVip(),
                                         design.premiumForAll,
                                         design.premiumRules(),
                                         post.id,
@@ -2969,9 +2985,10 @@ internal fun DetailContent(
                                             ?.let { ep.numberWithinSeason to it }
                                     }.toMap(),
                                 lockedEpisodes = seasonEpisodeNumbers.filter { episode ->
+                                    premiumAccessLockedForChips ||
                                     PremiumLockPolicy.episodeLocked(
                                         design.premiumEnabled,
-                                        adViewer.isPremium || adViewer.isTrial,
+                                        premiumViewerIsVip(),
                                         design.premiumForAll,
                                         design.premiumRules(),
                                         post.id,

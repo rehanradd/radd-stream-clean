@@ -66,6 +66,11 @@ object DeepLinks {
 
     fun browseUri(type: String?): String = Brand.deepLinkUri("browse/${type ?: "all"}")
 
+    /** True only for an https URI on our own share host. */
+    fun isOurShareUri(uri: String): Boolean =
+        uri.startsWith("${shareBase()}/") ||
+            uri.startsWith(legacySharePrefix())
+
     fun parse(uri: String): DeepLink? {
         val prefix = "${Brand.deepLinkScheme}://"
         val sharePrefix = "${shareBase()}/"
@@ -79,18 +84,42 @@ object DeepLinks {
             uri.startsWith(sharePrefix) -> uri.removePrefix(sharePrefix)
             else -> return null
         }
-        val segments = path.trimStart('/')
+        // Exact shapes only: extra segments, non-positive ids, and
+        // unbounded handle/title/type are spoof surface, not links
+        // this app ever shares (share*Uri above emits exactly these).
+        // Chat apps/browsers append ?utm=... / #fragment to shared
+        // links; without stripping, detail/123?utm=x failed toIntOrNull
+        // and a good share landed on the dead-link screen.
+        val cleanPath = path.substringBefore('?').substringBefore('#')
+        val segments = cleanPath.trimStart('/').trimEnd('/')
             .split("/").map { decodeRouteArg(it) }
         return when (segments.firstOrNull()) {
-            "detail" -> segments.getOrNull(1)?.toIntOrNull()?.let { DeepLink.Detail(it) }
-            "stream" -> if (segments.size >= 3 && segments[1].isNotBlank() && segments[2].isNotBlank()) {
+            "detail" -> if (segments.size == 2) {
+                segments[1].toIntOrNull()?.takeIf { it > 0 }
+                    ?.let { DeepLink.Detail(it) }
+            } else null
+            "stream" -> if (segments.size == 3 &&
+                segments[1].isNotBlank() && segments[1].length <= 200 &&
+                segments[1].none { it.isISOControl() } &&
+                segments[2].isNotBlank() && segments[2].length <= 200 &&
+                segments[2].none { it.isISOControl() }
+            ) {
                 DeepLink.Stream(segments[1], segments[2])
             } else {
                 null
             }
-            "browse" -> when (val type = segments.getOrNull(1)) {
-                null -> DeepLink.Browse(null)
-                else -> type.takeIf { it.isNotBlank() }?.let { DeepLink.Browse(it) }
+            "browse" -> when {
+                segments.size == 1 -> DeepLink.Browse(null)
+                segments.size == 2 -> segments[1]
+                    .takeIf {
+                        it.isNotBlank() && it.length <= 40 &&
+                            it.all { ch ->
+                                ch.isLetterOrDigit() || ch == '_' ||
+                                    ch == '-' || ch == ' '
+                            }
+                    }
+                    ?.let { DeepLink.Browse(it) }
+                else -> null
             }
             else -> null
         }

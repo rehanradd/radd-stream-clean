@@ -2089,7 +2089,15 @@ class HlsFileDownloader(
                         r.errorKind == DeviceDownloadErrorKind.HOST_REFUSED
                     if (!retryable || transientAttempt >= 2) return r
                     transientAttempt++
-                    sleeper(400L * transientAttempt)
+                    // 403 host-refused: 400ms retries across the
+                    // segment window hammer a refusing host and
+                    // deepen the refusal (429 already waits on the
+                    // rate-limit gate above).
+                    sleeper(
+                        if (r.errorKind == DeviceDownloadErrorKind.HOST_REFUSED)
+                            2_000L * transientAttempt
+                        else 400L * transientAttempt,
+                    )
                 }
             }
         }

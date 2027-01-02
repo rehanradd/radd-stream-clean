@@ -2191,6 +2191,16 @@ internal fun HomeContent(
                                     Text("Browse titles")
                                 }
                                 Spacer(Modifier.height(RaddTokens.Space.Sm))
+                                // Empty catalog is usually a failed
+                                // load that answered empty: Browse
+                                // loops back here, Retry is the exit.
+                                OutlinedButton(
+                                    shape = RaddTokens.Shape.Pill,
+                                    onClick = onRefresh,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("Retry")
+                                }
                             }
                         },
                     )

@@ -116,7 +116,7 @@ import com.raddstream.app.data.cache.CacheTaskEntity
         CatalogCardEntity::class,
         CatalogIndexMetaEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -509,6 +509,16 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `catalog_index_meta` (" +
                         "`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+                )
+            }
+        }
+
+        /** Version 21: popularity index for catalog_cards top-poster query. */
+        val MIGRATION_20_21: Migration = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_catalog_cards_popularity` " +
+                        "ON `catalog_cards` (`popularity`)",
                 )
             }
         }

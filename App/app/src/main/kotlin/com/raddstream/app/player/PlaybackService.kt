@@ -906,6 +906,9 @@ class PlaybackService : MediaSessionService() {
             .setSeekBackIncrementMs(MX_SKIP_MS)
             .setSeekForwardIncrementMs(MX_SKIP_MS)
             .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)
+            // Headphone/BT unplug must pause, not blast the speaker
+            // (Media3 default is false; no noisy handling existed).
+            .setHandleAudioBecomingNoisy(true)
             .build()
         // Giants instant lane: Media3 playlist-next preload, five
         // seconds of the next item, started only when nothing is

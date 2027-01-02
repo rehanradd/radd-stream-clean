@@ -953,6 +953,8 @@ internal fun SettingsContent(
                                 planVipUntilMillis = state.planVipUntilMillis,
                                 planPaymentPending = state.planPaymentPending,
                                 trialDays = state.account.trialDays,
+                                freeQualityCap = com.raddstream.app.ui.theme
+                                    .LocalAppDesign.current.premiumFreeQualityCap,
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
@@ -1955,17 +1957,42 @@ internal fun SettingsContent(
                             design.supportTitle.ifBlank { "Support" } +
                                 ": " + design.supportText,
                             style = settingsHelperStyle())
+                        // Launch truth: privacyUrl/termsUrl/supportEmail were
+                        // parsed + safety-validated but painted as dead text,
+                        // so a published policy could never be opened.
+                        val aboutUriHandler = LocalUriHandler.current
                         if (design.supportEmail.isNotBlank()) Text(
                             design.supportEmail,
-                            style = settingsHelperStyle())
-                        if (design.privacyText.isNotBlank()) Text(
+                            style = settingsHelperStyle(),
+                            modifier = Modifier.heightIn(min = 48.dp).clickable(
+                                role = Role.Button,
+                                onClickLabel = "Email support",
+                            ) {
+                                runCatching {
+                                    aboutUriHandler.openUri("mailto:" + design.supportEmail.trim())
+                                }
+                            },
+                        )
+                        if (design.privacyText.isNotBlank() || design.privacyUrl.isNotBlank()) Text(
                             design.privacyTitle.ifBlank { "Privacy" } +
-                                ": " + design.privacyText,
-                            style = settingsHelperStyle())
-                        if (design.termsText.isNotBlank()) Text(
+                                if (design.privacyText.isNotBlank()) ": " + design.privacyText else "",
+                            style = settingsHelperStyle(),
+                            modifier = if (design.privacyUrl.isNotBlank()) Modifier.heightIn(min = 48.dp).clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open privacy policy",
+                            ) { runCatching { aboutUriHandler.openUri(design.privacyUrl.trim()) } }
+                            else Modifier,
+                        )
+                        if (design.termsText.isNotBlank() || design.termsUrl.isNotBlank()) Text(
                             design.termsTitle.ifBlank { "Terms" } +
-                                ": " + design.termsText,
-                            style = settingsHelperStyle())
+                                if (design.termsText.isNotBlank()) ": " + design.termsText else "",
+                            style = settingsHelperStyle(),
+                            modifier = if (design.termsUrl.isNotBlank()) Modifier.heightIn(min = 48.dp).clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open terms",
+                            ) { runCatching { aboutUriHandler.openUri(design.termsUrl.trim()) } }
+                            else Modifier,
+                        )
                         if (design.footerText.isNotBlank()) Text(
                             design.footerText,
                             style = settingsHelperStyle())

@@ -149,8 +149,15 @@ internal fun isEmptyApiBody(response: Response): Boolean {
  * them. (H-4, 2026-11-24.)
  */
 internal fun isAccountRoute(path: String): Boolean {
+    // Prefix-agnostic: shipped base is .../sample, so wire path is
+    // /sample/api/v2/account/... — matching only /api/... left the
+    // anonymous mint (no Authorization, X-Device-Token only) outside
+    // the cleartext guard, sync_key in the response included.
     val clean = path.trim().trimEnd('/')
-    return clean == "/api/v2/account" || clean.startsWith("/api/v2/account/")
+    val apiPath = clean.substring(clean.indexOf("/api/").coerceAtLeast(0))
+    return apiPath == "/api/v2/account" ||
+        apiPath.startsWith("/api/v2/account/") ||
+        apiPath.startsWith("/api/v2/payments/")
 }
 
 /**
@@ -185,10 +192,16 @@ internal fun isAuthTrafficBlocked(
     hasAuthorization: Boolean,
     hasVipPass: Boolean,
     isFallbackSession: Boolean,
+    hasDeviceToken: Boolean = false,
+    hasSeedToken: Boolean = false,
 ): Boolean {
     if (!url.scheme.equals("http", ignoreCase = true)) return false
     if (!isFallbackSession && !isFallbackCleartextUrl(url.toString())) return false
-    if (hasAuthorization || hasVipPass) return true
+    // X-Device-Token is an account-recovery credential and the host-debug
+    // seed token is an operator credential: neither crosses cleartext.
+    if (hasAuthorization || hasVipPass || hasDeviceToken || hasSeedToken) {
+        return true
+    }
     return isAccountRoute(url.encodedPath)
 }
 
@@ -214,6 +227,8 @@ internal fun cleartextAuthGuardInterceptor(isFallbackSession: Boolean): Intercep
                 request.header("Authorization") != null,
                 request.header(VIP_PASS_HEADER) != null,
                 isFallbackSession,
+                hasDeviceToken = request.header("X-Device-Token") != null,
+                hasSeedToken = request.header("X-Host-Debug-Seed-Token") != null,
             )
         ) {
             throw IOException(
@@ -461,6 +476,7 @@ open class ApiProvider @Inject constructor(
                             !isRetryableCatalogGet(req.method, req.url.encodedPath)
                         ) throw e
                         Thread.sleep(400)
+                        if (chain.call().isCanceled()) throw e
                         chain.proceed(req)
                     }
                 }
@@ -740,9 +756,15 @@ fun normalizeServerUrl(input: String): String {
  */
 fun certificatePinnerFor(baseUrl: String, pinHost: String?, pins: List<String>): CertificatePinner? {
     if (pins.isEmpty()) return null
-    val host = runCatching { URI(normalizeServerUrl(baseUrl)).host }.getOrNull() ?: return null
-    if (pinHost.isNullOrBlank() || !host.equals(pinHost, ignoreCase = true)) return null
+    // Trailing dot: "host." is the same DNS name, but neither the
+    // equals() below nor OkHttp's CertificatePinner (CVE-2026-129482,
+    // unfixed through 5.5.1) matches it against the pin host — a
+    // trailing-dot base URL silently dropped pinning entirely.
+    val host = runCatching { URI(normalizeServerUrl(baseUrl)).host }.getOrNull()
+        ?.trimEnd('.') ?: return null
+    val pin = pinHost?.trim()?.trimEnd('.')
+    if (pin.isNullOrBlank() || !host.equals(pin, ignoreCase = true)) return null
     return CertificatePinner.Builder().apply {
-        pins.forEach { add(pinHost, "sha256/$it") }
+        pins.forEach { add(pin, "sha256/$it") }
     }.build()
 }

@@ -64,6 +64,11 @@
 -keep class com.raddstream.app.viewmodel.CachedHomePayload { *; }
 -keep class com.raddstream.app.viewmodel.CachedHomeSection { *; }
 -keep class com.raddstream.app.viewmodel.LiveTvCache$CachedList { *; }
+# HomePacketMeta is Gson-persisted to disk (packet meta file) with no
+# @SerializedName: without this keep, every app update whose R8 mapping
+# changes makes the stored meta unreadable (defaults/garbage), so the
+# home packet is discarded and re-downloaded after each update.
+-keep class com.raddstream.app.data.HomePacketMeta { *; }
 
 # Enum constants ride Gson by name (download state in the ledger,
 # recipe error class in reports): keep values()/valueOf and the

@@ -143,21 +143,27 @@ object ConfigSafety {
     /** Canonical JSON mirror of backend canonical_json: sorted
      *  keys, tight separators, int-valued numbers as ints. */
     private fun canonicalJson(
-        el: com.google.gson.JsonElement,
-    ): String = when {
+        el: com.google.gson.JsonElement, depth: Int = 0,
+    ): String {
+        // Pre-signature recompute on an untrusted body: bound nesting
+        // and number magnitude so a hostile body cannot stack-overflow
+        // or exponent-bomb (1e1000000) the phone before refusal.
+        require(depth <= 32) { "config nesting too deep" }
+        return when {
         el.isJsonNull -> "null"
         el.isJsonObject -> el.asJsonObject.entrySet()
             .sortedBy { it.key }
             .joinToString(",", "{", "}") {
                 canonicalString(it.key) + ":" +
-                    canonicalJson(it.value)
+                    canonicalJson(it.value, depth + 1)
             }
         el.isJsonArray -> el.asJsonArray
-            .joinToString(",", "[", "]") { canonicalJson(it) }
+            .joinToString(",", "[", "]") { canonicalJson(it, depth + 1) }
         el.isJsonPrimitive && el.asJsonPrimitive.isBoolean ->
             el.asJsonPrimitive.asBoolean.toString()
         el.isJsonPrimitive && el.asJsonPrimitive.isNumber -> {
             val raw = el.asJsonPrimitive.asNumber.toString()
+            require(raw.length <= 32) { "config number too large" }
             val bd = runCatching { java.math.BigDecimal(raw) }
                 .getOrNull()
             when {
@@ -168,6 +174,7 @@ object ConfigSafety {
             }
         }
         else -> canonicalString(el.asString)
+        }
     }
 
     private fun canonicalString(v: String): String = buildString {
@@ -204,7 +211,8 @@ object ConfigSafety {
             }
             subset.add("config_safety", core)
         }
-        return sha256Hex(canonicalJson(subset))
+        return runCatching { sha256Hex(canonicalJson(subset)) }
+            .getOrNull()
     }
 
     /**

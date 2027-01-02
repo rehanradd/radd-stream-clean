@@ -30,6 +30,7 @@ jobs:
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
       - name: Write google-services.json
+        if: github.event_name != 'pull_request'
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -66,6 +67,7 @@ jobs:
   # this job passes no KEYSTORE_BASE64 — interim only, never a store
   # release. Only the arm64-v8a split is uploaded and size-gated.
   release-arm64:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -81,6 +83,7 @@ jobs:
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
       - name: Write google-services.json
+        if: github.event_name != 'pull_request'
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -216,7 +219,8 @@ jobs:
             com.raddstream.app.player.recipe.RecipePlan \
             com.raddstream.app.data.downloads.DeviceDownloadEntity \
             com.raddstream.app.data.downloads.DownloadMetadataSnapshot \
-            com.raddstream.app.data.PlaybackBeacon; do
+            com.raddstream.app.data.PlaybackBeacon \
+            com.raddstream.app.data.HomePacketMeta; do
             if ! grep -qxF "$cls -> $cls:" "$mapping"; then
               echo "::error::R8 renamed or dropped Gson type: $cls"
               grep -F "$cls ->" "$mapping" | head -1 || true
@@ -247,6 +251,7 @@ jobs:
           check_field com.raddstream.app.player.recipe.RecipePlan recipes
           check_field com.raddstream.app.player.recipe.RecipePlan releaseId
           check_field com.raddstream.app.player.recipe.RecipePlan band
+          check_field com.raddstream.app.data.HomePacketMeta sha256
           if [ "$fail" -ne 0 ]; then exit 1; fi
           echo "release mapping keeps all Gson download types unrenamed"
       - name: Gate arm64 + armeabi-v7a release APK size (< 30 MiB each)
@@ -284,6 +289,7 @@ jobs:
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
       - name: Write google-services.json
+        if: github.event_name != 'pull_request'
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |

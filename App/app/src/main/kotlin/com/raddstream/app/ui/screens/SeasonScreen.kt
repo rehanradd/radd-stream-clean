@@ -244,9 +244,16 @@ fun SeasonScreen(
     val premiumRules = design.premiumRules()
     val premiumTitleId = ((state.post ?: state.optimisticDetail)
         ?.let { it.id.toLong() } ?: 0L).toInt()
-    val premiumTitleLocked = PremiumLockPolicy.titleLocked(
-        design.premiumEnabled, premiumIsVip, design.premiumForAll,
-        premiumRules, premiumTitleId)
+    // Admin content door (access=premium) locks here exactly as on
+    // Detail: the season overview must not play/download a title
+    // Detail answers with the premium sheet, even when the panel
+    // rule list / master switch has not caught up.
+    val premiumAccessLocked = !premiumIsVip && !design.premiumForAll &&
+        (state.post ?: state.optimisticDetail)?.isPremiumTitleAccess == true
+    val premiumTitleLocked = premiumAccessLocked ||
+        PremiumLockPolicy.titleLocked(
+            design.premiumEnabled, premiumIsVip, design.premiumForAll,
+            premiumRules, premiumTitleId)
     val premiumLockedBands = state.qualityOptions.map { it.band }
         .filter { band ->
             PremiumLockPolicy.qualityLocked(
@@ -266,12 +273,12 @@ fun SeasonScreen(
             "Season ${parts.getOrNull(1)} Episode ${parts.getOrNull(2)} free"
         }
     fun premiumEpisodeLocked(season: Int, episode: Int): Boolean =
-        PremiumLockPolicy.episodeLocked(
+        premiumAccessLocked || PremiumLockPolicy.episodeLocked(
             design.premiumEnabled, premiumIsVip,
             design.premiumForAll, premiumRules,
             premiumTitleId, season, episode)
     fun premiumSeasonLocked(season: Int): Boolean =
-        PremiumLockPolicy.seasonLocked(
+        premiumAccessLocked || PremiumLockPolicy.seasonLocked(
             design.premiumEnabled, premiumIsVip,
             design.premiumForAll, premiumRules,
             premiumTitleId, season)
@@ -280,7 +287,7 @@ fun SeasonScreen(
     }
     fun showPremiumSheet(what: String, free: List<String>) {
         premiumSheet = PremiumLockSheetState.forLock(
-            masterEnabled = design.premiumEnabled,
+            masterEnabled = design.premiumEnabled || premiumAccessLocked,
             isVip = premiumIsVip,
             premiumForAll = design.premiumForAll,
             locked = true, what = what, freeOptions = free)
@@ -304,7 +311,8 @@ fun SeasonScreen(
         val freeInSeason = premiumRules.freeEpisodes.any {
             it.startsWith("$premiumTitleId:$seasonNumber:")
         }
-        if (premiumSeasonLocked(seasonNumber) && !freeInSeason) {
+        if (premiumAccessLocked ||
+            (premiumSeasonLocked(seasonNumber) && !freeInSeason)) {
             showPremiumSheet(
                 "Season $seasonNumber",
                 premiumFreeEpisodes +
@@ -316,7 +324,7 @@ fun SeasonScreen(
     fun guardPremiumPack(action: () -> Unit) {
         // The pack holds every episode: Season 1's free episodes
         // never unlock the whole file (seasonLocked alone leaked it).
-        if (PremiumLockPolicy.packLocked(
+        if (premiumAccessLocked || PremiumLockPolicy.packLocked(
                 design.premiumEnabled, premiumIsVip,
                 design.premiumForAll, premiumRules,
                 premiumTitleId, seasonNumber)
@@ -786,6 +794,7 @@ fun SeasonScreen(
                             row.forEach { tile ->
                                 EpisodeTile(
                                     tile = tile,
+                                    locked = premiumEpisodeLocked(season.number, tile.number),
                                     onClick = {
                                         if (tile.playable) {
                                             // Season quality switch (Dec
@@ -910,7 +919,11 @@ fun SeasonScreen(
                         // language chips start on the Detail pick.
                         onPlayOption = { option ->
                             if (option.band in premiumLockedBands ||
-                                premiumTitleLocked
+                                premiumTitleLocked ||
+                                PremiumLockPolicy.targetLocked(
+                                    design.premiumEnabled, premiumIsVip,
+                                    design.premiumForAll, premiumRules,
+                                    premiumTitleId, sheet.season, sheet.episode)
                             ) {
                                 showPremiumSheet(
                                     "This quality",
@@ -1079,9 +1092,13 @@ internal fun EpisodeTile(
     tile: SeasonTile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Premium-locked for this viewer: lock mark + spoken state,
+     *  same truth the tap guard answers with the sheet. */
+    locked: Boolean = false,
 ) {
     val jade = MaterialTheme.colorScheme.primary
     val description = when {
+        locked -> "Episode ${tile.number}, Premium locked"
         !tile.playable -> "Episode ${tile.number}, not available"
         tile.isNext -> "Episode ${tile.number}, next to watch"
         tile.watched -> "Episode ${tile.number}, watched"
@@ -1110,6 +1127,17 @@ internal fun EpisodeTile(
             color = if (tile.isNext) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
         )
+        if (locked) {
+            Icon(
+                painterResource(R.drawable.ic_action_lock),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .size(14.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (tile.watched && !tile.isNext) {
             Icon(
                 painterResource(R.drawable.ic_action_check),

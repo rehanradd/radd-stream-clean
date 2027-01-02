@@ -364,4 +364,6 @@
     <string name="home_play_something">Play something</string>
     <string name="player_saved_on_phone">Saved on phone</string>
     <string name="player_double_tap_fullscreen">Double-tap video for fullscreen</string>
+    <string name="follow_channel_name">New episodes</string>
+    <string name="follow_channel_description">New seasons and episodes for series you follow.</string>
 </resources>

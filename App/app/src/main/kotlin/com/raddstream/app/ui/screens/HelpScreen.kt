@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -344,7 +346,11 @@ private fun HelpRow(
                     // Same Card owner as the Surface above: ripple clip
                     // and card corner can never drift apart.
                     .clip(RaddTokens.Shape.Card)
-                    .clickable { onClick() }
+                    .clickable(role = Role.Button, onClickLabel = label) { onClick() }
+                    .semantics {
+                        if (expanded != null) stateDescription =
+                            if (expanded) "Expanded" else "Collapsed"
+                    }
                     .testTag(testTag)
                     .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
                 verticalAlignment = Alignment.CenterVertically,
@@ -412,7 +418,7 @@ private fun HelpTopicTile(
         modifier = modifier
             .heightIn(min = 88.dp) // token-exempt: topic tile, grows at large font
             .clip(RaddTokens.Shape.Card)
-            .clickable { onClick() }
+            .clickable(role = Role.Button, onClickLabel = label) { onClick() }
             .testTag(testTag)
             .semantics { contentDescription = label },
     ) {

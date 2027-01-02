@@ -601,7 +601,12 @@ class MainActivity : ComponentActivity() {
         if (scheme != Brand.deepLinkScheme.lowercase() && scheme != "https") return
         val uri = data.toString()
         when (val parsed = DeepLinks.parse(uri)) {
-            null -> pendingUnknownDeepLink = uri
+            // A foreign https VIEW intent (explicit intent from any app)
+            // is not our dead link: ignoring it stops navigation hijack
+            // to the DeadLink screen. Our scheme / share host still land.
+            null -> if (scheme != "https" || DeepLinks.isOurShareUri(uri)) {
+                pendingUnknownDeepLink = uri
+            }
             else -> pendingDeepLink = parsed
         }
     }

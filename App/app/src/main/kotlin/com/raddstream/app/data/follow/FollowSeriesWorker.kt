@@ -13,6 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import com.raddstream.app.MainActivity
+import com.raddstream.app.R
 import com.raddstream.app.data.local.FollowedSeries
 import com.raddstream.app.data.local.FollowedSeriesDao
 import dagger.assisted.Assisted
@@ -67,10 +68,10 @@ class FollowSeriesWorker @AssistedInject constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "New episodes",
+                applicationContext.getString(R.string.follow_channel_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "New seasons and episodes for series you follow."
+                description = applicationContext.getString(R.string.follow_channel_description)
             }
             notifications.createNotificationChannel(channel)
         }
@@ -78,9 +79,12 @@ class FollowSeriesWorker @AssistedInject constructor(
             .getLaunchIntentForPackage(applicationContext.packageName)
             ?: Intent(applicationContext, MainActivity::class.java)
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // Distinct data + request code per series: requestCode 0 with an
+        // identical intent made every series share one PendingIntent.
+        openApp.data = android.net.Uri.parse("radd-follow://" + series.workRef)
         val contentIntent = PendingIntent.getActivity(
             applicationContext,
-            0,
+            ("followed:" + series.workRef).hashCode(),
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -103,7 +107,13 @@ class FollowSeriesWorker @AssistedInject constructor(
         /** Daily, any network, never on a low battery — the spec's constraints. */
         fun request() = PeriodicWorkRequestBuilder<FollowSeriesWorker>(1, TimeUnit.DAYS)
             .setConstraints(
-                Constraints.Builder().setRequiresBatteryNotLow(true).build(),
+                // The check is a catalog call: without a network constraint
+                // it ran offline, failed silently as success, and the next
+                // chance was a day later.
+                Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .build(),
             )
             .build()
     }

@@ -48,21 +48,35 @@ suspend fun syncCatalogIndexDoor(
                     // Unknown generation: fall through to snapshot below.
                 } else {
                     val delta = deltaResp.body()
-                    if (!deltaResp.isSuccessful || delta == null || !delta.ok ||
-                        delta.from != localGeneration || delta.to != generation ||
-                        delta.count != manifest.count
-                    ) return@withLock CatalogIndexSyncOutcome.KeptOld("delta")
-                    val upserts = delta.upserts.mapNotNull { it.toEntity() }
-                    if (upserts.size != delta.upserts.size) {
-                        return@withLock CatalogIndexSyncOutcome.KeptOld("delta-item")
+                    // Any delta refusal heals by snapshot below instead
+                    // of freezing the index on KeptOld forever (broken
+                    // delta door / one bad item = stale search for good).
+                    val deltaUsable = deltaResp.isSuccessful && delta != null &&
+                        delta.ok && delta.from == localGeneration &&
+                        delta.to == generation &&
+                        delta.count == manifest.count &&
+                        delta.upserts.size <= manifest.count &&
+                        delta.deletes.size <= manifest.count + 100_000
+                    if (deltaUsable && delta != null) {
+                        val upserts = delta.upserts.mapNotNull { it.toEntity() }
+                        val upsertIds = upserts.map { it.workId }.toSet()
+                        if (upserts.size == delta.upserts.size &&
+                            upsertIds.size == upserts.size &&
+                            delta.deletes.toSet().size == delta.deletes.size &&
+                            upsertIds.intersect(delta.deletes.toSet()).isEmpty()
+                        ) {
+                            val applied = runCatching {
+                                dao.applyDeltaVerified(
+                                    upserts, delta.deletes, generation,
+                                    manifest.count, nowMs)
+                            }.isSuccess
+                            if (applied) {
+                                return@withLock CatalogIndexSyncOutcome
+                                    .Swapped(generation, manifest.count)
+                            }
+                        }
                     }
-                    val upsertIds = upserts.map { it.workId }.toSet()
-                    if (upsertIds.size != upserts.size ||
-                        delta.deletes.toSet().size != delta.deletes.size ||
-                        upsertIds.intersect(delta.deletes.toSet()).isNotEmpty()
-                    ) return@withLock CatalogIndexSyncOutcome.KeptOld("delta-ids")
-                    dao.applyDeltaVerified(upserts, delta.deletes, generation, manifest.count, nowMs)
-                    return@withLock CatalogIndexSyncOutcome.Swapped(generation, manifest.count)
+                    // fall through to snapshot
                 }
             }
             // Snapshot, generation pinned, verified before swap.
@@ -79,7 +93,9 @@ suspend fun syncCatalogIndexDoor(
                 }
                 val page = resp.body()
                 if (!resp.isSuccessful || page == null || !page.ok ||
-                    page.generation != generation || page.count != manifest.count
+                    page.generation != generation || page.count != manifest.count ||
+                    page.items.size > manifest.pageSize ||
+                    cards.size + page.items.size > manifest.count
                 ) return@withLock CatalogIndexSyncOutcome.KeptOld("snapshot")
                 val entities = page.items.mapNotNull { it.toEntity() }
                 if (entities.size != page.items.size) {
@@ -116,7 +132,22 @@ suspend fun syncCatalogIndexDoor(
 }
 
 private fun CatalogIndexItem.toEntity(): CatalogCardEntity? {
-    val cleanTitle = title?.takeIf { it.isNotBlank() } ?: return null
+    val cleanTitle = title?.takeIf {
+        it.isNotBlank() && it.length <= 300 &&
+            it.none { ch -> ch.isISOControl() }
+    } ?: return null
     if (workId <= 0) return null
-    return CatalogCardEntity(workId, cleanTitle, year, type, posterUrl, popularity)
+    if (year != null && year !in 1800..2200) return null
+    if (type != null && (type.length > 32 ||
+            !type.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+    ) return null
+    // Poster is prefetched later: https only, bounded, no userinfo.
+    val poster = posterUrl?.takeIf { it.isNotBlank() }
+    if (poster != null && (poster.length > 500 ||
+            !poster.startsWith("https://") || poster.contains('@'))
+    ) return null
+    return CatalogCardEntity(
+        workId, cleanTitle, year, type, poster,
+        popularity.coerceIn(0, 1_000_000),
+    )
 }

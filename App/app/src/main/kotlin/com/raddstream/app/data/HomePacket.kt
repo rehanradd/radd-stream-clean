@@ -713,7 +713,26 @@ class HomePacketRepository @Inject constructor(
         } else HomePacketEligibility.DISABLED
     }
 
-    suspend fun clear() = withContext(Dispatchers.IO) { store.clear() }
+    suspend fun clear() = mutex.withLock {
+        withContext(Dispatchers.IO) { store.clear() }
+    }
+
+    private suspend fun clearLocked() =
+        withContext(Dispatchers.IO) { store.clear() }
+
+    /**
+     * Stale paint bound: a packet may outlive expiry only inside a
+     * 24 h grace (server silence / sync failure). Past that, live
+     * rails + slim config are the truth again - never day-old cards
+     * forever, and never an ABSENT packet block as a stale-paint door.
+     */
+    private fun paintable(packet: StoredHomePacket?): StoredHomePacket? {
+        if (packet == null) return null
+        val graceUntilMs = packet.expiresAt * 1000L + 24L * 60 * 60 * 1000
+        return packet.takeIf {
+            System.currentTimeMillis() <= graceUntilMs
+        }
+    }
 
     /**
      * Resolve packet sections for one remote-config body.
@@ -727,19 +746,19 @@ class HomePacketRepository @Inject constructor(
         force: Boolean = false,
     ): StoredHomePacket? = mutex.withLock {
         when (eligibility(config)) {
-            HomePacketEligibility.ABSENT -> return@withLock stored()
+            HomePacketEligibility.ABSENT -> return@withLock paintable(stored())
             HomePacketEligibility.DISABLED -> {
-                clear()
+                clearLocked()
                 return@withLock null
             }
             HomePacketEligibility.ELIGIBLE -> Unit
         }
-        val cfg = config ?: return@withLock stored()
+        val cfg = config ?: return@withLock paintable(stored())
         val existing = stored()
         val nowMs = System.currentTimeMillis()
         val revoked = existing != null && cfg.epoch > existing.epoch
         if (!cfg.syncEnabled) {
-            return@withLock if (revoked) null else existing
+            return@withLock if (revoked) null else paintable(existing)
         }
         if (existing != null && !revoked && !force &&
             existing.epoch == cfg.epoch && existing.isFresh(nowMs)
@@ -748,20 +767,20 @@ class HomePacketRepository @Inject constructor(
             store.lastAttemptMs()
         }
         if (!force && nowMs - lastAttempt < ATTEMPT_THROTTLE_MS) {
-            return@withLock if (revoked) null else existing
+            return@withLock if (revoked) null else paintable(existing)
         }
         withContext(Dispatchers.IO) { store.markAttempt(nowMs) }
         try {
             val manifestBytes = readCapped(
                 apiProvider.current().getHomePacketManifest(),
                 HomePacketParser.MAX_MANIFEST_BYTES,
-            ) ?: return@withLock if (revoked) null else existing
+            ) ?: return@withLock if (revoked) null else paintable(existing)
             val manifest = withContext(Dispatchers.Default) {
                 HomePacketParser.parseManifest(manifestBytes)
             }
-                ?: return@withLock if (revoked) null else existing
+                ?: return@withLock if (revoked) null else paintable(existing)
             if (!manifest.enabled || manifest.kill) {
-                clear()
+                clearLocked()
                 return@withLock null
             }
             val nowSec = nowMs / 1000L
@@ -775,7 +794,7 @@ class HomePacketRepository @Inject constructor(
                 manifest.generatedAt > nowSec + CLOCK_SKEW_SEC ||
                 manifest.expiresAt < nowSec - CLOCK_SKEW_SEC ||
                 !signatureValid
-            ) return@withLock if (revoked) null else existing
+            ) return@withLock if (revoked) null else paintable(existing)
             val high = withContext(Dispatchers.IO) {
                 store.highWater(currentServer())
             }
@@ -783,7 +802,7 @@ class HomePacketRepository @Inject constructor(
                 (manifest.epoch < high.first ||
                     (manifest.epoch == high.first &&
                         manifest.version < high.second))
-            ) return@withLock if (revoked) null else existing
+            ) return@withLock if (revoked) null else paintable(existing)
             if (existing != null && manifest.epoch == existing.epoch) {
                 if (manifest.version < existing.version) {
                     return@withLock existing // replay/downgrade refused
@@ -797,24 +816,24 @@ class HomePacketRepository @Inject constructor(
             val packetBytes = readCapped(
                 apiProvider.current().getHomePacket(manifest.version),
                 HomePacketParser.MAX_PACKET_BYTES,
-            ) ?: return@withLock if (revoked) null else existing
+            ) ?: return@withLock if (revoked) null else paintable(existing)
             val packetSha = withContext(Dispatchers.Default) {
                 HomePacketParser.sha256Hex(packetBytes)
             }
             if (packetBytes.size.toLong() != manifest.sizeBytes ||
                 packetSha != manifest.sha256
-            ) return@withLock if (revoked) null else existing
+            ) return@withLock if (revoked) null else paintable(existing)
             val applied = withContext(Dispatchers.IO) {
                 store.apply(
                     packetBytes, manifest, currentServer(),
                     CacheGeneration.current, nowMs,
                 )
             }
-            applied ?: if (revoked) null else existing
+            applied ?: if (revoked) null else paintable(existing)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (revoked) null else existing
+            if (revoked) null else paintable(existing)
         }
     }
 

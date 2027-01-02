@@ -3399,11 +3399,15 @@ class DetailViewModel @Inject constructor(
      * is not entitled. Play answers with a clear lock message
      * (DetailScreen shows the upsell sheet on the same truth),
      * never an endless resolve spinner against a 403 gate.
-     * A downloaded local file is the viewer's own: never gated.
+     * A downloaded file bypasses only while it is still this
+     * viewer's to play: a Premium/trial download is not permanent
+     * free playback after entitlement ends (same truth Downloads
+     * paints; the file itself is never deleted by this).
      */
     private fun premiumTitlePlayBlocked(): Boolean {
         val state = _uiState.value
-        if (state.downloadedUri != null) return false
+        if (state.downloadedUri != null &&
+            !deviceDownloads.localPlayLockedByUri(state.downloadedUri)) return false
         val access = (state.post ?: state.optimisticDetail)?.access
             ?.trim()?.lowercase()
         if (access != "premium" || serverVip || premiumForAll) return false
@@ -3587,7 +3591,10 @@ class DetailViewModel @Inject constructor(
         // downloadedUri already scopes series to the next episode.
         // A provably deleted file is not downloaded any more: the
         // tap falls through to the online paths below.
-        state.downloadedUri?.takeUnless { downloadedFileMissing(it) }?.let { uri ->
+        state.downloadedUri?.takeUnless {
+            downloadedFileMissing(it) ||
+                deviceDownloads.localPlayLockedByUri(it)
+        }?.let { uri ->
             cancelWarmForLocalPlay()
             val next = state.layout?.takeIf { it.isSeriesLike }
                 ?.let { primaryScope(it, state) }
@@ -4322,6 +4329,12 @@ class DetailViewModel @Inject constructor(
             ?.takeIf { it.state == DeviceDownloadState.READY }
             ?.localUri)
             ?.takeUnless { downloadedFileMissing(it) }
+        if (uri != null && deviceDownloads.localPlayLockedByUri(uri)) {
+            _uiState.update { it.copy(actionMessage =
+                "This download is part of Premium now. " +
+                "It stays saved on this phone.") }
+            return
+        }
         if (uri != null) {
             cancelWarmForLocalPlay()
             // Reverse reuse (8 Dec 2026): the Download button's local play carries

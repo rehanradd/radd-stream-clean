@@ -9110,8 +9110,14 @@ class PlayerViewModel @Inject constructor(
                 store.activeRendition()?.playback?.playUrl == localUri &&
                 _ui.value.currentSeason == season &&
                 _ui.value.currentEpisode == episode
+            // Deleted-outside-app file: correct the READY row and
+            // fall through to online instead of opening a dead
+            // local file with no auto-wave fallback (Detail tap
+            // already guards this; next-episode did not).
             if (local != null && localUri != null && !alreadyThisFile &&
-                !deviceDownloads.localPlayLockedByUri(localUri)
+                !deviceDownloads.localPlayLockedByUri(localUri) &&
+                !runCatching { deviceDownloads.reconcileReadyLocalUri(localUri) }
+                    .getOrDefault(false)
             ) {
                 if (dropStaleEpisodeResolve(resolveToken, season, episode, "openNextEpisode-local")) {
                     return true

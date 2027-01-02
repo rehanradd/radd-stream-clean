@@ -1753,14 +1753,20 @@ internal object MembershipCardCopy {
         planVipUntilMillis: Long?,
         planPaymentPending: Boolean,
         trialDays: Int?,
+        freeQualityCap: String = "720p",
     ): String = when {
         planIsVip && (planVipUntilMillis ?: 0L) > 0L ->
             "VIP — confirmed through ${formatDate(planVipUntilMillis!!)}."
         planIsVip -> "VIP — active."
         planPaymentPending -> "Payment sent — we are checking it."
         (trialDays ?: 0) > 0 -> AccountCardCopy.trialActive(trialDays!!) +
-            " 1080p and 4K play until the days end."
-        else -> "Free plan — video stays at 720p."
+            when (VipQualityGate.freeCapHeight(freeQualityCap)) {
+                480 -> " 720p, 1080p and 4K play until the days end."
+                1080 -> " 4K plays until the days end."
+                else -> " 1080p and 4K play until the days end."
+            }
+        else -> "Free plan — video stays at " +
+            "${VipQualityGate.freeCapHeight(freeQualityCap)}p."
     }
 
     private fun formatDate(epochMs: Long): String {

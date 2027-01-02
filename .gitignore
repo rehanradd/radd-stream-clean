@@ -13,11 +13,16 @@ google-services.json
 **/google-services.json
 *.jks
 *.keystore
-# Stable DEBUG signing only (com.raddstream.app.debug): CI runners
-# generated a fresh debug key each run, so every candidate failed
-# upgrade with a package/signature conflict. This key signs debug
-# builds only, never release.
-!App/debug.keystore
+# No keystore exception: App/debug.keystore was removed and must not be
+# re-added (it remains in git history; debug installs signed with it are
+# impersonable by anyone holding that history).
+*.p12
+*.pfx
+*.key
+id_rsa*
+id_ed25519*
+credentials*
+*secret*
 .env
 .env.*
 *.db

@@ -65,6 +65,14 @@ val brandKeys = brandProps.stringPropertyNames().filter { !it.startsWith("[") }.
 // they must not ship in plain text. network.default/fallback/gateway/
 // our_server_hosts stay: the app must call them, so they cannot be hidden
 // from the APK owner; server-side auth/rate-limiting is the real control.
+// brand.properties is shared with the Python backend; a future
+// server-only/secret-shaped key must fail the build, never ship silently.
+val brandSecretKeyRe = Regex("(?i)(secret|password|passwd|token|api[_-]?key|private)")
+brandKeys.firstOrNull { brandSecretKeyRe.containsMatchIn(it) }?.let {
+    throw GradleException(
+        "brand.properties key '$it' looks secret-shaped; brand keys ship " +
+            "in the APK (BuildConfig + brand.json) and must never hold secrets")
+}
 val apkBrandKeys = brandKeys.filter { key ->
     !key.startsWith("server.") &&
         !key.startsWith("resources.colors.") &&
@@ -190,6 +198,12 @@ android {
         // Stable debug identity: same key every CI run, so a new
         // candidate installs over the old one (no package conflict).
         getByName("debug") {
+            // minSdk 24: v2 (API 24+) covers every install; v1 (JAR)
+            // signing is dead weight and the Janus surface. v3 on for
+            // key-rotation lineage support.
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
             // debug.keystore was removed from the repo (7d370e7); only use
             // it when present, otherwise AGP's generated debug key applies.
             val debugKeystore = rootProject.file("debug.keystore")
@@ -201,6 +215,9 @@ android {
             }
         }
         create("release") {
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
             val keystoreBase64 = System.getenv("KEYSTORE_BASE64") ?: ""
             val storePassword  = System.getenv("KEY_STORE_PASSWORD") ?: ""
             val keyAlias       = System.getenv("KEY_ALIAS") ?: ""
@@ -315,6 +332,9 @@ android {
         versionName   = versionNameFromEnv
         buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
         vectorDrawables.useSupportLibrary = true
+        // The app ships English resources only (no values-<locale>); without
+        // this every library translation set rides in the APK.
+        resourceConfigurations += listOf("en")
 
         // Deep-link scheme, consumed by AndroidManifest.xml as ${brandScheme}.
         manifestPlaceholders["brandScheme"] = brand("deeplink.scheme", "radd")
@@ -706,6 +726,9 @@ dependencies {
 // matcher recurses per character, and a stray quote (a '"' char literal,
 // a quote in a comment) makes it consume a huge span. Runs in Android
 // CI.
+// Wire the guard into the check task so it cannot rot unrun (CI
+// lint/assemble alone never executed it).
+tasks.named("check") { dependsOn("checkDebugOnly") }
 tasks.register("checkDebugOnly") {
     group = "verification"
     description = "Fails if any src/main file references debug-only diagnostics code."

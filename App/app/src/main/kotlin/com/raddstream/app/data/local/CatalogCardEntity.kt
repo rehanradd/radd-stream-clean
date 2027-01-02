@@ -2,6 +2,7 @@ package com.raddstream.app.data.local
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -9,7 +10,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 
 /** Room v20: local search index cards from server catalog-index door. No play links. */
-@Entity(tableName = "catalog_cards")
+@Entity(tableName = "catalog_cards", indices = [Index(value = ["popularity"])])
 data class CatalogCardEntity(
     @PrimaryKey val workId: Long,
     val title: String,

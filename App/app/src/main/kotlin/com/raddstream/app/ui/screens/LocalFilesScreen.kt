@@ -107,13 +107,22 @@ fun LocalFilesScreen(
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
+    // Android 14+ limited access: the viewer may grant only selected
+    // videos (READ_MEDIA_VISUAL_USER_SELECTED) instead of the whole
+    // library; that is real read access to those videos, not a denial.
+    fun hasVideoAccess(): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) ==
+            PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT >= 34 &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                ) == PackageManager.PERMISSION_GRANTED)
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> viewModel.onPermissionResult(granted) }
     LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, permission) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (hasVideoAccess()) {
             viewModel.load()
         } else if (!asked) {
             asked = true
@@ -138,9 +147,7 @@ fun LocalFilesScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (!resumedOnce) {
                     resumedOnce = true
-                } else if (ContextCompat.checkSelfPermission(context, permission) ==
-                    PackageManager.PERMISSION_GRANTED
-                ) {
+                } else if (hasVideoAccess()) {
                     viewModel.load()
                 } else {
                     viewModel.onPermissionResult(false)
