@@ -329,7 +329,43 @@ private data class StepOutput(
  * Only a plain `NNNp` label is ever seeded (no URL injection).
  * Pure, so a unit test pins the 480 -> 540 mapping.
  */
+/**
+ * Selected-band clamp (v90 quality drift): a mint asked for one
+ * category must never seed the next category up. The seed search
+ * below falls through to the recipe top mint/exact/bandSeed/band
+ * when no proven tier or band_map answers, so a free/manual 720p
+ * pick on a 1080p-top copy seeded 1080p, minted.band labelled the
+ * load 1080p, staging locked that winner, and the free ABR cap
+ * then excluded the sole 1080p variant -- black stall, watchdog
+ * re-minting the same drifted band. Same-category exact tiers
+ * still seed (540p for 480p, 768/800p for 720p, 1040p for
+ * 1080p); above-category truth seeds the wanted category and
+ * fails honestly / falls to the next copy instead of silently
+ * changing the selected quality. Unbanded mints keep the top
+ * seed, and a sole above-ceiling Auto candidate races at its
+ * truth band, so neither is touched here.
+ */
 internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
+    val seed = mintBandSeed(recipe, wanted) ?: return null
+    val wantedHeight = com.raddstream.app.data.QualityCategory.heightOf(wanted)
+        ?: return seed
+    val seedHeight = com.raddstream.app.data.QualityCategory.heightOf(seed)
+        ?: return seed
+    val ceiling = when {
+        wantedHeight <= 600 -> 600
+        wantedHeight <= 900 -> 900
+        wantedHeight <= 1260 -> 1260
+        wantedHeight <= 1800 -> 1800
+        else -> 4320
+    }
+    return if (seedHeight > ceiling) {
+        com.raddstream.app.data.QualityCategory.labelOf(wanted) ?: wanted
+    } else {
+        seed
+    }
+}
+
+private fun mintBandSeed(recipe: WireRecipe, wanted: String?): String? {
     fun clean(raw: String?): String? {
         val text = raw?.trim()?.lowercase().orEmpty()
         if (text.isEmpty()) return null

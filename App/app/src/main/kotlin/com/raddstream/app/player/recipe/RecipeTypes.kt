@@ -1083,9 +1083,18 @@ data class RecipePlan(
      * rescue copy's own top band, so the mint never seeds the refused
      * 1080p into a 720p-only copy and the label never lies.
      */
-    fun effectiveBandFor(recipe: WireRecipe, wanted: String?): String? =
-        if (coversBand(recipe, wanted)) wanted
-        else QualityCategory.labelForHeight(topBandHeight(recipe) ?: 0) ?: wanted
+    fun effectiveBandFor(recipe: WireRecipe, wanted: String?): String? {
+        if (coversBand(recipe, wanted)) return wanted
+        val top = QualityCategory.labelForHeight(topBandHeight(recipe) ?: 0)
+            ?: return wanted
+        // Watchdog/refused hop guard: a rescue copy's top band
+        // above the wanted category must never re-point the
+        // plan up (720p stall -> 1080p re-mint -> black again).
+        // Lower rescues keep their honest top band.
+        val wantedHeight = QualityCategory.heightOf(wanted) ?: return top
+        val topHeight = QualityCategory.heightOf(top) ?: return wanted
+        return if (topHeight > wantedHeight) wanted else top
+    }
 
     /** 3872: this plan narrowed to [band] (manual quality switch carry). */
     fun forBand(band: String): RecipePlan? {

@@ -4044,8 +4044,12 @@ class PlayerViewModel @Inject constructor(
                 ))
                 return@launch
             }
-            // Manual band follows the minted recipe's band.
-            minted.recipe.band?.let { band ->
+            // Manual band follows the MINTED band, never the
+            // recipe's top band: recipe.band is the copy's top
+            // tier (1080p master), so pinning it lifted a
+            // selected/free-capped 720p pick to a 1080p pin and
+            // the effective variant/label drifted up with it.
+            (minted.band ?: plan.band)?.let { band ->
                 manualVideoBand = band
                 applyVideoSizeConstraint(manualVideoConstraint(false, band))
                 _ui.update { it.copy(qualityAuto = false, dataSaverCappedStart = false) }

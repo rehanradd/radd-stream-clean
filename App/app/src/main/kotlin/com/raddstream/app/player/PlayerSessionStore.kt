@@ -1202,7 +1202,13 @@ class PlayerSessionStore(
             // APK4411: even if a caller stages the server 1080 pointer as
             // Auto start, first frame caps at <=720 when such a rung is
             // usable. Explicit manual taps are never retargeted.
-            val cappedStart = if (auto && !explicitStart && !lockedWinner &&
+            // v90 drift: lockedWinner must not exempt the cap
+            // when a <=ceiling rung is usable -- a mint that
+            // seeded above the pick staged its 1080p band as a
+            // locked winner and every later arm/watchdog hop
+            // believed 1080p. A sole above-ceiling ladder still
+            // keeps its honest band (no <=ceiling rung below).
+            val cappedStart = if (auto && !explicitStart &&
                 bandHeight(startBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
             ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
                 .maxByOrNull { bandHeight(it.band) }?.band ?: startBand else startBand
@@ -1211,7 +1217,7 @@ class PlayerSessionStore(
             // re-targeted 1080 (AUTO1080 black) even after a 720
             // start. Cap the Auto pointer the same way; explicit
             // manual starts keep their band untouched.
-            val cappedAutoBand = if (auto && !explicitStart && !lockedWinner &&
+            val cappedAutoBand = if (auto && !explicitStart &&
                 bandHeight(autoBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
             ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
                 .maxByOrNull { bandHeight(it.band) }?.band ?: autoBand else autoBand

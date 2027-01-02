@@ -48,12 +48,30 @@ object AutoLabelTruth {
         bandLabel: String?,
         actualHeight: Int?,
     ): String? {
-        val actual = actualHeight?.takeIf { it > 0 }
-            ?.let { QualityCategory.labelForHeight(it)?.uppercase() }
         val band = bandLabel?.takeIf { it.isNotBlank() && it != "DOWNLOADED" }
+        // Rung label vs effective variant (v90 drift): the pill
+        // paints this label's last word, so an effective variant
+        // above the selected/locked rung flipped a free 720p
+        // pick to 1080P mid-load. The selected rung is the
+        // ceiling for paint; a lower effective variant still
+        // shows honestly, and no rung (local file) paints the
+        // actual height as before. Playback itself is clamped
+        // at mint/ABR -- this guard only stops the label
+        // drifting ahead of the pick while that settles.
+        val bandCategory = QualityCategory.labelOf(band)
+        val actualCategory = actualHeight?.takeIf { it > 0 }
+            ?.let { QualityCategory.labelForHeight(it) }
+        val actual = when {
+            actualCategory == null -> null
+            bandCategory != null &&
+                (QualityCategory.heightOf(actualCategory) ?: 0) >
+                (QualityCategory.heightOf(bandCategory) ?: 0) ->
+                bandCategory.uppercase()
+            else -> actualCategory.uppercase()
+        }
         return if (qualityAuto) {
             // Selected = Auto; playing = real height once known,
-            // never capped paint (1080 playing must not read 720).
+            // capped at the locked rung category above.
             if (actual != null) "Auto · playing $actual"
             else {
                 val capped = capBandLabel(band)?.uppercase()

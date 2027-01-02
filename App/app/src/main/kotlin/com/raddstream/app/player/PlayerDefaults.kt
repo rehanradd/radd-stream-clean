@@ -429,10 +429,17 @@ fun manualVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
  * Top category (2160p) has no ceiling: null, the override pins it.
  */
 fun lockedVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
-    // Exact selected height for manual AND locked Auto: a
-    // category ceiling (720 -> 900) stepped the picture up past
-    // the selected/free-capped height.
-    maxVideoSizeForBand(band)
+    // One ABR owner: the same category ceiling abrConstraint and
+    // the free cap install (720p -> 900). The exact-height cap
+    // this used to write on every re-arm excluded the selected
+    // category's own 768/800 variant and fought the exact
+    // in-manifest override the tracks report had pinned, so
+    // re-arm collects flapped selection to a lower/no variant
+    // (black) until the next report. The ceiling is still the
+    // selected category's top: it never admits the next
+    // category (1080p) under a 720p pick.
+    (categoryCeilingHeightForBand(band) ?: maxVideoHeightForBand(band))
+        ?.let { Int.MAX_VALUE to it }
 
 /**
  * Auto-quality-lock (owner rule): Auto chooses ONCE at start, then the
