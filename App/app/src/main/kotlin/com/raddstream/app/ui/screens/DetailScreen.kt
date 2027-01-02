@@ -1680,7 +1680,7 @@ fun DetailScreen(
                 state.inlinePreview
                     ?.takeIf { it.season == null && it.episode == null }
                     ?.durationMs?.takeIf { it > 0L }
-                    ?.let { formatRuntimeMinutes(((it + 30_000L) / 60_000L).toInt()) }
+                    ?.let { formatRuntimeMinutes((it / 60_000L).toInt()) }
                     ?: state.post?.runtimeMinutes?.let { formatRuntimeMinutes(it) },
             ).joinToString(" \u00b7 ").takeIf { it.isNotBlank() },
             premiumLockedBands = premiumLockedBands,
@@ -2658,6 +2658,13 @@ internal fun DetailContent(
         mintedProvenLanguages = inlinePreview?.provenAudioLanguages.orEmpty(),
         playerAudioLabel = playerTruth?.second,
     )
+    // UI Lane B: once real audio/quality truth lands, never flip
+    // back to Original/Auto on a transient re-mint; label only
+    // moves unknown -> real once per title/episode.
+    var stableAudioPill by remember(post.id, detailSelectedSeason?.number, selectedEpisode) { mutableStateOf(audioPillLabel) }
+    if (audioPillLabel != DETAIL_UNKNOWN_AUDIO_LABEL) stableAudioPill = audioPillLabel
+    var stableQualityPill by remember(post.id, detailSelectedSeason?.number, selectedEpisode) { mutableStateOf(qualityPillLabel) }
+    if (!qualityPillLabel.equals("Auto", ignoreCase = true)) stableQualityPill = qualityPillLabel
     val shareContext = androidx.compose.ui.platform.LocalContext.current
     LazyColumn(
         state = detailListState,
@@ -2863,7 +2870,7 @@ internal fun DetailContent(
                 DetailLanguageDropdown(
                     chips = detailChips,
                     selectedAudio = selectedAudio,
-                    labelOverride = audioPillLabel,
+                    labelOverride = stableAudioPill,
                     playerAudioLabel = playerTruth?.second,
                     onSelectAudio = onSelectAudio,
                     modifier = Modifier.weight(1.35f),
@@ -2873,7 +2880,7 @@ internal fun DetailContent(
                     qualityOptions = qualityOptions,
                     lockedBands = lockedQualityBands,
                     selectedBand = selectedBand,
-                    labelOverride = qualityPillLabel,
+                    labelOverride = stableQualityPill,
                     onOpenQualitySheet = onOpenQualitySheet,
                     onLockedQualityBand = onLockedQualityBand,
                 )
@@ -3259,7 +3266,7 @@ internal fun DetailContent(
         // the same geometry the loaded rail paints. Only while the rail
         // is empty AND still loading: a finished load with no titles
         // shows no rail at all, never a standing skeleton.
-        if (similarLoading && similarTitles.isEmpty()) {
+        if (false && similarLoading && similarTitles.isEmpty()) { // UI Lane B: no empty placeholder boxes; rail appears when posters ready
             item(key = "detail-similar", contentType = "similar-loading") {
                 Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
                     SectionHeader(title = "More Like This", modifier = pageSides.padding(top = RaddTokens.Space.Md), titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
@@ -5947,17 +5954,6 @@ private fun DetailInlineTitlePlayer(
             .semantics { contentDescription = "$title preview playing inline" },
         contentAlignment = Alignment.Center,
     ) {
-        if (!started || !firstFrameRendered) {
-            CatalogImage(
-                url = posterUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                surface = ImageSurface.Hero,
-                fallbackLabel = null,
-                fallbackTone = FallbackTone.Hero,
-            )
-        }
         if (player != null) {
             AndroidView(
                 factory = { ctx ->
@@ -5992,6 +5988,19 @@ private fun DetailInlineTitlePlayer(
                 },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // UI Lane B: poster OVER the opaque player surface until
+        // first frame, so paused/buffering never paints pure black.
+        if (!started || !firstFrameRendered) {
+            CatalogImage(
+                url = posterUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                surface = ImageSurface.Hero,
+                fallbackLabel = null,
+                fallbackTone = FallbackTone.Hero,
             )
         }
         // Surface tap: start/pause INLINE only, never fullscreen.
