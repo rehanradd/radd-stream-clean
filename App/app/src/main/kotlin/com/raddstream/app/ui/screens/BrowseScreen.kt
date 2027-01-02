@@ -156,23 +156,6 @@ fun BrowseScreen(
     ) { contentPadding ->
         // A category with rows on the way still has an empty snapshot
         // while the first page is out.
-        // Poster/browse house cards: full-span tail slots, panel
-        // OFF / premium / trial = no item, no gap. Feed cadence
-        // (posters scrolled) is governed in BrowseViewModel.
-        listOf(
-            com.raddstream.app.ui.components.AdPlacements.POSTER_GRID,
-            com.raddstream.app.ui.components.AdPlacements.BROWSE_GRID,
-        ).forEach { placement ->
-            if (adDesign.adPlacementVisible(placement, adViewer)) {
-                item(
-                    key = "browse-ad-$placement",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    com.raddstream.app.ui.components.PanelAdCard(
-                        placement, adViewer)
-                }
-            }
-        }
         val refreshState = pagingItems.loadState.refresh
         when (browseScreenState(
             isLoading = refreshState is LoadState.Loading,
@@ -346,6 +329,23 @@ internal fun BrowsePosterGrid(
         // a refresh that fails with a loaded grid is a page that failed to
         // arrive, not a screen that failed to load — the full error state
         // above owns only the empty grid.
+        // Poster/browse house cards: full-span tail slots, panel
+        // OFF / premium / trial = no item, no gap. Feed cadence
+        // (posters scrolled) is governed in BrowseViewModel.
+        listOf(
+            com.raddstream.app.ui.components.AdPlacements.POSTER_GRID,
+            com.raddstream.app.ui.components.AdPlacements.BROWSE_GRID,
+        ).forEach { placement ->
+            if (adDesign.adPlacementVisible(placement, adViewer)) {
+                item(
+                    key = "browse-ad-$placement",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    com.raddstream.app.ui.components.PanelAdCard(
+                        placement, adViewer)
+                }
+            }
+        }
         val refreshState = pagingItems.loadState.refresh
         val loadError = (appendState as? LoadState.Error)?.error
             ?: (refreshState as? LoadState.Error)?.error

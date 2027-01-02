@@ -44,6 +44,7 @@ import com.raddstream.app.network.models.DownloadPrepareRequest
 import com.raddstream.app.network.models.PrewarmBatchRequest
 import com.raddstream.app.network.models.PrewarmBatchResponse
 import com.raddstream.app.network.models.DownloadPrepareResponse
+import com.raddstream.app.network.models.premiumPermissionToken
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.network.models.EpisodeOffsetRequest
 import com.raddstream.app.network.models.LinkReportRequest
@@ -1927,11 +1928,7 @@ open class CatalogRepository @Inject constructor(
             return PlayV2Outcome.Transient(e.javaClass.simpleName)
         }
         com.raddstream.app.data.PremiumPermissionStore.store(
-            response.premiumPermission?.let {
-                with(com.raddstream.app.network.models) {
-                    it.premiumPermissionToken()
-                }
-            },
+            response.premiumPermission.premiumPermissionToken(),
         )
         if (response.copyUnavailable == true ||
             response.qualityUnavailable == true || !response.playable
@@ -2093,11 +2090,7 @@ open class CatalogRepository @Inject constructor(
                 authorization = authorization,
             )
             com.raddstream.app.data.PremiumPermissionStore.store(
-                response.premiumPermission?.let {
-                    with(com.raddstream.app.network.models) {
-                        it.premiumPermissionToken()
-                    }
-                },
+                response.premiumPermission.premiumPermissionToken(),
             )
             // Recipe-first: top-level prepare metadata must survive Detail's
             // Ready(qualities)-only state. Copy it onto each quality; a
