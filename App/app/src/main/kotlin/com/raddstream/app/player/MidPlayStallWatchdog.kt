@@ -176,6 +176,97 @@ class MidPlayStallWatchdog(
 }
 
 /**
+ * Slow-copy stall tracker (Chor, 2 Jan 2027): the copy renders a
+ * blurred first frame, plays a few seconds, stalls, plays a few
+ * seconds — every brief advance restarts the 10 s no-progress
+ * watchdog and clears its failover chain, and the Auto stall
+ * step-down never counts under a manual Smooth/Exact pick
+ * (director disabled), so a 256 KB/s copy feeding a hungrier
+ * variant sat stall-cycling with no hop and no Exact fail words.
+ * Bytes moving is not sustaining: this tracker counts BUFFERING
+ * time itself. One stall of [SINGLE_STALL_MS], or
+ * [CUMULATIVE_STALL_MS] of buffering inside [WINDOW_MS], with the
+ * cushion still under the sustaining threshold, is a copy that
+ * cannot feed the variant — hop to the next copy (Exact: same
+ * band only, via the service's manual hold; Smooth: next copy,
+ * then lower under the cap). A healthy cushion, a seek landing,
+ * or a pause never counts. Pure; the service feeds its 2 s tick.
+ */
+class SlowCopyStallTracker {
+    private var bufferingSinceMs: Long = -1L
+    private var lastTickMs: Long = -1L
+    private var suppressUntilMs: Long = -1L
+    private val stallSpans = ArrayDeque<Pair<Long, Long>>()
+
+    /** A seek landing buffers by design; give it its grace. */
+    fun noteSeek(nowMs: Long) {
+        suppressUntilMs = nowMs + SEEK_SUPPRESS_MS
+        bufferingSinceMs = -1L
+        lastTickMs = nowMs
+    }
+
+    /** New load / new title: this copy starts with a clean count. */
+    fun reset() {
+        bufferingSinceMs = -1L
+        lastTickMs = -1L
+        suppressUntilMs = -1L
+        stallSpans.clear()
+    }
+
+    /**
+     * One service tick. Returns true once when the hop is due;
+     * firing clears the count and suppresses re-fire for
+     * [REFIRE_SUPPRESS_MS] so a hop that finds no next copy hands
+     * off once instead of looping every tick.
+     */
+    fun noteTick(nowMs: Long, buffering: Boolean, bufferedAheadMs: Long): Boolean {
+        val tickMs = if (lastTickMs < 0L) 0L
+            else (nowMs - lastTickMs).coerceIn(0L, MAX_TICK_MS)
+        lastTickMs = nowMs
+        if (nowMs < suppressUntilMs) {
+            bufferingSinceMs = -1L
+            return false
+        }
+        if (!buffering) {
+            bufferingSinceMs = -1L
+            return false
+        }
+        if (bufferingSinceMs < 0L) bufferingSinceMs = nowMs
+        if (tickMs > 0L) stallSpans.addLast(nowMs - tickMs to nowMs)
+        while (stallSpans.isNotEmpty() &&
+            nowMs - stallSpans.first().second > WINDOW_MS
+        ) stallSpans.removeFirst()
+        // A real cushion ahead means the copy IS sustaining; the
+        // buffering is a seek/segment edge, not starvation.
+        if (bufferedAheadMs >= StartDeadline.SUSTAINING_BUFFER_MS) return false
+        val singleMs = nowMs - bufferingSinceMs
+        val cumulativeMs = stallSpans.sumOf { it.second - it.first }
+        if (singleMs < SINGLE_STALL_MS && cumulativeMs < CUMULATIVE_STALL_MS) {
+            return false
+        }
+        reset()
+        suppressUntilMs = nowMs + REFIRE_SUPPRESS_MS
+        lastTickMs = nowMs
+        return true
+    }
+
+    companion object {
+        /** One continuous rebuffer this long = copy cannot feed it. */
+        const val SINGLE_STALL_MS = 6_000L
+
+        /** Stall-cycle total inside the window that hops the copy. */
+        const val CUMULATIVE_STALL_MS = 10_000L
+        const val WINDOW_MS = 45_000L
+        const val SEEK_SUPPRESS_MS = 8_000L
+        const val REFIRE_SUPPRESS_MS = 30_000L
+
+        /** Ticker is 2 s; a longer gap (pause/background) is not
+         *  all buffering time this copy caused. */
+        const val MAX_TICK_MS = 3_000L
+    }
+}
+
+/**
  * Voice-without-video: audio clock advances, no video frame renders.
  * Pure. [videoExpected] is false only for known audio-only playback
  * ([StartDeadline.knownAudioOnly]: no video group at all, or the

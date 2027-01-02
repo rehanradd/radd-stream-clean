@@ -1936,8 +1936,12 @@ class PlayerViewModel @Inject constructor(
                     qualityMode == QualityMode.EXACT &&
                     !_ui.value.qualityAuto && exactBand != null
                 ) {
+                    // Scoped per title: the unscoped key spoke
+                    // once per process, so the next title's Exact
+                    // exhaustion at the same band was silent.
                     qualityNoticeOnce(
-                        "exact-fail:$exactBand",
+                        "exact-fail:$exactBand:" +
+                            (store.bundle.value?.target?.id ?: 0),
                         exactQualityFailMessage(exactBand),
                     )
                 }
@@ -5300,8 +5304,12 @@ class PlayerViewModel @Inject constructor(
                 moreRecipeRounds++
                 retryCurrentCandidates(autoWave = true)
             } else {
+                // Same scoped key as the give-up door: whichever
+                // door exhausts first speaks once for this title,
+                // the next title at the same band speaks again.
                 qualityNoticeOnce(
-                    "manual-hold:$band",
+                    "exact-fail:$band:" +
+                        (store.bundle.value?.target?.id ?: 0),
                     exactQualityFailMessage(band),
                 )
             }

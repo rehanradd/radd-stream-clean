@@ -172,6 +172,14 @@ object StartDeadline {
      *  real flow, not silence; a silent load still hops at 6 s. */
     const val MAX_RUNG_EXTENSIONS: Int = 9
 
+    /** Buffered cushion that proves a start can sustain playback:
+     *  the rebuffer threshold the player itself resumes on. */
+    const val SUSTAINING_BUFFER_MS: Long = 6_000L
+
+    /** Cushion growth inside one extension window that proves the
+     *  copy feeds faster than the variant consumes. */
+    const val MIN_BUFFER_GROWTH_MS: Long = 2_000L
+
     /**
      * Arrival proof for one extension window. Perf lane B
      * (2 Jan 2027): "buffered > 0 OR any byte" let a trickle
@@ -187,17 +195,37 @@ object StartDeadline {
      * rung and far too slow to land a multi-MB moov inside
      * the extension ceiling, so a copy under it cannot start
      * in time and hopping sooner is the faster picture.
-     * [bufferedMs] no longer counts on its own (see
-     * [shouldAbandonRung]); it stays for callers/logging.
+     * [bufferedMs] alone still does not count (see
+     * [shouldAbandonRung]); cushion GROWTH counts (slow-copy rule
+     * in the body), a static low cushion does not.
      */
     fun isProgressing(
         bufferedMs: Long,
         bytesTransferredInWindow: Long,
         extensionsUsed: Int = 0,
-    ): Boolean =
-        bytesTransferredInWindow > 0L &&
-            (extensionsUsed <= 0 ||
-                bytesTransferredInWindow >= MIN_PROGRESS_BYTES)
+        bufferedAtWindowStartMs: Long = -1L,
+    ): Boolean {
+        if (bytesTransferredInWindow <= 0L) return false
+        if (extensionsUsed > 0 &&
+            bytesTransferredInWindow < MIN_PROGRESS_BYTES
+        ) return false
+        // Slow-copy start (Chor, 2 Jan 2027): bytes moving is not
+        // enough when a cushion exists but never builds — 256 KB/s
+        // into a variant consuming more re-earned every extension
+        // (1.5 MB per 6 s window, far over the byte floor) and the
+        // blurred stall sat ~60 s before the hop. After the first
+        // window, a copy holding some cushion under the sustaining
+        // threshold must grow it, or the next copy races sooner.
+        // bufferedMs == 0 is the moov/manifest phase (no cushion
+        // can exist yet): the byte floor alone judges it, as the
+        // slow-moov lanes measured. Unknown window start (-1,
+        // older callers) keeps the old byte-only verdict.
+        if (extensionsUsed >= 1 && bufferedAtWindowStartMs >= 0L &&
+            bufferedMs in 1 until SUSTAINING_BUFFER_MS &&
+            bufferedMs - bufferedAtWindowStartMs < MIN_BUFFER_GROWTH_MS
+        ) return false
+        return true
+    }
 
     /**
      * Known audio-only, honestly: tracks are known (non-empty) and
@@ -221,6 +249,7 @@ object StartDeadline {
         extensionsUsed: Int,
         bytesTransferredInWindow: Long = 0L,
         readyPlayingWithoutFrame: Boolean = false,
+        bufferedAtWindowStartMs: Long = -1L,
     ): Long =
         // READY + playing with no rendered frame is not a slow
         // start still arriving — media is already flowing and the
@@ -230,7 +259,10 @@ object StartDeadline {
         // (slow moov/manifest) keeps its extensions below.
         if (readyPlayingWithoutFrame) {
             0L
-        } else if (isProgressing(bufferedMs, bytesTransferredInWindow, extensionsUsed) &&
+        } else if (isProgressing(
+                bufferedMs, bytesTransferredInWindow, extensionsUsed,
+                bufferedAtWindowStartMs,
+            ) &&
             extensionsUsed < MAX_WATCHDOG_EXTENSIONS
         ) {
             START_WATCHDOG_MS
@@ -246,8 +278,12 @@ object StartDeadline {
         bufferedMs: Long,
         bytesTransferredInWindow: Long,
         extensionsUsed: Int,
+        bufferedAtWindowStartMs: Long = -1L,
     ): Long =
-        if (isProgressing(bufferedMs, bytesTransferredInWindow, extensionsUsed) &&
+        if (isProgressing(
+                bufferedMs, bytesTransferredInWindow, extensionsUsed,
+                bufferedAtWindowStartMs,
+            ) &&
             extensionsUsed < MAX_RUNG_EXTENSIONS
         ) {
             PER_RUNG_STALL_MS
@@ -277,6 +313,7 @@ object StartDeadline {
         extensionsUsed: Int,
         bytesTransferredInWindow: Long = 0L,
         readyPlayingWithoutFrame: Boolean = false,
+        bufferedAtWindowStartMs: Long = -1L,
     ): Long =
         if (isLocal && recoveryStage < 2) {
             0L
@@ -284,6 +321,7 @@ object StartDeadline {
             watchdogExtensionMs(
                 bufferedMs, extensionsUsed,
                 bytesTransferredInWindow, readyPlayingWithoutFrame,
+                bufferedAtWindowStartMs,
             )
         }
 
@@ -294,12 +332,14 @@ object StartDeadline {
         bufferedMs: Long,
         bytesTransferredInWindow: Long,
         extensionsUsed: Int,
+        bufferedAtWindowStartMs: Long = -1L,
     ): Long =
         if (isLocal && recoveryStage < 2) {
             0L
         } else {
             rungExtensionMs(
                 bufferedMs, bytesTransferredInWindow, extensionsUsed,
+                bufferedAtWindowStartMs,
             )
         }
 

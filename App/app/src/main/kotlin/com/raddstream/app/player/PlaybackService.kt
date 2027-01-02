@@ -430,6 +430,10 @@ class PlaybackService : MediaSessionService() {
      * titles and a hop onto a copy that stalls at once stays one chain.
      */
     private val midPlayWatchdog = MidPlayStallWatchdog()
+
+    /** Slow-copy stall-cycle tracker (Chor): rides the same 2 s
+     *  tick as [evaluateMidPlayStall]; see [SlowCopyStallTracker]. */
+    private val slowCopyTracker = SlowCopyStallTracker()
     private var localStallReloadUsedFor: String? = null
 
     /** The media-source factory of the current player build, for
@@ -1149,6 +1153,7 @@ class PlaybackService : MediaSessionService() {
         // A new title is a new stall session: the consecutive-watchdog
         // count must not carry over from the title before it.
         midPlayWatchdog.resetSession()
+        slowCopyTracker.reset()
         localStallReloadUsedFor = null
         val machine = FailoverStateMachine(bundle.renditions, bundle.failurePolicy)
         failover = machine
@@ -1400,6 +1405,7 @@ class PlaybackService : MediaSessionService() {
         // count survives, so a hop onto a copy that stalls at once stays
         // one chain toward the three-failover cap.
         midPlayWatchdog.resetProgress()
+        slowCopyTracker.reset()
         val exo = player ?: return
         rendition ?: return
         // A2: a new item supersedes any in-manifest pin — the pinned group belongs
@@ -1723,6 +1729,7 @@ class PlaybackService : MediaSessionService() {
             var extensionsUsed = 0
             var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
+            var bufferedAtWindowStartMs = -1L
             while (true) {
                 while (generation == watchdogGeneration && budget.remainingMs > 0L) {
                     delay(250L)
@@ -1757,6 +1764,7 @@ class PlaybackService : MediaSessionService() {
                     readyPlayingWithoutFrame =
                         exoNow.playbackState == Player.STATE_READY &&
                             exoNow.isPlaying,
+                    bufferedAtWindowStartMs = bufferedAtWindowStartMs,
                 )
                 // No-Range skip: the ordinary extension cap is spent
                 // but the prefix is still downloading inside its
@@ -1779,6 +1787,7 @@ class PlaybackService : MediaSessionService() {
                 if (extension <= 0L) break
                 extensionsUsed++
                 bytesAtWindowStart = bytesNow
+                bufferedAtWindowStartMs = exoNow.totalBufferedDuration
                 budget = PlayingTimeBudget(extension)
             }
             val exo = player ?: return@launch
@@ -1822,6 +1831,7 @@ class PlaybackService : MediaSessionService() {
             var extensionsUsed = 0
             var elapsedBudgetMs = 0L
             var bytesAtWindowStart = mediaBytesTransferred.get()
+            var bufferedAtWindowStartMs = -1L
             while (true) {
                 while (stallGeneration == rungStallGeneration && budget.remainingMs > 0L) {
                     delay(250L)
@@ -1849,6 +1859,7 @@ class PlaybackService : MediaSessionService() {
                     bufferedMs = exoNow.totalBufferedDuration,
                     bytesTransferredInWindow = bytesNow - bytesAtWindowStart,
                     extensionsUsed = extensionsUsed,
+                    bufferedAtWindowStartMs = bufferedAtWindowStartMs,
                 )
                 // No-Range skip twin of the watchdog grant above.
                 if (extension <= 0L && noRangeSkipDeadlineMs > 0L &&
@@ -1866,6 +1877,7 @@ class PlaybackService : MediaSessionService() {
                 if (extension <= 0L) break
                 extensionsUsed++
                 bytesAtWindowStart = bytesNow
+                bufferedAtWindowStartMs = exoNow.totalBufferedDuration
                 budget = PlayingTimeBudget(extension)
             }
             player ?: return@launch
@@ -3027,7 +3039,20 @@ class PlaybackService : MediaSessionService() {
                 noRangeSkipDeadlineMs = 0L
             }
         }
-        if (!voiceFreeze && !midPlayWatchdog.isStalled(nowMs)) return
+        // Slow copy (Chor): stall-cycling with brief advances in
+        // between never trips the no-progress watchdog above, and
+        // manual Smooth/Exact never feeds the Auto stall counter.
+        // Count buffering time itself; due = hop the next copy
+        // through the same fallback below (Exact same-band only
+        // via manualHoldBand, Smooth next copy then lower). Local
+        // files keep their one-reload path, never a copy hop.
+        val slowCopyDue = !lastLoadedWasLocalCopy && slowCopyTracker.noteTick(
+            nowMs = nowMs,
+            buffering = exo.playbackState == Player.STATE_BUFFERING,
+            bufferedAheadMs = (exo.bufferedPosition - positionMs)
+                .coerceAtLeast(0L),
+        )
+        if (!voiceFreeze && !slowCopyDue && !midPlayWatchdog.isStalled(nowMs)) return
         resumeGuardMs = positionMs
         // The clock restarts now, so the ticks between here and the hop's
         // load — up to 6.4 s of backoff — cannot fire a second failover
@@ -3043,7 +3068,11 @@ class PlaybackService : MediaSessionService() {
             com.raddstream.app.data.PlaybackBeaconErrors.TIMEOUT,
         )
         val active = store.activeRendition()
-        val stallSummary = if (voiceFreeze) "Voice playing, video frame frozen" else "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
+        val stallSummary = when {
+            voiceFreeze -> "Voice playing, video frame frozen"
+            slowCopyDue -> "Copy too slow to sustain playback (repeated buffering)"
+            else -> "No playback progress for ${MidPlayStallWatchdog.STALL_TIMEOUT_MS / 1_000} seconds"
+        }
         if (!midPlayWatchdog.noteWatchdogFailover()) {
             // Three consecutive watchdog failovers with no progress
             // between them: stop hopping and hand the viewer the choice.
@@ -3458,6 +3487,7 @@ class PlaybackService : MediaSessionService() {
                 // The mid-play stall watchdog: a seek in flight is not a
                 // stall, and the landing restarts its clock.
                 midPlayWatchdog.noteSeek(SystemClock.elapsedRealtime())
+                slowCopyTracker.noteSeek(SystemClock.elapsedRealtime())
             }
         }
 
