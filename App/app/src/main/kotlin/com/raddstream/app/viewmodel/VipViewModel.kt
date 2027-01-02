@@ -439,8 +439,9 @@ class VipViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
+            // entitlement is a StateFlow: already distinct, and
+            // distinctUntilChanged on it is a compile error.
             syncAccountRepository.entitlement
-                .distinctUntilChanged()
                 .catch { logGuarded("entitlement", it) }
                 .collect { earned ->
                     try {
