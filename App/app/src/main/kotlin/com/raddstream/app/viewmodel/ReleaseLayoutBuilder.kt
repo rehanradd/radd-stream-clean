@@ -754,6 +754,11 @@ object ReleaseLayoutBuilder {
                 ),
             ),
             guideUnitId = unitId,
+            // Chor2 No-versions class: guide print labelled by its
+            // best band (1080p) with no qualityBands was gated out
+            // whole for Free though proven 720/480 rungs exist.
+            qualityBands = bands.map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }.distinct(),
         )
     }
 
