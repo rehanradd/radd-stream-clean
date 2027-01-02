@@ -544,7 +544,23 @@ fun abrConstraint(
     directorLocked: Boolean,
     directorBand: String?,
     decoderMode: DecoderMode,
+    qualityMode: QualityMode = QualityMode.EXACT,
 ): AbrConstraint {
+    // Smooth (2 Jan 2027): a hand pick is a cap, not a pin. Band
+    // null = no exact in-manifest override and no floor, so ABR
+    // starts low/fast and climbs to the cap category, never
+    // above it; a stall may sit below the cap under an honest
+    // selected/playing label. Exact keeps the pin below; Auto
+    // (no manual band) is unchanged in both modes.
+    if (qualityMode == QualityMode.SMOOTH && manualBand != null) {
+        val cap = categoryCeilingHeightForBand(manualBand)
+            ?: maxVideoHeightForBand(manualBand)
+        return AbrConstraint(
+            band = null,
+            maxHeight = DecoderMode.cappedHeight(decoderMode, cap),
+            minHeight = null,
+        )
+    }
     val band = lockedAutoPinBand(
         manualBand = manualBand,
         refusedBand = refusedBand,

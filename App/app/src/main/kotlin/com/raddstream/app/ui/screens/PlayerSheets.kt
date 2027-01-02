@@ -77,6 +77,7 @@ import com.raddstream.app.player.DecoderMode
 import com.raddstream.app.player.dedupeTrackRows
 import com.raddstream.app.player.GestureMapper
 import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.QualityMode
 import com.raddstream.app.player.audio.EQ_GAIN_MAX_DB
 import com.raddstream.app.player.audio.EQ_GAIN_MIN_DB
 import com.raddstream.app.player.audio.EqPresets
@@ -535,6 +536,63 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
             premiumDesign.premiumForAll, premiumDesign.premiumRules(), band)
         Column(Modifier.padding(bottom = 12.dp)) {
             SheetTitle(stringResource(R.string.player_quality_title), onDismiss = { vm.hideQualitySheet() })
+            // Exact/Smooth toggle (2 Jan 2027): only addition to
+            // this sheet. Smooth = pick is a cap, starts fast and
+            // climbs; Exact = only the pick, may stall. Auto row
+            // below is unchanged and ignores the mode.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    QualityMode.SMOOTH to stringResource(R.string.player_quality_smooth),
+                    QualityMode.EXACT to stringResource(R.string.player_quality_exact),
+                ).forEach { (mode, label) ->
+                    val selected = state.qualityMode == mode
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MxBlue.copy(alpha = 0.16f)
+                                else Color.White.copy(alpha = 0.05f),
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) MxBlue else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(12.dp),
+                            )
+                            .clickableNoRipple { vm.setQualityMode(mode) }
+                            .semantics {
+                                contentDescription = label
+                                this.selected = selected
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (selected) MxBlue else Color.White.copy(alpha = 0.75f),
+                            fontSize = brandSp(14),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            Text(
+                stringResource(
+                    if (state.qualityMode == QualityMode.SMOOTH) {
+                        R.string.player_quality_smooth_note
+                    } else {
+                        R.string.player_quality_exact_note
+                    },
+                ),
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = brandSp(12),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
             Column(
                 Modifier
                     .heightIn(max = rowsMax)

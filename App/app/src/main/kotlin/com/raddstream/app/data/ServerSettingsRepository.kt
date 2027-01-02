@@ -602,6 +602,21 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
+    /**
+     * Exact/Smooth quality mode (2 Jan 2027): remembered across
+     * restart/titles, Smooth default. Stored as its own word so
+     * an older build's store simply has no value yet.
+     */
+    val qualityMode: Flow<String> = dataStore.safeData().map { preferences ->
+        preferences[QUALITY_MODE_KEY]?.takeIf { it == "exact" || it == "smooth" }
+            ?: "smooth"
+    }.distinctUntilChanged()
+
+    suspend fun saveQualityMode(mode: String) {
+        val safe = if (mode.equals("exact", ignoreCase = true)) "exact" else "smooth"
+        dataStore.edit { preferences -> preferences[QUALITY_MODE_KEY] = safe }
+    }
+
     /** 3892 remembered choices: speed + aspect persist restart. */
     val playbackSpeed: Flow<Float> = dataStore.safeData().map { preferences ->
         (preferences[PLAYBACK_SPEED_KEY] ?: 1f).takeIf { it.isFinite() }?.coerceIn(0.25f, 4f) ?: 1f
@@ -2235,6 +2250,7 @@ class ServerSettingsRepository @Inject constructor(
         private val AUTOPLAY_PREVIEWS_KEY = booleanPreferencesKey("player_autoplay_previews")
         private val AUTOPLAY_PREVIEWS_V2_KEY = booleanPreferencesKey("player_autoplay_previews_v2")
         private val DEFAULT_QUALITY_KEY = stringPreferencesKey("player_default_quality")
+        private val QUALITY_MODE_KEY = stringPreferencesKey("player_quality_mode")
         private val PLAYBACK_SPEED_KEY = floatPreferencesKey("player_playback_speed")
         private val ASPECT_MODE_KEY = stringPreferencesKey("player_aspect_mode")
         private val EXTERNAL_SUBTITLE_KEY = stringPreferencesKey("player_external_subtitle")

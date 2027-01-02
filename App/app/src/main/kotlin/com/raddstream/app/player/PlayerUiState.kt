@@ -600,6 +600,8 @@ data class PlayerUiState(
     val qualityBand: String? = null,
     /** True while Auto owns the choice; a hand-picked rung sets this false. */
     val qualityAuto: Boolean = false,
+    /** Exact/Smooth mode for a hand pick; Smooth default, Auto ignores it. */
+    val qualityMode: QualityMode = QualityMode.SMOOTH,
     /**
      * A1 (9 Dec 2026): the height (px) of the video variant actually
      * playing, read from the selected video Format on each tracks report —
@@ -847,6 +849,13 @@ data class PlayerUiState(
             // when the actual variant is 1080/2160 (APK4430), the
             // painted band is the actual locked band capped;
             // manual paints actual/band honestly.
+            // Smooth manual: selected cap AND actually-playing
+            // band, so ABR sitting below the cap is never silent
+            // ("720P · playing 480P"; pill paints the last word).
+            if (!qualityAuto && qualityMode == QualityMode.SMOOTH) {
+                smoothQualityChoiceLabel(band, playingVideoHeight)
+                    ?.let { return it }
+            }
             return AutoLabelTruth.choiceLabel(
                 qualityAuto = qualityAuto,
                 bandLabel = band,

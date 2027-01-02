@@ -101,6 +101,8 @@ import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.InManifestVariant
 import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.ManualQualityFallbackPolicy
+import com.raddstream.app.player.QualityMode
+import com.raddstream.app.player.exactQualityFailMessage
 import com.raddstream.app.player.ladderBandForHandle
 import com.raddstream.app.player.LanguageDefaults
 import com.raddstream.app.player.NextEpisodeAction
@@ -468,6 +470,8 @@ class PlayerViewModel @Inject constructor(
     private var autoplayNext: Boolean = true
     private var defaultQualityBand: String = LadderForScope.AUTO
     private var defaultQualitySet: Boolean = false
+    /** Exact/Smooth mode mirror; Smooth default, persisted, store-shared. */
+    private var qualityMode: QualityMode = QualityMode.SMOOTH
 
     private val sleepTimer = SleepTimer()
 
@@ -1164,6 +1168,17 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.defaultQualitySet.collect { set -> defaultQualitySet = set }
         }
+        viewModelScope.launch {
+            settingsRepository.qualityMode.collect { raw ->
+                val mode = QualityMode.parse(raw)
+                if (mode != qualityMode) {
+                    qualityMode = mode
+                    store.setQualityMode(mode)
+                    _ui.update { it.copy(qualityMode = mode) }
+                    applyManualVideoConstraint()
+                }
+            }
+        }
         // 3892 remembered choices across restart/next title.
         viewModelScope.launch {
             settingsRepository.playbackSpeed.collect { speed ->
@@ -1819,6 +1834,15 @@ class PlayerViewModel @Inject constructor(
                 if (_ui.value.activeRendition?.playback?.streamId != handle) return@collect
                 val previousBand = _ui.value.qualityBand
                 val manual = !_ui.value.qualityAuto
+                // Smooth: a lower walk is ABR truth, not a new
+                // pick — the selected cap and label stay, the
+                // playing height names the actual band. Adopting
+                // the lower band here would shrink the cap for
+                // good and ABR could never climb back.
+                if (manual && qualityMode == QualityMode.SMOOTH) {
+                    applyManualVideoConstraint()
+                    return@collect
+                }
                 if (manual) manualVideoBand = band
                 ladderPlan = ladderPlan?.copy(startBand = band)
                 _ui.update { it.copy(qualityBand = band) }
@@ -5189,6 +5213,14 @@ class PlayerViewModel @Inject constructor(
      * the label moves with selectQualityBand at once.
      */
     private fun armManualQualityStepDown(band: String?, restart: Boolean = false) {
+        // Smooth: no pin, so no same-band copy-hop fight — ABR
+        // drops/climbs inside the manifest and the service lower
+        // walk owns a dead copy. Exact keeps the hop below.
+        if (qualityMode == QualityMode.SMOOTH) {
+            manualQualityStepDownJob?.cancel()
+            manualQualityStepDownBand = null
+            return
+        }
         if (!isActiveOwner()) return
         if (band.isNullOrBlank()) return
         if (!restart && manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
@@ -5230,8 +5262,7 @@ class PlayerViewModel @Inject constructor(
             } else {
                 qualityNoticeOnce(
                     "manual-hold:$band",
-                    "$band is slow on this copy - keeping $band. " +
-                        "Change quality if it does not start.",
+                    exactQualityFailMessage(band),
                 )
             }
         }
@@ -5376,7 +5407,11 @@ class PlayerViewModel @Inject constructor(
                 // it like handleRecipeRemint /
                 // mintStagedPlanBeforeStream do; the lower loop
                 // below then speaks the unavailable message.
+                // Smooth: a lower-category mint still plays under
+                // the cap (label names actual); Exact rejects it
+                // so the pin is never silently dropped.
                 val mintedBandOk = auto || minted?.band == null ||
+                    qualityMode == QualityMode.SMOOTH ||
                     ManualQualityFallbackPolicy.sameCategory(
                         minted.band, rung.band,
                     )
@@ -5384,15 +5419,35 @@ class PlayerViewModel @Inject constructor(
                     (auto || manualVideoBand == rung.band)
                 ) {
                     val actualBand = ManualQualityFallbackPolicy.actualBand(minted.band, rung.band)
-                    if (!auto && actualBand != rung.band) {
+                    if (!auto && actualBand != rung.band &&
+                        qualityMode == QualityMode.EXACT
+                    ) {
                         manualVideoBand = actualBand
                         armManualQualityStepDown(actualBand)
                     }
                     applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
-                    emitQualityToast(auto, actualBand, stepDownFromBand, unavailableFromBand, fromStepDown)
+                    // Smooth lower mint: toast names selected ->
+                    // actual, never a bare lower "Quality:" that
+                    // reads as the pick changing.
+                    val toastUnavailable = unavailableFromBand ?: rung.band.takeIf {
+                        !auto && qualityMode == QualityMode.SMOOTH &&
+                            !ManualQualityFallbackPolicy.sameCategory(actualBand, rung.band)
+                    }
+                    emitQualityToast(auto, actualBand, stepDownFromBand, toastUnavailable, fromStepDown)
+                } else if (!auto && qualityMode == QualityMode.EXACT) {
+                    // Exact: no lower-band drop at pick time either.
+                    // Clear fail words once, pick kept, and the rung
+                    // handle path below still gets its same-band
+                    // copy hops in the service.
+                    qualityNoticeOnce(
+                        "exact-fail:${rung.band}",
+                        exactQualityFailMessage(rung.band),
+                    )
+                    startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
                 } else if (!auto) {
-                    // No working recipe/host at chosen band: try each
-                    // lower band now, small message on the one that plays.
+                    // Smooth cap, no mint at the cap: try each lower
+                    // band now, small message on the one that plays;
+                    // the selected cap/label stay (see lower loop).
                     var playedLower = false
                     for (lower in ManualQualityFallbackPolicy.lowerBandsDescending(rung.band, ladderPlan?.rungs.orEmpty().map { it.band })) {
                         val lowerPlan = bandPlan.forBand(lower) ?: continue
@@ -5407,9 +5462,10 @@ class PlayerViewModel @Inject constructor(
                         // and toast — the planned lower is only a wish
                         // until the mint answers.
                         val actualBand = ManualQualityFallbackPolicy.actualBand(lowerMinted.band, lower)
-                        manualVideoBand = actualBand
-                        _ui.update { it.copy(qualityBand = actualBand, qualityAuto = false) }
-                        armManualQualityStepDown(actualBand)
+                        // Smooth: cap stays the pick; only the
+                        // toast/playing height name the actual.
+                        manualVideoBand = rung.band
+                        _ui.update { it.copy(qualityBand = rung.band, qualityAuto = false) }
                         applyMintedRecipe(lowerPlan, lowerMinted, index, positionMs, manual = true)
                         emitQualityToast(
                             auto = false,
@@ -5789,6 +5845,29 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun toggleDataSaver() = setDataSaver(!dataSaver)
+
+    /**
+     * Quality sheet Exact/Smooth toggle: applied synchronously
+     * (mirror + store + UI + constraint), then persisted. Smooth
+     * releases the pin to a cap at once (ABR may drop/climb);
+     * Exact re-pins the selected category and re-arms the
+     * same-band stall hop. Auto is untouched either way.
+     */
+    fun setQualityMode(mode: QualityMode) {
+        if (qualityMode == mode && _ui.value.qualityMode == mode) return
+        qualityMode = mode
+        store.setQualityMode(mode)
+        _ui.update { it.copy(qualityMode = mode) }
+        lastQualityNoticeKey = null
+        applyManualVideoConstraint()
+        if (mode == QualityMode.EXACT && !_ui.value.qualityAuto) {
+            armManualQualityStepDown(manualVideoBand, restart = true)
+        } else {
+            manualQualityStepDownJob?.cancel()
+            manualQualityStepDownBand = null
+        }
+        viewModelScope.launch { settingsRepository.saveQualityMode(mode.persisted) }
+    }
 
     /**
      * MX idea #3: one tap on the top-bar HW/SW chip. The store is the
@@ -10229,6 +10308,7 @@ class PlayerViewModel @Inject constructor(
             directorLocked = director.isLocked,
             directorBand = director.currentBand,
             decoderMode = decoderMode,
+            qualityMode = qualityMode,
         )
         val band = constraint.band
         val height = band?.let {

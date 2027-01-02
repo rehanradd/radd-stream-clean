@@ -270,6 +270,17 @@ class PlayerSessionStore(
     }
 
     /**
+     * Exact/Smooth quality mode, shared VM -> service: the VM owns
+     * the sheet toggle + persistence, the service reads it at
+     * stall/refusal time to decide same-band-only (Exact) versus
+     * the lower-band walk (Smooth). Smooth is the default.
+     */
+    private val _qualityMode = MutableStateFlow(QualityMode.SMOOTH)
+    val qualityMode: StateFlow<QualityMode> = _qualityMode.asStateFlow()
+
+    fun setQualityMode(mode: QualityMode) { _qualityMode.value = mode }
+
+    /**
      * b3745: next episode's handle+title staged by the player VM so the
      * SERVICE ticker can preload its head in background (VM ticker dies
      * with the screen; service lives with playback).

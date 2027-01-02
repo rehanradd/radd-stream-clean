@@ -1937,7 +1937,11 @@ class PlaybackService : MediaSessionService() {
      *  (armAutoQuality / stageQualityPick), so it is the service's
      *  manual-pin truth. */
     private fun manualHoldBand(): String? =
-        store.autoQuality.takeIf { !it.isAuto() }?.currentBand
+        // Smooth: the pick is a cap, so a stall/refusal may walk
+        // to a lower variant/copy (ABR climbs back under the cap)
+        // instead of the Exact same-band-only hop. Exact unchanged.
+        if (store.qualityMode.value == QualityMode.SMOOTH) null
+        else store.autoQuality.takeIf { !it.isAuto() }?.currentBand
             ?.takeIf { it.isNotBlank() }
 
     /**
