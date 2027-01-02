@@ -221,7 +221,7 @@ object StartDeadline {
         // slow-moov lanes measured. Unknown window start (-1,
         // older callers) keeps the old byte-only verdict.
         if (extensionsUsed >= 1 && bufferedAtWindowStartMs >= 0L &&
-            bufferedMs in 1 until SUSTAINING_BUFFER_MS &&
+            bufferedMs >= 1L &&
             bufferedMs - bufferedAtWindowStartMs < MIN_BUFFER_GROWTH_MS
         ) return false
         return true
@@ -259,6 +259,11 @@ object StartDeadline {
         // (slow moov/manifest) keeps its extensions below.
         if (readyPlayingWithoutFrame) {
             0L
+        } else if (bufferedMs == 0L && extensionsUsed >= 1) {
+            // v106 Chor black stall: 5.7MB moov, bytes flowed,
+            // cushion stayed 0, extensions re-earned to ~60s.
+            // Zero cushion past one extension = hop next copy.
+            0L
         } else if (isProgressing(
                 bufferedMs, bytesTransferredInWindow, extensionsUsed,
                 bufferedAtWindowStartMs,
@@ -280,7 +285,9 @@ object StartDeadline {
         extensionsUsed: Int,
         bufferedAtWindowStartMs: Long = -1L,
     ): Long =
-        if (isProgressing(
+        if (bufferedMs == 0L && extensionsUsed >= 2) {
+            0L
+        } else if (isProgressing(
                 bufferedMs, bytesTransferredInWindow, extensionsUsed,
                 bufferedAtWindowStartMs,
             ) &&

@@ -3053,7 +3053,7 @@ class PlaybackService : MediaSessionService() {
                 .coerceAtLeast(0L),
         )
         if (!voiceFreeze && !slowCopyDue && !midPlayWatchdog.isStalled(nowMs)) return
-        resumeGuardMs = positionMs
+        resumeGuardMs = maxOf(resumeGuardMs, positionMs)
         // The clock restarts now, so the ticks between here and the hop's
         // load — up to 6.4 s of backoff — cannot fire a second failover
         // for the same stall.
@@ -3486,8 +3486,10 @@ class PlaybackService : MediaSessionService() {
                 }
                 // The mid-play stall watchdog: a seek in flight is not a
                 // stall, and the landing restarts its clock.
-                midPlayWatchdog.noteSeek(SystemClock.elapsedRealtime())
-                slowCopyTracker.noteSeek(SystemClock.elapsedRealtime())
+                if (explicitSeek) {
+                    midPlayWatchdog.noteSeek(SystemClock.elapsedRealtime())
+                    slowCopyTracker.noteSeek(SystemClock.elapsedRealtime())
+                }
             }
         }
 

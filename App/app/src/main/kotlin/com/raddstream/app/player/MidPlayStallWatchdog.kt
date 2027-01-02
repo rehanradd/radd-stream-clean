@@ -236,12 +236,14 @@ class SlowCopyStallTracker {
         while (stallSpans.isNotEmpty() &&
             nowMs - stallSpans.first().second > WINDOW_MS
         ) stallSpans.removeFirst()
-        // A real cushion ahead means the copy IS sustaining; the
-        // buffering is a seek/segment edge, not starvation.
-        if (bufferedAheadMs >= StartDeadline.SUSTAINING_BUFFER_MS) return false
         val singleMs = nowMs - bufferingSinceMs
         val cumulativeMs = stallSpans.sumOf { it.second - it.first }
-        if (singleMs < SINGLE_STALL_MS && cumulativeMs < CUMULATIVE_STALL_MS) {
+        // Cushion gate only for cumulative: continuous BUFFERING
+        // >=6s hops even if bufferedPosition claims >=6s ahead
+        // (one track buffered, video starved/black).
+        if (singleMs < SINGLE_STALL_MS &&
+            (bufferedAheadMs >= StartDeadline.SUSTAINING_BUFFER_MS ||
+                cumulativeMs < CUMULATIVE_STALL_MS)) {
             return false
         }
         reset()
