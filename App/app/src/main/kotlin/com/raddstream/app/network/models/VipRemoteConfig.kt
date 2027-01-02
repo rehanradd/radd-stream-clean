@@ -1990,6 +1990,12 @@ data class VipConfigSafety(
     @SerializedName("body_sha256_v3") val bodySha256V3: String? = null,
     /** Ed25519 base64 over "radd-config:v3:<block_version>:<body_sha256_v3>". */
     @SerializedName("body_signature_v3") val bodySignatureV3: String? = null,
+    /** v4 body binding: v3 subset + support/push/
+     *  maintenance_message/apk_update_size_bytes + conditional
+     *  design/ui/features/rules/broadcasts/hidden_work_ids. */
+    @SerializedName("body_sha256_v4") val bodySha256V4: String? = null,
+    /** Ed25519 base64 over "radd-config:v4:<block_version>:<body_sha256_v4>". */
+    @SerializedName("body_signature_v4") val bodySignatureV4: String? = null,
     val serving: String? = null,
 )
 

@@ -218,6 +218,21 @@ object ConfigSafety {
     fun configBodySha256V3(rawJson: String?): String? =
         configBodySha256(rawJson, signedBodyKeysV3)
 
+    // v4 = v3 keys + support/push/maintenance_message/
+    // apk_update_size_bytes + conditional design/ui/features/
+    // rules/broadcasts/hidden_work_ids (served only when
+    // non-default; absent stays absent). Exact mirror of
+    // backend SIGNED_BODY_KEYS_V4 (backend-admin-1400 +
+    // admin-catalog-safe-1432 fold-in before enforcement).
+    private val signedBodyKeysV4 = signedBodyKeysV3 + listOf(
+        "support", "push", "maintenance_message",
+        "apk_update_size_bytes", "design", "ui", "features",
+        "rules", "broadcasts", "hidden_work_ids",
+    )
+
+    fun configBodySha256V4(rawJson: String?): String? =
+        configBodySha256(rawJson, signedBodyKeysV4)
+
     private fun configBodySha256(
         rawJson: String?, keys: List<String>,
     ): String? {
@@ -255,6 +270,8 @@ object ConfigSafety {
         bodySha256: String?, bodySignature: String?,
         bodySha256V3: String? = null,
         bodySignatureV3: String? = null,
+        bodySha256V4: String? = null,
+        bodySignatureV4: String? = null,
     ): Boolean {
         val sha = bodySha256?.trim()?.lowercase().orEmpty()
         val sigRaw = bodySignature?.trim().orEmpty()
@@ -280,9 +297,27 @@ object ConfigSafety {
         val sig3 = base64Bytes(sig3Raw) ?: return false
         if (sig3.size != 64) return false
         val message3 = "radd-config:v3:${blockVersion ?: 0}:$sha3"
+        if (!Ed25519Verify.verify(
+                hexBytes(PINNED_PUBKEY_HEX),
+                message3.toByteArray(Charsets.UTF_8), sig3,
+            )) return false
+        // v4 REQUIRED like v3 (backend serves it on every config
+        // door since backend-admin-1400): absent-or-invalid
+        // refuses whole, so stripping v4 cannot downgrade to
+        // v3-only and swap support/push/maintenance/apk-size or
+        // conditional design/ui/features/rules/broadcasts/
+        // hidden_work_ids beside a valid v3 block.
+        val sha4 = bodySha256V4?.trim()?.lowercase().orEmpty()
+        val sig4Raw = bodySignatureV4?.trim().orEmpty()
+        if (sha4.isEmpty() || sig4Raw.isEmpty()) return false
+        if (!shaRe.matches(sha4)) return false
+        if (configBodySha256V4(rawJson) != sha4) return false
+        val sig4 = base64Bytes(sig4Raw) ?: return false
+        if (sig4.size != 64) return false
+        val message4 = "radd-config:v4:${blockVersion ?: 0}:$sha4"
         return Ed25519Verify.verify(
             hexBytes(PINNED_PUBKEY_HEX),
-            message3.toByteArray(Charsets.UTF_8), sig3,
+            message4.toByteArray(Charsets.UTF_8), sig4,
         )
     }
 

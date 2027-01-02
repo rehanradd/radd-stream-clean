@@ -2493,7 +2493,7 @@ open class CatalogRepository @Inject constructor(
         // explicit JSON null in payments{} NPEs in withConfig and
         // reads as "Could not load payment details".
         val body = parsed?.sanitized()?.withResolvedSections()
-        // v2/v3 body binding recomputed from raw wire object;
+        // v2/v3/v4 body binding recomputed from raw wire object;
         // present-but-invalid refuses in the watcher and in
         // getRemoteConfig. Parsed-null keeps bodyValid=true by
         // the old contract (callers refuse on the null body).
@@ -2504,6 +2504,8 @@ open class CatalogRepository @Inject constructor(
                 parsed.configSafety?.bodySignature,
                 parsed.configSafety?.bodySha256V3,
                 parsed.configSafety?.bodySignatureV3,
+                parsed.configSafety?.bodySha256V4,
+                parsed.configSafety?.bodySignatureV4,
             )
         if (parsed != null && !bodyValid) {
             Log.w("RaddConfig",
