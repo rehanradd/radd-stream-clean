@@ -1011,7 +1011,7 @@ fun SeasonScreen(
                             }?.missingEpisodesNote,
                         episodeDownloadable = viewModel::episodeHasDownloadCopy,
                         onSelectEpisodes = viewModel::openBatchDownloadSheet,
-                        onStartBatch = { band, targets ->
+                        onStartBatch = { band, targets, audio ->
                             if (premiumDownloadLimitReached(targets.size) &&
                                 band !in premiumLockedBands && !premiumTitleLocked &&
                                 !PremiumLockPolicy.batchLocked(
@@ -1033,7 +1033,7 @@ fun SeasonScreen(
                                     "This quality",
                                     premiumFreeBands.map { "$it quality" })
                             } else downloadWithStoragePermission {
-                                viewModel.startBatchDownload(band, targets)
+                                viewModel.startBatchDownload(band, targets, audioOverride = audio)
                             }
                         },
                         posterUrl = state.post?.posterUrl,

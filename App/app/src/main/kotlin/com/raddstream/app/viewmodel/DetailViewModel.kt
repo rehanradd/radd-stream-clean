@@ -4933,7 +4933,19 @@ class DetailViewModel @Inject constructor(
     }
 
     /** Start ticked episodes in-app at the remembered/default quality. */
-    fun startBatchDownload(band: String, rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
+    fun startBatchDownload(
+        band: String,
+        rawTargets: List<BatchEpisodeTarget>,
+        seasonTotal: Int? = null,
+        // Download-sheet Audio pick: null = Detail dropdown pick,
+        // blank = Original (the copy's own track, no forced dub).
+        audioOverride: String? = null,
+    ) {
+        val batchAudioLanguage = if (audioOverride == null) {
+            effectiveDetailAudioPick()
+        } else {
+            audioOverride.takeIf { it.isNotBlank() }
+        }
         if (futurePlayBlocked() || premiumTitlePlayBlocked()) return
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
@@ -5053,7 +5065,7 @@ class DetailViewModel @Inject constructor(
                         // category must reach the enqueue gate.
                         protocol = optionProtocol(option),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, option, target.season, target.episode),
-                        selectedAudioLanguage = effectiveDetailAudioPick(),
+                        selectedAudioLanguage = batchAudioLanguage,
                         selectedSubtitleLanguage = selectedSubtitlePick(),
                     )
                 }.getOrNull()
@@ -5114,7 +5126,7 @@ class DetailViewModel @Inject constructor(
                         recipePlan = opt.recipePlan,
                         protocol = optionProtocol(opt),
                         metadata = downloadMetadataSnapshot(_uiState.value.post, opt, target.season, target.episode),
-                        selectedAudioLanguage = effectiveDetailAudioPick(),
+                        selectedAudioLanguage = batchAudioLanguage,
                         selectedSubtitleLanguage = selectedSubtitlePick(),
                     )
                 }.getOrNull()
@@ -5171,7 +5183,7 @@ class DetailViewModel @Inject constructor(
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
                     // defers in the service, never refuses here.
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = batchAudioLanguage, selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -5210,7 +5222,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = optionProtocol(verified), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, selectedAudioLanguage = batchAudioLanguage, selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(verified.streamId, downloadScope(target.season, target.episode)))) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -5298,7 +5310,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, selectedAudioLanguage = effectiveDetailAudioPick(), selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(choice.handle, downloadScope(target.season, target.episode)))) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = optionProtocol(option), copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, selectedAudioLanguage = batchAudioLanguage, selectedSubtitleLanguage = selectedSubtitlePick(), coverageJson = packedCoverageJsonFor(choice.handle, downloadScope(target.season, target.episode)))) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
