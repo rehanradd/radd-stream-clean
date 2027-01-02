@@ -158,7 +158,6 @@ import com.raddstream.app.player.isStuckBuffering
 import com.raddstream.app.player.lockedVideoConstraint
 import com.raddstream.app.player.loopTargetMs
 import com.raddstream.app.player.mergePostPlayPreviews
-import com.raddstream.app.player.manualVideoConstraint
 import com.raddstream.app.player.maxVideoHeightForBand
 import com.raddstream.app.player.resolveStartBand
 import com.raddstream.app.player.resolveStartBandDetailed
@@ -3721,7 +3720,11 @@ class PlayerViewModel @Inject constructor(
         renderedFirstFrameAtMs = null
         noFrameWatchdogArmed = false
         noFrameAdvancingSinceMs = 0L
-        armManualQualityStepDown(manualVideoBand)
+        // Each host attempt gets its own full no-frame window: the
+        // old arm returned while a same-band job was active, so the
+        // timer fired 8 s after the FIRST copy however many same-
+        // band hops had already replaced it.
+        armManualQualityStepDown(manualVideoBand, restart = true)
         failedReportAttemptAtMs = null
         _ui.update {
             it.withAllSheetsHidden().copy(
@@ -3758,7 +3761,20 @@ class PlayerViewModel @Inject constructor(
                 // dead one, never reuse it (mint-storm guard).
                 forceFreshMint = true,
             )
-            val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+            var minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+            // Manual pin hold: the mint race's wrong-band tier can
+            // crown a 360p/480p-only copy when same-band copies fail
+            // mint. Loading it silently moved the selector off the
+            // picked 720p on device. Reject it here: give-up then
+            // auto-waves the next SAME-band batch, or the honest
+            // card stays. Auto keeps its any-band fallback.
+            val manualBand = manualVideoBand
+            if (minted != null && manualBand != null && !_ui.value.qualityAuto &&
+                minted.band != null &&
+                !ManualQualityFallbackPolicy.sameCategory(minted.band, manualBand)
+            ) {
+                minted = null
+            }
             if (minted == null) {
                 request.plan.remintRecipe()?.let { runner.reportExpired(request.plan, it) }
                 val hosts = request.plan.allHostNames().joinToString(", ")
@@ -3820,6 +3836,15 @@ class PlayerViewModel @Inject constructor(
         }
         val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
             ?: return false
+        // Manual pin hold: a wrong-band mint winner (360p tier
+        // crowning a manual 720p plan) must not become the start
+        // band/label. False = honest give-up, auto-wave fetches
+        // the next same-band batch. Auto plans keep any-band.
+        val stagedLadder = store.peekAutoLadder(streamId)
+        if (stagedLadder?.auto == false && plan.band != null &&
+            minted.band != null &&
+            !ManualQualityFallbackPolicy.sameCategory(minted.band, plan.band)
+        ) return false
         if (!loadTokenIsLatest(loadToken, latestLoadToken)) return true
         val mintedPlan = plan.copy(
             band = minted.band ?: plan.mintedBand(),
@@ -3984,8 +4009,21 @@ class PlayerViewModel @Inject constructor(
         subtitleHonouredFor = null
         bundleCustomSubtitleHonouredFor = null
         beginHostAttempt()
+        // Manual pin hold: a minted band outside the picked
+        // category never relabels the selector (360p/480p drift);
+        // the pick stays checked and the notice names the copy.
+        val heldBand = manualVideoBand?.takeIf {
+            !manual && !_ui.value.qualityAuto && minted.band != null &&
+                !ManualQualityFallbackPolicy.sameCategory(minted.band, it)
+        }
+        if (heldBand != null) {
+            qualityNoticeOnce(
+                "mint-band:$heldBand:${minted.band}",
+                ManualQualityFallbackPolicy.slowMessage(heldBand, minted.band!!),
+            )
+        }
         _ui.update { it.copy(
-            qualityBand = minted.band ?: plan.band ?: minted.recipe.band ?: it.qualityBand,
+            qualityBand = heldBand ?: minted.band ?: plan.band ?: minted.recipe.band ?: it.qualityBand,
             // Manual host = manual quality: Data Saver never re-caps it.
             qualityAuto = if (manual) false else it.qualityAuto,
             dataSaverCappedStart = if (manual) false else it.dataSaverCappedStart,
@@ -4051,7 +4089,10 @@ class PlayerViewModel @Inject constructor(
             // the effective variant/label drifted up with it.
             (minted.band ?: plan.band)?.let { band ->
                 manualVideoBand = band
-                applyVideoSizeConstraint(manualVideoConstraint(false, band))
+                // Category ceiling+floor, not the exact-height cap
+                // that excluded a 768 variant and cleared the floor.
+                applyVideoSizeConstraint(lockedVideoConstraint(false, band))
+                applyManualVideoConstraint()
                 _ui.update { it.copy(qualityAuto = false, dataSaverCappedStart = false) }
             }
             applyMintedRecipe(plan, minted, index, positionMs, manual = true)
@@ -4665,7 +4706,7 @@ class PlayerViewModel @Inject constructor(
                 else -> plan.startBand
             }
             applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
-        applyManualVideoConstraint()
+            applyManualVideoConstraint()
             // Initial manual start arms step-down too, not only a
             // mid-play quality switch.
             if (!plan.auto) armManualQualityStepDown(manualVideoBand)
@@ -4824,7 +4865,7 @@ class PlayerViewModel @Inject constructor(
         // A1: a local file is one variant under Auto — no pin, and any
         // stale pin from the previous title is cleared.
         manualVideoBand = null
-        applyVideoSizeConstraint(null)
+        applyVideoSizeConstraint(null, clearFloor = true)
         // G5 (9 Dec 2026): the local file is its own start rung — one line,
         // same shape as the staged path, so the report can name it too.
         Log.d("PlayerViewModel", "auto-start: $band auto=false source=local file")
@@ -5121,10 +5162,10 @@ class PlayerViewModel @Inject constructor(
      * Position is kept by commitQualitySwitch/switchPositionMs;
      * the label moves with selectQualityBand at once.
      */
-    private fun armManualQualityStepDown(band: String?) {
+    private fun armManualQualityStepDown(band: String?, restart: Boolean = false) {
         if (!isActiveOwner()) return
         if (band.isNullOrBlank()) return
-        if (manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
+        if (!restart && manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
         manualQualityStepDownJob?.cancel()
         manualQualityStepDownBand = band
         manualStepDownFrameAtArm = renderedFirstFrameThisAttempt
@@ -5138,8 +5179,6 @@ class PlayerViewModel @Inject constructor(
             ) {
                 kotlinx.coroutines.delay(1_000L)
             }
-            val plan = ladderPlan ?: return@launch
-            val lower = ManualQualityFallbackPolicy.nextLower(band, plan.rungs.map { it.band })
             val c = controller
             if (!ManualQualityFallbackPolicy.shouldStepDown(
                     auto = _ui.value.qualityAuto,
@@ -5148,16 +5187,27 @@ class PlayerViewModel @Inject constructor(
                         renderedFirstFrameThisAttempt && !manualStepDownFrameAtArm,
                     isPlaying = c?.isPlaying == true || _ui.value.isPlaying,
                     playWhenReady = c?.playWhenReady ?: true,
-                    hasLower = lower != null,
+                    hasLower = true,
                 )
             ) return@launch
-            lower ?: return@launch
             if (!isActiveOwner()) return@launch
             manualQualityStepDownBand = null
-            // No toast yet: the mint may land a band lower than the
-            // planned step. Commit speaks once, naming the actual
-            // minted band (emitQualityToast), never the wish.
-            selectQualityBand(lower, fromStepDown = true, stepDownFromBand = band)
+            // Manual pin hold (2 Jan 2027): no frame in the window
+            // hops another copy of the SAME band (next wave, tried
+            // winner excluded, audio/subtitle picks ride the plan),
+            // never a silent step to a lower band. Waves spent =
+            // clear words once; the service/give-up card owns the
+            // end, and Change quality stays the viewer's choice.
+            if (shouldAutoWaveFetch()) {
+                moreRecipeRounds++
+                retryCurrentCandidates(autoWave = true)
+            } else {
+                qualityNoticeOnce(
+                    "manual-hold:$band",
+                    "$band is slow on this copy - keeping $band. " +
+                        "Change quality if it does not start.",
+                )
+            }
         }
     }
 
@@ -7919,6 +7969,12 @@ class PlayerViewModel @Inject constructor(
                 triedRecipeIds = waveExcludeIds,
                 subtitleLanguage = manualSubtitleLanguage
                     ?: _ui.value.preferredSubtitleLanguage,
+                // Selected audio (e.g. Hindi) rides every same-band
+                // wave hop: a wave copy in another language is not
+                // a rescue, however fast it mints.
+                audioLanguages = manualAudioLanguage
+                    ?.let { listOf(it) }
+                    ?: fetched.audioLanguages.orEmpty(),
             )
             if (manualBand != null) based.copy(band = manualBand) else based
         }
@@ -7937,6 +7993,9 @@ class PlayerViewModel @Inject constructor(
                         val stamped = next.copy(
                             subtitleLanguage = manualSubtitleLanguage
                                 ?: _ui.value.preferredSubtitleLanguage,
+                            audioLanguages = manualAudioLanguage
+                                ?.let { listOf(it) }
+                                ?: next.audioLanguages.orEmpty(),
                         )
                         if (manualBand != null) stamped.copy(band = manualBand) else stamped
                     }
@@ -10058,7 +10117,11 @@ class PlayerViewModel @Inject constructor(
             else -> 900
         }
 
-    private fun applyVideoSizeConstraint(size: Pair<Int, Int>?, minHeight: Int? = null) {
+    private fun applyVideoSizeConstraint(
+        size: Pair<Int, Int>?,
+        minHeight: Int? = null,
+        clearFloor: Boolean = false,
+    ) {
         val c = controller ?: return
         val params = c.trackSelectionParameters
         // One ABR owner: every VM cap write passes the SW ceiling,
@@ -10071,12 +10134,24 @@ class PlayerViewModel @Inject constructor(
         val capped = DecoderMode.cappedConstraint(decoderMode, freeCapped)
         val wantWidth = capped?.first ?: Format.NO_VALUE
         val wantHeight = capped?.second ?: Format.NO_VALUE
-        // Floor only when current tracks prove a variant at/above it
-        // inside ceiling; else selector could pick nothing (black).
+        // Floor withheld only when KNOWN tracks prove no variant
+        // at/above it inside the ceiling (selector could pick
+        // nothing = black; the no-variant notice speaks instead).
+        // Unknown/stale tracks (tap/arm before the new copy reports,
+        // progressive seed copy with no height truth) install the
+        // floor: the v92 guard read lastTracks of the PREVIOUS copy
+        // and silently left manual 720p ceiling-only, so ABR fell
+        // to 360p/480p. A later report proving absence clears it.
+        // No floor argument = preserve the installed floor: re-arm
+        // writers (locked constraint) used to clear it every collect.
         val heights = lastTracks?.let { InManifestVariant.supportedHeights(it) }.orEmpty()
-        val wantMin = minHeight?.takeIf { floor ->
-            heights.any { it >= floor && (wantHeight == Format.NO_VALUE || it <= wantHeight) }
-        } ?: Format.NO_VALUE
+        val wantMin = when {
+            clearFloor -> Format.NO_VALUE
+            minHeight == null -> params.minVideoHeight
+            heights.isEmpty() -> minHeight
+            heights.any { it >= minHeight && (wantHeight == Format.NO_VALUE || it <= wantHeight) } -> minHeight
+            else -> Format.NO_VALUE
+        }
         if (params.maxVideoWidth == wantWidth && params.maxVideoHeight == wantHeight &&
             params.minVideoHeight == wantMin) return
         c.trackSelectionParameters = params.buildUpon()
@@ -10191,12 +10266,21 @@ class PlayerViewModel @Inject constructor(
             val current = params.overrides.entries.firstOrNull {
                 it.key.type == C.TRACK_TYPE_VIDEO
             }?.value
-            if (current != exact || params.maxVideoHeight != Format.NO_VALUE || params.minVideoHeight != Format.NO_VALUE) {
+            // Floor+ceiling ride WITH the exact override: a hop
+            // clears the old master's override before the new
+            // copy's tracks report, and that gap used to hand the
+            // new manifest to free ABR (start low, ramp 360->480).
+            val wantMax = constraint.maxHeight ?: Format.NO_VALUE
+            val wantMin = constraint.minHeight ?: Format.NO_VALUE
+            if (current != exact || params.maxVideoHeight != wantMax || params.minVideoHeight != wantMin) {
                 c.trackSelectionParameters = params.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                     .setOverrideForType(exact)
-                    .setMaxVideoSize(Format.NO_VALUE, Format.NO_VALUE)
-                    .setMinVideoSize(Format.NO_VALUE, Format.NO_VALUE)
+                    .setMaxVideoSize(
+                        if (wantMax == Format.NO_VALUE) Format.NO_VALUE else Int.MAX_VALUE,
+                        wantMax,
+                    )
+                    .setMinVideoSize(Format.NO_VALUE, wantMin)
                     .build()
             }
             return
@@ -10217,6 +10301,9 @@ class PlayerViewModel @Inject constructor(
         applyVideoSizeConstraint(
             constraint.maxHeight?.let { Int.MAX_VALUE to it },
             minHeight = constraint.minHeight,
+            // No band / SW-capped band owns no floor: clear a stale
+            // one instead of preserving it past its pick.
+            clearFloor = constraint.minHeight == null,
         )
     }
 

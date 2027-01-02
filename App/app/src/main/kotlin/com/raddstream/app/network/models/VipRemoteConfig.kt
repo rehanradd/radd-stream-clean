@@ -268,7 +268,11 @@ data class VipRemoteConfig(
         apkUpdateUrl = apkUpdateUrl ?: "",
         forceUpdate = forceUpdate ?: ForceUpdate(),
         vip = vip ?: VipRemotePricing(),
-        payments = payments ?: VipRemotePayments(),
+        // Deep-normalize payments too: Gson explicit nulls inside the
+        // block (methods/plans/handles/instructions) otherwise NPE in
+        // VipViewModel.withConfig and the Premium page shows a load
+        // failure instead of the honest unavailable/methods state.
+        payments = (payments ?: VipRemotePayments()).sanitized(),
         featureFlags = featureFlags ?: VipRemoteFeatureFlags(),
         ads = ads ?: VipRemoteAds(),
         engagement = engagement ?: VipRemoteEngagement(),
@@ -359,6 +363,8 @@ data class PanelControl(
     @SerializedName("payment_monthly_days") val paymentMonthlyDays: Int? = null,
     @SerializedName("payment_yearly_days") val paymentYearlyDays: Int? = null,
     @SerializedName("payment_claim_expiry_days") val paymentClaimExpiryDays: Int? = null,
+    /** Receiving account name admin set; shown so payer can verify. */
+    @SerializedName("payment_account_name") val paymentAccountName: String? = null,
     @SerializedName("support_whatsapp_url") val supportWhatsappUrl: String? = null,
     @SerializedName("support_telegram_url") val supportTelegramUrl: String? = null,
     @SerializedName("support_sla_text") val supportSlaText: String? = null,
@@ -803,6 +809,8 @@ data class PanelSection(
 /** Rebuild full sections from slim=2 id refs; full wire passes through. */
 fun VipRemoteConfig.withResolvedSections(): VipRemoteConfig {
     if (items.isEmpty() || sections.none { it.ids.isNotEmpty() }) return this
+    // copy() drops body vars (packet/premium plan); re-attach like
+    // sanitized() does, or slim=3 silently loses them.
     return copy(sections = sections.map { sec ->
         if (sec.ids.isEmpty()) sec
         else sec.copy(items = sec.ids.mapNotNull { id ->
@@ -816,7 +824,17 @@ fun VipRemoteConfig.withResolvedSections(): VipRemoteConfig {
                 )
             }
         })
-    })
+    }).also {
+        it.premiumTrialDays = premiumTrialDays
+        it.premiumFreeEpisodes = premiumFreeEpisodes
+        it.premiumFreeQualityCap = premiumFreeQualityCap
+        it.premiumFreeDownloadLimit = premiumFreeDownloadLimit
+        it.premiumFreeMyListLimit = premiumFreeMyListLimit
+        it.premiumFreeLiveTvLimit = premiumFreeLiveTvLimit
+        it.premiumPriceText = premiumPriceText
+        it.premiumTrialEnabled = premiumTrialEnabled
+        it.packet = packet
+    }
 }
 
 /**
@@ -1108,10 +1126,32 @@ data class VipRemotePayments(
     @SerializedName("claim_expiry_days")
     val claimExpiryDays: Int? = null,
     val instructions: String = "",
+    /** Receiving account name; backend may serve it here or in control{}. */
+    @SerializedName("account_name") val accountName: String = "",
     val jazzcash: VipRemoteJazzCash = VipRemoteJazzCash(),
     val easypaisa: VipRemoteEasyPaisa = VipRemoteEasyPaisa(),
     val raast: VipRemoteRaast = VipRemoteRaast(),
 ) {
+    /** Gson explicit-null guard for every nested payment field. */
+    @Suppress("UNNECESSARY_SAFE_CALL", "UNCHECKED_CAST")
+    fun sanitized(): VipRemotePayments = copy(
+        methods = (methods as List<String?>?)?.filterNotNull() ?: emptyList(),
+        plans = (plans as List<VipRemotePaymentPlan?>?)?.filterNotNull()
+            ?.map { it.copy(plan = it.plan ?: "") } ?: emptyList(),
+        instructions = instructions ?: "",
+        accountName = accountName ?: "",
+        jazzcash = (jazzcash ?: VipRemoteJazzCash()).let {
+            it.copy(tillId = it.tillId ?: "",
+                mobileAccount = it.mobileAccount ?: "")
+        },
+        easypaisa = (easypaisa ?: VipRemoteEasyPaisa()).let {
+            it.copy(mobileNumber = it.mobileNumber ?: "")
+        },
+        raast = (raast ?: VipRemoteRaast()).let {
+            it.copy(instantId = it.instantId ?: "")
+        },
+    )
+
     /** True when at least one enabled destination exists to pay to. */
     val hasAnyHandle: Boolean
         get() = enabled != false && (

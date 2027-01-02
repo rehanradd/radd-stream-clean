@@ -1932,17 +1932,27 @@ class PlaybackService : MediaSessionService() {
     /** Filesunny 403: handle+recipe already same-recipe re-minted once. */
     private val sameRecipeRemintUsed = HashSet<String>()
 
+    /** Band the viewer picked by hand, or null under Auto. The
+     *  director is configured auto=false with the manual start band
+     *  (armAutoQuality / stageQualityPick), so it is the service's
+     *  manual-pin truth. */
+    private fun manualHoldBand(): String? =
+        store.autoQuality.takeIf { !it.isAuto() }?.currentBand
+            ?.takeIf { it.isNotBlank() }
+
     /**
      * 3856 refused-band fallback. Returns true when a lower proven
      * band (same copy in-manifest pin, or lower rung handle) or the
      * next recipe was started — caller must not show an error card.
      * Tried bands/recipes are remembered per handle/session: the
      * walk 1080->720->540->next-recipe always terminates.
+     * Manual pin: same-band next recipe only (see manualHoldBand).
      */
     private fun tryRefusedBandFallback(
         bundle: PlaybackBundle,
         rawSummary: String,
         preferNextRecipe: Boolean = false,
+        allowLowerBand: Boolean = false,
     ): Boolean {
         val exo = player ?: return false
         val index = store.activeRenditionIndex.value
@@ -1956,6 +1966,19 @@ class PlaybackService : MediaSessionService() {
             ?: store.autoQuality.currentBand
         val tried = refusedBandsByHandle.getOrPut(handle) { mutableSetOf() }
         fromBand?.let { tried += it.lowercase() }
+        // Manual pin hold (2 Jan 2027): a hand-picked band never
+        // steps down on a stall/refusal — hop another copy of the
+        // SAME band, or return false so the caller hands off and
+        // the VM auto-wave fetches the next same-band batch (then
+        // the honest card). Only a gate refusal (402 premium band,
+        // free band below) may walk lower, via allowLowerBand.
+        val manualBand = if (allowLowerBand) null else manualHoldBand()
+        if (manualBand != null) {
+            return tryNextRecipe(
+                bundle, active, index, handle, manualBand, rawSummary,
+                sameBandOnly = true,
+            )
+        }
         // 3864: host refusal/timeout (403/dead/timeout) goes to the NEXT
         // HOST first — pinning a lower variant of the same refused URL
         // just refuses again at every band (Grey). Gate 402 keeps the
@@ -2050,6 +2073,7 @@ class PlaybackService : MediaSessionService() {
         handle: String,
         fromBand: String?,
         rawSummary: String,
+        sameBandOnly: Boolean = false,
     ): Boolean {
         // Prefer the latest staged plan over the original bundle plan so a
         // lower-band rescue (e.g. 720p -> 360p) is never overwritten by the
@@ -2061,8 +2085,15 @@ class PlaybackService : MediaSessionService() {
         val triedRecipeIds = triedRecipeIdsByHandle.getOrPut(handle) { mutableSetOf() }
         val currentRecipeId = plan.remintRecipe()?.recipeId
         currentRecipeId?.let { triedRecipeIds += it }
+        // Manual hold: nextRecipeAfter falls to a lower-band recipe
+        // when no same-band copy is left in this batch — that lower
+        // copy must not load under the manual pin. No same-band
+        // recipe here = false, so give-up auto-wave fetches the
+        // next same-band batch instead of a silent 480p/360p.
         val next = plan.nextRecipeAfter(currentRecipeId, triedRecipeIds, band = fromBand)
+            ?.takeIf { !sameBandOnly || plan.coversBand(it, fromBand) }
         if (next == null) {
+            if (sameBandOnly) return false
             // Every same-band host failed: re-mint the same recipes
             // at their next lower proven tier before any error card.
             // Guard against rescue loops (e.g. vidraft 720p <-> 360p):
@@ -2102,7 +2133,10 @@ class PlaybackService : MediaSessionService() {
         // rescue copy's own top band (same-band hop keeps the rung).
         val nextPlan = plan.copy(
             mintedRecipeId = nextId, recommendedRecipeId = nextId,
-            band = plan.effectiveBandFor(next, fromBand),
+            // Manual hold keeps the picked band as mint truth; a
+            // covering copy mints at the pin, never its own top.
+            band = if (sameBandOnly) fromBand
+                else plan.effectiveBandFor(next, fromBand),
         )
         store.updateRecipePlan(nextPlan)
         store.clearGaveUp()
@@ -3662,6 +3696,9 @@ class PlaybackService : MediaSessionService() {
                 if (tryRefusedBandFallback(
                         bundle, rawSummary,
                         preferNextRecipe = hostRefusal && !gateRefusal,
+                        // Gate 402 only: premium band refused, the
+                        // free band below is the honest walk (Grey).
+                        allowLowerBand = gateRefusal,
                     )) return
             }
             // Session 159 (S5): the attempt that just failed may have been

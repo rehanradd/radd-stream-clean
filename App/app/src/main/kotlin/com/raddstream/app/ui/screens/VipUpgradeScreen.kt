@@ -831,6 +831,11 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                         onCopy = onCopy,
                     )
                 }
+                if (state.paymentAccountName.isNotBlank()) Text(
+                    "Account name: ${state.paymentAccountName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(
                     "1. Copy the number above.\n" +
                         "2. Open ${method.label} and send exactly $amount to it. " +

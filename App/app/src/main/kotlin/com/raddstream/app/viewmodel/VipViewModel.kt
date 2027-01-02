@@ -160,6 +160,8 @@ data class VipUiState(
     val yearlyDays: Int = 365,
     val claimExpiryDays: Int = 7,
     val paymentInstructions: String = "",
+    /** Receiving account name from admin config; blank = not shown. */
+    val paymentAccountName: String = "",
     val rewardedVipHours: Int = 4,
     val jazzCashEnabled: Boolean = true,
     val easyPaisaEnabled: Boolean = true,
@@ -821,6 +823,7 @@ internal fun publishedPaymentHandle(raw: String): String {
  * authorized. An unpublished price renders as the words "Not published by the server", not as a
  * figure.
  */
+@Suppress("UNNECESSARY_SAFE_CALL")
 private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
     val folded = copy(
         isLoading = false,
@@ -858,9 +861,11 @@ private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
         claimExpiryDays = (config.payments.claimExpiryDays
             ?: config.control.paymentClaimExpiryDays ?: 7).coerceIn(1, 90),
         paymentInstructions = config.payments.instructions.trim(),
+        paymentAccountName = config.payments.accountName.trim()
+            .ifBlank { config.control.paymentAccountName?.trim().orEmpty() },
         rewardedVipHours = (config.control.rewardedVipHours ?: 4)
             .coerceIn(1, 72),
-        rewardedZoneId = config.ads.monetagRewardedZoneId.trim(),
+        rewardedZoneId = config.ads.monetagRewardedZoneId?.trim().orEmpty(),
     )
     // A channel the viewer already picked stays picked; otherwise the first one the
     // operator actually published is chosen, so a submission never names a channel that

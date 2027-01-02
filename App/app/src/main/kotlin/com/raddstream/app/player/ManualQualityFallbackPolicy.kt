@@ -3,16 +3,25 @@ package com.raddstream.app.player
 import com.raddstream.app.data.QualityCategory
 
 /**
- * Owner rule (23 Dec 2026): quality is the wish, watching is the need.
- * A manual 1080p pick that is not offered, has no working recipe/host,
- * or shows no first frame inside [STEP_DOWN_AFTER_MS] shifts to the
- * highest lower available quality with a small message. It never sits
- * on Loading waiting for a quality that may not exist. Each step goes
- * strictly lower, so the chain always ends; the lowest band keeps the
- * existing silent host/wave fallback and honest error card.
+ * Owner rule (23 Dec 2026, tightened 2 Jan 2027): a manual pick is
+ * a session pin. A pick that is not offered at tap time still shifts
+ * to the highest lower available quality with a small message, but
+ * once a manual band is loading, a stall/black start hops another
+ * copy of the SAME band (next host, next wave) or ends in the honest
+ * card — it never silently drops to a lower band (manual 720p
+ * selector fell to 360p/480p black on device).
  */
 object ManualQualityFallbackPolicy {
     const val STEP_DOWN_AFTER_MS: Long = 8_000L
+
+    /** Same quality category (720p pick, 768 variant): the manual
+     *  pin's identity. A candidate outside it is a band change,
+     *  never a same-quality hop. Unknown bands never match. */
+    fun sameCategory(a: String?, b: String?): Boolean {
+        val ca = QualityCategory.labelOf(a) ?: return false
+        val cb = QualityCategory.labelOf(b) ?: return false
+        return ca.equals(cb, ignoreCase = true)
+    }
 
     fun lowerBandsDescending(requested: String?, available: List<String>): List<String> {
         val wanted = QualityCategory.heightOf(requested) ?: return emptyList()

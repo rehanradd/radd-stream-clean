@@ -2416,7 +2416,11 @@ open class CatalogRepository @Inject constructor(
                     it, VipRemoteConfig::class.java)
             }.getOrNull()
         }
-        val body = parsed?.withResolvedSections()
+        // Direct callers (Premium payment page) get the same
+        // null-normalization the watcher applies; without it an
+        // explicit JSON null in payments{} NPEs in withConfig and
+        // reads as "Could not load payment details".
+        val body = parsed?.sanitized()?.withResolvedSections()
         // v2 body binding recomputed from raw wire object;
         // present-but-invalid refuses in the watcher.
         val bodyValid = parsed == null ||
