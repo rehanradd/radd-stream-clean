@@ -344,274 +344,282 @@ internal fun wireVersionNumber(el: JsonElement?): Long? {
     return null
 }
 
-/** Panel `control{}` app subset: exact live wire names only. Server-only keys are listed in PanelKnobs.serverOnlyKeys and deliberately not decoded. */
-data class PanelControl(
-    @SerializedName("default_region") val defaultRegion: String? = null,
-    @SerializedName("default_audio_language") val defaultAudioLanguage: String? = null,
-    @SerializedName("default_subtitle_language") val defaultSubtitleLanguage: String? = null,
-    @SerializedName("subtitle_default_on") val subtitleDefaultOn: Int? = null,
-    @SerializedName("autoplay_next") val autoplayNext: Int? = null,
-    @SerializedName("config_poll_s") val configPollSeconds: Int? = null,
-    @SerializedName("race_hosts") val raceHosts: Int? = null,
-    @SerializedName("stall_switch_s") val stallSwitchSeconds: Int? = null,
-    @SerializedName("first_frame_timeout_s") val firstFrameTimeoutSeconds: Int? = null,
-    @SerializedName("seek_step_s") val seekStepSeconds: Int? = null,
-    @SerializedName("speed_max") val speedMax: Int? = null,
-    @SerializedName("download_parts_max") val downloadPartsMax: Int? = null,
-    @SerializedName("download_chunk_mb") val downloadChunkMb: Int? = null,
-    @SerializedName("max_parallel_downloads") val maxParallelDownloads: Int? = null,
-    @SerializedName("download_default_quality") val downloadDefaultQuality: String? = null,
-    @SerializedName("search_min_chars") val searchMinChars: Int? = null,
-    @SerializedName("search_result_limit") val searchResultLimit: Int? = null,
-    @SerializedName("search_persons_enabled") val searchPersonsEnabled: Int? = null,
-    @SerializedName("suggest_limit") val suggestLimit: Int? = null,
-    @SerializedName("catalog_page_size") val catalogPageSize: Int? = null,
-    @SerializedName("ad_preroll_gap_min") val adPrerollGapMin: Int? = null,
-    @SerializedName("ad_native_every_posters") val adNativeEveryPosters: Int? = null,
-    @SerializedName("ad_daily_cap") val adDailyCap: Int? = null,
-    @SerializedName("rewarded_vip_hours") val rewardedVipHours: Int? = null,
-    @SerializedName("payment_enabled") val paymentEnabled: Int? = null,
-    @SerializedName("payment_jazzcash_enabled") val paymentJazzcashEnabled: Int? = null,
-    @SerializedName("payment_easypaisa_enabled") val paymentEasypaisaEnabled: Int? = null,
-    @SerializedName("payment_raast_enabled") val paymentRaastEnabled: Int? = null,
-    @SerializedName("payment_monthly_days") val paymentMonthlyDays: Int? = null,
-    @SerializedName("payment_yearly_days") val paymentYearlyDays: Int? = null,
-    @SerializedName("payment_claim_expiry_days") val paymentClaimExpiryDays: Int? = null,
+/** Panel `control{}` app subset: exact live wire names only. Server-only keys are listed in PanelKnobs.serverOnlyKeys and deliberately not decoded.
+ *
+ * Body vars, NOT constructor params: at 255 ctor params the synthetic
+ * default constructor needed 265 invoke words (255 + 8 mask ints +
+ * marker + this), past the 255-word DEX invoke limit, so
+ * [VipRemoteConfig.sanitized] and every PanelControl() default failed
+ * verification (VerifyError) and Premium payment load died on device
+ * even though the server answered 200. Gson sets body fields
+ * reflectively the same way; readers are unchanged. Do not move these
+ * back into a constructor. */
+class PanelControl {
+    @SerializedName("default_region") var defaultRegion: String? = null
+    @SerializedName("default_audio_language") var defaultAudioLanguage: String? = null
+    @SerializedName("default_subtitle_language") var defaultSubtitleLanguage: String? = null
+    @SerializedName("subtitle_default_on") var subtitleDefaultOn: Int? = null
+    @SerializedName("autoplay_next") var autoplayNext: Int? = null
+    @SerializedName("config_poll_s") var configPollSeconds: Int? = null
+    @SerializedName("race_hosts") var raceHosts: Int? = null
+    @SerializedName("stall_switch_s") var stallSwitchSeconds: Int? = null
+    @SerializedName("first_frame_timeout_s") var firstFrameTimeoutSeconds: Int? = null
+    @SerializedName("seek_step_s") var seekStepSeconds: Int? = null
+    @SerializedName("speed_max") var speedMax: Int? = null
+    @SerializedName("download_parts_max") var downloadPartsMax: Int? = null
+    @SerializedName("download_chunk_mb") var downloadChunkMb: Int? = null
+    @SerializedName("max_parallel_downloads") var maxParallelDownloads: Int? = null
+    @SerializedName("download_default_quality") var downloadDefaultQuality: String? = null
+    @SerializedName("search_min_chars") var searchMinChars: Int? = null
+    @SerializedName("search_result_limit") var searchResultLimit: Int? = null
+    @SerializedName("search_persons_enabled") var searchPersonsEnabled: Int? = null
+    @SerializedName("suggest_limit") var suggestLimit: Int? = null
+    @SerializedName("catalog_page_size") var catalogPageSize: Int? = null
+    @SerializedName("ad_preroll_gap_min") var adPrerollGapMin: Int? = null
+    @SerializedName("ad_native_every_posters") var adNativeEveryPosters: Int? = null
+    @SerializedName("ad_daily_cap") var adDailyCap: Int? = null
+    @SerializedName("rewarded_vip_hours") var rewardedVipHours: Int? = null
+    @SerializedName("payment_enabled") var paymentEnabled: Int? = null
+    @SerializedName("payment_jazzcash_enabled") var paymentJazzcashEnabled: Int? = null
+    @SerializedName("payment_easypaisa_enabled") var paymentEasypaisaEnabled: Int? = null
+    @SerializedName("payment_raast_enabled") var paymentRaastEnabled: Int? = null
+    @SerializedName("payment_monthly_days") var paymentMonthlyDays: Int? = null
+    @SerializedName("payment_yearly_days") var paymentYearlyDays: Int? = null
+    @SerializedName("payment_claim_expiry_days") var paymentClaimExpiryDays: Int? = null
     /** Receiving account name admin set; shown so payer can verify. */
-    @SerializedName("payment_account_name") val paymentAccountName: String? = null,
-    @SerializedName("support_whatsapp_url") val supportWhatsappUrl: String? = null,
-    @SerializedName("support_telegram_url") val supportTelegramUrl: String? = null,
-    @SerializedName("support_sla_text") val supportSlaText: String? = null,
-    @SerializedName("push_enabled") val pushEnabled: Int? = null,
-    @SerializedName("push_provider") val pushProvider: String? = null,
-    @SerializedName("push_prompt_enabled") val pushPromptEnabled: Int? = null,
-    @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
-    @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
-    @SerializedName("premium_access_quality") val premiumAccessQuality: Int? = null,
-    @SerializedName("premium_access_download") val premiumAccessDownload: Int? = null,
-    @SerializedName("premium_access_offline") val premiumAccessOffline: Int? = null,
-    @SerializedName("premium_access_no_ads") val premiumAccessNoAds: Int? = null,
-    @SerializedName("premium_access_early") val premiumAccessEarly: Int? = null,
-    @SerializedName("premium_access_uhd_hdr") val premiumAccessUhdHdr: Int? = null,
-    @SerializedName("premium_access_live_sports") val premiumAccessLiveSports: Int? = null,
-    @SerializedName("premium_access_ai_dub_sub") val premiumAccessAiDubSub: Int? = null,
-    @SerializedName("premium_access_request_title") val premiumAccessRequestTitle: Int? = null,
-    @SerializedName("premium_access_priority_support") val premiumAccessPrioritySupport: Int? = null,
-    @SerializedName("premium_access_download_720") val premiumAccessDownload720: Int? = null,
-    @SerializedName("premium_access_download_1080") val premiumAccessDownload1080: Int? = null,
-    @SerializedName("premium_access_audio_boost") val premiumAccessAudioBoost: Int? = null,
-    @SerializedName("premium_access_video_enhance") val premiumAccessVideoEnhance: Int? = null,
-    @SerializedName("premium_access_subtitle_style") val premiumAccessSubtitleStyle: Int? = null,
-    @SerializedName("premium_access_prewarm_next") val premiumAccessPrewarmNext: Int? = null,
-    @SerializedName("premium_access_fast_start") val premiumAccessFastStart: Int? = null,
-    @SerializedName("audio_boost_max_pct") val audioBoostMaxPct: Int? = null,
-    @SerializedName("video_enhance_default") val videoEnhanceDefault: Int? = null,
-    @SerializedName("subtitle_style_default") val subtitleStyleDefault: Int? = null,
-    @SerializedName("prewarm_next_enabled") val prewarmNextEnabled: Int? = null,
-    @SerializedName("download_quality_cap_free") val downloadQualityCapFree: Int? = null,
-    @SerializedName("future_tracking_enabled") val futureTrackingEnabled: Int? = null,
+    @SerializedName("payment_account_name") var paymentAccountName: String? = null
+    @SerializedName("support_whatsapp_url") var supportWhatsappUrl: String? = null
+    @SerializedName("support_telegram_url") var supportTelegramUrl: String? = null
+    @SerializedName("support_sla_text") var supportSlaText: String? = null
+    @SerializedName("push_enabled") var pushEnabled: Int? = null
+    @SerializedName("push_provider") var pushProvider: String? = null
+    @SerializedName("push_prompt_enabled") var pushPromptEnabled: Int? = null
+    @SerializedName("kill_switch_play") var killSwitchPlay: Int? = null
+    @SerializedName("kill_switch_download") var killSwitchDownload: Int? = null
+    @SerializedName("premium_access_quality") var premiumAccessQuality: Int? = null
+    @SerializedName("premium_access_download") var premiumAccessDownload: Int? = null
+    @SerializedName("premium_access_offline") var premiumAccessOffline: Int? = null
+    @SerializedName("premium_access_no_ads") var premiumAccessNoAds: Int? = null
+    @SerializedName("premium_access_early") var premiumAccessEarly: Int? = null
+    @SerializedName("premium_access_uhd_hdr") var premiumAccessUhdHdr: Int? = null
+    @SerializedName("premium_access_live_sports") var premiumAccessLiveSports: Int? = null
+    @SerializedName("premium_access_ai_dub_sub") var premiumAccessAiDubSub: Int? = null
+    @SerializedName("premium_access_request_title") var premiumAccessRequestTitle: Int? = null
+    @SerializedName("premium_access_priority_support") var premiumAccessPrioritySupport: Int? = null
+    @SerializedName("premium_access_download_720") var premiumAccessDownload720: Int? = null
+    @SerializedName("premium_access_download_1080") var premiumAccessDownload1080: Int? = null
+    @SerializedName("premium_access_audio_boost") var premiumAccessAudioBoost: Int? = null
+    @SerializedName("premium_access_video_enhance") var premiumAccessVideoEnhance: Int? = null
+    @SerializedName("premium_access_subtitle_style") var premiumAccessSubtitleStyle: Int? = null
+    @SerializedName("premium_access_prewarm_next") var premiumAccessPrewarmNext: Int? = null
+    @SerializedName("premium_access_fast_start") var premiumAccessFastStart: Int? = null
+    @SerializedName("audio_boost_max_pct") var audioBoostMaxPct: Int? = null
+    @SerializedName("video_enhance_default") var videoEnhanceDefault: Int? = null
+    @SerializedName("subtitle_style_default") var subtitleStyleDefault: Int? = null
+    @SerializedName("prewarm_next_enabled") var prewarmNextEnabled: Int? = null
+    @SerializedName("download_quality_cap_free") var downloadQualityCapFree: Int? = null
+    @SerializedName("future_tracking_enabled") var futureTrackingEnabled: Int? = null
     // Ranking beacons (2 Jan 2027): backend default 1, separate from
     // future_tracking (live 0) which starved link ranking of beacons.
-    @SerializedName("ranking_beacon_enabled") val rankingBeaconEnabled: Int? = null,
-    @SerializedName("future_login_enabled") val futureLoginEnabled: Int? = null,
-    @SerializedName("future_login_otp_enabled") val futureLoginOtpEnabled: Int? = null,
-    @SerializedName("future_sms_retriever_enabled") val futureSmsRetrieverEnabled: Int? = null,
-    @SerializedName("future_sms_user_consent_enabled") val futureSmsUserConsentEnabled: Int? = null,
-    @SerializedName("future_permissions_enabled") val futurePermissionsEnabled: Int? = null,
-    @SerializedName("future_permission_notifications_enabled") val futurePermissionNotificationsEnabled: Int? = null,
-    @SerializedName("future_permission_media_enabled") val futurePermissionMediaEnabled: Int? = null,
-    @SerializedName("future_permission_location_enabled") val futurePermissionLocationEnabled: Int? = null,
-    @SerializedName("future_permission_contacts_enabled") val futurePermissionContactsEnabled: Int? = null,
-    @SerializedName("future_permission_camera_mic_enabled") val futurePermissionCameraMicEnabled: Int? = null,
-    @SerializedName("ad_place_home_slider_below") val adPlaceHomeSliderBelow: Int? = null,
-    @SerializedName("ad_place_home_rails") val adPlaceHomeRails: Int? = null,
-    @SerializedName("ad_place_continue_watching") val adPlaceContinueWatching: Int? = null,
-    @SerializedName("ad_place_poster_grid") val adPlacePosterGrid: Int? = null,
-    @SerializedName("ad_place_search_results") val adPlaceSearchResults: Int? = null,
-    @SerializedName("ad_place_browse_grid") val adPlaceBrowseGrid: Int? = null,
-    @SerializedName("ad_place_detail") val adPlaceDetail: Int? = null,
-    @SerializedName("ad_place_detail_related") val adPlaceDetailRelated: Int? = null,
-    @SerializedName("ad_place_player_preroll") val adPlacePlayerPreroll: Int? = null,
-    @SerializedName("ad_place_player_pause") val adPlacePlayerPause: Int? = null,
-    @SerializedName("ad_place_player_midroll") val adPlacePlayerMidroll: Int? = null,
-    @SerializedName("ad_place_next_episode") val adPlaceNextEpisode: Int? = null,
-    @SerializedName("ad_place_downloads") val adPlaceDownloads: Int? = null,
-    @SerializedName("ad_place_live_tv") val adPlaceLiveTv: Int? = null,
-    @SerializedName("ad_place_my_list") val adPlaceMyList: Int? = null,
-    @SerializedName("ad_place_profile") val adPlaceProfile: Int? = null,
-    @SerializedName("ad_place_person") val adPlacePerson: Int? = null,
-    @SerializedName("ad_place_app_open") val adPlaceAppOpen: Int? = null,
-    @SerializedName("ad_place_rewarded_vip") val adPlaceRewardedVip: Int? = null,
-    @SerializedName("ad_place_download_click") val adPlaceDownloadClick: Int? = null,
-    @SerializedName("ad_place_download_started") val adPlaceDownloadStarted: Int? = null,
-    @SerializedName("ad_place_rewarded_download") val adPlaceRewardedDownload: Int? = null,
-    @SerializedName("ad_home_rails_every") val adHomeRailsEvery: Int? = null,
-    @SerializedName("ad_search_every_posters") val adSearchEveryPosters: Int? = null,
-    @SerializedName("ad_browse_every_posters") val adBrowseEveryPosters: Int? = null,
-    @SerializedName("ad_detail_related_every") val adDetailRelatedEvery: Int? = null,
-    @SerializedName("ad_midroll_every_minutes") val adMidrollEveryMinutes: Int? = null,
-    @SerializedName("ad_downloads_every_items") val adDownloadsEveryItems: Int? = null,
-    @SerializedName("ad_live_tv_every_channels") val adLiveTvEveryChannels: Int? = null,
-    @SerializedName("ad_max_per_hour") val adMaxPerHour: Int? = null,
-    @SerializedName("ad_max_per_session") val adMaxPerSession: Int? = null,
-    @SerializedName("ad_min_session_min") val adMinSessionMin: Int? = null,
-    @SerializedName("ad_app_open_gap_min") val adAppOpenGapMin: Int? = null,
-    @SerializedName("ad_skip_after_seconds") val adSkipAfterSeconds: Int? = null,
-    @SerializedName("ad_show_to_premium") val adShowToPremium: Int? = null,
-    @SerializedName("ad_show_to_trial") val adShowToTrial: Int? = null,
-    @SerializedName("premium_access_live_tv") val premiumAccessLiveTv: Int? = null,
-    @SerializedName("premium_access_pure_cinema") val premiumAccessPureCinema: Int? = null,
-    @SerializedName("design_brand_color") val designBrandColor: String? = null,
-    @SerializedName("design_accent_color") val designAccentColor: String? = null,
-    @SerializedName("design_background_color") val designBackgroundColor: String? = null,
-    @SerializedName("design_surface_color") val designSurfaceColor: String? = null,
-    @SerializedName("design_text_color") val designTextColor: String? = null,
-    @SerializedName("design_muted_color") val designMutedColor: String? = null,
-    @SerializedName("design_on_brand_color") val designOnBrandColor: String? = null,
-    @SerializedName("design_button_height_dp") val designButtonHeightDp: Int? = null,
-    @SerializedName("design_button_min_width_dp") val designButtonMinWidthDp: Int? = null,
-    @SerializedName("design_button_padding_h_dp") val designButtonPaddingHDp: Int? = null,
-    @SerializedName("design_button_text_sp") val designButtonTextSp: Int? = null,
-    @SerializedName("design_button_radius_dp") val designButtonRadiusDp: Int? = null,
-    @SerializedName("design_card_radius_dp") val designCardRadiusDp: Int? = null,
-    @SerializedName("design_poster_radius_dp") val designPosterRadiusDp: Int? = null,
-    @SerializedName("design_poster_aspect_x100") val designPosterAspectX100: Int? = null,
-    @SerializedName("design_spacing_scale_pct") val designSpacingScalePct: Int? = null,
-    @SerializedName("design_font_scale_pct") val designFontScalePct: Int? = null,
-    @SerializedName("design_hero_height_dp") val designHeroHeightDp: Int? = null,
-    @SerializedName("design_rail_title_sp") val designRailTitleSp: Int? = null,
-    @SerializedName("design_bottom_bar_height_dp") val designBottomBarHeightDp: Int? = null,
-    @SerializedName("design_icon_size_dp") val designIconSizeDp: Int? = null,
-    @SerializedName("design_chip_radius_dp") val designChipRadiusDp: Int? = null,
-    @SerializedName("ui_bottom_bar_show") val uiBottomBarShow: Int? = null,
-    @SerializedName("ui_tab_home_show") val uiTabHomeShow: Int? = null,
-    @SerializedName("ui_tab_search_show") val uiTabSearchShow: Int? = null,
-    @SerializedName("ui_tab_live_tv_show") val uiTabLiveTvShow: Int? = null,
-    @SerializedName("ui_tab_downloads_show") val uiTabDownloadsShow: Int? = null,
-    @SerializedName("ui_tab_profile_show") val uiTabProfileShow: Int? = null,
-    @SerializedName("ui_tab_labels_show") val uiTabLabelsShow: Int? = null,
-    @SerializedName("ui_tab_icons_show") val uiTabIconsShow: Int? = null,
-    @SerializedName("ui_tab_home_label") val uiTabHomeLabel: String? = null,
-    @SerializedName("ui_tab_search_label") val uiTabSearchLabel: String? = null,
-    @SerializedName("ui_tab_live_tv_label") val uiTabLiveTvLabel: String? = null,
-    @SerializedName("ui_tab_downloads_label") val uiTabDownloadsLabel: String? = null,
-    @SerializedName("ui_tab_my_list_label") val uiTabMyListLabel: String? = null,
-    @SerializedName("ui_tab_my_list_show") val uiTabMyListShow: Int? = null,
-    @SerializedName("ui_tab_profile_label") val uiTabProfileLabel: String? = null,
-    @SerializedName("ui_tab_order") val uiTabOrder: String? = null,
-    @SerializedName("feature_show_play") val featureShowPlay: Int? = null,
-    @SerializedName("feature_show_download") val featureShowDownload: Int? = null,
-    @SerializedName("feature_show_trailer") val featureShowTrailer: Int? = null,
-    @SerializedName("feature_show_my_list") val featureShowMyList: Int? = null,
-    @SerializedName("feature_show_search") val featureShowSearch: Int? = null,
-    @SerializedName("feature_show_live_tv") val featureShowLiveTv: Int? = null,
-    @SerializedName("feature_show_profile") val featureShowProfile: Int? = null,
-    @SerializedName("feature_show_continue_watching") val featureShowContinueWatching: Int? = null,
-    @SerializedName("feature_show_more_like_this") val featureShowMoreLikeThis: Int? = null,
-    @SerializedName("feature_show_quality") val featureShowQuality: Int? = null,
-    @SerializedName("feature_show_audio") val featureShowAudio: Int? = null,
-    @SerializedName("feature_show_subtitles") val featureShowSubtitles: Int? = null,
-    @SerializedName("feature_show_next_episode") val featureShowNextEpisode: Int? = null,
+    @SerializedName("ranking_beacon_enabled") var rankingBeaconEnabled: Int? = null
+    @SerializedName("future_login_enabled") var futureLoginEnabled: Int? = null
+    @SerializedName("future_login_otp_enabled") var futureLoginOtpEnabled: Int? = null
+    @SerializedName("future_sms_retriever_enabled") var futureSmsRetrieverEnabled: Int? = null
+    @SerializedName("future_sms_user_consent_enabled") var futureSmsUserConsentEnabled: Int? = null
+    @SerializedName("future_permissions_enabled") var futurePermissionsEnabled: Int? = null
+    @SerializedName("future_permission_notifications_enabled") var futurePermissionNotificationsEnabled: Int? = null
+    @SerializedName("future_permission_media_enabled") var futurePermissionMediaEnabled: Int? = null
+    @SerializedName("future_permission_location_enabled") var futurePermissionLocationEnabled: Int? = null
+    @SerializedName("future_permission_contacts_enabled") var futurePermissionContactsEnabled: Int? = null
+    @SerializedName("future_permission_camera_mic_enabled") var futurePermissionCameraMicEnabled: Int? = null
+    @SerializedName("ad_place_home_slider_below") var adPlaceHomeSliderBelow: Int? = null
+    @SerializedName("ad_place_home_rails") var adPlaceHomeRails: Int? = null
+    @SerializedName("ad_place_continue_watching") var adPlaceContinueWatching: Int? = null
+    @SerializedName("ad_place_poster_grid") var adPlacePosterGrid: Int? = null
+    @SerializedName("ad_place_search_results") var adPlaceSearchResults: Int? = null
+    @SerializedName("ad_place_browse_grid") var adPlaceBrowseGrid: Int? = null
+    @SerializedName("ad_place_detail") var adPlaceDetail: Int? = null
+    @SerializedName("ad_place_detail_related") var adPlaceDetailRelated: Int? = null
+    @SerializedName("ad_place_player_preroll") var adPlacePlayerPreroll: Int? = null
+    @SerializedName("ad_place_player_pause") var adPlacePlayerPause: Int? = null
+    @SerializedName("ad_place_player_midroll") var adPlacePlayerMidroll: Int? = null
+    @SerializedName("ad_place_next_episode") var adPlaceNextEpisode: Int? = null
+    @SerializedName("ad_place_downloads") var adPlaceDownloads: Int? = null
+    @SerializedName("ad_place_live_tv") var adPlaceLiveTv: Int? = null
+    @SerializedName("ad_place_my_list") var adPlaceMyList: Int? = null
+    @SerializedName("ad_place_profile") var adPlaceProfile: Int? = null
+    @SerializedName("ad_place_person") var adPlacePerson: Int? = null
+    @SerializedName("ad_place_app_open") var adPlaceAppOpen: Int? = null
+    @SerializedName("ad_place_rewarded_vip") var adPlaceRewardedVip: Int? = null
+    @SerializedName("ad_place_download_click") var adPlaceDownloadClick: Int? = null
+    @SerializedName("ad_place_download_started") var adPlaceDownloadStarted: Int? = null
+    @SerializedName("ad_place_rewarded_download") var adPlaceRewardedDownload: Int? = null
+    @SerializedName("ad_home_rails_every") var adHomeRailsEvery: Int? = null
+    @SerializedName("ad_search_every_posters") var adSearchEveryPosters: Int? = null
+    @SerializedName("ad_browse_every_posters") var adBrowseEveryPosters: Int? = null
+    @SerializedName("ad_detail_related_every") var adDetailRelatedEvery: Int? = null
+    @SerializedName("ad_midroll_every_minutes") var adMidrollEveryMinutes: Int? = null
+    @SerializedName("ad_downloads_every_items") var adDownloadsEveryItems: Int? = null
+    @SerializedName("ad_live_tv_every_channels") var adLiveTvEveryChannels: Int? = null
+    @SerializedName("ad_max_per_hour") var adMaxPerHour: Int? = null
+    @SerializedName("ad_max_per_session") var adMaxPerSession: Int? = null
+    @SerializedName("ad_min_session_min") var adMinSessionMin: Int? = null
+    @SerializedName("ad_app_open_gap_min") var adAppOpenGapMin: Int? = null
+    @SerializedName("ad_skip_after_seconds") var adSkipAfterSeconds: Int? = null
+    @SerializedName("ad_show_to_premium") var adShowToPremium: Int? = null
+    @SerializedName("ad_show_to_trial") var adShowToTrial: Int? = null
+    @SerializedName("premium_access_live_tv") var premiumAccessLiveTv: Int? = null
+    @SerializedName("premium_access_pure_cinema") var premiumAccessPureCinema: Int? = null
+    @SerializedName("design_brand_color") var designBrandColor: String? = null
+    @SerializedName("design_accent_color") var designAccentColor: String? = null
+    @SerializedName("design_background_color") var designBackgroundColor: String? = null
+    @SerializedName("design_surface_color") var designSurfaceColor: String? = null
+    @SerializedName("design_text_color") var designTextColor: String? = null
+    @SerializedName("design_muted_color") var designMutedColor: String? = null
+    @SerializedName("design_on_brand_color") var designOnBrandColor: String? = null
+    @SerializedName("design_button_height_dp") var designButtonHeightDp: Int? = null
+    @SerializedName("design_button_min_width_dp") var designButtonMinWidthDp: Int? = null
+    @SerializedName("design_button_padding_h_dp") var designButtonPaddingHDp: Int? = null
+    @SerializedName("design_button_text_sp") var designButtonTextSp: Int? = null
+    @SerializedName("design_button_radius_dp") var designButtonRadiusDp: Int? = null
+    @SerializedName("design_card_radius_dp") var designCardRadiusDp: Int? = null
+    @SerializedName("design_poster_radius_dp") var designPosterRadiusDp: Int? = null
+    @SerializedName("design_poster_aspect_x100") var designPosterAspectX100: Int? = null
+    @SerializedName("design_spacing_scale_pct") var designSpacingScalePct: Int? = null
+    @SerializedName("design_font_scale_pct") var designFontScalePct: Int? = null
+    @SerializedName("design_hero_height_dp") var designHeroHeightDp: Int? = null
+    @SerializedName("design_rail_title_sp") var designRailTitleSp: Int? = null
+    @SerializedName("design_bottom_bar_height_dp") var designBottomBarHeightDp: Int? = null
+    @SerializedName("design_icon_size_dp") var designIconSizeDp: Int? = null
+    @SerializedName("design_chip_radius_dp") var designChipRadiusDp: Int? = null
+    @SerializedName("ui_bottom_bar_show") var uiBottomBarShow: Int? = null
+    @SerializedName("ui_tab_home_show") var uiTabHomeShow: Int? = null
+    @SerializedName("ui_tab_search_show") var uiTabSearchShow: Int? = null
+    @SerializedName("ui_tab_live_tv_show") var uiTabLiveTvShow: Int? = null
+    @SerializedName("ui_tab_downloads_show") var uiTabDownloadsShow: Int? = null
+    @SerializedName("ui_tab_profile_show") var uiTabProfileShow: Int? = null
+    @SerializedName("ui_tab_labels_show") var uiTabLabelsShow: Int? = null
+    @SerializedName("ui_tab_icons_show") var uiTabIconsShow: Int? = null
+    @SerializedName("ui_tab_home_label") var uiTabHomeLabel: String? = null
+    @SerializedName("ui_tab_search_label") var uiTabSearchLabel: String? = null
+    @SerializedName("ui_tab_live_tv_label") var uiTabLiveTvLabel: String? = null
+    @SerializedName("ui_tab_downloads_label") var uiTabDownloadsLabel: String? = null
+    @SerializedName("ui_tab_my_list_label") var uiTabMyListLabel: String? = null
+    @SerializedName("ui_tab_my_list_show") var uiTabMyListShow: Int? = null
+    @SerializedName("ui_tab_profile_label") var uiTabProfileLabel: String? = null
+    @SerializedName("ui_tab_order") var uiTabOrder: String? = null
+    @SerializedName("feature_show_play") var featureShowPlay: Int? = null
+    @SerializedName("feature_show_download") var featureShowDownload: Int? = null
+    @SerializedName("feature_show_trailer") var featureShowTrailer: Int? = null
+    @SerializedName("feature_show_my_list") var featureShowMyList: Int? = null
+    @SerializedName("feature_show_search") var featureShowSearch: Int? = null
+    @SerializedName("feature_show_live_tv") var featureShowLiveTv: Int? = null
+    @SerializedName("feature_show_profile") var featureShowProfile: Int? = null
+    @SerializedName("feature_show_continue_watching") var featureShowContinueWatching: Int? = null
+    @SerializedName("feature_show_more_like_this") var featureShowMoreLikeThis: Int? = null
+    @SerializedName("feature_show_quality") var featureShowQuality: Int? = null
+    @SerializedName("feature_show_audio") var featureShowAudio: Int? = null
+    @SerializedName("feature_show_subtitles") var featureShowSubtitles: Int? = null
+    @SerializedName("feature_show_next_episode") var featureShowNextEpisode: Int? = null
     // New-look mirror switches (24 Dec 2026): default ON in panel;
     // missing = show, explicit 0 turns the new look piece off.
-    @SerializedName("feature_show_shiny_buttons") val featureShowShinyButtons: Int? = null,
-    @SerializedName("feature_show_live_inline") val featureShowLiveInline: Int? = null,
-    @SerializedName("feature_show_onboarding_cards") val featureShowOnboardingCards: Int? = null,
-    @SerializedName("feature_show_swipe_tabs") val featureShowSwipeTabs: Int? = null,
+    @SerializedName("feature_show_shiny_buttons") var featureShowShinyButtons: Int? = null
+    @SerializedName("feature_show_live_inline") var featureShowLiveInline: Int? = null
+    @SerializedName("feature_show_onboarding_cards") var featureShowOnboardingCards: Int? = null
+    @SerializedName("feature_show_swipe_tabs") var featureShowSwipeTabs: Int? = null
     // Exact-look mirror switches (24 Dec 2026, owner mockup):
     // detail inline / language cards / language badge default ON
     // (missing = show); home Live header + Detail Like/Share
     // default OFF (missing = hide, owner removed both).
-    @SerializedName("feature_show_detail_inline") val featureShowDetailInline: Int? = null,
-    @SerializedName("feature_show_language_cards") val featureShowLanguageCards: Int? = null,
-    @SerializedName("feature_show_language_badge") val featureShowLanguageBadge: Int? = null,
-    @SerializedName("feature_show_home_live_header") val featureShowHomeLiveHeader: Int? = null,
-    @SerializedName("feature_show_detail_like_share") val featureShowDetailLikeShare: Int? = null,
+    @SerializedName("feature_show_detail_inline") var featureShowDetailInline: Int? = null
+    @SerializedName("feature_show_language_cards") var featureShowLanguageCards: Int? = null
+    @SerializedName("feature_show_language_badge") var featureShowLanguageBadge: Int? = null
+    @SerializedName("feature_show_home_live_header") var featureShowHomeLiveHeader: Int? = null
+    @SerializedName("feature_show_detail_like_share") var featureShowDetailLikeShare: Int? = null
     // Future sections: absent = OFF (only explicit 1 arms them).
-    @SerializedName("feature_show_score") val featureShowScore: Int? = null,
-    @SerializedName("feature_show_short_drama") val featureShowShortDrama: Int? = null,
-    @SerializedName("ui_icon_tab_home") val uiIconTabHome: String? = null,
-    @SerializedName("ui_icon_tab_home_url") val uiIconTabHomeUrl: String? = null,
-    @SerializedName("ui_icon_tab_home_color") val uiIconTabHomeColor: String? = null,
-    @SerializedName("ui_icon_tab_home_show") val uiIconTabHomeShow: Int? = null,
-    @SerializedName("ui_icon_tab_search") val uiIconTabSearch: String? = null,
-    @SerializedName("ui_icon_tab_search_url") val uiIconTabSearchUrl: String? = null,
-    @SerializedName("ui_icon_tab_search_color") val uiIconTabSearchColor: String? = null,
-    @SerializedName("ui_icon_tab_search_show") val uiIconTabSearchShow: Int? = null,
-    @SerializedName("ui_icon_tab_live_tv") val uiIconTabLiveTv: String? = null,
-    @SerializedName("ui_icon_tab_live_tv_url") val uiIconTabLiveTvUrl: String? = null,
-    @SerializedName("ui_icon_tab_live_tv_color") val uiIconTabLiveTvColor: String? = null,
-    @SerializedName("ui_icon_tab_live_tv_show") val uiIconTabLiveTvShow: Int? = null,
-    @SerializedName("ui_icon_tab_downloads") val uiIconTabDownloads: String? = null,
-    @SerializedName("ui_icon_tab_downloads_url") val uiIconTabDownloadsUrl: String? = null,
-    @SerializedName("ui_icon_tab_downloads_color") val uiIconTabDownloadsColor: String? = null,
-    @SerializedName("ui_icon_tab_downloads_show") val uiIconTabDownloadsShow: Int? = null,
-    @SerializedName("ui_icon_tab_profile") val uiIconTabProfile: String? = null,
-    @SerializedName("ui_icon_tab_profile_url") val uiIconTabProfileUrl: String? = null,
-    @SerializedName("ui_icon_tab_profile_color") val uiIconTabProfileColor: String? = null,
-    @SerializedName("ui_icon_tab_profile_show") val uiIconTabProfileShow: Int? = null,
-    @SerializedName("ui_icon_btn_play") val uiIconBtnPlay: String? = null,
-    @SerializedName("ui_icon_btn_play_url") val uiIconBtnPlayUrl: String? = null,
-    @SerializedName("ui_icon_btn_play_color") val uiIconBtnPlayColor: String? = null,
-    @SerializedName("ui_icon_btn_play_show") val uiIconBtnPlayShow: Int? = null,
-    @SerializedName("ui_icon_btn_download") val uiIconBtnDownload: String? = null,
-    @SerializedName("ui_icon_btn_download_url") val uiIconBtnDownloadUrl: String? = null,
-    @SerializedName("ui_icon_btn_download_color") val uiIconBtnDownloadColor: String? = null,
-    @SerializedName("ui_icon_btn_download_show") val uiIconBtnDownloadShow: Int? = null,
-    @SerializedName("ui_icon_btn_trailer") val uiIconBtnTrailer: String? = null,
-    @SerializedName("ui_icon_btn_trailer_url") val uiIconBtnTrailerUrl: String? = null,
-    @SerializedName("ui_icon_btn_trailer_color") val uiIconBtnTrailerColor: String? = null,
-    @SerializedName("ui_icon_btn_trailer_show") val uiIconBtnTrailerShow: Int? = null,
-    @SerializedName("ui_icon_btn_my_list") val uiIconBtnMyList: String? = null,
-    @SerializedName("ui_icon_btn_my_list_url") val uiIconBtnMyListUrl: String? = null,
-    @SerializedName("ui_icon_btn_my_list_color") val uiIconBtnMyListColor: String? = null,
-    @SerializedName("ui_icon_btn_my_list_show") val uiIconBtnMyListShow: Int? = null,
-    @SerializedName("helper_mode_enabled") val helperModeEnabled: Int? = null,
-    @SerializedName("helper_default_on") val helperDefaultOn: Int? = null,
-    @SerializedName("helper_wifi_only_default") val helperWifiOnlyDefault: Int? = null,
-    @SerializedName("helper_charging_only_default") val helperChargingOnlyDefault: Int? = null,
-    @SerializedName("helper_daily_cap") val helperDailyCap: Int? = null,
-    @SerializedName("helper_data_mb_day") val helperDataMbDay: Int? = null,
-    @SerializedName("helper_battery_min_pct") val helperBatteryMinPct: Int? = null,
-    @SerializedName("helper_task_link_proving") val helperTaskLinkProving: Int? = null,
-    @SerializedName("helper_task_cache_refresh") val helperTaskCacheRefresh: Int? = null,
-    @SerializedName("helper_task_metadata_refresh") val helperTaskMetadataRefresh: Int? = null,
-    @SerializedName("helper_task_host_feedback") val helperTaskHostFeedback: Int? = null,
-    @SerializedName("helper_reward_enabled") val helperRewardEnabled: Int? = null,
-    @SerializedName("helper_reward_premium_hours_day") val helperRewardPremiumHoursDay: Int? = null,
-    @SerializedName("helper_reward_required_tasks_day") val helperRewardRequiredTasksDay: Int? = null,
-    @SerializedName("helper_reward_required_minutes_day") val helperRewardRequiredMinutesDay: Int? = null,
-    @SerializedName("premium_for_all_enabled") val premiumForAllEnabled: Int? = null,
-    @SerializedName("script_engine_enabled") val scriptEngineEnabled: Int? = null,
-    @SerializedName("script_test_mode") val scriptTestMode: Int? = null,
-    @SerializedName("script_version") val scriptVersion: Int? = null,
-    @SerializedName("script_kill_switch") val scriptKillSwitch: Int? = null,
-    @SerializedName("brand_app_name") val brandAppName: String? = null,
-    @SerializedName("brand_header_title") val brandHeaderTitle: String? = null,
-    @SerializedName("brand_tagline") val brandTagline: String? = null,
-    @SerializedName("brand_about_text") val brandAboutText: String? = null,
-    @SerializedName("brand_support_text") val brandSupportText: String? = null,
-    @SerializedName("brand_support_url") val brandSupportUrl: String? = null,
-    @SerializedName("brand_privacy_text") val brandPrivacyText: String? = null,
-    @SerializedName("brand_terms_text") val brandTermsText: String? = null,
-    @SerializedName("text_empty") val textEmpty: String? = null,
-    @SerializedName("text_welcome") val textWelcome: String? = null,
-    @SerializedName("text_update") val textUpdate: String? = null,
-    @SerializedName("text_maintenance") val textMaintenance: String? = null,
-    @SerializedName("text_play_label") val textPlayLabel: String? = null,
-    @SerializedName("text_download_label") val textDownloadLabel: String? = null,
-    @SerializedName("config_schema_version") val configSchemaVersion: Int? = null,
-    @SerializedName("config_version") val configVersion: Int? = null,
-    @SerializedName("config_rollout_pct") val configRolloutPct: Int? = null,
-    @SerializedName("config_test_device") val configTestDevice: Int? = null,
-    @SerializedName("config_kill_switch") val configKillSwitch: Int? = null,
-    @SerializedName("codec_pack_enabled") val codecPackEnabled: Int? = null,
-    @SerializedName("codec_pack_version") val codecPackVersion: Int? = null,
-    @SerializedName("codec_pack_url") val codecPackUrl: String? = null,
-    @SerializedName("codec_pack_sha256") val codecPackSha256: String? = null,
-    @SerializedName("codec_pack_size_mb") val codecPackSizeMb: Int? = null,
-    @SerializedName("codec_pack_signature") val codecPackSignature: String? = null,
-) {
+    @SerializedName("feature_show_score") var featureShowScore: Int? = null
+    @SerializedName("feature_show_short_drama") var featureShowShortDrama: Int? = null
+    @SerializedName("ui_icon_tab_home") var uiIconTabHome: String? = null
+    @SerializedName("ui_icon_tab_home_url") var uiIconTabHomeUrl: String? = null
+    @SerializedName("ui_icon_tab_home_color") var uiIconTabHomeColor: String? = null
+    @SerializedName("ui_icon_tab_home_show") var uiIconTabHomeShow: Int? = null
+    @SerializedName("ui_icon_tab_search") var uiIconTabSearch: String? = null
+    @SerializedName("ui_icon_tab_search_url") var uiIconTabSearchUrl: String? = null
+    @SerializedName("ui_icon_tab_search_color") var uiIconTabSearchColor: String? = null
+    @SerializedName("ui_icon_tab_search_show") var uiIconTabSearchShow: Int? = null
+    @SerializedName("ui_icon_tab_live_tv") var uiIconTabLiveTv: String? = null
+    @SerializedName("ui_icon_tab_live_tv_url") var uiIconTabLiveTvUrl: String? = null
+    @SerializedName("ui_icon_tab_live_tv_color") var uiIconTabLiveTvColor: String? = null
+    @SerializedName("ui_icon_tab_live_tv_show") var uiIconTabLiveTvShow: Int? = null
+    @SerializedName("ui_icon_tab_downloads") var uiIconTabDownloads: String? = null
+    @SerializedName("ui_icon_tab_downloads_url") var uiIconTabDownloadsUrl: String? = null
+    @SerializedName("ui_icon_tab_downloads_color") var uiIconTabDownloadsColor: String? = null
+    @SerializedName("ui_icon_tab_downloads_show") var uiIconTabDownloadsShow: Int? = null
+    @SerializedName("ui_icon_tab_profile") var uiIconTabProfile: String? = null
+    @SerializedName("ui_icon_tab_profile_url") var uiIconTabProfileUrl: String? = null
+    @SerializedName("ui_icon_tab_profile_color") var uiIconTabProfileColor: String? = null
+    @SerializedName("ui_icon_tab_profile_show") var uiIconTabProfileShow: Int? = null
+    @SerializedName("ui_icon_btn_play") var uiIconBtnPlay: String? = null
+    @SerializedName("ui_icon_btn_play_url") var uiIconBtnPlayUrl: String? = null
+    @SerializedName("ui_icon_btn_play_color") var uiIconBtnPlayColor: String? = null
+    @SerializedName("ui_icon_btn_play_show") var uiIconBtnPlayShow: Int? = null
+    @SerializedName("ui_icon_btn_download") var uiIconBtnDownload: String? = null
+    @SerializedName("ui_icon_btn_download_url") var uiIconBtnDownloadUrl: String? = null
+    @SerializedName("ui_icon_btn_download_color") var uiIconBtnDownloadColor: String? = null
+    @SerializedName("ui_icon_btn_download_show") var uiIconBtnDownloadShow: Int? = null
+    @SerializedName("ui_icon_btn_trailer") var uiIconBtnTrailer: String? = null
+    @SerializedName("ui_icon_btn_trailer_url") var uiIconBtnTrailerUrl: String? = null
+    @SerializedName("ui_icon_btn_trailer_color") var uiIconBtnTrailerColor: String? = null
+    @SerializedName("ui_icon_btn_trailer_show") var uiIconBtnTrailerShow: Int? = null
+    @SerializedName("ui_icon_btn_my_list") var uiIconBtnMyList: String? = null
+    @SerializedName("ui_icon_btn_my_list_url") var uiIconBtnMyListUrl: String? = null
+    @SerializedName("ui_icon_btn_my_list_color") var uiIconBtnMyListColor: String? = null
+    @SerializedName("ui_icon_btn_my_list_show") var uiIconBtnMyListShow: Int? = null
+    @SerializedName("helper_mode_enabled") var helperModeEnabled: Int? = null
+    @SerializedName("helper_default_on") var helperDefaultOn: Int? = null
+    @SerializedName("helper_wifi_only_default") var helperWifiOnlyDefault: Int? = null
+    @SerializedName("helper_charging_only_default") var helperChargingOnlyDefault: Int? = null
+    @SerializedName("helper_daily_cap") var helperDailyCap: Int? = null
+    @SerializedName("helper_data_mb_day") var helperDataMbDay: Int? = null
+    @SerializedName("helper_battery_min_pct") var helperBatteryMinPct: Int? = null
+    @SerializedName("helper_task_link_proving") var helperTaskLinkProving: Int? = null
+    @SerializedName("helper_task_cache_refresh") var helperTaskCacheRefresh: Int? = null
+    @SerializedName("helper_task_metadata_refresh") var helperTaskMetadataRefresh: Int? = null
+    @SerializedName("helper_task_host_feedback") var helperTaskHostFeedback: Int? = null
+    @SerializedName("helper_reward_enabled") var helperRewardEnabled: Int? = null
+    @SerializedName("helper_reward_premium_hours_day") var helperRewardPremiumHoursDay: Int? = null
+    @SerializedName("helper_reward_required_tasks_day") var helperRewardRequiredTasksDay: Int? = null
+    @SerializedName("helper_reward_required_minutes_day") var helperRewardRequiredMinutesDay: Int? = null
+    @SerializedName("premium_for_all_enabled") var premiumForAllEnabled: Int? = null
+    @SerializedName("script_engine_enabled") var scriptEngineEnabled: Int? = null
+    @SerializedName("script_test_mode") var scriptTestMode: Int? = null
+    @SerializedName("script_version") var scriptVersion: Int? = null
+    @SerializedName("script_kill_switch") var scriptKillSwitch: Int? = null
+    @SerializedName("brand_app_name") var brandAppName: String? = null
+    @SerializedName("brand_header_title") var brandHeaderTitle: String? = null
+    @SerializedName("brand_tagline") var brandTagline: String? = null
+    @SerializedName("brand_about_text") var brandAboutText: String? = null
+    @SerializedName("brand_support_text") var brandSupportText: String? = null
+    @SerializedName("brand_support_url") var brandSupportUrl: String? = null
+    @SerializedName("brand_privacy_text") var brandPrivacyText: String? = null
+    @SerializedName("brand_terms_text") var brandTermsText: String? = null
+    @SerializedName("text_empty") var textEmpty: String? = null
+    @SerializedName("text_welcome") var textWelcome: String? = null
+    @SerializedName("text_update") var textUpdate: String? = null
+    @SerializedName("text_maintenance") var textMaintenance: String? = null
+    @SerializedName("text_play_label") var textPlayLabel: String? = null
+    @SerializedName("text_download_label") var textDownloadLabel: String? = null
+    @SerializedName("config_schema_version") var configSchemaVersion: Int? = null
+    @SerializedName("config_version") var configVersion: Int? = null
+    @SerializedName("config_rollout_pct") var configRolloutPct: Int? = null
+    @SerializedName("config_test_device") var configTestDevice: Int? = null
+    @SerializedName("config_kill_switch") var configKillSwitch: Int? = null
+    @SerializedName("codec_pack_enabled") var codecPackEnabled: Int? = null
+    @SerializedName("codec_pack_version") var codecPackVersion: Int? = null
+    @SerializedName("codec_pack_url") var codecPackUrl: String? = null
+    @SerializedName("codec_pack_sha256") var codecPackSha256: String? = null
+    @SerializedName("codec_pack_size_mb") var codecPackSizeMb: Int? = null
+    @SerializedName("codec_pack_signature") var codecPackSignature: String? = null
     // Premium plan control keys: body vars, not ctor params (DEX
     // register limit / VerifyError, same as VipRemoteConfig above).
     @SerializedName("premium_trial_days") var premiumTrialDays: Int? = null
@@ -623,6 +631,546 @@ data class PanelControl(
     @SerializedName("premium_price_text") var premiumPriceText: String? = null
     @SerializedName("premium_trial_enabled") var premiumTrialEnabled: Int? = null
     @SerializedName("premium_locks_enabled") var premiumLocksEnabled: Int? = null
+
+    // Data-class equality preserved by hand (see class doc):
+    // config StateFlow conflation must not re-emit on every poll.
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PanelControl) return false
+        return defaultRegion == other.defaultRegion &&
+            defaultAudioLanguage == other.defaultAudioLanguage &&
+            defaultSubtitleLanguage == other.defaultSubtitleLanguage &&
+            subtitleDefaultOn == other.subtitleDefaultOn &&
+            autoplayNext == other.autoplayNext &&
+            configPollSeconds == other.configPollSeconds &&
+            raceHosts == other.raceHosts &&
+            stallSwitchSeconds == other.stallSwitchSeconds &&
+            firstFrameTimeoutSeconds == other.firstFrameTimeoutSeconds &&
+            seekStepSeconds == other.seekStepSeconds &&
+            speedMax == other.speedMax &&
+            downloadPartsMax == other.downloadPartsMax &&
+            downloadChunkMb == other.downloadChunkMb &&
+            maxParallelDownloads == other.maxParallelDownloads &&
+            downloadDefaultQuality == other.downloadDefaultQuality &&
+            searchMinChars == other.searchMinChars &&
+            searchResultLimit == other.searchResultLimit &&
+            searchPersonsEnabled == other.searchPersonsEnabled &&
+            suggestLimit == other.suggestLimit &&
+            catalogPageSize == other.catalogPageSize &&
+            adPrerollGapMin == other.adPrerollGapMin &&
+            adNativeEveryPosters == other.adNativeEveryPosters &&
+            adDailyCap == other.adDailyCap &&
+            rewardedVipHours == other.rewardedVipHours &&
+            paymentEnabled == other.paymentEnabled &&
+            paymentJazzcashEnabled == other.paymentJazzcashEnabled &&
+            paymentEasypaisaEnabled == other.paymentEasypaisaEnabled &&
+            paymentRaastEnabled == other.paymentRaastEnabled &&
+            paymentMonthlyDays == other.paymentMonthlyDays &&
+            paymentYearlyDays == other.paymentYearlyDays &&
+            paymentClaimExpiryDays == other.paymentClaimExpiryDays &&
+            paymentAccountName == other.paymentAccountName &&
+            supportWhatsappUrl == other.supportWhatsappUrl &&
+            supportTelegramUrl == other.supportTelegramUrl &&
+            supportSlaText == other.supportSlaText &&
+            pushEnabled == other.pushEnabled &&
+            pushProvider == other.pushProvider &&
+            pushPromptEnabled == other.pushPromptEnabled &&
+            killSwitchPlay == other.killSwitchPlay &&
+            killSwitchDownload == other.killSwitchDownload &&
+            premiumAccessQuality == other.premiumAccessQuality &&
+            premiumAccessDownload == other.premiumAccessDownload &&
+            premiumAccessOffline == other.premiumAccessOffline &&
+            premiumAccessNoAds == other.premiumAccessNoAds &&
+            premiumAccessEarly == other.premiumAccessEarly &&
+            premiumAccessUhdHdr == other.premiumAccessUhdHdr &&
+            premiumAccessLiveSports == other.premiumAccessLiveSports &&
+            premiumAccessAiDubSub == other.premiumAccessAiDubSub &&
+            premiumAccessRequestTitle == other.premiumAccessRequestTitle &&
+            premiumAccessPrioritySupport == other.premiumAccessPrioritySupport &&
+            premiumAccessDownload720 == other.premiumAccessDownload720 &&
+            premiumAccessDownload1080 == other.premiumAccessDownload1080 &&
+            premiumAccessAudioBoost == other.premiumAccessAudioBoost &&
+            premiumAccessVideoEnhance == other.premiumAccessVideoEnhance &&
+            premiumAccessSubtitleStyle == other.premiumAccessSubtitleStyle &&
+            premiumAccessPrewarmNext == other.premiumAccessPrewarmNext &&
+            premiumAccessFastStart == other.premiumAccessFastStart &&
+            audioBoostMaxPct == other.audioBoostMaxPct &&
+            videoEnhanceDefault == other.videoEnhanceDefault &&
+            subtitleStyleDefault == other.subtitleStyleDefault &&
+            prewarmNextEnabled == other.prewarmNextEnabled &&
+            downloadQualityCapFree == other.downloadQualityCapFree &&
+            futureTrackingEnabled == other.futureTrackingEnabled &&
+            rankingBeaconEnabled == other.rankingBeaconEnabled &&
+            futureLoginEnabled == other.futureLoginEnabled &&
+            futureLoginOtpEnabled == other.futureLoginOtpEnabled &&
+            futureSmsRetrieverEnabled == other.futureSmsRetrieverEnabled &&
+            futureSmsUserConsentEnabled == other.futureSmsUserConsentEnabled &&
+            futurePermissionsEnabled == other.futurePermissionsEnabled &&
+            futurePermissionNotificationsEnabled == other.futurePermissionNotificationsEnabled &&
+            futurePermissionMediaEnabled == other.futurePermissionMediaEnabled &&
+            futurePermissionLocationEnabled == other.futurePermissionLocationEnabled &&
+            futurePermissionContactsEnabled == other.futurePermissionContactsEnabled &&
+            futurePermissionCameraMicEnabled == other.futurePermissionCameraMicEnabled &&
+            adPlaceHomeSliderBelow == other.adPlaceHomeSliderBelow &&
+            adPlaceHomeRails == other.adPlaceHomeRails &&
+            adPlaceContinueWatching == other.adPlaceContinueWatching &&
+            adPlacePosterGrid == other.adPlacePosterGrid &&
+            adPlaceSearchResults == other.adPlaceSearchResults &&
+            adPlaceBrowseGrid == other.adPlaceBrowseGrid &&
+            adPlaceDetail == other.adPlaceDetail &&
+            adPlaceDetailRelated == other.adPlaceDetailRelated &&
+            adPlacePlayerPreroll == other.adPlacePlayerPreroll &&
+            adPlacePlayerPause == other.adPlacePlayerPause &&
+            adPlacePlayerMidroll == other.adPlacePlayerMidroll &&
+            adPlaceNextEpisode == other.adPlaceNextEpisode &&
+            adPlaceDownloads == other.adPlaceDownloads &&
+            adPlaceLiveTv == other.adPlaceLiveTv &&
+            adPlaceMyList == other.adPlaceMyList &&
+            adPlaceProfile == other.adPlaceProfile &&
+            adPlacePerson == other.adPlacePerson &&
+            adPlaceAppOpen == other.adPlaceAppOpen &&
+            adPlaceRewardedVip == other.adPlaceRewardedVip &&
+            adPlaceDownloadClick == other.adPlaceDownloadClick &&
+            adPlaceDownloadStarted == other.adPlaceDownloadStarted &&
+            adPlaceRewardedDownload == other.adPlaceRewardedDownload &&
+            adHomeRailsEvery == other.adHomeRailsEvery &&
+            adSearchEveryPosters == other.adSearchEveryPosters &&
+            adBrowseEveryPosters == other.adBrowseEveryPosters &&
+            adDetailRelatedEvery == other.adDetailRelatedEvery &&
+            adMidrollEveryMinutes == other.adMidrollEveryMinutes &&
+            adDownloadsEveryItems == other.adDownloadsEveryItems &&
+            adLiveTvEveryChannels == other.adLiveTvEveryChannels &&
+            adMaxPerHour == other.adMaxPerHour &&
+            adMaxPerSession == other.adMaxPerSession &&
+            adMinSessionMin == other.adMinSessionMin &&
+            adAppOpenGapMin == other.adAppOpenGapMin &&
+            adSkipAfterSeconds == other.adSkipAfterSeconds &&
+            adShowToPremium == other.adShowToPremium &&
+            adShowToTrial == other.adShowToTrial &&
+            premiumAccessLiveTv == other.premiumAccessLiveTv &&
+            premiumAccessPureCinema == other.premiumAccessPureCinema &&
+            designBrandColor == other.designBrandColor &&
+            designAccentColor == other.designAccentColor &&
+            designBackgroundColor == other.designBackgroundColor &&
+            designSurfaceColor == other.designSurfaceColor &&
+            designTextColor == other.designTextColor &&
+            designMutedColor == other.designMutedColor &&
+            designOnBrandColor == other.designOnBrandColor &&
+            designButtonHeightDp == other.designButtonHeightDp &&
+            designButtonMinWidthDp == other.designButtonMinWidthDp &&
+            designButtonPaddingHDp == other.designButtonPaddingHDp &&
+            designButtonTextSp == other.designButtonTextSp &&
+            designButtonRadiusDp == other.designButtonRadiusDp &&
+            designCardRadiusDp == other.designCardRadiusDp &&
+            designPosterRadiusDp == other.designPosterRadiusDp &&
+            designPosterAspectX100 == other.designPosterAspectX100 &&
+            designSpacingScalePct == other.designSpacingScalePct &&
+            designFontScalePct == other.designFontScalePct &&
+            designHeroHeightDp == other.designHeroHeightDp &&
+            designRailTitleSp == other.designRailTitleSp &&
+            designBottomBarHeightDp == other.designBottomBarHeightDp &&
+            designIconSizeDp == other.designIconSizeDp &&
+            designChipRadiusDp == other.designChipRadiusDp &&
+            uiBottomBarShow == other.uiBottomBarShow &&
+            uiTabHomeShow == other.uiTabHomeShow &&
+            uiTabSearchShow == other.uiTabSearchShow &&
+            uiTabLiveTvShow == other.uiTabLiveTvShow &&
+            uiTabDownloadsShow == other.uiTabDownloadsShow &&
+            uiTabProfileShow == other.uiTabProfileShow &&
+            uiTabLabelsShow == other.uiTabLabelsShow &&
+            uiTabIconsShow == other.uiTabIconsShow &&
+            uiTabHomeLabel == other.uiTabHomeLabel &&
+            uiTabSearchLabel == other.uiTabSearchLabel &&
+            uiTabLiveTvLabel == other.uiTabLiveTvLabel &&
+            uiTabDownloadsLabel == other.uiTabDownloadsLabel &&
+            uiTabMyListLabel == other.uiTabMyListLabel &&
+            uiTabMyListShow == other.uiTabMyListShow &&
+            uiTabProfileLabel == other.uiTabProfileLabel &&
+            uiTabOrder == other.uiTabOrder &&
+            featureShowPlay == other.featureShowPlay &&
+            featureShowDownload == other.featureShowDownload &&
+            featureShowTrailer == other.featureShowTrailer &&
+            featureShowMyList == other.featureShowMyList &&
+            featureShowSearch == other.featureShowSearch &&
+            featureShowLiveTv == other.featureShowLiveTv &&
+            featureShowProfile == other.featureShowProfile &&
+            featureShowContinueWatching == other.featureShowContinueWatching &&
+            featureShowMoreLikeThis == other.featureShowMoreLikeThis &&
+            featureShowQuality == other.featureShowQuality &&
+            featureShowAudio == other.featureShowAudio &&
+            featureShowSubtitles == other.featureShowSubtitles &&
+            featureShowNextEpisode == other.featureShowNextEpisode &&
+            featureShowShinyButtons == other.featureShowShinyButtons &&
+            featureShowLiveInline == other.featureShowLiveInline &&
+            featureShowOnboardingCards == other.featureShowOnboardingCards &&
+            featureShowSwipeTabs == other.featureShowSwipeTabs &&
+            featureShowDetailInline == other.featureShowDetailInline &&
+            featureShowLanguageCards == other.featureShowLanguageCards &&
+            featureShowLanguageBadge == other.featureShowLanguageBadge &&
+            featureShowHomeLiveHeader == other.featureShowHomeLiveHeader &&
+            featureShowDetailLikeShare == other.featureShowDetailLikeShare &&
+            featureShowScore == other.featureShowScore &&
+            featureShowShortDrama == other.featureShowShortDrama &&
+            uiIconTabHome == other.uiIconTabHome &&
+            uiIconTabHomeUrl == other.uiIconTabHomeUrl &&
+            uiIconTabHomeColor == other.uiIconTabHomeColor &&
+            uiIconTabHomeShow == other.uiIconTabHomeShow &&
+            uiIconTabSearch == other.uiIconTabSearch &&
+            uiIconTabSearchUrl == other.uiIconTabSearchUrl &&
+            uiIconTabSearchColor == other.uiIconTabSearchColor &&
+            uiIconTabSearchShow == other.uiIconTabSearchShow &&
+            uiIconTabLiveTv == other.uiIconTabLiveTv &&
+            uiIconTabLiveTvUrl == other.uiIconTabLiveTvUrl &&
+            uiIconTabLiveTvColor == other.uiIconTabLiveTvColor &&
+            uiIconTabLiveTvShow == other.uiIconTabLiveTvShow &&
+            uiIconTabDownloads == other.uiIconTabDownloads &&
+            uiIconTabDownloadsUrl == other.uiIconTabDownloadsUrl &&
+            uiIconTabDownloadsColor == other.uiIconTabDownloadsColor &&
+            uiIconTabDownloadsShow == other.uiIconTabDownloadsShow &&
+            uiIconTabProfile == other.uiIconTabProfile &&
+            uiIconTabProfileUrl == other.uiIconTabProfileUrl &&
+            uiIconTabProfileColor == other.uiIconTabProfileColor &&
+            uiIconTabProfileShow == other.uiIconTabProfileShow &&
+            uiIconBtnPlay == other.uiIconBtnPlay &&
+            uiIconBtnPlayUrl == other.uiIconBtnPlayUrl &&
+            uiIconBtnPlayColor == other.uiIconBtnPlayColor &&
+            uiIconBtnPlayShow == other.uiIconBtnPlayShow &&
+            uiIconBtnDownload == other.uiIconBtnDownload &&
+            uiIconBtnDownloadUrl == other.uiIconBtnDownloadUrl &&
+            uiIconBtnDownloadColor == other.uiIconBtnDownloadColor &&
+            uiIconBtnDownloadShow == other.uiIconBtnDownloadShow &&
+            uiIconBtnTrailer == other.uiIconBtnTrailer &&
+            uiIconBtnTrailerUrl == other.uiIconBtnTrailerUrl &&
+            uiIconBtnTrailerColor == other.uiIconBtnTrailerColor &&
+            uiIconBtnTrailerShow == other.uiIconBtnTrailerShow &&
+            uiIconBtnMyList == other.uiIconBtnMyList &&
+            uiIconBtnMyListUrl == other.uiIconBtnMyListUrl &&
+            uiIconBtnMyListColor == other.uiIconBtnMyListColor &&
+            uiIconBtnMyListShow == other.uiIconBtnMyListShow &&
+            helperModeEnabled == other.helperModeEnabled &&
+            helperDefaultOn == other.helperDefaultOn &&
+            helperWifiOnlyDefault == other.helperWifiOnlyDefault &&
+            helperChargingOnlyDefault == other.helperChargingOnlyDefault &&
+            helperDailyCap == other.helperDailyCap &&
+            helperDataMbDay == other.helperDataMbDay &&
+            helperBatteryMinPct == other.helperBatteryMinPct &&
+            helperTaskLinkProving == other.helperTaskLinkProving &&
+            helperTaskCacheRefresh == other.helperTaskCacheRefresh &&
+            helperTaskMetadataRefresh == other.helperTaskMetadataRefresh &&
+            helperTaskHostFeedback == other.helperTaskHostFeedback &&
+            helperRewardEnabled == other.helperRewardEnabled &&
+            helperRewardPremiumHoursDay == other.helperRewardPremiumHoursDay &&
+            helperRewardRequiredTasksDay == other.helperRewardRequiredTasksDay &&
+            helperRewardRequiredMinutesDay == other.helperRewardRequiredMinutesDay &&
+            premiumForAllEnabled == other.premiumForAllEnabled &&
+            scriptEngineEnabled == other.scriptEngineEnabled &&
+            scriptTestMode == other.scriptTestMode &&
+            scriptVersion == other.scriptVersion &&
+            scriptKillSwitch == other.scriptKillSwitch &&
+            brandAppName == other.brandAppName &&
+            brandHeaderTitle == other.brandHeaderTitle &&
+            brandTagline == other.brandTagline &&
+            brandAboutText == other.brandAboutText &&
+            brandSupportText == other.brandSupportText &&
+            brandSupportUrl == other.brandSupportUrl &&
+            brandPrivacyText == other.brandPrivacyText &&
+            brandTermsText == other.brandTermsText &&
+            textEmpty == other.textEmpty &&
+            textWelcome == other.textWelcome &&
+            textUpdate == other.textUpdate &&
+            textMaintenance == other.textMaintenance &&
+            textPlayLabel == other.textPlayLabel &&
+            textDownloadLabel == other.textDownloadLabel &&
+            configSchemaVersion == other.configSchemaVersion &&
+            configVersion == other.configVersion &&
+            configRolloutPct == other.configRolloutPct &&
+            configTestDevice == other.configTestDevice &&
+            configKillSwitch == other.configKillSwitch &&
+            codecPackEnabled == other.codecPackEnabled &&
+            codecPackVersion == other.codecPackVersion &&
+            codecPackUrl == other.codecPackUrl &&
+            codecPackSha256 == other.codecPackSha256 &&
+            codecPackSizeMb == other.codecPackSizeMb &&
+            codecPackSignature == other.codecPackSignature &&
+            premiumTrialDays == other.premiumTrialDays &&
+            premiumFreeEpisodes == other.premiumFreeEpisodes &&
+            premiumFreeQualityCap == other.premiumFreeQualityCap &&
+            premiumFreeDownloadLimit == other.premiumFreeDownloadLimit &&
+            premiumFreeMyListLimit == other.premiumFreeMyListLimit &&
+            premiumFreeLiveTvLimit == other.premiumFreeLiveTvLimit &&
+            premiumPriceText == other.premiumPriceText &&
+            premiumTrialEnabled == other.premiumTrialEnabled &&
+            premiumLocksEnabled == other.premiumLocksEnabled
+    }
+
+    override fun hashCode(): Int {
+        var result = 0
+        result = 31 * result + (defaultRegion?.hashCode() ?: 0)
+        result = 31 * result + (defaultAudioLanguage?.hashCode() ?: 0)
+        result = 31 * result + (defaultSubtitleLanguage?.hashCode() ?: 0)
+        result = 31 * result + (subtitleDefaultOn?.hashCode() ?: 0)
+        result = 31 * result + (autoplayNext?.hashCode() ?: 0)
+        result = 31 * result + (configPollSeconds?.hashCode() ?: 0)
+        result = 31 * result + (raceHosts?.hashCode() ?: 0)
+        result = 31 * result + (stallSwitchSeconds?.hashCode() ?: 0)
+        result = 31 * result + (firstFrameTimeoutSeconds?.hashCode() ?: 0)
+        result = 31 * result + (seekStepSeconds?.hashCode() ?: 0)
+        result = 31 * result + (speedMax?.hashCode() ?: 0)
+        result = 31 * result + (downloadPartsMax?.hashCode() ?: 0)
+        result = 31 * result + (downloadChunkMb?.hashCode() ?: 0)
+        result = 31 * result + (maxParallelDownloads?.hashCode() ?: 0)
+        result = 31 * result + (downloadDefaultQuality?.hashCode() ?: 0)
+        result = 31 * result + (searchMinChars?.hashCode() ?: 0)
+        result = 31 * result + (searchResultLimit?.hashCode() ?: 0)
+        result = 31 * result + (searchPersonsEnabled?.hashCode() ?: 0)
+        result = 31 * result + (suggestLimit?.hashCode() ?: 0)
+        result = 31 * result + (catalogPageSize?.hashCode() ?: 0)
+        result = 31 * result + (adPrerollGapMin?.hashCode() ?: 0)
+        result = 31 * result + (adNativeEveryPosters?.hashCode() ?: 0)
+        result = 31 * result + (adDailyCap?.hashCode() ?: 0)
+        result = 31 * result + (rewardedVipHours?.hashCode() ?: 0)
+        result = 31 * result + (paymentEnabled?.hashCode() ?: 0)
+        result = 31 * result + (paymentJazzcashEnabled?.hashCode() ?: 0)
+        result = 31 * result + (paymentEasypaisaEnabled?.hashCode() ?: 0)
+        result = 31 * result + (paymentRaastEnabled?.hashCode() ?: 0)
+        result = 31 * result + (paymentMonthlyDays?.hashCode() ?: 0)
+        result = 31 * result + (paymentYearlyDays?.hashCode() ?: 0)
+        result = 31 * result + (paymentClaimExpiryDays?.hashCode() ?: 0)
+        result = 31 * result + (paymentAccountName?.hashCode() ?: 0)
+        result = 31 * result + (supportWhatsappUrl?.hashCode() ?: 0)
+        result = 31 * result + (supportTelegramUrl?.hashCode() ?: 0)
+        result = 31 * result + (supportSlaText?.hashCode() ?: 0)
+        result = 31 * result + (pushEnabled?.hashCode() ?: 0)
+        result = 31 * result + (pushProvider?.hashCode() ?: 0)
+        result = 31 * result + (pushPromptEnabled?.hashCode() ?: 0)
+        result = 31 * result + (killSwitchPlay?.hashCode() ?: 0)
+        result = 31 * result + (killSwitchDownload?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessQuality?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessDownload?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessOffline?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessNoAds?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessEarly?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessUhdHdr?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessLiveSports?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessAiDubSub?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessRequestTitle?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessPrioritySupport?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessDownload720?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessDownload1080?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessAudioBoost?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessVideoEnhance?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessSubtitleStyle?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessPrewarmNext?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessFastStart?.hashCode() ?: 0)
+        result = 31 * result + (audioBoostMaxPct?.hashCode() ?: 0)
+        result = 31 * result + (videoEnhanceDefault?.hashCode() ?: 0)
+        result = 31 * result + (subtitleStyleDefault?.hashCode() ?: 0)
+        result = 31 * result + (prewarmNextEnabled?.hashCode() ?: 0)
+        result = 31 * result + (downloadQualityCapFree?.hashCode() ?: 0)
+        result = 31 * result + (futureTrackingEnabled?.hashCode() ?: 0)
+        result = 31 * result + (rankingBeaconEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futureLoginEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futureLoginOtpEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futureSmsRetrieverEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futureSmsUserConsentEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionsEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionNotificationsEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionMediaEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionLocationEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionContactsEnabled?.hashCode() ?: 0)
+        result = 31 * result + (futurePermissionCameraMicEnabled?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceHomeSliderBelow?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceHomeRails?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceContinueWatching?.hashCode() ?: 0)
+        result = 31 * result + (adPlacePosterGrid?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceSearchResults?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceBrowseGrid?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceDetail?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceDetailRelated?.hashCode() ?: 0)
+        result = 31 * result + (adPlacePlayerPreroll?.hashCode() ?: 0)
+        result = 31 * result + (adPlacePlayerPause?.hashCode() ?: 0)
+        result = 31 * result + (adPlacePlayerMidroll?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceNextEpisode?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceDownloads?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceLiveTv?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceMyList?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceProfile?.hashCode() ?: 0)
+        result = 31 * result + (adPlacePerson?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceAppOpen?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceRewardedVip?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceDownloadClick?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceDownloadStarted?.hashCode() ?: 0)
+        result = 31 * result + (adPlaceRewardedDownload?.hashCode() ?: 0)
+        result = 31 * result + (adHomeRailsEvery?.hashCode() ?: 0)
+        result = 31 * result + (adSearchEveryPosters?.hashCode() ?: 0)
+        result = 31 * result + (adBrowseEveryPosters?.hashCode() ?: 0)
+        result = 31 * result + (adDetailRelatedEvery?.hashCode() ?: 0)
+        result = 31 * result + (adMidrollEveryMinutes?.hashCode() ?: 0)
+        result = 31 * result + (adDownloadsEveryItems?.hashCode() ?: 0)
+        result = 31 * result + (adLiveTvEveryChannels?.hashCode() ?: 0)
+        result = 31 * result + (adMaxPerHour?.hashCode() ?: 0)
+        result = 31 * result + (adMaxPerSession?.hashCode() ?: 0)
+        result = 31 * result + (adMinSessionMin?.hashCode() ?: 0)
+        result = 31 * result + (adAppOpenGapMin?.hashCode() ?: 0)
+        result = 31 * result + (adSkipAfterSeconds?.hashCode() ?: 0)
+        result = 31 * result + (adShowToPremium?.hashCode() ?: 0)
+        result = 31 * result + (adShowToTrial?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessLiveTv?.hashCode() ?: 0)
+        result = 31 * result + (premiumAccessPureCinema?.hashCode() ?: 0)
+        result = 31 * result + (designBrandColor?.hashCode() ?: 0)
+        result = 31 * result + (designAccentColor?.hashCode() ?: 0)
+        result = 31 * result + (designBackgroundColor?.hashCode() ?: 0)
+        result = 31 * result + (designSurfaceColor?.hashCode() ?: 0)
+        result = 31 * result + (designTextColor?.hashCode() ?: 0)
+        result = 31 * result + (designMutedColor?.hashCode() ?: 0)
+        result = 31 * result + (designOnBrandColor?.hashCode() ?: 0)
+        result = 31 * result + (designButtonHeightDp?.hashCode() ?: 0)
+        result = 31 * result + (designButtonMinWidthDp?.hashCode() ?: 0)
+        result = 31 * result + (designButtonPaddingHDp?.hashCode() ?: 0)
+        result = 31 * result + (designButtonTextSp?.hashCode() ?: 0)
+        result = 31 * result + (designButtonRadiusDp?.hashCode() ?: 0)
+        result = 31 * result + (designCardRadiusDp?.hashCode() ?: 0)
+        result = 31 * result + (designPosterRadiusDp?.hashCode() ?: 0)
+        result = 31 * result + (designPosterAspectX100?.hashCode() ?: 0)
+        result = 31 * result + (designSpacingScalePct?.hashCode() ?: 0)
+        result = 31 * result + (designFontScalePct?.hashCode() ?: 0)
+        result = 31 * result + (designHeroHeightDp?.hashCode() ?: 0)
+        result = 31 * result + (designRailTitleSp?.hashCode() ?: 0)
+        result = 31 * result + (designBottomBarHeightDp?.hashCode() ?: 0)
+        result = 31 * result + (designIconSizeDp?.hashCode() ?: 0)
+        result = 31 * result + (designChipRadiusDp?.hashCode() ?: 0)
+        result = 31 * result + (uiBottomBarShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabHomeShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabSearchShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabLiveTvShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabDownloadsShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabProfileShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabLabelsShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabIconsShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabHomeLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabSearchLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabLiveTvLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabDownloadsLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabMyListLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabMyListShow?.hashCode() ?: 0)
+        result = 31 * result + (uiTabProfileLabel?.hashCode() ?: 0)
+        result = 31 * result + (uiTabOrder?.hashCode() ?: 0)
+        result = 31 * result + (featureShowPlay?.hashCode() ?: 0)
+        result = 31 * result + (featureShowDownload?.hashCode() ?: 0)
+        result = 31 * result + (featureShowTrailer?.hashCode() ?: 0)
+        result = 31 * result + (featureShowMyList?.hashCode() ?: 0)
+        result = 31 * result + (featureShowSearch?.hashCode() ?: 0)
+        result = 31 * result + (featureShowLiveTv?.hashCode() ?: 0)
+        result = 31 * result + (featureShowProfile?.hashCode() ?: 0)
+        result = 31 * result + (featureShowContinueWatching?.hashCode() ?: 0)
+        result = 31 * result + (featureShowMoreLikeThis?.hashCode() ?: 0)
+        result = 31 * result + (featureShowQuality?.hashCode() ?: 0)
+        result = 31 * result + (featureShowAudio?.hashCode() ?: 0)
+        result = 31 * result + (featureShowSubtitles?.hashCode() ?: 0)
+        result = 31 * result + (featureShowNextEpisode?.hashCode() ?: 0)
+        result = 31 * result + (featureShowShinyButtons?.hashCode() ?: 0)
+        result = 31 * result + (featureShowLiveInline?.hashCode() ?: 0)
+        result = 31 * result + (featureShowOnboardingCards?.hashCode() ?: 0)
+        result = 31 * result + (featureShowSwipeTabs?.hashCode() ?: 0)
+        result = 31 * result + (featureShowDetailInline?.hashCode() ?: 0)
+        result = 31 * result + (featureShowLanguageCards?.hashCode() ?: 0)
+        result = 31 * result + (featureShowLanguageBadge?.hashCode() ?: 0)
+        result = 31 * result + (featureShowHomeLiveHeader?.hashCode() ?: 0)
+        result = 31 * result + (featureShowDetailLikeShare?.hashCode() ?: 0)
+        result = 31 * result + (featureShowScore?.hashCode() ?: 0)
+        result = 31 * result + (featureShowShortDrama?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabHome?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabHomeUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabHomeColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabHomeShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabSearch?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabSearchUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabSearchColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabSearchShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabLiveTv?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabLiveTvUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabLiveTvColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabLiveTvShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabDownloads?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabDownloadsUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabDownloadsColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabDownloadsShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabProfile?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabProfileUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabProfileColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconTabProfileShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnPlay?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnPlayUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnPlayColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnPlayShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnDownload?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnDownloadUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnDownloadColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnDownloadShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnTrailer?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnTrailerUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnTrailerColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnTrailerShow?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnMyList?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnMyListUrl?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnMyListColor?.hashCode() ?: 0)
+        result = 31 * result + (uiIconBtnMyListShow?.hashCode() ?: 0)
+        result = 31 * result + (helperModeEnabled?.hashCode() ?: 0)
+        result = 31 * result + (helperDefaultOn?.hashCode() ?: 0)
+        result = 31 * result + (helperWifiOnlyDefault?.hashCode() ?: 0)
+        result = 31 * result + (helperChargingOnlyDefault?.hashCode() ?: 0)
+        result = 31 * result + (helperDailyCap?.hashCode() ?: 0)
+        result = 31 * result + (helperDataMbDay?.hashCode() ?: 0)
+        result = 31 * result + (helperBatteryMinPct?.hashCode() ?: 0)
+        result = 31 * result + (helperTaskLinkProving?.hashCode() ?: 0)
+        result = 31 * result + (helperTaskCacheRefresh?.hashCode() ?: 0)
+        result = 31 * result + (helperTaskMetadataRefresh?.hashCode() ?: 0)
+        result = 31 * result + (helperTaskHostFeedback?.hashCode() ?: 0)
+        result = 31 * result + (helperRewardEnabled?.hashCode() ?: 0)
+        result = 31 * result + (helperRewardPremiumHoursDay?.hashCode() ?: 0)
+        result = 31 * result + (helperRewardRequiredTasksDay?.hashCode() ?: 0)
+        result = 31 * result + (helperRewardRequiredMinutesDay?.hashCode() ?: 0)
+        result = 31 * result + (premiumForAllEnabled?.hashCode() ?: 0)
+        result = 31 * result + (scriptEngineEnabled?.hashCode() ?: 0)
+        result = 31 * result + (scriptTestMode?.hashCode() ?: 0)
+        result = 31 * result + (scriptVersion?.hashCode() ?: 0)
+        result = 31 * result + (scriptKillSwitch?.hashCode() ?: 0)
+        result = 31 * result + (brandAppName?.hashCode() ?: 0)
+        result = 31 * result + (brandHeaderTitle?.hashCode() ?: 0)
+        result = 31 * result + (brandTagline?.hashCode() ?: 0)
+        result = 31 * result + (brandAboutText?.hashCode() ?: 0)
+        result = 31 * result + (brandSupportText?.hashCode() ?: 0)
+        result = 31 * result + (brandSupportUrl?.hashCode() ?: 0)
+        result = 31 * result + (brandPrivacyText?.hashCode() ?: 0)
+        result = 31 * result + (brandTermsText?.hashCode() ?: 0)
+        result = 31 * result + (textEmpty?.hashCode() ?: 0)
+        result = 31 * result + (textWelcome?.hashCode() ?: 0)
+        result = 31 * result + (textUpdate?.hashCode() ?: 0)
+        result = 31 * result + (textMaintenance?.hashCode() ?: 0)
+        result = 31 * result + (textPlayLabel?.hashCode() ?: 0)
+        result = 31 * result + (textDownloadLabel?.hashCode() ?: 0)
+        result = 31 * result + (configSchemaVersion?.hashCode() ?: 0)
+        result = 31 * result + (configVersion?.hashCode() ?: 0)
+        result = 31 * result + (configRolloutPct?.hashCode() ?: 0)
+        result = 31 * result + (configTestDevice?.hashCode() ?: 0)
+        result = 31 * result + (configKillSwitch?.hashCode() ?: 0)
+        result = 31 * result + (codecPackEnabled?.hashCode() ?: 0)
+        result = 31 * result + (codecPackVersion?.hashCode() ?: 0)
+        result = 31 * result + (codecPackUrl?.hashCode() ?: 0)
+        result = 31 * result + (codecPackSha256?.hashCode() ?: 0)
+        result = 31 * result + (codecPackSizeMb?.hashCode() ?: 0)
+        result = 31 * result + (codecPackSignature?.hashCode() ?: 0)
+        result = 31 * result + (premiumTrialDays?.hashCode() ?: 0)
+        result = 31 * result + (premiumFreeEpisodes?.hashCode() ?: 0)
+        result = 31 * result + (premiumFreeQualityCap?.hashCode() ?: 0)
+        result = 31 * result + (premiumFreeDownloadLimit?.hashCode() ?: 0)
+        result = 31 * result + (premiumFreeMyListLimit?.hashCode() ?: 0)
+        result = 31 * result + (premiumFreeLiveTvLimit?.hashCode() ?: 0)
+        result = 31 * result + (premiumPriceText?.hashCode() ?: 0)
+        result = 31 * result + (premiumTrialEnabled?.hashCode() ?: 0)
+        result = 31 * result + (premiumLocksEnabled?.hashCode() ?: 0)
+        return result
+    }
 }
 
 data class AppTuning(
