@@ -2292,6 +2292,9 @@ internal fun DetailContent(
         }
     }
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    // Captured here (composable scope): LazyListScope and tap lambdas
+    // below cannot call premiumViewerIsVip() themselves.
+    val premiumIsVip = premiumViewerIsVip()
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     val directorLabel = stringResource(R.string.detail_director_title)
     // Perf (29 Dec 2026): download-progress presence as a derived
