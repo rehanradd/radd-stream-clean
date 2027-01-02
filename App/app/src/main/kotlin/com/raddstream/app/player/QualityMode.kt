@@ -54,3 +54,16 @@ fun smoothQualityChoiceLabel(selectedBand: String?, actualHeight: Int?): String?
 fun exactQualityFailMessage(band: String): String =
     "$band could not start on any copy - keeping Exact $band. " +
         "Switch to Smooth or change quality."
+
+/**
+ * Smooth mint truth: a minted copy at or below the selected cap
+ * category may play (label names actual); a copy ABOVE the cap
+ * must not load under the cap label — a progressive file cannot
+ * adapt down. Unknown band truth passes (never guessed).
+ */
+fun smoothMintWithinCap(mintedBand: String?, selectedBand: String?): Boolean {
+    val minted = QualityCategory.labelOf(mintedBand) ?: return true
+    val selected = QualityCategory.labelOf(selectedBand) ?: return true
+    val order = listOf("144p", "240p", "360p", "480p", "720p", "1080p", "1440p", "2160p")
+    return order.indexOf(minted) <= order.indexOf(selected)
+}

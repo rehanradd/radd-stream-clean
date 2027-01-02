@@ -553,7 +553,16 @@ fun abrConstraint(
     // selected/playing label. Exact keeps the pin below; Auto
     // (no manual band) is unchanged in both modes.
     if (qualityMode == QualityMode.SMOOTH && manualBand != null) {
-        val cap = categoryCeilingHeightForBand(manualBand)
+        // Refused-band walk already proved this copy's cap variant
+        // bad and pinned lower in the service; honour that lower
+        // ceiling here or the tracks-report re-apply clears the
+        // service pin and ABR re-climbs to the refused variant
+        // (stall loop). Selected cap/label stay; a fresh pick or
+        // new bundle clears the refused ceiling.
+        val cap = listOfNotNull(
+            categoryCeilingHeightForBand(manualBand),
+            categoryCeilingHeightForBand(refusedBand),
+        ).minOrNull()
             ?: maxVideoHeightForBand(manualBand)
         return AbrConstraint(
             band = null,

@@ -103,6 +103,7 @@ import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.ManualQualityFallbackPolicy
 import com.raddstream.app.player.QualityMode
 import com.raddstream.app.player.exactQualityFailMessage
+import com.raddstream.app.player.smoothMintWithinCap
 import com.raddstream.app.player.ladderBandForHandle
 import com.raddstream.app.player.LanguageDefaults
 import com.raddstream.app.player.NextEpisodeAction
@@ -1925,6 +1926,19 @@ class PlayerViewModel @Inject constructor(
                         giveUp = pair,
                         autoWavePending = willAutoWave,
                         tracksKnown = if (pair != null) true else it.tracksKnown,
+                    )
+                }
+                // Exact exhausted: clear fail words once, pick kept.
+                // Only when no auto-wave will fetch more same-band
+                // copies; Smooth/Auto keep the honest card only.
+                val exactBand = manualVideoBand
+                if (pair != null && !willAutoWave &&
+                    qualityMode == QualityMode.EXACT &&
+                    !_ui.value.qualityAuto && exactBand != null
+                ) {
+                    qualityNoticeOnce(
+                        "exact-fail:$exactBand",
+                        exactQualityFailMessage(exactBand),
                     )
                 }
                 // Wave recipes: first-frame failover exhausted ->
@@ -3819,7 +3833,13 @@ class PlayerViewModel @Inject constructor(
             val manualBand = manualVideoBand
             if (minted != null && manualBand != null && !_ui.value.qualityAuto &&
                 minted.band != null &&
-                !ManualQualityFallbackPolicy.sameCategory(minted.band, manualBand)
+                // Exact: same category only. Smooth: lower copy hop
+                // plays under the cap; only above-cap is rejected.
+                (if (qualityMode == QualityMode.SMOOTH) {
+                    !smoothMintWithinCap(minted.band, manualBand)
+                } else {
+                    !ManualQualityFallbackPolicy.sameCategory(minted.band, manualBand)
+                })
             ) {
                 minted = null
             }
@@ -3891,7 +3911,11 @@ class PlayerViewModel @Inject constructor(
         val stagedLadder = store.peekAutoLadder(streamId)
         if (stagedLadder?.auto == false && plan.band != null &&
             minted.band != null &&
-            !ManualQualityFallbackPolicy.sameCategory(minted.band, plan.band)
+            (if (qualityMode == QualityMode.SMOOTH) {
+                !smoothMintWithinCap(minted.band, plan.band)
+            } else {
+                !ManualQualityFallbackPolicy.sameCategory(minted.band, plan.band)
+            })
         ) return false
         if (!loadTokenIsLatest(loadToken, latestLoadToken)) return true
         val mintedPlan = plan.copy(
@@ -3915,7 +3939,15 @@ class PlayerViewModel @Inject constructor(
                 store.stageAutoLadder(
                     key,
                     remapRungsToDirectKey(ladder.rungs, streamId, key),
-                    startBand = minted.band ?: ladder.startBand,
+                    // Smooth: selected cap stays the start/label
+                    // truth; minted lower is playing truth only.
+                    startBand = if (!ladder.auto &&
+                        qualityMode == QualityMode.SMOOTH
+                    ) {
+                        ladder.startBand
+                    } else {
+                        minted.band ?: ladder.startBand
+                    },
                     auto = ladder.auto,
                     explicitStart = ladder.explicitStart,
                     resolvedStart = true,
@@ -4064,14 +4096,22 @@ class PlayerViewModel @Inject constructor(
             !manual && !_ui.value.qualityAuto && minted.band != null &&
                 !ManualQualityFallbackPolicy.sameCategory(minted.band, it)
         }
-        if (heldBand != null) {
+        // Smooth lower mint: honest selected/playing label speaks;
+        // the "is slow" toast is Exact pin wording only.
+        if (heldBand != null && qualityMode == QualityMode.EXACT) {
             qualityNoticeOnce(
                 "mint-band:$heldBand:${minted.band}",
                 ManualQualityFallbackPolicy.slowMessage(heldBand, minted.band!!),
             )
         }
+        // Smooth manual mint (lower or same): selected cap stays
+        // qualityBand so label/sheet checkmark never shrink to the
+        // minted lower band; playing height names the actual.
+        val smoothSelectedBand = manualVideoBand?.takeIf {
+            qualityMode == QualityMode.SMOOTH && !_ui.value.qualityAuto
+        }
         _ui.update { it.copy(
-            qualityBand = heldBand ?: minted.band ?: plan.band ?: minted.recipe.band ?: it.qualityBand,
+            qualityBand = smoothSelectedBand ?: heldBand ?: minted.band ?: plan.band ?: minted.recipe.band ?: it.qualityBand,
             // Manual host = manual quality: Data Saver never re-caps it.
             qualityAuto = if (manual) false else it.qualityAuto,
             dataSaverCappedStart = if (manual) false else it.dataSaverCappedStart,
@@ -5411,7 +5451,8 @@ class PlayerViewModel @Inject constructor(
                 // the cap (label names actual); Exact rejects it
                 // so the pin is never silently dropped.
                 val mintedBandOk = auto || minted?.band == null ||
-                    qualityMode == QualityMode.SMOOTH ||
+                    (qualityMode == QualityMode.SMOOTH &&
+                        smoothMintWithinCap(minted.band, rung.band)) ||
                     ManualQualityFallbackPolicy.sameCategory(
                         minted.band, rung.band,
                     )
@@ -5435,14 +5476,10 @@ class PlayerViewModel @Inject constructor(
                     }
                     emitQualityToast(auto, actualBand, stepDownFromBand, toastUnavailable, fromStepDown)
                 } else if (!auto && qualityMode == QualityMode.EXACT) {
-                    // Exact: no lower-band drop at pick time either.
-                    // Clear fail words once, pick kept, and the rung
-                    // handle path below still gets its same-band
-                    // copy hops in the service.
-                    qualityNoticeOnce(
-                        "exact-fail:${rung.band}",
-                        exactQualityFailMessage(rung.band),
-                    )
+                    // Exact: no lower-band drop at pick time. Do NOT
+                    // speak "could not start on any copy" yet — the
+                    // rung handle path below still gets its same-band
+                    // copy hops; exhausted give-up speaks it once.
                     startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
                 } else if (!auto) {
                     // Smooth cap, no mint at the cap: try each lower
@@ -5458,6 +5495,7 @@ class PlayerViewModel @Inject constructor(
                                 fetchSwitchWave(excludeIds, lower)
                             },
                         ).attempt as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
+                        if (!smoothMintWithinCap(lowerMinted.band, rung.band)) continue
                         // Actual minted band owns label, pin, next step
                         // and toast — the planned lower is only a wish
                         // until the mint answers.
@@ -8123,6 +8161,16 @@ class PlayerViewModel @Inject constructor(
             val finalPlan = outcome.plan
             if (attempt is RecipeRunner.MintAttempt.Minted) {
                 val minted = attempt.minted
+                // Exact wave hop: same category only, never silent
+                // lower. Smooth: lower plays under cap, above-cap
+                // rejected. Reject = fall through to give-up/next.
+                if (manualBand != null && minted.band != null &&
+                    (if (qualityMode == QualityMode.SMOOTH) {
+                        !smoothMintWithinCap(minted.band, manualBand)
+                    } else {
+                        !ManualQualityFallbackPolicy.sameCategory(minted.band, manualBand)
+                    })
+                ) return false
                 val key = store.stageDirectUrl(minted.fileUrl)
                 store.stageHeaders(key, minted.headers)
                 store.stageRangeSupported(key, minted.rangeSupported)
@@ -8143,7 +8191,13 @@ class PlayerViewModel @Inject constructor(
                             activeHandle.orEmpty(),
                             key,
                         ),
-                        startBand = minted.band ?: ladder.startBand,
+                        startBand = if (manualBand != null &&
+                            qualityMode == QualityMode.SMOOTH
+                        ) {
+                            manualBand
+                        } else {
+                            minted.band ?: ladder.startBand
+                        },
                         auto = ladder.auto,
                         explicitStart = manualBand != null,
                         resolvedStart = true,
