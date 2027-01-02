@@ -7283,17 +7283,19 @@ internal fun detailRealQualityLabel(playerHeight: Int?, mintedBand: String?): St
 }
 
 /**
- * Quality pill: actual height, then an explicit manual pick (pick
- * feedback), then minted band, else Auto (owner unknown label);
- * real height/band replaces Auto when known. Pure.
+ * Quality pill: explicit manual pick first (v97 label fix — a
+ * lower inline variant / stale height painted 360/480 over a 720
+ * pick), then actual height, then minted band, else Auto (owner
+ * unknown label); under Auto, real height/band replaces Auto
+ * when known. Pure.
  */
 internal fun detailQualityPillLabel(
     selectedBand: String?,
     mintedBand: String?,
     playerHeight: Int?,
-): String = detailRealQualityLabel(playerHeight, null)
-    ?: selectedBand?.takeIf { it != LadderForScope.AUTO }
+): String = selectedBand?.takeIf { it != LadderForScope.AUTO }
         ?.let { upgradeBandShortName(it) }
+    ?: detailRealQualityLabel(playerHeight, null)
     ?: detailRealQualityLabel(null, mintedBand)
     ?: DETAIL_UNKNOWN_QUALITY_LABEL
 

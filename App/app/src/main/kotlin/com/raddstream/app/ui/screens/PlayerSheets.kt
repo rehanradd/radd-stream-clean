@@ -528,11 +528,6 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
             startElapsedMs = state.startElapsedMs,
             terminal = tracksTerminal(state),
         )
-        val actualBand = state.playingVideoHeight?.takeIf { it > 0 }
-            ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it) }
-        val actualRungExists = actualBand != null && state.qualitySheetRows.any { (rung, _) ->
-            com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
-        }
         val premiumDesign = LocalAppDesign.current
         val premiumIsVip = premiumViewerIsVip()
         fun bandLocked(band: String?): Boolean = PremiumLockPolicy.qualityLocked(
@@ -568,18 +563,16 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                             ?: if (sizeExpired) null
                             else stringResource(R.string.player_quality_size_checking),
                         badgeText = if (bandLocked(rung.band)) "Premium" else playerQualityBadge(isAuto = false, bandLabel = label, dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
-                        // Check marks the ACTUAL playing band when known
-                        // (HD picked + 360p playing + Data Saver on must
-                        // not check HD); fall back to the pick pre-frame.
+                        // Check marks the PICK under manual (v97 label
+                        // fix): actual-variant check moved the tick
+                        // to 480 under a manual 720 pick. Footer
+                        // still names the actual height. Pending
+                        // pick wins; Auto row owns the Auto check.
                         selected = if (state.pendingQualityBand != null) {
                             rung.band.equals(state.pendingQualityBand, ignoreCase = true)
-                        } else !state.qualityAuto && if (actualRungExists) {
-                            com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
-                        } else if (actualBand != null) {
-                            false
-                        } else {
-                            rung.band == state.qualityBand
-                        },
+                        } else !state.qualityAuto &&
+                            com.raddstream.app.data.QualityCategory
+                                .sameCategory(rung.band, state.qualityBand),
                         onClick = { vm.selectQualityBand(rung.band) },
                     )
                 }

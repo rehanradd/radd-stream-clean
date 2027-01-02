@@ -11,7 +11,11 @@ import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.AccountEntitlement
 import com.raddstream.app.network.models.ManualPaymentItem
 import com.raddstream.app.network.models.ManualPaymentRequest
+import com.raddstream.app.network.models.PanelControl
+import com.raddstream.app.network.models.VipRemoteAds
 import com.raddstream.app.network.models.VipRemoteConfig
+import com.raddstream.app.network.models.VipRemotePayments
+import com.raddstream.app.network.models.VipRemotePricing
 import com.raddstream.app.player.RewardedAdProvider
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.sync.DeviceTrial
@@ -28,6 +32,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -311,6 +316,21 @@ class VipViewModel @Inject constructor(
     /** Compressed screenshot base64, kept out of UI state (it is ~MBs). */
     private var screenshotBase64: String? = null
 
+    /**
+     * Crash guard (v96 Premium): every collector below runs in
+     * viewModelScope, where an uncaught throw kills the whole app
+     * from a screen that only wanted a stored fact (a torn
+     * DataStore type, a keystore/store read failure). A failed
+     * observer must leave the last painted state standing and log
+     * its class only, never crash Premium. Cancellation is not a
+     * failure and still propagates.
+     */
+    private fun logGuarded(where: String, ex: Throwable) {
+        if (ex is CancellationException) throw ex
+        Log.w("RaddConfig", "premium $where guarded: " +
+            ex.javaClass.simpleName)
+    }
+
     init {
         _uiState.update { it.copy(rewardedProviderAvailable = rewardedAdProvider.isAvailable) }
         observePending()
@@ -323,7 +343,9 @@ class VipViewModel @Inject constructor(
 
     private fun observePendingCancel() {
         viewModelScope.launch {
-            syncAccountRepository.vipPendingCancel.collect { pending ->
+            syncAccountRepository.vipPendingCancel
+                .catch { logGuarded("pending-cancel", it) }
+                .collect { pending ->
                 _uiState.update { it.copy(isCancelPending = pending) }
             }
         }
@@ -331,7 +353,9 @@ class VipViewModel @Inject constructor(
 
     private fun observeTrial() {
         viewModelScope.launch {
-            settingsRepository.trialRecordedAtMs.collect { recordedAtMs ->
+            settingsRepository.trialRecordedAtMs
+                .catch { logGuarded("trial", it) }
+                .collect { recordedAtMs ->
                 val seconds = if (recordedAtMs <= 0L) null else DeviceTrial.secondsRemaining(
                     storedSecondsRemaining = settingsRepository.trialSecondsRemaining.first(),
                     storedAtMs = recordedAtMs,
@@ -344,7 +368,9 @@ class VipViewModel @Inject constructor(
 
     private fun observePending() {
         viewModelScope.launch {
-            settingsRepository.vipPendingSubmission.collect { pending ->
+            settingsRepository.vipPendingSubmission
+                .catch { logGuarded("pending-draft", it) }
+                .collect { pending ->
                 _uiState.update { it.copy(pending = pending) }
             }
         }
@@ -352,7 +378,9 @@ class VipViewModel @Inject constructor(
 
     private fun observeRewardedVip() {
         viewModelScope.launch {
-            settingsRepository.rewardedVipExpiresAt.collect { expiresAt ->
+            settingsRepository.rewardedVipExpiresAt
+                .catch { logGuarded("rewarded", it) }
+                .collect { expiresAt ->
                 _uiState.update { it.copy(rewardedVipExpiresAt = expiresAt) }
             }
         }
@@ -365,18 +393,26 @@ class VipViewModel @Inject constructor(
      */
     private fun observeAccount() {
         viewModelScope.launch {
-            syncAccountRepository.signedIn.collect { signed ->
+            syncAccountRepository.signedIn
+                .catch { logGuarded("signed-in", it) }
+                .collect { signed ->
                 _uiState.update { it.copy(signedIn = signed) }
                 if (signed) loadMyPayments()
             }
         }
         viewModelScope.launch {
-            syncAccountRepository.entitlement.collect { earned ->
+            syncAccountRepository.entitlement
+                .catch { logGuarded("entitlement", it) }
+                .collect { earned ->
                 _uiState.update { it.copy(entitlement = earned) }
             }
         }
         viewModelScope.launch {
-            syncAccountRepository.refreshEntitlement()
+            try {
+                syncAccountRepository.refreshEntitlement()
+            } catch (ex: Exception) {
+                logGuarded("entitlement-refresh", ex)
+            }
         }
     }
 
@@ -392,6 +428,7 @@ class VipViewModel @Inject constructor(
     private fun grantRewardedVip(hours: Int = RewardedVipPass.DEFAULT_HOURS) {
         val safeHours = hours.coerceIn(1, ServerSettingsRepository.MAX_REWARDED_VIP_HOURS)
         viewModelScope.launch {
+            try {
             settingsRepository.grantRewardedVip(safeHours)
             // Tracking A: the ad was watched and the pass granted — one
             // rewarded completion, counted. The server grants no coins on
@@ -400,6 +437,9 @@ class VipViewModel @Inject constructor(
             Telemetry.recordRewardedCompletion()
             _uiState.update {
                 it.copy(statusMessage = "$safeHours-hour Premium pass activated on this device.")
+            }
+            } catch (ex: Exception) {
+                logGuarded("rewarded-grant", ex)
             }
         }
     }
@@ -508,16 +548,33 @@ class VipViewModel @Inject constructor(
         if (!_uiState.value.signedIn || _uiState.value.myPaymentsLoading) return
         _uiState.update { it.copy(myPaymentsLoading = true, myPaymentsError = null) }
         viewModelScope.launch {
-            when (val read = syncAccountRepository.myManualPayments()) {
-                is ManualPaymentsRead.Loaded -> _uiState.update {
-                    it.copy(myPayments = read.rows, myPaymentsLoading = false, myPaymentsError = null)
+            try {
+                when (val read = syncAccountRepository.myManualPayments()) {
+                    is ManualPaymentsRead.Loaded -> _uiState.update {
+                        it.copy(myPayments = read.rows, myPaymentsLoading = false, myPaymentsError = null)
+                    }
+                    is ManualPaymentsRead.Refused -> _uiState.update {
+                        it.copy(myPaymentsLoading = false, myPaymentsError = read.message)
+                    }
                 }
-                is ManualPaymentsRead.Refused -> _uiState.update {
-                    it.copy(myPaymentsLoading = false, myPaymentsError = read.message)
+            } catch (ex: Exception) {
+                // currentKey()/store reads sit outside the repository's
+                // own try; a throw here must read as a payments error,
+                // not crash the Premium page (v96).
+                logGuarded("my-payments", ex)
+                _uiState.update {
+                    it.copy(
+                        myPaymentsLoading = false,
+                        myPaymentsError = "Your payments could not be loaded. Tap Refresh.",
+                    )
                 }
             }
             // Approval may have landed since the last entitlement read.
-            syncAccountRepository.refreshEntitlement(force = true)
+            try {
+                syncAccountRepository.refreshEntitlement(force = true)
+            } catch (ex: Exception) {
+                logGuarded("entitlement-refresh", ex)
+            }
         }
     }
 
@@ -633,6 +690,7 @@ class VipViewModel @Inject constructor(
         )
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
+            try {
             val filed = syncAccountRepository.submitManualPayment(request)
             when (filed) {
                 is ManualPaymentFiled.Accepted -> {
@@ -659,6 +717,16 @@ class VipViewModel @Inject constructor(
                     it.copy(isSubmitting = false, statusMessage = filed.message)
                 }
             }
+            } catch (ex: Exception) {
+                logGuarded("submit", ex)
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        statusMessage = "That payment could not be sent. " +
+                            "Check your connection and send it again.",
+                    )
+                }
+            }
         }
     }
 
@@ -681,9 +749,13 @@ class VipViewModel @Inject constructor(
 
     fun cancelPending() {
         viewModelScope.launch {
-            settingsRepository.clearVipPendingSubmission()
-            _uiState.update {
-                it.copy(statusMessage = "Payment request removed from this phone.")
+            try {
+                settingsRepository.clearVipPendingSubmission()
+                _uiState.update {
+                    it.copy(statusMessage = "Payment request removed from this phone.")
+                }
+            } catch (ex: Exception) {
+                logGuarded("cancel-pending", ex)
             }
         }
     }
@@ -719,6 +791,14 @@ class VipViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (ex: Exception) {
+                logGuarded("cancel-pass", ex)
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Cancellation pending — it will finish when you are online.",
+                        cancelMessage = "Cancellation pending",
+                    )
+                }
             } finally {
                 _uiState.update { it.copy(isCancelling = false) }
             }
@@ -732,12 +812,16 @@ class VipViewModel @Inject constructor(
     fun resumePass() {
         if (!_uiState.value.isCancelPending) return
         viewModelScope.launch {
-            syncAccountRepository.clearPendingCancel()
-            _uiState.update {
-                it.copy(
-                    statusMessage = "Cancelling stopped. Premium keeps working.",
-                    cancelMessage = null,
-                )
+            try {
+                syncAccountRepository.clearPendingCancel()
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Cancelling stopped. Premium keeps working.",
+                        cancelMessage = null,
+                    )
+                }
+            } catch (ex: Exception) {
+                logGuarded("resume-pass", ex)
             }
         }
     }
@@ -842,47 +926,54 @@ internal fun publishedPaymentHandle(raw: String): String {
  */
 @Suppress("UNNECESSARY_SAFE_CALL")
 private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
+    // Gson can null any block; sanitized() normally runs first, but
+    // Premium must paint the honest unavailable state, never NPE,
+    // if an unsanitized body ever reaches here (v96 crash guard).
+    val payments = config.payments?.sanitized() ?: VipRemotePayments()
+    val vip = config.vip ?: VipRemotePricing()
+    val control = config.control ?: PanelControl()
+    val ads = config.ads ?: VipRemoteAds()
     val folded = copy(
         isLoading = false,
         loadError = null,
-        currency = config.currency.trim().ifBlank { "PKR" },
-        monthlyPkr = config.vip.monthlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
-        yearlyPkr = config.vip.yearlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
-        jazzCashTillId = publishedPaymentHandle(config.payments.jazzcash.tillId),
-        jazzCashMobileAccount = publishedPaymentHandle(config.payments.jazzcash.mobileAccount),
-        easyPaisaMobile = publishedPaymentHandle(config.payments.easypaisa.mobileNumber),
-        raastInstantId = publishedPaymentHandle(config.payments.raast.instantId),
+        currency = config.currency?.trim()?.ifBlank { "PKR" } ?: "PKR",
+        monthlyPkr = vip.monthlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
+        yearlyPkr = vip.yearlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
+        jazzCashTillId = publishedPaymentHandle(payments.jazzcash.tillId),
+        jazzCashMobileAccount = publishedPaymentHandle(payments.jazzcash.mobileAccount),
+        easyPaisaMobile = publishedPaymentHandle(payments.easypaisa.mobileNumber),
+        raastInstantId = publishedPaymentHandle(payments.raast.instantId),
         // Admin payment controls: payments{} block wins; control{}
         // payment_* keys are the truth while handles are placeholders
         // (plans/methods omitted then). Explicit off anywhere = off.
-        paymentsEnabled = config.payments.enabled != false &&
-            (config.control.paymentEnabled ?: 1) != 0,
-        jazzCashEnabled = config.payments.jazzcash.enabled != false &&
-            (config.control.paymentJazzcashEnabled ?: 1) != 0 &&
-            (config.payments.methods.isEmpty() ||
-                "jazzcash" in config.payments.methods),
-        easyPaisaEnabled = config.payments.easypaisa.enabled != false &&
-            (config.control.paymentEasypaisaEnabled ?: 1) != 0 &&
-            (config.payments.methods.isEmpty() ||
-                "easypaisa" in config.payments.methods),
-        raastEnabled = config.payments.raast.enabled != false &&
-            (config.control.paymentRaastEnabled ?: 1) != 0 &&
-            (config.payments.methods.isEmpty() ||
-                "raast" in config.payments.methods),
-        monthlyDays = (config.payments.plans
+        paymentsEnabled = payments.enabled != false &&
+            (control.paymentEnabled ?: 1) != 0,
+        jazzCashEnabled = payments.jazzcash.enabled != false &&
+            (control.paymentJazzcashEnabled ?: 1) != 0 &&
+            (payments.methods.isEmpty() ||
+                "jazzcash" in payments.methods),
+        easyPaisaEnabled = payments.easypaisa.enabled != false &&
+            (control.paymentEasypaisaEnabled ?: 1) != 0 &&
+            (payments.methods.isEmpty() ||
+                "easypaisa" in payments.methods),
+        raastEnabled = payments.raast.enabled != false &&
+            (control.paymentRaastEnabled ?: 1) != 0 &&
+            (payments.methods.isEmpty() ||
+                "raast" in payments.methods),
+        monthlyDays = (payments.plans
             .firstOrNull { it.plan == "vip_monthly" }?.days
-            ?: config.control.paymentMonthlyDays ?: 30).coerceIn(1, 3650),
-        yearlyDays = (config.payments.plans
+            ?: control.paymentMonthlyDays ?: 30).coerceIn(1, 3650),
+        yearlyDays = (payments.plans
             .firstOrNull { it.plan == "vip_yearly" }?.days
-            ?: config.control.paymentYearlyDays ?: 365).coerceIn(1, 3650),
-        claimExpiryDays = (config.payments.claimExpiryDays
-            ?: config.control.paymentClaimExpiryDays ?: 7).coerceIn(1, 90),
-        paymentInstructions = config.payments.instructions.trim(),
-        paymentAccountName = config.payments.accountName.trim()
-            .ifBlank { config.control.paymentAccountName?.trim().orEmpty() },
-        rewardedVipHours = (config.control.rewardedVipHours ?: 4)
+            ?: control.paymentYearlyDays ?: 365).coerceIn(1, 3650),
+        claimExpiryDays = (payments.claimExpiryDays
+            ?: control.paymentClaimExpiryDays ?: 7).coerceIn(1, 90),
+        paymentInstructions = payments.instructions.trim(),
+        paymentAccountName = payments.accountName.trim()
+            .ifBlank { control.paymentAccountName?.trim().orEmpty() },
+        rewardedVipHours = (control.rewardedVipHours ?: 4)
             .coerceIn(1, 72),
-        rewardedZoneId = config.ads.monetagRewardedZoneId?.trim().orEmpty(),
+        rewardedZoneId = ads.monetagRewardedZoneId?.trim().orEmpty(),
     )
     // A channel the viewer already picked stays picked; otherwise the first one the
     // operator actually published is chosen, so a submission never names a channel that

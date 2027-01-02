@@ -337,7 +337,7 @@ private fun PremiumPlanCard(state: VipUiState) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (design.premiumPriceText.isNotBlank()) {
+            if (!(design.premiumPriceText as String?).isNullOrBlank()) {
                 Text(design.premiumPriceText,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -927,7 +927,14 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
         if (uri == null) return@rememberLauncherForActivityResult
         picking = true
         scope.launch {
-            val (picked, error) = compressManualScreenshot(context.contentResolver, uri)
+            // A picker read failure must read as a plain error,
+            // never crash Premium (v96 crash guard).
+            val (picked, error) = try {
+                compressManualScreenshot(context.contentResolver, uri)
+            } catch (ex: Exception) {
+                if (ex is kotlinx.coroutines.CancellationException) throw ex
+                null to "That screenshot could not be read. Pick it again."
+            }
             picking = false
             if (picked != null) {
                 viewModel.onScreenshotPicked(picked.displayName, picked.base64, picked.jpegBytes)

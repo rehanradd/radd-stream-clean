@@ -1655,6 +1655,10 @@ class PlayerViewModel @Inject constructor(
                     it.copy(
                         bundle = b,
                         activeRendition = store.activeRendition(),
+                        // v97 label fix: previous title/copy height
+                        // must not paint over this bundle pick.
+                        playingVideoHeight = null,
+                        playingVideoBitrate = null,
                         endedHasNextEpisode = false,
                         // 3714: a new title must not inherit the last
                         // title's PiP aspect (portrait clip -> landscape
@@ -1765,6 +1769,10 @@ class PlayerViewModel @Inject constructor(
                     if (hop) {
                         it.copy(
                             activeRendition = store.activeRendition(),
+                            // v97 label fix: hop copy height unknown
+                            // until its own tracks report.
+                            playingVideoHeight = null,
+                            playingVideoBitrate = null,
                             tracksKnown = false,
                             audioTracks = emptyList(),
                             subtitleTracks = emptyList(),
@@ -5014,7 +5022,9 @@ class PlayerViewModel @Inject constructor(
         // Frame-audit P2: a manual rung tap is an explicit choice — it
         // clears any "Data Saver capped the start" note, since the viewer
         // has now chosen the rung themselves.
-        _ui.update { it.copy(qualitySheetVisible = false, qualityBand = rung.band, qualityAuto = auto, dataSaverCappedStart = false) }
+        // v97 label fix: pick committed — old copy actual height
+        // is stale for the new pick until its tracks report.
+        _ui.update { it.copy(qualitySheetVisible = false, qualityBand = rung.band, qualityAuto = auto, dataSaverCappedStart = false, playingVideoHeight = null, playingVideoBitrate = null) }
         // A1 + quality lock: a manual pick pins the in-manifest variant
         // at this band's height; re-selecting Auto pins its locked band
         // at the category ceiling — Auto chooses once and locks, it
@@ -5244,7 +5254,8 @@ class PlayerViewModel @Inject constructor(
         val positionMs = switchPositionMs()
         bankRetryPosition(positionMs)
         renderedFirstFrameThisAttempt = false
-        _ui.update { it.copy(firstFrameRendered = false) }
+        // v97 label fix: switch committed — clear stale actual.
+        _ui.update { it.copy(firstFrameRendered = false, playingVideoHeight = null, playingVideoBitrate = null) }
         renderedFirstFrameAtMs = null
         val active = _ui.value.activeRendition
         stageQualityPick(plan, rung, auto)

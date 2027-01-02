@@ -79,12 +79,13 @@ object AutoLabelTruth {
                 if (capped != null) "Auto · up to $capped" else "Auto"
             }
         } else {
-            // Selected vs playing both named when they differ.
-            when {
-                band != null && actual != null &&
-                    !band.equals(actual, ignoreCase = true) -> "$band · playing $actual"
-                else -> actual ?: band
-            }
+            // Manual pick paints as picked (v97 label fix): a lower
+            // ABR variant / stale height under a 720 pick painted
+            // the pill 360P, reading as a silent quality change.
+            // The sheet footer still names the actual height; the
+            // choice label names the selection. No band (local
+            // file) paints the actual height as before.
+            bandCategory?.uppercase() ?: band ?: actual
         }
     }
 
