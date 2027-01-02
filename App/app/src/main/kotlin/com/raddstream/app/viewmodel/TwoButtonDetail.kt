@@ -2424,18 +2424,32 @@ fun qualityChipsFor(
     ladder: LadderForScope,
     premiumAccess: Boolean,
     freeQualityCap: String?,
-): List<QualityChip> = ladder.options
-    .filter { it.hasPlayableCopy }
-    .distinctBy { QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase() }
-    .map { option ->
-        val cap = freeQualityCap ?: "720p"
-        QualityChip(
-            band = option.band,
-            option = option,
-            isLocked = !VipQualityGate.allowsBand(option.band, premiumAccess, cap) ||
-                (!premiumAccess && VipQualityGate.isPremiumLabel(option.title, cap)),
-        )
-    }
+): List<QualityChip> {
+    val cap = freeQualityCap ?: "720p"
+    fun locked(option: QualityOption): Boolean =
+        !VipQualityGate.allowsBand(option.band, premiumAccess, cap) ||
+            (!premiumAccess && VipQualityGate.isPremiumLabel(option.title, cap))
+    // One chip per quality CATEGORY, judged per category, never
+    // per print: an 800p copy (exact height over a 720p cap, so
+    // locked) beside a free 720p copy is ONE free 720p chip —
+    // the old first-print verdict crowned the whole 720p chip,
+    // and exact-spelling dedupe painted duplicate 720p/480p
+    // chips in the download sheet (Revyl v99). The chip carries
+    // a free copy when the category has one, so a tap on the
+    // chip never stages the locked twin.
+    return ladder.options
+        .filter { it.hasPlayableCopy }
+        .groupBy { QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase() }
+        .values
+        .map { group ->
+            val option = group.firstOrNull { !locked(it) } ?: group.first()
+            QualityChip(
+                band = option.band,
+                option = option,
+                isLocked = group.all { locked(it) },
+            )
+        }
+}
 
 /**
  * APP-02: the selection the chips honour — the picked band when it names

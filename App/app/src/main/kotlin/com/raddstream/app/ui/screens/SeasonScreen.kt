@@ -411,19 +411,23 @@ fun SeasonScreen(
         }
     }
 
-    LaunchedEffect(state.actionMessage) {
+    // Toast fix (2 Jan 2027): same message/action pairing as Detail —
+    // the action shows only when set with this exact message.
+    val pairedSnackbarLabel = state.snackbarActionLabel
+        ?.takeIf { state.snackbarMessage == state.actionMessage }
+    LaunchedEffect(state.actionMessage, pairedSnackbarLabel) {
         state.actionMessage?.let { msg ->
             // 2-button detail (Nov 2026): the snackbar carries the action
             // the ViewModel named ("See downloads" / "Free space") — a tap
             // opens Downloads, and nothing ever navigates away on its own.
             val result = snackbarHostState.showRaddSnackbar(
                 message = msg,
-                actionLabel = state.snackbarActionLabel,
+                actionLabel = pairedSnackbarLabel,
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.onSnackbarAction()
             }
-            viewModel.clearActionMessage()
+            viewModel.clearActionMessage(msg)
         }
     }
 

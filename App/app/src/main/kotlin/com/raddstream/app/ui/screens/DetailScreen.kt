@@ -925,7 +925,14 @@ fun DetailScreen(
         }
     }
 
-    LaunchedEffect(state.actionMessage) {
+    // Toast fix (2 Jan 2027): the action shows only when it was set
+    // with this exact message (snackbarMessage pairing in the
+    // ViewModel) — an info toast must never inherit a previous
+    // download toast's "See downloads". Keyed on both so an action
+    // that lands just after its message still joins that toast.
+    val pairedSnackbarLabel = state.snackbarActionLabel
+        ?.takeIf { state.snackbarMessage == state.actionMessage }
+    LaunchedEffect(state.actionMessage, pairedSnackbarLabel) {
         // Playable proof clears a stale nothing-playable message in
         // the ViewModel; dismiss the visible toast with it instead
         // of letting it sit over a playing copy until timeout.
@@ -938,12 +945,12 @@ fun DetailScreen(
             // opens Downloads, and nothing ever navigates away on its own.
             val result = snackbarHostState.showRaddSnackbar(
                 message = msg,
-                actionLabel = state.snackbarActionLabel,
+                actionLabel = pairedSnackbarLabel,
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.onSnackbarAction()
             }
-            viewModel.clearActionMessage()
+            viewModel.clearActionMessage(msg)
         }
     }
 
@@ -9310,6 +9317,14 @@ internal fun DetailQualitySheetContent(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    // One chip per quality category, crown only
+                    // when the whole category is locked (see
+                    // movieDownloadQualityChips): raw spellings
+                    // (800p/HD/540p) never paint duplicate
+                    // 720p/480p chips again.
+                    val movieQualityChips = movieDownloadQualityChips(
+                        liveMovieRows, premiumLockedBands,
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         item(key = "movie-dl-auto") {
                             FilterChip(
@@ -9317,9 +9332,22 @@ internal fun DetailQualitySheetContent(
                                 onClick = { pickedMovieBand = null },
                                 label = {
                                     Text(
-                                        text = (sheet.recommendedBand?.takeIf { it !in premiumLockedBands }
-                                            ?: selectedMovieRow?.band?.takeIf { it !in premiumLockedBands }
-                                            ?: liveMovieRows.firstOrNull { it.band !in premiumLockedBands }?.band)?.let {
+                                        text = (sheet.recommendedBand?.takeIf { rec ->
+                                            movieQualityChips.any {
+                                                !it.isLocked &&
+                                                    com.raddstream.app.viewmodel
+                                                        .sameBand(it.band, rec)
+                                            }
+                                        }
+                                            ?: selectedMovieRow?.band?.takeIf { band ->
+                                                movieQualityChips.any {
+                                                    !it.isLocked &&
+                                                        com.raddstream.app.viewmodel
+                                                            .sameBand(it.band, band)
+                                                }
+                                            }
+                                            ?: movieQualityChips
+                                                .firstOrNull { !it.isLocked }?.band)?.let {
                                             "Auto \u00b7 " + com.raddstream.app.viewmodel.shortBandLabel(it)
                                         } ?: "Auto",
                                         style = raddChipTextStyle(), maxLines = 1)
@@ -9327,17 +9355,15 @@ internal fun DetailQualitySheetContent(
                             )
                         }
                         items(
-                            liveMovieRows.map { it.band }.distinct(),
-                            key = { "movie-dl-$it" },
-                        ) { band ->
-                            // Crown only when every copy at this band
-                            // is locked; one free copy stays pickable.
-                            val bandRows = liveMovieRows.filter { it.band == band }
-                            val locked = band in premiumLockedBands ||
-                                (bandRows.isNotEmpty() &&
-                                    bandRows.all { it.isLocked })
+                            movieQualityChips,
+                            key = { "movie-dl-${it.band}" },
+                        ) { chip ->
+                            val band = chip.band
+                            val locked = chip.isLocked
                             FilterChip(
-                                selected = pickedMovieBand == band,
+                                selected = pickedMovieBand != null &&
+                                    com.raddstream.app.viewmodel
+                                        .sameBand(pickedMovieBand, band),
                                 onClick = {
                                     if (locked) {
                                         onLockedRow()
@@ -10152,6 +10178,48 @@ internal fun movieDownloadChipMatches(
         (pair != null && pair in audio)
 }
 
+/** One download-sheet quality chip: a quality category, its pick band, its lock. */
+internal data class MovieDownloadQualityChip(
+    val band: String,
+    val isLocked: Boolean,
+)
+
+/**
+ * Download-sheet quality chips: ONE chip per quality category
+ * (Revyl v99 painted `720p\u265b | 720p | 480p | 480p` — rows
+ * group by category+audio and carry raw band spellings like
+ * 800p/540p/HD, while the old chip row deduped by exact band
+ * string and every spelling painted its category label). The
+ * crown is per category too: locked only when EVERY copy in
+ * the category is locked, so a locked 800p twin never crowns
+ * a 720p chip that has a free 720p copy under a 720p cap. The
+ * chip's pick band is a free copy's band (exact category
+ * spelling first), so tapping the chip stages a free copy of
+ * exactly that category. Pure.
+ */
+internal fun movieDownloadQualityChips(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    lockedBands: Set<String> = emptySet(),
+): List<MovieDownloadQualityChip> {
+    val live = rows.filter { !it.isDead && !it.isAuto && it.option != null }
+    fun locked(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
+        row.isLocked || row.band in lockedBands
+    return live
+        .groupBy {
+            com.raddstream.app.data.QualityCategory.canonicalBandKey(it.band)
+        }
+        .map { (category, group) ->
+            val pick = group.firstOrNull { !locked(it) && it.band == category }
+                ?: group.firstOrNull { !locked(it) }
+                ?: group.firstOrNull { it.band == category }
+                ?: group.first()
+            MovieDownloadQualityChip(
+                band = pick.band,
+                isLocked = group.all { locked(it) },
+            )
+        }
+}
+
 /**
  * Exact movie download card row: picked band + picked language must
  * name the same copy. Auto (null band) takes the recommended row in
@@ -10182,8 +10250,23 @@ internal fun movieDownloadSelectedRow(
     fun atAutoBand(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
         autoBand != null && row.band == autoBand
     return if (pickedBand != null) {
+        // Exact band first (the pick is honoured exactly), then
+        // the same quality CATEGORY under another spelling/height
+        // (picked "720p", copies at 800p/692p): the chip the
+        // viewer tapped names the category, so a same-category
+        // free copy is the same quality — never a different
+        // category, and never the locked twin while a free
+        // same-category copy exists.
         live.firstOrNull { it.band == pickedBand && matches(it) && free(it) }
+            ?: live.firstOrNull {
+                com.raddstream.app.viewmodel.sameBand(it.band, pickedBand) &&
+                    matches(it) && free(it)
+            }
             ?: live.firstOrNull { it.band == pickedBand && matches(it) }
+            ?: live.firstOrNull {
+                com.raddstream.app.viewmodel.sameBand(it.band, pickedBand) &&
+                    matches(it)
+            }
     } else {
         // Auto: the recommended band's copy first when it carries
         // the picked language, else any copy that truly carries

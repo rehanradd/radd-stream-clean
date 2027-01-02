@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -124,6 +125,15 @@ import com.raddstream.app.ui.theme.RaddTokens
  * replaces — never queues behind — the current message, always with
  * an explicit auto-dismiss duration and a dismiss action. Queued
  * Long messages were why a snackbar seemed to never go away.
+ *
+ * Toast fix (2 Jan 2027): Material's Long is 10 s — an action toast
+ * sat over the page long after it was read, and that long window is
+ * what let a following info toast race it. Durations are capped here
+ * instead: short info 3 s (5 s for a long sentence), action toasts
+ * 6 s — enough to read and tap Undo / See downloads, never
+ * indefinite. The cap is a timeout around the show call, so a toast
+ * that somehow queued behind another expires instead of surfacing
+ * stale after the newer one.
  */
 @Composable
 fun RaddSnackbarHost(hostState: SnackbarHostState) {
@@ -150,12 +160,32 @@ suspend fun SnackbarHostState.showRaddSnackbar(
     actionLabel: String? = null,
 ): SnackbarResult {
     currentSnackbarData?.dismiss()
-    return showSnackbar(
-        message = message,
-        actionLabel = actionLabel,
-        withDismissAction = true,
-        duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-    )
+    val timeoutMs = when {
+        actionLabel != null -> 6_000L
+        message.length > 70 -> 5_000L
+        else -> 3_000L
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            withDismissAction = true,
+            // The timeout above owns dismissal; Indefinite only stops
+            // Material's own 4 s/10 s clock from racing it.
+            duration = SnackbarDuration.Indefinite,
+        )
+    } ?: run {
+        // Timed out: dismiss only if the toast on screen is still this
+        // one — a newer toast may already have replaced it.
+        val current = currentSnackbarData
+        if (current != null &&
+            current.visuals.message == message &&
+            current.visuals.actionLabel == actionLabel
+        ) {
+            current.dismiss()
+        }
+        SnackbarResult.Dismissed
+    }
 }
 
 /** Jade text selection everywhere a field/synopsis is selectable — never the platform blue. */

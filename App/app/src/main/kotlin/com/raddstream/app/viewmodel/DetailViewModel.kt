@@ -436,6 +436,16 @@ data class DetailUiState(
     val snackbarActionLabel: String? = null,
     val snackbarAction: SnackbarAction? = null,
     /**
+     * Toast fix (2 Jan 2027): the exact [actionMessage] the label/action
+     * above were set with, in the same update. Most message setters set
+     * [actionMessage] alone, so without this pairing a later info toast
+     * ("Added to My List") inherited the previous download toast's
+     * "See downloads" action while it was still on screen. The screens
+     * show the action only when this equals the current [actionMessage],
+     * so message and action can never come from different events.
+     */
+    val snackbarMessage: String? = null,
+    /**
      * The viewer's own Wi-Fi-only downloads switch, mirrored so the keep
      * confirm can say "Wi-Fi only" only when it is actually on. On by
      * default, like the switch itself — a viewer who turned it off must
@@ -2059,16 +2069,18 @@ class DetailViewModel @Inject constructor(
             )
         }
         _uiState.update {
+            // Launch fix (13 Dec 2026): the banner state was never
+            // rendered on Detail, so starting a download gave no
+            // toast and (on a substituted handle) no progress row.
+            // Say it in the snackbar and publish the row at once.
+            // A reuse message set just before arming is richer
+            // feedback; only fill the snackbar when it is empty.
+            val message = it.actionMessage
+                ?.takeUnless { msg -> msg == "Preparing download…" }
+                ?: "Preparing download — tap View to track progress."
             it.copy(
-                // Launch fix (13 Dec 2026): the banner state was never
-                // rendered on Detail, so starting a download gave no
-                // toast and (on a substituted handle) no progress row.
-                // Say it in the snackbar and publish the row at once.
-                // A reuse message set just before arming is richer
-                // feedback; only fill the snackbar when it is empty.
-                actionMessage = it.actionMessage
-                    ?.takeUnless { msg -> msg == "Preparing download…" }
-                    ?: "Preparing download — tap View to track progress.",
+                actionMessage = message,
+                snackbarMessage = message,
                 snackbarActionLabel = it.snackbarActionLabel ?: "See downloads",
                 snackbarAction = it.snackbarAction ?: SnackbarAction.SEE_DOWNLOADS,
             )
@@ -4368,6 +4380,7 @@ class DetailViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     actionMessage = "Downloaded — open it from Downloads.",
+                    snackbarMessage = "Downloaded — open it from Downloads.",
                     snackbarActionLabel = "See downloads",
                     snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                 )
@@ -5301,6 +5314,7 @@ class DetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             actionMessage = summary,
+                            snackbarMessage = summary,
                             snackbarActionLabel = "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
@@ -5311,6 +5325,7 @@ class DetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             actionMessage = notEnoughSpaceMessage(blocked.neededBytes, blocked.freeBytes),
+                            snackbarMessage = notEnoughSpaceMessage(blocked.neededBytes, blocked.freeBytes),
                             snackbarActionLabel = "Free space",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
@@ -5390,7 +5405,13 @@ class DetailViewModel @Inject constructor(
 
     /** The snackbar's action button: open the Downloads screen. */
     fun onSnackbarAction() {
-        if (_uiState.value.snackbarAction == SnackbarAction.SEE_DOWNLOADS) {
+        val state = _uiState.value
+        // Toast fix: a stale action left by an earlier toast must not
+        // fire for a different message now on screen.
+        if (state.snackbarAction == SnackbarAction.SEE_DOWNLOADS &&
+            state.snackbarMessage != null &&
+            state.snackbarMessage == state.actionMessage
+        ) {
             viewModelScope.launch { _navEvents.emit(DetailNavigationEvent.OpenDownloads) }
         }
     }
@@ -6271,7 +6292,11 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    fun clearActionMessage() {
+    fun clearActionMessage(expectedMessage: String? = null) {
+        // Toast fix: the toast that just finished may only clear its own
+        // message — if a newer message replaced it meanwhile, that newer
+        // toast owns the state and must not be wiped by the old one.
+        if (expectedMessage != null && _uiState.value.actionMessage != expectedMessage) return
         // 2-button detail (Nov 2026): the snackbar going away also ends
         // the "Starting…" guard and drops its action — a new Play tap
         // after a failure must work, and a stale action must not linger.
@@ -6283,6 +6308,7 @@ class DetailViewModel @Inject constructor(
                 playStage = null,
                 snackbarActionLabel = null,
                 snackbarAction = null,
+                snackbarMessage = null,
             )
         }
     }
@@ -6507,6 +6533,7 @@ class DetailViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 actionMessage = "Preparing download…",
+                snackbarMessage = null,
                 snackbarActionLabel = null,
                 snackbarAction = null,
             )
@@ -6892,6 +6919,7 @@ class DetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             actionMessage = notEnoughSpaceMessage(room.neededBytes, room.freeBytes),
+                            snackbarMessage = notEnoughSpaceMessage(room.neededBytes, room.freeBytes),
                             snackbarActionLabel = "Free space",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
@@ -7016,6 +7044,7 @@ class DetailViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 actionMessage = "Already downloaded — find it in Downloads.",
+                                snackbarMessage = "Already downloaded — find it in Downloads.",
                                 snackbarActionLabel = "See downloads",
                                 snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                             )
@@ -7207,6 +7236,7 @@ class DetailViewModel @Inject constructor(
                             // Stored is not bytes yet: Preparing,
                             // never a Downloading toast before bytes.
                             actionMessage = "Preparing $printLabel$size — progress shows under the buttons.",
+                            snackbarMessage = "Preparing $printLabel$size — progress shows under the buttons.",
                             snackbarActionLabel = "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
@@ -7220,6 +7250,9 @@ class DetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             actionMessage = "Not enough space to keep this title — needs " +
+                                CacheAffordance.formatBytes(result.requiredBytes) + ", " +
+                                CacheAffordance.formatBytes(result.availableBytes) + " free.",
+                            snackbarMessage = "Not enough space to keep this title — needs " +
                                 CacheAffordance.formatBytes(result.requiredBytes) + ", " +
                                 CacheAffordance.formatBytes(result.availableBytes) + " free.",
                             snackbarActionLabel = "Free space",
