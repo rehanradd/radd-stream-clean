@@ -121,7 +121,7 @@ fun VipUpgradeScreen(
             title = { Text("Cancel Premium?") },
             text = {
                 Text(
-                    "No part money back. Premium keeps working until the last date, " +
+                    "No partial refund. Premium keeps working until the last date, " +
                         "and we will not send reminder messages."
                 )
             },
@@ -270,7 +270,7 @@ fun VipUpgradeScreen(
                     Text(
                         "Payment numbers are given by ${Brand.name}. " +
                             "This app never sees your money: it sends the payment details " +
-                            "and screenshot you add here, for checking. Premium turns on " +
+                            "and screenshot you add here, for verification. Premium turns on " +
                             "only after we confirm the payment.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -386,7 +386,7 @@ private fun EntitlementCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (state.isVip || state.isExpired) planName else "Checking your payment",
+                        if (state.isVip || state.isExpired) planName else "Verifying your payment",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -463,7 +463,7 @@ private fun EntitlementCard(
                     }
                 } else {
                     Text(
-                        "We got your payment and are checking it. " +
+                        "We have received your payment and are verifying it. " +
                             "Premium turns on here by itself once your payment is confirmed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -495,7 +495,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
     val offered = state.offeredMethods
     if (offered.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("Choose payment way")
+        SectionLabel("Choose payment method")
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -552,9 +552,9 @@ private fun VipHero() {
                 )
             }
             Text(
-                "Pick a plan and payment way, send the exact amount to the account " +
+                "Pick a plan and payment method, send the exact amount to the account " +
                     "shown, then submit the payment number, sender number and screenshot " +
-                    "for checking. JazzCash, EasyPaisa and Raast are all accepted.",
+                    "for verification. JazzCash, EasyPaisa and Raast are all accepted.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -722,7 +722,7 @@ private fun PlanCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                if (price <= 0) "Not available yet" else "One payment",
+                if (price <= 0) "Not available" else "One payment",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -755,9 +755,9 @@ internal fun ComingSoonCard() {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SectionLabel("Premium is coming soon")
+            SectionLabel("Premium plans")
             Text(
-                "There's no way to pay yet — payment options haven't been added. Check back later.",
+                "Online payment is not available right now. Please check back soon.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -793,8 +793,8 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Payment numbers are not added yet, so there is " +
-                            "nowhere to send a payment. Try again later.",
+                        "Payment options are not available right now. " +
+                            "Please try again later.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -858,8 +858,8 @@ internal fun PaymentHandleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                value.ifBlank { "Not ready yet" },
-                // Mono only for the number itself; "Not ready yet" is words.
+                value.ifBlank { "Not available" },
+                // Mono only for the number itself; "Not available" is words.
                 style = if (value.isBlank()) MaterialTheme.typography.bodyLarge
                 else MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
@@ -911,7 +911,7 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.testTag("manual-payment-form"),
     ) {
-        SectionLabel("Submit payment for checking")
+        SectionLabel("Confirm your payment")
         Text(
             "After you send the money, enter the payment number (TID) from the SMS, " +
                 "the number you sent from, and add the payment screenshot.",
@@ -1018,9 +1018,9 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Sending for checking…")
+                Text("Submitting…")
             } else {
-                Text("Send for checking")
+                Text("Submit payment")
             }
         }
         Text(
@@ -1088,12 +1088,12 @@ private fun MyPaymentsSection(state: VipUiState, onRefresh: () -> Unit) {
 @Composable
 private fun ManualPaymentRow(row: ManualPaymentItem, currency: String) {
     val (statusLabel, statusText) = when (row.statusWire) {
-        "pending" -> "Pending" to "We are checking this payment. Premium turns on once it is confirmed."
+        "pending" -> "Pending" to "We are verifying this payment. Premium turns on once it is confirmed."
         "approved" -> "Approved" to "Payment confirmed. Premium is on for this account."
         "rejected" -> "Rejected" to "This payment was not accepted. Check the details and send again if you paid."
         "refunded" -> "Refunded" to "This payment was sent back to you."
         "expired" -> "Expired" to "This payment request is too old and was closed. Send a new one if you still want Premium."
-        "" -> "Status unknown" to "The server did not say the status. Tap Refresh."
+        "" -> "Status unavailable" to "We could not load the latest status. Tap Refresh."
         else -> row.statusWire.replaceFirstChar { it.uppercase() } to
             "Tap Refresh for the latest status."
     }
@@ -1255,7 +1255,7 @@ private fun PendingCard(
             Text(
                 "This payment number was saved on this phone only and was never sent. " +
                     "It is filled in the form above — add the sender number and screenshot, " +
-                    "then send for checking. Removing it does not cancel money you have already sent.",
+                    "then submit it for verification. Removing it does not cancel money you have already sent.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1327,7 +1327,7 @@ private fun SectionLabel(text: String) {
 
 /** Formatted currency amount like "$currency N,NNN", or the words for a server that has not priced the plan; never an invented figure. */
 private fun amountLabel(currency: String, amount: Int): String =
-    if (amount <= 0) "Not available yet" else
+    if (amount <= 0) "Not available" else
         "$currency " + String.format(Locale.US, "%,d", amount)
 
 /** The yearly card's savings, shown only when the server's two prices actually differ. */

@@ -9,7 +9,11 @@ package com.raddstream.app.diagnostics
  * probe depth); every value is clamped/allowlisted in [sanitized].
  */
 object HostDebugGate {
-    const val ENABLED: Boolean = true
+    // Professional release: OFF. The Settings row, route and search
+    // keywords all key off this flag, so normal users never see the
+    // internal Diagnostics page. Flip to true only for an internal
+    // proving build; the implementation below stays for that use.
+    const val ENABLED: Boolean = false
 }
 
 /** Backend host->title seed: proven work/release for one host. */

@@ -39,8 +39,8 @@ enum class VipPlan(
     val period: String,
     val days: Int,
 ) {
-    MONTHLY("MONTHLY", "vip_monthly", "Monthly VIP", "30 days", 30),
-    YEARLY("YEARLY", "vip_yearly", "Yearly VIP", "365 days", 365);
+    MONTHLY("MONTHLY", "vip_monthly", "Monthly Premium", "30 days", 30),
+    YEARLY("YEARLY", "vip_yearly", "Yearly Premium", "365 days", 365);
 
     companion object {
         /**
@@ -379,7 +379,7 @@ class VipViewModel @Inject constructor(
             // confirmed for native Android); it only counts the completion.
             Telemetry.recordRewardedCompletion()
             _uiState.update {
-                it.copy(statusMessage = "$safeHours-hour VIP pass activated on this device.")
+                it.copy(statusMessage = "$safeHours-hour Premium pass activated on this device.")
             }
         }
     }
@@ -560,7 +560,7 @@ class VipViewModel @Inject constructor(
             "Write the paid date like 2027-01-02 14:30, or leave it empty."
         } else null
         val shotError = if (screenshotBase64.isNullOrBlank()) {
-            "Add the payment screenshot. We need it to check the payment."
+            "Add the payment screenshot. We need it to verify the payment."
         } else null
         if (tidError != null || senderError != null || paidAtError != null || shotError != null) {
             _uiState.update {
@@ -577,7 +577,7 @@ class VipViewModel @Inject constructor(
         val method = current.selectedMethod?.takeIf { current.handleFor(it).isNotBlank() }
             ?: current.offeredMethods.firstOrNull()
         if (method == null) {
-            _uiState.update { it.copy(statusMessage = "Payment numbers are not added yet. Try later.") }
+            _uiState.update { it.copy(statusMessage = "Payment options are not available right now. Please try again later.") }
             return
         }
         if (!current.signedIn) {
@@ -618,7 +618,7 @@ class VipViewModel @Inject constructor(
                             screenshotName = null,
                             screenshotBytes = 0,
                             screenshotError = null,
-                            statusMessage = "Payment sent for checking. It is pending now — " +
+                            statusMessage = "Payment submitted. It is pending verification — " +
                                 "Premium turns on by itself once we confirm it. " +
                                 "See \"My payments\" below.",
                         )
@@ -677,7 +677,7 @@ class VipViewModel @Inject constructor(
                 if (resp != null) {
                     _uiState.update {
                         it.copy(
-                            statusMessage = "VIP pass cancelled. It keeps working until the last date.",
+                            statusMessage = "Premium pass cancelled. It keeps working until the last date.",
                             cancelMessage = "Cancelled — it keeps working until the last date.",
                         )
                     }
@@ -783,6 +783,21 @@ object VipSubmission {
 }
 
 /**
+ * A payment destination as users may see it. Anything marked TEST
+ * in the panel counts as unpublished, so users never see test
+ * wording on the Premium screen. Every other admin-panel number
+ * passes through unchanged, so payment keeps working with the
+ * numbers set in the panel, exactly as entered there.
+ *
+ */
+internal fun publishedPaymentHandle(raw: String): String {
+    val value = raw.trim()
+    if (value.isEmpty()) return ""
+    if (value.contains("test", ignoreCase = true)) return ""
+    return value
+}
+
+/**
  * Fold the wire body into state. A price of zero means the operator never set one, and nothing
  * here replaces it: the server prices the plan (`payments.submit_payment` looks the amount up and
  * refuses a body that carries one), so a number this screen invented would be a quote nobody
@@ -796,10 +811,10 @@ private fun VipUiState.withConfig(config: VipRemoteConfig): VipUiState {
         currency = config.currency.trim().ifBlank { "PKR" },
         monthlyPkr = config.vip.monthlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
         yearlyPkr = config.vip.yearlyPkr.takeIf { it > 0 } ?: VipViewModel.NO_PRICE_PUBLISHED,
-        jazzCashTillId = config.payments.jazzcash.tillId.trim(),
-        jazzCashMobileAccount = config.payments.jazzcash.mobileAccount.trim(),
-        easyPaisaMobile = config.payments.easypaisa.mobileNumber.trim(),
-        raastInstantId = config.payments.raast.instantId.trim(),
+        jazzCashTillId = publishedPaymentHandle(config.payments.jazzcash.tillId),
+        jazzCashMobileAccount = publishedPaymentHandle(config.payments.jazzcash.mobileAccount),
+        easyPaisaMobile = publishedPaymentHandle(config.payments.easypaisa.mobileNumber),
+        raastInstantId = publishedPaymentHandle(config.payments.raast.instantId),
         paymentsEnabled = config.payments.enabled != false,
         jazzCashEnabled = config.payments.jazzcash.enabled != false,
         easyPaisaEnabled = config.payments.easypaisa.enabled != false,

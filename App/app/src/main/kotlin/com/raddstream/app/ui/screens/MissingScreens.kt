@@ -64,10 +64,10 @@ internal data class MissingRow(
 
 /** Ranking doors: (label, browse type, browse sort). Pure, pinned by test. */
 internal val rankingDoors: List<Triple<String, String?, String?>> = listOf(
-    Triple("Most copies", null, "trending"),
-    Triple("Most copies \u00b7 Movies", "movie", "trending"),
-    Triple("Most copies \u00b7 Series", "series", "trending"),
-    Triple("Most copies \u00b7 Anime", "anime", "trending"),
+    Triple("Trending", null, "trending"),
+    Triple("Trending \u00b7 Movies", "movie", "trending"),
+    Triple("Trending \u00b7 Series", "series", "trending"),
+    Triple("Trending \u00b7 Anime", "anime", "trending"),
     Triple("Highest rating", null, "rating"),
 )
 
@@ -78,18 +78,18 @@ internal val rankingDoors: List<Triple<String, String?, String?>> = listOf(
  * and the same fallback icon. Pure, pinned by test.
  */
 internal val rankingDetails: Map<String, String> = mapOf(
-    "Most copies" to "Titles with the most playable copies",
-    "Most copies \u00b7 Movies" to "Movies with the most playable copies",
-    "Most copies \u00b7 Series" to "Series with the most playable copies",
-    "Most copies \u00b7 Anime" to "Anime with the most playable copies",
+    "Trending" to "Popular titles right now",
+    "Trending \u00b7 Movies" to "Popular movies right now",
+    "Trending \u00b7 Series" to "Popular series right now",
+    "Trending \u00b7 Anime" to "Popular anime right now",
     "Highest rating" to "Highest rated titles first",
 )
 
 internal val rankingIcons: Map<String, Int> = mapOf(
-    "Most copies" to R.drawable.ic_action_bar_chart,
-    "Most copies \u00b7 Movies" to R.drawable.ic_action_film,
-    "Most copies \u00b7 Series" to R.drawable.ic_action_tv,
-    "Most copies \u00b7 Anime" to R.drawable.ic_action_star,
+    "Trending" to R.drawable.ic_action_bar_chart,
+    "Trending \u00b7 Movies" to R.drawable.ic_action_film,
+    "Trending \u00b7 Series" to R.drawable.ic_action_tv,
+    "Trending \u00b7 Anime" to R.drawable.ic_action_star,
     "Highest rating" to R.drawable.ic_action_award,
 )
 
@@ -258,7 +258,7 @@ fun RankingScreen(
 ) {
     MissingShell(
         title = "Ranking",
-        subtitle = "Top titles, real order only.",
+        subtitle = "Top titles right now.",
         testTag = "rankingScreen",
         onBackClick = onBackClick,
         rows = rankingDoors.map { (label, type, sort) ->
@@ -322,7 +322,7 @@ fun NetworkScreen(
             ),
             MissingRow(
                 label = "Ranking",
-                detail = "Top titles, real order only",
+                detail = "Top titles right now",
                 iconRes = R.drawable.ic_action_bar_chart,
                 onClick = onRankingClick,
             ),

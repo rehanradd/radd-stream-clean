@@ -302,7 +302,7 @@ internal val settingsSearchPrivacyKeywords = listOf(
 )
 internal val settingsSearchProbeKeywords = listOf(
     "playback checks", "help fix broken videos", "links", "working", "broken videos", "help keep playback smooth", "probe", "checks",
-    "delete small file", "small file",
+    "delete link-check file", "link-check file", "delete small file", "small file",
 )
 internal val settingsSearchAboutKeywords = listOf(
     "about", "version", "build", "made for watching",
@@ -1913,15 +1913,14 @@ internal fun SettingsContent(
                         )
                         if (state.helperPackVersion > 0) {
                             Text(
-                                "Small file v" + state.helperPackVersion +
-                                    " is on this phone (small file, " +
-                                    "checks only).",
+                                "Link-check file v" + state.helperPackVersion +
+                                    " is on this phone.",
                                 style = settingsHelperStyle(),
                             )
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = actions.onDeleteHelperPack,
-                            ) { Text("Delete small file") }
+                            ) { Text("Delete link-check file") }
                         }
                     }
                 }
@@ -1976,13 +1975,13 @@ internal fun SettingsContent(
                         Text(
                             when {
                                 codecBundled ->
-                                    "Extra audio & video codecs: ready"
+                                    "Extra audio & video formats: ready"
                                 design.codecPackEnabled ->
                                     design.codecSetupText.ifBlank {
                                         com.raddstream.app.data.CodecPack
                                             .SETUP_TEXT
                                     }
-                                else -> "Extra codecs: standard formats ready"
+                                else -> "Standard audio & video formats: ready"
                             },
                             style = settingsHelperStyle(),
                         )
@@ -2001,13 +2000,13 @@ internal fun SettingsContent(
                                             kotlinx.coroutines.Dispatchers.Main) {
                                             android.widget.Toast.makeText(
                                                 settingsContext,
-                                                "Extra codecs removed",
+                                                "Extra formats removed",
                                                 android.widget.Toast.LENGTH_SHORT,
                                             ).show()
                                         }
                                     }
                                 },
-                            ) { Text("Remove codecs") }
+                            ) { Text("Remove extra formats") }
                             OutlinedButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RaddTokens.Shape.Pill,
@@ -2031,14 +2030,14 @@ internal fun SettingsContent(
                                                             .CodecPack.SETUP_TEXT
                                                     }
                                                 } else {
-                                                    "Extra codecs: standard formats ready"
+                                                    "Standard audio & video formats: ready"
                                                 },
                                                 android.widget.Toast.LENGTH_LONG,
                                             ).show()
                                         }
                                     }
                                 },
-                            ) { Text("Repair codecs") }
+                            ) { Text("Repair extra formats") }
                         }
                         // Limrun 3472: the painted line carries version
                         // name AND build number — "Version 0.1.0" alone
@@ -3030,10 +3029,12 @@ internal fun aboutVersionLine(): String =
  * commit/theme stay behind the tap ([aboutBuildDetailsLine]).
  */
 internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
+    // Professional presentation: users see the release version only.
+    // The build number (versionCode, still the update-logic key) and
+    // commit stay behind the seven-tap details for support/proving.
     val plain = Regex("""^\d+(?:\.\d+){0,2}""").find(versionName.trim())?.value
         ?: versionName.trim().substringBefore('+').substringBefore('-')
-    return if (versionCode > 0) "${Brand.name} \u2022 Version $plain \u2022 Build $versionCode"
-    else "${Brand.name} \u2022 Version $plain"
+    return "${Brand.name} \u2022 Version $plain"
 }
 
 /**

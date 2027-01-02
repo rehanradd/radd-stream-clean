@@ -31,12 +31,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -77,13 +73,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.PlayerSessionStore
-import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.R
 import androidx.compose.ui.platform.testTag
@@ -97,8 +90,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -211,12 +202,6 @@ fun DownloadsScreen(
     // Phase 4 (Downloads #14): the empty state's action goes to browsable
     // content (Search), not back to wherever the viewer came from.
     onBrowseClick: () -> Unit = onBackClick,
-    // 27 Dec 2026: the paste-a-link door lives here too, not only in
-    // Search — a checker on Downloads found Local files/storage but
-    // no way to paste a direct video link to play or save.
-    kidsMode: Boolean = false,
-    onPlayDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
-    onDownloadDirectUrl: (url: String, title: String) -> Unit = { _, _ -> },
     onHeaderSearch: () -> Unit = {},
     onHeaderTab: (HomeFilter) -> Unit = {},
     onHeaderLive: () -> Unit = {},
@@ -439,9 +424,7 @@ fun DownloadsScreen(
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         LazyColumn(
-            // Keyboard up: the list shrinks above it, so the paste
-            // field and its Play/Download row are never covered.
-            modifier = Modifier.fillMaxSize().imePadding(),
+            modifier = Modifier.fillMaxSize(),
             // Phone gutter 12 (shipped); foldable/tablet centre a
             // readable column instead of stretching download rows
             // across the full width (ResponsiveLayout).
@@ -459,18 +442,6 @@ fun DownloadsScreen(
             // the 16dp outer gutter stays, the rows sit closer together.
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
-            // Paste-a-link first: always visible (empty, loading, or
-            // full list), so Play/Download of a direct video link is
-            // one paste away. Kids Lock hides it — a pasted address
-            // is unvetted content (NavGraph also refuses both doors).
-            if (!kidsMode) {
-                item(key = "downloadsPasteLink") {
-                    DownloadsPasteLinkEntry(
-                        onPlay = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-play"); onPlayDirectUrl(url, title) },
-                        onDownload = { url, title -> DiagnosticsBus.recordScreenAction("downloads", "paste-download"); onDownloadDirectUrl(url, title) },
-                    )
-                }
-            }
             // Lane3 Netflix pattern: Smart Downloads first, then the
             // downloads themselves. Storage / local files / ad sit
             // below the content, not above it.
@@ -938,98 +909,6 @@ fun DownloadsScreen(
 }
 
 /**
- * P2-12 (audit B-43): the stable identity of a download row — the same
- * string the LazyColumn keys the row by, so the entrance set and the list
- * can never drift apart. A device row is its download id, a keep its item
- * id; the prefix keeps the two kinds distinct.
- */
-/**
- * What the Downloads paste field offers for [raw] text: the same
- * classification Search uses, so both doors agree — only a direct
- * video file (.mp4/.m3u8 over http(s)) gets Play/Download.
- */
-internal fun downloadsPasteDoor(raw: String): PastedText = classifyPastedText(raw)
-
-/**
- * Paste a direct video link, then Play it now or Download it for
- * offline. The field holds the address only until a door is tapped;
- * the row never shows the address back, only the file name.
- */
-@Composable
-private fun DownloadsPasteLinkEntry(
-    onPlay: (url: String, title: String) -> Unit,
-    onDownload: (url: String, title: String) -> Unit,
-) {
-    var text by remember { mutableStateOf("") }
-    val pasted = downloadsPasteDoor(text)
-    val focusManager = LocalFocusManager.current
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkEntry"),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-    ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            label = { Text("Paste a video link") },
-            placeholder = { Text("https://…/video.m3u8") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Done,
-            ),
-            // Done answers: keyboard drops, the Play/Download row
-            // (or the why-not line) is right there under the field.
-            keyboardActions = KeyboardActions(
-                onDone = { focusManager.clearFocus() },
-            ),
-            modifier = Modifier.fillMaxWidth().testTag("downloadsPasteLinkField"),
-        )
-        when (pasted) {
-            is PastedText.DirectVideo -> Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-            ) {
-                Text(
-                    text = pasted.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    // Clear first: the field holds the address only
-                    // until a door is tapped — a stale link left in
-                    // place re-offered Play/Download on return and a
-                    // second tap enqueued the same download twice.
-                    onClick = { text = ""; onDownload(pasted.url, pasted.title) },
-                    shape = RaddTokens.Shape.Pill,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPasteDownload"),
-                ) { Text("Download", style = MaterialTheme.typography.labelMedium) }
-                Button(
-                    onClick = { text = ""; onPlay(pasted.url, pasted.title) },
-                    shape = RaddTokens.Shape.Pill,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("downloadsPastePlay"),
-                ) { Text("Play", style = MaterialTheme.typography.labelMedium) }
-            }
-            PastedText.YouTube, is PastedText.PageLink -> Text(
-                text = "That can't play here — paste a direct video file link instead.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            PastedText.NotAUrl -> if (text.isNotBlank()) {
-                Text(
-                    text = "Paste a full video link, starting with https://",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/**
  * Lane C: the empty screen's extra cards (storage, local files)
  * show only when the screen is truly empty and loaded -- never
  * under the skeleton or the load error, where they read as extra
@@ -1039,6 +918,12 @@ private fun DownloadsPasteLinkEntry(
 internal fun showDownloadsEmptyExtras(state: DownloadsUiState): Boolean =
     !state.hasAnything && !state.isLoading && state.loadError == null
 
+/**
+ * P2-12 (audit B-43): the stable identity of a download row — the same
+ * string the LazyColumn keys the row by, so the entrance set and the list
+ * can never drift apart. A device row is its download id, a keep its item
+ * id; the prefix keeps the two kinds distinct.
+ */
 private fun downloadRowKey(row: DownloadRow): String = when (row) {
     is DownloadRow.Device -> "device-${row.download.id}"
     is DownloadRow.Keep -> "keep-${row.item.id}"

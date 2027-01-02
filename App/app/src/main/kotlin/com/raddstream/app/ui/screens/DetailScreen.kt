@@ -5408,12 +5408,6 @@ private fun DetailOnePlayerSurface(
             onDoubleTapSideSeek = { deltaMs, zone ->
                 if (playerViewModel.seekBy(deltaMs)) playerViewModel.showRipple(zone, deltaMs)
             },
-            onSkipBack = { playerViewModel.seekBy(-state.seekStepMs) },
-            onSkipForward = { playerViewModel.seekBy(state.seekStepMs) },
-            onShowSubtitleSheet = { playerViewModel.showSubtitleSheet() },
-            onShowAudioSheet = { playerViewModel.showTracksSheet() },
-            onShowQualitySheet = { playerViewModel.showQualitySheet() },
-            onShowSpeedSheet = { playerViewModel.showSpeedSheet() },
         )
         DoubleTapRipple(state)
         if (errorMessage != null && visual == DetailHorizontalPlayVisual.ERROR) {
@@ -7427,7 +7421,7 @@ private fun DetailLanguageDropdown(
                     }
                     if (chips.isNotEmpty()) {
                         Text(
-                            text = "Catalog audio",
+                            text = "Audio languages",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = RaddTokens.Space.Xs),

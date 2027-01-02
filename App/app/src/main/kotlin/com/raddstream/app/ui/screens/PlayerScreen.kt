@@ -1220,12 +1220,6 @@ internal fun PlayerScreenContent(
                 },
                 onBoostStart = { vm.beginBoost(); interactTick = System.nanoTime() },
                 onBoostEnd = vm::endBoost,
-                onSkipBack = { vm.seekBy(-state.seekStepMs) },
-                onSkipForward = { vm.seekBy(state.seekStepMs) },
-                onShowSubtitleSheet = { vm.showSubtitleSheet() },
-                onShowAudioSheet = { vm.showTracksSheet() },
-                onShowQualitySheet = { vm.showQualitySheet() },
-                onShowSpeedSheet = { vm.showSpeedSheet() },
                 onFullscreen = {
                     // Same player, shape only: no guard seek, no
                     // reload, no pause — position/time continue.

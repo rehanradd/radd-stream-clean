@@ -1606,7 +1606,7 @@ object AccountCardCopy {
 
     /** The line under the account heading while a trial has days left. */
     internal fun trialActive(daysLeft: Int): String =
-        "Free VIP days are running on this install — " +
+        "Free Premium days are running on this account — " +
             if (daysLeft == 1) "1 day left." else "$daysLeft days left."
 
     /** The same line once the ledger says the trial is over. Names nothing that stops working. */
@@ -1618,7 +1618,7 @@ object AccountCardCopy {
             "trials — they don't lock your phone, and they don't prove who you are."
 
     internal const val LINK_TITLE = "Link a phone number and a 4-digit PIN"
-    internal const val LINK_BONUS = "+1 free VIP day, once per account"
+    internal const val LINK_BONUS = "+1 free Premium day, once per account"
 
     internal const val LINK_BUTTON = "Link and claim the day"
 

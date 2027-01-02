@@ -1203,9 +1203,10 @@ fun RaddStreamNavGraph(
     val panelContext = LocalContext.current
     // F1: scope for the pasted-link Download tap (Search row).
     val directDownloadScope = rememberCoroutineScope()
-    // One pasted-link door pair for Search and Downloads (27 Dec
-    // 2026): the address is staged/enqueued privately — never a
-    // route, never a log line, never shown back. Kids Lock refuses.
+    // One pasted-link door pair for Search (Downloads paste field
+    // removed 2 Jan 2027): the address is staged/enqueued privately
+    // — never a route, never a log line, never shown back. Kids
+    // Lock refuses.
     val downloadDirectUrl: (String, String) -> Unit = downloadDirect@{ url, title ->
         if (kidsMode) return@downloadDirect
         val appContext = context.applicationContext
@@ -2362,9 +2363,6 @@ fun RaddStreamNavGraph(
                     // VIP upgrade; the empty state's action goes to Search.
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onBrowseClick = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
-                    kidsMode = kidsMode,
-                    onPlayDirectUrl = playDirectUrl,
-                    onDownloadDirectUrl = downloadDirectUrl,
                 )
             }
 

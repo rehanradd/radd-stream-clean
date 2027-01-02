@@ -41,7 +41,7 @@ fun ScoreScreen(
 ) {
     if (matches.isEmpty()) {
         EmptyState(
-            title = "No matches yet",
+            title = "No live matches",
             message = "Live scores will appear here when matches are on.",
             modifier = modifier.fillMaxSize(),
         )
@@ -129,8 +129,8 @@ fun ShortDramaScreen(
 ) {
     if (items.isEmpty()) {
         EmptyState(
-            title = "No short dramas yet",
-            message = "Short dramas will appear here soon.",
+            title = "No short dramas right now",
+            message = "New short dramas will appear here when they are available.",
             modifier = modifier.fillMaxSize(),
         )
         return

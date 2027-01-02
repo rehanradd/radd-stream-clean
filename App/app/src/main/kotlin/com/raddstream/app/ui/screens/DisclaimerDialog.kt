@@ -212,10 +212,10 @@ internal fun DisclaimerDialog(
                         // repo DISCLAIMER.md (owner-only); this line only
                         // names the mechanism, it never rewrites the terms.
                         Text(
-                            "${Brand.name} is free. While you use it, your phone quietly checks " +
-                                "a few videos (very small data each) so broken videos get " +
-                                "fixed and the app keeps working for everyone. No personal " +
-                                "information is sent. You can turn this off in Settings.",
+                            "You can optionally help keep videos working: if you turn on " +
+                                "link checks in Settings, your phone checks a few videos " +
+                                "(very little data each) so broken videos get fixed. No " +
+                                "personal information is sent, and you can turn it off anytime.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
