@@ -1,7 +1,7 @@
 # BACKEND MAP — Radd Stream Backend (Frankfurt)
 
 
-> **UPDATE 2 Jan 2027 ~13:16 PKT (DOCS-MAPS-PROOF): LIVE panel v100/code5469 `0.1.0.1473+72d8767b` (CI #1473 green); app main head `c93370f` (duration-total fix, CI/publish/device proof owed — panel still serves v100). Backend Frankfurt HEAD `aae03ad`. Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300** unchanged. v100 device proof OWED — no v100 screenshots exist yet; newest Revyl frames (2 Jan 11:42–12:00 PKT) are post-v99-publish, build unverified in-frame, NOT v100 proof. Older text below is history where it conflicts.**
+> **UPDATE 2 Jan 2027 ~14:00 PKT (lane D docs/maps): LIVE panel v101/code5471 `0.1.0.1475+700b1125` (main `700b1125`, CI #1475 green per brief; version endpoint re-verified). Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300**, ~96% same scope. Revyl v101: Premium paint PASS + Search + Detail 3 Idiots settled 2:51:00 (brief 2:44 flash noted, not in saved frames); build is session-attributed, no version text in-frame. Chips/toast re-shoot, Saved-local offline, landscape seats still owed. Older text below is history where it conflicts.**
 
 ## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
 - **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
@@ -11,11 +11,11 @@
 - **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
 - Payment handles live only in admin; never copy them into docs, chat, or GitHub.
 
-**Updated: 2 Jan 2027 (~13:16 PKT)** · Source: read-only listing/grep of Frankfurt `~/radd-stream-backend` HEAD `aae03ad` (lanes A/B own backend code; maps lane edited nothing). Points **120/300**.
+**Updated: 2 Jan 2027 (~14:00 PKT)** · Source: read-only listing/grep of Frankfurt `~/radd-stream-backend` HEAD `aae03ad` (lanes A/B own backend code; maps lane edited nothing). Points **120/300**.
 
 ## Live state (verified 2 Jan)
 - Services `active`: `radd-sample-api`, `radd-admin-panel`, `caddy`, `redis-server`, `postgresql`. Disk 49% (93G/193G).
-- `/health` ok: `proven_serving_titles=8571`, `serving_mode=proven_only`. `/host-testing` public = **404**. Maintenance OFF. Config version **100**, APK code 5469.
+- `/health` ok: `proven_serving_titles=8571`, `serving_mode=proven_only`. `/host-testing` public = **404**. Maintenance OFF. Config version **101**, APK code 5471 (re-verified ~14:00 PKT).
 - Catalog: 10,759 visible (7,920 movies + 2,839 series); API serving 9,861 (898 gap owed); proven-serving subset 8,574. Do not merge these numbers.
 - Premium live: trial7 (admin 7/30), free-ep3 (admin 3/5), Free720p/3dl/MyList20/Live20, PKR200/mo·1500/yr, counting `shadow`, locks on, chromecast `false` (retired).
 - Home packet live: enabled, rollout 10%, TTL 6h, epoch 1, signed manifest `/api/v2/packet/home/manifest`.

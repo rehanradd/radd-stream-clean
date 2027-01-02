@@ -1,7 +1,7 @@
 # START HERE — Radd Stream Project Maps
 
 
-> **UPDATE 2 Jan 2027 ~13:16 PKT (DOCS-MAPS-PROOF): LIVE panel v100/code5469 `0.1.0.1473+72d8767b` (CI #1473 green); app main head `c93370f` (duration-total fix, CI/publish/device proof owed — panel still serves v100). Backend Frankfurt HEAD `aae03ad`. Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300** unchanged. v100 device proof OWED — no v100 screenshots exist yet; newest Revyl frames (2 Jan 11:42–12:00 PKT) are post-v99-publish, build unverified in-frame, NOT v100 proof. Older text below is history where it conflicts.**
+> **UPDATE 2 Jan 2027 ~14:00 PKT (lane D docs/maps): LIVE panel v101/code5471 `0.1.0.1475+700b1125` (main `700b1125`, CI #1475 green per brief; version endpoint re-verified). Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300**, ~96% same scope. Revyl v101: Premium paint PASS + Search + Detail 3 Idiots settled 2:51:00 (brief 2:44 flash noted, not in saved frames); build is session-attributed, no version text in-frame. Chips/toast re-shoot, Saved-local offline, landscape seats still owed. Older text below is history where it conflicts.**
 
 ## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
 - **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
@@ -11,11 +11,11 @@
 - **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
 - Payment handles live only in admin; never copy them into docs, chat, or GitHub.
 
-**Updated: 2 Jan 2027 (~13:16 PKT)** · Regenerated from actual trees (app clone + Frankfurt backend HEAD + live config). Supersedes 31 Dec maps.
+**Updated: 2 Jan 2027 (~14:00 PKT)** · Regenerated from actual trees (app clone + Frankfurt backend HEAD + live config). Supersedes 31 Dec maps.
 
 ## Current truth (verified 2 Jan 2027 unless labelled)
 - **Points: 120/300** — 12 distinct hosts strict-proved in-app (play + download + Saved-local), 10 pts each. Aliases never double-counted. Backend/checker/extractor proof = 0 points.
-- **App:** GitHub `rehanradd/radd-stream-clean` main only, HEAD `c93370f` (duration-total fix; CI/publish owed), panel **v100 / code 5469** (`0.1.0.1473+72d8767b`, CI #1473 green), APK `radd-stream-72d8767b-arm64.apk` served from code-radd.ccwu.cc. minSdk 24 (Android 7+), targetSdk 35, compileSdk 37.
+- **App:** GitHub `rehanradd/radd-stream-clean` main only, HEAD `700b1125`, panel **v101 / code 5471** (`0.1.0.1475+700b1125`, CI #1475 green), APK `radd-stream-700b1125-arm64.apk` served from code-radd.ccwu.cc. minSdk 24 (Android 7+), targetSdk 35, compileSdk 37.
 - **Backend:** Frankfurt `ubuntu@130.61.40.202:~/radd-stream-backend`, HEAD `aae03ad`, API :18082 + admin panel + Caddy + Redis + PostgreSQL all `active`. Disk 49%. Mumbai `ubuntu@92.4.95.252` disk 55%, nginx active (proving/extra work; neither VM should sit idle).
 - **Health (live, 2 Jan):** `/health` ok, `proven_serving_titles=8571` (live 2 Jan ~13:16 PKT; older docs say 8574), serving_mode `proven_only`; public `/host-testing` = **404** (must stay); maintenance OFF.
 - **Catalog:** 10,759 visible (7,920 movies + 2,839 series, lane brief / 31 Dec count). API serving 9,861 per lane brief (898-title gap owed); health proven-serving subset is 8,574 — three different numbers, do not merge them.
@@ -27,19 +27,19 @@
 
 ## Read order
 1. `START_HERE.md` (this file) — truth, rules, owed list.
-2. `APP_MAP.md` — app tree (672 tracked files at `c93370f`), packages, screens, premium/packet/download doors.
+2. `APP_MAP.md` — app tree (672 tracked files at `c93370f`; head since `700b1125` docs-only), packages, screens, premium/packet/download doors.
 3. `BACKEND_MAP.md` — backend tree (1,173 tracked files), API/admin/deploy, dirty note.
 4. `VISUAL_MAP.md` + `visual-map.html` — system picture, identity chain, symptom finder.
 5. `HOST_RULES.md` — host onboarding checklist (also `docs/HOST_RULES.md` in repo).
 6. `index.json` — machine-readable index.
 
-Copies synced hash-identical to: workspace `~/workspace/project-map/`, GitHub `docs/project-map/` (+ `docs/HOST_RULES.md`), Frankfurt `~/project-map/`, Mumbai `~/project-map/`. Hashes in `~/workspace/host-matrix/maps-regen/SUMMARY.md`.
+Copies synced hash-identical to: workspace `~/workspace/project-map/`, GitHub `docs/project-map/` (+ `docs/HOST_RULES.md`), Frankfurt `~/project-map/`, Mumbai `~/project-map/`. Hashes in `~/workspace/host-matrix/docs-maps-1400/SUMMARY.md`.
 
 ## Proof levels (never merge)
 Backend answer ≠ checker ≠ extractor ≠ device play ≠ download ≠ Saved-local offline. A host counts only after isolated in-app play + download + local play on real titles. Exact real screenshots only, never generated. Limrun proof must be visible in cloud browser, not CLI only.
 
 ## Owed / open
-- Device + Limrun browser-visible proof for Premium build, home packet (10% rollout), server download counting; then enforce flip from `shadow` (user/lane decision).
+- Device proof still owed: download-sheet chips/toast re-shoot on v101, Saved-local offline play, landscape locked seats, locks doors, hero/Settings/Profile; Limrun browser-visible (credits out); packet (10%) soak; then enforce flip from `shadow`. Premium paint PASS on v101 Revyl (session-attributed build).
 - ARM32 (armeabi-v7a) real-device proof — cannot be proved on x86_64 emulators.
 - 898-title gap: visible 10,759 vs API serving 9,861.
 - Payments live (owner number set in admin); support channel + privacy/terms/refund still owner-owed before taking money.

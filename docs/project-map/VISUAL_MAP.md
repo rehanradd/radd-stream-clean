@@ -1,7 +1,7 @@
 # VISUAL MAP — Radd Stream Whole System
 
 
-> **UPDATE 2 Jan 2027 ~13:16 PKT (DOCS-MAPS-PROOF): LIVE panel v100/code5469 `0.1.0.1473+72d8767b` (CI #1473 green); app main head `c93370f` (duration-total fix, CI/publish/device proof owed — panel still serves v100). Backend Frankfurt HEAD `aae03ad`. Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300** unchanged. v100 device proof OWED — no v100 screenshots exist yet; newest Revyl frames (2 Jan 11:42–12:00 PKT) are post-v99-publish, build unverified in-frame, NOT v100 proof. Older text below is history where it conflicts.**
+> **UPDATE 2 Jan 2027 ~14:00 PKT (lane D docs/maps): LIVE panel v101/code5471 `0.1.0.1475+700b1125` (main `700b1125`, CI #1475 green per brief; version endpoint re-verified). Repo **PUBLIC**, main only. Payments **live** (owner number set in admin — never print it in docs/chat/GitHub). Ads OFF. Home packet rollout **10%**. Points **120/300**, ~96% same scope. Revyl v101: Premium paint PASS + Search + Detail 3 Idiots settled 2:51:00 (brief 2:44 flash noted, not in saved frames); build is session-attributed, no version text in-frame. Chips/toast re-shoot, Saved-local offline, landscape seats still owed. Older text below is history where it conflicts.**
 
 ## ⛔ Removal orders — do NOT revert (owner orders, 2 Jan 2027)
 - **No TEST/dev text** anywhere user-visible. Removed; never re-add, no placeholders.
@@ -11,12 +11,12 @@
 - **Cast removed** — do not restore. **No sample titles/logic** — real catalog only, never re-add.
 - Payment handles live only in admin; never copy them into docs, chat, or GitHub.
 
-**Updated: 2 Jan 2027 (~13:16 PKT)** · Points **120/300** (12 distinct strict hosts) · App main `c93370f`, panel v100/code5469 · Backend `aae03ad` Frankfurt. Repo PUBLIC, payments live (owner number in admin), ads OFF, packet 10%. HTML twin: `visual-map.html`.
+**Updated: 2 Jan 2027 (~14:00 PKT)** · Points **120/300** (12 distinct strict hosts) · App main `700b1125`, panel v101/code5471 · Backend `aae03ad` Frankfurt. Repo PUBLIC, payments live (owner number in admin), ads OFF, packet 10%. HTML twin: `visual-map.html`.
 
 ## System picture
 ```
 [Admin panel :18080] --draft/check/test/publish--> [Backend API :18082 Frankfurt]
-        |  premium knobs, packet, servers, catalog        |  config v100 (signed)
+        |  premium knobs, packet, servers, catalog        |  config v101 (signed)
         v                                                  v
 [SQLite catalog] [Redis cache] [Postgres]        [Android app minSdk24]
         ^                                                  |  home packet (signed, 10%)
@@ -54,4 +54,4 @@ Detail → Ladder → Mint → Play/Download → Local → Resume. One copy iden
 1. Backend answer → 2. Checker/extractor → 3. Device play → 4. Download → 5. Saved-local offline. Only 3+4+5 together, isolated per host on real titles, earn points. Limrun proof visible in cloud browser. Exact real screenshots only.
 
 ## Owed
-v100 device proof (chips/toast legs, Premium paint), Limrun-visible proof (credits out), ARM32 device, 898 titles, enforce flip, support/privacy/terms. See START_HERE.
+v101 chips/toast re-shoot + Saved-local offline + landscape seats (Premium paint PASS), Limrun-visible proof (credits out), ARM32 device, 898 titles, enforce flip, support/privacy/terms. See START_HERE.

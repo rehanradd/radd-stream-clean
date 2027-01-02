@@ -4,19 +4,19 @@
  },
  "app": {
   "branch": "main only",
-  "ci": "#1473 green (72d8767b); c93370f CI/publish owed",
+  "ci": "#1475 green (700b1125)",
   "compile_sdk": 37,
-  "head": "c93370f",
+  "head": "700b1125",
   "kotlin_files": 451,
   "min_sdk": 24,
-  "panel": "v100",
+  "panel": "v101",
   "repo": "https://github.com/rehanradd/radd-stream-clean",
   "repo_private": false,
   "target_sdk": 35,
   "tests_in_repo": 0,
   "tracked_files": 672,
-  "version_code": 5469,
-  "version_name": "0.1.0.1473+72d8767b"
+  "version_code": 5471,
+  "version_name": "0.1.0.1475+700b1125"
  },
  "backend": {
   "disk_pct": 49,
@@ -54,7 +54,7 @@
   "signed": "Ed25519",
   "ttl_hours": 6
  },
- "live_panel": "v100/code5469",
+ "live_panel": "v101/code5471",
  "maps": [
   "START_HERE.md",
   "APP_MAP.md",
@@ -70,9 +70,9 @@
   "host": "ubuntu@92.4.95.252",
   "nginx": "active"
  },
- "note": "v100 device proof owed; no v100 screenshots yet; newest Revyl frames post-v99-publish build unverified in-frame",
+ "note": "Revyl v101 Premium paint PASS + Search + Detail 2:51:00 settled (session-attributed build, no version in-frame); chips/toast re-shoot, Saved-local offline, landscape owed",
  "owed": [
-  "v100 device proof: chips/toast legs, Premium paint, Saved-local offline, landscape seats",
+  "v101 device re-shoot: download chips/toast, Saved-local offline, landscape seats, locks, hero/Settings/Profile",
   "Limrun browser-visible proof (credits exhausted)",
   "ARM32 real-device proof",
   "898-title serving gap",
@@ -114,5 +114,5 @@
   "Frankfurt ~/project-map/",
   "Mumbai ~/project-map/"
  ],
- "updated": "2027-01-02 ~13:16 PKT"
+ "updated": "2027-01-02 ~14:00 PKT"
 }
