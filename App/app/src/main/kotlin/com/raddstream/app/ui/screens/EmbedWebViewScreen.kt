@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -344,7 +345,7 @@ private fun WebView.configureAsProviderView() {
         allowFileAccessFromFileURLs = false
         allowUniversalAccessFromFileURLs = false
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        safeBrowsingEnabled = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
         javaScriptCanOpenWindowsAutomatically = false
         setSupportMultipleWindows(false)
         mediaPlaybackRequiresUserGesture = false
