@@ -642,24 +642,36 @@ fun SkeletonBox(
  * 100dp-wide rail cell at 172dp: 150dp poster + 6dp gap + 16dp title.)
  */
 @Composable
-private fun PosterCellTextSkeleton(showMetaLine: Boolean = true) {
+private fun PosterCellTextSkeleton(
+    showMetaLine: Boolean = true,
+    /** Loaded-card title geometry when it differs (Home rail: 2 lines). */
+    titleLines: Int = 1,
+    titleLineHeight: TextUnit? = null,
+    metaLineHeight: TextUnit? = null,
+) {
     val titleSlotHeight = with(LocalDensity.current) {
         // TextUnit has no isSpecified in this Compose version — Unspecified
         // is the sentinel to compare against (the same read PosterCard does).
-        val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
+        val lineHeight = titleLineHeight ?: MaterialTheme.typography.labelMedium.lineHeight
         if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 16.dp
     }
     val metaSlotHeight = with(LocalDensity.current) {
-        val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        val lineHeight = metaLineHeight ?: MaterialTheme.typography.labelSmall.lineHeight
         if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 14.dp
     }
-    // Title bar + the tile meta line PosterCard paints under it
-    // (year/language), Micro apart — same column, same heights.
+    // Title bar(s) + the tile meta line PosterCard paints under it,
+    // Micro apart — same column, same heights as the loaded card, so
+    // a rail does not jump when its skeleton is replaced by posters.
     Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro)) {
-        SkeletonBox(
-            Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
-            shape = RaddTokens.Skeleton.BarShape,
-        )
+        Column {
+            repeat(titleLines.coerceAtLeast(1)) { line ->
+                SkeletonBox(
+                    Modifier.fillMaxWidth(if (line == 0) 0.7f else 0.5f)
+                        .height(titleSlotHeight),
+                    shape = RaddTokens.Skeleton.BarShape,
+                )
+            }
+        }
         if (showMetaLine) SkeletonBox(
             Modifier.fillMaxWidth(0.5f).height(metaSlotHeight),
             shape = RaddTokens.Skeleton.BarShape,
@@ -686,6 +698,9 @@ fun PosterCellSkeleton(
     showRatingPill: Boolean = false,
     /** Home rails are poster-first: title line only, no meta bar. */
     showMetaLine: Boolean = true,
+    titleLines: Int = 1,
+    titleLineHeight: TextUnit? = null,
+    metaLineHeight: TextUnit? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
@@ -698,7 +713,12 @@ fun PosterCellSkeleton(
             )
             // Poster-first: no rating pill placeholder.
         }
-        PosterCellTextSkeleton(showMetaLine = showMetaLine)
+        PosterCellTextSkeleton(
+            showMetaLine = showMetaLine,
+            titleLines = titleLines,
+            titleLineHeight = titleLineHeight,
+            metaLineHeight = metaLineHeight,
+        )
     }
 }
 
@@ -841,6 +861,10 @@ fun PosterRailSkeleton(
     itemWidthDp: Int = CardGeometry.RAIL_CARD_WIDTH_DP,
     /** Home rails are poster-first: title line only, no meta bar. */
     showMetaLine: Boolean = true,
+    /** Loaded-card text geometry (Home rail: 2x17sp title + 14sp meta). */
+    titleLines: Int = 1,
+    titleLineHeight: TextUnit? = null,
+    metaLineHeight: TextUnit? = null,
 ) {
     // Same margin/gap as the loaded Home rail (CardGeometry), so the
     // skeleton wall and the poster wall share one left edge.
@@ -861,6 +885,9 @@ fun PosterRailSkeleton(
                     .then(if (index == 0) Modifier.testTag("posterRailCell") else Modifier),
                 showRatingPill = showRatingPill,
                 showMetaLine = showMetaLine,
+                titleLines = titleLines,
+                titleLineHeight = titleLineHeight,
+                metaLineHeight = metaLineHeight,
             )
         }
     }

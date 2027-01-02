@@ -98,6 +98,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -971,7 +972,7 @@ internal fun SearchField(
     // Audit #17: the Home search bar names what it takes — titles and
     // shows — while Search keeps the shorter hint. The review's prompt
     // names all three: titles, genres, or cast.
-    label: String = "Search movies and shows", // exact Home hint
+    label: String = "Search movies, series…", // exact static Home placeholder
     /** SE-3: voice entry — null means no mic (no recognizer on this device). */
     onVoiceSearch: (() -> Unit)? = null,
     voiceSearchAvailable: Boolean = false,
@@ -1025,7 +1026,7 @@ internal fun SearchField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
         modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight)
-            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.SearchGlass)
+            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.35f), RaddTokens.Shape.SearchGlass)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1071,12 +1072,20 @@ internal fun SearchField(
             onGo = { submitFlushed() }, onSend = { submitFlushed() },
             onNext = { submitFlushed() },
         ),
-        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier.fillMaxSize()
                     .clip(RaddTokens.Shape.SearchGlass)
-                    .background(Color.Black.copy(alpha = 0.16f))
+                    // White water-glass, same plate as the Home pill.
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.08f),
+                            ),
+                        ),
+                    )
                     .padding(start = 12.dp, end = 4.dp), // token-exempt: exact search geometry
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: exact search geometry
@@ -1093,9 +1102,9 @@ internal fun SearchField(
                     }
                     if (!hasText) {
             Text(
-                // APK4886: long hint cannot fit header field with
-                // mic+clear slots; Home visible hint is "Search".
-                if (label == "Search movies and shows") "Search" else label,
+                // Static, clear placeholder (owner 2 Jan) — the exact
+                // Home words, never a rotating hero title.
+                label,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = com.raddstream.app.ui.theme.brandSp(13),
                     lineHeight = com.raddstream.app.ui.theme.brandSp(16),
@@ -1117,6 +1126,7 @@ internal fun SearchField(
                         Icon(
                             painterResource(R.drawable.ic_action_mic),
                             contentDescription = "Voice search",
+                            tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(RaddTokens.Icon.Md), // 18dp family glyph, 48 touch
                         )
                     }
@@ -1146,6 +1156,7 @@ internal fun SearchField(
                     Icon(
                         painterResource(R.drawable.ic_action_close),
                         contentDescription = "Clear search",
+                        tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(RaddTokens.Icon.Md), // 18dp family glyph, 48 touch
                     )
                 }

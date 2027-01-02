@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -259,7 +258,8 @@ fun HeroCarousel(
     // changes; only a dropped shown slide falls back to the clamp.
     val slideKeys = slides.map { heroSlideKey(it) }
     val waterSurface = MaterialTheme.colorScheme.background
-    val waterFallbackAccent = MaterialTheme.colorScheme.primary
+    // Owner 2 Jan: no green tint in the header/hero-top area.
+    val waterFallbackAccent = Color.White
     val waterPaletteBySlide = remember(usableIds) { mutableStateMapOf<String, HeroWaterPalette>() }
     var shownSlideKey by remember(usableIds) { mutableStateOf<String?>(null) }
     var anchoredKeys by remember(usableIds) { mutableStateOf<List<String>?>(null) }
@@ -517,14 +517,10 @@ fun HeroCarousel(
         LaunchedEffect(activeWaterPalette, onWaterPaletteChange) {
             onWaterPaletteChange?.invoke(activeWaterPalette)
         }
-        val waterColorSpec = if (reduceMotion) snap<Color>() else tween<Color>(620, easing = FastOutSlowInEasing)
-        val animWaterPrimary by animateColorAsState(activeWaterPalette.topPrimary, waterColorSpec, label = "heroWaterPrimary")
-        val animWaterSecondary by animateColorAsState(activeWaterPalette.topSecondary, waterColorSpec, label = "heroWaterSecondary")
-        val animWaterDeep by animateColorAsState(activeWaterPalette.deepBackdrop, waterColorSpec, label = "heroWaterDeep")
 
         HeroAmbientGlow(
-            primary = animWaterPrimary,
-            secondary = animWaterSecondary,
+            primary = Color.White,
+            secondary = Color.White,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -598,11 +594,13 @@ fun HeroCarousel(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to animWaterDeep.copy(alpha = 0.32f),
-                        0.14f to animWaterPrimary.copy(alpha = 0.12f),
+                        // Neutral scrim + white sheen only: no artwork
+                        // tint (green or otherwise) under the header.
+                        0f to Color.Black.copy(alpha = 0.32f),
+                        0.14f to Color.White.copy(alpha = 0.06f),
                         0.28f to Color.Transparent,
                         0.50f to Color.Transparent,
-                        0.72f to animWaterDeep.copy(alpha = 0.56f),
+                        0.72f to pageBackground.copy(alpha = 0.56f),
                         0.90f to pageBackground.copy(alpha = 0.90f),
                         1f to pageBackground,
                     ),
@@ -642,14 +640,13 @@ fun HeroCarousel(
             ) {
                 val cardWidth = minOf(maxWidth * 0.65f, com.raddstream.app.ui.layout.ResponsiveLayout.heroInfoCardMaxWidthDp().dp)
                 if (nextPost != null && nextPost !== heroPost) {
-                    val peekPalette = waterPaletteBySlide[heroSlideKey(nextPost)] ?: activeWaterPalette
                     HeroInfoCard(
                         post = nextPost,
                         title = heroTitle(nextPost),
                         onOpen = { onPostClick(nextPost) },
                         onPlay = null,
-                        waterAccent = peekPalette.ambientGlow,
-                        deepBackdrop = peekPalette.deepBackdrop,
+                        waterAccent = Color.White,
+                        deepBackdrop = MaterialTheme.colorScheme.background,
                         modifier = Modifier
                             .offset(x = 12.dp + cardWidth + 34.dp) // token-exempt: peek gap
                             .width(cardWidth),
@@ -661,8 +658,8 @@ fun HeroCarousel(
                     showTitle = false,
                     onOpen = { onPostClick(heroPost) },
                     onPlay = { (onPlayClick ?: onPostClick)(heroPost) },
-                    waterAccent = activeWaterPalette.ambientGlow,
-                    deepBackdrop = animWaterDeep,
+                    waterAccent = Color.White,
+                    deepBackdrop = MaterialTheme.colorScheme.background,
                     modifier = Modifier
                         .padding(start = 12.dp) // token-exempt: best-target margin
                         .width(cardWidth),
@@ -683,7 +680,7 @@ private fun HeroInfoCard(
     onPlay: (() -> Unit)?,
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
-    waterAccent: Color = MaterialTheme.colorScheme.primary,
+    waterAccent: Color = Color.White,
     deepBackdrop: Color = MaterialTheme.colorScheme.surface,
 ) {
     val preference = LocalCardAudioPreference.current
@@ -1380,8 +1377,8 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun HeroAmbientGlow(
-    primary: Color = MaterialTheme.colorScheme.primary,
-    secondary: Color = MaterialTheme.colorScheme.primary,
+    primary: Color = Color.White,
+    secondary: Color = Color.White,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -1685,7 +1682,7 @@ internal fun HeroIndicator(
                 label = "heroDotWidth",
             )
             val dotColor by animateColorAsState(
-                targetValue = if (active) MaterialTheme.colorScheme.primary else scheme.onSurface.copy(alpha = 0.85f),
+                targetValue = if (active) Color.White else scheme.onSurface.copy(alpha = 0.55f),
                 animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
                 label = "heroDotColor",
             )
