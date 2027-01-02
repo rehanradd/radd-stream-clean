@@ -1,5 +1,7 @@
 # BACKEND MAP — Radd Stream Backend (Frankfurt)
 
+
+> **UPDATE 2 Jan 2027 ~07:15 PKT (Team 8): LIVE v89/code5455, app main `cd64310` (`0.1.0.1459+cd64310`, CI #1459 green), backend Frankfurt HEAD `8df1ad9`, packet rollout 10%, payments blank/disabled until owner enters real numbers in Admin (TEST numbers removed, live config TEST count 0), repo PRIVATE, points 120/300 unchanged. v89 device/Revyl + Limrun-visible proof OWED — no v89 screenshots exist yet; older shots are labelled by their own version and are NOT v89 proof. Older v79/v83 text below is history where it conflicts.**
 **Updated: 2 Jan 2027 (~02:00 PKT)** · Source: read-only listing/grep of Frankfurt `~/radd-stream-backend` HEAD `ebe13fd` (lanes A/B own backend code; maps lane edited nothing). Points **120/300**.
 
 ## Live state (verified 2 Jan)

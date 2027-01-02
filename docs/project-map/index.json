@@ -1,1 +1,114 @@
-{"app":{"branch":"main only","ci":"#1440 (lane brief)","compile_sdk":37,"head":"64efc60","kotlin_files":448,"min_sdk":24,"panel":"v79","repo":"https://github.com/rehanradd/radd-stream-clean","target_sdk":35,"tests_in_repo":0,"tracked_files":665,"version_code":5436,"version_name":"0.1.0.1440+64efc60"},"backend":{"disk_pct":42,"head":"ebe13fd","host":"Frankfurt ubuntu@130.61.40.202 ~/radd-stream-backend","python_files":933,"services_active":["radd-sample-api","radd-admin-panel","caddy","redis-server","postgresql"],"tracked_files":1149,"tracked_modified":0,"untracked_held":8},"blogger_gateway":"signed gateway v1.0.1 live (lane brief)","catalog":{"api_serving":9861,"gap":898,"health_proven_serving":8574,"host_testing_public":404,"maintenance":false,"movies":7920,"series":2839,"serving_mode":"proven_only","visible":10759},"home_packet":{"enabled":true,"epoch":1,"manifest":"/api/v2/packet/home/manifest","rollout_pct":1,"signed":"Ed25519","ttl_hours":6},"maps":["START_HERE.md","APP_MAP.md","BACKEND_MAP.md","VISUAL_MAP.md","visual-map.html","HOST_RULES.md","index.json"],"multi_server":"kit in deploy/multi-server; production one server (Frankfurt); Redis/Postgres installed","mumbai":{"disk_pct":54,"host":"ubuntu@92.4.95.252","nginx":"active"},"owed":["device + Limrun browser-visible proof (Premium, packet, download counting)","ARM32 real-device proof","898-title serving gap","download counting enforce flip from shadow","payment/support/uptime choices","Braflix/EmbedHeaven download/local strict leg"],"points":"120/300","premium_live_config_v79":{"chromecast":false,"download_counting_mode":"shadow","free_download_limit":3,"free_episodes":3,"free_episodes_admin_options":[3,5],"free_livetv_limit":20,"free_mylist_limit":20,"free_quality_cap":"720p","hero_autoplay":true,"locks_enabled":true,"model":"code_only","price":"PKR 200/month · PKR 1,500/year","trial_admin_options":[7,30],"trial_days":7},"project":"Radd Stream","strict_hosts":12,"sync_targets":["~/workspace/project-map/","GitHub docs/project-map/ + docs/HOST_RULES.md","Frankfurt ~/project-map/","Mumbai ~/project-map/"],"updated":"2027-01-02 ~02:00 PKT"}
+{
+ "app": {
+  "branch": "main only",
+  "ci": "#1459 green",
+  "compile_sdk": 37,
+  "head": "cd64310",
+  "kotlin_files": 448,
+  "min_sdk": 24,
+  "panel": "v79",
+  "repo": "https://github.com/rehanradd/radd-stream-clean",
+  "repo_private": true,
+  "target_sdk": 35,
+  "tests_in_repo": 0,
+  "tracked_files": 665,
+  "version_code": 5455,
+  "version_name": "0.1.0.1459+cd64310"
+ },
+ "backend": {
+  "disk_pct": 46,
+  "head": "8df1ad9",
+  "host": "Frankfurt ubuntu@130.61.40.202 ~/radd-stream-backend",
+  "python_files": 933,
+  "services_active": [
+   "radd-sample-api",
+   "radd-admin-panel",
+   "caddy",
+   "redis-server",
+   "postgresql"
+  ],
+  "tracked_files": 1149,
+  "tracked_modified": 0,
+  "untracked_held": 8
+ },
+ "blogger_gateway": "signed gateway v1.0.1 live (lane brief)",
+ "catalog": {
+  "api_serving": 9861,
+  "gap": 898,
+  "health_proven_serving": 8574,
+  "host_testing_public": 404,
+  "maintenance": false,
+  "movies": 7920,
+  "series": 2839,
+  "serving_mode": "proven_only",
+  "visible": 10759
+ },
+ "home_packet": {
+  "enabled": true,
+  "epoch": 1,
+  "manifest": "/api/v2/packet/home/manifest",
+  "rollout_pct": 10,
+  "signed": "Ed25519",
+  "ttl_hours": 6
+ },
+ "live_panel": "v89/code5455",
+ "maps": [
+  "START_HERE.md",
+  "APP_MAP.md",
+  "BACKEND_MAP.md",
+  "VISUAL_MAP.md",
+  "visual-map.html",
+  "HOST_RULES.md",
+  "index.json"
+ ],
+ "multi_server": "kit in deploy/multi-server; production one server (Frankfurt); Redis/Postgres installed",
+ "mumbai": {
+  "disk_pct": 54,
+  "host": "ubuntu@92.4.95.252",
+  "nginx": "active"
+ },
+ "note": "v89 device proof owed; no v89 screenshots yet",
+ "owed": [
+  "device + Limrun browser-visible proof (Premium, packet, download counting)",
+  "ARM32 real-device proof",
+  "898-title serving gap",
+  "download counting enforce flip from shadow",
+  "payment/support/uptime choices",
+  "Braflix/EmbedHeaven download/local strict leg"
+ ],
+ "payments": {
+  "state": "blank/disabled until owner enters real JazzCash/EasyPaisa/Raast numbers in Admin; TEST removed"
+ },
+ "points": "120/300",
+ "premium_live_config_v79": {
+  "chromecast": false,
+  "download_counting_mode": "shadow",
+  "free_download_limit": 3,
+  "free_episodes": 3,
+  "free_episodes_admin_options": [
+   3,
+   5
+  ],
+  "free_livetv_limit": 20,
+  "free_mylist_limit": 20,
+  "free_quality_cap": "720p",
+  "hero_autoplay": true,
+  "locks_enabled": true,
+  "model": "code_only",
+  "price": "PKR 200/month \u00b7 PKR 1,500/year",
+  "trial_admin_options": [
+   7,
+   30
+  ],
+  "trial_days": 7
+ },
+ "project": "Radd Stream",
+ "strict_hosts": 12,
+ "sync_targets": [
+  "~/workspace/project-map/",
+  "GitHub docs/project-map/ + docs/HOST_RULES.md",
+  "Frankfurt ~/project-map/",
+  "Mumbai ~/project-map/"
+ ],
+ "updated": "2027-01-02 ~07:15 PKT"
+}
