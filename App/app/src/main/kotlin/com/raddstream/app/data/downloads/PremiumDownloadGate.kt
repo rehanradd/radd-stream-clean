@@ -102,6 +102,15 @@ class PremiumDownloadGate @Inject constructor(
     @Volatile
     private var keepKeysCache: Set<String> = emptySet()
 
+    /** Counted keeps as (identity key, createdAt) for offline rank. */
+    @Volatile
+    private var keepOrderedCache: List<Pair<String, Long>> = emptyList()
+
+    /** Counted device rows as (identity key, enqueuedAt), same rank. */
+    @Volatile
+    private var deviceOrderedProvider: () -> List<Pair<String, Long>> =
+        { emptyList() }
+
     /** In-flight reservations by identity key, refcounted for nested doors. */
     private val reservations = HashMap<String, Int>()
 
@@ -173,9 +182,13 @@ class PremiumDownloadGate @Inject constructor(
                                 task.stateEnum != CacheTaskState.DELETED
                         }
                         .map { task ->
-                            task.resourceId?.trim()?.takeIf { it.isNotEmpty() }
+                            val key = task.resourceId?.trim()
+                                ?.takeIf { it.isNotEmpty() }
                                 ?.let { "h:$it" } ?: "keep:${task.id}"
+                            key to task.createdAtWallClock
                         }
+                        .also { keepOrderedCache = it }
+                        .map { it.first }
                         .toSet()
                 }
             }
@@ -185,6 +198,30 @@ class PremiumDownloadGate @Inject constructor(
     /** The device ledger registers its counted keys once (avoids a DI cycle). */
     fun registerDeviceKeysProvider(provider: () -> Set<String>) {
         deviceKeysProvider = provider
+    }
+
+    /** Ordered counted device rows, for the combined offline rank. */
+    fun registerDeviceOrderedProvider(
+        provider: () -> List<Pair<String, Long>>,
+    ) {
+        deviceOrderedProvider = provider
+    }
+
+    /**
+     * One offline rank across BOTH ledgers, oldest first, one slot
+     * per identity. Ranking each ledger alone granted the free
+     * limit twice after expiry (first 3 device rows AND first 3
+     * keeps all played free) while the download count itself is
+     * both-ledgers. Null when the key is in neither ledger.
+     */
+    fun combinedOfflineRank(key: String): Int? {
+        val device = runCatching { deviceOrderedProvider() }
+            .getOrDefault(emptyList())
+        val merged = (device + keepOrderedCache)
+            .sortedBy { it.second }
+            .distinctBy { it.first }
+        val index = merged.indexOfFirst { it.first == key }
+        return index.takeIf { it >= 0 }
     }
 
     /** True when the free plan's limits apply to this viewer at all. */
@@ -271,6 +308,21 @@ class PremiumDownloadGate @Inject constructor(
         return design.premiumFreeDownloadLimit > 0 &&
             countedRank >= design.premiumFreeDownloadLimit
     }
+
+    /**
+     * [localPlayLocked] judged by the combined both-ledger rank
+     * of [key]; [fallbackRank] (the caller's own-ledger rank) is
+     * used only when the key is unknown to the gate, so a cold
+     * collector can never unlock a row the caller counted late.
+     */
+    fun localPlayLockedByKey(
+        key: String, fallbackRank: Int, band: String?,
+        titleId: Int = 0, season: Int? = null, episode: Int? = null,
+    ): Boolean = localPlayLocked(
+        countedRank = combinedOfflineRank(key) ?: fallbackRank,
+        band = band, titleId = titleId,
+        season = season, episode = episode,
+    )
 
     /** Live-TV channel lock from the same snapshot. */
     fun liveChannelLocked(index: Int): Boolean =

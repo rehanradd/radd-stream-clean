@@ -89,8 +89,10 @@ class CacheRepository @Inject constructor(
                 it.stateEnum != CacheTaskState.FAILED
         }.sortedBy { it.createdAtWallClock }
         val row = rows.firstOrNull { it.id == taskId.toLongOrNull() } ?: return false
-        return premiumGate.localPlayLocked(
-            countedRank = rows.indexOf(row), band = row.band,
+        val key = row.resourceId?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { "h:$it" } ?: "keep:${row.id}"
+        return premiumGate.localPlayLockedByKey(
+            key = key, fallbackRank = rows.indexOf(row), band = row.band,
             titleId = row.postId,
             season = row.season.takeIf { it > 0 },
             episode = row.episode.takeIf { it > 0 },

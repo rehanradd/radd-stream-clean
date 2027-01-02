@@ -897,6 +897,16 @@ class DeviceDownloadsRepository @Inject constructor(
             }
             countedKeysCache
         }
+        premiumGate.registerDeviceOrderedProvider {
+            load()
+                .filter {
+                    it.state != DeviceDownloadState.FAILED && !it.localOnly
+                }
+                .map {
+                    PremiumDownloadGate.identityKey(it.handle) to
+                        it.enqueuedAt
+                }
+        }
     }
 
     /** Offline play lock for a landed row (expiry re-judge). */
@@ -905,8 +915,9 @@ class DeviceDownloadsRepository @Inject constructor(
             it.state != DeviceDownloadState.FAILED && !it.localOnly
         }.sortedBy { it.enqueuedAt }
         val row = rows.firstOrNull { it.id == id } ?: return false
-        return premiumGate.localPlayLocked(
-            countedRank = rows.indexOf(row),
+        return premiumGate.localPlayLockedByKey(
+            key = PremiumDownloadGate.identityKey(row.handle),
+            fallbackRank = rows.indexOf(row),
             band = row.band ?: row.printLabel,
             titleId = row.postId,
             season = row.season.takeIf { it > 0 },

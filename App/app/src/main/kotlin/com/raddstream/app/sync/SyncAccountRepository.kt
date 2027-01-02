@@ -640,7 +640,7 @@ class SyncAccountRepository @Inject constructor(
             var pushed = 0
             for (row in plan.needsWriting.take(MAX_WRITES_PER_PASS)) {
                 if (com.raddstream.app.viewmodel.PremiumLockPolicy
-                        .limitReached(
+                        .myListLimitReached(
                             pushDesign.premiumEnabled,
                             pushViewer.isPremium || pushViewer.isTrial,
                             pushDesign.premiumForAll,
@@ -707,7 +707,7 @@ class SyncAccountRepository @Inject constructor(
                 }.getOrNull() ?: continue
                 val alreadyHere = favoriteDao.findById(post.id) != null
                 if (!alreadyHere && syncDesign != null &&
-                    com.raddstream.app.viewmodel.PremiumLockPolicy.limitReached(
+                    com.raddstream.app.viewmodel.PremiumLockPolicy.myListLimitReached(
                         syncDesign.premiumEnabled,
                         syncViewer.isPremium || syncViewer.isTrial,
                         syncDesign.premiumForAll,

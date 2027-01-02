@@ -91,7 +91,7 @@ class FavoritesRepository @Inject constructor(
         ).stateAt(System.currentTimeMillis())
         val isVip = viewer.isPremium || viewer.isTrial
         val count = favoriteDao.getAllFavorites().first().size
-        val reached = PremiumLockPolicy.limitReached(
+        val reached = PremiumLockPolicy.myListLimitReached(
             design.premiumEnabled, isVip, design.premiumForAll,
             count, design.premiumFreeMyListLimit)
         if (reached) _premiumLimitNotice.value = System.currentTimeMillis()

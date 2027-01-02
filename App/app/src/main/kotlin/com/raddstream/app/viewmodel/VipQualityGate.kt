@@ -527,17 +527,32 @@ object PremiumLockPolicy {
     )
 
     /**
-     * Count-limit lock (downloads/My List): limit<=0 = no limit
+     * Download count-limit lock: limit<=0 = no limit
      * (backend/admin contract: premium_free_download_limit
      * 0 = unlimited; a stored/parsed 0 must never read as
      * "0 allowed = full at 0 downloads"), else count>=limit
-     * locks a NEW add.
+     * locks a NEW add. Downloads ONLY — My List has the opposite
+     * zero rule ([myListLimitReached]); sharing this function for
+     * My List made an admin limit of 0 mean unlimited titles,
+     * while the lock sheet already read 0 as zero free titles.
      */
     fun limitReached(
         masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
         count: Int, limit: Int,
     ): Boolean = locksVisible(masterEnabled, isVip, premiumForAll) &&
         limit > 0 && count >= limit
+
+    /**
+     * My List count-limit lock: limit 0 = zero free titles (the
+     * same zero rule as Live TV, premium_free_mylist_limit),
+     * never unlimited. A negative limit is a corrupt value and
+     * locks nothing rather than everything.
+     */
+    fun myListLimitReached(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        count: Int, limit: Int,
+    ): Boolean = locksVisible(masterEnabled, isVip, premiumForAll) &&
+        limit >= 0 && count >= limit
 
     /** Live TV: channels past the free count (server order index) lock. */
     fun liveChannelLocked(
