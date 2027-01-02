@@ -875,6 +875,17 @@ class PlayerViewModel @Inject constructor(
     // Lane10 dead knobs, live from panelControl collect below.
     private var panelRaceHosts: Int = RecipeWavePolicy.BATCH_LIMIT
     private var premiumDesign: com.raddstream.app.data.AppDesignTokens? = null
+    // Dead-control wiring (2 Jan 2027): premium_access_pure_cinema was
+    // decoded into premiumAccessModes but never consumed, so the admin
+    // mode changed nothing. Ghost is allowed only when BOTH the
+    // feature_flags.pure_cinema switch and the premium-access mode
+    // admit this viewer (mode 0 free = shipped behaviour, live today).
+    private var pureCinemaFeature: Boolean = true
+    private fun refreshPureCinemaAllowed() {
+        val allowed = pureCinemaFeature &&
+            (premiumDesign?.premiumAllowed("pure_cinema", syncEntitled) ?: true)
+        _ui.update { it.copy(pureCinemaAllowed = allowed) }
+    }
     private var premiumNextBlocked: Boolean = false
     private var panelSpeedMax: Float = 4f
     private var panelPrewarmNext: Boolean = true
@@ -945,6 +956,7 @@ class PlayerViewModel @Inject constructor(
                 entitlementVip = earned?.vip == true
                 entitlementVipUntilSec = earned?.vipUntil ?: 0.0
                 stagePremiumEpisodeGuard()
+                refreshPureCinemaAllowed()
                 // A membership approved mid-playback should make its rungs selectable now,
                 // not after the next episode.
                 armQualityChoices()
@@ -954,6 +966,7 @@ class PlayerViewModel @Inject constructor(
             settingsRepository.trialSecondsRemaining.collect { seconds ->
                 trialStoredSeconds = seconds
                 stagePremiumEpisodeGuard()
+                refreshPureCinemaAllowed()
                 armQualityChoices()
             }
         }
@@ -961,6 +974,7 @@ class PlayerViewModel @Inject constructor(
             settingsRepository.trialRecordedAtMs.collect { recordedAt ->
                 trialRecordedAtMs = recordedAt
                 stagePremiumEpisodeGuard()
+                refreshPureCinemaAllowed()
                 armQualityChoices()
             }
         }
@@ -999,6 +1013,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
                 premiumDesign = panel.design
+                refreshPureCinemaAllowed()
                 stagePremiumEpisodeGuard()
                 panelRaceHosts = panel.raceHosts
                 panelSpeedMax = panel.speedMax
@@ -1123,7 +1138,8 @@ class PlayerViewModel @Inject constructor(
         // refuses to honour it while `pure_cinema` is off, so the frame returns on its own.
         viewModelScope.launch {
             settingsRepository.pureCinemaFeatureEnabled.collect { allowed ->
-                _ui.update { it.copy(pureCinemaAllowed = allowed) }
+                pureCinemaFeature = allowed
+                refreshPureCinemaAllowed()
             }
         }
         // The board's downloads switch, which decides whether the keep chip is offered at all.

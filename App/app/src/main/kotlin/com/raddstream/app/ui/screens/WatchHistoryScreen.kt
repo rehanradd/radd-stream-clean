@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -54,6 +53,7 @@ import com.raddstream.app.ui.layout.ResponsiveLayout
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.rememberDelayedVisible
+import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.HistoryRow
 import com.raddstream.app.viewmodel.WatchHistoryViewModel
@@ -86,10 +86,12 @@ fun WatchHistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(removed) {
         val entity = removed ?: return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
+        // Shared toast rule (2 Jan 2027): replace, never queue, and an
+        // action toast gets the capped 6 s window — Material Short
+        // gave Undo only ~4 s and queued behind any current toast.
+        val result = snackbarHostState.showRaddSnackbar(
             message = "Removed ${entity.title}",
             actionLabel = "Undo",
-            duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
         else viewModel.clearRemoved()
