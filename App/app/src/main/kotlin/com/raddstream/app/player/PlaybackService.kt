@@ -16,6 +16,7 @@ import androidx.annotation.OptIn
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
@@ -1998,6 +1999,7 @@ class PlaybackService : MediaSessionService() {
                         Int.MAX_VALUE,
                         DecoderMode.cappedHeight(currentDecoderMode, height) ?: height,
                     )
+                    .setMinVideoSize(Format.NO_VALUE, Format.NO_VALUE)
                 if (override != null) builder.setOverrideForType(override)
                 exo.trackSelectionParameters = builder.build()
                 inManifestBand = lowerBand

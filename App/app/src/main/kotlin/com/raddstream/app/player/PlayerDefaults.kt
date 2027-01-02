@@ -517,7 +517,24 @@ fun playingVideoVariantLabel(height: Int?, bitrate: Int?): String? {
 data class AbrConstraint(
     val band: String?,
     val maxHeight: Int?,
+    val minHeight: Int? = null,
 )
+
+/** Bottom height of [band]'s category (720p -> 601): manual pin floor. */
+fun categoryFloorHeightForBand(band: String?): Int? {
+    val height = maxVideoHeightForBand(band) ?: return null
+    return when (com.raddstream.app.data.QualityCategory.labelForHeight(height)) {
+        "144p" -> 1
+        "240p" -> 181
+        "360p" -> 301
+        "480p" -> 421
+        "720p" -> 601
+        "1080p" -> 901
+        "1440p" -> 1261
+        "2160p" -> 1801
+        else -> null
+    }
+}
 
 fun abrConstraint(
     manualBand: String?,
@@ -547,5 +564,11 @@ fun abrConstraint(
     return AbrConstraint(
         band = band,
         maxHeight = DecoderMode.cappedHeight(decoderMode, bandCeiling),
+        // Manual/locked band is exact category: floor stops ABR
+        // dropping below pick when exact variant override absent.
+        // SW cap above pick: no floor (capped picture is honest).
+        minHeight = categoryFloorHeightForBand(band)?.takeIf {
+            bandCeiling == null || it <= (DecoderMode.cappedHeight(decoderMode, bandCeiling) ?: Int.MAX_VALUE)
+        },
     )
 }

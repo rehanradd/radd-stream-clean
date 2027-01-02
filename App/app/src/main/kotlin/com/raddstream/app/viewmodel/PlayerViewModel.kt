@@ -4665,6 +4665,7 @@ class PlayerViewModel @Inject constructor(
                 else -> plan.startBand
             }
             applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
+        applyManualVideoConstraint()
             // Initial manual start arms step-down too, not only a
             // mid-play quality switch.
             if (!plan.auto) armManualQualityStepDown(manualVideoBand)
@@ -4745,6 +4746,7 @@ class PlayerViewModel @Inject constructor(
                 else -> plan.startBand
             }
         applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
+        applyManualVideoConstraint()
         if (plan.auto) autoRungHandle = staged.startBand?.let { band ->
             // The same cap as the start band above: Auto's first rung is the
             // capped one on mobile data, not the staged one above it.
@@ -4992,6 +4994,7 @@ class PlayerViewModel @Inject constructor(
         // Viewer pick supersedes any refused-band pin.
         store.clearRefusedBandFallback()
         applyVideoSizeConstraint(lockedVideoConstraint(auto, rung.band))
+        applyManualVideoConstraint()
         if (rung.streamId == active?.playback?.streamId) {
             // Black start, same handle, different band: expanded
             // rungs share one handle, so pinning alone never
@@ -10055,7 +10058,7 @@ class PlayerViewModel @Inject constructor(
             else -> 900
         }
 
-    private fun applyVideoSizeConstraint(size: Pair<Int, Int>?) {
+    private fun applyVideoSizeConstraint(size: Pair<Int, Int>?, minHeight: Int? = null) {
         val c = controller ?: return
         val params = c.trackSelectionParameters
         // One ABR owner: every VM cap write passes the SW ceiling,
@@ -10068,9 +10071,17 @@ class PlayerViewModel @Inject constructor(
         val capped = DecoderMode.cappedConstraint(decoderMode, freeCapped)
         val wantWidth = capped?.first ?: Format.NO_VALUE
         val wantHeight = capped?.second ?: Format.NO_VALUE
-        if (params.maxVideoWidth == wantWidth && params.maxVideoHeight == wantHeight) return
+        // Floor only when current tracks prove a variant at/above it
+        // inside ceiling; else selector could pick nothing (black).
+        val heights = lastTracks?.let { InManifestVariant.supportedHeights(it) }.orEmpty()
+        val wantMin = minHeight?.takeIf { floor ->
+            heights.any { it >= floor && (wantHeight == Format.NO_VALUE || it <= wantHeight) }
+        } ?: Format.NO_VALUE
+        if (params.maxVideoWidth == wantWidth && params.maxVideoHeight == wantHeight &&
+            params.minVideoHeight == wantMin) return
         c.trackSelectionParameters = params.buildUpon()
             .setMaxVideoSize(wantWidth, wantHeight)
+            .setMinVideoSize(Format.NO_VALUE, wantMin)
             .build()
     }
 
@@ -10180,11 +10191,12 @@ class PlayerViewModel @Inject constructor(
             val current = params.overrides.entries.firstOrNull {
                 it.key.type == C.TRACK_TYPE_VIDEO
             }?.value
-            if (current != exact || params.maxVideoHeight != Format.NO_VALUE) {
+            if (current != exact || params.maxVideoHeight != Format.NO_VALUE || params.minVideoHeight != Format.NO_VALUE) {
                 c.trackSelectionParameters = params.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                     .setOverrideForType(exact)
                     .setMaxVideoSize(Format.NO_VALUE, Format.NO_VALUE)
+                    .setMinVideoSize(Format.NO_VALUE, Format.NO_VALUE)
                     .build()
             }
             return
@@ -10204,6 +10216,7 @@ class PlayerViewModel @Inject constructor(
         // no band owns the choice).
         applyVideoSizeConstraint(
             constraint.maxHeight?.let { Int.MAX_VALUE to it },
+            minHeight = constraint.minHeight,
         )
     }
 
